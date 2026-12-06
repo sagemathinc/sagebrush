@@ -14,8 +14,11 @@ os._exit, a crash) is started again at the next run, which says so.
 What it maps (Jupyter's iopub, for the run's own request only):
     stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
-    execute_result                          -> {id, display: bundle}   (each at most child.DISPLAY_MAX)
-    error                                   -> its traceback on stderr, then {id, done, error, ename}
+    execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
+    error                                   -> its traceback on stderr, each piece with {exception: {ename,
+                                               evalue}, mark} (child.py's tag: the ename and evalue in the first
+                                               piece, "" in the rest; the pieces as untagged ones), then
+                                               {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
 Sage mode: a kernel whose language is Sage (sagemath's) is sent the cell as written; any other is sent it
@@ -44,6 +47,7 @@ from sagebrush.remote.child import DISPLAY_MAX, _CELL, _NAME, _SEED
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
 OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
+EVALUE_MAX = 4096  # (child.py's: an error's evalue, clipped, in its first piece only)
 IPC_PATH_MAX = 100  # (an ipc socket's path, under AF_UNIX's 104-108 bytes with the port's digits)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -92,6 +96,7 @@ class JupyterKernel:
         self.language = (self.spec.language or "").lower()
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
+        self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
         self.start()
 
     def start(self):
@@ -271,9 +276,12 @@ class JupyterKernel:
             msg["ename"] = (ename or "Exception")[:64]
         self.send(msg)
 
-    def _out(self, text, stream, rid):
+    def _out(self, text, stream, rid, tag=None, rest=None):
+        # (tagged or not, the same pieces, so what a gateway retains of them is the same; a tag rides on top of each
+        #  line, the first piece's with the ename and evalue, the rest's with rest, a few bytes)
         for i in range(0, len(text), OUT_PIECE):
-            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid})
+            t = (tag if i == 0 else (rest or tag)) or {}
+            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid, **t})
 
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
@@ -298,10 +306,16 @@ class JupyterKernel:
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
-                self.send({"id": rid, "display": _cap(c.get("data", {}))})
+                msg = {"id": rid, "display": _cap(c.get("data", {}))}
+                if t == "execute_result":
+                    msg["result"] = True
+                self.send(msg)
             elif t == "error":
                 tb = "\n".join(c.get("traceback") or ["%s: %s" % (ename, c.get("evalue", ""))])
-                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid)
+                self.marks += 1
+                en = str(c.get("ename") or "Exception")[:64]
+                tag = {"exception": {"ename": en, "evalue": str(c.get("evalue", ""))[:EVALUE_MAX]}, "mark": self.marks}
+                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag, {"exception": {"ename": "", "evalue": ""}, "mark": self.marks})
         try:
             reply = self.kc.get_shell_msg(timeout=5)
             while reply.get("parent_header", {}).get("msg_id") != mid:

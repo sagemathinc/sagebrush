@@ -93,6 +93,7 @@ export async function page(codes, { scoping = false, keepBodies = true, waves = 
   const states = new Map();
   const results = new Map();
   const outputs = new Map(); // (waves: each cell's output)
+  const kinds = new Map(); // (waves: each cell's outputs' kinds, as its sink was given them: error, value or none)
   const waveLog = []; // (waves: what each executeWave resolved to)
   const sinkFor = (resolve) => ({
     start() {}, out() {}, display() {}, interact() {}, clear() {},
@@ -128,7 +129,7 @@ export async function page(codes, { scoping = false, keepBodies = true, waves = 
           const done = new Promise((r) => (resolve = r));
           const sink = sinkFor(resolve);
           const out = sink.out;
-          sink.out = (t, err) => { outputs.set(e.cell, (outputs.get(e.cell) ?? "") + t); out?.(t, err); };
+          sink.out = (t, err, k) => { outputs.set(e.cell, (outputs.get(e.cell) ?? "") + t); kinds.set(e.cell, [...(kinds.get(e.cell) ?? []), k]); out?.(t, err, k); };
           return { code: e.run.code, opts, sink, done };
         }));
         const policy = (e) => ({ cell: e.cell, auto: e.auto, est: e.est, parents: e.parents, desc: e.desc, defs: e.defs });
@@ -161,7 +162,7 @@ export async function page(codes, { scoping = false, keepBodies = true, waves = 
   const sentCodes = () => payloads().filter((x) => x.cell !== undefined).map((x) => x.code);
   const pause = (k, match) => { const l = latch(); gates[k] = { match, ...l }; return l; };
   const p = {
-    fake, client, kernel, gate, shown, versions, states, results, fetches, runPosts, payloads, sentCodes, seeding, outputs, waveLog,
+    fake, client, kernel, gate, shown, versions, states, results, fetches, runPosts, payloads, sentCodes, seeding, outputs, kinds, waveLog,
     a: gate.approvals,
     r: () => kernel.reactive,
     last: () => last,
