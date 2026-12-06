@@ -6818,6 +6818,53 @@ newBuiltinModule("_numpy", (m) => {
     out.data.set(counts);
     return out;
   });
+  // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp
+  // float64 and fp of a real dtype, both 1-d of one length n >= 1; lo and hi left and right, real or None).  xp and fp
+  // read in place through their strides (every real dtype's data holds its values as numbers), never copied, so that
+  // a call costs O(log n) and not O(n).  Each value as lib/numpy's Python loop: NaN for NaN, lo below xp[0], hi above
+  // xp[n-1], else j = bisect_right(xp, v) - 1 (its loop, so that an unsorted or NaN-holding xp gives the same knot),
+  // an exact knot or the last one fp[j], else _interp_part's arithmetic, operation for operation
+  fn("interp_f64", (xs: any, xp: any, fp: any, lo: any, hi: any) => {
+    const x = ascontig(xs as NDArray), a = xp as NDArray, f = fp as NDArray;
+    const xd = x.data as Float64Array, ad = a.data, fd = f.data;
+    const ao = a.offset, as = a.strides[0], fo = f.offset, fs = f.strides[0];
+    // (left and right None: fp[0] and fp[n-1], as the loop's; given, converted as its array(res, float64))
+    const n = a.shape[0];
+    const L = lo === null ? fd[fo] : toNum(lo, D.float64), H = hi === null ? fd[fo + (n - 1) * fs] : toNum(hi, D.float64);
+    const out = empty(x.shape, D.float64);
+    const od = out.data as Float64Array;
+    const first = ad[ao], last = ad[ao + (n - 1) * as];
+    for (let i = 0; i < x.size; i++) {
+      const v = xd[i];
+      if (v !== v) od[i] = NaN;
+      else if (v < first) od[i] = L;
+      else if (v > last) od[i] = H;
+      else {
+        let l = 0, h = n;
+        while (l < h) {
+          const m = (l + h) >>> 1;
+          if (v < ad[ao + m * as]) h = m;
+          else l = m + 1;
+        }
+        const j = l - 1;
+        const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+        if (j >= n - 1 || v === x0) od[i] = y0;
+        else {
+          const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+          // (from the left knot, else, where that is NaN (an overflowing or infinite slope), from the right one,
+          // else, the two values equal, that value)
+          const slope = (y1 - y0) / (x1 - x0);
+          let r = slope * (v - x0) + y0;
+          if (r !== r) {
+            r = slope * (v - x1) + y1;
+            if (r !== r && y0 === y1) r = y0;
+          }
+          od[i] = r;
+        }
+      }
+    }
+    return out;
+  });
   fn("dtype_of_scalar", (x: any) => {
     const w = pyScalar(x);
     return w ? scalarDtype(w) : null;
