@@ -48,6 +48,18 @@ const HOSTKEY = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
 const SSH_USER = "pretest";
 const GONE = new Set(["STOPPING", "STOPPED", "TERMINATED", "SUSPENDING", "SUSPENDED"]);
 
+// GCP's own words on a refusal (error.message: the permission and the resource it names, which a reason alone doesn't),
+// for a log line: anything token-shaped redacted first (a bearer value, an OAuth access token, a JWT, a GitHub token, a
+// long unbroken key-like run), then non-printables replaced and the whole clipped to `max`, so a clipped token's prefix
+// can't get through either
+const TOKENISH = [/\bBearer\s+\S+/gi, /\bya29\.[\w.-]+/g, /\beyJ[\w-]*\.[\w-]*(?:\.[\w-]*)?/g, /\b(?:gh[pousr]_|github_pat_)\w+/g, /[A-Za-z0-9+_=-]{40,}/g];
+export function gcpWhy(r, max = 200) {
+  let m = String(r?.json?.error?.message ?? "");
+  for (const re of TOKENISH) m = m.replace(re, "[redacted]");
+  m = m.replace(/[^\x20-\x7e]/g, "?").trim();
+  return m.length > max ? m.slice(0, max - 3) + "..." : m;
+}
+
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
 }
@@ -128,7 +140,7 @@ export function pretestVm(opts = {}) {
     let tok = "";
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
-      if (r.status !== 200) throw new VmError("api", `list ${r.status}`);
+      if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -169,7 +181,7 @@ export function pretestVm(opts = {}) {
     let tok = "";
     do {
       const r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${o.imageFamily}"`)}&maxResults=500${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
-      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}`);
+      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
       items.push(...(r.json?.items ?? []));
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -260,8 +272,8 @@ export function pretestVm(opts = {}) {
             // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of
             //  rights is neither, and stops here: it means the project isn't as the setup script left it)
             const reason = String(r.json?.error?.errors?.[0]?.reason ?? r.json?.error?.status ?? "");
-            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403 ${reason.slice(0, 60)}`);
-            if (r.status === 400) throw new VmError("request", `insert ${name}: 400 ${reason.slice(0, 60)}`);
+            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403 ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            if (r.status === 400) throw new VmError("request", `insert ${name}: 400 ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
             log({ vm: "insert_refused", name, zone, type, status: r.status, reason: reason.slice(0, 60) });
             continue;
           }

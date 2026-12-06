@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as C from "../ci/pretest/controller.mjs";
+import { gcpWhy } from "../ci/pretest/vm.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const workerPath = join(root, "ci", "pretest", "worker-run.mjs");
@@ -443,6 +444,36 @@ try {
   ok(/--image=pretest-base-20261204 /.test(create) && !/--image-family/.test(create) && good.calls.indexOf(create) === 1,
     "build.sh: a pretest-base-* image is the create's --image, right after the lookup");
   rmSync(d, { recursive: true, force: true });
+}
+
+// ---- GCP's message on a refusal (vm.mjs gcpWhy): kept as said, token-shaped parts redacted, clipped (ctl-1, Dec 6:
+// a preflight FAIL and an images.list 403 printed only "forbidden", which didn't say what was refused)
+{
+  const said = (message) => ({ status: 403, json: { error: { code: 403, message, errors: [{ reason: "forbidden" }] } } });
+  const real = "Required 'compute.images.list' permission for 'projects/sagebrush-pretest' (condition on resource.name)";
+  ok(gcpWhy(said(real)) === real, "a GCP refusal's message is kept as GCP said it (the permission and the resource)");
+  ok(gcpWhy({ status: 403, json: {} }) === "" && gcpWhy(undefined) === "" && gcpWhy({ status: 403, json: { error: { message: 42 } } }) === "42", "no message: nothing; a non-string message: its text");
+  const tokens = {
+    bearer: "Authorization: Bearer sk-abc123DEF456.ghi789",
+    oauth: "token ya29.a0AfB_byC-1234567890abcdefghijklmnop.qrs",
+    jwt: "assertion eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJ4In0.c2lnbmF0dXJl",
+    github: "pushed with ghp_0123456789abcdefAB",
+    key: "key AIzaSyA0123456789abcdefghijklmnopqrstuvwxyzAB here",
+  };
+  for (const [kind, text] of Object.entries(tokens)) {
+    const out = gcpWhy(said(`refused: ${text}`));
+    const secret = text.split(/\s+/).find((w) => /[0-9]/.test(w) && w.length > 12);
+    ok(out.includes("[redacted]") && !out.includes(secret) && !out.includes(secret.slice(0, 12)), `a ${kind} token in the message is redacted (${out})`);
+  }
+  // (a token straddling the clip: redacted before the clip, so not even its prefix is printed)
+  // (a 46-character key from column 176: clipped first, its 21-character prefix would be too short to look like a key)
+  const long = "x ".repeat(88) + "AIzaSyKEYKEYKEYKEYKEYKEYKEYKEYKEYKEYKEYKEYKEY end";
+  const clipped = gcpWhy(said(long));
+  ok(clipped.length <= 200 && !/AIza|KEY/.test(clipped), `a key at the clip's edge leaves nothing of itself, as it is redacted before the clip (${clipped.length} chars)`);
+  ok(gcpWhy(said("a\nb\tc\u0000d\u00e9")) === "a?b?c?d?", "non-printables in the message are replaced");
+  ok(gcpWhy(said("y".repeat(10) + " " + "z ".repeat(300))).length === 200, "a long message is clipped to 200 characters");
+  const pf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/preflight.mjs"), "utf8");
+  ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 3 && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf), "the preflight prints GCP's message on its FAIL lines and its two INFO refusals, never on a PASS");
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
