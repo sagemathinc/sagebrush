@@ -147,9 +147,11 @@ export async function preflight(o) {
     tok = typeof r.json?.nextPageToken === "string" ? r.json.nextPageToken : "";
     if (!tok) break;
   }
-  const base = (r.status === 200 ? listed : []).filter((i) => i?.status === "READY" && /^pretest-base-[a-z0-9-]+$/.test(i?.name ?? "")).sort((a, b) => Date.parse(b.creationTimestamp) - Date.parse(a.creationTimestamp))[0]?.name;
+  // (a page token still there after 20 pages: the listing is incomplete, so no image can be called the newest)
+  const incomplete = r.status === 200 && tok !== "";
+  const base = incomplete ? undefined : (r.status === 200 ? listed : []).filter((i) => i?.status === "READY" && /^pretest-base-[a-z0-9-]+$/.test(i?.name ?? "")).sort((a, b) => Date.parse(b.creationTimestamp) - Date.parse(a.creationTimestamp))[0]?.name;
   if (base) await refusedCreate(4, `a pretest-w-* VM from pretest-base image ${base}`, "pretest-w-preflight-0", `projects/${DEFAULTS.project}/global/images/${base}`, false);
-  else line(4, "a pretest-w-* VM from a pretest-base image: none READY to try", r, false);
+  else line(4, `a pretest-w-* VM from a pretest-base image: ${incomplete ? "listing incomplete (more than 20 pages)" : "none READY to try"}`, r, false);
   await refusedCreate(5, "a pretest-w-* VM from debian-cloud's debian-12", "pretest-w-preflight-1", "projects/debian-cloud/global/images/family/debian-12", true);
   r = await api("GET", `/regions/${DEFAULTS.region}`);
   if (r.status === 200) {
