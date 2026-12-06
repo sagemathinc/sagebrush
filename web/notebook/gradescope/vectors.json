@@ -1,0 +1,8275 @@
+{
+ "version": 2,
+ "about": "Shared test vectors for the Gradescope PDF's pure parts (outline.ts, layout.ts), run by Sagebrush (test-gradescope-vectors.mjs) and by any implementation that vendors those files. Every 'out' is the expected result; the readOutline and outlineFor cases give only the outline object, which each side stores in a notebook's metadata with its own withOutline(), so these vectors don't depend on the metadata key. Heights are CSS pixels. Version 2: unknown fields in a stored outline are ignored on reading, not refused (readOutline cases 5 and 10).",
+ "headingOf": [
+  {
+   "in": "**Exercise 1.** Plot it",
+   "out": {
+    "kind": "Exercise",
+    "num": "1"
+   }
+  },
+  {
+   "in": "Exercise 2: Describe",
+   "out": {
+    "kind": "Exercise",
+    "num": "2"
+   }
+  },
+  {
+   "in": "### **Question 2:** what",
+   "out": {
+    "kind": "Question",
+    "num": "2"
+   }
+  },
+  {
+   "in": "<u><b><span style=\"color:green\">Exercise 5.</span></b></u> Now run it",
+   "out": {
+    "kind": "Exercise",
+    "num": "5"
+   }
+  },
+  {
+   "in": "Problem 3) Show that",
+   "out": {
+    "kind": "Problem",
+    "num": "3"
+   }
+  },
+  {
+   "in": "part 4b. Then",
+   "out": {
+    "kind": "Part",
+    "num": "4b"
+   }
+  },
+  {
+   "in": "In Exercise 5. we saw",
+   "out": null
+  },
+  {
+   "in": "Exercises are below",
+   "out": null
+  },
+  {
+   "in": "Exercise five.",
+   "out": null
+  },
+  {
+   "in": "\n\n## Exercise 10 - Fit a line",
+   "out": null
+  },
+  {
+   "in": "Task 7. Do it",
+   "out": null
+  },
+  {
+   "in": "Q1. Short",
+   "out": null
+  },
+  {
+   "in": "Exercise&nbsp;1. With a nonbreaking space",
+   "out": {
+    "kind": "Exercise",
+    "num": "1"
+   }
+  }
+ ],
+ "detect": [
+  {
+   "name": "in order, ids unique for a repeated number",
+   "cells": [
+    {
+     "id": "a",
+     "type": "markdown",
+     "code": "# Lab 1\nInstructions"
+    },
+    {
+     "id": "b",
+     "code": "x = 1",
+     "outputs": []
+    },
+    {
+     "id": "c",
+     "type": "markdown",
+     "code": "**Exercise 1.** Plot it"
+    },
+    {
+     "id": "d",
+     "code": "x = 1",
+     "outputs": []
+    },
+    {
+     "id": "e",
+     "type": "markdown",
+     "code": "Some notes"
+    },
+    {
+     "id": "f",
+     "type": "markdown",
+     "code": "Exercise 2: Describe"
+    },
+    {
+     "id": "g",
+     "code": "x = 1",
+     "outputs": []
+    },
+    {
+     "id": "h",
+     "type": "markdown",
+     "code": "Exercise 2. again"
+    }
+   ],
+   "out": [
+    {
+     "id": "exercise-1",
+     "title": "Exercise 1",
+     "cell": "c",
+     "pages": 1
+    },
+    {
+     "id": "exercise-2",
+     "title": "Exercise 2",
+     "cell": "f",
+     "pages": 1
+    },
+    {
+     "id": "exercise-2-2",
+     "title": "Exercise 2",
+     "cell": "h",
+     "pages": 1
+    }
+   ]
+  },
+  {
+   "name": "a code cell never starts an exercise",
+   "cells": [
+    {
+     "id": "x",
+     "code": "# Exercise 1. in a comment",
+     "outputs": []
+    },
+    {
+     "id": "y",
+     "type": "markdown",
+     "code": "Text"
+    }
+   ],
+   "out": []
+  },
+  {
+   "name": "mixed kinds and lettered parts",
+   "cells": [
+    {
+     "id": "p1",
+     "type": "markdown",
+     "code": "Problem 1) First"
+    },
+    {
+     "id": "p1c",
+     "code": "x = 1",
+     "outputs": []
+    },
+    {
+     "id": "p2",
+     "type": "markdown",
+     "code": "Part 1a. Sub"
+    },
+    {
+     "id": "p3",
+     "type": "markdown",
+     "code": "Question 3: Last"
+    },
+    {
+     "id": "p3c",
+     "code": "x = 1",
+     "outputs": []
+    }
+   ],
+   "out": [
+    {
+     "id": "problem-1",
+     "title": "Problem 1",
+     "cell": "p1",
+     "pages": 1
+    },
+    {
+     "id": "part-1a",
+     "title": "Part 1a",
+     "cell": "p2",
+     "pages": 1
+    },
+    {
+     "id": "question-3",
+     "title": "Question 3",
+     "cell": "p3",
+     "pages": 1
+    }
+   ]
+  },
+  {
+   "name": "200 exercises, the most an outline may have",
+   "cells": [
+    {
+     "id": "h0",
+     "type": "markdown",
+     "code": "Exercise 1. Part"
+    },
+    {
+     "id": "h1",
+     "type": "markdown",
+     "code": "Exercise 2. Part"
+    },
+    {
+     "id": "h2",
+     "type": "markdown",
+     "code": "Exercise 3. Part"
+    },
+    {
+     "id": "h3",
+     "type": "markdown",
+     "code": "Exercise 4. Part"
+    },
+    {
+     "id": "h4",
+     "type": "markdown",
+     "code": "Exercise 5. Part"
+    },
+    {
+     "id": "h5",
+     "type": "markdown",
+     "code": "Exercise 6. Part"
+    },
+    {
+     "id": "h6",
+     "type": "markdown",
+     "code": "Exercise 7. Part"
+    },
+    {
+     "id": "h7",
+     "type": "markdown",
+     "code": "Exercise 8. Part"
+    },
+    {
+     "id": "h8",
+     "type": "markdown",
+     "code": "Exercise 9. Part"
+    },
+    {
+     "id": "h9",
+     "type": "markdown",
+     "code": "Exercise 10. Part"
+    },
+    {
+     "id": "h10",
+     "type": "markdown",
+     "code": "Exercise 11. Part"
+    },
+    {
+     "id": "h11",
+     "type": "markdown",
+     "code": "Exercise 12. Part"
+    },
+    {
+     "id": "h12",
+     "type": "markdown",
+     "code": "Exercise 13. Part"
+    },
+    {
+     "id": "h13",
+     "type": "markdown",
+     "code": "Exercise 14. Part"
+    },
+    {
+     "id": "h14",
+     "type": "markdown",
+     "code": "Exercise 15. Part"
+    },
+    {
+     "id": "h15",
+     "type": "markdown",
+     "code": "Exercise 16. Part"
+    },
+    {
+     "id": "h16",
+     "type": "markdown",
+     "code": "Exercise 17. Part"
+    },
+    {
+     "id": "h17",
+     "type": "markdown",
+     "code": "Exercise 18. Part"
+    },
+    {
+     "id": "h18",
+     "type": "markdown",
+     "code": "Exercise 19. Part"
+    },
+    {
+     "id": "h19",
+     "type": "markdown",
+     "code": "Exercise 20. Part"
+    },
+    {
+     "id": "h20",
+     "type": "markdown",
+     "code": "Exercise 21. Part"
+    },
+    {
+     "id": "h21",
+     "type": "markdown",
+     "code": "Exercise 22. Part"
+    },
+    {
+     "id": "h22",
+     "type": "markdown",
+     "code": "Exercise 23. Part"
+    },
+    {
+     "id": "h23",
+     "type": "markdown",
+     "code": "Exercise 24. Part"
+    },
+    {
+     "id": "h24",
+     "type": "markdown",
+     "code": "Exercise 25. Part"
+    },
+    {
+     "id": "h25",
+     "type": "markdown",
+     "code": "Exercise 26. Part"
+    },
+    {
+     "id": "h26",
+     "type": "markdown",
+     "code": "Exercise 27. Part"
+    },
+    {
+     "id": "h27",
+     "type": "markdown",
+     "code": "Exercise 28. Part"
+    },
+    {
+     "id": "h28",
+     "type": "markdown",
+     "code": "Exercise 29. Part"
+    },
+    {
+     "id": "h29",
+     "type": "markdown",
+     "code": "Exercise 30. Part"
+    },
+    {
+     "id": "h30",
+     "type": "markdown",
+     "code": "Exercise 31. Part"
+    },
+    {
+     "id": "h31",
+     "type": "markdown",
+     "code": "Exercise 32. Part"
+    },
+    {
+     "id": "h32",
+     "type": "markdown",
+     "code": "Exercise 33. Part"
+    },
+    {
+     "id": "h33",
+     "type": "markdown",
+     "code": "Exercise 34. Part"
+    },
+    {
+     "id": "h34",
+     "type": "markdown",
+     "code": "Exercise 35. Part"
+    },
+    {
+     "id": "h35",
+     "type": "markdown",
+     "code": "Exercise 36. Part"
+    },
+    {
+     "id": "h36",
+     "type": "markdown",
+     "code": "Exercise 37. Part"
+    },
+    {
+     "id": "h37",
+     "type": "markdown",
+     "code": "Exercise 38. Part"
+    },
+    {
+     "id": "h38",
+     "type": "markdown",
+     "code": "Exercise 39. Part"
+    },
+    {
+     "id": "h39",
+     "type": "markdown",
+     "code": "Exercise 40. Part"
+    },
+    {
+     "id": "h40",
+     "type": "markdown",
+     "code": "Exercise 41. Part"
+    },
+    {
+     "id": "h41",
+     "type": "markdown",
+     "code": "Exercise 42. Part"
+    },
+    {
+     "id": "h42",
+     "type": "markdown",
+     "code": "Exercise 43. Part"
+    },
+    {
+     "id": "h43",
+     "type": "markdown",
+     "code": "Exercise 44. Part"
+    },
+    {
+     "id": "h44",
+     "type": "markdown",
+     "code": "Exercise 45. Part"
+    },
+    {
+     "id": "h45",
+     "type": "markdown",
+     "code": "Exercise 46. Part"
+    },
+    {
+     "id": "h46",
+     "type": "markdown",
+     "code": "Exercise 47. Part"
+    },
+    {
+     "id": "h47",
+     "type": "markdown",
+     "code": "Exercise 48. Part"
+    },
+    {
+     "id": "h48",
+     "type": "markdown",
+     "code": "Exercise 49. Part"
+    },
+    {
+     "id": "h49",
+     "type": "markdown",
+     "code": "Exercise 50. Part"
+    },
+    {
+     "id": "h50",
+     "type": "markdown",
+     "code": "Exercise 51. Part"
+    },
+    {
+     "id": "h51",
+     "type": "markdown",
+     "code": "Exercise 52. Part"
+    },
+    {
+     "id": "h52",
+     "type": "markdown",
+     "code": "Exercise 53. Part"
+    },
+    {
+     "id": "h53",
+     "type": "markdown",
+     "code": "Exercise 54. Part"
+    },
+    {
+     "id": "h54",
+     "type": "markdown",
+     "code": "Exercise 55. Part"
+    },
+    {
+     "id": "h55",
+     "type": "markdown",
+     "code": "Exercise 56. Part"
+    },
+    {
+     "id": "h56",
+     "type": "markdown",
+     "code": "Exercise 57. Part"
+    },
+    {
+     "id": "h57",
+     "type": "markdown",
+     "code": "Exercise 58. Part"
+    },
+    {
+     "id": "h58",
+     "type": "markdown",
+     "code": "Exercise 59. Part"
+    },
+    {
+     "id": "h59",
+     "type": "markdown",
+     "code": "Exercise 60. Part"
+    },
+    {
+     "id": "h60",
+     "type": "markdown",
+     "code": "Exercise 61. Part"
+    },
+    {
+     "id": "h61",
+     "type": "markdown",
+     "code": "Exercise 62. Part"
+    },
+    {
+     "id": "h62",
+     "type": "markdown",
+     "code": "Exercise 63. Part"
+    },
+    {
+     "id": "h63",
+     "type": "markdown",
+     "code": "Exercise 64. Part"
+    },
+    {
+     "id": "h64",
+     "type": "markdown",
+     "code": "Exercise 65. Part"
+    },
+    {
+     "id": "h65",
+     "type": "markdown",
+     "code": "Exercise 66. Part"
+    },
+    {
+     "id": "h66",
+     "type": "markdown",
+     "code": "Exercise 67. Part"
+    },
+    {
+     "id": "h67",
+     "type": "markdown",
+     "code": "Exercise 68. Part"
+    },
+    {
+     "id": "h68",
+     "type": "markdown",
+     "code": "Exercise 69. Part"
+    },
+    {
+     "id": "h69",
+     "type": "markdown",
+     "code": "Exercise 70. Part"
+    },
+    {
+     "id": "h70",
+     "type": "markdown",
+     "code": "Exercise 71. Part"
+    },
+    {
+     "id": "h71",
+     "type": "markdown",
+     "code": "Exercise 72. Part"
+    },
+    {
+     "id": "h72",
+     "type": "markdown",
+     "code": "Exercise 73. Part"
+    },
+    {
+     "id": "h73",
+     "type": "markdown",
+     "code": "Exercise 74. Part"
+    },
+    {
+     "id": "h74",
+     "type": "markdown",
+     "code": "Exercise 75. Part"
+    },
+    {
+     "id": "h75",
+     "type": "markdown",
+     "code": "Exercise 76. Part"
+    },
+    {
+     "id": "h76",
+     "type": "markdown",
+     "code": "Exercise 77. Part"
+    },
+    {
+     "id": "h77",
+     "type": "markdown",
+     "code": "Exercise 78. Part"
+    },
+    {
+     "id": "h78",
+     "type": "markdown",
+     "code": "Exercise 79. Part"
+    },
+    {
+     "id": "h79",
+     "type": "markdown",
+     "code": "Exercise 80. Part"
+    },
+    {
+     "id": "h80",
+     "type": "markdown",
+     "code": "Exercise 81. Part"
+    },
+    {
+     "id": "h81",
+     "type": "markdown",
+     "code": "Exercise 82. Part"
+    },
+    {
+     "id": "h82",
+     "type": "markdown",
+     "code": "Exercise 83. Part"
+    },
+    {
+     "id": "h83",
+     "type": "markdown",
+     "code": "Exercise 84. Part"
+    },
+    {
+     "id": "h84",
+     "type": "markdown",
+     "code": "Exercise 85. Part"
+    },
+    {
+     "id": "h85",
+     "type": "markdown",
+     "code": "Exercise 86. Part"
+    },
+    {
+     "id": "h86",
+     "type": "markdown",
+     "code": "Exercise 87. Part"
+    },
+    {
+     "id": "h87",
+     "type": "markdown",
+     "code": "Exercise 88. Part"
+    },
+    {
+     "id": "h88",
+     "type": "markdown",
+     "code": "Exercise 89. Part"
+    },
+    {
+     "id": "h89",
+     "type": "markdown",
+     "code": "Exercise 90. Part"
+    },
+    {
+     "id": "h90",
+     "type": "markdown",
+     "code": "Exercise 91. Part"
+    },
+    {
+     "id": "h91",
+     "type": "markdown",
+     "code": "Exercise 92. Part"
+    },
+    {
+     "id": "h92",
+     "type": "markdown",
+     "code": "Exercise 93. Part"
+    },
+    {
+     "id": "h93",
+     "type": "markdown",
+     "code": "Exercise 94. Part"
+    },
+    {
+     "id": "h94",
+     "type": "markdown",
+     "code": "Exercise 95. Part"
+    },
+    {
+     "id": "h95",
+     "type": "markdown",
+     "code": "Exercise 96. Part"
+    },
+    {
+     "id": "h96",
+     "type": "markdown",
+     "code": "Exercise 97. Part"
+    },
+    {
+     "id": "h97",
+     "type": "markdown",
+     "code": "Exercise 98. Part"
+    },
+    {
+     "id": "h98",
+     "type": "markdown",
+     "code": "Exercise 99. Part"
+    },
+    {
+     "id": "h99",
+     "type": "markdown",
+     "code": "Exercise 100. Part"
+    },
+    {
+     "id": "h100",
+     "type": "markdown",
+     "code": "Exercise 101. Part"
+    },
+    {
+     "id": "h101",
+     "type": "markdown",
+     "code": "Exercise 102. Part"
+    },
+    {
+     "id": "h102",
+     "type": "markdown",
+     "code": "Exercise 103. Part"
+    },
+    {
+     "id": "h103",
+     "type": "markdown",
+     "code": "Exercise 104. Part"
+    },
+    {
+     "id": "h104",
+     "type": "markdown",
+     "code": "Exercise 105. Part"
+    },
+    {
+     "id": "h105",
+     "type": "markdown",
+     "code": "Exercise 106. Part"
+    },
+    {
+     "id": "h106",
+     "type": "markdown",
+     "code": "Exercise 107. Part"
+    },
+    {
+     "id": "h107",
+     "type": "markdown",
+     "code": "Exercise 108. Part"
+    },
+    {
+     "id": "h108",
+     "type": "markdown",
+     "code": "Exercise 109. Part"
+    },
+    {
+     "id": "h109",
+     "type": "markdown",
+     "code": "Exercise 110. Part"
+    },
+    {
+     "id": "h110",
+     "type": "markdown",
+     "code": "Exercise 111. Part"
+    },
+    {
+     "id": "h111",
+     "type": "markdown",
+     "code": "Exercise 112. Part"
+    },
+    {
+     "id": "h112",
+     "type": "markdown",
+     "code": "Exercise 113. Part"
+    },
+    {
+     "id": "h113",
+     "type": "markdown",
+     "code": "Exercise 114. Part"
+    },
+    {
+     "id": "h114",
+     "type": "markdown",
+     "code": "Exercise 115. Part"
+    },
+    {
+     "id": "h115",
+     "type": "markdown",
+     "code": "Exercise 116. Part"
+    },
+    {
+     "id": "h116",
+     "type": "markdown",
+     "code": "Exercise 117. Part"
+    },
+    {
+     "id": "h117",
+     "type": "markdown",
+     "code": "Exercise 118. Part"
+    },
+    {
+     "id": "h118",
+     "type": "markdown",
+     "code": "Exercise 119. Part"
+    },
+    {
+     "id": "h119",
+     "type": "markdown",
+     "code": "Exercise 120. Part"
+    },
+    {
+     "id": "h120",
+     "type": "markdown",
+     "code": "Exercise 121. Part"
+    },
+    {
+     "id": "h121",
+     "type": "markdown",
+     "code": "Exercise 122. Part"
+    },
+    {
+     "id": "h122",
+     "type": "markdown",
+     "code": "Exercise 123. Part"
+    },
+    {
+     "id": "h123",
+     "type": "markdown",
+     "code": "Exercise 124. Part"
+    },
+    {
+     "id": "h124",
+     "type": "markdown",
+     "code": "Exercise 125. Part"
+    },
+    {
+     "id": "h125",
+     "type": "markdown",
+     "code": "Exercise 126. Part"
+    },
+    {
+     "id": "h126",
+     "type": "markdown",
+     "code": "Exercise 127. Part"
+    },
+    {
+     "id": "h127",
+     "type": "markdown",
+     "code": "Exercise 128. Part"
+    },
+    {
+     "id": "h128",
+     "type": "markdown",
+     "code": "Exercise 129. Part"
+    },
+    {
+     "id": "h129",
+     "type": "markdown",
+     "code": "Exercise 130. Part"
+    },
+    {
+     "id": "h130",
+     "type": "markdown",
+     "code": "Exercise 131. Part"
+    },
+    {
+     "id": "h131",
+     "type": "markdown",
+     "code": "Exercise 132. Part"
+    },
+    {
+     "id": "h132",
+     "type": "markdown",
+     "code": "Exercise 133. Part"
+    },
+    {
+     "id": "h133",
+     "type": "markdown",
+     "code": "Exercise 134. Part"
+    },
+    {
+     "id": "h134",
+     "type": "markdown",
+     "code": "Exercise 135. Part"
+    },
+    {
+     "id": "h135",
+     "type": "markdown",
+     "code": "Exercise 136. Part"
+    },
+    {
+     "id": "h136",
+     "type": "markdown",
+     "code": "Exercise 137. Part"
+    },
+    {
+     "id": "h137",
+     "type": "markdown",
+     "code": "Exercise 138. Part"
+    },
+    {
+     "id": "h138",
+     "type": "markdown",
+     "code": "Exercise 139. Part"
+    },
+    {
+     "id": "h139",
+     "type": "markdown",
+     "code": "Exercise 140. Part"
+    },
+    {
+     "id": "h140",
+     "type": "markdown",
+     "code": "Exercise 141. Part"
+    },
+    {
+     "id": "h141",
+     "type": "markdown",
+     "code": "Exercise 142. Part"
+    },
+    {
+     "id": "h142",
+     "type": "markdown",
+     "code": "Exercise 143. Part"
+    },
+    {
+     "id": "h143",
+     "type": "markdown",
+     "code": "Exercise 144. Part"
+    },
+    {
+     "id": "h144",
+     "type": "markdown",
+     "code": "Exercise 145. Part"
+    },
+    {
+     "id": "h145",
+     "type": "markdown",
+     "code": "Exercise 146. Part"
+    },
+    {
+     "id": "h146",
+     "type": "markdown",
+     "code": "Exercise 147. Part"
+    },
+    {
+     "id": "h147",
+     "type": "markdown",
+     "code": "Exercise 148. Part"
+    },
+    {
+     "id": "h148",
+     "type": "markdown",
+     "code": "Exercise 149. Part"
+    },
+    {
+     "id": "h149",
+     "type": "markdown",
+     "code": "Exercise 150. Part"
+    },
+    {
+     "id": "h150",
+     "type": "markdown",
+     "code": "Exercise 151. Part"
+    },
+    {
+     "id": "h151",
+     "type": "markdown",
+     "code": "Exercise 152. Part"
+    },
+    {
+     "id": "h152",
+     "type": "markdown",
+     "code": "Exercise 153. Part"
+    },
+    {
+     "id": "h153",
+     "type": "markdown",
+     "code": "Exercise 154. Part"
+    },
+    {
+     "id": "h154",
+     "type": "markdown",
+     "code": "Exercise 155. Part"
+    },
+    {
+     "id": "h155",
+     "type": "markdown",
+     "code": "Exercise 156. Part"
+    },
+    {
+     "id": "h156",
+     "type": "markdown",
+     "code": "Exercise 157. Part"
+    },
+    {
+     "id": "h157",
+     "type": "markdown",
+     "code": "Exercise 158. Part"
+    },
+    {
+     "id": "h158",
+     "type": "markdown",
+     "code": "Exercise 159. Part"
+    },
+    {
+     "id": "h159",
+     "type": "markdown",
+     "code": "Exercise 160. Part"
+    },
+    {
+     "id": "h160",
+     "type": "markdown",
+     "code": "Exercise 161. Part"
+    },
+    {
+     "id": "h161",
+     "type": "markdown",
+     "code": "Exercise 162. Part"
+    },
+    {
+     "id": "h162",
+     "type": "markdown",
+     "code": "Exercise 163. Part"
+    },
+    {
+     "id": "h163",
+     "type": "markdown",
+     "code": "Exercise 164. Part"
+    },
+    {
+     "id": "h164",
+     "type": "markdown",
+     "code": "Exercise 165. Part"
+    },
+    {
+     "id": "h165",
+     "type": "markdown",
+     "code": "Exercise 166. Part"
+    },
+    {
+     "id": "h166",
+     "type": "markdown",
+     "code": "Exercise 167. Part"
+    },
+    {
+     "id": "h167",
+     "type": "markdown",
+     "code": "Exercise 168. Part"
+    },
+    {
+     "id": "h168",
+     "type": "markdown",
+     "code": "Exercise 169. Part"
+    },
+    {
+     "id": "h169",
+     "type": "markdown",
+     "code": "Exercise 170. Part"
+    },
+    {
+     "id": "h170",
+     "type": "markdown",
+     "code": "Exercise 171. Part"
+    },
+    {
+     "id": "h171",
+     "type": "markdown",
+     "code": "Exercise 172. Part"
+    },
+    {
+     "id": "h172",
+     "type": "markdown",
+     "code": "Exercise 173. Part"
+    },
+    {
+     "id": "h173",
+     "type": "markdown",
+     "code": "Exercise 174. Part"
+    },
+    {
+     "id": "h174",
+     "type": "markdown",
+     "code": "Exercise 175. Part"
+    },
+    {
+     "id": "h175",
+     "type": "markdown",
+     "code": "Exercise 176. Part"
+    },
+    {
+     "id": "h176",
+     "type": "markdown",
+     "code": "Exercise 177. Part"
+    },
+    {
+     "id": "h177",
+     "type": "markdown",
+     "code": "Exercise 178. Part"
+    },
+    {
+     "id": "h178",
+     "type": "markdown",
+     "code": "Exercise 179. Part"
+    },
+    {
+     "id": "h179",
+     "type": "markdown",
+     "code": "Exercise 180. Part"
+    },
+    {
+     "id": "h180",
+     "type": "markdown",
+     "code": "Exercise 181. Part"
+    },
+    {
+     "id": "h181",
+     "type": "markdown",
+     "code": "Exercise 182. Part"
+    },
+    {
+     "id": "h182",
+     "type": "markdown",
+     "code": "Exercise 183. Part"
+    },
+    {
+     "id": "h183",
+     "type": "markdown",
+     "code": "Exercise 184. Part"
+    },
+    {
+     "id": "h184",
+     "type": "markdown",
+     "code": "Exercise 185. Part"
+    },
+    {
+     "id": "h185",
+     "type": "markdown",
+     "code": "Exercise 186. Part"
+    },
+    {
+     "id": "h186",
+     "type": "markdown",
+     "code": "Exercise 187. Part"
+    },
+    {
+     "id": "h187",
+     "type": "markdown",
+     "code": "Exercise 188. Part"
+    },
+    {
+     "id": "h188",
+     "type": "markdown",
+     "code": "Exercise 189. Part"
+    },
+    {
+     "id": "h189",
+     "type": "markdown",
+     "code": "Exercise 190. Part"
+    },
+    {
+     "id": "h190",
+     "type": "markdown",
+     "code": "Exercise 191. Part"
+    },
+    {
+     "id": "h191",
+     "type": "markdown",
+     "code": "Exercise 192. Part"
+    },
+    {
+     "id": "h192",
+     "type": "markdown",
+     "code": "Exercise 193. Part"
+    },
+    {
+     "id": "h193",
+     "type": "markdown",
+     "code": "Exercise 194. Part"
+    },
+    {
+     "id": "h194",
+     "type": "markdown",
+     "code": "Exercise 195. Part"
+    },
+    {
+     "id": "h195",
+     "type": "markdown",
+     "code": "Exercise 196. Part"
+    },
+    {
+     "id": "h196",
+     "type": "markdown",
+     "code": "Exercise 197. Part"
+    },
+    {
+     "id": "h197",
+     "type": "markdown",
+     "code": "Exercise 198. Part"
+    },
+    {
+     "id": "h198",
+     "type": "markdown",
+     "code": "Exercise 199. Part"
+    },
+    {
+     "id": "h199",
+     "type": "markdown",
+     "code": "Exercise 200. Part"
+    }
+   ],
+   "out": [
+    {
+     "id": "exercise-1",
+     "title": "Exercise 1",
+     "cell": "h0",
+     "pages": 1
+    },
+    {
+     "id": "exercise-2",
+     "title": "Exercise 2",
+     "cell": "h1",
+     "pages": 1
+    },
+    {
+     "id": "exercise-3",
+     "title": "Exercise 3",
+     "cell": "h2",
+     "pages": 1
+    },
+    {
+     "id": "exercise-4",
+     "title": "Exercise 4",
+     "cell": "h3",
+     "pages": 1
+    },
+    {
+     "id": "exercise-5",
+     "title": "Exercise 5",
+     "cell": "h4",
+     "pages": 1
+    },
+    {
+     "id": "exercise-6",
+     "title": "Exercise 6",
+     "cell": "h5",
+     "pages": 1
+    },
+    {
+     "id": "exercise-7",
+     "title": "Exercise 7",
+     "cell": "h6",
+     "pages": 1
+    },
+    {
+     "id": "exercise-8",
+     "title": "Exercise 8",
+     "cell": "h7",
+     "pages": 1
+    },
+    {
+     "id": "exercise-9",
+     "title": "Exercise 9",
+     "cell": "h8",
+     "pages": 1
+    },
+    {
+     "id": "exercise-10",
+     "title": "Exercise 10",
+     "cell": "h9",
+     "pages": 1
+    },
+    {
+     "id": "exercise-11",
+     "title": "Exercise 11",
+     "cell": "h10",
+     "pages": 1
+    },
+    {
+     "id": "exercise-12",
+     "title": "Exercise 12",
+     "cell": "h11",
+     "pages": 1
+    },
+    {
+     "id": "exercise-13",
+     "title": "Exercise 13",
+     "cell": "h12",
+     "pages": 1
+    },
+    {
+     "id": "exercise-14",
+     "title": "Exercise 14",
+     "cell": "h13",
+     "pages": 1
+    },
+    {
+     "id": "exercise-15",
+     "title": "Exercise 15",
+     "cell": "h14",
+     "pages": 1
+    },
+    {
+     "id": "exercise-16",
+     "title": "Exercise 16",
+     "cell": "h15",
+     "pages": 1
+    },
+    {
+     "id": "exercise-17",
+     "title": "Exercise 17",
+     "cell": "h16",
+     "pages": 1
+    },
+    {
+     "id": "exercise-18",
+     "title": "Exercise 18",
+     "cell": "h17",
+     "pages": 1
+    },
+    {
+     "id": "exercise-19",
+     "title": "Exercise 19",
+     "cell": "h18",
+     "pages": 1
+    },
+    {
+     "id": "exercise-20",
+     "title": "Exercise 20",
+     "cell": "h19",
+     "pages": 1
+    },
+    {
+     "id": "exercise-21",
+     "title": "Exercise 21",
+     "cell": "h20",
+     "pages": 1
+    },
+    {
+     "id": "exercise-22",
+     "title": "Exercise 22",
+     "cell": "h21",
+     "pages": 1
+    },
+    {
+     "id": "exercise-23",
+     "title": "Exercise 23",
+     "cell": "h22",
+     "pages": 1
+    },
+    {
+     "id": "exercise-24",
+     "title": "Exercise 24",
+     "cell": "h23",
+     "pages": 1
+    },
+    {
+     "id": "exercise-25",
+     "title": "Exercise 25",
+     "cell": "h24",
+     "pages": 1
+    },
+    {
+     "id": "exercise-26",
+     "title": "Exercise 26",
+     "cell": "h25",
+     "pages": 1
+    },
+    {
+     "id": "exercise-27",
+     "title": "Exercise 27",
+     "cell": "h26",
+     "pages": 1
+    },
+    {
+     "id": "exercise-28",
+     "title": "Exercise 28",
+     "cell": "h27",
+     "pages": 1
+    },
+    {
+     "id": "exercise-29",
+     "title": "Exercise 29",
+     "cell": "h28",
+     "pages": 1
+    },
+    {
+     "id": "exercise-30",
+     "title": "Exercise 30",
+     "cell": "h29",
+     "pages": 1
+    },
+    {
+     "id": "exercise-31",
+     "title": "Exercise 31",
+     "cell": "h30",
+     "pages": 1
+    },
+    {
+     "id": "exercise-32",
+     "title": "Exercise 32",
+     "cell": "h31",
+     "pages": 1
+    },
+    {
+     "id": "exercise-33",
+     "title": "Exercise 33",
+     "cell": "h32",
+     "pages": 1
+    },
+    {
+     "id": "exercise-34",
+     "title": "Exercise 34",
+     "cell": "h33",
+     "pages": 1
+    },
+    {
+     "id": "exercise-35",
+     "title": "Exercise 35",
+     "cell": "h34",
+     "pages": 1
+    },
+    {
+     "id": "exercise-36",
+     "title": "Exercise 36",
+     "cell": "h35",
+     "pages": 1
+    },
+    {
+     "id": "exercise-37",
+     "title": "Exercise 37",
+     "cell": "h36",
+     "pages": 1
+    },
+    {
+     "id": "exercise-38",
+     "title": "Exercise 38",
+     "cell": "h37",
+     "pages": 1
+    },
+    {
+     "id": "exercise-39",
+     "title": "Exercise 39",
+     "cell": "h38",
+     "pages": 1
+    },
+    {
+     "id": "exercise-40",
+     "title": "Exercise 40",
+     "cell": "h39",
+     "pages": 1
+    },
+    {
+     "id": "exercise-41",
+     "title": "Exercise 41",
+     "cell": "h40",
+     "pages": 1
+    },
+    {
+     "id": "exercise-42",
+     "title": "Exercise 42",
+     "cell": "h41",
+     "pages": 1
+    },
+    {
+     "id": "exercise-43",
+     "title": "Exercise 43",
+     "cell": "h42",
+     "pages": 1
+    },
+    {
+     "id": "exercise-44",
+     "title": "Exercise 44",
+     "cell": "h43",
+     "pages": 1
+    },
+    {
+     "id": "exercise-45",
+     "title": "Exercise 45",
+     "cell": "h44",
+     "pages": 1
+    },
+    {
+     "id": "exercise-46",
+     "title": "Exercise 46",
+     "cell": "h45",
+     "pages": 1
+    },
+    {
+     "id": "exercise-47",
+     "title": "Exercise 47",
+     "cell": "h46",
+     "pages": 1
+    },
+    {
+     "id": "exercise-48",
+     "title": "Exercise 48",
+     "cell": "h47",
+     "pages": 1
+    },
+    {
+     "id": "exercise-49",
+     "title": "Exercise 49",
+     "cell": "h48",
+     "pages": 1
+    },
+    {
+     "id": "exercise-50",
+     "title": "Exercise 50",
+     "cell": "h49",
+     "pages": 1
+    },
+    {
+     "id": "exercise-51",
+     "title": "Exercise 51",
+     "cell": "h50",
+     "pages": 1
+    },
+    {
+     "id": "exercise-52",
+     "title": "Exercise 52",
+     "cell": "h51",
+     "pages": 1
+    },
+    {
+     "id": "exercise-53",
+     "title": "Exercise 53",
+     "cell": "h52",
+     "pages": 1
+    },
+    {
+     "id": "exercise-54",
+     "title": "Exercise 54",
+     "cell": "h53",
+     "pages": 1
+    },
+    {
+     "id": "exercise-55",
+     "title": "Exercise 55",
+     "cell": "h54",
+     "pages": 1
+    },
+    {
+     "id": "exercise-56",
+     "title": "Exercise 56",
+     "cell": "h55",
+     "pages": 1
+    },
+    {
+     "id": "exercise-57",
+     "title": "Exercise 57",
+     "cell": "h56",
+     "pages": 1
+    },
+    {
+     "id": "exercise-58",
+     "title": "Exercise 58",
+     "cell": "h57",
+     "pages": 1
+    },
+    {
+     "id": "exercise-59",
+     "title": "Exercise 59",
+     "cell": "h58",
+     "pages": 1
+    },
+    {
+     "id": "exercise-60",
+     "title": "Exercise 60",
+     "cell": "h59",
+     "pages": 1
+    },
+    {
+     "id": "exercise-61",
+     "title": "Exercise 61",
+     "cell": "h60",
+     "pages": 1
+    },
+    {
+     "id": "exercise-62",
+     "title": "Exercise 62",
+     "cell": "h61",
+     "pages": 1
+    },
+    {
+     "id": "exercise-63",
+     "title": "Exercise 63",
+     "cell": "h62",
+     "pages": 1
+    },
+    {
+     "id": "exercise-64",
+     "title": "Exercise 64",
+     "cell": "h63",
+     "pages": 1
+    },
+    {
+     "id": "exercise-65",
+     "title": "Exercise 65",
+     "cell": "h64",
+     "pages": 1
+    },
+    {
+     "id": "exercise-66",
+     "title": "Exercise 66",
+     "cell": "h65",
+     "pages": 1
+    },
+    {
+     "id": "exercise-67",
+     "title": "Exercise 67",
+     "cell": "h66",
+     "pages": 1
+    },
+    {
+     "id": "exercise-68",
+     "title": "Exercise 68",
+     "cell": "h67",
+     "pages": 1
+    },
+    {
+     "id": "exercise-69",
+     "title": "Exercise 69",
+     "cell": "h68",
+     "pages": 1
+    },
+    {
+     "id": "exercise-70",
+     "title": "Exercise 70",
+     "cell": "h69",
+     "pages": 1
+    },
+    {
+     "id": "exercise-71",
+     "title": "Exercise 71",
+     "cell": "h70",
+     "pages": 1
+    },
+    {
+     "id": "exercise-72",
+     "title": "Exercise 72",
+     "cell": "h71",
+     "pages": 1
+    },
+    {
+     "id": "exercise-73",
+     "title": "Exercise 73",
+     "cell": "h72",
+     "pages": 1
+    },
+    {
+     "id": "exercise-74",
+     "title": "Exercise 74",
+     "cell": "h73",
+     "pages": 1
+    },
+    {
+     "id": "exercise-75",
+     "title": "Exercise 75",
+     "cell": "h74",
+     "pages": 1
+    },
+    {
+     "id": "exercise-76",
+     "title": "Exercise 76",
+     "cell": "h75",
+     "pages": 1
+    },
+    {
+     "id": "exercise-77",
+     "title": "Exercise 77",
+     "cell": "h76",
+     "pages": 1
+    },
+    {
+     "id": "exercise-78",
+     "title": "Exercise 78",
+     "cell": "h77",
+     "pages": 1
+    },
+    {
+     "id": "exercise-79",
+     "title": "Exercise 79",
+     "cell": "h78",
+     "pages": 1
+    },
+    {
+     "id": "exercise-80",
+     "title": "Exercise 80",
+     "cell": "h79",
+     "pages": 1
+    },
+    {
+     "id": "exercise-81",
+     "title": "Exercise 81",
+     "cell": "h80",
+     "pages": 1
+    },
+    {
+     "id": "exercise-82",
+     "title": "Exercise 82",
+     "cell": "h81",
+     "pages": 1
+    },
+    {
+     "id": "exercise-83",
+     "title": "Exercise 83",
+     "cell": "h82",
+     "pages": 1
+    },
+    {
+     "id": "exercise-84",
+     "title": "Exercise 84",
+     "cell": "h83",
+     "pages": 1
+    },
+    {
+     "id": "exercise-85",
+     "title": "Exercise 85",
+     "cell": "h84",
+     "pages": 1
+    },
+    {
+     "id": "exercise-86",
+     "title": "Exercise 86",
+     "cell": "h85",
+     "pages": 1
+    },
+    {
+     "id": "exercise-87",
+     "title": "Exercise 87",
+     "cell": "h86",
+     "pages": 1
+    },
+    {
+     "id": "exercise-88",
+     "title": "Exercise 88",
+     "cell": "h87",
+     "pages": 1
+    },
+    {
+     "id": "exercise-89",
+     "title": "Exercise 89",
+     "cell": "h88",
+     "pages": 1
+    },
+    {
+     "id": "exercise-90",
+     "title": "Exercise 90",
+     "cell": "h89",
+     "pages": 1
+    },
+    {
+     "id": "exercise-91",
+     "title": "Exercise 91",
+     "cell": "h90",
+     "pages": 1
+    },
+    {
+     "id": "exercise-92",
+     "title": "Exercise 92",
+     "cell": "h91",
+     "pages": 1
+    },
+    {
+     "id": "exercise-93",
+     "title": "Exercise 93",
+     "cell": "h92",
+     "pages": 1
+    },
+    {
+     "id": "exercise-94",
+     "title": "Exercise 94",
+     "cell": "h93",
+     "pages": 1
+    },
+    {
+     "id": "exercise-95",
+     "title": "Exercise 95",
+     "cell": "h94",
+     "pages": 1
+    },
+    {
+     "id": "exercise-96",
+     "title": "Exercise 96",
+     "cell": "h95",
+     "pages": 1
+    },
+    {
+     "id": "exercise-97",
+     "title": "Exercise 97",
+     "cell": "h96",
+     "pages": 1
+    },
+    {
+     "id": "exercise-98",
+     "title": "Exercise 98",
+     "cell": "h97",
+     "pages": 1
+    },
+    {
+     "id": "exercise-99",
+     "title": "Exercise 99",
+     "cell": "h98",
+     "pages": 1
+    },
+    {
+     "id": "exercise-100",
+     "title": "Exercise 100",
+     "cell": "h99",
+     "pages": 1
+    },
+    {
+     "id": "exercise-101",
+     "title": "Exercise 101",
+     "cell": "h100",
+     "pages": 1
+    },
+    {
+     "id": "exercise-102",
+     "title": "Exercise 102",
+     "cell": "h101",
+     "pages": 1
+    },
+    {
+     "id": "exercise-103",
+     "title": "Exercise 103",
+     "cell": "h102",
+     "pages": 1
+    },
+    {
+     "id": "exercise-104",
+     "title": "Exercise 104",
+     "cell": "h103",
+     "pages": 1
+    },
+    {
+     "id": "exercise-105",
+     "title": "Exercise 105",
+     "cell": "h104",
+     "pages": 1
+    },
+    {
+     "id": "exercise-106",
+     "title": "Exercise 106",
+     "cell": "h105",
+     "pages": 1
+    },
+    {
+     "id": "exercise-107",
+     "title": "Exercise 107",
+     "cell": "h106",
+     "pages": 1
+    },
+    {
+     "id": "exercise-108",
+     "title": "Exercise 108",
+     "cell": "h107",
+     "pages": 1
+    },
+    {
+     "id": "exercise-109",
+     "title": "Exercise 109",
+     "cell": "h108",
+     "pages": 1
+    },
+    {
+     "id": "exercise-110",
+     "title": "Exercise 110",
+     "cell": "h109",
+     "pages": 1
+    },
+    {
+     "id": "exercise-111",
+     "title": "Exercise 111",
+     "cell": "h110",
+     "pages": 1
+    },
+    {
+     "id": "exercise-112",
+     "title": "Exercise 112",
+     "cell": "h111",
+     "pages": 1
+    },
+    {
+     "id": "exercise-113",
+     "title": "Exercise 113",
+     "cell": "h112",
+     "pages": 1
+    },
+    {
+     "id": "exercise-114",
+     "title": "Exercise 114",
+     "cell": "h113",
+     "pages": 1
+    },
+    {
+     "id": "exercise-115",
+     "title": "Exercise 115",
+     "cell": "h114",
+     "pages": 1
+    },
+    {
+     "id": "exercise-116",
+     "title": "Exercise 116",
+     "cell": "h115",
+     "pages": 1
+    },
+    {
+     "id": "exercise-117",
+     "title": "Exercise 117",
+     "cell": "h116",
+     "pages": 1
+    },
+    {
+     "id": "exercise-118",
+     "title": "Exercise 118",
+     "cell": "h117",
+     "pages": 1
+    },
+    {
+     "id": "exercise-119",
+     "title": "Exercise 119",
+     "cell": "h118",
+     "pages": 1
+    },
+    {
+     "id": "exercise-120",
+     "title": "Exercise 120",
+     "cell": "h119",
+     "pages": 1
+    },
+    {
+     "id": "exercise-121",
+     "title": "Exercise 121",
+     "cell": "h120",
+     "pages": 1
+    },
+    {
+     "id": "exercise-122",
+     "title": "Exercise 122",
+     "cell": "h121",
+     "pages": 1
+    },
+    {
+     "id": "exercise-123",
+     "title": "Exercise 123",
+     "cell": "h122",
+     "pages": 1
+    },
+    {
+     "id": "exercise-124",
+     "title": "Exercise 124",
+     "cell": "h123",
+     "pages": 1
+    },
+    {
+     "id": "exercise-125",
+     "title": "Exercise 125",
+     "cell": "h124",
+     "pages": 1
+    },
+    {
+     "id": "exercise-126",
+     "title": "Exercise 126",
+     "cell": "h125",
+     "pages": 1
+    },
+    {
+     "id": "exercise-127",
+     "title": "Exercise 127",
+     "cell": "h126",
+     "pages": 1
+    },
+    {
+     "id": "exercise-128",
+     "title": "Exercise 128",
+     "cell": "h127",
+     "pages": 1
+    },
+    {
+     "id": "exercise-129",
+     "title": "Exercise 129",
+     "cell": "h128",
+     "pages": 1
+    },
+    {
+     "id": "exercise-130",
+     "title": "Exercise 130",
+     "cell": "h129",
+     "pages": 1
+    },
+    {
+     "id": "exercise-131",
+     "title": "Exercise 131",
+     "cell": "h130",
+     "pages": 1
+    },
+    {
+     "id": "exercise-132",
+     "title": "Exercise 132",
+     "cell": "h131",
+     "pages": 1
+    },
+    {
+     "id": "exercise-133",
+     "title": "Exercise 133",
+     "cell": "h132",
+     "pages": 1
+    },
+    {
+     "id": "exercise-134",
+     "title": "Exercise 134",
+     "cell": "h133",
+     "pages": 1
+    },
+    {
+     "id": "exercise-135",
+     "title": "Exercise 135",
+     "cell": "h134",
+     "pages": 1
+    },
+    {
+     "id": "exercise-136",
+     "title": "Exercise 136",
+     "cell": "h135",
+     "pages": 1
+    },
+    {
+     "id": "exercise-137",
+     "title": "Exercise 137",
+     "cell": "h136",
+     "pages": 1
+    },
+    {
+     "id": "exercise-138",
+     "title": "Exercise 138",
+     "cell": "h137",
+     "pages": 1
+    },
+    {
+     "id": "exercise-139",
+     "title": "Exercise 139",
+     "cell": "h138",
+     "pages": 1
+    },
+    {
+     "id": "exercise-140",
+     "title": "Exercise 140",
+     "cell": "h139",
+     "pages": 1
+    },
+    {
+     "id": "exercise-141",
+     "title": "Exercise 141",
+     "cell": "h140",
+     "pages": 1
+    },
+    {
+     "id": "exercise-142",
+     "title": "Exercise 142",
+     "cell": "h141",
+     "pages": 1
+    },
+    {
+     "id": "exercise-143",
+     "title": "Exercise 143",
+     "cell": "h142",
+     "pages": 1
+    },
+    {
+     "id": "exercise-144",
+     "title": "Exercise 144",
+     "cell": "h143",
+     "pages": 1
+    },
+    {
+     "id": "exercise-145",
+     "title": "Exercise 145",
+     "cell": "h144",
+     "pages": 1
+    },
+    {
+     "id": "exercise-146",
+     "title": "Exercise 146",
+     "cell": "h145",
+     "pages": 1
+    },
+    {
+     "id": "exercise-147",
+     "title": "Exercise 147",
+     "cell": "h146",
+     "pages": 1
+    },
+    {
+     "id": "exercise-148",
+     "title": "Exercise 148",
+     "cell": "h147",
+     "pages": 1
+    },
+    {
+     "id": "exercise-149",
+     "title": "Exercise 149",
+     "cell": "h148",
+     "pages": 1
+    },
+    {
+     "id": "exercise-150",
+     "title": "Exercise 150",
+     "cell": "h149",
+     "pages": 1
+    },
+    {
+     "id": "exercise-151",
+     "title": "Exercise 151",
+     "cell": "h150",
+     "pages": 1
+    },
+    {
+     "id": "exercise-152",
+     "title": "Exercise 152",
+     "cell": "h151",
+     "pages": 1
+    },
+    {
+     "id": "exercise-153",
+     "title": "Exercise 153",
+     "cell": "h152",
+     "pages": 1
+    },
+    {
+     "id": "exercise-154",
+     "title": "Exercise 154",
+     "cell": "h153",
+     "pages": 1
+    },
+    {
+     "id": "exercise-155",
+     "title": "Exercise 155",
+     "cell": "h154",
+     "pages": 1
+    },
+    {
+     "id": "exercise-156",
+     "title": "Exercise 156",
+     "cell": "h155",
+     "pages": 1
+    },
+    {
+     "id": "exercise-157",
+     "title": "Exercise 157",
+     "cell": "h156",
+     "pages": 1
+    },
+    {
+     "id": "exercise-158",
+     "title": "Exercise 158",
+     "cell": "h157",
+     "pages": 1
+    },
+    {
+     "id": "exercise-159",
+     "title": "Exercise 159",
+     "cell": "h158",
+     "pages": 1
+    },
+    {
+     "id": "exercise-160",
+     "title": "Exercise 160",
+     "cell": "h159",
+     "pages": 1
+    },
+    {
+     "id": "exercise-161",
+     "title": "Exercise 161",
+     "cell": "h160",
+     "pages": 1
+    },
+    {
+     "id": "exercise-162",
+     "title": "Exercise 162",
+     "cell": "h161",
+     "pages": 1
+    },
+    {
+     "id": "exercise-163",
+     "title": "Exercise 163",
+     "cell": "h162",
+     "pages": 1
+    },
+    {
+     "id": "exercise-164",
+     "title": "Exercise 164",
+     "cell": "h163",
+     "pages": 1
+    },
+    {
+     "id": "exercise-165",
+     "title": "Exercise 165",
+     "cell": "h164",
+     "pages": 1
+    },
+    {
+     "id": "exercise-166",
+     "title": "Exercise 166",
+     "cell": "h165",
+     "pages": 1
+    },
+    {
+     "id": "exercise-167",
+     "title": "Exercise 167",
+     "cell": "h166",
+     "pages": 1
+    },
+    {
+     "id": "exercise-168",
+     "title": "Exercise 168",
+     "cell": "h167",
+     "pages": 1
+    },
+    {
+     "id": "exercise-169",
+     "title": "Exercise 169",
+     "cell": "h168",
+     "pages": 1
+    },
+    {
+     "id": "exercise-170",
+     "title": "Exercise 170",
+     "cell": "h169",
+     "pages": 1
+    },
+    {
+     "id": "exercise-171",
+     "title": "Exercise 171",
+     "cell": "h170",
+     "pages": 1
+    },
+    {
+     "id": "exercise-172",
+     "title": "Exercise 172",
+     "cell": "h171",
+     "pages": 1
+    },
+    {
+     "id": "exercise-173",
+     "title": "Exercise 173",
+     "cell": "h172",
+     "pages": 1
+    },
+    {
+     "id": "exercise-174",
+     "title": "Exercise 174",
+     "cell": "h173",
+     "pages": 1
+    },
+    {
+     "id": "exercise-175",
+     "title": "Exercise 175",
+     "cell": "h174",
+     "pages": 1
+    },
+    {
+     "id": "exercise-176",
+     "title": "Exercise 176",
+     "cell": "h175",
+     "pages": 1
+    },
+    {
+     "id": "exercise-177",
+     "title": "Exercise 177",
+     "cell": "h176",
+     "pages": 1
+    },
+    {
+     "id": "exercise-178",
+     "title": "Exercise 178",
+     "cell": "h177",
+     "pages": 1
+    },
+    {
+     "id": "exercise-179",
+     "title": "Exercise 179",
+     "cell": "h178",
+     "pages": 1
+    },
+    {
+     "id": "exercise-180",
+     "title": "Exercise 180",
+     "cell": "h179",
+     "pages": 1
+    },
+    {
+     "id": "exercise-181",
+     "title": "Exercise 181",
+     "cell": "h180",
+     "pages": 1
+    },
+    {
+     "id": "exercise-182",
+     "title": "Exercise 182",
+     "cell": "h181",
+     "pages": 1
+    },
+    {
+     "id": "exercise-183",
+     "title": "Exercise 183",
+     "cell": "h182",
+     "pages": 1
+    },
+    {
+     "id": "exercise-184",
+     "title": "Exercise 184",
+     "cell": "h183",
+     "pages": 1
+    },
+    {
+     "id": "exercise-185",
+     "title": "Exercise 185",
+     "cell": "h184",
+     "pages": 1
+    },
+    {
+     "id": "exercise-186",
+     "title": "Exercise 186",
+     "cell": "h185",
+     "pages": 1
+    },
+    {
+     "id": "exercise-187",
+     "title": "Exercise 187",
+     "cell": "h186",
+     "pages": 1
+    },
+    {
+     "id": "exercise-188",
+     "title": "Exercise 188",
+     "cell": "h187",
+     "pages": 1
+    },
+    {
+     "id": "exercise-189",
+     "title": "Exercise 189",
+     "cell": "h188",
+     "pages": 1
+    },
+    {
+     "id": "exercise-190",
+     "title": "Exercise 190",
+     "cell": "h189",
+     "pages": 1
+    },
+    {
+     "id": "exercise-191",
+     "title": "Exercise 191",
+     "cell": "h190",
+     "pages": 1
+    },
+    {
+     "id": "exercise-192",
+     "title": "Exercise 192",
+     "cell": "h191",
+     "pages": 1
+    },
+    {
+     "id": "exercise-193",
+     "title": "Exercise 193",
+     "cell": "h192",
+     "pages": 1
+    },
+    {
+     "id": "exercise-194",
+     "title": "Exercise 194",
+     "cell": "h193",
+     "pages": 1
+    },
+    {
+     "id": "exercise-195",
+     "title": "Exercise 195",
+     "cell": "h194",
+     "pages": 1
+    },
+    {
+     "id": "exercise-196",
+     "title": "Exercise 196",
+     "cell": "h195",
+     "pages": 1
+    },
+    {
+     "id": "exercise-197",
+     "title": "Exercise 197",
+     "cell": "h196",
+     "pages": 1
+    },
+    {
+     "id": "exercise-198",
+     "title": "Exercise 198",
+     "cell": "h197",
+     "pages": 1
+    },
+    {
+     "id": "exercise-199",
+     "title": "Exercise 199",
+     "cell": "h198",
+     "pages": 1
+    },
+    {
+     "id": "exercise-200",
+     "title": "Exercise 200",
+     "cell": "h199",
+     "pages": 1
+    }
+   ]
+  }
+ ],
+ "readOutline": [
+  {
+   "name": "valid",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "absent",
+   "outline": null,
+   "out": null
+  },
+  {
+   "name": "not an object (array)",
+   "outline": [
+    1,
+    2
+   ],
+   "out": {
+    "error": "the notebook's Gradescope outline isn't an object"
+   }
+  },
+  {
+   "name": "not an object (string)",
+   "outline": "letter",
+   "out": {
+    "error": "the notebook's Gradescope outline isn't an object"
+   }
+  },
+  {
+   "name": "unknown version",
+   "outline": {
+    "v": 2,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has an unknown version"
+   }
+  },
+  {
+   "name": "unknown top-level field is ignored",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ],
+    "extra": true
+   },
+   "out": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown paper",
+   "outline": {
+    "v": 1,
+    "paper": "legal",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline names an unknown paper size"
+   }
+  },
+  {
+   "name": "no exercises",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": []
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has no exercises, or too many"
+   }
+  },
+  {
+   "name": "too many exercises (201)",
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "e0",
+      "title": "E",
+      "cell": "c0",
+      "pages": 1
+     },
+     {
+      "id": "e1",
+      "title": "E",
+      "cell": "c1",
+      "pages": 1
+     },
+     {
+      "id": "e2",
+      "title": "E",
+      "cell": "c2",
+      "pages": 1
+     },
+     {
+      "id": "e3",
+      "title": "E",
+      "cell": "c3",
+      "pages": 1
+     },
+     {
+      "id": "e4",
+      "title": "E",
+      "cell": "c4",
+      "pages": 1
+     },
+     {
+      "id": "e5",
+      "title": "E",
+      "cell": "c5",
+      "pages": 1
+     },
+     {
+      "id": "e6",
+      "title": "E",
+      "cell": "c6",
+      "pages": 1
+     },
+     {
+      "id": "e7",
+      "title": "E",
+      "cell": "c7",
+      "pages": 1
+     },
+     {
+      "id": "e8",
+      "title": "E",
+      "cell": "c8",
+      "pages": 1
+     },
+     {
+      "id": "e9",
+      "title": "E",
+      "cell": "c9",
+      "pages": 1
+     },
+     {
+      "id": "e10",
+      "title": "E",
+      "cell": "c10",
+      "pages": 1
+     },
+     {
+      "id": "e11",
+      "title": "E",
+      "cell": "c11",
+      "pages": 1
+     },
+     {
+      "id": "e12",
+      "title": "E",
+      "cell": "c12",
+      "pages": 1
+     },
+     {
+      "id": "e13",
+      "title": "E",
+      "cell": "c13",
+      "pages": 1
+     },
+     {
+      "id": "e14",
+      "title": "E",
+      "cell": "c14",
+      "pages": 1
+     },
+     {
+      "id": "e15",
+      "title": "E",
+      "cell": "c15",
+      "pages": 1
+     },
+     {
+      "id": "e16",
+      "title": "E",
+      "cell": "c16",
+      "pages": 1
+     },
+     {
+      "id": "e17",
+      "title": "E",
+      "cell": "c17",
+      "pages": 1
+     },
+     {
+      "id": "e18",
+      "title": "E",
+      "cell": "c18",
+      "pages": 1
+     },
+     {
+      "id": "e19",
+      "title": "E",
+      "cell": "c19",
+      "pages": 1
+     },
+     {
+      "id": "e20",
+      "title": "E",
+      "cell": "c20",
+      "pages": 1
+     },
+     {
+      "id": "e21",
+      "title": "E",
+      "cell": "c21",
+      "pages": 1
+     },
+     {
+      "id": "e22",
+      "title": "E",
+      "cell": "c22",
+      "pages": 1
+     },
+     {
+      "id": "e23",
+      "title": "E",
+      "cell": "c23",
+      "pages": 1
+     },
+     {
+      "id": "e24",
+      "title": "E",
+      "cell": "c24",
+      "pages": 1
+     },
+     {
+      "id": "e25",
+      "title": "E",
+      "cell": "c25",
+      "pages": 1
+     },
+     {
+      "id": "e26",
+      "title": "E",
+      "cell": "c26",
+      "pages": 1
+     },
+     {
+      "id": "e27",
+      "title": "E",
+      "cell": "c27",
+      "pages": 1
+     },
+     {
+      "id": "e28",
+      "title": "E",
+      "cell": "c28",
+      "pages": 1
+     },
+     {
+      "id": "e29",
+      "title": "E",
+      "cell": "c29",
+      "pages": 1
+     },
+     {
+      "id": "e30",
+      "title": "E",
+      "cell": "c30",
+      "pages": 1
+     },
+     {
+      "id": "e31",
+      "title": "E",
+      "cell": "c31",
+      "pages": 1
+     },
+     {
+      "id": "e32",
+      "title": "E",
+      "cell": "c32",
+      "pages": 1
+     },
+     {
+      "id": "e33",
+      "title": "E",
+      "cell": "c33",
+      "pages": 1
+     },
+     {
+      "id": "e34",
+      "title": "E",
+      "cell": "c34",
+      "pages": 1
+     },
+     {
+      "id": "e35",
+      "title": "E",
+      "cell": "c35",
+      "pages": 1
+     },
+     {
+      "id": "e36",
+      "title": "E",
+      "cell": "c36",
+      "pages": 1
+     },
+     {
+      "id": "e37",
+      "title": "E",
+      "cell": "c37",
+      "pages": 1
+     },
+     {
+      "id": "e38",
+      "title": "E",
+      "cell": "c38",
+      "pages": 1
+     },
+     {
+      "id": "e39",
+      "title": "E",
+      "cell": "c39",
+      "pages": 1
+     },
+     {
+      "id": "e40",
+      "title": "E",
+      "cell": "c40",
+      "pages": 1
+     },
+     {
+      "id": "e41",
+      "title": "E",
+      "cell": "c41",
+      "pages": 1
+     },
+     {
+      "id": "e42",
+      "title": "E",
+      "cell": "c42",
+      "pages": 1
+     },
+     {
+      "id": "e43",
+      "title": "E",
+      "cell": "c43",
+      "pages": 1
+     },
+     {
+      "id": "e44",
+      "title": "E",
+      "cell": "c44",
+      "pages": 1
+     },
+     {
+      "id": "e45",
+      "title": "E",
+      "cell": "c45",
+      "pages": 1
+     },
+     {
+      "id": "e46",
+      "title": "E",
+      "cell": "c46",
+      "pages": 1
+     },
+     {
+      "id": "e47",
+      "title": "E",
+      "cell": "c47",
+      "pages": 1
+     },
+     {
+      "id": "e48",
+      "title": "E",
+      "cell": "c48",
+      "pages": 1
+     },
+     {
+      "id": "e49",
+      "title": "E",
+      "cell": "c49",
+      "pages": 1
+     },
+     {
+      "id": "e50",
+      "title": "E",
+      "cell": "c50",
+      "pages": 1
+     },
+     {
+      "id": "e51",
+      "title": "E",
+      "cell": "c51",
+      "pages": 1
+     },
+     {
+      "id": "e52",
+      "title": "E",
+      "cell": "c52",
+      "pages": 1
+     },
+     {
+      "id": "e53",
+      "title": "E",
+      "cell": "c53",
+      "pages": 1
+     },
+     {
+      "id": "e54",
+      "title": "E",
+      "cell": "c54",
+      "pages": 1
+     },
+     {
+      "id": "e55",
+      "title": "E",
+      "cell": "c55",
+      "pages": 1
+     },
+     {
+      "id": "e56",
+      "title": "E",
+      "cell": "c56",
+      "pages": 1
+     },
+     {
+      "id": "e57",
+      "title": "E",
+      "cell": "c57",
+      "pages": 1
+     },
+     {
+      "id": "e58",
+      "title": "E",
+      "cell": "c58",
+      "pages": 1
+     },
+     {
+      "id": "e59",
+      "title": "E",
+      "cell": "c59",
+      "pages": 1
+     },
+     {
+      "id": "e60",
+      "title": "E",
+      "cell": "c60",
+      "pages": 1
+     },
+     {
+      "id": "e61",
+      "title": "E",
+      "cell": "c61",
+      "pages": 1
+     },
+     {
+      "id": "e62",
+      "title": "E",
+      "cell": "c62",
+      "pages": 1
+     },
+     {
+      "id": "e63",
+      "title": "E",
+      "cell": "c63",
+      "pages": 1
+     },
+     {
+      "id": "e64",
+      "title": "E",
+      "cell": "c64",
+      "pages": 1
+     },
+     {
+      "id": "e65",
+      "title": "E",
+      "cell": "c65",
+      "pages": 1
+     },
+     {
+      "id": "e66",
+      "title": "E",
+      "cell": "c66",
+      "pages": 1
+     },
+     {
+      "id": "e67",
+      "title": "E",
+      "cell": "c67",
+      "pages": 1
+     },
+     {
+      "id": "e68",
+      "title": "E",
+      "cell": "c68",
+      "pages": 1
+     },
+     {
+      "id": "e69",
+      "title": "E",
+      "cell": "c69",
+      "pages": 1
+     },
+     {
+      "id": "e70",
+      "title": "E",
+      "cell": "c70",
+      "pages": 1
+     },
+     {
+      "id": "e71",
+      "title": "E",
+      "cell": "c71",
+      "pages": 1
+     },
+     {
+      "id": "e72",
+      "title": "E",
+      "cell": "c72",
+      "pages": 1
+     },
+     {
+      "id": "e73",
+      "title": "E",
+      "cell": "c73",
+      "pages": 1
+     },
+     {
+      "id": "e74",
+      "title": "E",
+      "cell": "c74",
+      "pages": 1
+     },
+     {
+      "id": "e75",
+      "title": "E",
+      "cell": "c75",
+      "pages": 1
+     },
+     {
+      "id": "e76",
+      "title": "E",
+      "cell": "c76",
+      "pages": 1
+     },
+     {
+      "id": "e77",
+      "title": "E",
+      "cell": "c77",
+      "pages": 1
+     },
+     {
+      "id": "e78",
+      "title": "E",
+      "cell": "c78",
+      "pages": 1
+     },
+     {
+      "id": "e79",
+      "title": "E",
+      "cell": "c79",
+      "pages": 1
+     },
+     {
+      "id": "e80",
+      "title": "E",
+      "cell": "c80",
+      "pages": 1
+     },
+     {
+      "id": "e81",
+      "title": "E",
+      "cell": "c81",
+      "pages": 1
+     },
+     {
+      "id": "e82",
+      "title": "E",
+      "cell": "c82",
+      "pages": 1
+     },
+     {
+      "id": "e83",
+      "title": "E",
+      "cell": "c83",
+      "pages": 1
+     },
+     {
+      "id": "e84",
+      "title": "E",
+      "cell": "c84",
+      "pages": 1
+     },
+     {
+      "id": "e85",
+      "title": "E",
+      "cell": "c85",
+      "pages": 1
+     },
+     {
+      "id": "e86",
+      "title": "E",
+      "cell": "c86",
+      "pages": 1
+     },
+     {
+      "id": "e87",
+      "title": "E",
+      "cell": "c87",
+      "pages": 1
+     },
+     {
+      "id": "e88",
+      "title": "E",
+      "cell": "c88",
+      "pages": 1
+     },
+     {
+      "id": "e89",
+      "title": "E",
+      "cell": "c89",
+      "pages": 1
+     },
+     {
+      "id": "e90",
+      "title": "E",
+      "cell": "c90",
+      "pages": 1
+     },
+     {
+      "id": "e91",
+      "title": "E",
+      "cell": "c91",
+      "pages": 1
+     },
+     {
+      "id": "e92",
+      "title": "E",
+      "cell": "c92",
+      "pages": 1
+     },
+     {
+      "id": "e93",
+      "title": "E",
+      "cell": "c93",
+      "pages": 1
+     },
+     {
+      "id": "e94",
+      "title": "E",
+      "cell": "c94",
+      "pages": 1
+     },
+     {
+      "id": "e95",
+      "title": "E",
+      "cell": "c95",
+      "pages": 1
+     },
+     {
+      "id": "e96",
+      "title": "E",
+      "cell": "c96",
+      "pages": 1
+     },
+     {
+      "id": "e97",
+      "title": "E",
+      "cell": "c97",
+      "pages": 1
+     },
+     {
+      "id": "e98",
+      "title": "E",
+      "cell": "c98",
+      "pages": 1
+     },
+     {
+      "id": "e99",
+      "title": "E",
+      "cell": "c99",
+      "pages": 1
+     },
+     {
+      "id": "e100",
+      "title": "E",
+      "cell": "c100",
+      "pages": 1
+     },
+     {
+      "id": "e101",
+      "title": "E",
+      "cell": "c101",
+      "pages": 1
+     },
+     {
+      "id": "e102",
+      "title": "E",
+      "cell": "c102",
+      "pages": 1
+     },
+     {
+      "id": "e103",
+      "title": "E",
+      "cell": "c103",
+      "pages": 1
+     },
+     {
+      "id": "e104",
+      "title": "E",
+      "cell": "c104",
+      "pages": 1
+     },
+     {
+      "id": "e105",
+      "title": "E",
+      "cell": "c105",
+      "pages": 1
+     },
+     {
+      "id": "e106",
+      "title": "E",
+      "cell": "c106",
+      "pages": 1
+     },
+     {
+      "id": "e107",
+      "title": "E",
+      "cell": "c107",
+      "pages": 1
+     },
+     {
+      "id": "e108",
+      "title": "E",
+      "cell": "c108",
+      "pages": 1
+     },
+     {
+      "id": "e109",
+      "title": "E",
+      "cell": "c109",
+      "pages": 1
+     },
+     {
+      "id": "e110",
+      "title": "E",
+      "cell": "c110",
+      "pages": 1
+     },
+     {
+      "id": "e111",
+      "title": "E",
+      "cell": "c111",
+      "pages": 1
+     },
+     {
+      "id": "e112",
+      "title": "E",
+      "cell": "c112",
+      "pages": 1
+     },
+     {
+      "id": "e113",
+      "title": "E",
+      "cell": "c113",
+      "pages": 1
+     },
+     {
+      "id": "e114",
+      "title": "E",
+      "cell": "c114",
+      "pages": 1
+     },
+     {
+      "id": "e115",
+      "title": "E",
+      "cell": "c115",
+      "pages": 1
+     },
+     {
+      "id": "e116",
+      "title": "E",
+      "cell": "c116",
+      "pages": 1
+     },
+     {
+      "id": "e117",
+      "title": "E",
+      "cell": "c117",
+      "pages": 1
+     },
+     {
+      "id": "e118",
+      "title": "E",
+      "cell": "c118",
+      "pages": 1
+     },
+     {
+      "id": "e119",
+      "title": "E",
+      "cell": "c119",
+      "pages": 1
+     },
+     {
+      "id": "e120",
+      "title": "E",
+      "cell": "c120",
+      "pages": 1
+     },
+     {
+      "id": "e121",
+      "title": "E",
+      "cell": "c121",
+      "pages": 1
+     },
+     {
+      "id": "e122",
+      "title": "E",
+      "cell": "c122",
+      "pages": 1
+     },
+     {
+      "id": "e123",
+      "title": "E",
+      "cell": "c123",
+      "pages": 1
+     },
+     {
+      "id": "e124",
+      "title": "E",
+      "cell": "c124",
+      "pages": 1
+     },
+     {
+      "id": "e125",
+      "title": "E",
+      "cell": "c125",
+      "pages": 1
+     },
+     {
+      "id": "e126",
+      "title": "E",
+      "cell": "c126",
+      "pages": 1
+     },
+     {
+      "id": "e127",
+      "title": "E",
+      "cell": "c127",
+      "pages": 1
+     },
+     {
+      "id": "e128",
+      "title": "E",
+      "cell": "c128",
+      "pages": 1
+     },
+     {
+      "id": "e129",
+      "title": "E",
+      "cell": "c129",
+      "pages": 1
+     },
+     {
+      "id": "e130",
+      "title": "E",
+      "cell": "c130",
+      "pages": 1
+     },
+     {
+      "id": "e131",
+      "title": "E",
+      "cell": "c131",
+      "pages": 1
+     },
+     {
+      "id": "e132",
+      "title": "E",
+      "cell": "c132",
+      "pages": 1
+     },
+     {
+      "id": "e133",
+      "title": "E",
+      "cell": "c133",
+      "pages": 1
+     },
+     {
+      "id": "e134",
+      "title": "E",
+      "cell": "c134",
+      "pages": 1
+     },
+     {
+      "id": "e135",
+      "title": "E",
+      "cell": "c135",
+      "pages": 1
+     },
+     {
+      "id": "e136",
+      "title": "E",
+      "cell": "c136",
+      "pages": 1
+     },
+     {
+      "id": "e137",
+      "title": "E",
+      "cell": "c137",
+      "pages": 1
+     },
+     {
+      "id": "e138",
+      "title": "E",
+      "cell": "c138",
+      "pages": 1
+     },
+     {
+      "id": "e139",
+      "title": "E",
+      "cell": "c139",
+      "pages": 1
+     },
+     {
+      "id": "e140",
+      "title": "E",
+      "cell": "c140",
+      "pages": 1
+     },
+     {
+      "id": "e141",
+      "title": "E",
+      "cell": "c141",
+      "pages": 1
+     },
+     {
+      "id": "e142",
+      "title": "E",
+      "cell": "c142",
+      "pages": 1
+     },
+     {
+      "id": "e143",
+      "title": "E",
+      "cell": "c143",
+      "pages": 1
+     },
+     {
+      "id": "e144",
+      "title": "E",
+      "cell": "c144",
+      "pages": 1
+     },
+     {
+      "id": "e145",
+      "title": "E",
+      "cell": "c145",
+      "pages": 1
+     },
+     {
+      "id": "e146",
+      "title": "E",
+      "cell": "c146",
+      "pages": 1
+     },
+     {
+      "id": "e147",
+      "title": "E",
+      "cell": "c147",
+      "pages": 1
+     },
+     {
+      "id": "e148",
+      "title": "E",
+      "cell": "c148",
+      "pages": 1
+     },
+     {
+      "id": "e149",
+      "title": "E",
+      "cell": "c149",
+      "pages": 1
+     },
+     {
+      "id": "e150",
+      "title": "E",
+      "cell": "c150",
+      "pages": 1
+     },
+     {
+      "id": "e151",
+      "title": "E",
+      "cell": "c151",
+      "pages": 1
+     },
+     {
+      "id": "e152",
+      "title": "E",
+      "cell": "c152",
+      "pages": 1
+     },
+     {
+      "id": "e153",
+      "title": "E",
+      "cell": "c153",
+      "pages": 1
+     },
+     {
+      "id": "e154",
+      "title": "E",
+      "cell": "c154",
+      "pages": 1
+     },
+     {
+      "id": "e155",
+      "title": "E",
+      "cell": "c155",
+      "pages": 1
+     },
+     {
+      "id": "e156",
+      "title": "E",
+      "cell": "c156",
+      "pages": 1
+     },
+     {
+      "id": "e157",
+      "title": "E",
+      "cell": "c157",
+      "pages": 1
+     },
+     {
+      "id": "e158",
+      "title": "E",
+      "cell": "c158",
+      "pages": 1
+     },
+     {
+      "id": "e159",
+      "title": "E",
+      "cell": "c159",
+      "pages": 1
+     },
+     {
+      "id": "e160",
+      "title": "E",
+      "cell": "c160",
+      "pages": 1
+     },
+     {
+      "id": "e161",
+      "title": "E",
+      "cell": "c161",
+      "pages": 1
+     },
+     {
+      "id": "e162",
+      "title": "E",
+      "cell": "c162",
+      "pages": 1
+     },
+     {
+      "id": "e163",
+      "title": "E",
+      "cell": "c163",
+      "pages": 1
+     },
+     {
+      "id": "e164",
+      "title": "E",
+      "cell": "c164",
+      "pages": 1
+     },
+     {
+      "id": "e165",
+      "title": "E",
+      "cell": "c165",
+      "pages": 1
+     },
+     {
+      "id": "e166",
+      "title": "E",
+      "cell": "c166",
+      "pages": 1
+     },
+     {
+      "id": "e167",
+      "title": "E",
+      "cell": "c167",
+      "pages": 1
+     },
+     {
+      "id": "e168",
+      "title": "E",
+      "cell": "c168",
+      "pages": 1
+     },
+     {
+      "id": "e169",
+      "title": "E",
+      "cell": "c169",
+      "pages": 1
+     },
+     {
+      "id": "e170",
+      "title": "E",
+      "cell": "c170",
+      "pages": 1
+     },
+     {
+      "id": "e171",
+      "title": "E",
+      "cell": "c171",
+      "pages": 1
+     },
+     {
+      "id": "e172",
+      "title": "E",
+      "cell": "c172",
+      "pages": 1
+     },
+     {
+      "id": "e173",
+      "title": "E",
+      "cell": "c173",
+      "pages": 1
+     },
+     {
+      "id": "e174",
+      "title": "E",
+      "cell": "c174",
+      "pages": 1
+     },
+     {
+      "id": "e175",
+      "title": "E",
+      "cell": "c175",
+      "pages": 1
+     },
+     {
+      "id": "e176",
+      "title": "E",
+      "cell": "c176",
+      "pages": 1
+     },
+     {
+      "id": "e177",
+      "title": "E",
+      "cell": "c177",
+      "pages": 1
+     },
+     {
+      "id": "e178",
+      "title": "E",
+      "cell": "c178",
+      "pages": 1
+     },
+     {
+      "id": "e179",
+      "title": "E",
+      "cell": "c179",
+      "pages": 1
+     },
+     {
+      "id": "e180",
+      "title": "E",
+      "cell": "c180",
+      "pages": 1
+     },
+     {
+      "id": "e181",
+      "title": "E",
+      "cell": "c181",
+      "pages": 1
+     },
+     {
+      "id": "e182",
+      "title": "E",
+      "cell": "c182",
+      "pages": 1
+     },
+     {
+      "id": "e183",
+      "title": "E",
+      "cell": "c183",
+      "pages": 1
+     },
+     {
+      "id": "e184",
+      "title": "E",
+      "cell": "c184",
+      "pages": 1
+     },
+     {
+      "id": "e185",
+      "title": "E",
+      "cell": "c185",
+      "pages": 1
+     },
+     {
+      "id": "e186",
+      "title": "E",
+      "cell": "c186",
+      "pages": 1
+     },
+     {
+      "id": "e187",
+      "title": "E",
+      "cell": "c187",
+      "pages": 1
+     },
+     {
+      "id": "e188",
+      "title": "E",
+      "cell": "c188",
+      "pages": 1
+     },
+     {
+      "id": "e189",
+      "title": "E",
+      "cell": "c189",
+      "pages": 1
+     },
+     {
+      "id": "e190",
+      "title": "E",
+      "cell": "c190",
+      "pages": 1
+     },
+     {
+      "id": "e191",
+      "title": "E",
+      "cell": "c191",
+      "pages": 1
+     },
+     {
+      "id": "e192",
+      "title": "E",
+      "cell": "c192",
+      "pages": 1
+     },
+     {
+      "id": "e193",
+      "title": "E",
+      "cell": "c193",
+      "pages": 1
+     },
+     {
+      "id": "e194",
+      "title": "E",
+      "cell": "c194",
+      "pages": 1
+     },
+     {
+      "id": "e195",
+      "title": "E",
+      "cell": "c195",
+      "pages": 1
+     },
+     {
+      "id": "e196",
+      "title": "E",
+      "cell": "c196",
+      "pages": 1
+     },
+     {
+      "id": "e197",
+      "title": "E",
+      "cell": "c197",
+      "pages": 1
+     },
+     {
+      "id": "e198",
+      "title": "E",
+      "cell": "c198",
+      "pages": 1
+     },
+     {
+      "id": "e199",
+      "title": "E",
+      "cell": "c199",
+      "pages": 1
+     },
+     {
+      "id": "e200",
+      "title": "E",
+      "cell": "c200",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has no exercises, or too many"
+   }
+  },
+  {
+   "name": "exercise not an object",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     "x"
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has an exercise that isn't an object"
+   }
+  },
+  {
+   "name": "exercise unknown field is ignored",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1,
+      "points": 5
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "bad id (uppercase)",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "Ex1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a missing or repeated exercise id"
+   }
+  },
+  {
+   "name": "repeated id",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-1",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a missing or repeated exercise id"
+   }
+  },
+  {
+   "name": "empty title",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "  ",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a bad title for exercise-1"
+   }
+  },
+  {
+   "name": "title too long (121)",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a bad title for exercise-1"
+   }
+  },
+  {
+   "name": "repeated first cell",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "c",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a missing or repeated first cell for exercise-2"
+   }
+  },
+  {
+   "name": "pages 0",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 0
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a page budget for exercise-1 outside 1–20"
+   }
+  },
+  {
+   "name": "pages 21",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 21
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a page budget for exercise-1 outside 1–20"
+   }
+  },
+  {
+   "name": "pages 1.5",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1.5
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "error": "the notebook's Gradescope outline has a page budget for exercise-1 outside 1–20"
+   }
+  },
+  {
+   "name": "pages 20 (the limit)",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 20
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 20
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "a4",
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "false is malformed, not absent",
+   "outline": false,
+   "out": {
+    "error": "the notebook's Gradescope outline isn't an object"
+   }
+  },
+  {
+   "name": "0 is malformed, not absent",
+   "outline": 0,
+   "out": {
+    "error": "the notebook's Gradescope outline isn't an object"
+   }
+  },
+  {
+   "name": "an empty string is malformed, not absent",
+   "outline": "",
+   "out": {
+    "error": "the notebook's Gradescope outline isn't an object"
+   }
+  },
+  {
+   "name": "200 exercises (the limit)",
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "e0",
+      "title": "E",
+      "cell": "c0",
+      "pages": 1
+     },
+     {
+      "id": "e1",
+      "title": "E",
+      "cell": "c1",
+      "pages": 1
+     },
+     {
+      "id": "e2",
+      "title": "E",
+      "cell": "c2",
+      "pages": 1
+     },
+     {
+      "id": "e3",
+      "title": "E",
+      "cell": "c3",
+      "pages": 1
+     },
+     {
+      "id": "e4",
+      "title": "E",
+      "cell": "c4",
+      "pages": 1
+     },
+     {
+      "id": "e5",
+      "title": "E",
+      "cell": "c5",
+      "pages": 1
+     },
+     {
+      "id": "e6",
+      "title": "E",
+      "cell": "c6",
+      "pages": 1
+     },
+     {
+      "id": "e7",
+      "title": "E",
+      "cell": "c7",
+      "pages": 1
+     },
+     {
+      "id": "e8",
+      "title": "E",
+      "cell": "c8",
+      "pages": 1
+     },
+     {
+      "id": "e9",
+      "title": "E",
+      "cell": "c9",
+      "pages": 1
+     },
+     {
+      "id": "e10",
+      "title": "E",
+      "cell": "c10",
+      "pages": 1
+     },
+     {
+      "id": "e11",
+      "title": "E",
+      "cell": "c11",
+      "pages": 1
+     },
+     {
+      "id": "e12",
+      "title": "E",
+      "cell": "c12",
+      "pages": 1
+     },
+     {
+      "id": "e13",
+      "title": "E",
+      "cell": "c13",
+      "pages": 1
+     },
+     {
+      "id": "e14",
+      "title": "E",
+      "cell": "c14",
+      "pages": 1
+     },
+     {
+      "id": "e15",
+      "title": "E",
+      "cell": "c15",
+      "pages": 1
+     },
+     {
+      "id": "e16",
+      "title": "E",
+      "cell": "c16",
+      "pages": 1
+     },
+     {
+      "id": "e17",
+      "title": "E",
+      "cell": "c17",
+      "pages": 1
+     },
+     {
+      "id": "e18",
+      "title": "E",
+      "cell": "c18",
+      "pages": 1
+     },
+     {
+      "id": "e19",
+      "title": "E",
+      "cell": "c19",
+      "pages": 1
+     },
+     {
+      "id": "e20",
+      "title": "E",
+      "cell": "c20",
+      "pages": 1
+     },
+     {
+      "id": "e21",
+      "title": "E",
+      "cell": "c21",
+      "pages": 1
+     },
+     {
+      "id": "e22",
+      "title": "E",
+      "cell": "c22",
+      "pages": 1
+     },
+     {
+      "id": "e23",
+      "title": "E",
+      "cell": "c23",
+      "pages": 1
+     },
+     {
+      "id": "e24",
+      "title": "E",
+      "cell": "c24",
+      "pages": 1
+     },
+     {
+      "id": "e25",
+      "title": "E",
+      "cell": "c25",
+      "pages": 1
+     },
+     {
+      "id": "e26",
+      "title": "E",
+      "cell": "c26",
+      "pages": 1
+     },
+     {
+      "id": "e27",
+      "title": "E",
+      "cell": "c27",
+      "pages": 1
+     },
+     {
+      "id": "e28",
+      "title": "E",
+      "cell": "c28",
+      "pages": 1
+     },
+     {
+      "id": "e29",
+      "title": "E",
+      "cell": "c29",
+      "pages": 1
+     },
+     {
+      "id": "e30",
+      "title": "E",
+      "cell": "c30",
+      "pages": 1
+     },
+     {
+      "id": "e31",
+      "title": "E",
+      "cell": "c31",
+      "pages": 1
+     },
+     {
+      "id": "e32",
+      "title": "E",
+      "cell": "c32",
+      "pages": 1
+     },
+     {
+      "id": "e33",
+      "title": "E",
+      "cell": "c33",
+      "pages": 1
+     },
+     {
+      "id": "e34",
+      "title": "E",
+      "cell": "c34",
+      "pages": 1
+     },
+     {
+      "id": "e35",
+      "title": "E",
+      "cell": "c35",
+      "pages": 1
+     },
+     {
+      "id": "e36",
+      "title": "E",
+      "cell": "c36",
+      "pages": 1
+     },
+     {
+      "id": "e37",
+      "title": "E",
+      "cell": "c37",
+      "pages": 1
+     },
+     {
+      "id": "e38",
+      "title": "E",
+      "cell": "c38",
+      "pages": 1
+     },
+     {
+      "id": "e39",
+      "title": "E",
+      "cell": "c39",
+      "pages": 1
+     },
+     {
+      "id": "e40",
+      "title": "E",
+      "cell": "c40",
+      "pages": 1
+     },
+     {
+      "id": "e41",
+      "title": "E",
+      "cell": "c41",
+      "pages": 1
+     },
+     {
+      "id": "e42",
+      "title": "E",
+      "cell": "c42",
+      "pages": 1
+     },
+     {
+      "id": "e43",
+      "title": "E",
+      "cell": "c43",
+      "pages": 1
+     },
+     {
+      "id": "e44",
+      "title": "E",
+      "cell": "c44",
+      "pages": 1
+     },
+     {
+      "id": "e45",
+      "title": "E",
+      "cell": "c45",
+      "pages": 1
+     },
+     {
+      "id": "e46",
+      "title": "E",
+      "cell": "c46",
+      "pages": 1
+     },
+     {
+      "id": "e47",
+      "title": "E",
+      "cell": "c47",
+      "pages": 1
+     },
+     {
+      "id": "e48",
+      "title": "E",
+      "cell": "c48",
+      "pages": 1
+     },
+     {
+      "id": "e49",
+      "title": "E",
+      "cell": "c49",
+      "pages": 1
+     },
+     {
+      "id": "e50",
+      "title": "E",
+      "cell": "c50",
+      "pages": 1
+     },
+     {
+      "id": "e51",
+      "title": "E",
+      "cell": "c51",
+      "pages": 1
+     },
+     {
+      "id": "e52",
+      "title": "E",
+      "cell": "c52",
+      "pages": 1
+     },
+     {
+      "id": "e53",
+      "title": "E",
+      "cell": "c53",
+      "pages": 1
+     },
+     {
+      "id": "e54",
+      "title": "E",
+      "cell": "c54",
+      "pages": 1
+     },
+     {
+      "id": "e55",
+      "title": "E",
+      "cell": "c55",
+      "pages": 1
+     },
+     {
+      "id": "e56",
+      "title": "E",
+      "cell": "c56",
+      "pages": 1
+     },
+     {
+      "id": "e57",
+      "title": "E",
+      "cell": "c57",
+      "pages": 1
+     },
+     {
+      "id": "e58",
+      "title": "E",
+      "cell": "c58",
+      "pages": 1
+     },
+     {
+      "id": "e59",
+      "title": "E",
+      "cell": "c59",
+      "pages": 1
+     },
+     {
+      "id": "e60",
+      "title": "E",
+      "cell": "c60",
+      "pages": 1
+     },
+     {
+      "id": "e61",
+      "title": "E",
+      "cell": "c61",
+      "pages": 1
+     },
+     {
+      "id": "e62",
+      "title": "E",
+      "cell": "c62",
+      "pages": 1
+     },
+     {
+      "id": "e63",
+      "title": "E",
+      "cell": "c63",
+      "pages": 1
+     },
+     {
+      "id": "e64",
+      "title": "E",
+      "cell": "c64",
+      "pages": 1
+     },
+     {
+      "id": "e65",
+      "title": "E",
+      "cell": "c65",
+      "pages": 1
+     },
+     {
+      "id": "e66",
+      "title": "E",
+      "cell": "c66",
+      "pages": 1
+     },
+     {
+      "id": "e67",
+      "title": "E",
+      "cell": "c67",
+      "pages": 1
+     },
+     {
+      "id": "e68",
+      "title": "E",
+      "cell": "c68",
+      "pages": 1
+     },
+     {
+      "id": "e69",
+      "title": "E",
+      "cell": "c69",
+      "pages": 1
+     },
+     {
+      "id": "e70",
+      "title": "E",
+      "cell": "c70",
+      "pages": 1
+     },
+     {
+      "id": "e71",
+      "title": "E",
+      "cell": "c71",
+      "pages": 1
+     },
+     {
+      "id": "e72",
+      "title": "E",
+      "cell": "c72",
+      "pages": 1
+     },
+     {
+      "id": "e73",
+      "title": "E",
+      "cell": "c73",
+      "pages": 1
+     },
+     {
+      "id": "e74",
+      "title": "E",
+      "cell": "c74",
+      "pages": 1
+     },
+     {
+      "id": "e75",
+      "title": "E",
+      "cell": "c75",
+      "pages": 1
+     },
+     {
+      "id": "e76",
+      "title": "E",
+      "cell": "c76",
+      "pages": 1
+     },
+     {
+      "id": "e77",
+      "title": "E",
+      "cell": "c77",
+      "pages": 1
+     },
+     {
+      "id": "e78",
+      "title": "E",
+      "cell": "c78",
+      "pages": 1
+     },
+     {
+      "id": "e79",
+      "title": "E",
+      "cell": "c79",
+      "pages": 1
+     },
+     {
+      "id": "e80",
+      "title": "E",
+      "cell": "c80",
+      "pages": 1
+     },
+     {
+      "id": "e81",
+      "title": "E",
+      "cell": "c81",
+      "pages": 1
+     },
+     {
+      "id": "e82",
+      "title": "E",
+      "cell": "c82",
+      "pages": 1
+     },
+     {
+      "id": "e83",
+      "title": "E",
+      "cell": "c83",
+      "pages": 1
+     },
+     {
+      "id": "e84",
+      "title": "E",
+      "cell": "c84",
+      "pages": 1
+     },
+     {
+      "id": "e85",
+      "title": "E",
+      "cell": "c85",
+      "pages": 1
+     },
+     {
+      "id": "e86",
+      "title": "E",
+      "cell": "c86",
+      "pages": 1
+     },
+     {
+      "id": "e87",
+      "title": "E",
+      "cell": "c87",
+      "pages": 1
+     },
+     {
+      "id": "e88",
+      "title": "E",
+      "cell": "c88",
+      "pages": 1
+     },
+     {
+      "id": "e89",
+      "title": "E",
+      "cell": "c89",
+      "pages": 1
+     },
+     {
+      "id": "e90",
+      "title": "E",
+      "cell": "c90",
+      "pages": 1
+     },
+     {
+      "id": "e91",
+      "title": "E",
+      "cell": "c91",
+      "pages": 1
+     },
+     {
+      "id": "e92",
+      "title": "E",
+      "cell": "c92",
+      "pages": 1
+     },
+     {
+      "id": "e93",
+      "title": "E",
+      "cell": "c93",
+      "pages": 1
+     },
+     {
+      "id": "e94",
+      "title": "E",
+      "cell": "c94",
+      "pages": 1
+     },
+     {
+      "id": "e95",
+      "title": "E",
+      "cell": "c95",
+      "pages": 1
+     },
+     {
+      "id": "e96",
+      "title": "E",
+      "cell": "c96",
+      "pages": 1
+     },
+     {
+      "id": "e97",
+      "title": "E",
+      "cell": "c97",
+      "pages": 1
+     },
+     {
+      "id": "e98",
+      "title": "E",
+      "cell": "c98",
+      "pages": 1
+     },
+     {
+      "id": "e99",
+      "title": "E",
+      "cell": "c99",
+      "pages": 1
+     },
+     {
+      "id": "e100",
+      "title": "E",
+      "cell": "c100",
+      "pages": 1
+     },
+     {
+      "id": "e101",
+      "title": "E",
+      "cell": "c101",
+      "pages": 1
+     },
+     {
+      "id": "e102",
+      "title": "E",
+      "cell": "c102",
+      "pages": 1
+     },
+     {
+      "id": "e103",
+      "title": "E",
+      "cell": "c103",
+      "pages": 1
+     },
+     {
+      "id": "e104",
+      "title": "E",
+      "cell": "c104",
+      "pages": 1
+     },
+     {
+      "id": "e105",
+      "title": "E",
+      "cell": "c105",
+      "pages": 1
+     },
+     {
+      "id": "e106",
+      "title": "E",
+      "cell": "c106",
+      "pages": 1
+     },
+     {
+      "id": "e107",
+      "title": "E",
+      "cell": "c107",
+      "pages": 1
+     },
+     {
+      "id": "e108",
+      "title": "E",
+      "cell": "c108",
+      "pages": 1
+     },
+     {
+      "id": "e109",
+      "title": "E",
+      "cell": "c109",
+      "pages": 1
+     },
+     {
+      "id": "e110",
+      "title": "E",
+      "cell": "c110",
+      "pages": 1
+     },
+     {
+      "id": "e111",
+      "title": "E",
+      "cell": "c111",
+      "pages": 1
+     },
+     {
+      "id": "e112",
+      "title": "E",
+      "cell": "c112",
+      "pages": 1
+     },
+     {
+      "id": "e113",
+      "title": "E",
+      "cell": "c113",
+      "pages": 1
+     },
+     {
+      "id": "e114",
+      "title": "E",
+      "cell": "c114",
+      "pages": 1
+     },
+     {
+      "id": "e115",
+      "title": "E",
+      "cell": "c115",
+      "pages": 1
+     },
+     {
+      "id": "e116",
+      "title": "E",
+      "cell": "c116",
+      "pages": 1
+     },
+     {
+      "id": "e117",
+      "title": "E",
+      "cell": "c117",
+      "pages": 1
+     },
+     {
+      "id": "e118",
+      "title": "E",
+      "cell": "c118",
+      "pages": 1
+     },
+     {
+      "id": "e119",
+      "title": "E",
+      "cell": "c119",
+      "pages": 1
+     },
+     {
+      "id": "e120",
+      "title": "E",
+      "cell": "c120",
+      "pages": 1
+     },
+     {
+      "id": "e121",
+      "title": "E",
+      "cell": "c121",
+      "pages": 1
+     },
+     {
+      "id": "e122",
+      "title": "E",
+      "cell": "c122",
+      "pages": 1
+     },
+     {
+      "id": "e123",
+      "title": "E",
+      "cell": "c123",
+      "pages": 1
+     },
+     {
+      "id": "e124",
+      "title": "E",
+      "cell": "c124",
+      "pages": 1
+     },
+     {
+      "id": "e125",
+      "title": "E",
+      "cell": "c125",
+      "pages": 1
+     },
+     {
+      "id": "e126",
+      "title": "E",
+      "cell": "c126",
+      "pages": 1
+     },
+     {
+      "id": "e127",
+      "title": "E",
+      "cell": "c127",
+      "pages": 1
+     },
+     {
+      "id": "e128",
+      "title": "E",
+      "cell": "c128",
+      "pages": 1
+     },
+     {
+      "id": "e129",
+      "title": "E",
+      "cell": "c129",
+      "pages": 1
+     },
+     {
+      "id": "e130",
+      "title": "E",
+      "cell": "c130",
+      "pages": 1
+     },
+     {
+      "id": "e131",
+      "title": "E",
+      "cell": "c131",
+      "pages": 1
+     },
+     {
+      "id": "e132",
+      "title": "E",
+      "cell": "c132",
+      "pages": 1
+     },
+     {
+      "id": "e133",
+      "title": "E",
+      "cell": "c133",
+      "pages": 1
+     },
+     {
+      "id": "e134",
+      "title": "E",
+      "cell": "c134",
+      "pages": 1
+     },
+     {
+      "id": "e135",
+      "title": "E",
+      "cell": "c135",
+      "pages": 1
+     },
+     {
+      "id": "e136",
+      "title": "E",
+      "cell": "c136",
+      "pages": 1
+     },
+     {
+      "id": "e137",
+      "title": "E",
+      "cell": "c137",
+      "pages": 1
+     },
+     {
+      "id": "e138",
+      "title": "E",
+      "cell": "c138",
+      "pages": 1
+     },
+     {
+      "id": "e139",
+      "title": "E",
+      "cell": "c139",
+      "pages": 1
+     },
+     {
+      "id": "e140",
+      "title": "E",
+      "cell": "c140",
+      "pages": 1
+     },
+     {
+      "id": "e141",
+      "title": "E",
+      "cell": "c141",
+      "pages": 1
+     },
+     {
+      "id": "e142",
+      "title": "E",
+      "cell": "c142",
+      "pages": 1
+     },
+     {
+      "id": "e143",
+      "title": "E",
+      "cell": "c143",
+      "pages": 1
+     },
+     {
+      "id": "e144",
+      "title": "E",
+      "cell": "c144",
+      "pages": 1
+     },
+     {
+      "id": "e145",
+      "title": "E",
+      "cell": "c145",
+      "pages": 1
+     },
+     {
+      "id": "e146",
+      "title": "E",
+      "cell": "c146",
+      "pages": 1
+     },
+     {
+      "id": "e147",
+      "title": "E",
+      "cell": "c147",
+      "pages": 1
+     },
+     {
+      "id": "e148",
+      "title": "E",
+      "cell": "c148",
+      "pages": 1
+     },
+     {
+      "id": "e149",
+      "title": "E",
+      "cell": "c149",
+      "pages": 1
+     },
+     {
+      "id": "e150",
+      "title": "E",
+      "cell": "c150",
+      "pages": 1
+     },
+     {
+      "id": "e151",
+      "title": "E",
+      "cell": "c151",
+      "pages": 1
+     },
+     {
+      "id": "e152",
+      "title": "E",
+      "cell": "c152",
+      "pages": 1
+     },
+     {
+      "id": "e153",
+      "title": "E",
+      "cell": "c153",
+      "pages": 1
+     },
+     {
+      "id": "e154",
+      "title": "E",
+      "cell": "c154",
+      "pages": 1
+     },
+     {
+      "id": "e155",
+      "title": "E",
+      "cell": "c155",
+      "pages": 1
+     },
+     {
+      "id": "e156",
+      "title": "E",
+      "cell": "c156",
+      "pages": 1
+     },
+     {
+      "id": "e157",
+      "title": "E",
+      "cell": "c157",
+      "pages": 1
+     },
+     {
+      "id": "e158",
+      "title": "E",
+      "cell": "c158",
+      "pages": 1
+     },
+     {
+      "id": "e159",
+      "title": "E",
+      "cell": "c159",
+      "pages": 1
+     },
+     {
+      "id": "e160",
+      "title": "E",
+      "cell": "c160",
+      "pages": 1
+     },
+     {
+      "id": "e161",
+      "title": "E",
+      "cell": "c161",
+      "pages": 1
+     },
+     {
+      "id": "e162",
+      "title": "E",
+      "cell": "c162",
+      "pages": 1
+     },
+     {
+      "id": "e163",
+      "title": "E",
+      "cell": "c163",
+      "pages": 1
+     },
+     {
+      "id": "e164",
+      "title": "E",
+      "cell": "c164",
+      "pages": 1
+     },
+     {
+      "id": "e165",
+      "title": "E",
+      "cell": "c165",
+      "pages": 1
+     },
+     {
+      "id": "e166",
+      "title": "E",
+      "cell": "c166",
+      "pages": 1
+     },
+     {
+      "id": "e167",
+      "title": "E",
+      "cell": "c167",
+      "pages": 1
+     },
+     {
+      "id": "e168",
+      "title": "E",
+      "cell": "c168",
+      "pages": 1
+     },
+     {
+      "id": "e169",
+      "title": "E",
+      "cell": "c169",
+      "pages": 1
+     },
+     {
+      "id": "e170",
+      "title": "E",
+      "cell": "c170",
+      "pages": 1
+     },
+     {
+      "id": "e171",
+      "title": "E",
+      "cell": "c171",
+      "pages": 1
+     },
+     {
+      "id": "e172",
+      "title": "E",
+      "cell": "c172",
+      "pages": 1
+     },
+     {
+      "id": "e173",
+      "title": "E",
+      "cell": "c173",
+      "pages": 1
+     },
+     {
+      "id": "e174",
+      "title": "E",
+      "cell": "c174",
+      "pages": 1
+     },
+     {
+      "id": "e175",
+      "title": "E",
+      "cell": "c175",
+      "pages": 1
+     },
+     {
+      "id": "e176",
+      "title": "E",
+      "cell": "c176",
+      "pages": 1
+     },
+     {
+      "id": "e177",
+      "title": "E",
+      "cell": "c177",
+      "pages": 1
+     },
+     {
+      "id": "e178",
+      "title": "E",
+      "cell": "c178",
+      "pages": 1
+     },
+     {
+      "id": "e179",
+      "title": "E",
+      "cell": "c179",
+      "pages": 1
+     },
+     {
+      "id": "e180",
+      "title": "E",
+      "cell": "c180",
+      "pages": 1
+     },
+     {
+      "id": "e181",
+      "title": "E",
+      "cell": "c181",
+      "pages": 1
+     },
+     {
+      "id": "e182",
+      "title": "E",
+      "cell": "c182",
+      "pages": 1
+     },
+     {
+      "id": "e183",
+      "title": "E",
+      "cell": "c183",
+      "pages": 1
+     },
+     {
+      "id": "e184",
+      "title": "E",
+      "cell": "c184",
+      "pages": 1
+     },
+     {
+      "id": "e185",
+      "title": "E",
+      "cell": "c185",
+      "pages": 1
+     },
+     {
+      "id": "e186",
+      "title": "E",
+      "cell": "c186",
+      "pages": 1
+     },
+     {
+      "id": "e187",
+      "title": "E",
+      "cell": "c187",
+      "pages": 1
+     },
+     {
+      "id": "e188",
+      "title": "E",
+      "cell": "c188",
+      "pages": 1
+     },
+     {
+      "id": "e189",
+      "title": "E",
+      "cell": "c189",
+      "pages": 1
+     },
+     {
+      "id": "e190",
+      "title": "E",
+      "cell": "c190",
+      "pages": 1
+     },
+     {
+      "id": "e191",
+      "title": "E",
+      "cell": "c191",
+      "pages": 1
+     },
+     {
+      "id": "e192",
+      "title": "E",
+      "cell": "c192",
+      "pages": 1
+     },
+     {
+      "id": "e193",
+      "title": "E",
+      "cell": "c193",
+      "pages": 1
+     },
+     {
+      "id": "e194",
+      "title": "E",
+      "cell": "c194",
+      "pages": 1
+     },
+     {
+      "id": "e195",
+      "title": "E",
+      "cell": "c195",
+      "pages": 1
+     },
+     {
+      "id": "e196",
+      "title": "E",
+      "cell": "c196",
+      "pages": 1
+     },
+     {
+      "id": "e197",
+      "title": "E",
+      "cell": "c197",
+      "pages": 1
+     },
+     {
+      "id": "e198",
+      "title": "E",
+      "cell": "c198",
+      "pages": 1
+     },
+     {
+      "id": "e199",
+      "title": "E",
+      "cell": "c199",
+      "pages": 1
+     }
+    ]
+   },
+   "out": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "e0",
+      "title": "E",
+      "cell": "c0",
+      "pages": 1
+     },
+     {
+      "id": "e1",
+      "title": "E",
+      "cell": "c1",
+      "pages": 1
+     },
+     {
+      "id": "e2",
+      "title": "E",
+      "cell": "c2",
+      "pages": 1
+     },
+     {
+      "id": "e3",
+      "title": "E",
+      "cell": "c3",
+      "pages": 1
+     },
+     {
+      "id": "e4",
+      "title": "E",
+      "cell": "c4",
+      "pages": 1
+     },
+     {
+      "id": "e5",
+      "title": "E",
+      "cell": "c5",
+      "pages": 1
+     },
+     {
+      "id": "e6",
+      "title": "E",
+      "cell": "c6",
+      "pages": 1
+     },
+     {
+      "id": "e7",
+      "title": "E",
+      "cell": "c7",
+      "pages": 1
+     },
+     {
+      "id": "e8",
+      "title": "E",
+      "cell": "c8",
+      "pages": 1
+     },
+     {
+      "id": "e9",
+      "title": "E",
+      "cell": "c9",
+      "pages": 1
+     },
+     {
+      "id": "e10",
+      "title": "E",
+      "cell": "c10",
+      "pages": 1
+     },
+     {
+      "id": "e11",
+      "title": "E",
+      "cell": "c11",
+      "pages": 1
+     },
+     {
+      "id": "e12",
+      "title": "E",
+      "cell": "c12",
+      "pages": 1
+     },
+     {
+      "id": "e13",
+      "title": "E",
+      "cell": "c13",
+      "pages": 1
+     },
+     {
+      "id": "e14",
+      "title": "E",
+      "cell": "c14",
+      "pages": 1
+     },
+     {
+      "id": "e15",
+      "title": "E",
+      "cell": "c15",
+      "pages": 1
+     },
+     {
+      "id": "e16",
+      "title": "E",
+      "cell": "c16",
+      "pages": 1
+     },
+     {
+      "id": "e17",
+      "title": "E",
+      "cell": "c17",
+      "pages": 1
+     },
+     {
+      "id": "e18",
+      "title": "E",
+      "cell": "c18",
+      "pages": 1
+     },
+     {
+      "id": "e19",
+      "title": "E",
+      "cell": "c19",
+      "pages": 1
+     },
+     {
+      "id": "e20",
+      "title": "E",
+      "cell": "c20",
+      "pages": 1
+     },
+     {
+      "id": "e21",
+      "title": "E",
+      "cell": "c21",
+      "pages": 1
+     },
+     {
+      "id": "e22",
+      "title": "E",
+      "cell": "c22",
+      "pages": 1
+     },
+     {
+      "id": "e23",
+      "title": "E",
+      "cell": "c23",
+      "pages": 1
+     },
+     {
+      "id": "e24",
+      "title": "E",
+      "cell": "c24",
+      "pages": 1
+     },
+     {
+      "id": "e25",
+      "title": "E",
+      "cell": "c25",
+      "pages": 1
+     },
+     {
+      "id": "e26",
+      "title": "E",
+      "cell": "c26",
+      "pages": 1
+     },
+     {
+      "id": "e27",
+      "title": "E",
+      "cell": "c27",
+      "pages": 1
+     },
+     {
+      "id": "e28",
+      "title": "E",
+      "cell": "c28",
+      "pages": 1
+     },
+     {
+      "id": "e29",
+      "title": "E",
+      "cell": "c29",
+      "pages": 1
+     },
+     {
+      "id": "e30",
+      "title": "E",
+      "cell": "c30",
+      "pages": 1
+     },
+     {
+      "id": "e31",
+      "title": "E",
+      "cell": "c31",
+      "pages": 1
+     },
+     {
+      "id": "e32",
+      "title": "E",
+      "cell": "c32",
+      "pages": 1
+     },
+     {
+      "id": "e33",
+      "title": "E",
+      "cell": "c33",
+      "pages": 1
+     },
+     {
+      "id": "e34",
+      "title": "E",
+      "cell": "c34",
+      "pages": 1
+     },
+     {
+      "id": "e35",
+      "title": "E",
+      "cell": "c35",
+      "pages": 1
+     },
+     {
+      "id": "e36",
+      "title": "E",
+      "cell": "c36",
+      "pages": 1
+     },
+     {
+      "id": "e37",
+      "title": "E",
+      "cell": "c37",
+      "pages": 1
+     },
+     {
+      "id": "e38",
+      "title": "E",
+      "cell": "c38",
+      "pages": 1
+     },
+     {
+      "id": "e39",
+      "title": "E",
+      "cell": "c39",
+      "pages": 1
+     },
+     {
+      "id": "e40",
+      "title": "E",
+      "cell": "c40",
+      "pages": 1
+     },
+     {
+      "id": "e41",
+      "title": "E",
+      "cell": "c41",
+      "pages": 1
+     },
+     {
+      "id": "e42",
+      "title": "E",
+      "cell": "c42",
+      "pages": 1
+     },
+     {
+      "id": "e43",
+      "title": "E",
+      "cell": "c43",
+      "pages": 1
+     },
+     {
+      "id": "e44",
+      "title": "E",
+      "cell": "c44",
+      "pages": 1
+     },
+     {
+      "id": "e45",
+      "title": "E",
+      "cell": "c45",
+      "pages": 1
+     },
+     {
+      "id": "e46",
+      "title": "E",
+      "cell": "c46",
+      "pages": 1
+     },
+     {
+      "id": "e47",
+      "title": "E",
+      "cell": "c47",
+      "pages": 1
+     },
+     {
+      "id": "e48",
+      "title": "E",
+      "cell": "c48",
+      "pages": 1
+     },
+     {
+      "id": "e49",
+      "title": "E",
+      "cell": "c49",
+      "pages": 1
+     },
+     {
+      "id": "e50",
+      "title": "E",
+      "cell": "c50",
+      "pages": 1
+     },
+     {
+      "id": "e51",
+      "title": "E",
+      "cell": "c51",
+      "pages": 1
+     },
+     {
+      "id": "e52",
+      "title": "E",
+      "cell": "c52",
+      "pages": 1
+     },
+     {
+      "id": "e53",
+      "title": "E",
+      "cell": "c53",
+      "pages": 1
+     },
+     {
+      "id": "e54",
+      "title": "E",
+      "cell": "c54",
+      "pages": 1
+     },
+     {
+      "id": "e55",
+      "title": "E",
+      "cell": "c55",
+      "pages": 1
+     },
+     {
+      "id": "e56",
+      "title": "E",
+      "cell": "c56",
+      "pages": 1
+     },
+     {
+      "id": "e57",
+      "title": "E",
+      "cell": "c57",
+      "pages": 1
+     },
+     {
+      "id": "e58",
+      "title": "E",
+      "cell": "c58",
+      "pages": 1
+     },
+     {
+      "id": "e59",
+      "title": "E",
+      "cell": "c59",
+      "pages": 1
+     },
+     {
+      "id": "e60",
+      "title": "E",
+      "cell": "c60",
+      "pages": 1
+     },
+     {
+      "id": "e61",
+      "title": "E",
+      "cell": "c61",
+      "pages": 1
+     },
+     {
+      "id": "e62",
+      "title": "E",
+      "cell": "c62",
+      "pages": 1
+     },
+     {
+      "id": "e63",
+      "title": "E",
+      "cell": "c63",
+      "pages": 1
+     },
+     {
+      "id": "e64",
+      "title": "E",
+      "cell": "c64",
+      "pages": 1
+     },
+     {
+      "id": "e65",
+      "title": "E",
+      "cell": "c65",
+      "pages": 1
+     },
+     {
+      "id": "e66",
+      "title": "E",
+      "cell": "c66",
+      "pages": 1
+     },
+     {
+      "id": "e67",
+      "title": "E",
+      "cell": "c67",
+      "pages": 1
+     },
+     {
+      "id": "e68",
+      "title": "E",
+      "cell": "c68",
+      "pages": 1
+     },
+     {
+      "id": "e69",
+      "title": "E",
+      "cell": "c69",
+      "pages": 1
+     },
+     {
+      "id": "e70",
+      "title": "E",
+      "cell": "c70",
+      "pages": 1
+     },
+     {
+      "id": "e71",
+      "title": "E",
+      "cell": "c71",
+      "pages": 1
+     },
+     {
+      "id": "e72",
+      "title": "E",
+      "cell": "c72",
+      "pages": 1
+     },
+     {
+      "id": "e73",
+      "title": "E",
+      "cell": "c73",
+      "pages": 1
+     },
+     {
+      "id": "e74",
+      "title": "E",
+      "cell": "c74",
+      "pages": 1
+     },
+     {
+      "id": "e75",
+      "title": "E",
+      "cell": "c75",
+      "pages": 1
+     },
+     {
+      "id": "e76",
+      "title": "E",
+      "cell": "c76",
+      "pages": 1
+     },
+     {
+      "id": "e77",
+      "title": "E",
+      "cell": "c77",
+      "pages": 1
+     },
+     {
+      "id": "e78",
+      "title": "E",
+      "cell": "c78",
+      "pages": 1
+     },
+     {
+      "id": "e79",
+      "title": "E",
+      "cell": "c79",
+      "pages": 1
+     },
+     {
+      "id": "e80",
+      "title": "E",
+      "cell": "c80",
+      "pages": 1
+     },
+     {
+      "id": "e81",
+      "title": "E",
+      "cell": "c81",
+      "pages": 1
+     },
+     {
+      "id": "e82",
+      "title": "E",
+      "cell": "c82",
+      "pages": 1
+     },
+     {
+      "id": "e83",
+      "title": "E",
+      "cell": "c83",
+      "pages": 1
+     },
+     {
+      "id": "e84",
+      "title": "E",
+      "cell": "c84",
+      "pages": 1
+     },
+     {
+      "id": "e85",
+      "title": "E",
+      "cell": "c85",
+      "pages": 1
+     },
+     {
+      "id": "e86",
+      "title": "E",
+      "cell": "c86",
+      "pages": 1
+     },
+     {
+      "id": "e87",
+      "title": "E",
+      "cell": "c87",
+      "pages": 1
+     },
+     {
+      "id": "e88",
+      "title": "E",
+      "cell": "c88",
+      "pages": 1
+     },
+     {
+      "id": "e89",
+      "title": "E",
+      "cell": "c89",
+      "pages": 1
+     },
+     {
+      "id": "e90",
+      "title": "E",
+      "cell": "c90",
+      "pages": 1
+     },
+     {
+      "id": "e91",
+      "title": "E",
+      "cell": "c91",
+      "pages": 1
+     },
+     {
+      "id": "e92",
+      "title": "E",
+      "cell": "c92",
+      "pages": 1
+     },
+     {
+      "id": "e93",
+      "title": "E",
+      "cell": "c93",
+      "pages": 1
+     },
+     {
+      "id": "e94",
+      "title": "E",
+      "cell": "c94",
+      "pages": 1
+     },
+     {
+      "id": "e95",
+      "title": "E",
+      "cell": "c95",
+      "pages": 1
+     },
+     {
+      "id": "e96",
+      "title": "E",
+      "cell": "c96",
+      "pages": 1
+     },
+     {
+      "id": "e97",
+      "title": "E",
+      "cell": "c97",
+      "pages": 1
+     },
+     {
+      "id": "e98",
+      "title": "E",
+      "cell": "c98",
+      "pages": 1
+     },
+     {
+      "id": "e99",
+      "title": "E",
+      "cell": "c99",
+      "pages": 1
+     },
+     {
+      "id": "e100",
+      "title": "E",
+      "cell": "c100",
+      "pages": 1
+     },
+     {
+      "id": "e101",
+      "title": "E",
+      "cell": "c101",
+      "pages": 1
+     },
+     {
+      "id": "e102",
+      "title": "E",
+      "cell": "c102",
+      "pages": 1
+     },
+     {
+      "id": "e103",
+      "title": "E",
+      "cell": "c103",
+      "pages": 1
+     },
+     {
+      "id": "e104",
+      "title": "E",
+      "cell": "c104",
+      "pages": 1
+     },
+     {
+      "id": "e105",
+      "title": "E",
+      "cell": "c105",
+      "pages": 1
+     },
+     {
+      "id": "e106",
+      "title": "E",
+      "cell": "c106",
+      "pages": 1
+     },
+     {
+      "id": "e107",
+      "title": "E",
+      "cell": "c107",
+      "pages": 1
+     },
+     {
+      "id": "e108",
+      "title": "E",
+      "cell": "c108",
+      "pages": 1
+     },
+     {
+      "id": "e109",
+      "title": "E",
+      "cell": "c109",
+      "pages": 1
+     },
+     {
+      "id": "e110",
+      "title": "E",
+      "cell": "c110",
+      "pages": 1
+     },
+     {
+      "id": "e111",
+      "title": "E",
+      "cell": "c111",
+      "pages": 1
+     },
+     {
+      "id": "e112",
+      "title": "E",
+      "cell": "c112",
+      "pages": 1
+     },
+     {
+      "id": "e113",
+      "title": "E",
+      "cell": "c113",
+      "pages": 1
+     },
+     {
+      "id": "e114",
+      "title": "E",
+      "cell": "c114",
+      "pages": 1
+     },
+     {
+      "id": "e115",
+      "title": "E",
+      "cell": "c115",
+      "pages": 1
+     },
+     {
+      "id": "e116",
+      "title": "E",
+      "cell": "c116",
+      "pages": 1
+     },
+     {
+      "id": "e117",
+      "title": "E",
+      "cell": "c117",
+      "pages": 1
+     },
+     {
+      "id": "e118",
+      "title": "E",
+      "cell": "c118",
+      "pages": 1
+     },
+     {
+      "id": "e119",
+      "title": "E",
+      "cell": "c119",
+      "pages": 1
+     },
+     {
+      "id": "e120",
+      "title": "E",
+      "cell": "c120",
+      "pages": 1
+     },
+     {
+      "id": "e121",
+      "title": "E",
+      "cell": "c121",
+      "pages": 1
+     },
+     {
+      "id": "e122",
+      "title": "E",
+      "cell": "c122",
+      "pages": 1
+     },
+     {
+      "id": "e123",
+      "title": "E",
+      "cell": "c123",
+      "pages": 1
+     },
+     {
+      "id": "e124",
+      "title": "E",
+      "cell": "c124",
+      "pages": 1
+     },
+     {
+      "id": "e125",
+      "title": "E",
+      "cell": "c125",
+      "pages": 1
+     },
+     {
+      "id": "e126",
+      "title": "E",
+      "cell": "c126",
+      "pages": 1
+     },
+     {
+      "id": "e127",
+      "title": "E",
+      "cell": "c127",
+      "pages": 1
+     },
+     {
+      "id": "e128",
+      "title": "E",
+      "cell": "c128",
+      "pages": 1
+     },
+     {
+      "id": "e129",
+      "title": "E",
+      "cell": "c129",
+      "pages": 1
+     },
+     {
+      "id": "e130",
+      "title": "E",
+      "cell": "c130",
+      "pages": 1
+     },
+     {
+      "id": "e131",
+      "title": "E",
+      "cell": "c131",
+      "pages": 1
+     },
+     {
+      "id": "e132",
+      "title": "E",
+      "cell": "c132",
+      "pages": 1
+     },
+     {
+      "id": "e133",
+      "title": "E",
+      "cell": "c133",
+      "pages": 1
+     },
+     {
+      "id": "e134",
+      "title": "E",
+      "cell": "c134",
+      "pages": 1
+     },
+     {
+      "id": "e135",
+      "title": "E",
+      "cell": "c135",
+      "pages": 1
+     },
+     {
+      "id": "e136",
+      "title": "E",
+      "cell": "c136",
+      "pages": 1
+     },
+     {
+      "id": "e137",
+      "title": "E",
+      "cell": "c137",
+      "pages": 1
+     },
+     {
+      "id": "e138",
+      "title": "E",
+      "cell": "c138",
+      "pages": 1
+     },
+     {
+      "id": "e139",
+      "title": "E",
+      "cell": "c139",
+      "pages": 1
+     },
+     {
+      "id": "e140",
+      "title": "E",
+      "cell": "c140",
+      "pages": 1
+     },
+     {
+      "id": "e141",
+      "title": "E",
+      "cell": "c141",
+      "pages": 1
+     },
+     {
+      "id": "e142",
+      "title": "E",
+      "cell": "c142",
+      "pages": 1
+     },
+     {
+      "id": "e143",
+      "title": "E",
+      "cell": "c143",
+      "pages": 1
+     },
+     {
+      "id": "e144",
+      "title": "E",
+      "cell": "c144",
+      "pages": 1
+     },
+     {
+      "id": "e145",
+      "title": "E",
+      "cell": "c145",
+      "pages": 1
+     },
+     {
+      "id": "e146",
+      "title": "E",
+      "cell": "c146",
+      "pages": 1
+     },
+     {
+      "id": "e147",
+      "title": "E",
+      "cell": "c147",
+      "pages": 1
+     },
+     {
+      "id": "e148",
+      "title": "E",
+      "cell": "c148",
+      "pages": 1
+     },
+     {
+      "id": "e149",
+      "title": "E",
+      "cell": "c149",
+      "pages": 1
+     },
+     {
+      "id": "e150",
+      "title": "E",
+      "cell": "c150",
+      "pages": 1
+     },
+     {
+      "id": "e151",
+      "title": "E",
+      "cell": "c151",
+      "pages": 1
+     },
+     {
+      "id": "e152",
+      "title": "E",
+      "cell": "c152",
+      "pages": 1
+     },
+     {
+      "id": "e153",
+      "title": "E",
+      "cell": "c153",
+      "pages": 1
+     },
+     {
+      "id": "e154",
+      "title": "E",
+      "cell": "c154",
+      "pages": 1
+     },
+     {
+      "id": "e155",
+      "title": "E",
+      "cell": "c155",
+      "pages": 1
+     },
+     {
+      "id": "e156",
+      "title": "E",
+      "cell": "c156",
+      "pages": 1
+     },
+     {
+      "id": "e157",
+      "title": "E",
+      "cell": "c157",
+      "pages": 1
+     },
+     {
+      "id": "e158",
+      "title": "E",
+      "cell": "c158",
+      "pages": 1
+     },
+     {
+      "id": "e159",
+      "title": "E",
+      "cell": "c159",
+      "pages": 1
+     },
+     {
+      "id": "e160",
+      "title": "E",
+      "cell": "c160",
+      "pages": 1
+     },
+     {
+      "id": "e161",
+      "title": "E",
+      "cell": "c161",
+      "pages": 1
+     },
+     {
+      "id": "e162",
+      "title": "E",
+      "cell": "c162",
+      "pages": 1
+     },
+     {
+      "id": "e163",
+      "title": "E",
+      "cell": "c163",
+      "pages": 1
+     },
+     {
+      "id": "e164",
+      "title": "E",
+      "cell": "c164",
+      "pages": 1
+     },
+     {
+      "id": "e165",
+      "title": "E",
+      "cell": "c165",
+      "pages": 1
+     },
+     {
+      "id": "e166",
+      "title": "E",
+      "cell": "c166",
+      "pages": 1
+     },
+     {
+      "id": "e167",
+      "title": "E",
+      "cell": "c167",
+      "pages": 1
+     },
+     {
+      "id": "e168",
+      "title": "E",
+      "cell": "c168",
+      "pages": 1
+     },
+     {
+      "id": "e169",
+      "title": "E",
+      "cell": "c169",
+      "pages": 1
+     },
+     {
+      "id": "e170",
+      "title": "E",
+      "cell": "c170",
+      "pages": 1
+     },
+     {
+      "id": "e171",
+      "title": "E",
+      "cell": "c171",
+      "pages": 1
+     },
+     {
+      "id": "e172",
+      "title": "E",
+      "cell": "c172",
+      "pages": 1
+     },
+     {
+      "id": "e173",
+      "title": "E",
+      "cell": "c173",
+      "pages": 1
+     },
+     {
+      "id": "e174",
+      "title": "E",
+      "cell": "c174",
+      "pages": 1
+     },
+     {
+      "id": "e175",
+      "title": "E",
+      "cell": "c175",
+      "pages": 1
+     },
+     {
+      "id": "e176",
+      "title": "E",
+      "cell": "c176",
+      "pages": 1
+     },
+     {
+      "id": "e177",
+      "title": "E",
+      "cell": "c177",
+      "pages": 1
+     },
+     {
+      "id": "e178",
+      "title": "E",
+      "cell": "c178",
+      "pages": 1
+     },
+     {
+      "id": "e179",
+      "title": "E",
+      "cell": "c179",
+      "pages": 1
+     },
+     {
+      "id": "e180",
+      "title": "E",
+      "cell": "c180",
+      "pages": 1
+     },
+     {
+      "id": "e181",
+      "title": "E",
+      "cell": "c181",
+      "pages": 1
+     },
+     {
+      "id": "e182",
+      "title": "E",
+      "cell": "c182",
+      "pages": 1
+     },
+     {
+      "id": "e183",
+      "title": "E",
+      "cell": "c183",
+      "pages": 1
+     },
+     {
+      "id": "e184",
+      "title": "E",
+      "cell": "c184",
+      "pages": 1
+     },
+     {
+      "id": "e185",
+      "title": "E",
+      "cell": "c185",
+      "pages": 1
+     },
+     {
+      "id": "e186",
+      "title": "E",
+      "cell": "c186",
+      "pages": 1
+     },
+     {
+      "id": "e187",
+      "title": "E",
+      "cell": "c187",
+      "pages": 1
+     },
+     {
+      "id": "e188",
+      "title": "E",
+      "cell": "c188",
+      "pages": 1
+     },
+     {
+      "id": "e189",
+      "title": "E",
+      "cell": "c189",
+      "pages": 1
+     },
+     {
+      "id": "e190",
+      "title": "E",
+      "cell": "c190",
+      "pages": 1
+     },
+     {
+      "id": "e191",
+      "title": "E",
+      "cell": "c191",
+      "pages": 1
+     },
+     {
+      "id": "e192",
+      "title": "E",
+      "cell": "c192",
+      "pages": 1
+     },
+     {
+      "id": "e193",
+      "title": "E",
+      "cell": "c193",
+      "pages": 1
+     },
+     {
+      "id": "e194",
+      "title": "E",
+      "cell": "c194",
+      "pages": 1
+     },
+     {
+      "id": "e195",
+      "title": "E",
+      "cell": "c195",
+      "pages": 1
+     },
+     {
+      "id": "e196",
+      "title": "E",
+      "cell": "c196",
+      "pages": 1
+     },
+     {
+      "id": "e197",
+      "title": "E",
+      "cell": "c197",
+      "pages": 1
+     },
+     {
+      "id": "e198",
+      "title": "E",
+      "cell": "c198",
+      "pages": 1
+     },
+     {
+      "id": "e199",
+      "title": "E",
+      "cell": "c199",
+      "pages": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "title of 120 characters (the limit)",
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   }
+  }
+ ],
+ "sections": [
+  {
+   "name": "nbgrader: an exercise's first cell no longer exists (reported, not dropped)",
+   "cells": [
+    {
+     "id": "c",
+     "type": "markdown",
+     "code": "Exercise 1."
+    },
+    {
+     "id": "c1",
+     "code": "x = 1",
+     "outputs": []
+    },
+    {
+     "id": "f2",
+     "type": "markdown",
+     "code": "Exercise 2 (cell id changed)"
+    },
+    {
+     "id": "f3",
+     "code": "x = 1",
+     "outputs": []
+    }
+   ],
+   "exercises": [
+    {
+     "id": "exercise-1",
+     "title": "Exercise 1",
+     "cell": "c",
+     "pages": 1
+    },
+    {
+     "id": "exercise-2",
+     "title": "Exercise 2",
+     "cell": "f",
+     "pages": 2
+    }
+   ],
+   "out": {
+    "sections": [
+     [
+      {
+       "id": "exercise-1",
+       "title": "Exercise 1",
+       "cell": "c",
+       "pages": 1
+      },
+      [
+       "c",
+       "c1",
+       "f2",
+       "f3"
+      ]
+     ]
+    ],
+    "missing": [
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "exercises in the outline's order, cells in the notebook's",
+   "cells": [
+    {
+     "id": "f",
+     "type": "markdown",
+     "code": "Exercise 2:"
+    },
+    {
+     "id": "x",
+     "code": "x = 1",
+     "outputs": []
+    },
+    {
+     "id": "c",
+     "type": "markdown",
+     "code": "Exercise 1."
+    },
+    {
+     "id": "y",
+     "code": "x = 1",
+     "outputs": []
+    }
+   ],
+   "exercises": [
+    {
+     "id": "exercise-1",
+     "title": "Exercise 1",
+     "cell": "c",
+     "pages": 1
+    },
+    {
+     "id": "exercise-2",
+     "title": "Exercise 2",
+     "cell": "f",
+     "pages": 2
+    }
+   ],
+   "out": {
+    "sections": [
+     [
+      {
+       "id": "exercise-1",
+       "title": "Exercise 1",
+       "cell": "c",
+       "pages": 1
+      },
+      [
+       "c",
+       "y"
+      ]
+     ],
+     [
+      {
+       "id": "exercise-2",
+       "title": "Exercise 2",
+       "cell": "f",
+       "pages": 2
+      },
+      [
+       "f",
+       "x"
+      ]
+     ]
+    ],
+    "missing": []
+   }
+  },
+  {
+   "name": "a saved budget is kept with its exercise",
+   "cells": [
+    {
+     "id": "q",
+     "type": "markdown",
+     "code": "Question 1."
+    },
+    {
+     "id": "q1",
+     "code": "x",
+     "outputs": []
+    }
+   ],
+   "exercises": [
+    {
+     "id": "question-1",
+     "title": "Question 1",
+     "cell": "q",
+     "pages": 2
+    }
+   ],
+   "out": {
+    "sections": [
+     [
+      {
+       "id": "question-1",
+       "title": "Question 1",
+       "cell": "q",
+       "pages": 2
+      },
+      [
+       "q",
+       "q1"
+      ]
+     ]
+    ],
+    "missing": []
+   }
+  }
+ ],
+ "outlineFor": [
+  {
+   "name": "saved outline whose first cell is gone: still the saved one",
+   "cells": [
+    {
+     "id": "c",
+     "type": "markdown",
+     "code": "Exercise 1."
+    },
+    {
+     "id": "c1",
+     "code": "x = 1",
+     "outputs": []
+    }
+   ],
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "outline": {
+     "v": 1,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "exercise-1",
+       "title": "Exercise 1",
+       "cell": "c",
+       "pages": 1
+      },
+      {
+       "id": "exercise-2",
+       "title": "Exercise 2",
+       "cell": "f",
+       "pages": 2
+      }
+     ]
+    },
+    "source": "saved"
+   }
+  },
+  {
+   "name": "malformed saved outline: detected, with the error",
+   "cells": [
+    {
+     "id": "q",
+     "type": "markdown",
+     "code": "Exercise 4. Go"
+    },
+    {
+     "id": "q1",
+     "code": "x = 1",
+     "outputs": []
+    }
+   ],
+   "outline": {
+    "v": 9,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": {
+    "outline": {
+     "v": 1,
+     "paper": "letter",
+     "exercises": [
+      {
+       "id": "exercise-4",
+       "title": "Exercise 4",
+       "cell": "q",
+       "pages": 1
+      }
+     ]
+    },
+    "source": "detected",
+    "error": "the notebook's Gradescope outline has an unknown version"
+   }
+  },
+  {
+   "name": "nothing saved, nothing found",
+   "cells": [
+    {
+     "id": "z",
+     "code": "x = 1",
+     "outputs": []
+    }
+   ],
+   "outline": null,
+   "out": {
+    "outline": null,
+    "source": "none"
+   }
+  }
+ ],
+ "outlineHash": [
+  {
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": "60d336"
+  },
+  {
+   "outline": {
+    "v": 1,
+    "paper": "a4",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 2
+     }
+    ]
+   },
+   "out": "0fa0ca"
+  },
+  {
+   "outline": {
+    "v": 1,
+    "paper": "letter",
+    "exercises": [
+     {
+      "id": "exercise-1",
+      "title": "Exercise 1",
+      "cell": "c",
+      "pages": 1
+     },
+     {
+      "id": "exercise-2",
+      "title": "Exercise 2",
+      "cell": "f",
+      "pages": 3
+     }
+    ]
+   },
+   "out": "66a105"
+  }
+ ],
+ "contentBox": [
+  {
+   "paper": "letter",
+   "out": {
+    "w": 725,
+    "h": 935
+   }
+  },
+  {
+   "paper": "a4",
+   "out": {
+    "w": 702,
+    "h": 1001
+   }
+  }
+ ],
+ "paginate": [
+  {
+   "name": "all on one page",
+   "blocks": [
+    {
+     "h": 100
+    },
+    {
+     "h": 200
+    }
+   ],
+   "H": 500,
+   "out": [
+    {
+     "pieces": [
+      {
+       "b": 0
+      },
+      {
+       "b": 1
+      }
+     ],
+     "used": 300
+    }
+   ]
+  },
+  {
+   "name": "a picture moves whole to the next page",
+   "blocks": [
+    {
+     "h": 300
+    },
+    {
+     "h": 300
+    }
+   ],
+   "H": 500,
+   "out": [
+    {
+     "pieces": [
+      {
+       "b": 0
+      }
+     ],
+     "used": 300
+    },
+    {
+     "pieces": [
+      {
+       "b": 1
+      }
+     ],
+     "used": 300
+    }
+   ]
+  },
+  {
+   "name": "text splits at a line boundary",
+   "blocks": [
+    {
+     "h": 300
+    },
+    {
+     "h": 400,
+     "lines": {
+      "hs": [
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20,
+       20
+      ],
+      "top": 0
+     }
+    }
+   ],
+   "H": 500,
+   "out": [
+    {
+     "pieces": [
+      {
+       "b": 0
+      },
+      {
+       "b": 1,
+       "from": 0,
+       "to": 10
+      }
+     ],
+     "used": 500
+    },
+    {
+     "pieces": [
+      {
+       "b": 1,
+       "from": 10,
+       "to": 20
+      }
+     ],
+     "used": 200
+    }
+   ]
+  },
+  {
+   "name": "a picture taller than a page is scaled",
+   "blocks": [
+    {
+     "h": 800
+    }
+   ],
+   "H": 500,
+   "out": [
+    {
+     "pieces": [
+      {
+       "b": 0,
+       "scale": 0.625
+      }
+     ],
+     "used": 500
+    }
+   ]
+  },
+  {
+   "name": "a line taller than a page",
+   "blocks": [
+    {
+     "h": 700,
+     "lines": {
+      "hs": [
+       700
+      ],
+      "top": 0
+     }
+    }
+   ],
+   "H": 500,
+   "out": [
+    {
+     "pieces": [
+      {
+       "b": 0,
+       "from": 0,
+       "to": 1,
+       "scale": 0.7142857142857143
+      }
+     ],
+     "used": 500
+    }
+   ]
+  },
+  {
+   "name": "a text block's top padding counts at a page break",
+   "blocks": [
+    {
+     "h": 60
+    },
+    {
+     "h": 50,
+     "lines": {
+      "hs": [
+       20,
+       20
+      ],
+      "top": 10
+     }
+    }
+   ],
+   "H": 100,
+   "out": [
+    {
+     "pieces": [
+      {
+       "b": 0
+      },
+      {
+       "b": 1,
+       "from": 0,
+       "to": 1
+      }
+     ],
+     "used": 90
+    },
+    {
+     "pieces": [
+      {
+       "b": 1,
+       "from": 1,
+       "to": 2
+      }
+     ],
+     "used": 20
+    }
+   ]
+  }
+ ],
+ "fit": [
+  {
+   "name": "fits at stage 0",
+   "stages": [
+    [
+     {
+      "h": 400
+     }
+    ],
+    [
+     {
+      "h": 400
+     }
+    ],
+    [
+     {
+      "h": 360
+     }
+    ],
+    [
+     {
+      "h": 320
+     }
+    ]
+   ],
+   "H": 500,
+   "budget": 1,
+   "out": {
+    "stage": 0,
+    "pages": [
+     {
+      "pieces": [
+       {
+        "b": 0
+       }
+      ],
+      "used": 400
+     }
+    ],
+    "fits": true,
+    "over": 0
+   }
+  },
+  {
+   "name": "fits once pictures are capped (stage 1)",
+   "stages": [
+    [
+     {
+      "h": 300
+     },
+     {
+      "h": 300
+     }
+    ],
+    [
+     {
+      "h": 225
+     },
+     {
+      "h": 225
+     }
+    ],
+    [
+     {
+      "h": 225
+     },
+     {
+      "h": 225
+     }
+    ],
+    [
+     {
+      "h": 225
+     },
+     {
+      "h": 225
+     }
+    ]
+   ],
+   "H": 500,
+   "budget": 1,
+   "out": {
+    "stage": 1,
+    "pages": [
+     {
+      "pieces": [
+       {
+        "b": 0
+       },
+       {
+        "b": 1
+       }
+      ],
+      "used": 450
+     }
+    ],
+    "fits": true,
+    "over": 0
+   }
+  },
+  {
+   "name": "doesn't fit: how many pages too long",
+   "stages": [
+    [
+     {
+      "h": 1600,
+      "lines": {
+       "hs": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 1600,
+      "lines": {
+       "hs": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 1440,
+      "lines": {
+       "hs": [
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 1280,
+      "lines": {
+       "hs": [
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+       ],
+       "top": 0
+      }
+     }
+    ]
+   ],
+   "H": 500,
+   "budget": 2,
+   "out": {
+    "stage": 3,
+    "pages": [
+     {
+      "pieces": [
+       {
+        "b": 0,
+        "from": 0,
+        "to": 31
+       }
+      ],
+      "used": 496
+     },
+     {
+      "pieces": [
+       {
+        "b": 0,
+        "from": 31,
+        "to": 62
+       }
+      ],
+      "used": 496
+     },
+     {
+      "pieces": [
+       {
+        "b": 0,
+        "from": 62,
+        "to": 80
+       }
+      ],
+      "used": 288
+     }
+    ],
+    "fits": false,
+    "over": 0.6
+   }
+  },
+  {
+   "name": "illegible: one line taller than a page",
+   "stages": [
+    [
+     {
+      "h": 900,
+      "lines": {
+       "hs": [
+        900
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 900,
+      "lines": {
+       "hs": [
+        900
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 900,
+      "lines": {
+       "hs": [
+        900
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 900,
+      "lines": {
+       "hs": [
+        900
+       ],
+       "top": 0
+      }
+     }
+    ]
+   ],
+   "H": 500,
+   "budget": 3,
+   "out": {
+    "stage": 3,
+    "pages": [
+     {
+      "pieces": [
+       {
+        "b": 0,
+        "from": 0,
+        "to": 1,
+        "scale": 0.5555555555555556
+       }
+      ],
+      "used": 500
+     }
+    ],
+    "fits": false,
+    "over": 0.1,
+    "illegible": true,
+    "smallest": 0.4444444444444445
+   }
+  },
+  {
+   "name": "fits only once pictures are capped at 45% (stage 1)",
+   "stages": [
+    [
+     {
+      "h": 600
+     },
+     {
+      "h": 600
+     }
+    ],
+    [
+     {
+      "h": 406
+     },
+     {
+      "h": 406
+     }
+    ],
+    [
+     {
+      "h": 406
+     },
+     {
+      "h": 406
+     }
+    ],
+    [
+     {
+      "h": 406
+     },
+     {
+      "h": 406
+     }
+    ]
+   ],
+   "H": 903,
+   "budget": 1,
+   "out": {
+    "stage": 1,
+    "pages": [
+     {
+      "pieces": [
+       {
+        "b": 0
+       },
+       {
+        "b": 1
+       }
+      ],
+      "used": 812
+     }
+    ],
+    "fits": true,
+    "over": 0
+   }
+  },
+  {
+   "name": "fits only at 90% text (stage 2)",
+   "stages": [
+    [
+     {
+      "h": 540,
+      "lines": {
+       "hs": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 540,
+      "lines": {
+       "hs": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 486,
+      "lines": {
+       "hs": [
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18
+       ],
+       "top": 0
+      }
+     }
+    ],
+    [
+     {
+      "h": 432,
+      "lines": {
+       "hs": [
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+       ],
+       "top": 0
+      }
+     }
+    ]
+   ],
+   "H": 500,
+   "budget": 1,
+   "out": {
+    "stage": 2,
+    "pages": [
+     {
+      "pieces": [
+       {
+        "b": 0
+       }
+      ],
+      "used": 486
+     }
+    ],
+    "fits": true,
+    "over": 0
+   }
+  }
+ ],
+ "plan": [
+  {
+   "name": "fixed: budgets, padded with continued pages",
+   "mode": "fixed",
+   "exercises": [
+    {
+     "title": "Exercise 1",
+     "budget": 2,
+     "fit": {
+      "stage": 0,
+      "pages": [
+       {
+        "pieces": [
+         {
+          "b": 0
+         }
+        ],
+        "used": 100
+       }
+      ],
+      "fits": true,
+      "over": 0
+     }
+    },
+    {
+     "title": "Exercise 2",
+     "budget": 1,
+     "fit": {
+      "stage": 0,
+      "pages": [
+       {
+        "pieces": [
+         {
+          "b": 0
+         }
+        ],
+        "used": 400
+       }
+      ],
+      "fits": true,
+      "over": 0
+     }
+    }
+   ],
+   "out": {
+    "pages": 4,
+    "exercises": [
+     {
+      "title": "Exercise 1",
+      "first": 2,
+      "pages": [
+       {
+        "pieces": [
+         {
+          "b": 0
+         }
+        ],
+        "used": 100
+       }
+      ],
+      "padding": 1
+     },
+     {
+      "title": "Exercise 2",
+      "first": 4,
+      "pages": [
+       {
+        "pieces": [
+         {
+          "b": 0
+         }
+        ],
+        "used": 400
+       }
+      ],
+      "padding": 0
+     }
+    ],
+    "pageList": "Name: page 1\nExercise 1: pages 2–3\nExercise 2: page 4"
+   }
+  },
+  {
+   "name": "fixed: an exercise longer than its budget",
+   "mode": "fixed",
+   "exercises": [
+    {
+     "title": "Exercise 3",
+     "budget": 1,
+     "fit": {
+      "stage": 3,
+      "pages": [
+       {
+        "pieces": [],
+        "used": 500
+       },
+       {
+        "pieces": [],
+        "used": 250
+       }
+      ],
+      "fits": false,
+      "over": 0.5
+     }
+    }
+   ],
+   "out": {
+    "error": "Exercise 3 is about 0.5 pages longer than its 1 page"
+   }
+  },
+  {
+   "name": "fixed: exactly one page longer (singular)",
+   "mode": "fixed",
+   "exercises": [
+    {
+     "title": "Exercise 3",
+     "budget": 2,
+     "fit": {
+      "stage": 3,
+      "pages": [],
+      "fits": false,
+      "over": 1
+     }
+    }
+   ],
+   "out": {
+    "error": "Exercise 3 is about 1 page longer than its 2 pages"
+   }
+  },
+  {
+   "name": "variable: the pages each needs",
+   "mode": "variable",
+   "exercises": [
+    {
+     "title": "A",
+     "budget": 1,
+     "fit": {
+      "stage": 3,
+      "pages": [
+       {
+        "pieces": [],
+        "used": 500
+       },
+       {
+        "pieces": [],
+        "used": 10
+       }
+      ],
+      "fits": false,
+      "over": 0.1
+     }
+    },
+    {
+     "title": "B",
+     "budget": 3,
+     "fit": {
+      "stage": 0,
+      "pages": [
+       {
+        "pieces": [],
+        "used": 5
+       }
+      ],
+      "fits": true,
+      "over": 0
+     }
+    }
+   ],
+   "out": {
+    "pages": 4,
+    "exercises": [
+     {
+      "title": "A",
+      "first": 2,
+      "pages": [
+       {
+        "pieces": [],
+        "used": 500
+       },
+       {
+        "pieces": [],
+        "used": 10
+       }
+      ],
+      "padding": 0
+     },
+     {
+      "title": "B",
+      "first": 4,
+      "pages": [
+       {
+        "pieces": [],
+        "used": 5
+       }
+      ],
+      "padding": 0
+     }
+    ],
+    "pageList": "Name: page 1\nA: pages 2–3\nB: page 4"
+   }
+  },
+  {
+   "name": "illegible, in either mode",
+   "mode": "variable",
+   "exercises": [
+    {
+     "title": "Exercise 4",
+     "budget": 3,
+     "fit": {
+      "stage": 3,
+      "pages": [],
+      "fits": false,
+      "over": 1.5,
+      "illegible": true,
+      "smallest": 0.4444
+     }
+    }
+   ],
+   "out": {
+    "error": "Exercise 4 has a line too long to print: it would be 44% of its size"
+   }
+  },
+  {
+   "name": "illegible in fixed mode too",
+   "mode": "fixed",
+   "exercises": [
+    {
+     "title": "Exercise 4",
+     "budget": 3,
+     "fit": {
+      "stage": 3,
+      "pages": [],
+      "fits": false,
+      "over": 0.1,
+      "illegible": true,
+      "smallest": 0.4444
+     }
+    }
+   ],
+   "out": {
+    "error": "Exercise 4 has a line too long to print: it would be 44% of its size"
+   }
+  }
+ ],
+ "constants": [
+  {
+   "name": "the layout's and the outline's constants",
+   "out": {
+    "STAGES": [
+     {
+      "text": 1,
+      "pictureCap": null
+     },
+     {
+      "text": 1,
+      "pictureCap": 0.45
+     },
+     {
+      "text": 0.9,
+      "pictureCap": 0.45
+     },
+     {
+      "text": 0.8,
+      "pictureCap": 0.45
+     }
+    ],
+    "TEXT_FLOOR": 0.8,
+    "PAPER": {
+     "letter": {
+      "w": 816,
+      "h": 1056,
+      "css": "letter"
+     },
+     "a4": {
+      "w": 793.7007874015749,
+      "h": 1122.5196850393702,
+      "css": "A4"
+     }
+    },
+    "MARGIN": 45.35433070866142,
+    "HEADER": 30,
+    "LIMITS": {
+     "exercises": 200,
+     "pages": 20,
+     "title": 120
+    }
+   }
+  }
+ ]
+}

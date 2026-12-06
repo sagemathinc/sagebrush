@@ -33,10 +33,39 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
 {
   const { readFileSync } = await import("node:fs");
   const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  // (and the app is told by the IPC module, never by window.__TAURI__, which the desktop app's pages don't have: the
+  // notebook page calls tauri() in its gate; the board's TAURI is tauri()'s value, its one assignment, and no line of
+  // the board's code reads __TAURI__. Code only: block comments are left out. The notebook page's self-test does read
+  // window.__TAURI__, to check it isn't there)
+  const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "");
+  const noGlobal = (src) => !code(src).split("\n").some((l) => !/^\s*\/\//.test(l) && /\.__TAURI__\b/.test(l));
+  const apps = {
+    "the notebook page": (src) => /^import \{ tauri \} from "\.\/tauri-ipc\.ts";$/m.test(code(src)),
+    "the board": (src) => /^import \{ tauri \} from "\.\.\/tauri-ipc";$/m.test(code(src)) && /^const TAURI = tauri\(\);?$/m.test(code(src)) && (code(src).match(/\bTAURI\s*=(?!=)/g) ?? []).length === 1 && noGlobal(src),
+  };
+  // (and the gate is what picks the worker: the board's engine gets runnerHere and nothing else at every call; the
+  // notebook page makes a RunnerWorker only behind RUNNER)
+  const callSites = {
+    "the notebook page": (src) => { const lines = code(src).split("\n").filter((l) => /new RunnerWorker\(/.test(l)); return lines.length > 0 && lines.every((l) => /RUNNER && !runnerGaveUp \? new RunnerWorker\(/.test(l)); },
+    "the board": (src) => { const calls = [...code(src).matchAll(/siteEngine\(([^)]*\)), ([^)]*)\)/g)]; return calls.length > 0 && calls.every((m) => m[2] === "runnerHere"); },
+  };
   for (const [what, file, gate] of [["the notebook page", "../index.html", /const RUNNER = [^\n]*crossOriginIsolated === true && RUNNER_BROWSER && !tauri\(\);/], ["the board", "../board/page.ts", /crossOriginIsolated === true && RUNNER_BROWSER && !TAURI;/]]) {
     const src = read(file);
     ok(gate.test(src) && !/"userAgentData" in navigator/.test(src) && /import \{ RUNNER_BROWSER \} from "\.\.?\/(notebook\/)?runner-browser\.js";/.test(src), `${what} (${file.slice(3)}) runs code in the runner by RUNNER_BROWSER, never by userAgentData`);
+    ok(apps[what](src), `${what} (${file.slice(3)}) knows it is in an app by web/tauri-ipc.ts tauri(), never by window.__TAURI__`);
+    ok(callSites[what](src), `${what} (${file.slice(3)}) picks the runner by that gate alone`);
   }
+  // (the checks discriminate)
+  const board = read("../board/page.ts"), page = read("../index.html");
+  ok(!apps["the board"](board.replace("const TAURI = tauri();", "const TAURI = (window as any).__TAURI__;")) && !apps["the board"](board.replace('import { tauri } from "../tauri-ipc";', "")),
+    "the board's TAURI from window.__TAURI__, or without the IPC module's import: refused");
+  ok(!apps["the board"](board.replace("const TAURI = tauri();", "/*\nconst TAURI = tauri();\n*/\nconst TAURI = (window as any).__TAURI__;")),
+    "the board's tauri() declaration in a comment, a live window.__TAURI__ one beside it: refused");
+  ok(apps["the board"](board.replace("const TAURI = tauri();", "const TAURI = tauri()")), "the board's declaration without its semicolon: still accepted");
+  ok(!callSites["the board"](board.replace("siteEngine(new URL(\"../\", import.meta.url), runnerHere)", "siteEngine(new URL(\"../\", import.meta.url), runnerHere || TAURI)")),
+    "the board's engine given more than runnerHere (runnerHere || TAURI): refused");
+  ok(!callSites["the notebook page"](page.replace("RUNNER && !runnerGaveUp ? new RunnerWorker(", "!runnerGaveUp ? new RunnerWorker(")),
+    "the notebook page's RunnerWorker without RUNNER: refused");
 }
 console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);
 process.exit(fails.length ? 1 : 0);

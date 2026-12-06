@@ -1,0 +1,1205 @@
+{
+  "cases": {
+    "SNS-bar-000": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-000",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-001": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-001",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-002": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-002",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-003": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-003",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-004": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-004",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-005": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-005",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-006": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-006",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-007": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-007",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-008": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-008",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-009": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-009",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-010": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-010",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-011": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-011",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-012": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-012",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-013": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-013",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-014": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-014",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-bar-015": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-bar-015",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real bar observation is recorded for future implementation."
+    },
+    "SNS-box-000": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-000",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-box-001": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-001",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-box-002": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-002",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-box-003": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-003",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-box-004": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-004",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-box-005": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-005",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-box-006": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-006",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-box-007": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-box-007",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real box observation is recorded for future implementation."
+    },
+    "SNS-count-000": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-000",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-001": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-001",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-002": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-002",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-003": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-003",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-004": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-004",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-005": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-005",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-006": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-006",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-007": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-007",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-008": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-008",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-009": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-009",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-010": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-010",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-count-011": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-count-011",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real count observation is recorded for future implementation."
+    },
+    "SNS-hist-000": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-000",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-001": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-001",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-002": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-002",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-003": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-003",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-004": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-004",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-005": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-005",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-006": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-006",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-007": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-007",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-008": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-008",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-009": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-009",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-010": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-010",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-011": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-011",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-012": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-012",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-013": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-013",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-014": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-014",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-015": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-015",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-016": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-016",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-017": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-017",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-018": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-018",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-hist-019": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-hist-019",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real histogram observation is recorded for future implementation."
+    },
+    "SNS-invalid-000": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-invalid-000",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real validation observation is recorded for future implementation."
+    },
+    "SNS-invalid-001": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-invalid-001",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real validation observation is recorded for future implementation."
+    },
+    "SNS-invalid-002": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-invalid-002",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real validation observation is recorded for future implementation."
+    },
+    "SNS-invalid-003": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-invalid-003",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real validation observation is recorded for future implementation."
+    },
+    "SNS-line-000": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-000",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-001": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-001",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-002": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-002",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-003": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-003",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-004": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-004",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-005": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-005",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-006": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-006",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-007": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-007",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-008": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-008",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-009": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-009",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-010": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-010",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-011": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-011",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-012": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-012",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-013": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-013",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-014": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-014",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-015": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-015",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-016": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-016",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-017": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-017",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-018": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-018",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-line-019": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-line-019",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real line observation is recorded for future implementation."
+    },
+    "SNS-scatter-000": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-000",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-001": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-001",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-002": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-002",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-003": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-003",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-004": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-004",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-005": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-005",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-006": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-006",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-007": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-007",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-008": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-008",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-009": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-009",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-010": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-010",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-011": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-011",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-012": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-012",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-013": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-013",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-014": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-014",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-015": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-015",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-016": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-016",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-017": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-017",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-018": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-018",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    },
+    "SNS-scatter-019": {
+      "observed": {
+        "error": {
+          "class": "ModuleNotFoundError",
+          "message": "No module named 'seaborn'",
+          "phase": "import"
+        },
+        "id": "SNS-scatter-019",
+        "warnings": []
+      },
+      "reason": "Public seaborn package is absent (one shared capability gap); real scatter observation is recorded for future implementation."
+    }
+  },
+  "format": 1
+}

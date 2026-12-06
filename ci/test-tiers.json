@@ -7,8 +7,8 @@
   "minutes": {
     "web-browser": 43.9,
     "language-node": 30.6,
-    "engine-native": 17.3,
-    "engine-cpython": 15.1,
+    "engine-native": 10.0,
+    "engine-cpython": 10.0,
     "node-tests": 13.8,
     "web-artifacts": 12.6,
     "modes": 12.1,

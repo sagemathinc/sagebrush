@@ -676,7 +676,9 @@ if (hasSite) rmSync(join(siteDir, "public", "board"), { recursive: true, force: 
 if (hasSite) cpSync(join(here, "dist", "board"), join(siteDir, "public", "board"), { recursive: true });
 if (hasSite) rmSync(join(siteDir, "public", "frame"), { recursive: true, force: true });
 if (hasSite) cpSync(join(here, "dist", "frame"), join(siteDir, "public", "frame"), { recursive: true });
+// (KaTeX's stylesheet and fonts, which the page links and the service worker precaches: the site serves its own copy)
 if (hasSite) mkdirSync(join(siteDir, "public", "katex", "fonts"), { recursive: true });
+if (hasSite) for (const f of KATEX) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
 // the 3D viewer, loaded by the page when a Graphics3d is shown
 // The app (PWA): manifest, icons, and the service worker with the files it
 // keeps for offline use, versioned by their content
@@ -737,7 +739,9 @@ const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   rmSync(join(here, "dist-test"), { recursive: true, force: true });
   if (process.env.SAGEBRUSH_OFFLINE_TEST === "1") (mkdirSync(join(here, "dist-test")), writeFileSync(join(here, "dist-test", "sw.test.js"), full));
 }
+// (the app's icons, which the manifest names and the service worker precaches)
 if (hasSite) mkdirSync(join(siteDir, "public", "icons"), { recursive: true });
+if (hasSite) for (const f of ICONS) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
 // the shell worker's bootstrap (web/shell/worker-boot.js; plan-bash-shell r3
 // §6), served with its own policy (web/csp.ts); the shell's module comes from a
 // package set, never from this build
@@ -954,6 +958,13 @@ const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush
 for (const f of SITE_FILES) {
   if (hasSite) mkdirSync(dirname(join(siteDir, "public", f)), { recursive: true });
   if (hasSite) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
+}
+// (every file the service worker precaches is one the site serves: web/site-shell.mjs)
+if (hasSite) {
+  const { missingShell } = await import("./site-shell.mjs");
+  // (a regular file each: a directory in its place is a 404 to a static GET)
+  const miss = missingShell(SHELL, (f) => statSync(join(siteDir, "public", f), { throwIfNoEntry: false })?.isFile() === true);
+  if (miss.length) throw new Error(`web/build.ts: the site would not serve the service worker's SHELL files ${miss.join(", ")}`);
 }
 // (the LaTeX editor's files, in a LaTeX build only; a stale copy from an earlier one is removed either way)
 if (hasSite) for (const f of readdirSync(join(siteDir, "public"))) if (f.startsWith("sagebrush-latex")) rmSync(join(siteDir, "public", f));
