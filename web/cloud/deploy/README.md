@@ -46,6 +46,16 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **The outcome is read back, never assumed.** On any failure or cancellation after `cf deploy`, `dev-state.mjs
   recover` rolls back only this run's own version, verifies the restore, and halts the automation until a person
   clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).
+- **Adopting a failed rollback.** When this workflow's own deploy landed and its rollback failed, DEV serves that run's
+  version and every later prior-state check stops.  After reading the issue, a person dispatches mode `deploy` with
+  `resume` and `adopt_run` set to that run's id.  The cycle's baseline is then that run's deploy, built only from the
+  workflow bot's own records of it (`gates.mjs`, `adoptionOf`): its attempt record and its failure record (deployed
+  true, outcome `rollback failed` or `restore check failed`).  The run must be the newest deploy attempt after the
+  baseline.  Its n is derived from its commit, and its migrations are the previous baseline's (it passed the D1 gate).
+  If that run acknowledged new migration files, the adopting dispatch acknowledges them again (`migrations_applied`).
+  `dev-state.mjs prior` then requires the live version to be the one deployed with that run's own message, serving
+  that n and that stamp core.  Otherwise it refuses, as always.  The deploy's success record names the run it
+  adopted and becomes the next baseline.  The schedule never adopts.
 - **The files Worker's key, every deploy.** After the smoke checks, `token-check.mjs --files-only` signs a URL for a
   random object with DEV's `SYNC_URL_KEY`. The files Worker must answer "not found" (the signature was accepted) and
   must refuse the same URL with a broken signature. The `token-check` dispatch runs the same check.

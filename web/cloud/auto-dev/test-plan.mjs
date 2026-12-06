@@ -259,6 +259,36 @@ test("plan: the sync gate diffs from the baseline's core (the core DEV really ra
   assert.match(d.deploy.reason, /the sync protocol changed web\/sync-protocol\/p\.ts/);
 });
 
+test("plan, adopt_run: the run's own failed-rollback deploy is the baseline (its n derived), every diff from it, the decision carries it; the schedule never adopts", async () => {
+  const BOT = "github-actions[bot]", RUN = "47541768323", MSG = `auto-dev run ${RUN} attempt 1`;
+  const at = { id: 3, creator: BOT, payload: { attempt: true, cloud: OLD, core: OLD, run_id: RUN, run_attempt: "1", message: MSG, prior_version: "16fe8a04-3040-4694-bfc4-738e19cad3f5" }, state: "failure" };
+  const fail = { id: 4, creator: BOT, payload: { cloud: OLD, core: OLD, run_id: RUN, deployed: "true", halt: true, outcome: "rollback failed", step: "post-deploy-checks" }, state: "failure" };
+  const w = world({ records: [fail, at, SEEDREC] });
+  const person = { event: "workflow_dispatch", mode: "deploy", resume: true, ack: null, ackDrift: null, ackSync: null };
+  const seen = [];
+  const diffNames = (a, b, paths) => { seen.push([a, b, paths.length]); return []; };
+  const d = await plan(w, { git: { diffNames }, inputs: { ...person, adoptRun: RUN } });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.match(d.deploy.reason, /over the baseline 77777777 \(adopted: run 47541768323's own deploy, its rollback failed\)/);
+  assert.deepEqual(d.deploy.baseline, { cloud: OLD, core: OLD, seed: false, n: 70, worker_version: null, stamp: true, adopted: { run_id: RUN, run_attempt: "1", message: MSG, prior_version: "16fe8a04-3040-4694-bfc4-738e19cad3f5", outcome: "rollback failed", over: SEED, migrations: "the previous baseline's, assumed: the run passed the D1 gate" } });
+  assert.deepEqual(seen.filter(([, , l]) => l !== TOOLING_PATHS.length), [[OLD, M, 0], [OLD, M, 2]], "drift and the sync gate diff from the adopted commit");
+  // (its n must derive, as any baseline's history; and the schedule, plan-only or a dispatch without resume never adopts)
+  assert.match((await plan(w, { inputs: { ...person, adoptRun: RUN }, nOf: (m) => (m === OLD ? (() => { throw new Error("off the line"); })() : nOf(m)) })).deploy.reason, /^adopt_run "47541768323": no release n for 77777777: off the line/);
+  for (const o of [{ event: "schedule" }, { mode: "plan-only" }, { resume: false }]) {
+    const r = await plan(w, { inputs: { ...person, adoptRun: RUN, ...o } });
+    assert.equal(r.deploy.action, "stop", JSON.stringify(o));
+    assert.match(r.deploy.reason, /adopt_run is only for a person's dispatch in mode deploy with resume/);
+  }
+  // (a record of the run by anyone but the workflow: refused; and without the input, the seed as before)
+  const forged = await plan(world({ records: [{ ...fail, creator: "wstein-agents" }, at, SEEDREC] }), { inputs: { ...person, adoptRun: RUN } });
+  assert.equal(forged.deploy.action, "stop");
+  assert.match(forged.deploy.reason, /written by wstein-agents, not github-actions\[bot\]/);
+  assert.equal((await plan(w, { inputs: person })).deploy.baseline.cloud, SEED);
+  // (the inputs, from the environment: a schedule event's are empty)
+  assert.deepEqual([inputsFrom({ EVENT: "workflow_dispatch", MODE: "deploy", ADOPT_RUN: ` ${RUN} ` }).adoptRun, inputsFrom({ MODE: "deploy" }).mode], [RUN, "deploy"]);
+  assert.deepEqual([inputsFrom({ EVENT: "schedule", MODE: "", ADOPT_RUN: "" }).adoptRun, inputsFrom({}).mode], [null, null]);
+});
+
 test("plan: decides only for the commit its scripts came from", async () => {
   await assert.rejects(planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: OLD }), /master moved during this cycle/);
   assert.equal((await planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: M })).main, M);

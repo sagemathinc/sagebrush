@@ -12,7 +12,7 @@ import { makeGitHub } from "./github.mjs";
 import { gitOps, SHA, SYNC_PATHS } from "./git.mjs";
 import { enabledAt } from "./flag.mjs";
 import { pinsStateAt } from "./pins.mjs";
-import { decideDeploy, baselineOf } from "../deploy/gates.mjs";
+import { decideDeploy, baselineOf, adoptionOf } from "../deploy/gates.mjs";
 import { readRecords } from "../deploy/records.mjs";
 import { derive } from "../deploy/release-id.mjs";
 
@@ -41,10 +41,11 @@ export async function ciGreen(gh, repo, runs, main) {
 
 // A person's dispatch inputs, from the environment the workflow gives the plan step (never inside a run: script):
 // ACK, migrations_applied (JSON [{name, sha256}]); ACK_DRIFT, ack_drift (JSON [path]); ACK_SYNC, ack_sync (JSON [path]);
-// RESUME, "true" to clear a halt; EVENT, the run's event.
+// RESUME, "true" to clear a halt; ADOPT_RUN, adopt_run (a run id: gates.mjs adoptionOf); EVENT, the run's event; MODE,
+// the dispatch's mode (empty for a schedule event).
 export function inputsFrom(env) {
   const json = (v) => { if (!(v ?? "").trim()) return null; try { return JSON.parse(v); } catch { return "unparseable"; } };
-  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true" };
+  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true", mode: (env.MODE ?? "").trim() || null, adoptRun: (env.ADOPT_RUN ?? "").trim() || null };
 }
 
 // Whether master's history still holds the baseline: on M's first-parent line, and (unless it is the seed, whose n is
@@ -121,7 +122,10 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
 
   const { records, complete } = await readRecords(gh, repo);
   if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
-  const base = baselineOf(records);
+  // (adopt_run: the effective baseline is the adopted run's own deploy, built only from its records, gates.mjs; from here
+  // every gate, the candidate and the history compare with it)
+  const adoption = inputs.adoptRun ? adoptionOf(records, inputs.adoptRun, nOf) : null;
+  const base = adoption ? adoption.baseline ?? null : baselineOf(records);
   // (from here, `main` is C: the commit checked, built, deployed and recorded)
   const found = await candidateOf(gh, git, repo, head, base);
   const main = found.target, ci = found.ci;
@@ -137,7 +141,7 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   let versionRoute = false;
   try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(git.show(main, "web/cloud/site/src/index.ts")); } catch {}
   const history = historyOf(git, base, main, nOf);
-  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null };
+  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume, mode: inputs.mode ?? null, adoption }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true, ...(base.adopted ? { adopted: base.adopted } : {}) } : null };
   return out;
 }
 

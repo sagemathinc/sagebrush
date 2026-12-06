@@ -97,7 +97,34 @@ test("prior: the baseline's version, served n and stamp (core and n) pass; anyth
   await assert.rejects(prior({ decision: { deploy: {} }, cf: w.cf, fetchImpl }), /no baseline/);
 });
 
-const LOG = (v) => `Uploaded sagebrush-site-dev (3.2 sec)\nDeployed sagebrush-site-dev triggers (0.4 sec)\nCurrent Version ID: ${v}\n`;
+test("prior, an adopted baseline (adopt_run): the live version positively the adopted run's (its deployment's message), the served n and the stamp's core its own; else refused as any difference", async () => {
+  const A = { run_id: "77", run_attempt: "1", message: MSG, prior_version: V0, outcome: "rollback failed", over: "f".repeat(40) };
+  const adopted = (b = {}) => decision({ cloud: "1".repeat(40), core: CORE1, n: 38, worker_version: null, stamp: true, adopted: A, ...b });
+  const live = (...ds) => { const w = fakeCf(); for (const [v, m] of ds) w.deploy(v, m); return { cf: w.cf, fetchImpl: fakeSite(SITES, w.state), state: w.state }; };
+  // (the adopted run's own version, live, with its n and stamp: the prior state)
+  const ok = live([V1, MSG]);
+  assert.deepEqual(await prior({ decision: adopted(), cf: ok.cf, fetchImpl: ok.fetchImpl }), { version: V1, served: 38, stamp: STAMP1 });
+  const refused = async (w, d, re) => assert.rejects(prior({ decision: d, cf: w.cf, fetchImpl: w.fetchImpl }), (e) => re.test(e.message) && /DEV isn't the baseline .*this workflow never overwrites what it didn't make/.test(e.message), String(re));
+  // (the live version's message names another run, or none, or the message is on a version no longer live)
+  await refused(live([V1, "auto-dev run 78 attempt 1"]), adopted(), /the live version 1111.* isn't the one deployed with "auto-dev run 77 attempt 1" \(none found\)/);
+  await refused(live([V1]), adopted(), /isn't the one deployed with .*\(none found\)/);
+  await refused(live([V1, MSG], [V2]), adopted({ core: SITES[V2].core, n: 99 }), /the live version 2222.* isn't the one deployed with "auto-dev run 77 attempt 1" \(1111/);
+  await refused(live([V1, "auto-dev run 77 attempt 2"]), adopted(), /none found/);
+  // (the attempt's message doesn't match its own run and attempt: nothing is looked up, refused)
+  await refused(live([V1, MSG]), adopted({ adopted: { ...A, run_attempt: "2" } }), /isn't the one deployed with "auto-dev run 77 attempt 2"/);
+  // (two deployments carry the message: the lookup refuses, so does prior)
+  await refused(live([V2, MSG], [V1, MSG]), adopted(), /the adopted run's deployment can't be read: 2 deployments carry/);
+  // (served n, the stamp's core, or no stamp: refused)
+  await refused(ok, adopted({ n: 39 }), /served n38, the baseline's n39/);
+  await refused(ok, adopted({ core: CORE0 }), /stamp core bbbbbbbb, the baseline's aaaaaaaa/);
+  const noStamp = fakeCf(); noStamp.deploy(V1, MSG);
+  await refused({ cf: noStamp.cf, fetchImpl: fakeSite({ ...SITES, [V1]: { ...SITES[V1], stamp: false } }, noStamp.state) }, adopted({ stamp: false }), /no stamp: an adopted version is identified by its stamp too/);
+  await refused(ok, adopted({ n: null }), /the adopted baseline has no n/);
+  // (the prior version still live: never the adopted run's)
+  await refused(live(), adopted(), /the live version 0000.* isn't the one deployed with/);
+});
+
+const LOG = (v) =>`Uploaded sagebrush-site-dev (3.2 sec)\nDeployed sagebrush-site-dev triggers (0.4 sec)\nCurrent Version ID: ${v}\n`;
 test("after (H1): ours is only the version id this run's own cf deploy reported; the message annotation is a cross-check, never the proof", async () => {
   const P = { version: V0 };
   // (reported and live, no annotation: the DEV site's classic upload path may carry none)

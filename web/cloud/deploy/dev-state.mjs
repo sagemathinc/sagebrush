@@ -3,7 +3,8 @@
 // Editor token (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID), the site's public floors and stamp with no credential.
 //   node web/cloud/deploy/dev-state.mjs prior <decision.json> <prior.json>
 //     the deployed version id, the served n and the stamp, written down before cf deploy; refused (exit 1) when they
-//     aren't the baseline's (a person deployed in between: this workflow never overwrites what it didn't make)
+//     aren't the baseline's (a person deployed in between: this workflow never overwrites what it didn't make); for an
+//     adopted baseline (adopt_run), also unless the live version is positively the adopted run's own (its message)
 //   node web/cloud/deploy/dev-state.mjs after <prior.json> <after.json>
 //     after cf deploy (whatever it exited), before any recovery: the version THIS run deployed, proved positively by
 //     the version id its own cf deploy reported (DEPLOY_LOG's "Current Version ID"), cross-checked against any
@@ -140,6 +141,17 @@ export async function prior({ decision, cf, fetchImpl }) {
   if (s.stamp && s.stamp.core !== b.core) diff.push(`stamp core ${s.stamp.core.slice(0, 8)}, the baseline's ${b.core.slice(0, 8)}`);
   if (s.stamp && Number.isSafeInteger(b.n) && s.stamp.n !== b.n) diff.push(`stamp n${s.stamp.n}, the baseline's n${b.n}`);
   if (b.stamp && !s.stamp) diff.push("no stamp, where the baseline had one");
+  // (an adopted baseline, gates.mjs adoptionOf: the live version must be positively the adopted run's own, as `after`
+  // proves ours: the deployment carrying exactly that attempt's message is the live version; with the served n and the
+  // stamp's core above, and a stamp required.  Anything less is refused exactly as any other difference)
+  if (b.adopted) {
+    const a = b.adopted, want = `auto-dev run ${a.run_id} attempt ${a.run_attempt}`;
+    let annotated = null;
+    try { annotated = a.message === want ? await cf.ownedBy(want) : null; } catch (e) { diff.push(`the adopted run's deployment can't be read: ${e.message}`); }
+    if (annotated !== version) diff.push(`the live version ${version} isn't the one deployed with "${want}" (${annotated ?? "none found"})`);
+    if (!s.stamp) diff.push("no stamp: an adopted version is identified by its stamp too");
+    if (!Number.isSafeInteger(b.n)) diff.push("the adopted baseline has no n");
+  }
   if (diff.length) throw new Error(`stop: DEV isn't the baseline (${diff.join("; ")}): a person deployed in between, or the baseline is stale; this workflow never overwrites what it didn't make`);
   return { version, served: s.served, stamp: s.stamp };
 }
