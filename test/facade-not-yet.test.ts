@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-// A public name of numpy, scipy, sympy, matplotlib or plotly that Sagebrush
+// A public name of numpy, scipy, sympy, matplotlib (mpl_toolkits too) or plotly that Sagebrush
 // lacks (the _not_yet module, src/runtime/modules.ts): the AttributeError, a
 // subclass of the builtin, says it is not in Sagebrush yet and where to search;
 // hasattr() and getattr() with a default are CPython's; `from m import name`'s
@@ -16,7 +16,7 @@ import { join } from "node:path";
 const ROOT = join(__dirname, "../..");
 const run = (code: string) => execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
 
-const FACADES = ["matplotlib", "numpy", "plotly", "scipy", "seaborn", "sympy"];
+const FACADES = ["matplotlib", "mpl_toolkits", "numpy", "plotly", "scipy", "seaborn", "sympy"];
 // (a facade module whose own __getattr__ answers every name it lacks, as before the hook: seaborn's NotImplementedError
 // naming what it has; its classes have the hook)
 const OWN_MISS = ["seaborn"];
@@ -82,7 +82,8 @@ const MODULES = facadeModules();
 
 test("the walk finds each library's modules, scipy.io's package among them", () => {
   for (const m of ["numpy", "numpy.linalg", "numpy.polynomial.chebyshev", "scipy", "scipy.stats", "scipy.io", "scipy.io.matlab", "sympy", "sympy.abc",
-    "matplotlib", "matplotlib.pyplot", "matplotlib.style", "plotly", "plotly.express"]) assert.ok(MODULES.includes(m), m);
+    "matplotlib", "matplotlib.pyplot", "matplotlib.style", "mpl_toolkits", "mpl_toolkits.mplot3d", "mpl_toolkits.mplot3d.axes3d",
+    "mpl_toolkits.mplot3d.art3d", "plotly", "plotly.express"]) assert.ok(MODULES.includes(m), m);
 });
 
 test("each facade module: a missing public name says it is not in Sagebrush yet; hasattr, getattr's default, from-import and private names as CPython's", () => {
@@ -145,11 +146,13 @@ for c in (sns.FacetGrid, sns.JointGrid):
     hint("seaborn.FacetGrid"), hint("seaborn.JointGrid"), ""].join("\n"));
 });
 
-test("matplotlib's Axes, Figure and pyplot: a name of lib/matplotlib/_names.py keeps the wording its hint had before; another has the new one", () => {
+test("matplotlib's Axes, Figure and pyplot, and the 3-D Axes: a name of lib/matplotlib/_names.py keeps the wording its hint had before; another has the new one", () => {
   const out = run(`
 import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
-for f in (lambda: ax.lines, lambda: fig.ginput, lambda: plt.xkcd, lambda: ax.sagebrush_no_such_name, lambda: plt.sagebrush_no_such_name):
+ax3 = plt.figure().add_subplot(projection="3d")
+for f in (lambda: ax.lines, lambda: fig.ginput, lambda: plt.xkcd, lambda: ax.sagebrush_no_such_name, lambda: plt.sagebrush_no_such_name,
+          lambda: ax3.lines, lambda: ax3.sagebrush_no_such_name):
     try:
         f()
     except AttributeError as e:
@@ -161,6 +164,8 @@ for f in (lambda: ax.lines, lambda: fig.ginput, lambda: plt.xkcd, lambda: ax.sag
     `module 'matplotlib.pyplot' has no attribute 'xkcd': matplotlib's pyplot.xkcd${tail("xkcd")}`,
     `'Axes' object has no attribute 'sagebrush_no_such_name': matplotlib.axes.Axes.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
     `module 'matplotlib.pyplot' has no attribute 'sagebrush_no_such_name': matplotlib.pyplot.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
+    `'Axes3D' object has no attribute 'lines': matplotlib's Axes.lines${tail("lines")}`,
+    `'Axes3D' object has no attribute 'sagebrush_no_such_name': mpl_toolkits.mplot3d.axes3d.Axes3D.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
     ""].join("\n"));
 });
 
@@ -329,11 +334,17 @@ import numpy as np
 import sympy
 import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
+ax3 = plt.figure().add_subplot(projection="3d")
+import numpy
+surf = ax3.plot_surface(*numpy.meshgrid([0.0, 1.0], [0.0, 1.0]), numpy.zeros((2, 2)))
+wire = ax3.plot_wireframe(*numpy.meshgrid([0.0, 1.0], [0.0, 1.0]), numpy.zeros((2, 2)))
 x = sympy.Symbol("x")
 N = "sagebrush_no_such_name"
 for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), ("numpy.float64", np.float64(1.5)),
                   ("numpy.bool", np.True_), ("numpy.complex128", np.complex128(1j)),
                   ("matplotlib.axes.Axes", ax), ("matplotlib.figure.Figure", fig),
+                  ("mpl_toolkits.mplot3d.axes3d.Axes3D", ax3), ("mpl_toolkits.mplot3d.art3d.Poly3DCollection", surf),
+                  ("mpl_toolkits.mplot3d.art3d.Line3DCollection", wire),
                   ("sympy.Symbol", x), ("sympy.Expr", x + 1), ("sympy.matrices.Matrix", sympy.Matrix([[1]]))):
     t = type(obj).__name__
     try:
