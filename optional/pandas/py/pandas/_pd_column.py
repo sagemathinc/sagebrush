@@ -29,11 +29,14 @@ class Column(object):
     """A dtype ('int64', 'float64', 'bool', STR or 'object') and its values
     (a numpy array or a list), of one length."""
 
-    __slots__ = ("_pd_dtype", "_pd_values")
+    __slots__ = ("_pd_dtype", "_pd_values", "_pd_writes")
 
     def __init__(self, dtype, values):
         self._pd_dtype = dtype
         self._pd_values = values
+        # (the number of in-place writes to these values, by set_values: DataFrame.apply's check that its func
+        # leaves the frame's columns unchanged)
+        self._pd_writes = 0
 
     def __len__(self):
         return len(self._pd_values)
@@ -158,6 +161,10 @@ def set_values(col, positions, values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
     held = [_holdable(d, v) for v in values]
+    if len(positions) and len(held):
+        # (counted before writing, so a write that fails midway still counts; an empty selection leaves the
+        # column as it was and does not)
+        col._pd_writes += 1
     vals = col._pd_values
     for p, v in zip(positions, held):
         vals[p] = v

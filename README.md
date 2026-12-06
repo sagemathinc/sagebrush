@@ -354,6 +354,39 @@ POSIX defaults.
   browser, with `scipy.io.loadmat` for their MATLAB data. See
   [PLOTTING.md](PLOTTING.md).
 
+## Build and test
+
+On a fresh Linux or macOS machine, with only git, make and a C compiler
+(`sudo apt-get install build-essential git curl` on Ubuntu,
+`xcode-select --install` on a Mac):
+
+```sh
+git clone https://github.com/sagemathinc/sagebrush
+cd sagebrush
+make test
+```
+
+`make test` first installs every toolchain the tests need (Node.js, pnpm,
+bun, Deno, Python, Rust, and Chrome for the browser tests), at the
+versions in `ci/toolchain.env`, as you under `~/.cache/sagebrush/tools`.
+The one exception is Chrome on Linux x86-64: there it is Google Chrome
+stable's current package, as CI's runner has, not a pinned version
+(elsewhere, Chrome for Testing at the pinned version).
+Nothing is installed system-wide. If something only root can install is
+missing, it tells you the exact command and stops. Then it runs CI's
+Linux jobs in parallel lanes on your working tree, committed or not. Each
+failed job is run once more alone, to tell a flaky one from a real one.
+It ends with one report naming every failure and its failing step's last
+lines. The jobs are CI's own (`.github/workflows/ci.yml`), run by the
+same `scripts/ci-local.py` steps.
+
+```sh
+make test-full                              # every job (make test leaves out ci/test-tiers.json's slowest)
+make test ARGS="--only checks,engine-rust"  # some jobs only
+make bootstrap                              # the toolchains only
+. "$(scripts/bootstrap.sh --env)"           # put them first on PATH in your shell
+```
+
 ## Try it
 
 From Python (3.10 or later; a wheel of about 7 MB for Linux, macOS and Windows):

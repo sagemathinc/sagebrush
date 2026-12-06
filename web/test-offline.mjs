@@ -163,6 +163,7 @@ const progress = two[0].got.filter((m) => m.filesDone !== undefined && !m.done &
 ok(progress.length >= 1 && progress.length <= Math.ceil((two[0].got.length + 4) / 1), "D: progress messages were sent (at most 4 a second)");
 st = (await api({ offline: "status", build }, 10000)).last;
 ok(st.present.length === inv.totals.files && st.verified.length >= inv.totals.files, `B: after download all, every LAZY file is present and verified: ${st.present.length}/${inv.totals.files}`);
+ok(st.present.includes("sagebrush-plotly.js"), "Plotly: explicit download all fetches the lazy renderer");
 
 // (the MyST documents item, @sagebrush's ruling (a): download all fetched the renderer; removing the item removes
 // only it, and fetching it brings it back)

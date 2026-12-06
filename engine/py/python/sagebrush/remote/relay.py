@@ -1705,10 +1705,15 @@ async def finish_agent_starts(runner, wait_s=None):
     return pending
 
 
-async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, builtin_agent=False, sock=None):
+async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, builtin_agent=False, sock=None, jupyter=None):
     """`sagebrush remote`: until Ctrl-C or SIGTERM (close 1001, the kernels' groups stopped: R8), or a Fatal; with sock
-    (--relay-fd, key None), until that leg ends too."""
-    runner = RelayRunner(key, err=err, cwd=cwd, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin_agent)
+    (--relay-fd, key None), until that leg ends too.  jupyter: a kernelspec's name, whose Jupyter kernel each notebook
+    gets (jupyter_child.py) instead of the runner's own Python (child.py)."""
+    port = None
+    if jupyter is not None:
+        from sagebrush.remote.gateway import ChildPort
+        port = ChildPort(cwd, module="sagebrush.remote.jupyter_child", args=["--kernel", jupyter])
+    runner = RelayRunner(key, err=err, cwd=cwd, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin_agent, port=port)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     import signal
@@ -1738,8 +1743,14 @@ async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, buil
     return code
 
 
-USAGE = """usage: sagebrush remote [--serve-agents --agent-cmd COMMAND | --serve-agents --agent NAME=COMMAND ...]
+USAGE = """usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND | --serve-agents --agent NAME=COMMAND ...]
        sagebrush remote --relay-fd N
+
+  --jupyter [KERNEL]   each notebook runs on a real Jupyter kernel of this computer: the kernelspec KERNEL (python3
+                       when not given; `jupyter kernelspec list` shows the names), with its own packages, magics
+                       (%matplotlib, !ls) and display, instead of this Python with the Sagebrush engine.  This Python
+                       needs jupyter_client.  Sage mode on a Python kernel needs sagebrush installed in its Python
+                       too; a sagemath kernel takes Sage cells as written.
 
   --relay-fd N         the host daemon's runner: serve kernel and terminal pages over fd N, a connected Unix stream
                        socket it passed down, instead of the cloud relay (no key, enrollment, origin or agents; it
@@ -1795,6 +1806,33 @@ def parse_args(argv):
     return agents, agent_kinds(kinds)
 
 
+_KERNEL_NAME = re.compile(r"^(?!\.\.?$)[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$")
+
+
+def take_jupyter(argv):
+    """(argv without --jupyter [KERNEL], the kernel's name or None), or raises ValueError.  KERNEL is the next
+    argument when it isn't an option; a kernelspec's name is letters, digits, ., _ and -."""
+    rest, name, i = [], None, 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--jupyter" or a.startswith("--jupyter="):
+            if name is not None:
+                raise ValueError("--jupyter is given twice")
+            if a.startswith("--jupyter="):
+                name = a[len("--jupyter="):]
+            elif i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                name = argv[i + 1]
+                i += 1
+            else:
+                name = "python3"
+            if not _KERNEL_NAME.match(name):
+                raise ValueError("--jupyter takes a kernelspec's name (letters, digits, ., _ and -): %r" % name)
+        else:
+            rest.append(a)
+        i += 1
+    return rest, name
+
+
 def is_relay_fd(argv):
     return any(a == "--relay-fd" or a.startswith("--relay-fd=") for a in argv)
 
@@ -1841,10 +1879,26 @@ def main(argv):
     if is_relay_fd(argv):
         return main_fd(argv)
     try:
+        argv, jupyter = take_jupyter(argv)
         agents, agent_cmds = parse_args(argv)
     except ValueError as e:
         sys.stderr.write("sagebrush remote: %s\n%s" % (e, USAGE))
         return 2
+    if jupyter is not None:
+        # (first, before an enrollment that may wait for an approval, as the agent's preflight: a missing
+        # jupyter_client or kernelspec, with its fix)
+        try:
+            from jupyter_client.kernelspec import KernelSpecManager, NoSuchKernel
+        except ImportError:
+            sys.stderr.write("sagebrush remote: --jupyter needs jupyter_client in this Python (%s)\n  To fix it: %s -m pip "
+                             "install jupyter_client\n" % (sys.executable, sys.executable))
+            return 2
+        try:
+            KernelSpecManager().get_kernel_spec(jupyter)
+        except NoSuchKernel:
+            sys.stderr.write("sagebrush remote: no Jupyter kernel named %r here (`jupyter kernelspec list` shows the "
+                             "names)\n" % jupyter)
+            return 2
     # (first, before an enrollment that may wait for an approval: what the agent will need here, and the built-in
     # agent itself, so a person sees a missing Claude Code before they go and approve this computer)
     builtin = agents and not agent_cmds
@@ -1880,4 +1934,4 @@ def main(argv):
     except EnrollError as e:
         sys.stderr.write("sagebrush remote: the key file's origin: %s\n" % e)
         return 1
-    return asyncio.run(run_relay(key, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin))
+    return asyncio.run(run_relay(key, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin, jupyter=jupyter))

@@ -8,6 +8,7 @@
   "test_axis_normalize.py",
   "test_b112_cut.py",
   "test_b112_known.py",
+  "test_b74_reduce.py",
   "test_b74_size_byteorder.py",
   "test_b86_lstsq_complex.py",
   "test_b86_poly.py",
@@ -66,6 +67,7 @@
   "test_sklearn_draws.py",
   "test_string_walk.py",
   "test_strings.py",
+  "test_take_along_axis.py",
   "test_textio.py",
   "test_tile.py",
   "test_tri_indices.py",
@@ -76,5 +78,6 @@
   "test_uint64_discovery_object.py",
   "test_uint64_full_str.py",
   "test_unique_axis.py",
+  "test_wide_scalar_warn_caller.py",
   "test_zlib_stream.py"
 ]

@@ -795,6 +795,23 @@ export function getattr(o: any, name: string, dflt?: any): any {
   return genericGetattr(o, name, t, dflt);
 }
 
+// What getattr(o, name) gives, or NO_ATTR where it would raise AttributeError: hasattr(), getattr() with a
+// default and the runtime's own probes.  getattr's default path answers a plain miss (nothing on the type, the
+// instance, a class's __getattr__ or a module's PEP 562 one; an unset __slots__ slot; a property without a getter)
+// without building an AttributeError and its traceback;
+// an AttributeError that user code raises (a property's getter, a __getattr__, a __getattribute__ override) is
+// still built, and only it, of the AttributeError family, means absent.  Any other exception propagates.
+// (NO_ATTR never reaches Python: getattr only hands its default back.)
+export const NO_ATTR: any = Object.freeze(Object.create(null));
+export function getattrOpt(o: any, name: string): any {
+  try {
+    return getattr(o, name, NO_ATTR);
+  } catch (e: any) {
+    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return NO_ATTR;
+    throw e;
+  }
+}
+
 // (hook false: object.__getattribute__ itself, CPython's
 // PyObject_GenericGetAttr, which never calls __getattr__; the slot does,
 // once. A class as the object: its own __dict__ is its instance dict, read
@@ -804,7 +821,15 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
   const d = lookupType(t, name);
   const ownDict = isType(o) ? o.$dict.has(name) : hasInstanceDict(o) && ownAttr(o, name);
   // A data descriptor without __get__ yields to the instance dict.
-  if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || !ownDict)) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
+  if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || !ownDict)) {
+    // (with a default, a builtin descriptor's own miss, an unset slot or a property without a getter, answered
+    // without building its AttributeError: then __getattr__, as CPython's slot_tp_getattr_hook)
+    if (dflt !== undefined && descrMisses(d, o)) {
+      const gf = hook ? lookupType(t, "__getattr__") : undefined;
+      return gf !== undefined ? callGetattrHook(gf, o, name, dflt) : dflt;
+    }
+    return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
+  }
   if (ownDict) return isType(o) ? o.$dict.get(name) : o[name];
   if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
   if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
@@ -831,21 +856,57 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
       if (v !== lazy) return v;
     }
     if (dflt !== undefined) return dflt;
-    const own = Object.prototype.hasOwnProperty.call(o, "__sagebrush_missing__") ? o.__sagebrush_missing__ : undefined;
-    raise(T.AttributeError, `module '${o.__name__}' has no attribute '${name}'${missingHint(own, name)}`);
+    raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o);
   }
   if (dflt !== undefined) return dflt;
-  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${missingHint(lookupType(t, "__sagebrush_missing__"), name)}`);
+  raiseMissing(`'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`, t.$dict.get("__sagebrush_missing__"), name, o);
 }
 
-// What a library class or module of Sagebrush's adds to the AttributeError
-// for a name it lacks: its __sagebrush_missing__(name), a plain function
-// (lib/matplotlib/pyplot.py: a name of matplotlib's that Sagebrush does not
-// have yet, and where to search for what it has), or "".
-function missingHint(h: any, name: string): string {
-  if (h === undefined || name.startsWith("_")) return "";
-  const r = callObj(h, [name]);
-  return typeof r === "string" ? r : "";
+// A builtin descriptor's __get__ -> whether its get of o would raise its own AttributeError (types.ts: a
+// member_descriptor's unset slot, a property with no getter), so a lookup with a default skips building it.  A
+// probe is false wherever __get__ would do anything else (a wrong receiver's TypeError, a getter to call).
+const descrMissProbes = new Map<any, (d: any, o: any) => boolean>();
+export function setDescrMissProbe(get: any, probe: (d: any, o: any) => boolean): void {
+  descrMissProbes.set(get, probe);
+}
+function descrMisses(d: any, o: any): boolean {
+  if (d === null || typeof d !== "object") return false;
+  const g = lookupType(typeOf(d), "__get__");
+  const p = g === undefined ? undefined : descrMissProbes.get(g);
+  return p !== undefined && p(d, o);
+}
+
+// (a miss's name and obj, set on its error as CPython's: in AttributeError's name and obj slots (types.ts), never
+// the instance dict; pickled, name kept and obj not, as CPython's AttributeError_getstate)
+export function missingNameObj(e: any, name: any, obj: any): any {
+  Object.defineProperty(e, "$attr_name", { value: name, writable: true, enumerable: false, configurable: true });
+  Object.defineProperty(e, "$attr_obj", { value: obj, writable: true, enumerable: false, configurable: true });
+  return e;
+}
+
+// What a library class or module of Sagebrush's that lacks a public name
+// raises: its __sagebrush_missing__'s `error`, whose str() adds the hook's
+// hint, where to search for what Sagebrush has (the _not_yet module,
+// modules.ts: a name of numpy's, matplotlib's, ... not in Sagebrush yet).
+function ownMissing(m: any): any {
+  return Object.prototype.hasOwnProperty.call(m, "__sagebrush_missing__") ? m.__sagebrush_missing__ : undefined;
+}
+// (the AttributeError of the hook's own type, its `error`, which adds the hint
+// only when it is shown, from its name and hook: a miss that hasattr() catches
+// costs no more than a plain one)
+function raiseMissing(msg: string, h: any, name: string, o: any): never {
+  // (a private name, or a package's submodule not imported yet: CPython's plain AttributeError; either way with name
+  // and obj, as CPython's)
+  const plain = h === undefined || name.startsWith("_") || h.$submodules?.includes(name);
+  const e = newException(plain ? T.AttributeError : h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
+  missingNameObj(e, name, o);
+  // (the _not_yet module's hook: kept out of the instance dict; another library's error class (pandas') reads its own _sagebrush_hint)
+  if (!plain) {
+    if (h.$notYet === true) Object.defineProperty(e, "$hint", { value: h, writable: true, enumerable: false, configurable: true });
+    else e._sagebrush_hint = h;
+  }
+  if (handledExceptions.length !== 0) setContext(e);
+  throw e;
 }
 
 // An AttributeError from a descriptor's __get__ falls back to __getattr__.
@@ -1259,6 +1320,10 @@ export function builtinKind(o: any): number {
 const KIND_TYPE: Record<number, string> = { [BK_STR]: "str", [BK_LIST]: "list", [BK_TUPLE]: "tuple", [BK_INT]: "int", [BK_FLOAT]: "float" };
 
 const CALL_WAYS = 4;
+// own-dict function calls that missed their site's cache (test/isinstance-fast.test.ts)
+let callMisses = 0;
+/** obj.f(...) calls of a function in obj's own dict that took the slow path so far */
+export const ownCallMisses = (): number => callMisses;
 function callMethodMiss(o: any, name: string, args: any[], S: any): any {
   if (isType(o)) {
     // Methods looked up on a class (functions, staticmethods, classmethods)
@@ -1278,6 +1343,23 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
       if (typeof d === "function" && d.$pyfn === true && d.$static !== true) {
         fillCallSite(S, cls, d);
         return d(o, ...args);
+      }
+    } else if (!cls.$customGet && cls.$ctor !== null && cls.$jsBase === null && (cls as any).$noDict !== true && args.length < BIG_CALL) {
+      // A function in the object's own dict, a module's above all (mod.func(...)): getattr gives it whenever the
+      // class has no data descriptor of the name, so the site keeps the class and its version and calls what the
+      // object holds then; rebinding or deleting the name, assigning __class__ (another class) or a change to the
+      // class (a version bump: a descriptor added, __getattribute__ defined) is seen there.  A PEP 562
+      // __getattr__ answers only names the module lacks, which never take this path.  Only where the class has no
+      // object of the name (nothing, or a function: never a data descriptor): a descriptor instance's type can
+      // gain __set__/__delete__, or the descriptor another __class__, with no bump of this class's version, so an
+      // instance attribute shadowing one takes getattr each time.
+      callMisses++;
+      const f = o[name];
+      const d = lookupType(cls, name);
+      if (typeof f === "function" && (d === null || typeof d !== "object") && ownAttr(o, name) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+        S.oc = cls;
+        S.ov = cls.$ver;
+        return f(...args);
       }
     }
   } else {
@@ -1354,7 +1436,8 @@ export function siteSet(name: string): (o: any, v: any) => void {
 }
 
 export function siteCall(name: string, n: number): (o: any, ...args: any[]) => any {
-  const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null };
+  // (oc, ov: the class, and its version, of objects whose own dict holds the function called, a module's)
+  const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null, oc: null, ov: -1 };
   for (let i = 0; i < CALL_WAYS; i++) {
     S["c" + i] = null;
     S["v" + i] = -1;
@@ -1367,8 +1450,11 @@ export function siteCall(name: string, n: number): (o: any, ...args: any[]) => a
   return new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
   if (o != null) {
     const k = o.$cls;
-    if (k !== undefined && (o[${p}] === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p})))) {
+    if (k !== undefined) {
+      const f = o[${p}];
+      if (f === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p}))) {
 ${ways}
+      } else if (k === S.oc && k.$ver === S.ov && typeof f === "function"${hardened ? ` && hasOwn.call(o, ${p})` : ""}) return f(${ps});
     }
   }
   if (o === S.tc && o.$ver === S.tv) return S.tf(${ps});

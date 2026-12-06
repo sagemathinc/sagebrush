@@ -161,6 +161,9 @@
     "engine/arith/src/qpoly.rs :: admit_clear :: let limit = caps.int.work.checked_sub(r).ok_or_else(|| format!(\"the request's bytes = {} leave no work within {} ({})\", r, caps.int.work, HOW))?; #0",
     "engine/arith/src/qpoly.rs :: admit_clear_b :: if work > budget { #0",
     "engine/arith/src/qpoly.rs :: clear_reply :: ClearError::Fault(Fault::Overrun, true) => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0",
+    "engine/arith/src/qpoly.rs :: compose_reply :: let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS }; #0",
+    "engine/arith/src/qpoly.rs :: compose_reply :: let mut clear_meter = Meter::new(plan_a.limit); #0",
+    "engine/arith/src/qpoly.rs :: compose_reply :: let mut meter = Meter::new(plan_a.limit); #0",
     "engine/arith/src/qpoly.rs :: lcms :: Fault::Overrun => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0",
     "engine/arith/src/qpoly.rs :: over :: fn over(what: &str, value: u64, max: u64) -> Result<(), String> { #0",
     "engine/arith/src/qpoly.rs :: over :: if value > max { #0",
@@ -169,6 +172,7 @@
     "engine/arith/src/qpoly.rs :: scan_with :: if n.len() > zmul::TOKEN_DIGITS_MAX || d.len() > zmul::TOKEN_DIGITS_MAX { #0",
     "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"a coefficient of more than {} hex digits\", zmul::TOKEN_DIGITS_MAX)); #0",
     "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"more than {} coefficients\", zmul::REQUEST_MAX)); #0",
+    "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_compose\", max_request: zmul::REQUEST_MAX as usize, peak: u64::MAX, work: zmul::WORK_MAX, run: poly_compose }, #0",
     "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_add\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_add }, #0",
     "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_clear\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_clear }, #0",
     "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_derivative\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_derivative }, #0",
@@ -183,7 +187,7 @@
    ],
    "owner": "qpoly_mul",
    "status": "open",
-   "what": "qpoly_mul's fixed caps (zmul's, and the reply's bytes) and its metered work (the lcms, the reduction), qpoly_clear's (the same caps; the lcm and the scaling), zpoly_divrem's (the same caps; the metered division, the word ledger), qpoly_divrem's (its own work cap DIVREM_Q_WORK_MAX; the lcms, the division and the ledger), and qpoly_scale's, qpoly_derivative's, qpoly_integral's, qpoly_add's and qpoly_sub's (the same caps and the reply's closed-form bound; the metered maps, the ledger), and qpoly_eval's (the same caps and the reply's bound from the actual lcm; the metered lcm and Horner on one meter, the ledger), and zpoly_fdiv's (the same caps and the reply's per-token bound; the prepaid divisions, the ledger): lift the integer product's caps with FU-B18-2's product in blocks, and a larger work cap for qpoly_mul, with timings, as a later engine change."
+   "what": "qpoly_mul's fixed caps (zmul's, and the reply's bytes) and its metered work (the lcms, the reduction), qpoly_clear's (the same caps; the lcm and the scaling), zpoly_divrem's (the same caps; the metered division, the word ledger), qpoly_divrem's (its own work cap DIVREM_Q_WORK_MAX; the lcms, the division and the ledger), and qpoly_scale's, qpoly_derivative's, qpoly_integral's, qpoly_add's and qpoly_sub's (the same caps and the reply's closed-form bound; the metered maps, the ledger), and qpoly_eval's (the same caps and the reply's bound from the actual lcm; the metered lcm and Horner on one meter, the ledger), and zpoly_fdiv's (the same caps and the reply's per-token bound; the prepaid divisions, the ledger): lift the integer product's caps with FU-B18-2's product in blocks, and a larger work cap for qpoly_mul, with timings, as a later engine change. poly_compose shares that work budget and reserves memory on the engine ledger."
   },
   {
    "id": "FU-B5-1",

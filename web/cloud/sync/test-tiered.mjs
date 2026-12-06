@@ -348,8 +348,10 @@ await section("a rekey mid-verification", async () => {
   const t0 = await acct.testFiles({ sha256: f.sha256 });
   await gate("verify-stream", true);
   const held = verify(sa, f.sha256);
-  await new Promise((r) => setTimeout(r, 200));
-  const t1 = await acct.testFiles({ sha256: f.sha256 });
+  // (the held call's verifyBegin, which restarts the row, runs before the gate: waited for by its new incarnation, not a
+  //  fixed 200 ms, which a loaded runner can outlast: a merge-group flake, Dec 6)
+  let t1 = await acct.testFiles({ sha256: f.sha256 });
+  for (const end = Date.now() + 15_000; t1.row?.vinc === t0.row.vinc && Date.now() < end; t1 = await acct.testFiles({ sha256: f.sha256 })) await new Promise((r) => setTimeout(r, 50));
   ok(t1.row.position === 0 && t1.row.vinc !== t0.row.vinc && t1.row.reg === t0.row.reg, "a rekeyed chunk restarts the verification: position 0, a new incarnation, the same registration");
   await gate("verify-stream", false);
   r = await (await held).json();
@@ -455,7 +457,14 @@ await section("the verify slot is owned by one attempt", async () => {
   await gate("verify-get-stall", true);
   let settled = false;
   const stalledGet = verify(sa, g3.sha256).then((r) => ((settled = true), r));
-  await new Promise((r) => setTimeout(r, 1000));
+  // (the server's own state, not a fixed wait: the first call holds the slot and its deadline has passed. On a loaded
+  // machine a fixed 1000 ms could end before the first call took the slot, and the second then took it itself)
+  let stalledSlot = null;
+  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+    const slot = (await acct.testFiles({ sha256: g3.sha256 })).slot;
+    if (slot && Date.now() > slot.until + 50) { stalledSlot = slot; break; }
+  }
+  ok(stalledSlot !== null, "the stalled call holds the slot past its deadline");
   const meanwhile = await verify(sa, g3.sha256);
   const mb = await meanwhile.json();
   ok(!settled && meanwhile.status === 429 && mb.limit === "verify_at_once", "past its deadline, a call whose R2 get is still outstanding keeps the slot: another call gets rate, and starts no R2 work (" + meanwhile.status + ")");

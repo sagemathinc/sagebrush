@@ -28,7 +28,10 @@ use crate::coprime::{self, divexact_in_place, gcd_in_place, Fault, Meter};
 use crate::counted;
 use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, unpack_digits, SCHOOLBOOK_WORDS};
 use crate::zseries::{bl, preview, INTERNAL_PREFIX};
+use crate::zpoly::{self, compose_charge, ZPoly, COMPOSE_WORK};
+use num_traits::{One, Zero};
 use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak, mul_words_local_work};
+use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt, Sign};
 
 /// The reply's bytes (the reply is also within the peak; its own cap makes
 /// the exact reply bound testable on its own).
@@ -936,6 +939,169 @@ pub fn clear_metered(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut 
     if out.len() as u64 > bound {
         return Err(ClearError::Fault(Fault::Invariant, false));
     }
+    Ok(out)
+}
+
+fn compose_fault(fault: Fault) -> String {
+    match fault {
+        Fault::Overrun => COMPOSE_WORK.to_string(),
+        Fault::Invariant => internal("the composition", fault),
+    }
+}
+
+/// Clear the coefficients on the caller's meter, keeping the integers in
+/// memory for composition instead of making and parsing a qpoly_clear reply.
+fn compose_coeffs(f: &Factor, len: usize, d: &[u64], m: &mut Meter) -> Result<ZPoly, String> {
+    let mut scratch = clear_scratch(f, d.len());
+    let mut coeffs = Vec::with_capacity(len);
+    for tok in f.text.split(',').take(len) {
+        let (negative, n, den) = parts(tok);
+        let nn = parse_hex(n, &mut scratch.num, m).map_err(compose_fault)?;
+        let scaled = if nn == 0 || d == [1] && den == "1" {
+            &scratch.num[..nn]
+        } else {
+            let nd = parse_hex(den, &mut scratch.den, m).map_err(compose_fault)?;
+            copy(&mut scratch.kx, d, m).map_err(compose_fault)?;
+            let nq = divexact_in_place(&mut scratch.kx, d.len(), &mut scratch.den, nd, &mut scratch.q, m).map_err(compose_fault)?;
+            let np = mul_into(&scratch.num[..nn], &scratch.q[..nq], &mut scratch.prod, m).map_err(compose_fault)?;
+            &scratch.prod[..np]
+        };
+        coeffs.push(from_limbs(negative, scaled));
+    }
+    Ok(coeffs)
+}
+
+// Each coefficient of a partial composition is bounded by the outer
+// coefficient bound times the number of terms times max(||G||_1, E)^deg f,
+// where G/E is the inner polynomial. The same bound covers the powers of G.
+// The powers' total degrees are at most twice the result degree. The
+// recursive sibling results and their merges also occupy geometric sums:
+// with f, g, the result and the product being formed, six result-sized
+// vectors cover them. The largest packed product multiplies two operands
+// whose coefficient bits add up to at most the result's (num), so its slot
+// is num plus the carry bits, not twice num. (tests/compose_alloc.rs
+// measures the live heap against this bound: 2.1 to 4.5 times on its
+// shapes.)
+fn compose_memory(
+    a: &Factor, b: &Factor, na: u64, nb: u64, da: &[u64], db: &[u64],
+) -> Option<(u64, usize)> {
+    let (n, k) = (na - 1, nb.saturating_sub(1));
+    let (da_bits, db_bits) = (bits(da), bits(db));
+    let (a_bits, b_bits) = (a.num_bits + da_bits, b.num_bits + db_bits);
+    let grow = if nb == 0 { 0 } else { (b_bits + bl(k)).max(db_bits) };
+    let num = a_bits.checked_add(n.checked_mul(grow)?)?.checked_add(bl(na))?;
+    let den = da_bits.checked_add(n.checked_mul(if db == [1] { 0 } else { db_bits })?)?;
+    let terms = n.checked_mul(k)?.checked_add(1)?;
+    let reply = terms.checked_mul(num.div_ceil(4) + den.div_ceil(4) + 3)?.checked_add(9)?;
+    let coeff_size = 64 + 8 * num.div_ceil(64);
+    // (the inputs at their own sizes: f's coefficients scaled by at most
+    // E^n, not the result's growth, so a sparse or constant case is not
+    // charged the result's bound once per outer coefficient)
+    let f_bits = a_bits.checked_add(n.checked_mul(if db == [1] { 0 } else { db_bits })?)?;
+    let inputs = na.checked_mul(64 + 8 * f_bits.div_ceil(64))?.checked_add(nb.checked_mul(64 + 8 * b_bits.div_ceil(64))?)?;
+    let outer_scratch = a.n_max + a.d_max + da.len() as u64;
+    let inner_scratch = if nb == 0 { 0 } else { b.n_max + b.d_max + db.len() as u64 };
+    let scratch = 8 * (outer_scratch + inner_scratch);
+    let mut peak = inputs.checked_add(4 * scratch)?.checked_add(6u64.checked_mul(terms)?.checked_mul(coeff_size)?)?;
+    peak = peak.checked_add(64 * num.max(den).div_ceil(64))?.checked_add(5 * reply)?;
+    if n > 1 && k > 0 {
+        let slot = num + bl(terms) + 2;
+        let words = (terms + 1).checked_mul(slot)?.div_ceil(64).checked_add(2)?;
+        let half = usize::try_from(words.div_ceil(2)).ok()?;
+        let packed = mul_words_local_peak(half, half)?.checked_add(32 * words)?;
+        peak = peak.checked_add(packed)?;
+    }
+    Some((peak, usize::try_from(reply).ok()?))
+}
+
+/// Compose a and b in Q[x]. For a = A/D, b = G/E, compose the integer
+/// polynomial with coefficients A_i E^(n-i) with G and divide the result by
+/// D E^n. Each input is cleared once, each output coefficient reduced once.
+/// Both admissions hold the caller's reservations through reply emission.
+pub fn compose_reply<R>(
+    a: &Factor, b: &Factor, request: u64, mut reserve: impl FnMut(u64) -> Result<R, String>,
+) -> Result<String, String> {
+    let na = crate::pdivrem::norm_len(a);
+    if na == 0 {
+        return Ok("{\"ok\":\"\"}".to_string());
+    }
+    let nb = if na == 1 { 0 } else { crate::pdivrem::norm_len(b) };
+    let constant = if nb == 0 {
+        Some(scan(a.text.split(',').next().unwrap())?)
+    } else {
+        None
+    };
+    let (a, na) = constant.as_ref().map_or((a, na), |f| (f, 1));
+    if a.all_zero {
+        return Ok("{\"ok\":\"\"}".to_string());
+    }
+    let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS };
+    let plan_a = admit_clear(a, request, &caps)?.unwrap();
+    let plan_b = if nb == 0 { None } else { admit_clear(b, request, &caps)? };
+    // The denominators' lcms run within the clearing admission's own work
+    // bound. The composition itself has no work cap (the engine cost
+    // policy): an accounting meter counts its work and polls Stop, and its
+    // memory is reserved on the ledger first.
+    let mut clear_meter = Meter::new(plan_a.limit);
+    let _clear = reserve(plan_a.row + plan_b.map_or(0, |plan| plan.row))?;
+    let da = if a.sd == a.tokens { vec![1] } else { clear_lcm(a, &plan_a, &mut clear_meter).map_err(compose_fault)? };
+    let db = match plan_b {
+        Some(plan) if b.sd != b.tokens => clear_lcm(b, &plan, &mut clear_meter).map_err(compose_fault)?,
+        _ => vec![1],
+    };
+    let mut meter = Meter::accounting(u64::MAX);
+    let (peak, reply) = compose_memory(a, b, na, nb, &da, &db)
+        .ok_or_else(|| "the composition's memory bound overflows".to_string())?;
+    let _compose = reserve(peak)?;
+    let mut f = compose_coeffs(a, na as usize, &da, &mut meter)?;
+    let g = if nb == 0 { vec![] } else { compose_coeffs(b, nb as usize, &db, &mut meter)? };
+    let mut den = from_limbs(false, &da);
+    if db != [1] {
+        let inner_den = from_limbs(false, &db);
+        let mut power = BigInt::one();
+        for c in f.iter_mut().rev().skip(1) {
+            compose_charge(&mut meter, (power.bits().div_ceil(64) + db.len() as u64 + 1)
+                .saturating_mul(db.len() as u64 + c.bits().div_ceil(64) + 1))?;
+            power *= &inner_den;
+            *c *= &power;
+        }
+        compose_charge(&mut meter, (power.bits().div_ceil(64) + 1) * da.len() as u64)?;
+        den *= power;
+    }
+    let result = zpoly::compose(&f, &g, &mut meter)?;
+    emit_composition(&result, &den, reply, &mut meter)
+}
+
+fn emit_composition(f: &[BigInt], d: &BigInt, bound: usize, m: &mut Meter) -> Result<String, String> {
+    let mut out = String::with_capacity(bound);
+    out.push_str("{\"ok\":\"");
+    let dw = d.to_u64_digits().1;
+    let hi = zpoly::max_bits(f).div_ceil(64).max(dw.len() as u64) as usize;
+    let mut scratch = (!d.is_one()).then(|| ReduceScratch {
+        ws: vec![0; coprime::workspace_words(hi as u64).unwrap() as usize],
+        kx: vec![0; hi + 1], ky: vec![0; hi + 1], q1: vec![0; hi + 1], q2: vec![0; dw.len() + 1],
+    });
+    let mut words = Vec::with_capacity(hi);
+    for (i, c) in f.iter().enumerate() {
+        if i != 0 {
+            out.push(',');
+        }
+        words.clear();
+        for_each_u64_limb(c, |w| words.push(w));
+        compose_charge(m, words.len() as u64 + 1)?;
+        let negative = c.sign() == Sign::Minus;
+        match scratch.as_mut() {
+            Some(s) if !c.is_zero() => reduce(&words, negative, &dw, s, &mut out, m).map_err(compose_fault)?,
+            _ => {
+                if negative {
+                    out.push('-');
+                }
+                hex(&mut out, &words);
+            }
+        }
+    }
+    out.push_str("\"}");
+    debug_assert!(out.len() <= bound);
     Ok(out)
 }
 

@@ -1,0 +1,496 @@
+"""Apply-family calls over R values, with callbacks evaluated by the trampoline."""
+
+import math
+
+from . import mem
+from .args import Closure, match
+from .eval import Callback, NotSupported, RError, _Promise, _condition
+from .lists import RANK, _element, names_of
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
+
+
+def _data(value, caller):
+    if value is NULL:
+        return RList([])
+    if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
+        raise NotSupported("%s on this kind of input" % caller)
+    return value
+
+
+def _names(names):
+    return {"names": names} if names is not None else None
+
+
+def _args(args, formals):
+    named, rest = {}, []
+    for tag, value in args:
+        if tag in formals:
+            named[tag] = value
+        else:
+            rest.append((tag, value))
+    return named, rest
+
+
+def _flag(args, name, default, call):
+    return _condition(args[name], call) if name in args else default
+
+
+def _invoke(target, args, extra=()):
+    return Callback.call(target, [*args, *extra])
+
+
+def _force(value, call):
+    value = yield value
+    # Deferred arguments are invisible to Session._apply's eager table scan.
+    # No callback builtin is admitted for tables until its oracle checks land.
+    if (isinstance(value, RVector) and value.attrs and "dim" in value.attrs and "class" in value.attrs
+            and "table" in value.attrs["class"].data):
+        raise NotSupported("%s() of a table" % call.fn.name)
+    return value
+
+
+def _target(sess, value, call):
+    value = yield from _force(value, call)
+    if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
+        name, frame = value.data[0], sess.frame
+        scoped = sess._data_function(name)
+        if scoped is not None:
+            return scoped
+        while True:
+            target, owner = sess._binding(name, frame)
+            if isinstance(target, _Promise):
+                # Stay in the evaluator trampoline even for a promised name.
+                target = yield target
+            if isinstance(target, (RClosure, RBuiltin)):
+                return target
+            if owner is None:
+                break
+            frame = owner.parent
+        if name != "ifelse":
+            sess.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+        return RBuiltin(name)
+    return sess.callback_function(value, call)
+
+
+def _scalar_names(result, names):
+    if any(names_of(v) is not None for v in result.data):
+        with mem.reserve(len(result), "character"):
+            combined = []
+            for i, v in enumerate(result.data):
+                parent = names.data[i] if names is not None else ""
+                own = names_of(v).data[0] if names_of(v) is not None else ""
+                if parent is None and own == "":
+                    combined.append(None)
+                    continue
+                parent = "NA" if parent is None else parent
+                own = "NA" if own is None else own
+                combined.append(f"{parent}.{own}" if parent and own else own or parent)
+            return chr_(combined)
+    return names
+
+
+def _simplify(result, scalar_names=True):
+    from .base import coerce_elt
+    n = len(result)
+    if not n:
+        return result
+    first = result.data[0]
+    if not isinstance(first, (RVector, RList)):
+        return result
+    width = len(first)
+    if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
+        return result
+    if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
+        raise NotSupported("simplifying callback results with attributes other than names")
+    names = names_of(result)
+    if any(isinstance(v, RList) for v in result.data):
+        if width != 1 or not all(isinstance(v, RList) for v in result.data):
+            raise NotSupported("simplifying these list results")
+        if scalar_names:
+            names = _scalar_names(result, names)
+        with mem.reserve(n, "list"):
+            return RList([v.data[0] for v in result.data], _names(names))
+    out_type = max((v.type for v in result.data), key=RANK.__getitem__)
+    with mem.reserve(n * width, out_type):
+        data = [coerce_elt(item, v.type, out_type) for v in result.data for item in v.data]
+        if width == 1:
+            if scalar_names:
+                names = _scalar_names(result, names)
+            return RVector(out_type, data, _names(names))
+        from .mat import _make
+        return _make(out_type, data, width, n, names_of(first), names)
+
+
+def _iterate(sess, call, args, name):
+    options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
+    vals, extra = _args(args, ("X", "FUN", *options[name]))
+    target = yield from _target(sess, vals["FUN"], call)
+    x = _data((yield from _force(vals["X"], call)), name)
+    n = len(x)
+    names = names_of(x)
+    if name == "vapply":
+        template = yield from _force(vals["FUN.VALUE"], call)
+        use_names = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
+        if not use_names:
+            names = None
+        elif names is None and isinstance(x, RVector) and x.type == "character":
+            names = x
+        return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
+    with mem.reserve(n, "list"):
+        data = []
+        for i in range(n):
+            data.append((yield _invoke(target, [(None, _element(x, i))], extra)))
+        if name == "sapply":
+            use_names = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
+            if use_names and names is None and isinstance(x, RVector) and x.type == "character":
+                names = x
+            if "simplify" in vals:
+                vals["simplify"] = yield from _force(vals["simplify"], call)
+        result = RList(data, _names(names))
+        if name == "sapply" and _simplify_flag(vals, "simplify", call):
+            return _simplify(result)
+        return result
+
+
+def _simplify_flag(vals, key, call):
+    value = vals.get(key)
+    return (value is None or isinstance(value, RVector) and value.type == "character" and value.data == ["array"]
+            or _condition(value, call))
+
+
+def _typed(sess, call, template, target, x, names, extra, use_names):
+    from .base import coerce_elt
+    if not isinstance(template, RVector) or template.attrs and set(template.attrs) != {"names"}:
+        raise NotSupported("vapply with this kind of FUN.VALUE")
+    n, width, kind = len(x), len(template), template.type
+    row_names = names_of(template) if use_names else None
+    with mem.reserve(n * width, kind):
+        out = []
+        for i in range(n):
+            v = yield _invoke(target, [(None, _element(x, i))], extra)
+            if not isinstance(v, RVector):
+                raise NotSupported("vapply with a non-atomic callback result")
+            if len(v) != width:
+                raise RError("values must be length %d,\n but FUN(X[[%d]]) result is length %d" % (width, i + 1, len(v)), call)
+            if v.type != kind and (kind == "character" or RANK[v.type] > RANK[kind]):
+                raise RError("values must be type '%s',\n but FUN(X[[%d]]) result is type '%s'" % (kind, i + 1, v.type), call)
+            if not i and row_names is None and use_names:
+                row_names = names_of(v)
+            out.extend(coerce_elt(item, v.type, kind) for item in v.data)
+        if width == 1:
+            return RVector(kind, out, _names(names))
+        from .mat import _make
+        return _make(kind, out, width, n, row_names, names)
+
+
+def lapply(sess, call, args):
+    return Callback(_iterate(sess, call, args, "lapply"))
+
+
+def sapply(sess, call, args):
+    return Callback(_iterate(sess, call, args, "sapply"))
+
+
+def vapply(sess, call, args):
+    return Callback(_iterate(sess, call, args, "vapply"))
+
+
+def _tagged(v):
+    names = names_of(v)
+    return [(names.data[i] or None if names is not None else None, val) for i, val in enumerate(v.data)]
+
+
+def _multi(sess, call, args, map_only):
+    vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
+    name = "Map" if map_only else "mapply"
+    target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
+    vectors = []
+    for tag, v in rest:
+        vectors.append((tag, _data((yield from _force(v, call)), name)))
+    sizes = [len(v) for _, v in vectors]
+    more = _data((yield from _force(vals.get("MoreArgs", NULL), call)), name)
+    if not isinstance(more, RList):
+        raise RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", call)
+    if not sizes or not min(sizes):
+        if "USE.NAMES" in vals:
+            _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        if "SIMPLIFY" in vals:
+            yield from _force(vals["SIMPLIFY"], call)
+        return RList([])
+    n = max(sizes)
+    if any(n % k for k in sizes):
+        sess.warn("longer argument not a multiple of length of shorter", call)
+    first = vectors[0][1]
+    names = None
+    with mem.reserve(n, "list"):
+        extra = _tagged(more)
+        data = []
+        for i in range(n):
+            arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
+            data.append((yield _invoke(target, arguments, extra)))
+        use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        if use_names:
+            names = names_of(first)
+            if names is None and isinstance(first, RVector) and first.type == "character":
+                names = first
+        if "SIMPLIFY" in vals:
+            vals["SIMPLIFY"] = yield from _force(vals["SIMPLIFY"], call)
+        if names is not None and len(names) != n:
+            with mem.reserve(n, "character"):
+                names = chr_(names.data + [None] * (n - len(names)))
+        result = RList(data, _names(names))
+        return _simplify(result) if not map_only and _simplify_flag(vals, "SIMPLIFY", call) else result
+
+
+def mapply(sess, call, args):
+    return Callback(_multi(sess, call, args, False))
+
+
+def Map(sess, call, args):
+    return Callback(_multi(sess, call, args, True))
+
+
+def _has_jump(v):
+    stack = [v]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, Lang):
+            if isinstance(v.fn, Sym) and v.fn.name in ("break", "next"):
+                return True
+            stack.append(v.fn)
+            stack.extend(a for _, a in v.args)
+    return False
+
+
+def _do_call(sess, call, vals):
+    env = vals.get("envir")
+    if env is not None and not isinstance(env, REnv):
+        raise RError("'envir' must be an environment", call)
+    if env is not None and env.frame is None and env is not GLOBAL_ENV:
+        raise NotSupported("do.call() in a formula's non-global environment")
+    what = vals["what"]
+    if isinstance(what, RVector) and what.type == "character" and len(what) == 1 and what.data[0] is not None:
+        target = sym(what.data[0])
+    else:
+        target = yield from _target(sess, what, call)
+    arguments = vals["args"]
+    if not isinstance(arguments, RList):
+        raise RError("second argument must be a list", call)
+    quote = _flag(vals, "quote", False, call)
+    if env is not None and not quote and any(_has_jump(v) for v in arguments.data):
+        # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
+        raise NotSupported("break or next in do.call()'s arguments with an envir")
+    with mem.reserve(len(arguments), "list"):
+        tagged = _tagged(arguments)
+        invocation = Callback.call(target, tagged)
+        if not quote:
+            for i, (tag, v) in enumerate(tagged):
+                if isinstance(v, (Lang, Sym)):
+                    invocation.args[i] = tag, v
+        return (yield invocation if env is None else Callback.in_environment(invocation, env))
+
+
+def do_call(sess, call, args):
+    return Callback(_do_call(sess, call, dict(args)), preserve_visibility=True)
+
+
+def _reduce(sess, call, vals):
+    target = yield from _target(sess, vals["f"], call)
+    x = _data(vals["x"], "Reduce")
+    right = _flag(vals, "right", False, call)
+    accumulate = _flag(vals, "accumulate", False, call)
+    if not len(x):
+        return vals.get("init", NULL)
+    positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
+    total = vals["init"] if "init" in vals else _element(x, next(positions))
+    with mem.reserve(len(x) + ("init" in vals) if accumulate else 0, "list"):
+        totals = [total] if accumulate else None
+        for i in positions:
+            part = _element(x, i)
+            values = (part, total) if right else (total, part)
+            total = yield _invoke(target, [(None, v) for v in values])
+            if totals is not None:
+                totals.append(total)
+        if totals is None:
+            return total
+        if right:
+            totals.reverse()
+        result = RList(totals)
+        if all(isinstance(v, (RVector, RList)) and len(v) == 1 for v in totals):
+            if all(isinstance(v, RVector) for v in totals):
+                return _simplify(result)
+            named = any(names_of(v) is not None for v in totals)
+            with mem.reserve(len(totals) if named else 0, "character"):
+                names = chr_([names_of(v).data[0] if names_of(v) is not None else "" for v in totals]) if named else None
+                parts = []
+                for v in totals:
+                    if isinstance(v, RList):
+                        parts.append(v.data[0])
+                    else:
+                        # Flattened atomic scalars lose all attributes, not
+                        # just names; a list element itself is still shared.
+                        parts.append(RVector(v.type, v.data))
+                return RList(parts, _names(names))
+        return result
+
+
+def Reduce(sess, call, args):
+    return Callback(_reduce(sess, call, dict(args)))
+
+
+def _filter(sess, call, vals):
+    target = yield from _target(sess, vals["f"], call)
+    x = vals["x"]
+    values = _data(x, "Filter")
+    if x is NULL:
+        return NULL
+    names = names_of(values)
+    kind = values.type
+    with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
+        selected, kept_names = [], []
+        for i in range(len(values)):
+            keep = yield _invoke(target, [(None, _element(values, i))])
+            if (isinstance(keep, RVector) and keep.type in ("logical", "integer", "double") and len(keep) == 1
+                    and (keep.data[0] is None or keep.data[0] != keep.data[0])):
+                continue
+            if _condition(keep, call):
+                selected.append(values.data[i])
+                if names is not None:
+                    kept_names.append(names.data[i])
+        attrs = _names(chr_(kept_names) if names is not None else None)
+        return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
+
+
+def Filter(sess, call, args):
+    return Callback(_filter(sess, call, dict(args)))
+
+
+def _apply(sess, call, vals, extra):
+    from .mat import _make, dimnames, dims
+    target = yield from _target(sess, vals["FUN"], call)
+    if "simplify" in vals:
+        vals["simplify"] = yield from _force(vals["simplify"], call)
+    x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
+    shape = dims(x)
+    if shape is None:
+        if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+            raise NotSupported("apply on this kind of array")
+        raise RError("dim(X) must have a positive length", call)
+    if (not isinstance(margin, RVector) or margin.type not in ("integer", "double") or not margin.data or
+            any(m not in (1, 2) for m in margin.data) or len(set(margin.data)) != len(margin.data)):
+        raise NotSupported("apply with this MARGIN")
+    if not all(shape):
+        raise NotSupported("apply on a zero-extent matrix")
+    rn, cn = dimnames(x)
+    rows, cols = shape
+    if len(margin) == 2:
+        transpose = margin.data[0] == 2
+        n, width, names = rows * cols, 1, None
+    else:
+        by_rows = margin.data[0] == 1
+        n, width = (rows, cols) if by_rows else (cols, rows)
+        names, slice_names = (rn, cn) if by_rows else (cn, rn)
+    with mem.reserve(n, "list", (width, x.type)):
+        out = []
+        for i in range(n):
+            if len(margin) == 2:
+                j = i // cols + (i % cols) * rows if transpose else i
+                part = _element(x, j)
+            else:
+                indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
+                part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
+            out.append((yield _invoke(target, [(None, part)], extra)))
+        setting = vals.get("simplify")
+        simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and setting.data == [True]
+        result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
+        if len(margin) == 2:
+            if len(result) != n or dims(result):
+                raise NotSupported("apply across both margins with non-scalar callback results")
+            if isinstance(result, RList):
+                nr, nc, dn = (rows, cols, (rn, cn)) if margin.data[0] == 1 else (cols, rows, (cn, rn))
+                attrs = {"dim": RVector("integer", [nr, nc])}
+                if any(v is not None for v in dn):
+                    attrs["dimnames"] = RList([NULL if v is None else v for v in dn])
+                return RList(result.data, attrs)
+            if margin.data[0] == 1:
+                return _make(result.type, result.data, rows, cols, rn, cn)
+            return _make(result.type, result.data, cols, rows, cn, rn)
+        return result
+
+
+def apply(sess, call, args):
+    vals, extra = _args(args, ("X", "MARGIN", "FUN", "simplify"))
+    return Callback(_apply(sess, call, vals, extra))
+
+
+def ifelse(sess, call):
+    from .base import coerce_elt
+    sig = Closure("test", "yes", "no")
+    args = sess._expand_dots(call.args)
+    plan = match(Lang(call.fn, args), sig, "ifelse")
+    vals = {formal: value for (_, value), formal in zip(args, plan)}
+    if vals.get("test", MISSING) is MISSING:
+        raise RError('argument "test" is missing, with no default', call)
+    test = yield vals["test"]
+    if test is NULL:
+        return lgl([])
+    if not isinstance(test, RVector) or test.type not in ("logical", "integer", "double"):
+        raise NotSupported("ifelse with this kind of test")
+    if has_class(test, "Date"):
+        # (ifelse negates the test, and Ops.Date has no unary !: R 4.5.3)
+        from .dates import _method
+        raise _method(Lang(sym("Ops.Date"), [(None, sym("test"))]), "Ops.Date",
+                      'unary ! not defined for "Date" objects', "ifelse", "which", "Ops.Date")
+    if has_class(test, "difftime"):
+        # (R 4.5.3: Ops.difftime has no unary ! either)
+        raise NotSupported("ifelse with a difftime test")
+    n = len(test)
+    with mem.reserve(n, "logical", (n, "integer")):
+        mask = [None if x is None or x != x else bool(x) for x in test.data]
+        values = [("yes", True), ("no", False)]
+        used = {}
+        for name, which in values:
+            if which not in mask:
+                continue
+            if vals.get(name, MISSING) is MISSING:
+                raise RError('argument "%s" is missing, with no default' % name, call)
+            value = yield vals[name]
+            if value is NULL:
+                value = lgl([])
+            if not isinstance(value, RVector):
+                raise NotSupported("ifelse with a non-atomic branch")
+            used[which] = value
+        kind = max((v.type for v in used.values()), key=RANK.__getitem__, default="logical")
+        with mem.reserve(n, kind):
+            out = []
+            for i, flag in enumerate(mask):
+                v = used.get(flag)
+                out.append(coerce_elt(v.data[i % len(v)], v.type, kind) if v is not None and len(v) else None)
+            return RVector(kind, out, test.attrs)
+
+
+def sqrt(sess, call, args):
+    from .base import coerce_elt
+    v = args[0][1]
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
+        raise NotSupported("sqrt on this kind of value")
+    with mem.reserve(len(v), "double"):
+        out = []
+        warn = False
+        for x in v.data:
+            d = coerce_elt(x, v.type, "double")
+            if d is None:
+                out.append(None)
+            elif d < 0:
+                warn = True
+                out.append(float("nan"))
+            else:
+                out.append(math.sqrt(d))
+        if warn:
+            sess.warn("NaNs produced", call)
+        return RVector("double", out, v.attrs)
+
+
+ENTRIES = {"apply": apply, "lapply": lapply, "sapply": sapply, "vapply": vapply,
+           "mapply": mapply, "Map": Map, "Reduce": Reduce, "Filter": Filter,
+           "do.call": do_call, "sqrt": sqrt}

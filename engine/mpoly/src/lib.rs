@@ -37,6 +37,7 @@ pub mod order;
 pub mod rdense;
 pub mod sigf4;
 pub mod sparse;
+mod squarefree;
 
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -1757,6 +1758,20 @@ pub fn call(op: &str, args: &[&[u8]]) -> Result<Vec<Vec<u8>>, String> {
             Some(q) => one(q),
             None => Ok(vec![]),
         },
+        "is_squarefree" => {
+            let f = poly(0)?;
+            let result = if f.num.is_zero() {
+                b"z"
+            } else if f.p == 0 && f.num.exps[0] == 0 {
+                b"c"
+            } else if squarefree::is_squarefree(&f)? {
+                b"1"
+            } else {
+                b"0"
+            };
+            Ok(vec![result.to_vec()])
+        }
+        "squarefree" => squarefree::decomposition(poly(0)?),
         "groebner" => {
             // order, f1, f2, ... -> the reduced Groebner basis (F4), by
             // decreasing leading monomial

@@ -1,0 +1,81 @@
+ZZ zero ArithmeticError factorization of 0 is not defined
+ZZ unit True
+ZZ constant 12 False
+ZZ constant 6 True
+ZZ content 4 False
+ZZ content 6 True
+ZZ separate variables False
+ZZ coprime partials True
+ZZ zero 0 [] True True
+ZZ constant -12 [] True True
+ZZ primitive normalization 6 [(-2*x + y, 1), (3*x + y + 1, 2), (y + z, 3)] True True
+ZZ group factors 1 [(x*y*z + x*y, 2), (x + y + 1, 4)] True True
+ZZ monomial layer 6 [(x*y, 2), (z, 3)] True True
+ZZ leading term -1 [(x + y^2 + 1, 2), (-2*x + 3*y^2 - 1, 3)] True True
+QQ zero ArithmeticError factorization of 0 is not defined
+QQ unit True
+QQ constant 12 False
+QQ constant 6 True
+QQ content 4 True
+QQ content 6 True
+QQ separate variables False
+QQ coprime partials True
+QQ zero 0 [] True True
+QQ constant -12 [] True True
+QQ primitive normalization 6 [(-2*x + y, 1), (3*x + y + 1, 2), (y + z, 3)] True True
+QQ group factors 1 [(x*y*z + x*y, 2), (x + y + 1, 4)] True True
+QQ monomial layer 6 [(x*y, 2), (z, 3)] True True
+QQ leading term -1 [(x + y^2 + 1, 2), (-2*x + 3*y^2 - 1, 3)] True True
+QQ nonintegral constant False
+QQ fractional content True
+QQ fractional unit -5/7 [(z + 1, 1), (-2*x + y - 1, 2)] True True
+GF(2) zero ArithmeticError factorization of 0 is not defined
+GF(2) constant True
+GF(2) first partial vanishes True
+GF(2) repeated with vanishing partial False
+GF(2) all partials vanish False
+GF(2) zero 0 [] True True
+GF(2) constant 1 [] True True
+GF(2) Frobenius 1 [(x + y, 2)] True True
+GF(2) sparse Frobenius 1 [(x*y^2 + 1, 2)] True True
+GF(2) mixed derivatives 1 [(y + z + 1, 1), (x + y, 2)] True True
+GF(2) nested Frobenius 1 [(z + 1, 3), (x + y, 4)] True True
+GF(3) zero ArithmeticError factorization of 0 is not defined
+GF(3) constant True
+GF(3) first partial vanishes True
+GF(3) repeated with vanishing partial False
+GF(3) all partials vanish False
+GF(3) zero 0 [] True True
+GF(3) constant -1 [] True True
+GF(3) Frobenius 1 [(x + y, 3)] True True
+GF(3) sparse Frobenius 1 [(x*y^2 + 1, 3)] True True
+GF(3) mixed derivatives 1 [(y + z + 1, 1), (x + y, 3)] True True
+GF(3) nested Frobenius 1 [(z + 1, 4), (x + y, 9)] True True
+GF(7) zero ArithmeticError factorization of 0 is not defined
+GF(7) constant True
+GF(7) first partial vanishes True
+GF(7) repeated with vanishing partial False
+GF(7) all partials vanish False
+GF(7) zero 0 [] True True
+GF(7) constant -1 [] True True
+GF(7) Frobenius 1 [(x + y, 7)] True True
+GF(7) sparse Frobenius 1 [(x*y^2 + 1, 7)] True True
+GF(7) mixed derivatives 1 [(y + z + 1, 1), (x + y, 7)] True True
+GF(7) nested Frobenius 1 [(z + 1, 8), (x + y, 49)] True True
+GF(7) coefficient normalization -2 [(-2*x + y - 3, 2), (z + 1, 3)] True True
+GF(7) Frobenius coefficients -1 [(-3*x + y, 7)] True True
+GF(65537) zero ArithmeticError factorization of 0 is not defined
+GF(65537) constant True
+GF(65537) first partial vanishes True
+GF(65537) repeated with vanishing partial False
+GF(65537) all partials vanish False
+GF(65537) zero 0 [] True True
+GF(65537) constant -1 [] True True
+GF(65537) Frobenius 1 [(x + y, 65537)] True True
+GF(65537) sparse Frobenius 1 [(x*y^2 + 1, 65537)] True True
+GF(65537) mixed derivatives 1 [(y + z + 1, 1), (x + y, 65537)] True True
+predicate without polynomial factoring False
+GF(3) neglex False
+GF(3) neglex 1 [(1 + x1 + x0, 2)] True True
+GF(65521) unused variable 1 [(y + z + 1, 1), (x + y, 65521)] True True
+GF(65521) unused variable False
