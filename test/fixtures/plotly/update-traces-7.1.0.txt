@@ -1,0 +1,347 @@
+== issue
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid', 'width': 1}, 'marker': {'symbol': 'circle'}, 'mode': 'lines+markers', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== magic
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': 'red', 'dash': 'solid', 'width': 3}, 'marker': {'color': 'blue', 'opacity': 0.5, 'size': 4, 'symbol': 'diamond'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== dotted-path
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid', 'width': 3}, 'marker': {'size': 2, 'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== patch
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'markers', 'name': '', 'opacity': 0.3, 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== patch-then-kwargs
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines+markers', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== merge-line
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'dot'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-line
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 2}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== line-none
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== marker-none
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== unset-name
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'scene': 'scene', 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== name-number
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '5', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== name-float
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '2.5', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== visible
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'visible': 'legendonly', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'visible': 'legendonly', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== visible-false
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'visible': False, 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== connectgaps
+[{'connectgaps': True, 'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== legendgroup
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'g', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== hovertemplate
+[{'hovertemplate': '%{x}', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== mode-spaces
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines+markers', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== mode-comma
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines+markers', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== mode-none
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'none', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== mode-text
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'text+lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== mode-repeat
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines+lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== colors
+['#abc', '#abcd', '#aabbcc80', 'rgb(1,2,3)', 'RGB(1, 2, 3)', 'rgba(1 2 3 / 0.5)', 'hsl(0, 100%, 50%)', 'hsl(0deg 100% 50%)', 'hwb(0 0% 100%)', 'oklch(0.7 0.15 180)', 'color(display-p3 1 0 0)', 'Red', ' red ', 'rebeccapurple', 'var(--x)']
+== bool-number
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid', 'width': True}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'opacity': False, 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== np-number
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid', 'width': np.float64(2.5)}, 'marker': {'size': np.int64(3), 'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== x-list
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': [5, 6, 7], 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== x-tuple
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': [5, 6, 7], 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== x-array
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAAAAAAA+D8AAAAAAAAEQAAAAAAAAAxA', 'dtype': 'f8'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== attrs
+['lines', 'n', 0.5, 2, '#636efa', 'solid', 3, 'circle', None, None, False, None]
+== attrs-default
+['lines', '', None, None, '#636efa', 'solid', None, 'circle', None, None, False, None]
+== selector-name
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-magic
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-line-full
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-line-part
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-unknown
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-unset
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-text-unset
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-mode
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-type
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-type-other
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-str
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-str-other
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-fn
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-int
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-neg
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-zero
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-true
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-0.0
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-empty
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== selector-range
+!! IndexError: list index out of range
+== selector-list
+!! TypeError: selector must be dict or a function accepting a graph object returning a boolean.
+== selector-then-chain
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid', 'width': 4}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== sequential
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': 'green', 'dash': 'solid', 'width': 4}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== row-col
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== row
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== secondary-true
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== secondary-false
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'opacity': 0.5, 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== row-2
+!! IndexError: list index out of range
+== col-2
+!! IndexError: list index out of range
+== no-args
+[{'hovertemplate': 'c=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'a', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'a', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AAE=', 'dtype': 'i1'}, 'y': {'bdata': 'AAE=', 'dtype': 'i1'}, 'z': {'bdata': 'AAE=', 'dtype': 'i1'}}, {'hovertemplate': 'c=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': 'b', 'line': {'color': '#EF553B', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': 'b', 'scene': 'scene', 'showlegend': True, 'type': 'scatter3d', 'x': {'bdata': 'AgM=', 'dtype': 'i1'}, 'y': {'bdata': 'AgM=', 'dtype': 'i1'}, 'z': {'bdata': 'AgM=', 'dtype': 'i1'}}]
+== bad-name
+!! ValueError: Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'foo'
+
+Did you mean "ids"?
+== bad-name-close
+!! ValueError: Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'lin'
+
+Did you mean "line"?
+== bad-nested
+!! ValueError: Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'wdth'
+
+Did you mean "width"?
+== bad-nested-dot
+!! ValueError: Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'wdth'
+
+Did you mean "width"?
+== bad-nested-dict
+!! ValueError: Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'foo'
+
+Did you mean "color"?
+== bad-underscore-lead
+!! ValueError: Invalid property specified for object of type plotly.graph_objs.Scatter3d: '_line'
+
+Did you mean "line"?
+== bad-patch-key
+!! ValueError: Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'foo'
+
+Did you mean "ids"?
+== bad-mode
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'mode' property of scatter3d
+        Received value: 'bogus'
+
+    The 'mode' property is a flaglist and may be specified
+    as a string containing:
+      - Any combination of ['lines', 'markers', 'text'] joined with '+' characters
+        (e.g. 'lines+markers')
+        OR exactly one of ['none'] (e.g. 'none')
+== bad-mode-none-lines
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'mode' property of scatter3d
+        Received value: 'none+lines'
+
+    The 'mode' property is a flaglist and may be specified
+    as a string containing:
+      - Any combination of ['lines', 'markers', 'text'] joined with '+' characters
+        (e.g. 'lines+markers')
+        OR exactly one of ['none'] (e.g. 'none')
+== bad-mode-list
+!! ValueError: 
+    Invalid value of type 'builtins.list' received for the 'mode' property of scatter3d
+        Received value: ['lines']
+
+    The 'mode' property is a flaglist and may be specified
+    as a string containing:
+      - Any combination of ['lines', 'markers', 'text'] joined with '+' characters
+        (e.g. 'lines+markers')
+        OR exactly one of ['none'] (e.g. 'none')
+== bad-name-list
+!! ValueError: 
+    Invalid value of type 'builtins.list' received for the 'name' property of scatter3d
+        Received value: [1]
+
+    The 'name' property is a string and must be specified as:
+      - A string
+      - A number that will be converted to a string
+== bad-showlegend
+!! ValueError: 
+    Invalid value of type 'builtins.int' received for the 'showlegend' property of scatter3d
+        Received value: 1
+
+    The 'showlegend' property is a boolean and must be specified as:
+      - A boolean value: True or False
+== bad-opacity
+!! ValueError: 
+    Invalid value of type 'builtins.int' received for the 'opacity' property of scatter3d
+        Received value: 2
+
+    The 'opacity' property is a number and may be specified as:
+      - An int or float in the interval [0, 1]
+== bad-opacity-str
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'opacity' property of scatter3d
+        Received value: '0.5'
+
+    The 'opacity' property is a number and may be specified as:
+      - An int or float in the interval [0, 1]
+== bad-visible
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'visible' property of scatter3d
+        Received value: 'x'
+
+    The 'visible' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            [True, False, 'legendonly']
+== bad-dash
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'dash' property of scatter3d.line
+        Received value: 'dotted'
+
+    The 'dash' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['dash', 'dashdot', 'dot', 'longdash', 'longdashdot',
+            'solid']
+== bad-color
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'color' property of scatter3d.line
+        Received value: 'notacolor'
+
+    The 'color' property is a color and may be specified as a string in the following formats:
+      - hex or short hex (e.g. '#d3d3d3', '#d3d')
+      - hex or short hex with alpha (e.g. '#d3d3d380', '#d3d8')
+      - rgb (e.g. 'rgb(255, 0, 0)', 'rgb(255 0 0)')
+      - rgba (e.g. 'rgba(255, 0, 0, 0.5)', 'rgba(255 0 0 / 0.5)')
+      - hsl (e.g. 'hsl(0, 100%, 50%)', 'hsl(0deg 100% 50%)')
+      - hsla (e.g. 'hsla(0, 100%, 50%, 0.5)', 'hsla(0deg 100% 50% / 0.5)')
+      - hwb (e.g. 'hwb(0 0% 100%)')
+      - lab/lch/oklab/oklch (e.g. 'oklch(0.7 0.15 180)')
+      - color (e.g. 'color(display-p3 1 0 0)')
+      - named colors (full list: https://www.w3.org/TR/css-color-4/#named-color)
+      - Any other supported CSS 4 color format: https://www.w3.org/TR/css-color-4/
+      - A number that will be interpreted as a color
+        according to scatter3d.line.colorscale
+      - A list or array of any of the above
+== bad-color-type
+!! ValueError: 
+    Invalid value of type 'builtins.set' received for the 'color' property of scatter3d.line
+        Received value: {1}
+
+    The 'color' property is a color and may be specified as a string in the following formats:
+      - hex or short hex (e.g. '#d3d3d3', '#d3d')
+      - hex or short hex with alpha (e.g. '#d3d3d380', '#d3d8')
+      - rgb (e.g. 'rgb(255, 0, 0)', 'rgb(255 0 0)')
+      - rgba (e.g. 'rgba(255, 0, 0, 0.5)', 'rgba(255 0 0 / 0.5)')
+      - hsl (e.g. 'hsl(0, 100%, 50%)', 'hsl(0deg 100% 50%)')
+      - hsla (e.g. 'hsla(0, 100%, 50%, 0.5)', 'hsla(0deg 100% 50% / 0.5)')
+      - hwb (e.g. 'hwb(0 0% 100%)')
+      - lab/lch/oklab/oklch (e.g. 'oklch(0.7 0.15 180)')
+      - color (e.g. 'color(display-p3 1 0 0)')
+      - named colors (full list: https://www.w3.org/TR/css-color-4/#named-color)
+      - Any other supported CSS 4 color format: https://www.w3.org/TR/css-color-4/
+      - A number that will be interpreted as a color
+        according to scatter3d.line.colorscale
+      - A list or array of any of the above
+== bad-width
+!! ValueError: 
+    Invalid value of type 'builtins.int' received for the 'width' property of scatter3d.line
+        Received value: -1
+
+    The 'width' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+== bad-width-str
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'width' property of scatter3d.line
+        Received value: 'x'
+
+    The 'width' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+== bad-msize
+!! ValueError: 
+    Invalid value of type 'builtins.int' received for the 'size' property of scatter3d.marker
+        Received value: -1
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'symbol' property of scatter3d.marker
+        Received value: 'star'
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-mopacity-list
+!! ValueError: 
+    Invalid value of type 'builtins.list' received for the 'opacity' property of scatter3d.marker
+        Received value: [0.5, 1]
+
+    The 'opacity' property is a number and may be specified as:
+      - An int or float in the interval [0, 1]
+== bad-line
+!! ValueError: 
+    Invalid value of type 'builtins.int' received for the 'line' property of scatter3d
+        Received value: 5
+
+    The 'line' property is an instance of Line
+    that may be specified as:
+      - An instance of :class:`plotly.graph_objs.scatter3d.Line`
+      - A dict of string/value properties that will be passed
+        to the Line constructor
+== bad-marker
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'marker' property of scatter3d
+        Received value: 'x'
+
+    The 'marker' property is an instance of Marker
+    that may be specified as:
+      - An instance of :class:`plotly.graph_objs.scatter3d.Marker`
+      - A dict of string/value properties that will be passed
+        to the Marker constructor
+== bad-type
+!! ValueError:     The 'type' property of scatter3d is read-only
+== bad-x
+!! ValueError: 
+    Invalid value of type 'builtins.int' received for the 'x' property of scatter3d
+        Received value: 5
+
+    The 'x' property is an array that may be specified as a tuple,
+    list, numpy array, or pandas Series
+== bad-connectgaps
+!! ValueError: 
+    Invalid value of type 'builtins.str' received for the 'connectgaps' property of scatter3d
+        Received value: 'yes'
+
+    The 'connectgaps' property is a boolean and must be specified as:
+      - A boolean value: True or False
+== partial-applies-earlier
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'markers', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== partial-patch-kept
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'markers', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== partial-check-first
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== nested-check-first
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]

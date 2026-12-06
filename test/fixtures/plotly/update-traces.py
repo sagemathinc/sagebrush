@@ -1,0 +1,156 @@
+# Figure.update_traces on plotly express figures: each case prints the traces' figure JSON (plotly's
+# Figure.to_dict()["data"], Sagebrush's _figure()["data"]: nested keys sorted) or the exception, its message up
+# to plotly's list of valid properties. update-traces-7.1.0.txt is this program's output under CPython 3.14.10
+# with plotly 7.1.0 and NumPy 2.5.1; test/plotly-update-traces.test.ts compares Sagebrush's with it.
+import numpy as np
+import plotly.express as px
+
+def figure(f):
+    d = f.to_dict()["data"] if hasattr(f, "to_dict") else f._figure()["data"]
+    def tidy(v):
+        return {k: tidy(w) for k, w in sorted(v.items())} if isinstance(v, dict) else v
+    return [tidy(t) for t in d]
+
+def one():
+    return px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+
+def two():
+    return px.line_3d(dict(x=[0, 1, 2, 3], y=[0, 1, 2, 3], z=[0, 1, 2, 3], c=list("aabb")), x="x", y="y", z="z", color="c")
+
+def case(cid, fn):
+    print("== " + cid)
+    try:
+        print(fn())
+    except Exception as e:
+        print("!! %s: %s" % (type(e).__name__, str(e).split("\n\n    Valid properties")[0]))
+
+def up(make, *a, **kw):
+    f = make()
+    r = f.update_traces(*a, **kw)
+    assert r is f
+    return figure(f)
+
+def attrs(**kw):
+    f = one(); f.update_traces(**kw); t = f.data[0]
+    return [t.mode, t.name, t.opacity, t.line.width, t.line.color, t.line.dash, t.marker.size, t.marker.symbol, t.marker.color, t.visible, t.showlegend, t.connectgaps]
+
+case("issue", lambda: up(one, line=dict(width=1), mode="lines+markers"))
+case("magic", lambda: up(one, line_width=3, line_color="red", marker_size=4, marker_color="blue", marker_symbol="diamond", marker_opacity=0.5))
+case("dotted-path", lambda: up(one, **{"line.width": 3, "marker.size": 2}))
+case("patch", lambda: up(one, dict(mode="markers", opacity=0.3)))
+case("patch-then-kwargs", lambda: up(one, {"mode": "markers"}, mode="lines+markers"))
+case("merge-line", lambda: up(one, line=dict(dash="dot")))
+case("overwrite-line", lambda: up(one, line=dict(width=2), overwrite=True))
+case("line-none", lambda: up(one, line=None))
+case("marker-none", lambda: up(one, marker=None))
+case("unset-name", lambda: up(one, name=None, showlegend=None))
+case("name-number", lambda: up(one, name=5))
+case("name-float", lambda: up(one, name=2.5))
+case("visible", lambda: up(two, visible="legendonly"))
+case("visible-false", lambda: up(one, visible=False))
+case("connectgaps", lambda: up(one, connectgaps=True))
+case("legendgroup", lambda: up(one, legendgroup="g"))
+case("hovertemplate", lambda: up(one, hovertemplate="%{x}"))
+case("mode-spaces", lambda: up(one, mode=" lines + markers "))
+case("mode-comma", lambda: up(one, mode="lines,markers"))
+case("mode-none", lambda: up(one, mode="none"))
+case("mode-text", lambda: up(one, mode="text+lines"))
+case("mode-repeat", lambda: up(one, mode="lines+lines"))
+case("colors", lambda: [up(one, line_color=c)[0]["line"]["color"] for c in ["#abc", "#abcd", "#aabbcc80", "rgb(1,2,3)", "RGB(1, 2, 3)", "rgba(1 2 3 / 0.5)", "hsl(0, 100%, 50%)", "hsl(0deg 100% 50%)", "hwb(0 0% 100%)", "oklch(0.7 0.15 180)", "color(display-p3 1 0 0)", "Red", " red ", "rebeccapurple", "var(--x)"]])
+case("bool-number", lambda: up(one, line_width=True, opacity=False))
+case("np-number", lambda: up(one, line_width=np.float64(2.5), marker_size=np.int64(3)))
+case("x-list", lambda: up(one, x=[5, 6, 7]))
+case("x-tuple", lambda: up(one, x=(5, 6, 7)))
+case("x-array", lambda: up(one, x=np.array([1.5, 2.5, 3.5])))
+case("attrs", lambda: attrs(line_width=2, marker_size=3, opacity=0.5, name="n"))
+case("attrs-default", lambda: attrs())
+case("selector-name", lambda: up(two, selector=dict(name="b"), opacity=0.5))
+case("selector-magic", lambda: up(two, selector=dict(line_color="#EF553B"), opacity=0.5))
+case("selector-line-full", lambda: up(two, selector=dict(line=dict(color="#EF553B", dash="solid")), opacity=0.5))
+case("selector-line-part", lambda: up(two, selector=dict(line=dict(color="#EF553B")), opacity=0.5))
+case("selector-unknown", lambda: up(two, selector=dict(foo=1), opacity=0.5))
+case("selector-unset", lambda: up(two, selector=dict(opacity=None), opacity=0.5))
+case("selector-text-unset", lambda: up(two, selector=dict(text=None), opacity=0.5))
+case("selector-mode", lambda: up(two, selector=dict(mode="lines"), opacity=0.5))
+case("selector-type", lambda: up(two, selector=dict(type="scatter3d"), opacity=0.5))
+case("selector-type-other", lambda: up(two, selector=dict(type="scatter"), opacity=0.5))
+case("selector-str", lambda: up(two, selector="scatter3d", opacity=0.5))
+case("selector-str-other", lambda: up(two, selector="scatter", opacity=0.5))
+case("selector-fn", lambda: up(two, selector=lambda t: t.name == "a", opacity=0.5))
+case("selector-int", lambda: up(two, selector=1, opacity=0.5))
+case("selector-neg", lambda: up(two, selector=-2, opacity=0.5))
+case("selector-zero", lambda: up(two, selector=0, opacity=0.5))
+case("selector-true", lambda: up(two, selector=True, opacity=0.5))
+case("selector-0.0", lambda: up(two, selector=0.0, opacity=0.5))
+case("selector-empty", lambda: up(two, selector={}, opacity=0.5))
+case("selector-range", lambda: up(two, selector=5, opacity=0.5))
+case("selector-list", lambda: up(two, selector=[1], opacity=0.5))
+case("selector-then-chain", lambda: figure(two().update_traces(opacity=0.5, selector=0).update_traces(line_width=4, selector=dict(opacity=0.5))))
+case("sequential", lambda: figure(one().update_traces(line_width=4).update_traces(line=dict(color="green"))))
+case("row-col", lambda: up(two, row=1, col=1, opacity=0.5))
+case("row", lambda: up(two, row=1, opacity=0.5))
+case("secondary-true", lambda: up(two, secondary_y=True, opacity=0.5))
+case("secondary-false", lambda: up(two, secondary_y=False, opacity=0.5))
+case("row-2", lambda: up(two, row=2, opacity=0.5))
+case("col-2", lambda: up(two, col=2, opacity=0.5))
+case("no-args", lambda: up(two))
+case("bad-name", lambda: up(one, foo=1))
+case("bad-name-close", lambda: up(one, lin=1))
+case("bad-nested", lambda: up(one, line_wdth=1))
+case("bad-nested-dot", lambda: up(one, **{"line.wdth": 1}))
+case("bad-nested-dict", lambda: up(one, line=dict(width=1, foo=2)))
+case("bad-underscore-lead", lambda: up(one, _line=1))
+case("bad-patch-key", lambda: up(one, {"foo": 1, "mode": "markers"}))
+case("bad-mode", lambda: up(one, mode="bogus"))
+case("bad-mode-none-lines", lambda: up(one, mode="none+lines"))
+case("bad-mode-list", lambda: up(one, mode=["lines"]))
+case("bad-name-list", lambda: up(one, name=[1]))
+case("bad-showlegend", lambda: up(one, showlegend=1))
+case("bad-opacity", lambda: up(one, opacity=2))
+case("bad-opacity-str", lambda: up(one, opacity="0.5"))
+case("bad-visible", lambda: up(one, visible="x"))
+case("bad-dash", lambda: up(one, line_dash="dotted"))
+case("bad-color", lambda: up(one, line_color="notacolor"))
+case("bad-color-type", lambda: up(one, line_color={1}))
+case("bad-width", lambda: up(one, line_width=-1))
+case("bad-width-str", lambda: up(one, line_width="x"))
+case("bad-msize", lambda: up(one, marker_size=-1))
+case("bad-msymbol", lambda: up(one, marker_symbol="star"))
+case("bad-mopacity-list", lambda: up(one, marker_opacity=[0.5, 1]))
+case("bad-line", lambda: up(one, line=5))
+case("bad-marker", lambda: up(one, marker="x"))
+case("bad-type", lambda: up(one, type="scatter"))
+case("bad-x", lambda: up(one, x=5))
+case("bad-connectgaps", lambda: up(one, connectgaps="yes"))
+def partial_mode():
+    f = one()
+    try:
+        f.update_traces(mode="markers", opacity=5)
+    except ValueError:
+        pass
+    return figure(f)
+case("partial-applies-earlier", partial_mode)
+def partial_patch():
+    f = one()
+    try:
+        f.update_traces({"mode": "markers"}, foo=5)
+    except ValueError:
+        pass
+    return figure(f)
+case("partial-patch-kept", partial_patch)
+def partial_check():
+    f = one()
+    try:
+        f.update_traces(mode="markers", foo=5)
+    except ValueError:
+        pass
+    return figure(f)
+case("partial-check-first", partial_check)
+def nested_check():
+    f = one()
+    try:
+        f.update_traces(line=dict(width=1, foo=2))
+    except ValueError:
+        pass
+    return figure(f)
+case("nested-check-first", nested_check)
