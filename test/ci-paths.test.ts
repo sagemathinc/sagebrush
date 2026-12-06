@@ -428,14 +428,14 @@ test("the long tier: the nightly schedule and a dispatch with long set; never a 
   for (const o of longRuns) {
     assert.equal(o.long, "true");
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush", "python"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "share-dialog-2"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "share-dialog-2"]);
     assert.equal(o.slow_tests, "true");
     assert.equal(o.slow_scope, "1");
   }
   for (const o of notLong) {
     assert.equal(o.long, "false", JSON.stringify(o));
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable"]);
     assert.equal(o.slow_tests, "false");
     assert.equal(o.slow_scope, "");
   }
@@ -498,8 +498,9 @@ test("the limits census runs on engine-only, lib and src changes even when the n
   // the temp-dir census's tool and suite too (scripts/test-temp-dirs.mjs runs in the census job)
   for (const f of ["scripts/temp-dirs.mjs", "scripts/test-temp-dirs.mjs"]) assert.equal(classify([f]).census, "true", f);
   // and not for files the census does not read
+  // (on a push to a branch: a pull request runs the census whatever it changes, @sagebrush, Dec 3 2026)
   for (const f of ["design/plan.md", "app/src/main.ts", "optional/x/README.md"])
-    assert.equal(classify([f]).census, "false", f);
+    assert.equal(classify([f], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/feature", GITHUB_EVENT_BEFORE: "" }).census, "false", f);
 });
 
 test("the app's engine subprocess (app/engine/) selects the checks job, where its suite runs, and no browser group", () => {
@@ -643,15 +644,15 @@ test("examples: a change selects its examples; the engines select notebooks, boa
     });
     assert.equal(r.status, 0, r.stderr);
     const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-    return { ids: JSON.parse(o.examples_ids), matrix: JSON.parse(o.examples_matrix), tiers: [o.modes, o.engine_smoke, o.census, o.full] };
+    return { ids: JSON.parse(o.examples_ids), matrix: JSON.parse(o.examples_matrix), tiers: [o.modes, o.engine_smoke, o.full] };
   };
-  assert.deepEqual(run(["README.md"]), { ids: [], matrix: [], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["README.md"]), { ids: [], matrix: [], tiers: ["false", "false", "false"] });
   // (the fixture corpus is a known path too: none of the corpus's examples, and not the fallback's engine smoke and census)
-  assert.deepEqual(run(["test/fixtures/examples/notebook/hello-python/main.ipynb"]), { ids: [], matrix: [], tiers: ["true", "false", "false", "false"] }, "the fixtures are not the corpus's paths");
-  assert.deepEqual(run(["examples/latex/article/main.tex"]), { ids: ["latex/article"], matrix: [1], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["test/fixtures/examples/notebook/hello-python/main.ipynb"]), { ids: [], matrix: [], tiers: ["true", "false", "false"] }, "the fixtures are not the corpus's paths");
+  assert.deepEqual(run(["examples/latex/article/main.tex"]), { ids: ["latex/article"], matrix: [1], tiers: ["false", "false", "false"] });
   // (an examples-only change is a known path: that example alone, and not the unknown-path fallback's every job, which
   // would turn on modes, the engine smoke and the census; examples/ is a web path on master, so node and web run)
-  assert.deepEqual(run(["examples/notebook/hello-python/main.ipynb"]), { ids: ["notebook/hello-python"], matrix: [1], tiers: ["false", "false", "false", "false"] });
+  assert.deepEqual(run(["examples/notebook/hello-python/main.ipynb"]), { ids: ["notebook/hello-python"], matrix: [1], tiers: ["false", "false", "false"] });
   assert.deepEqual(run(["src/compile.ts"]).ids, ["board/hello", "notebook/hello-python", "notebook/sage-basics"]);
   // (a LaTeX suite selects the latex examples; a web/latex source is a full-tier change on master, so every example)
   assert.deepEqual(run(["web/latex/test-latex-page.mjs"]).ids, ["latex/article"]);
@@ -664,7 +665,7 @@ test("examples: a change selects its examples; the engines select notebooks, boa
 test("examples: ci-paths finds the corpus beside it in a checkout whose path has a space", () => {
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "build-inputs.mjs", "web-tests.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");
@@ -1123,7 +1124,7 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(off.pr_light, "false");
   // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
@@ -1160,6 +1161,11 @@ test("node-tests (with the former engine-node) runs on every pull request (Willi
     const o = run("pull_request", "refs/pull/1/merge", files, env);
     assert.equal(o.node_tests, "true", files);
   }
+  // (the census job too, on every pull request, light or not, docs-only included; @sagebrush, Dec 3 2026)
+  for (const [files, env] of [["README.md\n", {}], ["web/workspace/test-x.mjs\n", { CI_PR_LIGHT: "true" }], ["engine/arith/tests/x_alloc.rs\n", { CI_PR_LIGHT: "true" }]] as const)
+    assert.equal(run("pull_request", "refs/pull/1/merge", files, env).census, "true", files);
+  // (elsewhere it follows its paths: a docs-only push to a branch doesn't run it)
+  assert.equal(run("push", "refs/heads/feature", "README.md\n", { GITHUB_EVENT_BEFORE: "" }).census, "false");
   // (a docs-only pull request still selects no other suite)
   const docs = run("pull_request", "refs/pull/1/merge", "README.md\n");
   assert.equal(docs.node, "false");

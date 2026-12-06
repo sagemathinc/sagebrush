@@ -508,11 +508,11 @@ const outputs = {
   long,
   // (mpmath's suite: the core backend always; the Python backend, a rollback path, the long tier's)
   mpmath_backends: JSON.stringify(long ? ["sagebrush", "python"] : ["sagebrush"]),
-  // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
+  // (web-sync's shards: core and core-b, web-sync.1 and .6 (one shard until Dec 5 2026); lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
   // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; hosted-portable, the portable
   // server's (web/cloud/ci-portable.sh); the share dialog's part 2, its
   // big listing and upload leaks, the long tier's)
-  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
+  web_sync_shards: JSON.stringify(["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
   wasm_build: wasmBuild,
   engine_cpython: engineCpython,
   webkit,
@@ -597,6 +597,10 @@ outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
 // for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
 // the engine runs it on the published pins, which are its engine byte for byte.
 outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
+// The census job on every pull request too, light or not (@sagebrush, Dec 3 2026): seconds, with no build, and it
+// was 33 of 80 failed merge groups on Dec 2-3, each a failure its pull request could have shown (a web/ test the
+// temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
+if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge

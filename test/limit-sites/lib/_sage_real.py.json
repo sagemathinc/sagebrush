@@ -69,6 +69,16 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealNumberMP.nextabove :: return RealNumberMP(R, -((1 << p) - 1), _EMAX - p) #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
+ },
+ "lib/_sage_real.py :: RealNumberMP.nextabove :: return RealNumberMP(R, 0, 0, \"+inf\") if e == _EMAX - p else RealNumberMP(R, 1 << (p - 1), e + 1) #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
+ },
  "lib/_sage_real.py :: _cc_complex :: raise NotImplementedError(\"a %s number beyond the double range with a 53-bit number is not available in sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -88,6 +98,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so a log_gamma whose part leaves them is refused rather than given as an infinity (an unsupported case, not a cap)"
+ },
+ "lib/_sage_real.py :: _complex_result :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "a 53-bit complex result past the double range kept as the MP element, with MPFR's exponents, as Sage's: no refusal, no cap"
  },
  "lib/_sage_real.py :: _log_abs_cr :: raise NotImplementedError(\"log|z| correctly rounded to %d bits is not decided in sagebrush yet\" % R._prec) #0": {
   "class": "coverage",

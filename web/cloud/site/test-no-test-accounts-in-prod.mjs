@@ -83,6 +83,7 @@ if (process.argv[2] === "--serve-bound") {
       for (const { path: m } of shareMigrations())
         for (const q of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((x) => x.trim()).filter(Boolean)) await db.prepare(q).run();
       const t = Math.floor(Date.now() / 1000);
+      if (opts.before) await opts.before({ db, t });
       const session = async (id) => {
         const token = randomBytes(32).toString("base64url");
         await db.prepare("INSERT INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, ?3, ?4, ?4)").bind(id, id + "@test", "t", t).run();
@@ -178,6 +179,29 @@ if (process.argv[2] === "--serve-bound") {
     }
   } });
   await run("e4", { SYNC_ACCOUNTS: REAL, SYNC_EMAILS: "second@example.test" }, [REAL], { workos: true, emails });
+  // (e5) classes (sagebrush#4142): SYNC_ADMIT "all", SYNC_ACCOUNTS and SYNC_EMAILS empty.  REAL's address is on an active
+  // class's list (2 GiB per student): the plan, at the class's storage.  T is on no list, U5's listed address is 40 days
+  // unconfirmed, and OTHER's address is on a revoked class's list: each is let ask, and none has a plan
+  const classes = async ({ db, t }) => {
+    // (REAL is on two active classes, 2 GiB and 3 GiB: the larger; U4's only class gives 16 bytes: the free plan's 256 MiB
+    // floor, as sharing gives it; OTHER's class is revoked)
+    for (const [id, revoked, email, bytes] of [["c".repeat(26), null, "class@example.test", 2 * 1024 ** 3], ["e".repeat(26), null, "class@example.test", 3 * 1024 ** 3],
+      ["f".repeat(26), null, "tiny@example.test", 16], ["d".repeat(26), t - 60, "revoked@example.test", 2 * 1024 ** 3]]) {
+      await db.prepare("INSERT INTO accounts (account_id, created) VALUES (?1, ?2) ON CONFLICT DO NOTHING").bind("holder-" + id, t).run();
+      await db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by, revoked_at, revoked_by) VALUES (?1, ?2, 5, ?3, ?4, 'admin', ?1, ?3, 'admin', ?5, ?6)")
+        .bind(id, "holder-" + id, t - 600, t + 86400, revoked, revoked === null ? null : "admin").run();
+      await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, ?2)").bind(id, t, bytes).run();
+      await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, ?2, ?3, 'admin', 'seed')").bind(id, email, t).run();
+    }
+  };
+  await run("e5", { SYNC_ADMIT: "all", SYNC_ACCOUNTS: "", SYNC_EMAILS: "" }, [REAL, T, U5, OTHER, U4], { workos: true, before: classes, emails: {
+    [REAL]: { email: "class@example.test", at: 60 }, [T]: { email: "other@example.test", at: 60 }, [U5]: { email: "class@example.test", at: 40 * 86400 }, [OTHER]: { email: "revoked@example.test", at: 60 },
+    [U4]: { email: "tiny@example.test", at: 60 },
+  }, after: async ({ ask, sameSite, cookies, db }) => {
+    // (REAL, registered with sync on, loses both its classes: read-only, as a lapsed membership)
+    await db.prepare("UPDATE grants SET revoked_at = ?1, revoked_by = 'admin' WHERE id IN (?2, ?3)").bind(Math.floor(Date.now() / 1000) - 1, "c".repeat(26), "e".repeat(26)).run();
+    await ask("lapsed status", "/api/sync/v1/status", sameSite(cookies[REAL]));
+  } });
   console.log(JSON.stringify(out));
   process.exit(0);
 }
@@ -291,6 +315,17 @@ for (const { method, path, status, body } of answers)
   is(`e1 ${OTHER} enable`, 403, NOT_YET);
   noPlan("e2", REAL, "only domain forms in the list");
   noPlan("e4", REAL, "another listed address, not this account's");
+  // (e5: classes, with every signed-in account let ask)
+  available(`e5 ${REAL} status`);
+  is(`e5 ${REAL} enable`, 200);
+  ok(a[`e5 ${REAL} admitted`]?.row === 1, `classes, e5: an account on an active class's list is admitted with no SYNC_ACCOUNTS entry (${JSON.stringify(a[`e5 ${REAL} admitted`])})`);
+  ok(a[`e5 ${REAL} status`]?.body.includes(`"limit_bytes":${3 * 1024 ** 3}`), `classes, e5: on classes of 2 and 3 GiB, its plan's storage is the larger (${a[`e5 ${REAL} status`]?.body})`);
+  available(`e5 ${U4} status`);
+  ok(a[`e5 ${U4} status`]?.body.includes(`"limit_bytes":${256 * 1024 * 1024}`), `classes, e5: a class of 16 bytes gives sync the free plan's 256 MiB floor, as sharing has it (${a[`e5 ${U4} status`]?.body})`);
+  is("e5 lapsed status", 200, '"state":"readonly"');
+  noPlan("e5", T, "on no list, though every account may ask");
+  noPlan("e5", U5, "a class-listed address WorkOS hasn't confirmed for 40 days");
+  noPlan("e5", OTHER, "on a revoked class's list");
   available("e3 unregistered listed");
   for (const k of ["removed", "unverified", "unlisted"]) {
     is(`e3 unregistered ${k}`, 200, '"reason":"plan_has_no_sync"');
@@ -302,9 +337,10 @@ for (const { method, path, status, body } of answers)
   is("e3 unregistered newly listed enable", 200);
   for (const k of ["changed", "unverified"]) {
     available(`e3 ${k} before`);
-    is(`e3 ${k} status`, 200, '"reason":"plan_has_no_sync"');
-    is(`e3 ${k} status`, 200, NOT_YET);
-    is(`e3 ${k} enable`, 403, NOT_YET);
+    // (a registered account listed no longer keeps its plan with sync off, as a lapsed membership does: read-only, its
+    // downloads still served (sagebrush#4692); "before" in the next round shows it writable again once relisted)
+    is(`e3 ${k} status`, 200, '"state":"readonly"');
+    is(`e3 ${k} enable`, 200, '"state":"readonly"');
   }
   const unreachable = Object.entries(a).filter(([k, v]) => /^e\d/.test(k) && JSON.stringify(v).includes("cocalc_unreachable"));
   ok(Object.keys(a).some((k) => /^e\d/.test(k)) && unreachable.length === 0, `interim plan: no answer says CoCalc can't be reached (${unreachable.map(([k]) => k).join(", ")})`);
@@ -329,7 +365,7 @@ Bun.plugin({ name: "entry-marker", setup(b) {
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
 // (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1) and connected computers: exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIN_LIMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIN_LIMIT", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
 const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
@@ -346,6 +382,8 @@ for (const mode of [undefined, "production"]) {
   ok(val(w.env?.SYNC_ACCOUNT).includes('"sagebrush-site"') && val(w.env?.SYNC_DOC).includes('"sagebrush-site"') && !val(w.env?.SYNC_ACCOUNT).includes("-dev") && !val(w.env?.SYNC_DOC).includes("-dev"), `production's sync objects are sagebrush-site's (${val(w.env?.SYNC_ACCOUNT)}, ${val(w.env?.SYNC_DOC)})`);
   ok(["SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIN_LIMIT", "ACTIVE_LIMIT"].every((k) => !DEV_NAMESPACES.some((n) => val(w.env?.[k]).includes(`"${n}"`))), `production's sync and active-users limits are in namespaces of its own, never DEV's (${val(w.env?.SYNC_INGRESS_IP)}, ${val(w.env?.SYNC_PREAUTH)}, ${val(w.env?.SYNC_ACCOUNT_INGRESS)}, ${val(w.env?.SYNC_ADMIN_LIMIT)}, ${val(w.env?.ACTIVE_LIMIT)})`);
   ok(["SYNC_ACCOUNTS", "SYNC_URL_KEY", "SYNC_EMAILS"].every((k) => val(w.env?.[k]) === val(w.env?.SESSION_KEY)), "production's sync secrets (the interim plan's list too) are secret bindings, like SESSION_KEY: no value in the config");
+  // (who may ask to sync: every signed-in account (sagebrush#4142); only a plan, from SYNC_EMAILS or a class, gives sync)
+  ok(val(w.env?.SYNC_ADMIT).includes('"all"') && val(w.env?.SYNC_ADMIT) !== val(w.env?.SESSION_KEY), `production's SYNC_ADMIT is the reviewed text "all" (${val(w.env?.SYNC_ADMIT)})`);
   // (sign-in with WorkOS, production, as DEV's: its client id, issuer and API key and the refresh-token keys secrets, like
   // SESSION_KEY; nothing of CoCalc's bound: no origin, client secret, purge key or plan key)
   ok(val(w.env?.AUTH_PROVIDER).includes('"workos"') && val(w.env?.AUTH_ENV).includes('"prod"') && val(w.env?.AUTH_ORIGIN).includes('"https://sagebrush.space"') && !val(w.env?.AUTH_ORIGIN).includes("dev."), `production signs in with WorkOS, its own environment and origin (${val(w.env?.AUTH_PROVIDER)}, ${val(w.env?.AUTH_ENV)}, ${val(w.env?.AUTH_ORIGIN)})`);

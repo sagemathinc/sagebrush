@@ -367,7 +367,9 @@ _L = LaurentSeriesRing(QQ, "x"); _lx = _L.gen()
 assert _lx.is_unit() and not PowerSeriesRing(ZZ, "z")(2).is_unit() and not LaurentSeriesRing(ZZ, "z").is_field()
 _P = PowerSeriesRing(QQ, "x", default_prec=8); _px = _P.gen()
 assert str((_px**9)(_px)) == "x^9"
-raises(ValueError, (_lx**-1).exp)
+# (Sage 10.10's Laurent series have no exp or log: the lookup itself is an AttributeError)
+raises(AttributeError, lambda: (_lx**-1).exp)
+raises(AttributeError, lambda: (1 + _lx).log)
 _E1 = EuclideanSpace(2, names=("bad_r", "s")); _rr, _ss = list(_E1.cartesian_coordinates()); _v = _E1.vector_field(_rr, 0)
 EuclideanSpace(2, names=("a", "b")).polar_coordinates(names=("bad_r", "theta"))
 assert _v.norm()(_E1((-2, 0))) == 2
@@ -854,6 +856,167 @@ _G.save(os.path.join(_d, "ok.png"), dpi=50)
 assert open(os.path.join(_d, "ok.png"), "rb").read(8) == b"\x89PNG\r\n\x1a\n"
 print("png limits: ok")
 
+# B71-F32: an engine memory refusal is a MemoryError, not a success read as
+# KeyError 'ok'
+import json as _json_f32
+import sagebrush._engine as _eng_f32
+_m_f32 = {"what": "a permutation group", "row": "native", "need": 194000000, "allowance": 2**30, "live": 2**30 - 10**7,
+          "outstanding": 0, "total": 2**32, "status": "observed", "joint": False, "retired": 0}
+class _StubF32:
+    @staticmethod
+    def call(text):
+        return _json_f32.dumps({"memory": _m_f32})
+_old_f32 = _eng_f32._native
+_eng_f32._native = _StubF32()
+try:
+    _eng_f32.call("perm_group", n=2)
+    raise AssertionError("a memory refusal was returned as a success")
+except MemoryError:
+    pass
+finally:
+    _eng_f32._native = _old_f32
+print("engine memory refusal: ok")
+
+# ...and typed (SagebrushMemoryError, with its figures) in a fresh process
+# that imported only sagebrush._engine, not the Sage namespace
+import subprocess as _sp_f32, sys as _sys_f32
+_src_f32 = (
+    "import json, sagebrush._engine as e\n"
+    "m = {'what': 'a determinant', 'row': 'native', 'need': 1105, 'allowance': 0, 'live': 0, 'outstanding': 0,\n"
+    "     'total': 1024, 'status': 'observed', 'joint': False, 'retired': 0}\n"
+    "class S:\n"
+    "    @staticmethod\n"
+    "    def call(t):\n"
+    "        return json.dumps({'memory': m})\n"
+    "e._native = S()\n"
+    "try:\n"
+    "    e.call('det', m=[[2, 1], [3, 2]])\n"
+    "except MemoryError as x:\n"
+    "    print(type(x).__name__, x.need_bytes)\n")
+_out_f32 = _sp_f32.run([_sys_f32.executable, "-c", _src_f32], capture_output=True, text=True, timeout=120)
+assert _out_f32.stdout.strip() == "SagebrushMemoryError 1105", (_out_f32.stdout, _out_f32.stderr[-2000:])
+print("engine memory refusal, fresh process: ok")
+
+# ...and the same from 24 threads at once: the memory guards' module is
+# loaded once, never seen half-made (a concurrent refusal was AttributeError)
+_src_f32c = _src_f32.replace(
+    "try:\n    e.call('det', m=[[2, 1], [3, 2]])\nexcept MemoryError as x:\n    print(type(x).__name__, x.need_bytes)\n",
+    "import threading\nout = []\n"
+    "def one():\n"
+    "    try:\n        e.call('det', m=[[2, 1], [3, 2]])\n    except BaseException as x:\n"
+    "        out.append((type(x).__name__, getattr(x, 'need_bytes', None)))\n"
+    "ts = [threading.Thread(target=one) for _ in range(24)]\n"
+    "[t.start() for t in ts]\n[t.join() for t in ts]\n"
+    "print(sorted(set(out)), len(out))\n")
+assert _src_f32c != _src_f32
+_out_f32c = _sp_f32.run([_sys_f32.executable, "-c", _src_f32c], capture_output=True, text=True, timeout=120)
+assert _out_f32c.stdout.strip() == "[('SagebrushMemoryError', 1105)] 24", (_out_f32c.stdout, _out_f32c.stderr[-2000:])
+print("engine memory refusal, 24 threads: ok")
+
+# ...and while another thread's ordinary import of the module is still
+# running (the Sage layer's): the refusal waits for it, never reading the
+# half-made module (that was AttributeError)
+_src_f32p = _src_f32.replace(
+    "e._native = S()\n",
+    "e._native = S()\n"
+    "import importlib.util, os, sys, threading, time\n"
+    "lib = os.path.join(os.path.dirname(e.__file__), '_sagelib')\n"
+    "started = threading.Event()\n"
+    "class Slow:\n"
+    "    def find_spec(self, name, path=None, target=None):\n"
+    "        if name != '_memguard':\n"
+    "            return None\n"
+    "        spec = importlib.util.spec_from_file_location(name, os.path.join(lib, '_memguard.py'))\n"
+    "        real = spec.loader\n"
+    "        class L:\n"
+    "            def create_module(self, s):\n"
+    "                return None\n"
+    "            def exec_module(self, m):\n"
+    "                started.set()\n"
+    "                time.sleep(1.0)\n"
+    "                real.exec_module(m)\n"
+    "        spec.loader = L()\n"
+    "        return spec\n"
+    "sys.meta_path.insert(0, Slow())\n"
+    "t = threading.Thread(target=lambda: __import__('_memguard'))\n"
+    "t.start()\n"
+    "started.wait()\n")
+assert _src_f32p != _src_f32
+_out_f32p = _sp_f32.run([_sys_f32.executable, "-c", _src_f32p], capture_output=True, text=True, timeout=120)
+assert _out_f32p.stdout.strip() == "SagebrushMemoryError 1105", (_out_f32p.stdout, _out_f32p.stderr[-2000:])
+print("engine memory refusal, during another import: ok")
+
+# ...and paused before that import has made its module (in its finder): the
+# refusal is the class of the one module both threads end up with
+_src_f32q = _src_f32.replace(
+    "e._native = S()\n",
+    "e._native = S()\n"
+    "import importlib.util, os, sys, threading, time\n"
+    "lib = os.path.join(os.path.dirname(e.__file__), '_sagelib')\n"
+    "started = threading.Event()\n"
+    "class Slow:\n"
+    "    def find_spec(self, name, path=None, target=None):\n"
+    "        if name != '_memguard':\n"
+    "            return None\n"
+    "        if not started.is_set():\n"
+    "            started.set()\n"
+    "            time.sleep(1.0)\n"
+    "        return importlib.util.spec_from_file_location(name, os.path.join(lib, '_memguard.py'))\n"
+    "sys.meta_path.insert(0, Slow())\n"
+    "t = threading.Thread(target=lambda: __import__('_memguard'))\n"
+    "t.start()\n"
+    "started.wait()\n").replace(
+    "    print(type(x).__name__, x.need_bytes)\n",
+    "    t.join()\n"
+    "    print(type(x).__name__, x.need_bytes, type(x) is sys.modules['_memguard'].SagebrushMemoryError)\n")
+assert _src_f32q.count("t.join()") == 1
+_out_f32q = _sp_f32.run([_sys_f32.executable, "-c", _src_f32q], capture_output=True, text=True, timeout=120)
+assert _out_f32q.stdout.strip() == "SagebrushMemoryError 1105 True", (_out_f32q.stdout, _out_f32q.stderr[-2000:])
+print("engine memory refusal, during another import's finder: ok")
+
+# ...and the package's own import of it paused while the Sage layer's import
+# of the same module starts: both go through the import system's one module
+# lock, so there is one module, and the refusal is its class
+_src_f32r = (
+    "import json, os, sys, threading, time, importlib.util, sagebrush._engine as e\n"
+    "m = {'what': 'a determinant', 'row': 'native', 'need': 1105, 'allowance': 0, 'live': 0, 'outstanding': 0,\n"
+    "     'total': 1024, 'status': 'observed', 'joint': False, 'retired': 0}\n"
+    "class S:\n"
+    "    @staticmethod\n"
+    "    def call(t):\n"
+    "        return json.dumps({'memory': m})\n"
+    "e._native = S()\n"
+    "orig = e._MemguardFinder.find_spec\n"
+    "started = threading.Event()\n"
+    "def slow(self, name, path=None, target=None):\n"
+    "    if name == '_memguard' and not started.is_set():\n"
+    "        started.set()\n"
+    "        time.sleep(1.0)\n"
+    "    return orig(self, name, path, target)\n"
+    "e._MemguardFinder.find_spec = slow\n"
+    "out = []\n"
+    "def one():\n"
+    "    try:\n"
+    "        e.call('det', m=[[2, 1], [3, 2]])\n"
+    "    except MemoryError as x:\n"
+    "        out.append(x)\n"
+    "t = threading.Thread(target=one)\n"
+    "t.start()\n"
+    "started.wait()\n"
+    "lib = os.path.join(os.path.dirname(e.__file__), '_sagelib')\n"
+    "class SageFinder:\n"
+    "    def find_spec(self, name, path=None, target=None):\n"
+    "        if name != '_memguard':\n"
+    "            return None\n"
+    "        return importlib.util.spec_from_file_location(name, os.path.join(lib, '_memguard.py'))\n"
+    "sys.meta_path.insert(0, SageFinder())\n"
+    "import _memguard as m2\n"
+    "t.join()\n"
+    "x = out[0]\n"
+    "print(type(x).__name__, x.need_bytes, type(x) is sys.modules['_memguard'].SagebrushMemoryError, m2 is sys.modules['_memguard'])\n")
+_out_f32r = _sp_f32.run([_sys_f32.executable, "-c", _src_f32r], capture_output=True, text=True, timeout=120)
+assert _out_f32r.stdout.strip() == "SagebrushMemoryError 1105 True True", (_out_f32r.stdout, _out_f32r.stderr[-2000:])
+print("engine memory refusal, the package's import paused under the Sage layer's: ok")
 
 # p-adic comparisons with an Integer on the left: Sage answers by the
 # operand order at unequal precisions, and CPython's Integer is a class of

@@ -1,0 +1,367 @@
+{
+ "cases": [
+  {
+   "id": "agg-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 a 5\n2 b 2\n  g h v\n1 a y 5\n2 b x 4\n  h w\n1 y 7\n2 x 8\n'data.frame':\t2 obs. of  2 variables:\n $ h: Factor w/ 3 levels \"y\",\"x\",\"z\": 1 2\n $ v: num  5 6\n"
+  },
+  {
+   "id": "agg-formula-cbind-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v w\n1 a 5 2\n2 b 4 4\n  g w v\n1 a 2 5\n2 b 4 4\n  g v w\n1 a 5 2\n2 b 4 4\n  g v w\n1 b 1 1\n2 b 3 3\n3 a 5 2\n"
+  },
+  {
+   "id": "agg-mtcars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl      mpg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n  cyl am mpg\n1   4  0   3\n2   6  0   4\n3   8  0  12\n4   4  1   8\n5   6  1   3\n6   8  1   2\n  gear  mpg  hp\n1    3 15.5 180\n2    4 22.8  94\n3    5 19.7 175\n  cyl      mpg       wt\n1   4 26.66364 2.285727\n2   6 19.74286 3.117143\n3   8 15.10000 3.999214\n"
+  },
+  {
+   "id": "agg-mtcars-by",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl        x\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n  Group.1 Group.2  mpg  hp\n1       4       0 24.4  97\n2       6       0 21.4 123\n3       8       0 19.2 245\n4       4       1 33.9 113\n5       6       1 21.0 175\n6       8       1 15.8 335\n  vs am       wt\n1  0  0 4.104083\n2  1  0 3.194286\n3  0  1 2.857500\n4  1  1 2.028286\n"
+  },
+  {
+   "id": "agg-by-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1  x\n1       a NA\n2       b  4\n  grp x\n1   a 5\n2   b 4\n  Group.1  v w\n1       a NA 5\n2       b  3 3\n  Group.1 x\n1       a 7\n2       b 4\n  Group.1 h Group.3  x\n1       b 1       3  1\n2       a 1       4  5\n3       b 2       5  3\n4       a 2       7 NA\n  g w\n1 a 7\n2 b 4\n"
+  },
+  {
+   "id": "agg-key-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ k: num  0.3 1 2\n $ x: int  3 3 5\n'data.frame':\t2 obs. of  2 variables:\n $ k: logi  FALSE TRUE\n $ x: int  8 5\n'data.frame':\t3 obs. of  2 variables:\n $ k: int  1 2 3\n $ x: int  2 4 4\n'data.frame':\t4 obs. of  2 variables:\n $ k: chr  \"a\" \"A\" \"b\" \"B\"\n $ x: int  3 4 6 2\n  f g x\n1 u 1 8\n2 v 1 4\n3 u 2 1\n4 v 2 2\n  Group.1 x\n1       y 8\n2       x 5\n"
+  },
+  {
+   "id": "agg-first-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.30000000000000004\" \"0.29999999999999999\"\n[1] \"0.29999999999999999\" \"0.30000000000000004\"\n"
+  },
+  {
+   "id": "agg-result-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : num  2 7\n'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : int  NA 12\n'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : chr  \"p+q\" \"r+s+t\"\n'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : num  5 4.5\n  Group.1 x\n1       1 2\n2       2 3\n  Group.1  x\n1       1  3\n2       2 12\n"
+  },
+  {
+   "id": "agg-na-action",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 a 4\n2 b 2\n  g  v\n1 a NA\n2 b  2\n  g v\n1 a 4\n2 b 2\n  g v\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-formula-globals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n  toupper(g)    log(x)\n1          A 1.0986123\n2          B 0.6931472\n"
+  },
+  {
+   "id": "agg-formula-operators",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g h v\n1 a 1 2\n2 b 1 1\n3 a 2 4\n4 b 2 3\n  g h v\n1 a 1 2\n2 b 1 1\n3 a 2 4\n4 b 2 3\n  g v\n1 a 6\n2 b 4\n  g v + h\n1 a     9\n2 b     7\n"
+  },
+  {
+   "id": "agg-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 4\n[1] 2\n[1] \"g\" \"v\"\n  g v\n2 b 4\n"
+  },
+  {
+   "id": "agg-warnings",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n2: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n",
+   "stdout": "  Group.1  x\n1       a NA\n2       b NA\n"
+  },
+  {
+   "id": "agg-error-by-list",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  'by' must be a list\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-by-list-df",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(df, by = df$g, FUN = sum) : \n  'by' must be a list\nCalls: aggregate -> aggregate.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-length",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  arguments must have same length\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-fun-missing",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  argument \"FUN\" is missing, with no default\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-fun-missing-df",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(df[\"v\"], list(df$g)) : \n  argument \"FUN\" is missing, with no default\nCalls: aggregate -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-fun-missing-formula",
+   "status": 1,
+   "stderr": "Error in aggregate.formula(v ~ g, data = df) : \n  argument \"FUN\" is missing, with no default\nCalls: aggregate ... aggregate.formula -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-by-missing",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  argument \"by\" is missing, with no default\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-fun-string",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-fun-string-df",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: aggregate -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-fun-symbol",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-fun-number",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-in-fun",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : invalid 'type' (character) of argument\nCalls: aggregate ... aggregate.default -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-in-fun-df",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : invalid 'type' (character) of argument\nCalls: aggregate -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-in-fun-formula",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : invalid 'type' (character) of argument\nCalls: aggregate ... aggregate.formula -> aggregate.data.frame -> lapply -> FUN -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-in-method",
+   "status": 1,
+   "stderr": "Error in quantile.default(X[[i]], ...) : 'probs' outside [0,1]\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-in-method-formula",
+   "status": 1,
+   "stderr": "Error in quantile.default(X[[i]], ...) : 'probs' outside [0,1]\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN -> quantile.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-one-sided",
+   "status": 1,
+   "stderr": "Error in aggregate.formula(~g, df, length) : \n  formula 'x' must have both left and right hand sides\nCalls: aggregate -> aggregate.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-variable",
+   "status": 1,
+   "stderr": "Error in eval(predvars, data, env) : object 'nosuch' not found\nCalls: aggregate ... eval -> <Anonymous> -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-variable-lengths",
+   "status": 1,
+   "stderr": "Error in model.frame.default(formula = v ~ x, data = df) : \n  variable lengths differ (found for 'x')\nCalls: aggregate ... aggregate.formula -> eval -> eval -> <Anonymous> -> model.frame.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-no-rows",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(lhs, mf[-1L], FUN = FUN, ...) : \n  no rows to aggregate\nCalls: aggregate -> aggregate.formula -> aggregate.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-no-rows-na",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(lhs, mf[-1L], FUN = FUN, ...) : \n  no rows to aggregate\nCalls: aggregate -> aggregate.formula -> aggregate.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-error-no-rows-df",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  no rows to aggregate\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-response-repeated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n2 2 7\n  g y\n1 1 3\n2 2 7\n  g y\n1 1 3\n2 2 7\n  g    log(y)\n1 1 0.6931472\n2 2 2.4849066\n  y g y w\n1 1 1 1 5\n2 2 1 2 6\n3 3 2 3 7\n4 4 2 4 8\n"
+  },
+  {
+   "id": "agg-response-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  a b\n1 1 10 a\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ a: chr \"10\"\n $ b: chr \"a\"\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ a: num 10\n $ f: num 2\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ a: num 12\n $ i: num 3\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ i: int 3\n $ i: int 3\n  g   f   b\n1 1 2+1 b+a\n  g   f\n1 1 q+p\n"
+  },
+  {
+   "id": "agg-response-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y V2       V3  w\n1 1 3  6 3.401197 11\n2 2 7 14 4.025352 15\n  g a  w\n1 1 3 11\n2 2 7 15\n"
+  },
+  {
+   "id": "agg-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n  g x\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "agg-factor-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 2\n2       2 2\n  Group.1  x\n1       1 ab\n2       2 ab\n"
+  },
+  {
+   "id": "agg-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1\n1       1\n2       2\n"
+  },
+  {
+   "id": "agg-error-data",
+   "status": 1,
+   "stderr": "Error in eval(m$data, parent.frame()) : object 'nosuch' not found\nCalls: aggregate -> aggregate.formula -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-long-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    10  8192 81920\n"
+  },
+  {
+   "id": "agg-factor-mean",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n2: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n",
+   "stdout": "  Group.1  x\n1       1 NA\n2       2 NA\n"
+  },
+  {
+   "id": "agg-fun-alias",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 3\n2       2 3\n"
+  },
+  {
+   "id": "agg-fun-string-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n  g   x\n1 1 1.5\n  g   y\n1 1 1.5\n"
+  },
+  {
+   "id": "agg-fun-string-closure-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n  g y\n1 1 3\n"
+  },
+  {
+   "id": "agg-fun-string-r-function-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 1 1.5\n  g   y\n1 1 1.5\n"
+  },
+  {
+   "id": "agg-fun-symbol-masked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   y\n1 1 1.5\n  g   x\n1 1 1.5\n"
+  },
+  {
+   "id": "agg-fun-symbol-masked-formula",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'FUN' of mode 'function' was not found\nCalls: aggregate ... aggregate.formula -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-fun-string-global-alias",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 3\n  g y\n1 1 3\n  g y\n1 1 3\n"
+  },
+  {
+   "id": "agg-fun-symbol-resolved-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n"
+  },
+  {
+   "id": "agg-fun-namespace-lookup",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n"
+  },
+  {
+   "id": "agg-formula-nonsyntactic-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"group code\"  \"value total\"\n  group code value total\n1          a           3\n2          b           3\n"
+  },
+  {
+   "id": "agg-fun-namespace-user-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 1 6\n"
+  },
+  {
+   "id": "agg-fun-namespace-default-path",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 1 1.5\n2 2 3.0\n  g  x\n1 1 -1\n2 2 -2\n  g  y\n1 1 -1\n2 2 -2\n  g     x\n1 1 FALSE\n2 2  TRUE\n  g     y\n1 1 FALSE\n2 2  TRUE\n"
+  },
+  {
+   "id": "agg-formula-term-vs-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  log(g) log(g).1 y\n1      0        1 1\n2      0        2 2\n  log(g) log(g).1 y\n1      1        0 1\n2      2        0 2\n  g y\n1 1 3\n  g g\n1 1 3\n  log(g) log(g)\n1      1      0\n2      2      0\n"
+  },
+  {
+   "id": "agg-formula-terms-alike-printed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g > 1 g > 1.1 g > 1.2 y\n1 FALSE       0   FALSE 2\n2 FALSE       0    TRUE 1\n  g > 1 y\n1 FALSE 3\n  log(g + 2) y\n1  0.6931472 2\n2  1.0986123 1\n  g y\n1 0 2\n2 1 1\n  log(g + 2, base = 2) log(g + 2, 2) y\n1             1.000000      1.000000 2\n2             1.584963      1.584963 1\n"
+  },
+  {
+   "id": "agg-formula-term-constants",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"log(g + 1L)\" \"y\"          \n[1] \"log(g + 1)\" \"y\"         \n[1] \"log(g + 1)\" \"y\"         \n[1] \"log(g + 0)\" \"log(g - 0)\" \"y\"         \n[1] \"log(g + 0)\"  \"log(g + -0)\" \"y\"          \n[1] \"log(g + 2L)\" \"y\"          \n[1] \"is.na(g + NaN)\"      \"is.na(g + NA_real_)\" \"y\"                  \n[1] \"is.na(g + NaN)\"   \"is.na(g + NaN).1\" \"y\"               \n[1] \"is.na(g + NA)\"       \"is.na(g + NA_real_)\" \"y\"                  \n[1] \"is.na(g + NA)\"   \"is.na(g + NA).1\" \"y\"              \n[1] \"is.na(g + NA)\"          \"is.na(g + NA_integer_)\" \"y\"                     \n[1] \"is.na(g + NA_integer_)\" \"is.na(g + NA_real_)\"    \"y\"                     \n[1] \"is.na(paste(g, NA_character_))\" \"is.na(paste(g, NA))\"           \n[3] \"y\"                             \n[1] \"log(g + TRUE)\" \"y\"            \n[1] \"log(g + TRUE)\" \"y\"            \n[1] \"paste(g, \\\"a\\\")\" \"y\"              \n[1] \"paste(g, \\\"NA\\\")\" \"paste(g, NA)\"     \"y\"               \n[1] \"paste(g, \\\"1\\\")\" \"paste(g, 1)\"     \"y\"              \n[1] \"log(g + Inf)\" \"log(g + 1/0)\" \"y\"           \n[1] \"log(g + Inf)\" \"y\"           \n[1] \"g > 1L\" \"y\"     \n  log(g + 2L) y\n1    1.098612 1\n2    1.386294 2\n  is.na(g + NaN) is.na(g + NA_real_) y\n1           TRUE                TRUE 3\n[1] \"is.na(g + NA_real_)\"   \"is.na(g + NA_real_).1\" \"y\"                    \n[1] \"is.na(g + NA_integer_)\"   \"is.na(g + NA_integer_).1\"\n[3] \"y\"                       \n[1] \"is.na(paste(g, NA_character_))\" \"y\"                             \n[1] \"log(g + TRUE)\" \"y\"            \n[1] \"g > FALSE\" \"y\"        \n[1] \"g == 1\" \"y\"     \n[1] \"is.na(paste(g, NA_character_))\" \"is.na(paste(g, \\\"NA\\\"))\"       \n[3] \"y\"                             \n"
+  },
+  {
+   "id": "agg-formula-term-functions-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  if (TRUE) g else function(x) x y\n1                              1 1\n2                              2 2\n[1] \"if (TRUE) g else function(x) x\" \"if (TRUE) g else function(y) y\"\n[3] \"y\"                             \n[1] \"if (TRUE) g else function(x = 1) x\" \"if (TRUE) g else function(x = 2) x\"\n[3] \"y\"                                 \n[1] \"if (TRUE) g else function(x = 1) x\" \"y\"                                 \n[1] \"if (TRUE) g else function(x, y) x\" \"if (TRUE) g else function(x) x\"   \n[3] \"y\"                                \n[1] 1 2\n"
+  }
+ ],
+ "file": "rill-tests/df/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

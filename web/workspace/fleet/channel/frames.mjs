@@ -129,7 +129,7 @@ export const ST_FROM = Object.freeze({
   client: Object.freeze(["open", "data", "window", "close"]),
   server: Object.freeze(["open_ok", "refuse", "data", "window", "close"]),
 });
-export const STREAM_TYPES = Object.freeze(["browser", "chat", "fleet", "files", "kernel", "terminal"]);
+export const STREAM_TYPES = Object.freeze(["browser", "chat", "fleet", "files", "kernel", "terminal", "repokey"]);
 export const REFUSE_REASONS = Object.freeze(["unknown-type", "limit", "forbidden", "engine-off", "no-engine-right"]);
 export const CLOSE_REASONS = Object.freeze(["done", "error", "cancel", "superseded", "engine-off"]);
 /** The close reasons only the server may give. */

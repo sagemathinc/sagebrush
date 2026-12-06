@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "names-escaped-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  \\n a\\tb   \\\\   \\r \n   1    2    3    4 \n"
+  },
+  {
+   "id": "names-escaped-double-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\\n\\n <NA> \n 1.5   NA \n"
+  },
+  {
+   "id": "names-escaped-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\\001    é \n \"p\"  \"q\" \n"
+  },
+  {
+   "id": "names-escaped-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  \\t  \"q\" \nTRUE   NA \n"
+  },
+  {
+   "id": "names-escaped-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\\n  b \n a  b \nLevels: a b\n"
+  },
+  {
+   "id": "names-escaped-names-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\\n\" \"\\\\\"\n"
+  }
+ ],
+ "file": "rill-tests/print/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

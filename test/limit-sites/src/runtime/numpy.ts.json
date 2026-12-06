@@ -1,4 +1,9 @@
 {
+ "src/runtime/numpy.ts :: S :: const fill = isMax ? -Infinity : Infinity; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
+ },
  "src/runtime/numpy.ts :: admitArray :: if (n > BigInt(ARRAY_LIMITS.elements) || bytes + BigInt(scratch) > BigInt(ARRAY_LIMITS.bytes)) { #0": {
   "class": "2",
   "owner": "NumPy shim/runtime memory",
@@ -124,7 +129,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
- "src/runtime/numpy.ts :: consumes :: ents.push({ axis: d, kind: \"adv\", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)) }); #0": {
+ "src/runtime/numpy.ts :: consumes :: ents.push({ axis: d, kind: \"adv\", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)), scalar: true }); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
@@ -133,6 +138,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: if (fancy > MAX_DIMS - 1 && !ents.some((e) => e.kind === \"slice\")) raise(T.IndexError, `when no subspace is given, the number of index arrays cannot be above ${MAX_DIMS - 1}, but ${fancy} index arrays found`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS - 1, NumPy's limit on an advanced index's arrays when no axis is left to slice, with its IndexError; NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: consumes :: if (n > Number.MAX_SAFE_INTEGER) { #0": {
   "class": "none",
@@ -234,15 +244,25 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax picks the fmax or fmin fold (firstWins: nanmax/nanmin, NaN skipped, the accumulator wins ties)"
  },
+ "src/runtime/numpy.ts :: minmax :: const ax = axes === null ? a.shape.map((_, i) => i) : axes.map((x) => normAxis(x, a.ndim)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
+ },
  "src/runtime/numpy.ts :: minmax :: const init = initial !== null ? toNum(initial, a.dt) : firstWins ? NaN : isMax ? -Infinity : Infinity; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax picks the fold's start (-Infinity or +Infinity; NaN for fmax/fmin, so their first element starts), or initial= as NumPy's"
  },
- "src/runtime/numpy.ts :: minmax :: function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initial: any = null, firstWins = false): any { #0": {
+ "src/runtime/numpy.ts :: minmax :: const simd = model ? simdMinmax(src ?? a, axes, isMax, firstWins, initial !== null ? init : null, mask) : null; #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: isMax picks the max/min fold (firstWins: fmax/fmin's tie rule for nanmax/nanmin)"
+  "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
+ },
+ "src/runtime/numpy.ts :: minmax :: function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initial: any = null, firstWins = false, model = true, src: NDArray | null = null, mask: NDArray | null = null): any { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: isMax picks the max/min fold (firstWins: fmax/fmin's tie rule; model/src/mask: the into-out path, B74)"
  },
  "src/runtime/numpy.ts :: minmax :: if (a.dt.cplx) return finish(cplxMinmax(a, axes, keepdims, isMax, initial, firstWins), axis, keepdims); #0": {
   "class": "none",
@@ -264,6 +284,11 @@
   "owner": "NumPy shim",
   "row": "src-11"
  },
+ "src/runtime/numpy.ts :: mx :: const mx = (x: number, y: number) => (better(x, y) ? x : y); // (the vector max: the second on a tie or a NaN) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
+ },
  "src/runtime/numpy.ts :: nestedTooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${MAX_DIMS}.`) as never; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -279,11 +304,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: notIndex :: fn(\"amax\", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial= and the fmax tie flag"
- },
  "src/runtime/numpy.ts :: objConcat :: const ax = normAxis(axis, nd); #0": {
   "class": "none",
   "owner": "python",
@@ -293,6 +313,16 @@
   "class": "coverage",
   "owner": "python",
   "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
+ },
+ "src/runtime/numpy.ts :: ost :: fn(\"amax\", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask))); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial=, the fmax tie flag, and the model/src/mask arguments of the into-out path (B74)"
+ },
+ "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), true)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
  },
  "src/runtime/numpy.ts :: plainOperand :: const i = normAxis(Number(x), a.ndim, \"axis1\"), j = normAxis(Number(y), a.ndim, \"axis2\"); #0": {
   "class": "none",
@@ -358,6 +388,21 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
+ "src/runtime/numpy.ts :: simdMinmax :: const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))]; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
+ },
+ "src/runtime/numpy.ts :: simdMinmax :: const better = isMax ? (x: number, y: number) => x > y : (x: number, y: number) => x < y; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
+ },
+ "src/runtime/numpy.ts :: simdMinmax :: function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boolean, init: number | null, mask: NDArray | null = null): NDArray | null { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
  "src/runtime/numpy.ts :: ssize :: const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
   "class": "none",

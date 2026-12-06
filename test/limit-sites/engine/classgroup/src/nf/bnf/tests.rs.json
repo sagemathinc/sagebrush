@@ -1,8 +1,8 @@
 {
- "engine/classgroup/src/nf/bnf/tests.rs :: certificate_rejects_index_two_and_twice_h :: assert_eq!(discriminant, Order::equation_order(&f).disc(), \"{:?}: the equation order is maximal\", f); #0": {
+ "engine/classgroup/src/nf/bnf/tests.rs :: certificate_rejects_index_two_and_twice_h :: assert_eq!(discriminant, Order::equation_order(&f).unwrap().disc().unwrap(), \"{:?}: the equation order is maximal\", f); #0": {
   "class": "none",
-  "owner": "class groups (@sagebrush-sage2)",
-  "reason": "a test: unwrap and an assertion on fixed small fields, refuses nothing"
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
  },
  "engine/classgroup/src/nf/bnf/tests.rs :: certificate_rejects_index_two_and_twice_h :: let (order, _) = maximal_order(&f).unwrap(); #0": {
   "class": "none",

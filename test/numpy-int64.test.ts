@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 // numpy int64 and uint64 arithmetic: overflow wrapped as NumPy's where the
 // result is exactly representable in Sagebrush's int64 arrays (doubles),
@@ -13,6 +14,14 @@ test("numpy int64 arithmetic wraps as NumPy's, exactly", () => {
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8" });
   const w = want.split("\n"), g = got.split("\n");
   for (let i = 0; i < Math.max(w.length, g.length); i++) assert.equal(g[i], w[i], `${name} line ${i + 1}`);
+});
+
+test("wide NumPy integer scalar operators and ufuncs match NumPy 2.5.1", () => {
+  const name = "numpy_wide_scalar_cases";
+  const want = readFileSync(TEST + name + ".out", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name + ".py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `wide scalar row ${i + 1}`);
 });
 
 // (astra CORR-76A-1/2: the protocols a Python object is converted
@@ -48,8 +57,6 @@ test("an int64 or uint64 value Sagebrush cannot hold exactly is refused, never r
     "np.array([-1]).astype(np.uint64)", "np.array([3], np.uint64) - np.array([5], np.uint64)",
     "np.square(np.array([2**31 + 1]))", "np.array([1]) & (2**60 + 1)", "np.array([2**62 + 1])",
     "np.sum(np.array([2**62, 2**62, 1]))", "~np.array([2**62])", "np.array([2**62]) // np.array([3])",
-    // (astra's review of 6ae79e89)
-    "np.int64(2**62) // 3",
     "np.array([2**53], np.uint64) + np.array([1], np.uint64)", "(lambda a: a.__setitem__(0, 2**53 + 1))(np.zeros(3, dtype=np.int64))",
     "(lambda a: a.__setitem__(slice(None), 2**53 + 1))(np.zeros(3, dtype=np.int64))", "np.full(2, 2**53 + 1)", "np.full(2, 2**53 + 1, dtype=np.int64)",
     "np.arange(2**53, 2**53 + 4)", "np.array([2**53]) == np.int64(2**53 + 1)", "np.array([0]) + np.int64(2**53 + 1)",
@@ -103,4 +110,22 @@ for f in (lambda: np.prod(c[::-1]), lambda: np.prod(c[::-1], axis=(0, 1)), lambd
         print(type(e).__name__, "several axes" in str(e))`;
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
   assert.deepEqual(out, Array(7).fill("NotImplementedError True"));
+});
+
+// A list operand where= computes in no lane takes the array path: its cast still raises under errstate(invalid='raise')
+// and warns once under 'warn', as NumPy's and master's (whose message names the add, master's the cast), never silent
+// (the scalar-only quiet path of #3281 had caught lists too)
+test("a masked-out list operand still casts under the error modes in force", () => {
+  const src = `import numpy as np, warnings
+f = lambda: np.add([float('nan')], [1.], dtype=np.int32, casting='unsafe', where=[False, False], out=np.array([7, 7]))
+with np.errstate(invalid='raise'):
+    try:
+        f(); print('silent')
+    except FloatingPointError:
+        print('raised')
+with warnings.catch_warnings(record=True) as w, np.errstate(invalid='warn'):
+    warnings.simplefilter('always')
+    print(f().tolist(), [type(x.message).__name__ for x in w])`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.deepEqual(out, ["raised", "[7, 7] ['RuntimeWarning']"]);
 });

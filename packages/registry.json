@@ -19,7 +19,7 @@
     "@sagebrush/pypi-mpmath@1.3.0": {
       "dir": "pypi-mpmath",
       "root": "py",
-      "manifest_sha256": "2b6cd46789d451e715c6e5a11c351e5c91d249c2fbe97a221e514ed62286c8f2",
+      "manifest_sha256": "08196ed6f1024bff1b7a2e81acbb4ca8ab22bef9830310844c641d3a5ab76160",
       "files": {
         "py/mpmath/__init__.py": "b241584d2c1fc0304b0a1015ea923749d7b0800411dd406dcab7c82bf25d9fe8",
         "py/mpmath/calculus/__init__.py": "500802209d5899a7b24eaa4dce306509919e2332ed51930412997df5558d8eeb",
@@ -61,7 +61,7 @@
         "py/mpmath/libmp/libintmath.py": "ec449f4f995cff6313627c312dc3153311e609086d54f818f3238951fbee3706",
         "py/mpmath/libmp/libmpc.py": "11eab10aedea12892a84eb8f26e2c977f263c9c7484f2f73d9f6c9fa244f2ae5",
         "py/mpmath/libmp/libmpf.py": "c7547d19307f82929fced1d754647994293422d59b7a67a48008203058a31adf",
-        "py/mpmath/libmp/libmpi.py": "d502208941ee59b0535f7030c18af6e7a59ce2a94693d4c11b8d9e51f765076c",
+        "py/mpmath/libmp/libmpi.py": "3b26a87595ec3be8762056e94007405041d3cca0227da24c28890432f88f2444",
         "py/mpmath/math2.py": "3b90e0960f354ac5b4c1f1c3509717383f3e70268bbdb548bf2c34b159916e92",
         "py/mpmath/matrices/__init__.py": "113cc60dc8986eaf5fb622b068c6c9d79108f8a3571ebcd16fe6477a186a163b",
         "py/mpmath/matrices/calculus.py": "3cd46afa9da7c604fe7f30b9e0ad9d7a98bc75d85dc7a43ce86f2aa548877946",
@@ -154,10 +154,10 @@
     "@sagebrush/scipy-io@0.1.0": {
       "dir": "scipy-io",
       "root": "py",
-      "manifest_sha256": "2c56231c356d25bd66a7102caedc17e7a2488a5a8f15a1309ba6ceeed65ce9b0",
+      "manifest_sha256": "ab3d68bb4432e9d963fb5ab1e9ec28d5672a65e2935703524ed3da68ce200326",
       "files": {
-        "py/scipy/io/__init__.py": "6a0086e0e1da3c723e81d02e9ea73605b532831a0dd735cf1b1d387983f4d4fe",
-        "py/scipy/io/matlab.py": "acc171c217cd26830460835c74daaa9e1c04c0cd4f7df248d631ef94985344b8"
+        "py/scipy/io/__init__.py": "11231ff854974adeeb134aecbdf31f6fde3d1831522abc7974dcb3ebdb85055c",
+        "py/scipy/io/matlab.py": "c4129569584b8bb3d13c37689781c0ce7ccfa53ec9de03e268664cc94ffa34e8"
       }
     }
   }

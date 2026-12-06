@@ -74,6 +74,21 @@
   "owner": "python (@sagebrush-python)",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
  },
+ "lib/_scipy_stats_py.py :: linregress :: raise NotImplementedError(\"scipy.stats.linregress: %s samples are not supported in Sagebrush (give float32 or \" #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a sample dtype Sagebrush's numpy doesn't compute in (float16, longdouble): raised before any work, never another type's result; not a cap"
+ },
+ "lib/_scipy_stats_py.py :: linregress :: raise NotImplementedError(\"scipy.stats.linregress: 2-d samples are not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an option of SciPy's function that Sagebrush doesn't implement (linregress's 2-d samples, a non-integer axis=): raised before any work, never a guessed result; not a cap"
+ },
+ "lib/_scipy_stats_py.py :: linregress :: raise NotImplementedError(\"scipy.stats.linregress: axis=%r is not supported in Sagebrush\" % (axis,)) #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an option of SciPy's function that Sagebrush doesn't implement (linregress's 2-d samples, a non-integer axis=): raised before any work, never a guessed result; not a cap"
+ },
  "lib/_scipy_stats_py.py :: pearsonr :: if xmax == 0 or ymax == 0 or bool(np.all(x == x[0])) or bool(np.all(y == y[0])): #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",

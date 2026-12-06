@@ -4,6 +4,7 @@ Stacks of matrices (..., M, N) are handled one matrix at a time.
 """
 
 import math as _math
+import operator as _operator
 import numpy as _np
 import _nplinalg as _L
 
@@ -201,6 +202,15 @@ def _inv(a):
 def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
+    # (as NumPy's: the exponent through operator.index, anything else its TypeError; an array of one or more
+    # dimensions is no index there, even with one integer element; by its real type, so an object that only
+    # claims an array's class, with its own __index__, is taken through the index protocol)
+    if issubclass(type(n), _np.ndarray) and n.ndim != 0:
+        raise TypeError("exponent must be an integer") from TypeError("only integer scalar arrays can be converted to a scalar index")
+    try:
+        n = _operator.index(n)
+    except TypeError as e:
+        raise TypeError("exponent must be an integer") from e
     if n == 0:
         return _np.broadcast_to(_np.eye(a.shape[-1], dtype=a.dtype), a.shape).copy()
     if n < 0:
@@ -747,3 +757,9 @@ def tensorinv(a, ind=2):
     for s in oshape:
         n *= s
     return inv(a.reshape(n, -1)).reshape(ishape + oshape)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

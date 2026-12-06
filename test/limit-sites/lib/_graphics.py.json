@@ -37,10 +37,20 @@
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
  },
- "lib/_graphics.py :: _mpl_autoscale :: its view_limits'\"\"\" #0": {
+ "lib/_graphics.py :: Quiver._eps :: axes' data limits\"\"\" #0": {
+  "class": "none",
+  "owner": "matplotlib quiver",
+  "reason": "\"limits\" are matplotlib's data limits (dataLim) in a docstring: nothing is refused"
+ },
+ "lib/_graphics.py :: Quiver.svg :: raise NotImplementedError(\"quiver with angles='xy' or scale_units='xy' (not both) on a log axis is not \" #0": {
+  "class": "coverage",
+  "owner": "matplotlib quiver",
+  "reason": "an unsupported feature (matplotlib's eps from the data limits on a log axis), not a cap"
+ },
+ "lib/_graphics.py :: _mpl_autoscale :: its view_limits'.  No data is 0 to 1, the view never autoscaled; nonfinite: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+  "reason": "axis view limits in a docstring, not a resource cap"
  },
  "lib/_graphics.py :: _mpl_labels :: def _mpl_labels(vals, vmin=None, vmax=None): #0": {
   "class": "none",
@@ -61,6 +71,36 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: \"\"\"matplotlib's LogFormatterSciNotation (base 10, its defaults) of the ticks locs with the view vmin..vmax, as #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: def _mpl_log_format(locs, vmin, vmax): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: elif abs(lmax - lmin) > 0.4: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: lmin, lmax = math.log(vmin, 10), math.log(vmax, 10) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: numticks = math.floor(lmax) - math.floor(math.nextafter(lmin, -math.inf)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: vmin, vmax = sorted((vmin, vmax)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
  },
  "lib/_graphics.py :: _mpl_log_set_lim :: \"\"\"matplotlib's Axis._set_lim on a log axis: equal limits widened to the decades around them (LogLocator's #0": {
   "class": "none",
@@ -169,5 +209,10 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
+ },
+ "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "the axis view interval vmin/vmax that MaxNLocator ticks (and a 3-D Axes' flag), not a resource cap"
  }
 }
