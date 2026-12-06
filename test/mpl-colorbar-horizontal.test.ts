@@ -100,4 +100,3 @@ for pad in (None, 35):
     plt.close(fig)`]);
   assert.equal(out, "None True\n35 True\n");
 });
-
