@@ -120,29 +120,29 @@ class Cell(Rectangle):
         required = self.get_required_width(dpi, iw, ix)
         if not (fontsize > 1 and required > width):
             return fontsize
-        if not self._text.get_visible() or self._text.get_text() == "":
-            # (hidden or empty text, whose width doesn't follow its size: straight to where matplotlib's steps of 1
-            # stop, at 1 or less (each step exact below 2 ** 53; from there the steps below, which refuse a size a
-            # step leaves as it was, where matplotlib's never end))
-            if fontsize < 2.0 ** 53:
-                fontsize -= math.ceil(fontsize - 1)
-                self.set_fontsize(fontsize)
-        else:
-            # (straight to a little above where matplotlib's steps of 1 stop (fontsize - n is exact), then its steps)
-            k = required / fontsize
-            stop = max(1.0, width / k) if k > 0 else 1.0
-            n = math.floor(fontsize - stop) - 2
-            if n > 0:
-                fontsize -= n
-                self.set_fontsize(fontsize)
-        required = self.get_required_width(dpi, iw, ix)
-        while fontsize > 1 and required > width:
+        # (matplotlib's loop: fontsize -= 1 while fontsize > 1 and the text doesn't fit.  At 2 ** 53 and above a step
+        # can leave the size as it was (fontsize - 1 == fontsize), where matplotlib's loop never ends: refused.  Those
+        # steps are taken one at a time (a step or two at most before the size is below 2 ** 53 or refused).)
+        while fontsize >= 2.0 ** 53:
             if fontsize - 1 == fontsize:
                 raise NotImplementedError("table text of font size %g at %g dpi is not in Sagebrush yet"
                                           % (fontsize, dpi))
             fontsize -= 1
             self.set_fontsize(fontsize)
-            required = self.get_required_width(dpi, iw, ix)
+            if not (fontsize > 1 and self.get_required_width(dpi, iw, ix) > width):
+                return fontsize
+        # (below 2 ** 53 every fontsize - k, k a whole number up to fontsize, is exact, and fitting is monotone in the
+        # size: binary search for the first k where matplotlib's loop stops, fontsize - k <= 1 or the text fits)
+        lo, hi = 0, math.ceil(fontsize - 1)   # (the loop goes on at lo, stops at hi)
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            self.set_fontsize(fontsize - mid)
+            if fontsize - mid > 1 and self.get_required_width(dpi, iw, ix) > width:
+                lo = mid
+            else:
+                hi = mid
+        fontsize -= hi
+        self.set_fontsize(fontsize)
         return fontsize
 
     @property

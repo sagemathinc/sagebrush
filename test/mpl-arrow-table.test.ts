@@ -196,3 +196,17 @@ c.set_fontsize(1e6 + 0.25); fig.canvas.draw(); print(c.get_fontsize())
 `);
   assert.equal(out, ["[(255, 255, 255), (255, 0, 0)]", "1.0", "1.0", ""].join("\n"));
 });
+
+test("review rows: hidden table text from 2**53 and up stepped down in O(log n), not one point at a time", () => {
+  const out = py(pre + `
+import time
+for size in (2**53, 2**53 + 2, 2**52 + 0.5, 1e9, 24000):
+    fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([.5, .25, .3, .5])
+    t = ax.table(cellText=[['x']], colWidths=[.009]); c = t[0, 0]; c.get_text().set_visible(False)
+    c.set_fontsize(size); t0 = time.time(); fig.canvas.draw(); print(c.get_fontsize(), time.time() - t0 < 1)
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([.5, .25, .3, .5])
+t = ax.table(cellText=[['x']], colWidths=[.00999999999999998]); c = t[0, 0]; c.get_text().set_visible(False)
+c.set_fontsize(2**60); t0 = time.time(); fig.canvas.draw(); print(c.get_fontsize(), time.time() - t0 < 1)
+`);
+  assert.equal(out, ["1.0 True", "1.0 True", "1.0 True", "1.0 True", "1.0 True", "1.152921504606847e+18 True", ""].join("\n"));
+});
