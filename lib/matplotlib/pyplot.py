@@ -4335,6 +4335,8 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     if not (hasattr(mappable, "levels") and hasattr(mappable, "_band")) and not hasattr(mappable, "get_clim"):
         raise TypeError("colorbar() needs a mappable (an image, a contour set, a scatter colored by values, "
                         "a ScalarMappable), not %s" % type(mappable).__name__)
+    # (the current Axes kept current, as matplotlib's Figure.colorbar restores it with sca)
+    current = fig.gca() if fig.axes else None
     if cax is None and ax is None and getattr(mappable, "_ax", None) is not None:
         ax = mappable._ax
     if cax is None:
@@ -4359,6 +4361,8 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     cb = Colorbar(mappable, cax)
     if kw.get("label"):
         cb.set_label(kw["label"])
+    if current is not None:
+        fig._ca = (current, len(fig.axes))
     return cb
 
 
