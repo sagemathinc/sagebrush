@@ -262,7 +262,7 @@ def _f64_fast(op, rop):
     def f(self, other):
         t = type(other)
         if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
-                _fin(self) and (t is int or _fin(other)):
+                type(self) is float64 and _fin(self) and (t is int or _fin(other)):
             v = fwd(self, other)
             if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
@@ -270,8 +270,8 @@ def _f64_fast(op, rop):
 
     def r(self, other):
         t = type(other)
-        if (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__eq__(self, self) and \
-                (t is int or _F.__eq__(other, other)):
+        if type(self) is float64 and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                _fin(self) and (t is int or _fin(other)):
             v = fwd(_F(other), self)
             if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
@@ -293,7 +293,8 @@ def _f64_truediv_fast():
     def f(self, other):
         t = type(other)
         if (t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
-                (other != 0 if t is int else _F.__ne__(other, 0.0) and _fin(other)) and _fin(self):
+                (other != 0 if t is int else _F.__ne__(other, 0.0) and _fin(other)) and type(self) is float64 and \
+                _fin(self):
             v = div(self, other)
             if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
@@ -301,8 +302,8 @@ def _f64_truediv_fast():
 
     def r(self, other):
         t = type(other)
-        if (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and _F.__ne__(self, 0.0) and \
-                _fin(self) and (t is int or _fin(other)):
+        if type(self) is float64 and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                _F.__ne__(self, 0.0) and _fin(self) and (t is int or _fin(other)):
             v = div(_F(other), self)
             if -_FMAX <= v <= _FMAX:
                 return _f64new(float64, v)
@@ -320,7 +321,8 @@ def _f64_cmp_fast(op):
 
     def f(self, other):
         t = type(other)
-        if t is float64 or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992):
+        if type(self) is float64 and (t is float64 or t is _F or
+                                      (t is int and -9007199254740992 <= other <= 9007199254740992)):
             return True_ if fwd(self, other) else False_
         return slow(self, other)
     f.__name__ = op
@@ -335,7 +337,7 @@ float64.__hash__ = float.__hash__
 def _f64_unop(fast, slow):
     def f(self):
         # (a NaN keeps the ufunc's path: its sign bit as NumPy sets it)
-        return _f64new(float64, fast(self)) if _F.__eq__(self, self) else slow(self)
+        return _f64new(float64, fast(self)) if type(self) is float64 and _F.__eq__(self, self) else slow(self)
     f.__name__ = slow.__name__
     return f
 
