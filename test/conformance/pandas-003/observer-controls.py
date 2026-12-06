@@ -73,6 +73,8 @@ def answers(record):
 
 
 def inject(record, no_known=True):
+    # no_known: True drops every KNOWN exemption; 'cases' drops only the KNOWN
+    # case rows (capability registrations stay); False keeps KNOWN as committed.
     source = original['record.py'].decode()
     anchor = '    result = execute(args)'
     require(source.count(anchor) == 1, 'replay anchor not unique')
@@ -83,7 +85,8 @@ def inject(record, no_known=True):
     # Historical generating hash stays immutable while the current replay file changes.
     (fixture/'provenance.json').write_text(canonical(p)+'\n')
     if no_known:
-        known=json.loads(original['KNOWN.json']);known['cases']={};known['capabilities']={}
+        known=json.loads(original['KNOWN.json']);known['cases']={}
+        if no_known != 'cases':known['capabilities']={}
         (fixture/'KNOWN.json').write_text(canonical(known)+'\n')
 
 
@@ -142,6 +145,13 @@ def changed(*a,**kw):
 pd.qcut=changed""",False),
 ('keyword-order',"import pandas as pd\n_original=pd.qcut\ndef changed(*a,**kw):\n    return _original(*a,**dict(reversed(list(kw.items()))))\npd.qcut=changed",True),
 ]
+# A replay of the real reference with KNOWN kept reports every KNOWN row as
+# newly exact: all 36 under a capability gap, otherwise the KNOWN case rows.
+known_original=json.loads(original['KNOWN.json'])
+newly=36 if known_original['capabilities'] else len(known_original['cases'])
+replay_known_marker='exact-contracts=%d KNOWN=0 newly-exact=%d '%(36-newly,newly)
+# With only the KNOWN case rows removed, a retained capability still marks rows newly exact.
+replay_exact_marker='exact-contracts=0 KNOWN=0 newly-exact=36 ' if known_original['capabilities'] else 'exact-contracts=36 KNOWN=0 newly-exact=0 '
 try:
     verify()
     run('target-baseline',True,'cases=36')
@@ -149,7 +159,7 @@ try:
     golden=json.loads(original['golden.json'])
     require(canonical(answers(baseline))==canonical(answers(golden)),'real reference answers/capability drift')
     inject(baseline);run('reference-replay',True,'exact-contracts=36');restore()
-    inject(baseline,no_known=False);run('newly-exact-capability',True,'newly-exact=36');restore()
+    inject(baseline,no_known=False);run('newly-exact-capability',True,replay_known_marker);restore()
     for name,setup,accepted in mutations:
         measured=reference(name,setup)
         changed_ids=[a['id'] for a,b in zip(measured['cases'],baseline['cases']) if canonical(a)!=canonical(b)]
@@ -158,6 +168,9 @@ try:
         run(name,accepted,'exact-contracts=36' if accepted else 'unexpected mismatch '+changed_ids[0]);restore()
     # Focused public-API mutations for the two blocking review defects. Keep
     # the measured lookup capability registered: available wrong output must fail.
+    # KNOWN case exemptions are removed (as in the harness's integer-transport
+    # guard), so a one-unit label change must surface as an unexpected mismatch
+    # even while that row is KNOWN; with KNOWN kept it must still fail, as drift.
     focused = [
         ('integer-q-unadjusted-grid', """import pandas as pd,numpy as np
 _original=pd.qcut
@@ -178,11 +191,15 @@ pd.qcut=changed""", 'PD310Q-036'),
         measured=reference(name,setup)
         changed_ids=[a['id'] for a,b in zip(measured['cases'],baseline['cases']) if canonical(a)!=canonical(b)]
         require(changed_ids==[expected_id],'focused mutation must expose only its new contract: '+name)
-        inject(measured,no_known=False)
+        inject(measured,no_known='cases')
         run(name,False,'unexpected mismatch '+expected_id)
         restore()
-        inject(baseline,no_known=False)
-        run(name+'-restored-reference',True,'newly-exact=36')
+        if expected_id in known_original['cases']:
+            inject(measured,no_known=False)
+            run(name+'-with-KNOWN',False,'KNOWN drift '+expected_id)
+            restore()
+        inject(baseline,no_known='cases')
+        run(name+'-restored-reference',True,replay_exact_marker)
         restore()
     # Real observations through a deliberately coercing observer: original scalar
     # metadata is erased before capture; this is not a target product mutation.
