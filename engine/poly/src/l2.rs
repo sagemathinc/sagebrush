@@ -1985,7 +1985,8 @@ mod tests {
     /// The production ways into the reducer (LLL design r2, section 1). In
     /// the engine's sources, outside test modules, tests, examples and this
     /// module, `l2` is reached only for `l2_budgeted_typed` (and its
-    /// `L2Err`), `l2_bytes` and the `Fe` number type; here, the unbudgeted
+    /// `L2Err`), `l2_bytes` and `exact_check_bytes` (the route's sizes) and
+    /// the `Fe` number type; here, the unbudgeted
     /// entries (`l2`, `l2_proof`, `l2_report`, `l2_with`, `l2_run`) and the
     /// state's own entry points beyond the metered run are compiled only in
     /// tests or with the `bench` feature, and the state is crate-private
@@ -2014,7 +2015,7 @@ mod tests {
                 rs_files(&src, &mut files);
             }
         }
-        let allowed = ["l2_budgeted_typed", "L2Err", "l2_bytes", "Fe"];
+        let allowed = ["l2_budgeted_typed", "L2Err", "l2_bytes", "exact_check_bytes", "Fe"];
         let mut seen = std::collections::BTreeSet::new();
         for f in &files {
             let rel = f.strip_prefix(engine).unwrap().to_string_lossy().replace('\\', "/");
@@ -2501,6 +2502,41 @@ mod tests {
             let basis = crate::lll::basis_bytes(d, d + 1, e).unwrap();
             let admitted = l2_bytes(d, d + 1, cap).unwrap();
             assert!(admitted <= 10 * basis, "d {d}, {digits} digits: admission {admitted} > 10 x basis {basis}");
+        }
+    }
+
+    /// `exact_check_bytes` bounds what the exact check allocates on the rows
+    /// it checks (the allocator spy's peak during `lll_cert::reduced`), and
+    /// its integral Gram-Schmidt term is needed. On reduced rows of a few
+    /// bits that data is small; on dense rows (Gram determinants of ~2 i b
+    /// bits, computed in full before any condition is tested) the peak is
+    /// above the full Gram matrix's part of the bound alone, so a bound
+    /// without the determinants and lambdas would be exceeded.
+    #[test]
+    fn exact_check_bytes_bounds_the_exact_check_and_needs_its_integral_term() {
+        use crate::budget::big_bytes;
+        let mut seed = 0x0e_7a_c7_c4_u64;
+        let mut word = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed >> 1
+        };
+        for &(d, limbs) in &[(24usize, 1usize), (30, 2), (40, 1)] {
+            // dense rows, d x (d + 1), of `limbs` 63-bit words (independent with
+            // overwhelming probability; the check reports a dependent basis)
+            let rows: Vec<Vec<BigInt>> = (0..d)
+                .map(|_| (0..=d).map(|_| (0..limbs).fold(BigInt::zero(), |a, _| (a << 63usize) + BigInt::from(word()))).collect())
+                .collect();
+            let (d, n) = (rows.len(), rows[0].len());
+            let b = rows.iter().flatten().map(|x| x.bits()).max().unwrap();
+            let (r, peak) = crate::alloc_spy::peak_during(|| crate::lll_cert::reduced(&rows, (51, 100), (99, 100)).map(|_| ()));
+            assert_ne!(r, Err(crate::lll_cert::Refusal::Dependent), "d {d}");
+            let bound = exact_check_bytes(d, n, b).unwrap() as i64;
+            // (the full Gram matrix's part of the bound, as exact_check_bytes counts it)
+            let lg = crate::clog2(n as u64) + 1;
+            let full_only = (d * d) as i64 * big_bytes(2 * b + lg + 1).unwrap() as i64 + 24 * d as i64;
+            assert!(peak <= bound, "d {d}: the exact check's peak {peak} > exact_check_bytes {bound}");
+            assert!(peak > full_only, "d {d}: peak {peak} within the full Gram matrix's part {full_only} alone: the integral term goes untested");
+            eprintln!("d {d}, {b}-bit rows: exact check peak {peak}, bound {bound} ({:.1}%), full Gram part {full_only}", 100.0 * peak as f64 / bound as f64);
         }
     }
 

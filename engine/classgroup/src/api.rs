@@ -1273,12 +1273,8 @@ mod lll_budget_tests {
     #[test]
     fn lll_in_debits_before_each_step() {
         let mut seed = 0x51_7e_5d_u64;
-        // (small entries: both shapes, the dependent one after its Hermite
-        // form's growth, take the exact LLL, whose every debit is one of
-        // these sites; L^2 admits its proof chain's whole cost up front, so a
-        // limit set just before a later site refuses there instead)
-        let ind = rand_rows(5, 6, 16, &mut seed);
-        let mut dep = rand_rows(4, 6, 16, &mut seed);
+        let ind = rand_rows(5, 6, 70, &mut seed);
+        let mut dep = rand_rows(4, 6, 70, &mut seed);
         dep.push(dep[0].iter().zip(&dep[2]).map(|(x, y)| x - y).collect());
         for (m, want_sites) in [(ind, vec!["copy", "output", "shape"]), (dep, vec!["output", "shape"])] {
             LLL_TRACE.with(|t| *t.borrow_mut() = Some(vec![]));
