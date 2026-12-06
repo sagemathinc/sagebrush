@@ -760,13 +760,16 @@ class Line(Primitive):
         color = to_color(o.get("color"), "#1f77b4")
         out = ""
         if parts:
-            dash = DASHES.get(o.get("linestyle", "-"), None)
-            out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="round"%s%s/>' % (
-                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)),
+            dash = o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)
+            out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="%s"%s%s/>' % (
+                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)), o.get("cap", "round"),
                 ' stroke-dasharray="%s"' % dash if dash else "",
                 ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
-            out += _markers(P, self.xs, self.ys, o.get("marker"), o.get("markersize", 3.5), color, o.get("alpha"))
+            # (a step line's markers at its data points, not its steps' corners)
+            mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
+            out += _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker"),
+                            o.get("markersize", 3.5), color, o.get("alpha"))
         return out
 
     def describe(self):
@@ -800,7 +803,9 @@ class Points(Primitive):
 
     def svg(self, P):
         o = self.options
-        return _markers(P, self.xs, self.ys, o.get("marker", "o"), o.get("size", 3.5),
+        # (a step line's markers at its data points, not its steps' corners)
+        mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
+        return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
                         o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"))
 
@@ -2295,7 +2300,7 @@ class Panel:
         # (a line, markers, bars or patches without a finite point: matplotlib autoscales from nothing finite)
         # (a reference line asked to autoscale its axis without a finite value: that axis too)
         nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments, Quiver)) and b is None
-                                for p, b in zip(prims, boxes))
+                                and not p.options.get("nodata") for p, b in zip(prims, boxes))
         # (an inverted axis is a view set: data without a finite value keeps it, as matplotlib's mutated viewLim)
         # (a plot that made no line asks to autoscale too, as matplotlib's plot always does: that axis from nothing)
         nf = [(nonfinite or (mpl and o.get(a + "autoscale_empty"))
@@ -2482,7 +2487,27 @@ class Panel:
         top, bottom, _, yt, room = self._margins(x, y, w, h)
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if o.get("ylabel") else 0)) if o.get("axes", True) else 8
-        return left, max(top, room), 14, bottom
+        return left, max(top, room), self._twin_right(w, h, top, bottom), bottom
+
+    def _right_room(self, yt):
+        # (a y axis on the right: its tick labels' room, unless a twin's are hidden (labelright=False))
+        o = self.options
+        return max([len(_strip_tags(s)) for _, s in yt] + [1]) * float(o.get("tick_size", 10.5)) * 0.61 + 10 \
+            if yt and (o.get("ytick_labels") is not False or not o.get("twin_host")) else 4
+
+    def _twin_right(self, w, h, top, bottom):
+        # (the right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
+        # take there, their tick labels and labels with their pads)
+        right = 14
+        for tw in self.options.get("twin_room") or ():
+            t = tw.options
+            if t.get("axes", True) is False:
+                continue
+            g = tw.ranges(max(w - 70, 50), max(h - top - bottom, 50))
+            yt = tw.ticks(g[2], g[3], g[5], t.get("yticks"), t.get("yticklabels"), max(3, int(h / 70)), "y")
+            right = max(right, tw._right_room(yt) + (float(t.get("label_size", 12)) + 6 + float(t.get("ylabel_pad", 0))
+                                                     if t.get("ylabel") else 0))
+        return right
 
     def svg(self, x, y, w, h):
         """SVG for this panel inside the box (x, y, w, h); returns (svg, description)."""
@@ -2501,7 +2526,7 @@ class Panel:
         top = max(top, room, getattr(self, "_min_top", 0))
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
-        right = 14
+        right = self._twin_right(w, h, top, bottom)
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):
@@ -2530,8 +2555,17 @@ class Panel:
                 left += (pw - xr * k) / 2
                 top += (ph - yr * k) / 2
                 pw, ph = xr * k, yr * k
-        xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
-        P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        H = getattr(getattr(self, "_host_panel", None), "_plot_box", None) if o.get("twin_host") else None
+        if H is not None:
+            # (a twin (matplotlib's twinx): its host's plot area and x axis, the host drawn already; its own y axis)
+            pw, ph = H.w, H.h
+            xlo, xhi, xlog = H.xlo, H.xhi, H.xlog
+            _, _, ylo, yhi, _, ylog = self.ranges(pw, ph)
+            P = _Placed(H.left, H.top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        else:
+            xlo, xhi, ylo, yhi, xlog, ylog = self.ranges(pw, ph)
+            P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
+        self._plot_box = P
         P.markup = o.get("markup")
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
         P.mirror = getattr(self, "_mirror", (False, False))
@@ -2540,6 +2574,10 @@ class Panel:
         dx, dy = (85, 55) if frame else (60, 45)
         xt = self.ticks(xlo, xhi, xlog, o.get("xticks"), o.get("xticklabels"), max(3, int(pw / dx)))
         yt = self.ticks(ylo, yhi, ylog, o.get("yticks"), o.get("yticklabels"), max(3, int(ph / dy)), "y")
+        if H is not None:
+            # (the shared x axis, its ticks, grid lines and offset text, is drawn by the host)
+            xt = []
+            getattr(self, "_offset_text", {}).pop("x", None)
 
         out = ['<g class="sb-panel" data-xr="%r %r" data-yr="%r %r" data-box="%s %s %s %s"%s%s>' % (
             xlo, xhi, ylo, yhi, _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph),
@@ -2601,7 +2639,7 @@ class Panel:
                 lwr = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
                 pad = float(o.get("ylabel_pad", 0))
                 if right_y:
-                    cx = P.left + pw + lwr + ls * 0.55 + pad
+                    cx = P.left + pw + self._right_room(yt) + ls * 0.55 + pad
                     rot = 90 if o.get("ylabel_rotation") == 90 else -90
                 else:
                     cx, rot = P.left - lwr - ls * 0.55 - pad, -90
@@ -2672,7 +2710,8 @@ class Panel:
                 continue
             if right_y:
                 ytick.append("M%s %sh4" % (_fmt(P.left + P.w), _fmt(p[1])))
-                ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
+                if o.get("ytick_labels") is not False or not o.get("twin_host"):
+                    ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
                 continue
             ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-4" if frame else "-3"))
             if skip_y is not None and abs(v - skip_y) < 1e-12:
@@ -2886,7 +2925,7 @@ class Panel:
             if p.options.get("hidden"):
                 pass  # (an artist not drawn: its text, no swatch)
             elif p.kind in ("line", "axline"):
-                dash = DASHES.get(p.options.get("linestyle", "-"))
+                dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh22" stroke="%s" stroke-width="%s"%s%s/>' % (
                     _fmt(lx + 7), _fmt(cy), c, _fmt(p.options.get("thickness", 1.5)), ' stroke-dasharray="%s"' % dash if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
@@ -2999,6 +3038,7 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     for panel, (fx, fy, fw, fh) in panels:
         if not panel.options.get("exact"):
             panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
+    hosts = {}
     for panel, (fx, fy, fw, fh) in panels:
         panel._legend_box = None
         # (an exactly placed box of negative width or height, as negative spacing gives: drawn over its span with that
@@ -3014,11 +3054,17 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
                 panel.options[k] = not panel.options.get(k)
             panel._mirror = (False, False)
         body.append(s)
-        descs.append(d)
+        # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
+        host = getattr(panel, "_host_panel", None)
+        if host is not None and id(host) in hosts:
+            descs[hosts[id(host)]] += "; right y axis: " + d
+        else:
+            hosts[id(panel)] = len(descs)
+            descs.append(d)
     if title:
         body.insert(0, '<text x="%s" y="20" text-anchor="middle" font-size="15" font-weight="600">%s</text>' % (
             _fmt(width / 2), markup.svg(title, 15) if markup else _rich(title)))
-    kind = "Plot" if len(panels) == 1 else "Figure with %d plots" % len(panels)
+    kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
     return "".join(body), desc
 

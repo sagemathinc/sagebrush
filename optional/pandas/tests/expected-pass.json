@@ -33,6 +33,7 @@
   "test_loc_iloc.py",
   "test_name_errors.py",
   "test_options.py",
+  "test_qcut.py",
   "test_read_csv.py",
   "test_read_csv_edges.py",
   "test_read_csv_errors.py",
