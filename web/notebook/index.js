@@ -3,6 +3,7 @@
 export { createNotebook, highlight } from "./notebook.js";
 export { highlightMatlab } from "./highlight-matlab.js";
 export { highlightMagma } from "./highlight-magma.js";
+export { highlightR } from "./highlight-r.js";
 export { WorkerKernel } from "./worker-kernel.js";
 export { RunnerWorker } from "./runner-worker.js";
 export { MemoryStore, IdbStore, IdbPatchStore, openDb, openHistoryDb } from "./stores.js";

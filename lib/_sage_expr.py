@@ -570,6 +570,12 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other):
+        if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
+            # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
+            from _sage_matrix import _cc_of_nonreal_number
+            c = _cc_of_nonreal_number(self)
+            if c is not None:
+                return (c == complex(other)) == (op == "==")
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -3959,9 +3965,9 @@ def _cc_function(name, args, r):
         # (the engine refused its double value, past the double range)
         re = im = _INF
     elif isinstance(r, complex):
-        # (complex's own parts: CC's .real is a callable real)
-        v = complex.__complex__(r)
-        re, im = v.real, v.imag
+        # (complex's own parts: CC's .real is a callable real; complex's
+        # descriptors read them on every Python, complex.__complex__ is 3.11+)
+        re, im = complex.real.__get__(r), complex.imag.__get__(r)
     elif isinstance(r, float) and getattr(r, "_mp", None) is None:
         re, im = float.__float__(r), 0.0
     else:

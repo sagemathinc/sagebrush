@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "corpus": "pandas-003",
+  "stage": "measured",
+  "pins": {
+    "implementation": "CPython",
+    "python": "3.14.10",
+    "pandas": "3.1.0",
+    "numpy": "2.5.1"
+  },
+  "case_count": 36,
+  "counters": {
+    "unique_reference_cases": 36,
+    "reference_values": 27,
+    "reference_error_contracts": 9,
+    "official_repeated_reference_captures": 5,
+    "target_blocked_rows": 36,
+    "target_exact_structural": 0,
+    "target_numerical_agreement": 0,
+    "tolerance": 0,
+    "KNOWN_blocked_rows": 36,
+    "qcut_capability_groups": 1
+  },
+  "normalization": {
+    "array_order": "exact",
+    "row_order": "exact",
+    "category_order": "exact",
+    "bin_order": "exact",
+    "duplicates": "preserve",
+    "missing_positions": "preserve",
+    "scalar_types": "capture before payload conversion",
+    "JSON_object_key_order": "irrelevant; mapping values/keys remain exact",
+    "integer_payloads": "Every original builtins int uses integer: decimal-string, recursively after preserving original scalar type and dtype; bool remains a distinct boolean value"
+  },
+  "numeric_tolerances": [],
+  "error_policy": {
+    "setup_or_observer_error": "observer failure, never a product exemption",
+    "call_error": "record original class/module/args/message; real reference decides the contract",
+    "availability": "module import and qcut availability are separate; available-but-wrong never exempt",
+    "warnings": "capture category/message only, never format source filename/line/context"
+  },
+  "stage2_gate": "Original one-VM execution preserved historically; narrow review carry uses source-bound retained runtime and fresh lightweight harness, no VM/build slot"
+}

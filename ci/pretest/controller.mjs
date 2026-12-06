@@ -164,7 +164,9 @@ export function workerArgv({ repo, master, head, tree, jobs, long }) {
   return ["--repo", repo, "--master", master, "--head", head, "--tree", tree, ...chunks.flatMap((c) => ["--jobs", c]), "--out", RESULT, ...(long ? ["--long"] : [])];
 }
 
-// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  No
+// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  A run that
+// outlives its timeout on a live VM is the PR's (a hang, as a GitHub job's timeout is): red, final, never retried, so a
+// PR can't buy itself another VM's minutes by hanging (sec2 F4).  No
 // capacity (vm.mjs's WORKERS or DAY_USD, a quota, or no spot capacity) is waited out with backoff, never a failure of
 // the PR under test, and doesn't use up the retry.  A refusal of rights isn't retried: the project isn't as set up, so
 // the controller stops.
@@ -217,7 +219,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     const timeoutMs = (jobs.minutes + 20) * 60_000;
     const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
-    if (x.timedOut) return out("infra", { why: "timeout" });
+    if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
     if (!res.ok) return out("infra", { why: res.why });
@@ -257,7 +259,10 @@ export function parseArgs(argv) {
     const k = argv[i];
     if (k === "--long") a.long = true;
     else if (k === "--post") a.post = true;
+    else if (k === "--shadow") a.shadow = true;
     else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
+    else if (k === "--installation-id" && i + 1 < argv.length) a.installationId = argv[++i];
+    else if (k === "--kms-key-version" && i + 1 < argv.length) a.kmsKeyVersion = argv[++i];
     else if (k === "--ledger" && i + 1 < argv.length) a.ledger = argv[++i];
     else if (["--prs", "--bare", "--master-checkout", "--out", "--shards", "--vm", "--repo"].includes(k) && i + 1 < argv.length) a[k.slice(2).replace("-c", "C")] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
@@ -282,7 +287,9 @@ export function parseArgs(argv) {
   const under = (a, b) => { const r = relative(b, a); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
   const inside = (p, dir) => forms(p).some((f) => [resolve(dir), real(dir)].some((d) => under(f, d)));
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
-  if (a.post && !/^[0-9]{1,12}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
+  if (a.post && !/^[1-9][0-9]{0,11}$/.test(String(a.appId ?? ""))) throw new Error("--post needs --app-id, the App's number");
+  if (a.installationId != null && !/^[1-9][0-9]{0,11}$/.test(String(a.installationId))) throw new Error("--installation-id is the installation's number");
+  if (a.kmsKeyVersion != null && !/^[1-9][0-9]{0,3}$/.test(String(a.kmsKeyVersion))) throw new Error("--kms-key-version is 1 to 9999");
   return a;
 }
 
@@ -301,7 +308,7 @@ export function runPreflight(log = console.log) {
   return r.status === 0;
 }
 
-// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, a neutral check posted)
+// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, its check posted)
 export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   let wrote = 0;
@@ -341,22 +348,33 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
   return wrote;
 }
 
-// The VMs and the poster, as the arguments ask: shared with the service (service.mjs)
-export async function wire(a) {
-  const vmModule = await import(a.vm);
+// The VMs and the poster, as the arguments ask: shared with the service (service.mjs).  (the VM module and fetch are
+// parameters so a test can see what the arguments reach)
+export async function wire(a, { vmModule = null, fetch: f = fetch } = {}) {
+  vmModule ??= await import(a.vm);
   const vm = makeVm(vmModule, a);
   let post = null, check = null;
   if (a.post) {
-    const { checkRun, kmsSigner, postNeutral } = await import("./github.mjs");
-    const sign = kmsSigner({ token: vmModule.metadataToken });
-    post = (line) => postNeutral(line, { appId: a.appId, sign });
+    const { checkRun, kmsKey, kmsSigner, postCheck } = await import("./github.mjs");
+    const sign = kmsSigner({ token: vmModule.metadataToken, key: kmsKey(Number(a.kmsKeyVersion ?? 1)), fetch: f });
+    const installationId = a.installationId ?? null;
+    post = (line) => postCheck(line, { appId: a.appId, installationId, shadow: a.shadow === true, sign, fetch: f });
     // (a train's check run: created, then updated: train.mjs)
-    check = (id, body) => checkRun(id, body, { appId: a.appId, sign, what: "train check" });
+    check = (id, body) => checkRun(id, body, { appId: a.appId, installationId, sign, fetch: f, what: "train check" });
   }
   return { vm, post, check };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain() && process.argv.length <= 2) {
   // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
   //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
   //  wait on each other and node exits 13)
@@ -364,7 +382,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
     console.error(`controller: ${e.message}`);
     process.exit(1);
   });
-} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+} else if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

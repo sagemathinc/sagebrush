@@ -130,6 +130,8 @@ jobs:
       # (and the toolchain they install, in every job that can write: an action's commit doesn't pin it)
       - name: exact toolchain versions in jobs that can write (scripts/check-release-toolchain.mjs, planted cases first)
         run: bun scripts/test-check-release-toolchain.mjs && bun scripts/check-release-toolchain.mjs
+      - name: the merge train controller core (ci/train/test_train.py; no network, no credentials)
+        run: python3 -I ci/train/test_train.py
       - name: the native packages (the launcher's choice of the native engine, and their staging)
         run: node scripts/test-native-packages.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
@@ -262,13 +264,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # (2 shards, the CI capacity ruling, Nov 22 2026: the org's 60 concurrent jobs; setup is most of a short shard.
-        #  3 since Dec 5 2026: with the R tests (lib/_rill) shard 1 took 22-38 min and timed out at 40 twice with no
-        #  failed test, #3828 and #4126; the runner pool is no longer the 60-job limit)
-        shard: [1, 2, 3]
+        # (4 shards, Dec 5 2026: with 2, shard 1 ran 23.4 min of tests (merge group 47371651995); with 3 by file
+        #  position, the R tests (lib/_rill) took shard 1 to 22-38 min and timed it out at 40 twice (#3828, #4126).
+        #  quarantine.mjs packs the files by the seconds in test/node-test-weights.json (every Nth file left them 8 to
+        #  15 min apart); setup is about a minute on the spot VMs, so the count is changed here alone)
+        shard: [1, 2, 3, 4]
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (40, until the shards are packed by recorded timings: --test-shard splits by file position, so one added test file
-    #  moves about 53 files between shards, and shard 1 already took 28-29 min on some runners on Dec 3 2026)
+    # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the 4 packed shards
+    #  should take about 11, so this is only the ceiling for a stuck one)
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -300,7 +303,7 @@ jobs:
       - run: pnpm run build
       # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
       - run: node scripts/build-cli.mjs
-      - name: Node tests, shard ${{ matrix.shard }}/3
+      - name: Node tests, shard ${{ matrix.shard }}/${{ strategy.job-total }}
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
         # explicitly request 900 s in their test definitions.
@@ -320,7 +323,7 @@ jobs:
           files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
           # the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/3 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
+          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/${{ strategy.job-total }} -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
@@ -2756,3 +2759,28 @@ jobs:
           case " $RESULTS " in
             *" failure "*|*" cancelled "*) exit 1 ;;
           esac
+
+  # (a failed nightly run, the schedule's long tier: one open "Nightly long tier is red" issue, labelled backlog, made or
+  # commented on with the failed jobs and the suites and tests their logs name: scripts/nightly-red.mjs.  The CI health
+  # ruling, Dec 1 2026: a flake moved to the long tier must still be seen.)
+  # (windows-smoke and size-base run outside ci's aggregate: a nightly run where only one of them fails is red too)
+  nightly-red:
+    needs: [ci, windows-smoke, size-base]
+    if: always() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'schedule' && (needs.ci.result == 'failure' || needs.windows-smoke.result == 'failure' || needs.size-base.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: open or update the nightly-red issue (scripts/nightly-red.mjs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/nightly-red.mjs
