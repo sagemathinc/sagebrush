@@ -90,3 +90,17 @@ def unscaled():
 
 
 case("an unscaled LogNorm's ScalarMappable", unscaled)
+
+
+def across(**kw):
+    def f():
+        fig, ax = plt.subplots()
+        cb = fig.colorbar(ax.imshow([[1, 1000]], norm=LogNorm()), **kw)
+        fig.canvas.draw()
+        return [cb.ax.get_xscale(), cb.ax.get_yscale(), [float(t) for t in cb.ax.get_xticks()],
+                [round(float(v), 6) for v in cb.ax.get_xlim()], list(cb.ax.get_yticks())]
+    return f
+
+
+case("horizontal: log along x, the short axis linear", across(orientation="horizontal"))
+case("location='top': log along x", across(location="top"))
