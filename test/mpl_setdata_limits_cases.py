@@ -64,3 +64,44 @@ plt.figure()
 (l,) = plt.plot([0, 1], [0, 1])
 l.set_ydata([0, 100])
 print("pyplot", repr((r(plt.xlim()), r(plt.ylim()))))
+
+
+# log axes: the positive data limits are those of the data plotted, the scale set before or after the setter
+def log_case(label, axis, before):
+    fig, ax = plt.subplots()
+    (l,) = ax.plot([1, 10], [1, 10])
+    setscale = (lambda: ax.set_xscale("log")) if axis == "x" else (lambda: ax.set_yscale("log"))
+    if before:
+        setscale()
+    (l.set_xdata if axis == "x" else l.set_ydata)([100, 1000])
+    if not before:
+        setscale()
+    lim = ax.get_xlim() if axis == "x" else ax.get_ylim()
+    print(label, repr(r(lim)))
+    plt.close(fig)
+
+
+log_case("log x, scale first", "x", True)
+log_case("log x, scale after", "x", False)
+log_case("log y, scale first", "y", True)
+log_case("log y, scale after", "y", False)
+
+
+# the data does change, read back and drawn, while the limits stay
+def changed(label, setter):
+    import io
+    fig, ax = plt.subplots()
+    (l,) = ax.plot([0, 1], [0, 1])
+    before = io.StringIO()
+    fig.savefig(before, format="svg")
+    setter(l)
+    after = io.StringIO()
+    fig.savefig(after, format="svg")
+    print(label, repr((list(map(float, l.get_xdata())), list(map(float, l.get_ydata())), r(ax.get_xlim()),
+                       r(ax.get_ylim()), before.getvalue() != after.getvalue())))
+    plt.close(fig)
+
+
+changed("set_xdata data and drawing", lambda l: l.set_xdata([0.25, 0.75]))
+changed("set_ydata data and drawing", lambda l: l.set_ydata([0.75, 0.25]))
+changed("set_data data and drawing", lambda l: l.set_data([0.25, 0.75], [0.75, 0.25]))

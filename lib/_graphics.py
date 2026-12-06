@@ -2071,7 +2071,9 @@ class Panel:
                             vals.extend(v for v in (b[i], b[i + 1]) if log and v > 0)
                     continue
                 else:
-                    pts = zip(getattr(p, "xs", ()), getattr(p, "ys", ()))
+                    # (a line whose data was replaced after it was plotted: its data limits those it was plotted with,
+                    # as matplotlib's dataLim, option _plotted_xs/_plotted_ys)
+                    pts = zip(getattr(p, "_plotted_xs", getattr(p, "xs", ())), getattr(p, "_plotted_ys", getattr(p, "ys", ())))
                 for x, y in pts:
                     if x is not None and y is not None:
                         if not mlog:

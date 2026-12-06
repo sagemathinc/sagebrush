@@ -174,6 +174,8 @@ class Line2D:
         if "bbox" not in p.__dict__:
             held = p.bbox()
             p.bbox = lambda held=held: held
+            # (and its coordinates as plotted, which a log axis's autoscaling reads)
+            p._plotted_xs, p._plotted_ys = list(p.xs), list(p.ys)
 
     def set_xdata(self, x):
         # (drawn as before; the values as given kept for get_xdata)
