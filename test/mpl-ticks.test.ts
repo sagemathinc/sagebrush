@@ -374,3 +374,24 @@ for rot, wide in ((15, 61.41), (45, 52.15)):
     plt.close("all")`]);
   assert.equal(out, "[15.0] True True True True\n[45.0] True True True True\n");
 });
+
+test("a turned left label's extra room never moves the plot when the twin's labels already overflow there: the plot in master's place", () => {
+  // (the review of #4926 at 3db16338: figure B with 'Warmup phase' turned 15 degrees and a twin's 'Trial III', and with
+  // a twin's minor '9999999999' too; matplotlib 3.11.1 draws the line and both labels. The twin's room runs past the
+  // 640 px edge in master's place, so the turned label's extra room moves nothing: the plot stays 20 units wide from
+  // x=541.33 and the twin's labels start at 567.33, as master draws them, the line on the canvas)
+  const out = run(["-c", PANELS + `
+for minor in (False, True):
+    fig = plt.figure(figsize=(6.4, 3))
+    ax = fig.add_subplot(1, 6, 6)
+    ax.plot([0, 1], [0, 1], color="red"); ax.set_ylim(0, 1)
+    ax.set_yticks([]); ax.set_yticks([.35], ["Warmup phase"], minor=True, rotation=15)
+    tw = ax.twinx(); tw.set_ylim(0, 1); tw.set_yticks([.65], ["Trial III"])
+    if minor:
+        tw.set_yticks([.90], ["9999999999"], minor=True)
+    svg, (b, *_) = panels(fig)
+    xs = re.findall(r'<text x="([-\\d.]+)" y="[-\\d.]+" text-anchor="start"[^>]*>(?:Trial III|9999999999)<', svg)
+    print(turned(svg, "Warmup phase"), round(b[0], 2), b[2], b[0] + b[2] <= 640, xs)
+    plt.close("all")`]);
+  assert.equal(out, "[15.0] 541.33 20.0 True ['567.33']\n[15.0] 541.33 20.0 True ['567.33', '567.33']\n");
+});
