@@ -644,6 +644,12 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
 
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
     a = _np.linspace(start, stop, num, endpoint, dtype)
+    # (as NumPy's: an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move
+    # that leaves the layout as it was, the samples' own axis by another name, keeps the array its own, not a view)
+    if axis != 0:
+        moved = moveaxis(a, 0, axis)
+        if moved.shape != a.shape or moved.strides != a.strides:
+            a = moved
     if retstep:
         div = (num - 1) if endpoint else num
         return a, ((stop - start) / div if div > 0 else nan)
@@ -2041,6 +2047,8 @@ def _axes(a, axis):
     # (an axis named twice is left for the reduction itself to refuse, with NumPy's message)
     if axis is None:
         return tuple(range(a.ndim))
+    if type(axis) is int and -a.ndim <= axis < a.ndim:
+        return (axis % a.ndim,)  # (the common case: one int axis in bounds)
     if isinstance(axis, list):
         _refuse_list_axis(axis)
     from _operator import index
@@ -2138,6 +2146,8 @@ def _where_once(where):
 
 
 def _count(a, axis):
+    if axis is None:
+        return a.size
     n = 1
     for ax in _axes(a, axis):
         n *= a.shape[ax]
@@ -2385,6 +2395,10 @@ def _divided(r, n):
     if isinstance(r, ndarray):
         r[...] = r / n
         return r
+    if type(r) is float64 and type(n) is int and n:
+        # (a float64 sum by a nonzero int count: the double quotient itself, as NumPy's loop gives it; any other
+        # divisor (an array of counts, a ddof-derived number) takes the general path)
+        return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
     return asarray(r / n).astype(r.dtype)[()]
 
@@ -3535,6 +3549,32 @@ def take(a, indices, axis=None):
     idx = [slice(None)] * a.ndim
     idx[_normalize_axis_index(_axis_arg(axis), a.ndim)] = ind
     return a[tuple(idx)]
+
+
+def _make_along_axis_idx(arr_shape, indices, axis):
+    # (as NumPy's: the indices at the axis, and along every other axis an arange shaped to broadcast against them)
+    if not issubdtype(indices.dtype, integer):
+        raise IndexError("`indices` must be an integer array")
+    if len(arr_shape) != indices.ndim:
+        raise ValueError("`indices` and `arr` must have the same number of dimensions")
+    ones = (1,) * indices.ndim
+    idx = []
+    for dim, n in enumerate(arr_shape):
+        idx.append(indices if dim == axis else arange(n).reshape(ones[:dim] + (-1,) + ones[dim + 1:]))
+    return tuple(idx)
+
+
+def take_along_axis(arr, indices, axis=-1):
+    """Values of arr at indices along an axis: indices has arr's number of dimensions, and broadcasts against it
+    on every other axis (as argsort's or argmax(keepdims=True)'s result does); axis None takes from arr flattened."""
+    if axis is None:
+        if indices.ndim != 1:
+            raise ValueError("when axis=None, `indices` must have a single dimension.")
+        arr = array(arr.flat)
+        axis = 0
+    else:
+        axis = _normalize_axis_index(axis, arr.ndim)
+    return arr[_make_along_axis_idx(arr.shape, indices, axis)]
 
 
 def repeat(a, repeats, axis=None):

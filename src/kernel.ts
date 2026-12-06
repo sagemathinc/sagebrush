@@ -4,7 +4,7 @@
 // on a pure-JavaScript ZeroMQ transport (./zmtp), so installing it needs
 // neither Python nor a native library:
 //
-//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|all]
+//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|r|all]
 //   sagebrush --uninstall-jupyter-kernel [...the same options]
 //   sagebrush --jupyter-kernel CONNECTION_FILE [--mode sage] [--pkgset ID|FILE]   (what kernel.json runs)
 //
