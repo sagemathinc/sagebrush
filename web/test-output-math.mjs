@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { devtoolsPort } from "./test-port.mjs";
 import { buildMathAssets, buildOutputShell, packShell } from "./output-shell/build.mts";
 import { pagePolicy } from "./csp-policy.mts";
+import { LIMITS, decode, encode } from "./output-shell/protocol.js";
+import { createHash } from "node:crypto";
 
 const here = new URL(".", import.meta.url).pathname;
 const math = buildMathAssets(join(here, "..", "node_modules", "katex", "dist"));
@@ -43,11 +45,15 @@ if (!built.success) throw new Error("the test page didn't build:\n" + built.logs
 const pageJs = await built.outputs[0].text();
 const policy = pagePolicy(shell.scriptHashes);
 const html = `<!doctype html><html><head><meta charset="utf-8"><title>math</title></head><body><script type="module" src="/page.js"></script></body></html>`;
+const ENDTAG = math.js + "\n/* </script><b>x</b> */\n";
+const ENDTAG_INTEGRITY = "sha256-" + createHash("sha256").update(ENDTAG).digest("base64");
 const files = {
   "/": [html, "text/html"], "/page.js": [pageJs, "text/javascript"],
   "/output-shell-math.js": [math.js, "text/javascript"], "/output-shell-math.css": [math.css, "text/css"],
   // (the same files changed by one byte: a fetch with the real files' integrity must refuse them)
   "/tampered/output-shell-math.js": [math.js.replace("katex", "kateX"), "text/javascript"],
+  // (a file that would end the frame's script early, served under its own matching hash: mathSrcdoc's guard refuses it)
+  "/endtag/output-shell-math.js": [ENDTAG, "text/javascript"],
 };
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   const f = files[new URL(req.url).pathname];
@@ -91,19 +97,31 @@ try {
     const good = await loadMath();
     const tampered = await loadMath({ ...${JSON.stringify(MATH)}, js: "tampered/output-shell-math.js" });
     const wrongHash = await loadMath({ ...${JSON.stringify(MATH)}, cssIntegrity: "sha256-" + "A".repeat(43) + "=" });
-    return { good: good ? good.length : 0, tampered, wrongHash };
+    const endTag = await loadMath({ ...${JSON.stringify(MATH)}, js: "endtag/output-shell-math.js", jsIntegrity: ${JSON.stringify(ENDTAG_INTEGRITY)} });
+    return { good: good ? good.length : 0, tampered, wrongHash, endTag };
   })()`);
   ok(loads.good > 600000, `the math frame's srcdoc: the shell with KaTeX's script and stylesheet inlined (${loads.good} characters)`);
   ok(loads.tampered === null && loads.wrongHash === null, "a changed asset, and an asset under a changed hash, are refused by the fetch's integrity: no srcdoc, the text form");
+  ok(loads.endTag === null, "an asset holding a closing script tag, even under its own matching hash, is refused (it would end the frame's script early)");
+  // ---- the protocol's TeX cap: exactly LIMITS.mathChars UTF-16 code units goes as math, one more is refused both ways
+  {
+    const at = "x".repeat(LIMITS.mathChars), past = at + "x";
+    const render = (body) => ({ generation: 1, area: "a", outputs: [{ id: "m", kind: "math", body }] });
+    let encodedPast = true; try { encode("to-frame", "render", render(past)); } catch { encodedPast = false; }
+    const forged = JSON.stringify({ v: 1, type: "render", ...render(past) });
+    ok(!!decode("to-frame", encode("to-frame", "render", render(at))) && !encodedPast && decode("to-frame", forged) === null,
+      `the protocol takes a math output of exactly ${LIMITS.mathChars} code units and refuses one more, encoding or decoding`);
+  }
 
   // ---- a math frame: typeset, links and pictures drawn as text, a macro bomb bounded (conditions 1 and 2)
   const shown = await ev(`show([
     { id: "frac", kind: "math", body: "\\\\frac{1}{3} + \\\\sqrt{x^2+1}" },
     { id: "nolinks", kind: "math", body: "\\\\href{javascript:alert(1)}{hrefTxt} \\\\url{https://example.com/u} \\\\htmlClass{evil}{classTxt} \\\\includegraphics{pic.png}" },
     { id: "bomb", kind: "math", body: "\\\\def\\\\a{\\\\a\\\\a}\\\\a" },
+    { id: "tall", kind: "math", body: ${JSON.stringify(String.raw`\begin{gathered}FIRST\\` + Array.from({ length: 2000 }, (_, k) => "r" + k).join(String.raw`\\`) + String.raw`\\LAST\end{gathered}`)} },
   ])`);
   const committed = await ev(`until(() => events.find((e) => e.type === "committed" || e.type === "error"))`);
-  ok(shown === "shown" && committed?.type === "committed", "the math frame commits its three outputs (the macro bomb ends at maxExpand, the frame doesn't hang): " + JSON.stringify(committed));
+  ok(shown === "shown" && committed?.type === "committed", "the math frame commits its four outputs (the macro bomb ends at maxExpand, the frame doesn't hang): " + JSON.stringify(committed));
   await sleep(300);
   const f = frames.at(-1);
   ok(!!f, "the math frame's own context is reachable: " + frames.length);
@@ -121,12 +139,16 @@ try {
         nlText: nl?.textContent ?? "",
         bombText: bomb?.textContent?.slice(0, 120) ?? null,
         bombError: !!bomb?.querySelector(".katex-error") || /maximum|expand/i.test(bomb?.textContent ?? ""),
+        tall: (() => { const m = sec("tall")?.querySelector(".math"); if (!m) return null; m.scrollTop = m.scrollHeight;
+          return { overflowY: getComputedStyle(m).overflowY, client: m.clientHeight, scroll: m.scrollHeight, scrolled: m.scrollTop > 0, lastText: /LAST/.test(m.textContent) }; })(),
       };
     })()`, f);
     ok(inside.katex === "function" && inside.frac, "inside the frame KaTeX typesets the TeX into the DOM (a fraction and a root): " + JSON.stringify({ katex: inside.katex, frac: inside.frac }));
     ok(inside.fontsLoaded > 0, `the stylesheet's fonts (data: URLs) load under the shell's font-src: ${inside.fontsLoaded} KaTeX faces`);
     ok(inside.links === 0 && inside.pics === 0 && !inside.evilClass, "\\href, \\url, \\htmlClass and \\includegraphics draw no link, picture or class (trust: false): " + JSON.stringify({ links: inside.links, pics: inside.pics, evilClass: inside.evilClass, text: inside.nlText.slice(0, 120) }));
     ok(inside.bombError, "the macro bomb is drawn as an error at maxExpand: " + JSON.stringify(inside.bombText));
+    ok(inside.tall && inside.tall.overflowY === "auto" && inside.tall.scroll > inside.tall.client && inside.tall.client <= 30000 && inside.tall.scrolled && inside.tall.lastText,
+      "an equation taller than the frame's cap (2,000 rows) scrolls inside its frame, its last row reachable: " + JSON.stringify(inside.tall));
   }
   await sleep(500);
   ok(csp.length === 0, "no Content Security Policy violation in the page or the frame (KaTeX's styles go through the CSSOM): " + JSON.stringify(csp.slice(0, 3)));

@@ -59,7 +59,12 @@ const outputFrames = () => {
 // frame past a cap). Until the files are in, or if they can't be, the math is its text.
 export const MATH_FRAME_CAP = 8;
 let mathFramesP = null;
-const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => (srcdoc ? followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP })) : null)));
+// (a failed load isn't kept: the next math output tries again, so a passing network error doesn't turn math off for
+//  the rest of the page's life)
+const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => {
+  if (!srcdoc) { mathFramesP = null; return null; }
+  return followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP }));
+}));
 const hostText = (el) => {
   const pre = document.createElement("pre");
   pre.className = "txt";
@@ -391,7 +396,8 @@ export function createNotebook(root, opts = {}) {
   function appendLatex(box, b) {
     const tex = b["text/latex"].trim().replace(/^\$\$([\s\S]*)\$\$$|^\$([\s\S]*)\$$/, (_, d, i) => d ?? i);
     // (a remote kernel's math: typeset inside its isolated frame (issue #3601), never by KaTeX on this page's origin,
-    //  which holds the device's keys (#3539); past the frame's TeX cap, or with no shell, its text below)
+    //  which holds the device's keys (#3539); past the frame's TeX cap (65,536 UTF-16 code units), or with no shell,
+    //  its text below)
     if (drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex.length <= FRAME_PROTOCOL.mathChars) return appendHostOutput(box, b, "math", tex);
     const el = h("div", "latex-out");
     el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, "application/vnd.sagebrush.typeset": "1" };
@@ -3132,7 +3138,8 @@ export function createNotebook(root, opts = {}) {
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
       else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? "") + "\n");
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
-      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? "[output from a remote kernel]") + "\n");
+      // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
+      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
         parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));

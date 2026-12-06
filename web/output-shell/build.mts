@@ -16,7 +16,8 @@ import { outputShellPolicy } from "../csp-policy.mts";
 const STYLE = `html,body{margin:0;padding:0;background:transparent;color:#111;font:14px/1.45 system-ui,sans-serif;overflow:hidden}
 html[data-theme=dark]{color:#e8e8e8}html[data-theme=contrast]{color:#000;background:#fff}
 #root{display:flow-root}section.out{overflow-x:auto}pre{margin:0;white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace}
-table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:2px 6px}img,svg{max-width:100%}`;
+table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:2px 6px}img,svg{max-width:100%}
+.math{max-height:30000px;overflow:auto}`;
 
 const hash = (s: string) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
 

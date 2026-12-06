@@ -69,6 +69,6 @@
    "1": "shared"
   },
   "owner": "the isolated output renderer (agents-ui)",
-  "reason": "Issue #3601: a math output's TeX is at most LIMITS.mathChars (64 KiB) in a render message; longer is refused here and shown as its text by the host (auth's Dec 5 ruling)"
+  "reason": "Issue #3601: a math output's TeX is at most LIMITS.mathChars (65,536 UTF-16 code units) in a render message; longer is refused here and shown as its text by the host (auth's Dec 5 ruling)"
  }
 }

@@ -16,7 +16,8 @@
 // before JSON.parse); outputsPerRender: the outputs of one cell area; heightPx: a
 // reported height (larger is refused).
 export const VERSION = 1;
-// mathChars: a "math" output's TeX (issue #3601; auth's cap): longer is never sent as math, the host shows its text form.
+// mathChars: a "math" output's TeX, in UTF-16 code units, as every length here (issue #3601; auth's cap): longer is
+// never sent as math, the host shows its text form.
 export const LIMITS = Object.freeze({ messageChars: 4 * 1024 * 1024, outputsPerRender: 64, idChars: 64, heightPx: 32768, reasonChars: 200, mathChars: 64 * 1024 });
 // (a render's output kinds: what the shell knows how to draw; "math" is TeX, typeset by KaTeX in a math frame only)
 export const KINDS = Object.freeze(["html", "svg", "text", "math"]);

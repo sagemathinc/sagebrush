@@ -293,7 +293,15 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/notebook/notebook.js :: mathFrames :: const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => (srcdoc ? followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP })) : null))); #0": {
+  "web/notebook/notebook.js :: mathFrames :: const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => { #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: mathFrames :: if (!srcdoc) { mathFramesP = null; return null; } #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: mathFrames :: return followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP })); #0": {
    "kind": "renderer",
    "owner": "renderer"
   },

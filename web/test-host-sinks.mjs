@@ -184,8 +184,9 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     && /MATH_OPTIONS = Object\.freeze\(\{ displayMode: true, trust: false, throwOnError: false, strict: "ignore", maxExpand: 1000, maxSize: 50 \}\)/.test(shellSrc),
     "S-5 shell.js: math is katex.render into a node (never an HTML string), with the pinned options (trust false, maxExpand 1000, maxSize 50)");
   ok(/if \(drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex\.length <= FRAME_PROTOCOL\.mathChars\) return appendHostOutput\(box, b, "math", tex\);/.test(nb)
-    && /export const MATH_FRAME_CAP = 8;/.test(nb) && /createOutputFrames\(\{ srcdoc, cap: MATH_FRAME_CAP \}\)/.test(nb),
-    "S-5 notebook.js: a host's math goes to a math frame (within the 64 KiB TeX cap), and math frames are their own set of at most 8 live");
+    && /export const MATH_FRAME_CAP = 8;/.test(nb) && /createOutputFrames\(\{ srcdoc, cap: MATH_FRAME_CAP \}\)/.test(nb)
+    && /if \(!srcdoc\) \{ mathFramesP = null; return null; \}/.test(nb),
+    "S-5 notebook.js: a host's math goes to a math frame (within the TeX cap, 65,536 UTF-16 code units), math frames are their own set of at most 8 live, and a failed asset load is tried again by the next math output");
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
