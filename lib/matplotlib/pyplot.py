@@ -1826,7 +1826,8 @@ class Axes:
         if hi == lo:
             lo, hi = lo - 0.5, hi + 0.5
         if isinstance(bins, int):
-            edges = [lo + (hi - lo) * i / bins for i in builtin_range(bins + 1)]
+            # (NumPy's linspace edges, the last exactly hi, so the largest value is counted)
+            edges = _linspace_edges(float(lo), float(hi), bins)
         else:
             edges = [float(b) for b in bins]
         nb = len(edges) - 1
@@ -1835,7 +1836,7 @@ class Axes:
             v = float(v)  # (compared as a float, as matplotlib's: an int past 2**53 rounds as NumPy rounds it)
             if v != v or v < edges[0] or v > edges[-1]:
                 continue
-            k = _bisect(edges, v)
+            k = _uniform_bin(v, edges, nb) if isinstance(bins, int) else _bisect(edges, v)
             counts[k] += ws[i] if ws else 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
@@ -3589,6 +3590,37 @@ def _write(fname, data, text=False):
         return
     with open(fname, "w" if text else "wb") as f:
         f.write(data)
+
+
+def _linspace_edges(lo, hi, n):
+    """NumPy's linspace(lo, hi, n + 1), the edges of n equal bins (ported from NumPy 2.5.1's linspace and
+    histogram, BSD-3-Clause; NOTICE.md): i * ((hi - lo) / n) + lo, the last edge hi itself; refused, as NumPy's
+    histogram refuses them, when two edges coincide"""
+    delta = hi - lo
+    step = delta / n
+    if step == 0:
+        edges = [i / n * delta + lo for i in builtin_range(n + 1)]
+    else:
+        edges = [i * step + lo for i in builtin_range(n + 1)]
+    edges[-1] = hi
+    if any(edges[i] >= edges[i + 1] for i in builtin_range(n)):
+        raise ValueError("Too many bins for data range. Cannot create %d finite-sized bins." % n)
+    return edges
+
+
+def _uniform_bin(v, edges, n):
+    """the bin of v (lo <= v <= hi) among n equal bins, as NumPy's histogram finds it (ported from NumPy 2.5.1,
+    BSD-3-Clause; NOTICE.md): the scaled offset truncated, hi in the last bin, then moved by one where it is
+    within an ulp of an edge"""
+    lo, hi = edges[0], edges[-1]
+    k = int((v - lo) / (hi - lo) * n)
+    if k == n:
+        k -= 1
+    if v < edges[k]:
+        k -= 1
+    if v >= edges[k + 1] and k != n - 1:
+        k += 1
+    return k
 
 
 def _bisect(edges, v):
