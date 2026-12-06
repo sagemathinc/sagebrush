@@ -13,6 +13,7 @@ points, labels) and shows two ways at once:
 """
 
 import json as _json
+from types import MethodType as _MethodType
 import math
 
 from _graphics import _esc, _fmt, nice_ticks, _num, show as _show, describe_svg, to_color, colormap, CSS_COLORS as _CSS
@@ -640,8 +641,8 @@ class Graphics3d:
         # (any other _html (a subclass's method, an instance attribute, a descriptor's) is the HTML, as before: read
         # once from the instance, as self._html() reads it)
         h = self._html
-        html = (viewer_html(scene, svg, title) if getattr(h, "__func__", None) is Graphics3d._html
-                and getattr(h, "__self__", None) is self else h())
+        html = (viewer_html(scene, svg, title) if type(h) is _MethodType and h.__func__ is Graphics3d._html
+                and h.__self__ is self else h())
         return {SCENE_MIME: scene, "image/svg+xml": svg, "text/html": html, "text/plain": repr(self)}
 
     def show(self, **options):
