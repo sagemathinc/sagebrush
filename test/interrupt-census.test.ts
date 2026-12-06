@@ -7,14 +7,18 @@ import { join } from "node:path";
 
 // The interrupt matrix's census (plan-interrupt-harness r4 §5): every exported engine entry
 // point (engineCall, symCall, mpCall) and every WebAssembly module that doesn't read the
-// interrupt flag has an entry in web/interrupt-matrix.json, and the fingerprints of the runtime's
-// poll sites, the library route registries and the lib/ modules match the committed ones.  A
-// change fails here with what changed, until the matrix is regenerated and the new names are
-// classified (web/interrupt-matrix-gen.py).
+// interrupt flag has an entry in the matrix web/interrupt-matrix-gen.py makes from the census.
+// The matrix is a generated record, never committed: scripts/records.mjs builds it, here into a
+// temporary directory, and CI compares a pull request's with its base's (a name newly without a
+// case, a case lost, fewer poll sites: a reviewer's sign-off).
 const root = join(__dirname, "..", "..");
 const r = spawnSync(process.execPath, [join(root, "web", "interrupt-census.mjs"), "--names"], { encoding: "utf8" });
 const census = JSON.parse(r.stdout);
-const matrix = JSON.parse(readFileSync(join(root, "web", "interrupt-matrix.json"), "utf8"));
+const built = mkdtempSync(join(tmpdir(), "intr-matrix-"));
+const b = spawnSync(process.execPath, [join(root, "scripts", "records.mjs"), "build", "--only", "interrupt-matrix.json", "--out", built], { encoding: "utf8" });
+if (b.status !== 0) throw new Error("scripts/records.mjs build failed: " + b.stderr);
+const matrix = JSON.parse(readFileSync(join(built, "interrupt-matrix.json"), "utf8"));
+rmSync(built, { recursive: true, force: true });
 const listed = new Set<string>();
 for (const e of matrix.entries) {
   listed.add(e.transport);
@@ -36,9 +40,8 @@ test("no matrix entry names an engine entry point that no longer exists", () => 
   assert.deepEqual(stale, []);
 });
 
-test("the poll sites, route registries and lib modules match the matrix's fingerprints", () => {
-  assert.deepEqual(census.fingerprints, matrix.fingerprints,
-    "a poll site, a registry (Magma, MATLAB, Sage) or the lib/ module list changed: classify new routes, then regenerate web/interrupt-matrix.json");
+test("the matrix carries the census's fingerprints", () => {
+  assert.deepEqual(matrix.fingerprints, census.fingerprints);
 });
 
 test("a cheap exclusion is only an exclusion with its evidence; the counts are reported", () => {

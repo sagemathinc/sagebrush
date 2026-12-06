@@ -34,6 +34,7 @@ export const STEPS = [
   { tier: "quick", ci: true, name: "limits census", run: 'python3 test/limit_sites.py --check ${CENSUS_SINCE:+--since "$CENSUS_SINCE"} > census.json || { cat census.json; exit 1; }', leaves: "census.json" },
   { tier: "quick", ci: true, name: "limits sweep manifest", run: "python3 test/limit_sweep.py verify" },
   { tier: "quick", ci: true, name: "census suites", run: "node scripts/web-tests.mjs run census" },
+  { tier: "quick", ci: true, name: "generated records", run: "node scripts/web-tests.mjs run records" },
   { tier: "quick", ci: true, name: "unsafe inventory", run: "node scripts/unsafe-inventory.mjs --check" },
   { tier: "build", ci: true, name: "CLI build", run: "node scripts/build-cli.mjs" },
   { tier: "build", ci: true, name: "third-party notices", run: "node scripts/third-party-notices.mjs --check" },

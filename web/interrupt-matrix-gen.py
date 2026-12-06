@@ -1,8 +1,9 @@
-"""Generates web/interrupt-matrix.json: one entry per census name (web/interrupt-census.mjs),
+"""Generates the interrupt matrix: one entry per census name (web/interrupt-census.mjs),
 each a case (with a fixture), a planned case (family and owner, fixture still to write), or a
 cheap candidate (excluded only once its evidence, an enforced input bound or a measured poll
 gap at the supported maximum, is recorded; plan-interrupt-harness r4 §5).  Rerun after a
-census change:  node web/interrupt-census.mjs --names > /tmp/c.json && python3 web/interrupt-matrix-gen.py /tmp/c.json"""
+census change.  A generated record, never committed (scripts/records.mjs builds it into build/records/):
+  node web/interrupt-census.mjs --names > /tmp/c.json && python3 web/interrupt-matrix-gen.py /tmp/c.json OUT.json"""
 import json, sys
 
 census = json.load(open(sys.argv[1]))
@@ -123,6 +124,8 @@ out = dict(
     fingerprints=census["fingerprints"],
     entries=entries,
 )
-json.dump(out, open("web/interrupt-matrix.json", "w"), indent=1)
+if len(sys.argv) != 3:
+    sys.exit("usage: interrupt-matrix-gen.py CENSUS.json OUT.json")
+json.dump(out, open(sys.argv[2], "w"), indent=1)
 from collections import Counter
-print(Counter(e["status"] for e in entries), len(entries))
+print(Counter(e["status"] for e in entries), len(entries), file=sys.stderr)

@@ -1,0 +1,1191 @@
+"""sympy in Sagebrush: a small subset of SymPy's interface over Sagebrush's
+own symbolic engine.
+
+It covers single-letter symbols (sympy.abc), arithmetic with integer and
+float powers, diff (partial derivatives too), subs, Matrix with jacobian and
+subs, conversion to NumPy arrays, and SymPy's printed and LaTeX forms of
+these expressions.  Anything else is not part of it; solve, for one, raises
+NotImplementedError when called.
+"""
+
+import _sage_expr as _E
+
+_COVERED = "symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)"
+
+
+def _not_covered(name):
+    return NotImplementedError("sympy.%s is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
+
+
+# ---------------------------------------------------------------------------
+# Numbers
+
+
+def _full(x):
+    """A float as SymPy prints a Float on its own: 15 significant digits."""
+    if x != x:
+        return "nan"
+    if x in (float("inf"), float("-inf")):
+        return "oo" if x > 0 else "-oo"
+    if x == 0:
+        return "0.0"
+    m, e = ("%.14e" % x).split("e")
+    e = int(e)
+    if -5 <= e < 15:
+        # (15 digits before the point: SymPy's 143051147460938., the point kept)
+        return "%.*f" % (14 - e, x) + ("." if e == 14 else "")
+    return "%se%+d" % (m, e)
+
+
+def _short(x):
+    """A float as SymPy prints a Float inside a larger expression: 15
+    significant digits without trailing zeros (2.0, 4.5)."""
+    s = _full(x)
+    if "e" in s:
+        m, e = s.split("e")
+        m = m.rstrip("0")
+        return (m + "0" if m.endswith(".") else m) + "e" + e
+    if "." in s:
+        s = s.rstrip("0")
+        if s.endswith("."):
+            s += "0"
+    return s
+
+
+def _latex_float(x):
+    """A float as SymPy's LaTeX shows it: 1.0 \\cdot 10^{-7} for an exponent."""
+    s = _short(x)
+    if "e" in s:
+        m, e = s.split("e")
+        return "%s \\cdot 10^{%d}" % (m, int(e))
+    return s
+
+
+class Float(float):
+    """A floating-point number, printed as SymPy prints a Float."""
+
+    __slots__ = ("_digits",)
+
+    def __new__(cls, x, digits=None):
+        self = float.__new__(cls, x)
+        self._digits = digits
+        return self
+
+    def __repr__(self):
+        if self._digits is not None:
+            return "%.*f" % (self._digits, self)
+        return _full(float(self))
+
+    __str__ = __repr__
+
+    def _repr_latex_(self):
+        return "$\\displaystyle %s$" % _latex_float(float(self))
+
+    def subs(self, *args):
+        # (a number is replaced too, as SymPy's: Float(2.5).subs(2.5, 1) is 1)
+        r = _subs_all(_E.SR(float(self)), args)
+        return self if _same(r, _E.SR(float(self))) else _wrap(r)
+
+    def __round__(self, n=None):
+        if n is None:
+            return int(round(float(self)))
+        return Float(round(float(self), n), max(n, 0))
+
+    def __neg__(self):
+        return Float(-float(self))
+
+    def __pos__(self):
+        return self
+
+    def __abs__(self):
+        return Float(abs(float(self)))
+
+
+def _float_op(name):
+    f = getattr(float, name)
+
+    def op(self, other):
+        if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
+            # (a NumPy number: a float32 refused, as by _number, though Sagebrush's is a float subclass)
+            other = _number(other)
+        if isinstance(other, (int, float)):
+            r = f(float(self), other)
+            if r is NotImplemented:
+                return r
+            return Integer(0) if r == 0 else Float(r)
+        return NotImplemented
+    op.__name__ = name
+    return op
+
+
+for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__",
+           "__rtruediv__", "__pow__", "__rpow__", "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__"):
+    setattr(Float, _n, _float_op(_n))
+del _n
+
+
+class Integer(int):
+    """An integer, as SymPy's Integer: an exact quotient of two is a rational."""
+
+    __slots__ = ()
+
+    def __repr__(self):
+        return int.__repr__(self)
+
+    __str__ = __repr__
+
+    def _repr_latex_(self):
+        return "$\\displaystyle %d$" % self
+
+    def subs(self, *args):
+        # (a number is replaced too, as SymPy's: Matrix([2, X]).subs(2, 5) has 5)
+        return _wrap(_subs_all(_E.SR(int(self)), args))
+
+    def __neg__(self):
+        return Integer(-int(self))
+
+    def __pos__(self):
+        return self
+
+    def __abs__(self):
+        return Integer(abs(int(self)))
+
+    def __truediv__(self, other):
+        if isinstance(other, int):
+            return _wrap(_E.SR(int(self)) / int(other))
+        return NotImplemented if isinstance(other, Expr) else sympify(int(self) / other)
+
+    def __rtruediv__(self, other):
+        if isinstance(other, int):
+            return _wrap(_E.SR(int(other)) / int(self))
+        return sympify(other / int(self))
+
+
+def _int_op(name):
+    f = getattr(int, name)
+
+    def op(self, other):
+        if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
+            other = _number(other)
+        if isinstance(other, bool) or not isinstance(other, (int, float)):
+            if isinstance(other, bool):
+                other = int(other)
+            else:
+                return NotImplemented
+        if isinstance(other, float):
+            r = getattr(float, name)(float(self), other)
+            return Integer(0) if r == 0 else Float(r)
+        r = f(int(self), other)
+        return r if r is NotImplemented else sympify(r)
+    op.__name__ = name
+    return op
+
+
+for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__pow__", "__rpow__",
+           "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__"):
+    setattr(Integer, _n, _int_op(_n))
+del _n
+
+
+def _number(x):
+    """A Python number for an argument of an operation, or None."""
+    if isinstance(x, bool):
+        return int(x)
+    k = getattr(getattr(x, "dtype", None), "kind", None)
+    if k is None and isinstance(x, (int, float)):
+        return x
+    if k in ("i", "u"):
+        return int(x)
+    if k == "f":
+        # (a float32 or float16 is a Float of that precision in SymPy, computed and printed at it:
+        # (X + 1).subs(X, np.float32(2**24)) is 16777216.0 there, which isn't here)
+        if x.dtype.itemsize != 8:
+            raise NotImplementedError("a NumPy %s is not part of Sagebrush's sympy, which takes float64 numbers "
+                                      "(SymPy computes with it at its own precision)" % x.dtype.name)
+        return float(x)
+    return None
+
+
+def _engine(x):
+    """The engine value of an operand, or None."""
+    if isinstance(x, Expr):
+        return x._e
+    v = _number(x)
+    if v is None:
+        return None
+    return _E.SR(float(v) if isinstance(v, float) else v)
+
+
+def _wrap(e):
+    """A SymPy value for engine expression e: an int or Float when it is a
+    number, an Expr otherwise."""
+    if e.is_numeric():
+        v = e.pyobject()
+        if isinstance(v, int):
+            return Integer(v)
+        name = type(v).__name__
+        if name in ("RealNumber", "RealNumberMP", "RealDoubleElement") or isinstance(v, float):
+            return Integer(0) if float(v) == 0 else Float(float(v))
+    return Expr(e)
+
+
+def sympify(x):
+    """x as a SymPy value (an Expr, an int or a Float)."""
+    if isinstance(x, (Expr, Float, Integer)):
+        return x
+    v = _number(x)
+    if isinstance(v, float):
+        return Float(v)
+    if v is not None:
+        return Integer(v)
+    raise TypeError("sympify: %r is not a number or an expression" % (x,))
+
+
+# ---------------------------------------------------------------------------
+# Expressions
+
+
+class Expr(object):
+    """A symbolic expression."""
+
+    __slots__ = ("_e",)
+
+    def __init__(self, e):
+        self._e = e
+
+    def _bin(self, other, f):
+        o = _engine(other)
+        if o is None:
+            return NotImplemented
+        return _wrap(f(self._e, o))
+
+    def __add__(self, o):
+        return self._bin(o, lambda a, b: a + b)
+
+    def __radd__(self, o):
+        return self._bin(o, lambda a, b: b + a)
+
+    def __sub__(self, o):
+        return self._bin(o, lambda a, b: a - b)
+
+    def __rsub__(self, o):
+        return self._bin(o, lambda a, b: b - a)
+
+    def __mul__(self, o):
+        return self._bin(o, lambda a, b: a * b)
+
+    def __rmul__(self, o):
+        return self._bin(o, lambda a, b: b * a)
+
+    def __truediv__(self, o):
+        return self._bin(o, lambda a, b: a / b)
+
+    def __rtruediv__(self, o):
+        return self._bin(o, lambda a, b: b / a)
+
+    def __pow__(self, o):
+        return self._bin(o, lambda a, b: a ** b)
+
+    def __rpow__(self, o):
+        return self._bin(o, lambda a, b: b ** a)
+
+    def __neg__(self):
+        return _wrap(-self._e)
+
+    def __pos__(self):
+        return self
+
+    def __eq__(self, other):
+        o = _engine(other)
+        if o is None:
+            return False
+        return str(self._e) == str(o)
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(str(self._e))
+
+    def __float__(self):
+        if not self._e.is_numeric():
+            raise TypeError("Cannot convert expression to float")
+        return float(self._e)
+
+    def subs(self, *args):
+        """The expression with symbols replaced: subs(old, new), subs([(old,
+        new), ...]) or subs({old: new, ...})."""
+        # (one pair after another, as SymPy substitutes: a list in its order, a dict in SymPy's order; all at once,
+        # (X*Y).subs([(X, Y), (Y, 2)]) gave 2*Y where SymPy gives 4 (TESTS review of e8e719b3); each pair, a
+        # repeated old included: (X + 1).subs([(X, 1), (X, 2)]) is 2, as SymPy's (TESTS review of c7f53a87))
+        return _wrap(_subs_all(self._e, args))
+
+    def diff(self, *symbols):
+        return diff(self, *symbols)
+
+    @property
+    def free_symbols(self):
+        return set(Symbol(str(v)) for v in self._e.variables())
+
+    def __str__(self):
+        return _Printer(False).doprint(self._e)
+
+    __repr__ = __str__
+
+    def _latex(self):
+        return _Printer(True).doprint(self._e)
+
+    def _repr_latex_(self):
+        return "$\\displaystyle %s$" % self._latex()
+
+
+class Symbol(Expr):
+    """A symbol; sympy.abc has one for every letter."""
+
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
+        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
+        _E._check_var_names((name,))
+        Expr.__init__(self, _E.Expression(_E._sym_s(name)))
+        self.name = name
+
+
+# ---------------------------------------------------------------------------
+# Substitution, as SymPy's subs: Basic._subs with the _eval_subs of Add, Mul
+# and Pow (so (6*X*Y).subs(2*X, 5) is 15*Y and (X**4).subs(X**2, Y) is Y**2)
+
+
+def _subs_refused(what):
+    return NotImplementedError("subs %s is not part of Sagebrush's sympy, which covers %s" % (what, _COVERED))
+
+
+def _show(e):
+    return _Printer(False).doprint(e)
+
+
+def _is_number(e):
+    # (a number itself: sqrt(2) is numeric too, but a power, as in SymPy)
+    return e.is_numeric() and e.operator() is None
+
+
+def _kind(e):
+    if _is_number(e):
+        return "num"
+    if e.is_symbol():
+        return "sym"
+    return _opname(e)
+
+
+def _key(e):
+    """A key equal for equal engine expressions, as SymPy's == compares
+    them: 2 and 2.0 differ, and so do two floats printed alike."""
+    k = _kind(e)
+    if k == "num":
+        v = _num(e)
+        if isinstance(v, tuple):
+            return ("q",) + v
+        return ("i", v) if isinstance(v, int) else ("f", v)
+    if k == "sym":
+        return ("s", str(e))
+    ks = [_key(o) for o in e.operands()]
+    if k in ("add", "mul"):
+        ks.sort(key=repr)
+    return (k,) + tuple(ks)
+
+
+def _same(a, b):
+    return _key(a) == _key(b)
+
+
+def _frac(e):
+    """Rational number e as a Fraction, or None for a float or a non-number."""
+    from fractions import Fraction
+    if _kind(e) != "num":
+        return None
+    v = _num(e)
+    if isinstance(v, tuple):
+        return Fraction(*v)
+    return None if isinstance(v, float) else Fraction(v)
+
+
+def _sr(v):
+    """Fraction, int or float v as an engine number."""
+    if isinstance(v, float):
+        return _E.SR(v)
+    if getattr(v, "denominator", 1) != 1:
+        return _E.SR(int(v.numerator)) / int(v.denominator)
+    return _E.SR(int(v))
+
+
+def _sum(xs):
+    r = _E.SR(0)
+    for x in xs:
+        r = r + x
+    return r
+
+
+def _prod(xs):
+    # (the numbers last: the engine distributes a number over a sum only when the rest is that sum alone, as
+    # SymPy's Mul of these factors; 4*(X + 1) first, then Z, would give (4*X + 4)*Z)
+    r = _E.SR(1)
+    for x in [x for x in xs if _kind(x) != "num"] + [x for x in xs if _kind(x) == "num"]:
+        r = r * x
+    return r
+
+
+def _sub(e, old, new):
+    """SymPy's Basic._subs: e with old replaced by new."""
+    if _same(e, old):
+        return new
+    k = _kind(e)
+    if k == "num":
+        # (SymPy's Number._eval_subs: old the negative of the number gives -new, (4*Y + 1).subs(-1, Z) is 4*Y - Z)
+        return -new if _same(old, -e) else e
+    rv = None
+    if k == "add":
+        rv = _add_subs(e, old, new)
+    elif k == "mul":
+        rv = _mul_subs(e, old, new)
+    elif k == "pow":
+        rv = _pow_subs(e, old, new, *e.operands())
+    elif k == "sym" and _kind(old) == "pow":
+        # (SymPy's Symbol._eval_subs: the symbol as its first power, Y.subs(1/Y, Z) is 1/Z)
+        rv = _pow_subs(e, old, new, e, _E.SR(1))
+    if rv is not None:
+        return rv
+    if k == "sym":
+        return e
+    # (the fallback: old replaced in each argument, the expression rebuilt only when one changed)
+    args = list(e.operands())
+    hit = False
+    for i, a in enumerate(args):
+        b = _sub(a, old, new)
+        if not _same(a, b):
+            hit = True
+            args[i] = b
+    if not hit:
+        return e
+    if k == "add":
+        return _sum(args)
+    if k == "mul":
+        return _prod(args)
+    if k == "pow":
+        return args[0] ** args[1]
+    raise _subs_refused("of %s in %s" % (_show(old), e))
+
+
+def _coeff_add(e):
+    """SymPy's as_coeff_Add: the number term of e and the rest."""
+    if _kind(e) == "add":
+        ops = list(e.operands())
+        nums = [t for t in ops if _kind(t) == "num"]
+        if nums:
+            return nums[0], _sum([t for t in ops if _kind(t) != "num"])
+    elif _kind(e) == "num":
+        return e, _E.SR(0)
+    return _E.SR(0), e
+
+
+def _add_args(e):
+    return list(e.operands()) if _kind(e) == "add" else [e]
+
+
+def _add_subs(e, old, new):
+    """SymPy's Add._eval_subs: a sum inside a larger sum, (X + Y + Z).subs(X + Y, 5)."""
+    if _kind(old) != "add":
+        return None
+    cs, ts = _coeff_add(e)
+    co, to = _coeff_add(old)
+    rat = _frac(cs) is not None and _frac(co) is not None
+    if rat:
+        if _same(ts, to):
+            return _sum([new, cs, -co])
+        if _same(ts, -to):
+            return _sum([-new, cs, co])
+    if rat or _same(cs, co):
+        args_self = _add_args(ts)
+        if len(_add_args(to)) < len(args_self):
+            self_keys = [_key(a) for a in args_self]
+            for sgn, rest in ((1, to), (-1, -to)):
+                old_keys = set(_key(a) for a in _add_args(rest))
+                if old_keys < set(self_keys):
+                    ret = [a for a, k in zip(args_self, self_keys) if k not in old_keys]
+                    head = [new, cs, -co] if sgn > 0 else [-new, cs, co]
+                    return _sum(head + [_sub(s, old, new) for s in ret])
+    return None
+
+
+def _pow_subs(e, old, new, b, x):
+    """SymPy's Pow._eval_subs for e = b**x: (X**4).subs(X**2, Y) is Y**2,
+    (4**X).subs(2**X, Y) is Y**2."""
+    if _same(old, b):
+        return new ** _sub(x, old, new)
+    if _kind(old) != "pow":
+        return None
+    ob, ox = old.operands()
+    if _same(x, ox) and _kind(b) == "num" and _kind(ob) == "num":
+        # (SymPy's rule: log(b, ob) a number, which for two integers is b an exact power of ob; a symbol's log
+        # base anything is none)
+        fb, fo = _frac(b), _frac(ob)
+        if fb is None or fo is None or fb.denominator != 1 or fo.denominator != 1 or fb < 2 or fo < 2:
+            raise _subs_refused("of %s in %s (number bases that are not integers above 1)" % (_show(old), _show(e)))
+        n, r = 0, int(fb)
+        while r % int(fo) == 0:
+            r //= int(fo)
+            n += 1
+        if n and r == 1:
+            return new ** n
+    if _same(b, ob):
+        if _kind(x) != "num" or _kind(ox) != "num":
+            raise _subs_refused("of %s in %s (a symbolic exponent)" % (_show(old), _show(e)))
+        fx, fox = _frac(x), _frac(ox)
+        if fx is None or fox is None:
+            # (a float exponent: SymPy's Float quotient, an integer value combining)
+            p = float(_num(x) if fx is None else fx) / float(_num(ox) if fox is None else fox)
+            if p == int(p) or _kind(b) == "num" and _num(b) > 0:
+                return new ** _E.SR(p)
+            return None
+        p = fx / fox
+        # ((b**ox)**p is b**x for an integer p, or a fractional one on a positive base)
+        if p.denominator == 1 or _kind(b) == "num" and _frac(b) is not None and _frac(b) > 0:
+            return new ** _sr(p)
+    return None
+
+
+def _mul_coeff(e):
+    """The number factor of product e (SymPy's args[0] when a Number), or None."""
+    for f in e.operands():
+        if _kind(f) == "num":
+            return f
+    return None
+
+
+def _base_exp(f, old, e):
+    """Factor f of a product as (key, base, exponent): the exponent a
+    Fraction, or a float with its own key (SymPy's base**1.0, apart from
+    base)."""
+    from fractions import Fraction
+    if _kind(f) != "pow":
+        return _key(f), f, Fraction(1)
+    b, x = f.operands()
+    if _kind(b) == "num" or _kind(x) != "num":
+        raise _subs_refused("of %s in %s (a power of a number or a symbolic exponent)" % (_show(old), _show(e)))
+    fx = _frac(x)
+    if fx is None:
+        # (a float exponent's coefficient is 1 in SymPy: X**2.5 is a base of its own, to the power 1)
+        return _key(f), f, Fraction(1)
+    return _key(b), b, fx
+
+
+def _rejoin(b, x):
+    """SymPy's rejoin: b**x, a power b's exponent times x (X**2.5 to the 2 is X**5.0)."""
+    if _kind(b) == "pow":
+        bb, bx = b.operands()
+        if _kind(bx) == "num":
+            if _frac(bx) is not None:
+                return bb ** _sr(_frac(bx) * x)
+            # (a float times a rational: SymPy's Float, a zero one exact)
+            return bb ** _E.SR(float(_num(bx)) * float(x)) if x else _E.SR(1)
+    return b ** _sr(x)
+
+
+def _multiplicity(p, n):
+    """SymPy's multiplicity(p, n) for rationals: the largest m with p**m dividing n."""
+
+    def mi(p, n):
+        n, m = abs(n), 0
+        if p < 2 or n == 0:
+            return 0
+        while n % p == 0:
+            n //= p
+            m += 1
+        return m
+
+    pp, pq, np_, nq = p.numerator, p.denominator, n.numerator, n.denominator
+    if pq == 1 and nq == 1:
+        return mi(pp, np_)
+    if pq == 1:
+        if np_ == 1:
+            return -mi(pp, nq)
+        return mi(pp, np_) - mi(pp, nq)
+    if pp == 1:
+        return mi(pq, nq)
+    return min(mi(pp, np_), mi(pq, nq)) - min(mi(pq, np_), mi(pp, nq))
+
+
+def _mul_subs(e, old, new):
+    """SymPy's Mul._eval_subs for commutative factors: (6*X*Y).subs(2*X, 5)
+    is 15*Y, (X**2*Y**2).subs(X*Y, 5) is 25."""
+    from fractions import Fraction
+    if _kind(old) != "mul":
+        return None
+    co_old = _mul_coeff(old)
+    # (keep the replacement literal so -2*X doesn't replace 4*X)
+    if co_old is not None and _num_sign(co_old) < 0:
+        cs = _mul_coeff(e)
+        if cs is not None:
+            if _num_sign(cs) < 0:
+                return _sub(e, -old, -new)
+            return None
+    rv = None
+    # (the denominator's factors given a chance first, as SymPy's fraction(self))
+    numer, denom = [], []
+    for f in e.operands():
+        if _kind(f) == "pow":
+            b, x = f.operands()
+            if _kind(x) != "num":
+                raise _subs_refused("of %s in %s (a symbolic exponent)" % (_show(old), _show(e)))
+            if _num_sign(x) < 0:
+                denom.append(b if _key(x) == ("i", -1) else b ** -x)
+            else:
+                numer.append(f)
+        elif _kind(f) == "num" and _frac(f) is not None and _frac(f).denominator != 1:
+            q = _frac(f)
+            if q.numerator != 1:
+                numer.append(_E.SR(q.numerator))
+            denom.append(_E.SR(q.denominator))
+        else:
+            numer.append(f)
+    e2 = e
+    if denom:
+        e2 = _sub(_prod(numer), old, new) / _sub(_prod(denom), old, new)
+        if _kind(e2) != "mul":
+            return _sub(e2, old, new)
+        if not _same(e2, e):
+            rv = e2
+    co_self = _mul_coeff(e2)
+    fs, fo = (None if co_self is None else _frac(co_self)), (None if co_old is None else _frac(co_old))
+    co_xmul = None
+    if fo is not None and fs is not None:
+        if fo != fs:
+            # (SymPy's extract_multiplicatively for rationals)
+            q = fs / fo
+            if not (fs.denominator == 1 and q.denominator != 1 or fs > 0 and q < 0):
+                co_xmul = q
+    elif fo is not None:
+        return rv
+    c = {}
+
+    def put(d, k, b, x):
+        if k in d:
+            d[k] = (d[k][0], d[k][1] + x)
+        else:
+            d[k] = (b, x)
+
+    for f in e2.operands():
+        put(c, *_base_exp(f, old, e))
+    old_c = {}
+    for f in old.operands():
+        put(old_c, *_base_exp(f, old, e))
+    co_residual = Fraction(1)
+    if co_xmul and abs(fo) != 1:
+        # (the coefficient as a power of old's: 4*X is 2**2*X for 2*X)
+        mult = _multiplicity(abs(fo), fs)
+        del c[_key(co_self)]
+        put(c, _key(co_old), co_old, Fraction(mult))
+        co_residual = fs / fo ** mult
+
+    def sign(x):
+        return (x > 0) - (x < 0)
+
+    if len(old_c) > len(c) or set(old_c) - set(c) or any(sign(c[k][1]) != sign(old_c[k][1]) for k in old_c):
+        return rv
+    rat = []
+    for k in old_c:
+        a, b = c[k][1], old_c[k][1]
+        # (SymPy's ndiv: how many times b divides a extractively, 1/4 dividing 1/2 but not the other way)
+        r = int(a / b) if not b.denominator % a.denominator or not a.denominator % b.denominator else 0
+        if not r:
+            return rv
+        rat.append(r)
+    cdid = min(rat)
+    margs = [new ** cdid]
+    for k, (b, x) in c.items():
+        if k in old_c:
+            margs.append(_rejoin(b, x - old_c[k][1] * cdid))
+        else:
+            margs.append(_rejoin(_sub(b, old, new), x))
+    return _prod(margs + [_sr(co_residual)])
+
+
+def _num_sign(e):
+    v = _num(e)
+    return _sign(v)
+
+
+def _nodes(e):
+    """SymPy's node count of e, for ordering a dict's substitutions."""
+    k = _kind(e)
+    if k in ("num", "sym"):
+        # (a Float counts half, as SymPy's _node_count)
+        return 0.5 if k == "num" and isinstance(_num(e), float) else 1
+    return 1 + sum(_nodes(o) for o in e.operands())
+
+
+_ONE_KEY = ((1, 0, "Number"), (0, ()), (), 1)
+
+
+def _class_key(e):
+    """The first part of SymPy's sort key of e: the class of e without its
+    coefficient, a power's base's class."""
+    k = _kind(e)
+    if k == "num":
+        return (1, 0, "Number")
+    if k == "mul":
+        factors = [f for f in e.operands() if _kind(f) != "num"]
+        if len(factors) > 1:
+            return (3, 0, "Mul")
+        e, k = factors[0], _kind(factors[0])
+    if k == "pow":
+        e = e.operands()[0]
+        k = _kind(e)
+    keys = {"num": (1, 0, "Number"), "sym": (2, 0, "Symbol"), "add": (3, 1, "Add"), "mul": (3, 0, "Mul")}
+    return keys.get(k, (9,))
+
+
+def _sort_key(e):
+    """SymPy's default_sort_key of e for numbers, symbols, and products of
+    powers of symbols with number exponents; None for anything else."""
+    k = _kind(e)
+    if k == "num":
+        v = _frac(e)
+        return ((1, 0, "Number"), (0, ()), (), float(_num(e)) if v is None else v)
+    coeff = 1
+    factors = [e]
+    if k == "mul":
+        factors = [f for f in e.operands() if _kind(f) != "num"]
+        c = _mul_coeff(e)
+        if c is not None:
+            coeff = _sort_key(c)[3]
+    if len(factors) > 1:
+        ks = [_sort_key(f) for f in factors]
+        if None in ks:
+            return None
+        return ((3, 0, "Mul"), (len(ks), tuple(sorted(ks))), _ONE_KEY, coeff)
+    f, x = factors[0], _ONE_KEY
+    if _kind(f) == "pow":
+        f, ex = f.operands()
+        if _kind(ex) != "num":
+            return None
+        x = _sort_key(ex)
+    if _kind(f) != "sym":
+        return None
+    return ((2, 0, "Symbol"), (1, (str(f),)), x, coeff)
+
+
+def _subs1(e, o, n):
+    # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
+    if o.is_symbol():
+        return e.subs({o: n})
+    return _sub(e, o, n)
+
+
+def _subs_all(e, args):
+    """Engine expression e with subs(*args) applied, as SymPy's subs."""
+    import itertools
+    unordered = False
+    if len(args) == 2:
+        items = [args]
+    elif len(args) == 1 and isinstance(args[0], dict):
+        items, unordered = list(args[0].items()), True
+    elif len(args) == 1 and isinstance(args[0], (set, frozenset)):
+        items, unordered = list(args[0]), True
+    elif len(args) == 1 and isinstance(args[0], (list, tuple)):
+        items = list(args[0])
+    else:
+        raise TypeError("subs takes (old, new), a list of (old, new) pairs or a dict")
+    seq = []
+    for old, new in items:
+        o, n = _engine(old), _engine(new)
+        if o is None or n is None:
+            raise TypeError("subs: cannot substitute %r for %r" % (new, old))
+        if _kind(o) == "num" and isinstance(_num(o), float) and not abs(_num(o)) < float("inf"):
+            raise _subs_refused("of %s (an infinity or nan)" % _show(o))
+        # (SymPy skips a pair that changes nothing)
+        if not _same(o, n):
+            seq.append((o, n, isinstance(new, float) and not abs(new) < float("inf")))
+    orders = [seq]
+    if unordered:
+        # (SymPy's order for a dict: more nodes first, so (X*Y).subs({X: 2, X*Y: 5}) is 5, then its sort key; a
+        # later value for an equal key replacing an earlier)
+        last = {}
+        for i, (o, n, inf) in enumerate(seq):
+            last[_key(o)] = i
+        seq = [p for i, p in enumerate(seq) if last[_key(p[0])] == i]
+
+        seq.sort(key=lambda p: -_nodes(p[0]))
+        # (ties by SymPy's sort key where it is here; a group of one size with an expression it isn't for (a sum,
+        # a power of one) is tried in every order, and the results must agree)
+        seq.sort(key=lambda p: (-_nodes(p[0]), _class_key(p[0])))
+        choices = []
+        total = 1
+        for _, g in itertools.groupby(seq, key=lambda p: (_nodes(p[0]), _class_key(p[0]))):
+            g = list(g)
+            ks = [_sort_key(p[0]) for p in g]
+            if None not in ks:
+                choices.append([tuple(p for _, _, p in sorted(zip(ks, range(len(g)), g), key=lambda t: t[:2]))])
+            else:
+                # (the orders are counted before any is built: at most 24 in all)
+                total *= (1, 1, 2, 6, 24)[len(g)] if len(g) < 5 else 25
+                if total > 24:
+                    raise _subs_refused("with a dict of %d expressions of the same size (pass a list of pairs)"
+                                        % len(seq))
+                choices.append(list(itertools.permutations(g)))
+        orders = [[p for g in combo for p in g] for combo in itertools.product(*choices)]
+        # (an infinite new value first, as SymPy's)
+        orders = [[p for p in s if p[2]] + [p for p in s if not p[2]] for s in orders]
+    results = []
+    for s in orders:
+        r = e
+        for o, n, _ in s:
+            r = _subs1(r, o, n)
+        results.append(r)
+    if any(not _same(r, results[0]) for r in results[1:]):
+        raise _subs_refused("with a dict whose keys of the same size give different results in different orders "
+                            "(SymPy orders them by its sort key; pass a list of pairs)")
+    return results[0]
+
+
+def diff(f, *symbols):
+    """The derivative of f with respect to the given symbols, in order:
+    diff(f, X), diff(f, X, Y), diff(f, X, 2)."""
+    if hasattr(f, "applyfunc"):
+        return f.applyfunc(lambda g: diff(g, *symbols))
+    e = _engine(f)
+    if e is None:
+        raise TypeError("diff: %r is not an expression" % (f,))
+    args = []
+    for s in symbols:
+        if isinstance(s, Expr):
+            args.append(s._e)
+        elif isinstance(s, int) and not isinstance(s, bool):
+            args.append(s)
+        else:
+            raise TypeError("diff: %r is not a symbol" % (s,))
+    if not args:
+        vs = e.variables()
+        if len(vs) != 1:
+            raise ValueError("diff of an expression of %d symbols needs the symbol" % len(vs))
+        args = [vs[0]]
+    return _wrap(_E.diff(e, *args))
+
+
+def solve(*args, **kwds):
+    raise _not_covered("solve")
+
+
+# ---------------------------------------------------------------------------
+# Printing, as SymPy prints these expressions
+
+
+def _num(e):
+    """The Python number of numeric engine expression e."""
+    v = e.pyobject()
+    if isinstance(v, int):
+        return v
+    name = type(v).__name__
+    if name == "Rational" or hasattr(v, "denominator") and not isinstance(v, float):
+        n, d = int(v.numerator), int(v.denominator)
+        return n if d == 1 else (n, d)
+    return float(v)
+
+
+def _is_one(c):
+    """Is coefficient c the exact integer 1 (a float 1.0 is printed)?"""
+    return isinstance(c, int) and c == 1
+
+
+def _opname(e):
+    op = e.operator()
+    return None if op is None else getattr(op, "__name__", str(op))
+
+
+def _sign(x):
+    if isinstance(x, tuple):
+        return -1 if x[0] < 0 else 1
+    return -1 if x < 0 else 1
+
+
+def _neg(x):
+    return (-x[0], x[1]) if isinstance(x, tuple) else -x
+
+
+def _gen_key(g):
+    """The order of generators: symbols and powers of a symbol by the
+    symbol's name and the exponent, then anything else."""
+    if g.is_symbol():
+        return (1, str(g), 1.0, 0)
+    if _opname(g) == "pow":
+        b, x = g.operands()
+        if b.is_symbol() and x.is_numeric():
+            v = _num(x)
+            return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
+    return (2, str(g), 0.0, 0)
+
+
+def _monomial(t):
+    """Term t as {generator: exponent}: an integer or rational power's base
+    is the generator, a float power is a generator itself."""
+    m = {}
+
+    def add(g, k):
+        s = str(g)
+        if s in m:
+            m[s] = (m[s][0], m[s][1] + k)
+        else:
+            m[s] = (g, k)
+
+    def factor(f):
+        if f.is_numeric():
+            return
+        if f.is_symbol():
+            add(f, 1)
+            return
+        if _opname(f) == "pow":
+            b, x = f.operands()
+            if x.is_numeric():
+                v = _num(x)
+                if isinstance(v, tuple):
+                    add(b, v[0] / v[1])
+                    return
+                if isinstance(v, int):
+                    add(b, v)
+                    return
+        add(f, 1)
+
+    if _opname(t) == "mul":
+        for f in t.operands():
+            factor(f)
+    else:
+        factor(t)
+    return m
+
+
+def _ordered_terms(e):
+    terms = list(e.operands())
+    mons = [_monomial(t) for t in terms]
+    gens = {}
+    for m in mons:
+        for s, (g, k) in m.items():
+            gens[s] = g
+    order = sorted(gens, key=lambda s: _gen_key(gens[s]))
+    keyed = [(tuple(m[s][1] if s in m else 0 for s in order), i) for i, m in enumerate(mons)]
+    keyed.sort(key=lambda p: p[0], reverse=True)
+    out = [terms[i] for _, i in keyed]
+    if len(out) == 2 and out[1].is_numeric() and _sign(_num(out[1])) > 0 and _single_negative(out[0]):
+        out.reverse()
+    return out
+
+
+def _single_negative(t):
+    """Is term t a negative coefficient times one factor (-X**2, -N/10)?
+    SymPy prints such a term after a positive constant: 1 - X**2."""
+    if _opname(t) != "mul":
+        return False
+    ops = t.operands()
+    nums = [f for f in ops if f.is_numeric()]
+    return len(nums) == 1 and len(ops) == 2 and _sign(_num(nums[0])) < 0
+
+
+PREC_ADD, PREC_MUL, PREC_POW, PREC_ATOM = 40, 50, 60, 1000
+
+
+class _Printer(object):
+
+    def __init__(self, latex):
+        self.latex = latex
+
+    def doprint(self, e):
+        if e.is_numeric():
+            return self.number(_num(e), True)
+        return self.expr(e)
+
+    # numbers
+
+    def number(self, v, top=False):
+        if isinstance(v, tuple):
+            n, d = v
+            if self.latex:
+                s = "\\frac{%d}{%d}" % (abs(n), d)
+                return "- " + s if n < 0 else s
+            return "%d/%d" % (n, d)
+        if isinstance(v, int):
+            return str(v)
+        if self.latex:
+            return _latex_float(v)
+        return _full(v) if top else _short(v)
+
+    # precedence
+
+    def prec(self, e):
+        if e.is_numeric():
+            v = _num(e)
+            if isinstance(v, tuple) or _sign(v) < 0:
+                return PREC_ADD
+            return PREC_ATOM
+        if e.is_symbol():
+            return PREC_ATOM
+        op = _opname(e)
+        if op == "add":
+            return PREC_ADD
+        if op == "mul":
+            c, num, den = self.split_mul(e)
+            if not _is_one(c) or den or len(num) > 1:
+                return PREC_MUL
+            return PREC_ATOM
+        if op == "pow":
+            b, x = e.operands()
+            if x.is_numeric():
+                v = _num(x)
+                if _sign(v) < 0:
+                    return PREC_MUL
+            return PREC_POW
+        return PREC_ATOM
+
+    def paren(self, e, level, strict=False):
+        p = self.prec(e)
+        s = self.expr(e) if not e.is_numeric() else self.number(_num(e))
+        if p < level or strict and p <= level:
+            return ("\\left(%s\\right)" if self.latex else "(%s)") % s
+        return s
+
+    # expressions
+
+    def expr(self, e):
+        if e.is_numeric():
+            return self.number(_num(e))
+        if e.is_symbol():
+            return str(e)
+        op = _opname(e)
+        if op == "add":
+            return self.add(e)
+        if op == "mul":
+            return self.mul(e)
+        if op == "pow":
+            return self.pow(e)
+        raise _not_covered("printing of %s" % (e,))
+
+    def add(self, e):
+        out = []
+        for t in _ordered_terms(e):
+            s = self.expr(t)
+            if s.startswith("-"):
+                neg, s = True, s[1:].lstrip()
+            else:
+                neg = False
+            if not out:
+                out.append(("- " if self.latex and not t.is_numeric() else "-") + s if neg else s)
+            else:
+                out.append((" - " if neg else " + ") + s)
+        return "".join(out)
+
+    def split_mul(self, e):
+        """Product e as (coefficient, numerator factors, denominator
+        factors), the factors as (base, exponent) in SymPy's order."""
+        c = 1
+        num, den = [], []
+        for f in e.operands():
+            if f.is_numeric():
+                c = _num(f)
+                continue
+            b, x = f, 1
+            if _opname(f) == "pow":
+                fb, fx = f.operands()
+                if fx.is_numeric():
+                    v = _num(fx)
+                    if _sign(v) < 0:
+                        b, x = fb, _neg(v)
+                        den.append((b, x))
+                        continue
+            num.append((b, x))
+        num.sort(key=lambda p: _gen_key(p[0]))
+        den.sort(key=lambda p: _gen_key(p[0]))
+        return c, num, den
+
+    def factor_str(self, item):
+        b, x = item
+        # (an exact 1: a float power 1.0 is printed, 1/Z**1.0 as SymPy's)
+        if _is_one(x):
+            return self.paren(b, PREC_MUL)
+        return self.pow_str(b, x)
+
+    def pow_str(self, b, x):
+        if isinstance(x, tuple) and x == (1, 2):
+            return ("\\sqrt{%s}" if self.latex else "sqrt(%s)") % self.expr(b)
+        bs = self.paren(b, PREC_POW, strict=True)
+        if self.latex:
+            if isinstance(x, tuple):
+                xs = "\\frac{%d}{%d}" % x
+            else:
+                xs = self.number(x)
+            return "%s^{%s}" % (bs, xs)
+        if isinstance(x, tuple):
+            xs = "(%d/%d)" % x
+        else:
+            xs = self.number(x)
+            if _sign(x) < 0:
+                xs = "(%s)" % xs
+        return "%s**%s" % (bs, xs)
+
+    def mul(self, e):
+        c, num, den = self.split_mul(e)
+        neg = _sign(c) < 0
+        if neg:
+            c = _neg(c)
+        if isinstance(c, tuple):
+            cn, cd = c
+        else:
+            cn, cd = c, 1
+        nums = [self.factor_str(f) for f in num]
+        if self.latex and len(den) == 1 and _is_one(den[0][1]) and cd == 1:
+            dens = [self.expr(den[0][0])]
+        else:
+            dens = [self.factor_str(f) for f in den]
+        if cd != 1:
+            dens.insert(0, str(cd))
+        if self.latex:
+            parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
+            n = " ".join(parts) if parts else "1"
+            s = "\\frac{%s}{%s}" % (n, " ".join(dens)) if dens else n
+            return ("- " + s) if neg else s
+        parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
+        n = "*".join(parts) if parts else "1"
+        if dens:
+            if len(dens) == 1:
+                s = "%s/%s" % (n, dens[0])
+            else:
+                s = "%s/(%s)" % (n, "*".join(dens))
+        else:
+            s = n
+        return ("-" + s) if neg else s
+
+    def pow(self, e):
+        b, x = e.operands()
+        if x.is_numeric():
+            v = _num(x)
+            if _sign(v) < 0:
+                p = _neg(v)
+                if isinstance(p, float):
+                    return self.pow_str(b, v)
+                if self.latex:
+                    return "\\frac{1}{%s}" % (self.expr(b) if p == 1 else self.factor_str((b, p)))
+                if p == 1:
+                    return "1/%s" % self.paren(b, PREC_MUL, strict=True)
+                if isinstance(p, tuple) and p == (1, 2):
+                    return "1/sqrt(%s)" % self.expr(b)
+                return self.pow_str(b, v)
+            return self.pow_str(b, v)
+        bs = self.paren(b, PREC_POW, strict=True)
+        xs = self.paren(x, PREC_POW, strict=True)
+        return ("%s^{%s}" if self.latex else "%s**%s") % (bs, self.expr(x) if self.latex else xs)
+
+
+from sympy.matrices import Matrix  # noqa: E402
+
+
+try:
+    __import__("_not_yet").install(__name__, "abc")
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

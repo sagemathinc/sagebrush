@@ -18,7 +18,9 @@ Parts of this package are ported from scikit-learn 1.9.1 (https://github.com/sci
 - **`py/sklearn/model_selection/_sk_split.py`:** from `sklearn/model_selection/_split.py`: the splitters, `_validate_shuffle_split`, `check_cv`, `train_test_split` and the splitters' repr (`_pprint`, `_build_repr`).
 - **`py/sklearn/utils/_sk_extmath.py`:** `_approximate_mode`, `_incremental_mean_and_var` and `_safe_accumulator_op`, from `sklearn/utils/extmath.py`.
 - **`py/sklearn/pipeline.py`:** from `sklearn/pipeline.py`: Pipeline, make_pipeline and their helpers, and `_BaseComposition` from `sklearn/utils/metaestimators.py`.
-- **`py/sklearn/preprocessing/_sk_data.py`:** StandardScaler, `_handle_zeros_in_scale` and `_is_constant_feature`, from `sklearn/preprocessing/_data.py`.
+- **`py/sklearn/preprocessing/_sk_data.py`:** StandardScaler, MinMaxScaler, `_handle_zeros_in_scale` and `_is_constant_feature`, from `sklearn/preprocessing/_data.py`.
+- **`py/sklearn/preprocessing/_sk_encoders.py`:** OneHotEncoder, from `sklearn/preprocessing/_encoders.py`, and category handling from `sklearn/utils/_encode.py`.
+- **`py/sklearn/preprocessing/_sk_polynomial.py`:** PolynomialFeatures, from `sklearn/preprocessing/_polynomial.py`.
 - **`py/sklearn/dummy.py`:** from `sklearn/dummy.py`.
 - **`py/sklearn/utils/_sk_available_if.py`:** from `sklearn/utils/_available_if.py`.
 - **`py/sklearn/utils/_sk_stats.py`:** `_weighted_percentile`, from `sklearn/utils/stats.py`.

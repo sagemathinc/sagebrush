@@ -1,4 +1,4 @@
-// ci: web-sync.1 order=55 runner=bun
+// ci: web-sync.1 order=55 runner=bun solo
 // web/workspace/checkpoint.ts, BH-0b-2a (BH-0 server design r9 §5.2, §6.2, §7; the implementation map r2, a5cccbe9):
 // the exact cut, the checkpoint record and its exact hash, an install's checks with the bytes they hold, the outcome of
 // a registration from the server's answer, and the split of a batch to the rooms the server names.  Through the real

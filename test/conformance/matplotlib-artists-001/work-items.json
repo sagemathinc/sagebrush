@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "area": "Python plotting",
+  "product_issues": [
+    4157,
+    4158
+  ],
+  "accounting": {
+    "rows": 33,
+    "exact": 33,
+    "capability_gap_rows": 0,
+    "wrong_artist_geometry_observations": 0,
+    "tolerance_rows": 0
+  },
+  "groups": [],
+  "items": [],
+  "resolution": "Axes.arrow/pyplot.arrow (#4157), Axes.table/pyplot.table (#4158), pyplot.sca and the observer primitives (get_autoscalex_on/get_autoscaley_on, patches/tables, numpy.float64 limits) are in Sagebrush: all 33 rows exact, KNOWN empty."
+}

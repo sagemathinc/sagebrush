@@ -96,8 +96,10 @@ TABLE = {
     # (its _sk_limits module), refused with MemoryError before allocating,
     # read through sagebrush.limit: matrix_cells, the elements of a
     # confusion matrix (n_labels ** 2), StratifiedKFold's n_splits x n_classes
-    # allocation and the Dummy estimators' predictions (n_samples x n_classes
-    # or n_outputs); resample_samples, the samples resample draws past the
+    # allocation, the Dummy estimators' predictions (n_samples x n_classes
+    # or n_outputs) and the dense preprocessing expansions (OneHotEncoder's
+    # and PolynomialFeatures' n_samples x output columns, powers_);
+    # resample_samples, the samples resample draws past the
     # input's own
     "sklearn.matrix_cells": (UNLIMITED, 1, 2 ** 62),
     "sklearn.resample_samples": (UNLIMITED, 1, 2 ** 62),

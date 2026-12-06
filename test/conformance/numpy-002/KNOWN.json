@@ -1,0 +1,1471 @@
+{
+  "NP251-C2-linspace-step-004": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K01",
+    "reason": "retstep returns a Python float instead of NumPy float64 scalar; array and step numerical values agree.",
+    "observed": {
+      "id": "NP251-C2-linspace-step-004",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              1
+            ],
+            "values": {
+              "items": [
+                {
+                  "bits": "c008000000000000",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "bits": "4020000000000000",
+            "kind": "float"
+          }
+        ],
+        "kind": "tuple"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-linspace-step-005": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K02",
+    "reason": "retstep returns a Python float instead of NumPy float64 scalar; array and step numerical values agree.",
+    "observed": {
+      "id": "NP251-C2-linspace-step-005",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              5
+            ],
+            "values": {
+              "items": [
+                {
+                  "bits": "c008000000000000",
+                  "kind": "float"
+                },
+                {
+                  "bits": "bff0000000000000",
+                  "kind": "float"
+                },
+                {
+                  "bits": "3ff0000000000000",
+                  "kind": "float"
+                },
+                {
+                  "bits": "4008000000000000",
+                  "kind": "float"
+                },
+                {
+                  "bits": "4014000000000000",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "bits": "4000000000000000",
+            "kind": "float"
+          }
+        ],
+        "kind": "tuple"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-linspace-step-006": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K03",
+    "reason": "retstep returns a Python float instead of NumPy float64 scalar; array and step numerical values agree.",
+    "observed": {
+      "id": "NP251-C2-linspace-step-006",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              5
+            ],
+            "values": {
+              "items": [
+                {
+                  "bits": "c008000000000000",
+                  "kind": "float"
+                },
+                {
+                  "bits": "bff6666666666666",
+                  "kind": "float"
+                },
+                {
+                  "bits": "3fc99999999999a0",
+                  "kind": "float"
+                },
+                {
+                  "bits": "3ffcccccccccccd0",
+                  "kind": "float"
+                },
+                {
+                  "bits": "400b333333333334",
+                  "kind": "float"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "bits": "3ff999999999999a",
+            "kind": "float"
+          }
+        ],
+        "kind": "tuple"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-001": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K04",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-001",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              0,
+              0
+            ],
+            "values": {
+              "items": [],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              0,
+              0
+            ],
+            "values": {
+              "items": [],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-002": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K05",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-002",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              0,
+              0
+            ],
+            "values": {
+              "items": [],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              0,
+              0
+            ],
+            "values": {
+              "items": [],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-003": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K06",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-003",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              1
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              1
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "-1"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-004": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K07",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-004",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              1
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              1
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "-1"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-005": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K08",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-005",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              3,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              3,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-006": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K09",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-006",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              3
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              3
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-007": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K10",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-007",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              2,
+              0
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [],
+                  "kind": "list"
+                },
+                {
+                  "items": [],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              0
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [],
+                  "kind": "list"
+                },
+                {
+                  "items": [],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-008": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K11",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-008",
+      "value": {
+        "items": [
+          {
+            "dtype": "float64",
+            "kind": "array",
+            "shape": [
+              0,
+              2
+            ],
+            "values": {
+              "items": [],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              0,
+              2
+            ],
+            "values": {
+              "items": [],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-009": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K12",
+    "reason": "sparse=True is ignored: dense coordinate shapes are returned; container is a list instead of a tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-009",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              3,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              3,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-010": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K13",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-010",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              3,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              3,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-011": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K14",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-011",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              2,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "1"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "1"
+                        }
+                      ],
+                      "kind": "list"
+                    },
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "4"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "4"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              2,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        }
+                      ],
+                      "kind": "list"
+                    },
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              2,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "3"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "6"
+                        }
+                      ],
+                      "kind": "list"
+                    },
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "3"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "6"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-012": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K15",
+    "reason": "sparse=True is ignored: dense coordinate shapes are returned; container is a list instead of a tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-012",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              3
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              3
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-013": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K16",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-013",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              3
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "4"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              3
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "5"
+                    },
+                    {
+                      "kind": "int",
+                      "value": "8"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-014": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K17",
+    "reason": "Coordinate array shapes, dtypes and values agree, but meshgrid returns a list instead of the reference tuple.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-014",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              1,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "1"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "1"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "4"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "4"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              1,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "2"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              2,
+              1,
+              2
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "3"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "6"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                },
+                {
+                  "items": [
+                    {
+                      "items": [
+                        {
+                          "kind": "int",
+                          "value": "3"
+                        },
+                        {
+                          "kind": "int",
+                          "value": "6"
+                        }
+                      ],
+                      "kind": "list"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  },
+  "NP251-C2-meshgrid-errors-001": {
+    "owner": "numeric",
+    "backlog": "CONF-NP002-K18",
+    "reason": "An invalid indexing keyword is silently accepted instead of raising the reference ValueError.",
+    "observed": {
+      "id": "NP251-C2-meshgrid-errors-001",
+      "value": {
+        "items": [
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              1
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "1"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          },
+          {
+            "dtype": "int64",
+            "kind": "array",
+            "shape": [
+              1,
+              1
+            ],
+            "values": {
+              "items": [
+                {
+                  "items": [
+                    {
+                      "kind": "int",
+                      "value": "2"
+                    }
+                  ],
+                  "kind": "list"
+                }
+              ],
+              "kind": "list"
+            }
+          }
+        ],
+        "kind": "list"
+      },
+      "warnings": []
+    }
+  }
+}

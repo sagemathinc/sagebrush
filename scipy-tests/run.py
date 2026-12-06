@@ -36,13 +36,19 @@ files = sorted(f for f in programs if not args or any(a == f if a in programs el
 workers = min(8, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "8"))))
 
 
-def run(cmd):
-    p = subprocess.run(cmd, cwd=HERE, capture_output=True, timeout=300)
+# The reference NumPy runs on its X86_V3 (AVX2) loops on every machine NumPy dispatches to X86_V3, as in CI: its AVX-512 loops sum in
+# another order (last-bit differences, signed zeros) and drop elements in power/arctan2 reductions (numpy#33528).
+ORACLE_ENV = dict(os.environ)
+ORACLE_ENV.setdefault("NPY_DISABLE_CPU_FEATURES", "X86_V4 AVX512_ICL AVX512_SPR")
+
+
+def run(cmd, env=None):
+    p = subprocess.run(cmd, cwd=HERE, env=env, capture_output=True, timeout=300)
     return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
 
 
 def one(f):
-    return f, run([sys.executable, f]), run(["node", CLI, f])
+    return f, run([sys.executable, f], ORACLE_ENV), run(["node", CLI, f])
 
 
 def close(ref, got):
