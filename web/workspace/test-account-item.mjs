@@ -7,8 +7,9 @@
 //  - another answer (a 404, as the CLI's page gives): nothing in the bar;
 //  - signed out: "Sign in" in the bar, right of Share, to the site's sign-in and back to this page; the files' foot has
 //    no account;
-//  - signed in: the initial, its title the name and email; its menu (who, Sync and storage…, Sign out); Escape closes
-//    it; Sync and storage… opens the Storage panel; Sign out asks the server to sign out, then reloads;
+//  - signed in: the initial, its title the name and email; its menu (who, Account…, Sync and storage…, Sign out);
+//    Escape closes it; Account… opens the Account dialog (the account's own email and id, the id's Copy, Escape and
+//    Done close it); Sync and storage… opens the Storage panel; Sign out asks the server to sign out, then reloads;
 //  - File > Open…'s dialog: no account in it;
 //  - the Storage panel: its sync section says it is checking until sync's status is read, then, signed out, "Sign in";
 //  - the board page: the same, signed out, signed in (its menu) and for a 404;
@@ -61,6 +62,8 @@ ws.onmessage = (e) => {
 };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(J({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
+// (a trusted key press, as a person's: the browser's own handling (a modal's cancel) sees it, unlike a synthetic event)
+const press = async (key, code = key, keyCode = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode }); };
 const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
 const fails = [];
 let checks = 0;
@@ -136,9 +139,30 @@ try {
   await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
   const menu = await ev(`(() => { const m = document.querySelector("${SLOT} .sbacct-menu"); return { open: !m.hidden, who: m.querySelector(".sbacct-who").innerText.replace(/\\s+/g, " ").trim(), items: [...m.querySelectorAll("button")].map((b) => b.textContent), expanded: document.querySelector("${SLOT} .sbacct-btn").getAttribute("aria-expanded"), focus: document.activeElement?.textContent }; })()`);
   await shot("notebook-signed-in-menu");
-  check(menu.open && menu.who === "Ada Lovelace ada@example.org" && J(menu.items) === J(["Sync and storage…", "Sign out"]) && menu.expanded === "true" && menu.focus === "Sync and storage…", "its menu: who is signed in, Sync and storage…, Sign out (its first item focused)", menu);
+  check(menu.open && menu.who === "Ada Lovelace ada@example.org" && J(menu.items) === J(["Account…", "Sync and storage…", "Sign out"]) && menu.expanded === "true" && menu.focus === "Account…", "its menu: who is signed in, Account…, Sync and storage…, Sign out (its first item focused)", menu);
   await ev(`(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)`);
   check(await ev(`document.querySelector("${SLOT} .sbacct-menu").hidden && document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`), "Escape closes it, back to its button");
+  // Account…: the account's own email and id, a Copy for the id; Escape closes it, as Done does
+  await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
+  await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Account…").click()`);
+  check(await until(`!!document.querySelector("dialog.sbacct-dlg[open]")`, 5000), "Account… opens the Account dialog");
+  const dlg = await ev(`(() => { const d = document.querySelector("dialog.sbacct-dlg"); return { title: d.querySelector("h2").textContent, rows: [...d.querySelectorAll(".sbacct-row")].map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent, r.querySelector("button")?.textContent ?? null]), modal: d.matches(":modal"), menuHidden: document.querySelector("${SLOT} .sbacct-menu").hidden, focus: document.activeElement?.textContent }; })()`);
+  await shot("notebook-account-dialog");
+  check(dlg.title === "Account" && J(dlg.rows) === J([["Email", "ada@example.org", null], ["Account id", ME.account_id, "Copy"]]) && dlg.modal && dlg.menuHidden && dlg.focus === "Done", "…its email and Sagebrush account id (only the viewer's own), the id's Copy, modal, Done focused", dlg);
+  // Copy: the id itself on the clipboard (or, where the clipboard is refused, the id selected)
+  await send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: new URL(base).origin }).catch(() => {});
+  await ev(`[...document.querySelectorAll("dialog.sbacct-dlg button")].find((b) => b.textContent === "Copy").click()`);
+  await until(`["Copied", "Selected"].includes([...document.querySelectorAll("dialog.sbacct-dlg .sbacct-row button")][0]?.textContent)`, 3000);
+  const copied = await ev(`(async () => { const b = [...document.querySelectorAll("dialog.sbacct-dlg .sbacct-row button")][0]?.textContent; return { b, got: b === "Copied" ? await navigator.clipboard.readText() : String(getSelection()) }; })()`).catch((e) => ({ err: String(e) }));
+  check(copied.got === ME.account_id, "…Copy copies the id itself (or selects exactly it where the clipboard is refused)", copied);
+  // a person's Escape closes it and removes it, focus back on the account's button; so does Done
+  await press("Escape", "Escape", 27);
+  check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000) && await ev(`document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`), "…Escape closes it, removes it, focus back on the account's button", await ev(`document.activeElement?.className`).catch(() => null));
+  await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
+  await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Account…").click()`);
+  await until(`!!document.querySelector("dialog.sbacct-dlg[open]")`, 5000);
+  await ev(`[...document.querySelectorAll("dialog.sbacct-dlg button")].find((b) => b.textContent === "Done").click()`);
+  check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000) && await ev(`document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`), "…Done closes it, focus back on the account's button");
   await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
   await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Sync and storage…").click()`);
   check(await until(`[...document.querySelectorAll(".sbfprev h4")].some((h) => h.textContent === "Sync")`, 8000), "Sync and storage… opens the Storage panel, with its sync section");
@@ -170,7 +194,13 @@ try {
   await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
   const bItems = await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].map((b) => b.textContent)`);
   await shot("board-signed-in-menu");
-  check(J(bItems) === J(["Sync and storage…", "Sign out"]), "…its menu", bItems);
+  check(J(bItems) === J(["Account…", "Sync and storage…", "Sign out"]), "…its menu", bItems);
+  // the board's Account: inside the board's root (so the board holds its keys and clipboard while it is open, as for
+  // its own dialogs), and a person's Escape closes it
+  await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").click()`);
+  check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000), "the board page: Account… opens the dialog, inside the board's root");
+  await press("Escape", "Escape", 27);
+  check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000), "…a person's Escape closes it");
   mode = "none";
   check(await load(base + "board/"), "the board page, a 404: loaded");
   check(await ev(`!(${shown(B)})`), "the board page, a 404: nothing");

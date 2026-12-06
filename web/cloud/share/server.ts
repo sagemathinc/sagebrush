@@ -57,7 +57,7 @@
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
-import { grantTotals, handleGrantsAdmin } from "./grants.ts";
+import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeMirror, mirrorGone } from "../mirror/server.ts";
 import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
@@ -178,7 +178,7 @@ export const MAX_VERSIONS = 1000;
 export const MAX_AUTHOR = 200;
 const DEV_LIMITS: Limits = { tier: "dev", storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, private_links: false };
 /** Sagebrush's own free plan, the only plan with AUTH_PROVIDER "workos" until grants arrive (no CoCalc tier counts) */
-export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: 256 * 1024 * 1024, max_file_bytes: MAX_PUT, private_links: false };
+export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: FREE_STORAGE_BYTES, max_file_bytes: MAX_PUT, private_links: false };
 /**
  * A WorkOS session's life here (identity plan, sessions):
  * - It ends SESSION_DAYS after it began (abs_expires), whatever else happens; nothing moves that end.
@@ -1799,9 +1799,10 @@ function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
     db.prepare(`UPDATE grants SET revoked_at = COALESCE(revoked_at, ?3), revoked_by = COALESCE(revoked_by, 'purge'), revoke_reason = 'removed',
       note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, account_id = ?2,
       source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)`).bind(account, h, t),
-    // (a class it holds: its holder anonymized, its request id replaced and its revocation reason (free text) erased, as
-    // every grant's is; its title is the course's name, never the person's, and it stays active for its students)
-    db.prepare(`UPDATE grants SET account_id = ?2, source_ref = 'purged:' || id, request_hash = NULL, revoke_reason = CASE WHEN revoke_reason IS NULL THEN NULL ELSE 'removed' END WHERE account_id = ?1 AND id IN (SELECT grant_id FROM grant_classes)`).bind(account, h),
+    // (a class it holds: its holder anonymized, its request id replaced, and its free text erased as every grant's is: its
+    // revocation reason, and its title (an admin may have typed a name there); it stays active for its students, who
+    // don't need the title)
+    db.prepare(`UPDATE grants SET account_id = ?2, source_ref = 'purged:' || id, request_hash = NULL, note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, revoke_reason = CASE WHEN revoke_reason IS NULL THEN NULL ELSE 'removed' END WHERE account_id = ?1 AND id IN (SELECT grant_id FROM grant_classes)`).bind(account, h),
     db.prepare("UPDATE grants SET created_by = ?2 WHERE created_by = ?1").bind(account, h),
     db.prepare("UPDATE grants SET revoked_by = ?2 WHERE revoked_by = ?1").bind(account, h),
     db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1").bind(account),
