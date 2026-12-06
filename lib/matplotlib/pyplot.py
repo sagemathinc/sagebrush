@@ -3597,12 +3597,12 @@ def _hist_weights(weights, n):
     if name is None and vals and all(str(getattr(w, "dtype", "")) == "float32" for w in vals):
         name = "float32"  # (a list of float32 scalars is a float32 array to NumPy)
     if name is None and vals and all(isinstance(w, int) for w in vals):
-        # (Python integers as NumPy types them: int64 if they fit, else uint64 if none is negative, else exact
-        # objects when one is past both, else float64)
+        # (Python integers as NumPy types them: each one int64 if it fits, else uint64, else an exact object; the
+        # array int64 or uint64 when all of them are, objects when one is, else float64, int64 and uint64's promotion)
         lo_w, hi_w = min(vals), max(vals)
         if -(1 << 63) <= lo_w and hi_w < (1 << 63):
             name = "int64"
-        elif lo_w >= 0 and hi_w < (1 << 64):
+        elif lo_w >= (1 << 63) and hi_w < (1 << 64):
             name = "uint64"
         elif hi_w >= (1 << 64) or lo_w < -(1 << 63):
             name = "object"
