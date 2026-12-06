@@ -249,13 +249,13 @@ _f64new = float.__new__
 _fabs, _fle = _F.__abs__, _F.__le__
 
 
-def _fin(v):
+def _fin(v, _fle=_fle, _fabs=_fabs, _FMAX=_FMAX):
     # (finite, tested without making a NaN or an infinity: none is computed on this path, as a NaN made here can
     # change the bits a later NaN result gets)
     return _fle(_fabs(v), _FMAX)
 
 
-def _f64_fast(op, rop, _cls=float64):
+def _f64_fast(op, rop, _cls=float64, _F=_F, _f64new=_f64new, _fin=_fin, _FMAX=_FMAX):
     fwd = getattr(_F, op)
     slow, rslow = float64.__dict__[op], float64.__dict__[rop]
 
@@ -286,7 +286,7 @@ for _op in ("add", "sub", "mul"):
     setattr(float64, "__r%s__" % _op, _rv)
 
 
-def _f64_truediv_fast(_cls=float64):
+def _f64_truediv_fast(_cls=float64, _F=_F, _f64new=_f64new, _fin=_fin, _FMAX=_FMAX):
     slow, rslow = float64.__dict__["__truediv__"], float64.__dict__["__rtruediv__"]
     div = _F.__truediv__
 
@@ -315,7 +315,7 @@ def _f64_truediv_fast(_cls=float64):
 float64.__truediv__, float64.__rtruediv__ = _f64_truediv_fast()
 
 
-def _f64_cmp_fast(op, _t, _f, _cls=float64):
+def _f64_cmp_fast(op, _t, _f, _cls=float64, _F=_F):
     fwd = getattr(_F, op)
     slow = float64.__dict__[op]
 
@@ -331,7 +331,7 @@ def _f64_cmp_fast(op, _t, _f, _cls=float64):
 
 
 
-def _f64_unop(fast, slow, _cls=float64):
+def _f64_unop(fast, slow, _cls=float64, _F=_F, _f64new=_f64new):
     def f(self):
         # (a NaN keeps the ufunc's path: its sign bit as NumPy sets it)
         return _f64new(_cls, fast(self)) if type(self) is _cls and _F.__eq__(self, self) else slow(self)

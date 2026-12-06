@@ -39,3 +39,8 @@ _t = np.True_
 np.True_ = "rebound"
 print(repr(np.float64(1.0) < np.float64(2.0)), repr(np.float64(1.0).__lt__(2.0)))
 np.True_ = _t
+# (the module's private names rebound: the fast methods keep their own)
+_saved = (getattr(np, "_F", None), getattr(np, "_f64new", None))
+np._F, np._f64new = np.float32, np.float32.__new__
+print(repr(np.float64(0.5).__radd__(16777217)), repr(abs(np.float64(-16777217.0))))
+np._F, np._f64new = _saved
