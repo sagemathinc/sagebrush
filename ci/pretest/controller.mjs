@@ -164,7 +164,9 @@ export function workerArgv({ repo, master, head, tree, jobs, long }) {
   return ["--repo", repo, "--master", master, "--head", head, "--tree", tree, ...chunks.flatMap((c) => ["--jobs", c]), "--out", RESULT, ...(long ? ["--long"] : [])];
 }
 
-// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  No
+// ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  A run that
+// outlives its timeout on a live VM is the PR's (a hang, as a GitHub job's timeout is): red, final, never retried, so a
+// PR can't buy itself another VM's minutes by hanging (sec2 F4).  No
 // capacity (vm.mjs's WORKERS or DAY_USD, a quota, or no spot capacity) is waited out with backoff, never a failure of
 // the PR under test, and doesn't use up the retry.  A refusal of rights isn't retried: the project isn't as set up, so
 // the controller stops.
@@ -217,7 +219,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     const timeoutMs = (jobs.minutes + 20) * 60_000;
     const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
-    if (x.timedOut) return out("infra", { why: "timeout" });
+    if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
     if (!res.ok) return out("infra", { why: res.why });
@@ -257,6 +259,7 @@ export function parseArgs(argv) {
     const k = argv[i];
     if (k === "--long") a.long = true;
     else if (k === "--post") a.post = true;
+    else if (k === "--shadow") a.shadow = true;
     else if (k === "--app-id" && i + 1 < argv.length) a.appId = argv[++i];
     else if (k === "--installation-id" && i + 1 < argv.length) a.installationId = argv[++i];
     else if (k === "--kms-key-version" && i + 1 < argv.length) a.kmsKeyVersion = argv[++i];
@@ -305,7 +308,7 @@ export function runPreflight(log = console.log) {
   return r.status === 0;
 }
 
-// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, a neutral check posted)
+// ---- step 1: the PRs one after another, each line appended as it's done (and, with post, its check posted)
 export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   let wrote = 0;
@@ -352,10 +355,10 @@ export async function wire(a, { vmModule = null, fetch: f = fetch } = {}) {
   const vm = makeVm(vmModule, a);
   let post = null, check = null;
   if (a.post) {
-    const { checkRun, kmsKey, kmsSigner, postNeutral } = await import("./github.mjs");
+    const { checkRun, kmsKey, kmsSigner, postCheck } = await import("./github.mjs");
     const sign = kmsSigner({ token: vmModule.metadataToken, key: kmsKey(Number(a.kmsKeyVersion ?? 1)), fetch: f });
     const installationId = a.installationId ?? null;
-    post = (line) => postNeutral(line, { appId: a.appId, installationId, sign, fetch: f });
+    post = (line) => postCheck(line, { appId: a.appId, installationId, shadow: a.shadow === true, sign, fetch: f });
     // (a train's check run: created, then updated: train.mjs)
     check = (id, body) => checkRun(id, body, { appId: a.appId, installationId, sign, fetch: f, what: "train check" });
   }

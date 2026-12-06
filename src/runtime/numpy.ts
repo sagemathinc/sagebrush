@@ -5168,11 +5168,24 @@ function strWhere(c: NDArray, x: any, y: any): StrArray {
   loop3(shape, bstrides(c, shape), c.offset, bstrides(N(X), shape), X.offset, bstrides(N(Y), shape), Y.offset, (pc, px, py, k) => (od[k] = c.data[pc] !== 0 ? X.data[px] : Y.data[py]));
   return out;
 }
+// (concatenate's shape checks, as NumPy's, for every dtype: each array against the first, its number of
+// dimensions and then each dimension but the axis, in NumPy's words with the index of the array that differs)
+function concatShapes(shapes: number[][], ax: number): void {
+  const first = shapes[0], nd = first.length;
+  for (let i = 1; i < shapes.length; i++) {
+    const sh = shapes[i];
+    if (sh.length !== nd) raise(T.ValueError, `all the input arrays must have same number of dimensions, but the array at index 0 has ${nd} dimension(s) and the array at index ${i} has ${sh.length} dimension(s)`);
+    for (let d = 0; d < nd; d++) {
+      if (d !== ax && sh[d] !== first[d]) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension ${d}, the array at index 0 has size ${first[d]} and the array at index ${i} has size ${sh[d]}`);
+    }
+  }
+}
+
 function strConcat(arrs: StrArray[], axis: number): StrArray {
   const nd = arrs[0].ndim;
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
-  for (const a of arrs.slice(1)) if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
+  concatShapes(arrs.map((a) => a.shape), ax);
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = strEmpty(shape, strDtype(Math.max(...arrs.map((a) => a.dt.n))));
@@ -5754,7 +5767,7 @@ function objConcat(arrs: any[], axis: number): ObjArray {
   const nd = os[0].ndim;
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
-  for (const a of os.slice(1)) if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
+  concatShapes(os.map((a: ObjArray) => a.shape), ax);
   const shape = os[0].shape.slice();
   shape[ax] = os.reduce((s, a) => s + a.shape[ax], 0);
   const out = objEmpty(shape);
@@ -6824,11 +6837,9 @@ function concat(arrs: NDArray[], axis: number): NDArray {
   const nd = arrs[0].ndim;
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
+  concatShapes(arrs.map((a) => a.shape), ax);
   let dt = arrs[0].dt;
-  for (const a of arrs.slice(1)) {
-    if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
-    dt = promote(dt, a.dt);
-  }
+  for (const a of arrs.slice(1)) dt = promote(dt, a.dt);
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = empty(shape, dt);

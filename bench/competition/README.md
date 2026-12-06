@@ -123,7 +123,8 @@ either fails:
 - **exactly, in Python**, trusting no system: products by multiplying (zmul
   exactly, fpmul at random points modulo p); factorizations by multiplying
   the factors back, and their number of irreducible factors against Sage's;
-  gcds by dividing both inputs; the determinant by Chinese remaindering past
+  gcds by dividing both inputs, and by being primitive with cofactors
+  coprime modulo a prime (so a too-small gcd, such as 1, is wrong); the determinant by Chinese remaindering past
   twice Hadamard's bound; the rank modulo two primes (with the inner
   dimension 150 as the upper bound, that proves it); the Smith form by its
   divisibility chain and the product of its diagonal against |det|; LLL by
@@ -135,7 +136,10 @@ either fails:
   the fundamental unit by its norm.
 
 The class groups, class number and modular forms are compared with Sage
-only; there, and for cyclic-n, Sage's cell shows "(ref)".
+only; there, and for cyclic-n, Sage's cell shows "(ref)". That a factor is
+irreducible is also checked only against Sage, by the factor count: a
+factorization with two factors merged into one passes the exact checks,
+and so would Sage's own.
 
 ## Output format
 

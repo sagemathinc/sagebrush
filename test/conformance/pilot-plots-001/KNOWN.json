@@ -48,38 +48,6 @@
       },
       "reason": "Public artist API TypeError: '_Artist' object is not iterable"
     },
-    "PLOT-invalid-length-0": {
-      "observed": {
-        "id": "PLOT-invalid-length-0",
-        "value": 1,
-        "warnings": []
-      },
-      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
-    },
-    "PLOT-invalid-length-1": {
-      "observed": {
-        "id": "PLOT-invalid-length-1",
-        "value": 1,
-        "warnings": []
-      },
-      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
-    },
-    "PLOT-invalid-length-2": {
-      "observed": {
-        "id": "PLOT-invalid-length-2",
-        "value": 1,
-        "warnings": []
-      },
-      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
-    },
-    "PLOT-invalid-length-3": {
-      "observed": {
-        "id": "PLOT-invalid-length-3",
-        "value": 1,
-        "warnings": []
-      },
-      "reason": "plot accepts incompatible first dimensions instead of the recorded ValueError."
-    },
     "PLOT-quiver-0": {
       "observed": {
         "error": {

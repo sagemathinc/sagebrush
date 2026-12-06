@@ -1,7 +1,9 @@
 // The pretest service's one GitHub write (design: the pretest service, §4 "The GitHub App" and C4; the coordinator's
-// ruling for step 1): a completed check run named `pretest`, conclusion neutral, on the head the controller measured,
-// with the measurement as its text.  Step 1 posts nothing else: no status, no comment.  Neutral is informational only
-// while `pretest` is not a required check (GitHub counts neutral as passing for a required one): never make it required.
+// ruling for step 1): a completed check run named `pretest` on the head the controller measured, with the measurement
+// as its text.  It posts nothing else: no status, no comment.  Its conclusion (conclusionOf): success only for green,
+// failure for every other outcome (red, infra, conflict, rights, error), so it can gate as a required check; neutral
+// only in shadow mode, ci/pretest/app.json's explicit "shadow": true, which must never be a required check (GitHub
+// counts neutral as passing for a required one).
 //
 // The credential path, all on the controller and never logged or stored:
 //   1. an App JWT (RS256), signed by Cloud KMS asymmetricSign with the App's key, which never leaves KMS; the call
@@ -28,6 +30,8 @@ const JOB = /^[a-z0-9][a-z0-9-]*$/;
 const OUTCOMES = ["green", "red", "infra", "conflict", "rights", "error"];
 const STATUSES = ["pass", "fail", "missing"];
 const SUMMARY_MAX = 4000;
+// (gating: never neutral; anything but green, an outcome this module doesn't know included, is a failure)
+export const conclusionOf = (outcome, shadow) => (shadow === true ? "neutral" : outcome === "green" ? "success" : "failure");
 
 const b64url = (b) => Buffer.from(b).toString("base64url");
 // (this module's own failures say only a fixed text and a status; anything else, a JSON parse error say, can quote
@@ -37,7 +41,7 @@ const failWhy = (e) => (e instanceof PostError ? e.message : `${e?.name ?? "erro
 const json = async (r, what) => { try { return await r.json(); } catch { throw new PostError(`${what}: unreadable response`); } };
 
 // ---- the check run's text, from the controller's line only (C4)
-export function checkText(line) {
+export function checkText(line, { shadow = false } = {}) {
   const outcome = OUTCOMES.includes(line?.outcome) ? line.outcome : "error";
   const short = (s) => (SHA.test(String(s)) ? String(s).slice(0, 8) : "?");
   // (every job counts, and the counts come first, so they always fit; names are listed whole within what's left of
@@ -48,8 +52,10 @@ export function checkText(line) {
   const title = outcome === "conflict" ? `measured: conflicts with master ${short(line.master)}`
     : `measured: ${outcome} vs master ${short(line.master)}, ${jobs.length} jobs${mins}`;
   const lines = [
-    "Pretest step 1: a measurement only, posted as neutral. It is meant to be informational; it must not be made a required",
-    "check, since GitHub counts neutral as passing for a required check.",
+    ...(shadow
+      ? ["Pretest shadow: a measurement only, posted as neutral. It is meant to be informational; it must not be made a required",
+        "check, since GitHub counts neutral as passing for a required check."]
+      : ["Pretest: success only when every job passed on the merged tree; any other outcome (red, infra, conflict, error) is a failure."]),
     "",
     `- master: ${short(line?.master)}; head: ${short(line?.head)}; merged tree: ${short(line?.tree)}`,
     `- outcome: ${outcome}`,
@@ -128,12 +134,12 @@ export async function installationToken({ jwt, fetch: f = fetch, installationId 
 // completed, neutral, with the controller's whole line as raw JSON in output.text for the train's lander.  The line is
 // the controller's own (C4): its plan's names, its outcomes, counts, SHAs and times; nothing a worker wrote.
 export const TEXT_MAX = 60_000;
-export function trainCheck(id, line, { done = null, of = null } = {}) {
+export function trainCheck(id, line, { done = null, of = null, shadow = false } = {}) {
   const tid = String(id).replace(/[^A-Za-z0-9._-]/g, "?").slice(0, 100);
   if (done != null) {
     return { title: `train ${tid}: running, ${done} of ${of} lanes done`.slice(0, 200), summary: `Train ${tid}: in progress (${done} of ${of} lanes done).` };
   }
-  const { title, summary } = checkText(line);
+  const { title, summary } = checkText(line, { shadow });
   let text = JSON.stringify(line);
   // (too long for the field: the jobs' map is dropped, never the outcome; the summary still counts every job)
   if (text.length > TEXT_MAX) text = JSON.stringify({ ...line, jobs: {}, seconds: {}, truncated: true });
@@ -164,14 +170,16 @@ export async function checkRun(id, body, { appId, installationId = null, sign, f
   }
 }
 
-// One neutral check run on the measured head.  -> true when GitHub took it; false (with only a status logged) when not
-export async function postNeutral(line, { appId, installationId = null, sign, fetch: f = fetch, now = Date.now, log = console.log }) {
+// One completed check run on the measured head, its conclusion conclusionOf(outcome, shadow).  -> true when GitHub took
+// it; false (with only a status logged) when not
+export async function postCheck(line, { appId, installationId = null, shadow, sign, fetch: f = fetch, now = Date.now, log = console.log }) {
+  if (typeof shadow !== "boolean") throw new Error("postCheck: shadow is true or false");
   if (!SHA.test(String(line?.head))) return false;
   try {
     const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f, installationId });
-    const { title, summary } = checkText(line);
+    const { title, summary } = checkText(line, { shadow });
     const r = await gh(f, "POST", `/repos/${OWNER}/${REPO}/check-runs`, `token ${token}`, {
-      name: "pretest", head_sha: line.head, status: "completed", conclusion: "neutral",
+      name: "pretest", head_sha: line.head, status: "completed", conclusion: conclusionOf(line.outcome, shadow),
       completed_at: new Date(now()).toISOString(), output: { title, summary },
     });
     if (r.status !== 201) {

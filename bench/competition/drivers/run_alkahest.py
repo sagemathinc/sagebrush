@@ -19,7 +19,9 @@ os.environ.setdefault("RAYON_NUM_THREADS", "1")  # before the import: the Groebn
 import alkahest as ak  # noqa: E402
 import alkahest.experimental  # noqa: E402,F401  (a submodule the package doesn't import itself: Lattice)
 
-CAP, SLOW = 300.0, 10.0
+CAP, SLOW = float(os.environ.get("BENCH_CAP", "300")), 10.0
+if hasattr(sys, "set_int_max_str_digits"):
+    sys.set_int_max_str_digits(0)  # the integer-relation lattices have entries of up to 5100 digits
 
 
 class NotSupported(Exception):
@@ -226,11 +228,16 @@ ABSENT = {
 }
 
 
+def problem(pid):
+    """PROBLEMS[pid]; every other id starting with "lll" is an LLL problem too."""
+    return PROBLEMS.get(pid) or (p_lll if pid.startswith("lll") else None)
+
+
 def time_problem(pid, inp):
     times, total, answer = [], 0.0, None
     try:
         while True:
-            args, run, canon = PROBLEMS[pid](inp)  # a fresh input (and pool) each run
+            args, run, canon = problem(pid)(inp)  # a fresh input (and pool) each run
             gc.collect()
             t0 = time.perf_counter()
             answer = run(*args)
@@ -252,7 +259,7 @@ def main():
         ids = json.load(open(os.path.join(indir, "problems.json")))
     doc = {"system": "alkahest", "version": "alkahest %s" % getattr(ak, "__version__", "?"), "results": {}}
     for pid in ids:
-        if pid in ABSENT or pid not in PROBLEMS:
+        if pid in ABSENT or problem(pid) is None:
             doc["results"][pid] = {"status": "not supported", "error": ABSENT.get(pid, "no driver code")}
         else:
             inp = json.load(open(os.path.join(indir, pid + ".json")))
