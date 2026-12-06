@@ -150,7 +150,7 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
- "src/local-gateway.ts :: outputKind :: if (x && typeof x === \"object\" && typeof x.ename === \"string\" && typeof x.evalue === \"string\") k = { exception: { ename: x.ename.slice(0, 64), evalue: x.evalue.slice(0, EVALUE_MAX) } }; #0": {
+ "src/local-gateway.ts :: outputKind :: if (x && typeof x === \"object\" && typeof x.ename === \"string\" && typeof x.evalue === \"string\") k = { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, EVALUE_MAX) } }; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"

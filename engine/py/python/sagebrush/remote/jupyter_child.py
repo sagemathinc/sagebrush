@@ -16,7 +16,9 @@ What it maps (Jupyter's iopub, for the run's own request only):
     display_data, update_display_data,
     execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
-                                               evalue}, mark} (child.py's tag), then {id, done, error, ename}
+                                               evalue}, mark} (child.py's tag: the evalue in the first piece,
+                                               "" in the rest; each line at most OUT_PIECE bytes), then
+                                               {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
 Sage mode: a kernel whose language is Sage (sagemath's) is sent the cell as written; any other is sent it
@@ -45,7 +47,7 @@ from sagebrush.remote.child import DISPLAY_MAX, _CELL, _NAME, _SEED
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
 OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
-TAGGED_PIECE = OUT_PIECE - 8 * 1024  # (a traceback's pieces: room in the line for its tag, an evalue of at most 4096)
+EVALUE_MAX = 4096  # (child.py's: an error's evalue, clipped, in its first piece only)
 IPC_PATH_MAX = 100  # (an ipc socket's path, under AF_UNIX's 104-108 bytes with the port's digits)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -274,10 +276,27 @@ class JupyterKernel:
             msg["ename"] = (ename or "Exception")[:64]
         self.send(msg)
 
-    def _out(self, text, stream, rid, tag=None):
-        n = TAGGED_PIECE if tag else OUT_PIECE
-        for i in range(0, len(text), n):
-            self.send({"out": text[i:i + n], "stream": stream, "id": rid, **(tag or {})})
+    def _out(self, text, stream, rid, tag=None, rest=None):
+        if not tag:
+            for i in range(0, len(text), OUT_PIECE):
+                self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid})
+            return
+        # (tagged: each piece's whole line, its tag with it, at most OUT_PIECE bytes, as session._Capture's; the
+        #  first piece with tag, the rest with rest)
+        i = 0
+        while i < len(text) or i == 0:
+            t = tag if i == 0 else (rest or tag)
+            k = min(len(text) - i, OUT_PIECE)
+            while True:
+                msg = {"out": text[i:i + k], "stream": stream, "id": rid, **t}
+                size = len(json.dumps(msg)) + 1  # (ASCII: escaped)
+                if size <= OUT_PIECE or k <= 1:
+                    break
+                k = max(1, min(k - 1, k * (OUT_PIECE - 64) // size))
+            self.send(msg)
+            i += k
+            if i >= len(text):
+                break
 
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
@@ -309,9 +328,9 @@ class JupyterKernel:
             elif t == "error":
                 tb = "\n".join(c.get("traceback") or ["%s: %s" % (ename, c.get("evalue", ""))])
                 self.marks += 1
-                tag = {"exception": {"ename": str(c.get("ename") or "Exception")[:64], "evalue": str(c.get("evalue", ""))[:4096]},
-                       "mark": self.marks}
-                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag)
+                en = str(c.get("ename") or "Exception")[:64]
+                tag = {"exception": {"ename": en, "evalue": str(c.get("evalue", ""))[:EVALUE_MAX]}, "mark": self.marks}
+                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag, {"exception": {"ename": en, "evalue": ""}, "mark": self.marks})
         try:
             reply = self.kc.get_shell_msg(timeout=5)
             while reply.get("parent_header", {}).get("msg_id") != mid:

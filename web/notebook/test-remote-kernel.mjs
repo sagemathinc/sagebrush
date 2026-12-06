@@ -355,17 +355,19 @@ const lastRun = (fake) => fake.runs.get([...fake.runs.keys()].pop());
       { type: "stream", name: "stderr", text: "x\n", exception: { ename: 1, evalue: "bad" }, mark: 6 },
       { type: "stream", name: "stdout", text: "y\n", result: "yes" },
       { type: "stream", name: "stdout", text: "z\n", result: true, mark: -1 },
+      { type: "stream", name: "stderr", text: "w\n", exception: { ename: "W", evalue: "x".repeat(4095) + "\u{1F600}!" }, mark: 7 },
       { type: "display", data: { "text/plain": "V" }, result: true },
       { type: "display", data: { "text/plain": "D" } },
     ],
     outcome: { status: "error", ms: 1, ename: "ValueError" },
   });
   const sMarked = await run(kernel, "marked");
-  check(sMarked.terminal?.[0] === "done" && text(sMarked) === "p\n2\nTraceback\nValueError: bad\nx\ny\nz\n", "marked outputs: their text unchanged, in order");
+  check(sMarked.terminal?.[0] === "done" && text(sMarked) === "p\n2\nTraceback\nValueError: bad\nx\ny\nz\nw\n", "marked outputs: their text unchanged, in order");
   check(JSON.stringify(sMarked.kinds) === JSON.stringify([
     undefined, { result: true, mark: 4 },
     { exception: { ename: "ValueError", evalue: "bad" }, mark: 5 }, { exception: { ename: "ValueError", evalue: "bad" }, mark: 5 },
     undefined, undefined, { result: true },
+    { exception: { ename: "W", evalue: "x".repeat(4095) + "\u{1F600}" }, mark: 7 },
   ]), `marked outputs: the sink is told the error (one mark for its chunks) and the value; a malformed kind is dropped: ${JSON.stringify(sMarked.kinds)}`);
   check(JSON.stringify(sMarked.results) === "[true,false]", "marked outputs: a value's display says result, a display() doesn't");
 

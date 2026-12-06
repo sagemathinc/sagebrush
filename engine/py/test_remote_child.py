@@ -128,16 +128,45 @@ def test_error_and_value_marked():
     ms = msgs("r%d" % k.n)
     assert ms and all(m["stream"] == "stderr" and m["exception"] == {"ename": "ValueError", "evalue": "bad"} for m in ms), ms
     assert len({m["mark"] for m in ms}) == 1 and "ValueError: bad" in err and done.get("ename") == "ValueError", (ms, done)
-    # (a long one: every chunk tagged, the same mark, its evalue clipped, each line within the wire's bound)
+    # (a long one: every chunk tagged, the same mark, each line within the wire's bound; the evalue, clipped, in the
+    #  first chunk only, the rest say "", so the retained events carry no copies of it)
     k.run("raise ValueError('x' * 200000)")
     ms = msgs("r%d" % k.n)
     assert len(ms) > 2 and len({m["mark"] for m in ms}) == 1, len(ms)
-    assert all(m["exception"] == {"ename": "ValueError", "evalue": "x" * 4096} for m in ms)
-    assert max(len(json.dumps(m)) for m in ms) <= 64 * 1024 + 1024, max(len(json.dumps(m)) for m in ms)
-    # (an error whose str() raises: an empty evalue, still the error)
-    k.run("class E(Exception):\n    def __str__(self):\n        raise RuntimeError\nraise E()")
+    assert ms[0]["exception"] == {"ename": "ValueError", "evalue": "x" * 4096}, ms[0]["exception"]
+    assert all(m["exception"] == {"ename": "ValueError", "evalue": ""} for m in ms[1:])
+    assert max(len(json.dumps(m)) for m in ms) <= 64 * 1024, max(len(json.dumps(m)) for m in ms)
+    k.run("raise ValueError('\\U0001F600' * 4096)")  # (the clip counts code points: all 4096, none cut in two)
     ms = msgs("r%d" % k.n)
-    assert ms and all(m["exception"] == {"ename": "E", "evalue": ""} for m in ms), ms
+    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and max(len(json.dumps(m)) for m in ms) <= 64 * 1024
+    # (an error whose str() raises: traceback's own text for it, str() run once, as the traceback shows it)
+    k.run("calls = []\nclass E(Exception):\n    def __str__(self):\n        calls.append(1)\n        raise RuntimeError\nraise E()")
+    ms = msgs("r%d" % k.n)
+    assert ms and ms[0]["exception"] == {"ename": "E", "evalue": "<exception str() failed>"}, ms
+    out, _, _, _ = k.run("len(calls)")
+    assert out == "1\n", out
+    k.run("calls = []\nclass Counted(Exception):\n    def __str__(self):\n        calls.append(None)\n        return str(len(calls))\nraise Counted()")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "Counted", "evalue": "1"} and "Counted: 1" in "".join(m["out"] for m in ms), ms[0]
+    out, _, _, _ = k.run("len(calls)")
+    assert out == "1\n", out  # (its __str__ ran once: for the traceback and the evalue both)
+    # (one whose str() raises SystemExit: the kernel survives, as before)
+    _, err, _, done = k.run("class Bad(Exception):\n    def __str__(self):\n        raise SystemExit(7)\nraise Bad()")
+    assert done.get("ename") == "Bad" and "Bad" in err, (err, done)
+    out, _, _, done = k.run("42")
+    assert out == "42\n" and "error" not in done, (out, done)
+    # (a KeyboardInterrupt raised, as a Stop's: the run's error, its str() its evalue, the text as before)
+    _, err, _, done = k.run("raise KeyboardInterrupt('manual')")
+    ms = msgs("r%d" % k.n)
+    assert [m.get("exception") for m in ms] == [{"ename": "KeyboardInterrupt", "evalue": "manual"}], ms
+    assert err == "KeyboardInterrupt: the computation was interrupted\n" and done.get("ename") == "KeyboardInterrupt", (err, done)
+    # (a reactive cell's renamed `_` names: as written in ename and evalue, as the traceback shows them)
+    k.run("_nope_q + 1", mangle="c9")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "NameError", "evalue": "name '_nope_q' is not defined"}, ms[0]
+    k.run("class _Oops(Exception):\n    pass\nraise _Oops('x')", mangle="c9")
+    ms = msgs("r%d" % k.n)
+    assert ms[0]["exception"] == {"ename": "_Oops", "evalue": "x"} and "_cell_" not in "".join(m["out"] for m in ms), ms[0]
     # (a rich value: its display says result; display() and a value's show() don't)
     k.run("class R:\n    def _repr_html_(self):\n        return '<b>r</b>'\ndisplay(R())\nR()")
     ms = msgs("r%d" % k.n)

@@ -1407,6 +1407,28 @@ async def test_real_kernel_error_and_value_marked():
 
 
 @aio
+async def test_real_kernel_long_marked_traceback_replays():
+    # (a traceback near the run's retained-events bound: its error's evalue rides in its first chunk only, so the
+    #  tagged events are no bigger than the untagged ones were and all of it still replays from cursor 0)
+    s, c, gw, p = await real()
+    try:
+        p.frame("g.run", {"b": "b1"}, run_body("r1", code="raise ValueError('\\U0001F600' * 300000)"))
+        await until(lambda: gw.binding.runs["r1"].outcome, 120)
+        rid = p.frame("g.events", {"b": "b1", "r": "r1", "after": 0})
+        await until(lambda: p.answers(rid), 60)
+        assert p.answers(rid)[0]["status"] == 200, p.answers(rid)[0]  # (410 if its first events were evicted)
+        await until(lambda: p.answers(rid)[-1].get("end"), 60)
+        fr = p.answers(rid)
+        ev = [json.loads(f["chunk"].split("data: ", 1)[1]) for f in fr if "chunk" in f]
+        st = [e for e in ev if e["type"] == "stream"]
+        assert ev[0]["seq"] == 1 and len(st) > 1 and len({e["mark"] for e in st}) == 1, (ev[0], len(st))
+        assert st[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(e["exception"]["evalue"] == "" for e in st[1:])
+        assert "".join(e["text"] for e in st).count("\U0001F600") >= 300000
+    finally:
+        gw.shutdown()
+
+
+@aio
 async def test_real_kernel_sage_and_complete():
     s, c, gw, p = await real()
     try:

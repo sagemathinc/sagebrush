@@ -58,10 +58,17 @@ const ENVELOPE_MIME = "application/vnd.sagebrush.envelope.v1+json";
 // (a stream event's kind, as the gateway says it: the run's error ({exception: {ename, evalue}}) or its value
 //  ({result: true}), with its mark, for the sink to keep as Jupyter's error or execute_result, as a local kernel's
 //  (worker-kernel.js); checked here too, as the gateway is another machine's: anything else, the text unmarked)
+// (the first n code points of s, as Python's s[:n]: never half of a surrogate pair)
+const clipPoints = (s, n) => {
+  if (s.length <= n) return s;
+  let i = 0;
+  for (let k = 0; k < n && i < s.length; k++) i += s.codePointAt(i) > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+};
 function streamKind(ev) {
   const mark = Number.isSafeInteger(ev.mark) && ev.mark > 0 ? ev.mark : undefined;
   const x = ev.exception;
-  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") return { exception: { ename: x.ename.slice(0, 64), evalue: x.evalue.slice(0, 4096) }, mark };
+  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") return { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, 4096) }, mark };
   if (ev.result === true) return { result: true, mark };
   return undefined;
 }

@@ -18,7 +18,8 @@ Out:
                                                     {ename, evalue}, the text is the run's error's traceback;
                                                     `result`: true, the text is the run's value; `mark`: which
                                                     one, the same number in each chunk of one, as
-                                                    src/notebook-session.ts says them)
+                                                    src/notebook-session.ts says them; an error's evalue is in its
+                                                    first chunk, the later ones say "")
     {id, display: {mime: data}, result?}            (a MIME bundle, each at most DISPLAY_MAX; `result`: the run's
                                                     value, not a display() call's)
     {id, done: true, ms, error?: true, ename?}     (ename: the exception's type name, KeyboardInterrupt for a Stop)
@@ -92,11 +93,27 @@ class _Kernel:
 
     # ---- output
     def tagged(self, text, stream, tag):
-        """text written as the run's error or its value: in messages of its own, each with tag and its mark."""
+        """text written as the run's error or its value: in messages of its own, each with tag and its mark (tag's
+        "rest", when given, is what the chunks after the first say instead)."""
         self.out.flush()
         self.marks += 1
-        self.out.write(text, stream, {**tag, "mark": self.marks})
+        tag = {**tag, "mark": self.marks}
+        if "rest" in tag:
+            tag["rest"] = {**tag["rest"], "mark": self.marks}
+        self.out.write(text, stream, tag)
         self.out.flush()
+
+    def tagged_error(self, text, ename, evalue):
+        """A run's error: its traceback text, tagged with {exception: {ename, evalue}} as a local kernel says it, a
+        cell's renamed `_` names shown as written in all three; the evalue (clipped) goes with the first chunk only,
+        the rest say an empty one, so a long traceback's chunks carry no repeated copies of it (the gateway's
+        retained events are bounded in bytes)."""
+        def unmangle(x):
+            return re.sub(r"\b_cell_[A-Za-z0-9]+(?=_\w)", "", x)
+
+        ename = unmangle(ename)[:64]
+        self.tagged(unmangle(text), "stderr", {"exception": {"ename": ename, "evalue": unmangle(evalue)[:EVALUE_MAX]},
+                                               "rest": {"exception": {"ename": ename, "evalue": ""}}})
 
     def display_bundle(self, bundle, result=False):
         try:
@@ -193,7 +210,7 @@ class _Kernel:
         return None
 
     def run(self, req):
-        from sagebrush.session import _format_exception
+        from sagebrush.session import _format_exception_value
         mode = req.get("mode", "python")
         code = req.get("code", "")
         self.rid = req.get("id")
@@ -237,18 +254,13 @@ class _Kernel:
                             self.ns["_"] = v
                             self.show_value(v, mode, result=True)
                     self.figures()
-                except KeyboardInterrupt:
+                except KeyboardInterrupt as e:  # (a Stop, or one raised: the run's error either way, as a local kernel's)
                     error, ename = True, "KeyboardInterrupt"
-                    sys.stderr.write("KeyboardInterrupt: the computation was interrupted\n")
+                    self.tagged_error("KeyboardInterrupt: the computation was interrupted\n", ename, _format_exception_value(e, None)[1])
                 except BaseException as e:  # (SystemExit too: the kernel survives)
                     error, ename = True, type(e).__name__
-                    text = _format_exception(e, e.__traceback__)
-                    try:
-                        evalue = str(e)
-                    except Exception:
-                        evalue = ""
-                    self.tagged(re.sub(r"\b_cell_[A-Za-z0-9]+(?=_\w)", "", text) + "\n", "stderr",
-                                {"exception": {"ename": ename[:64], "evalue": evalue[:EVALUE_MAX]}})
+                    text, evalue = _format_exception_value(e, e.__traceback__)
+                    self.tagged_error(text + "\n", ename, evalue)
         except KeyboardInterrupt:
             error, ename = True, "KeyboardInterrupt"
         finally:

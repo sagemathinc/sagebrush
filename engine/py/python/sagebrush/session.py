@@ -22,6 +22,12 @@ __all__ = ["Session"]
 
 
 def _format_exception(e, tb):
+    return _format_exception_value(e, tb)[0]
+
+
+def _format_exception_value(e, tb):
+    """(the traceback's text, the error's str()): str() is called once, by traceback's own guard (one that raises,
+    SystemExit too, reads "<exception str() failed>"), so a run's error is said without running its __str__ again."""
     import traceback
 
     # only the frames of the user's code, as a notebook shows them
@@ -30,8 +36,10 @@ def _format_exception(e, tb):
     if frames:
         lines.append("Traceback (most recent call last):\n")
         lines += traceback.format_list(frames)
-    lines += traceback.format_exception_only(type(e), e)
-    return "".join(lines).rstrip()
+    te = traceback.TracebackException(type(e), e, None, compact=True)  # (format_exception_only's own)
+    lines += te.format_exception_only()
+    value = getattr(te, "_str", None)
+    return "".join(lines).rstrip(), value if isinstance(value, str) else ""
 
 
 def _error_info(e, tb):
@@ -335,7 +343,9 @@ class _Capture:
     characters and UTF-8 bytes.  A write may carry a tag (a run's error,
     {"exception": {ename, evalue}, "mark": n}, or its value, {"result": True,
     "mark": n}): it is sent in messages of its own, each with the tag, so the
-    page keeps it as Jupyter's error or execute_result."""
+    page keeps it as Jupyter's error or execute_result; a tag's "rest", when
+    given, is what the chunks after its first say instead (an error's evalue
+    in its first chunk only)."""
 
     def __init__(self, sender, rid=None):
         self.sender, self.rid = sender, rid  # (rid: the request's id, echoed in every chunk)
@@ -387,7 +397,9 @@ class _Capture:
         return len(text)
 
     def _message(self, stream, text, tag):
-        return {"out": text, "stream": stream, "id": self.rid, **tag} if tag else {"out": text, "stream": stream, "id": self.rid}
+        if not tag:
+            return {"out": text, "stream": stream, "id": self.rid}
+        return {"out": text, "stream": stream, "id": self.rid, **{k: v for k, v in tag.items() if k != "rest"}}
 
     def _piece(self, stream, text, tag=None):
         """The longest prefix of text whose message fits WIRE_MAX bytes."""
@@ -411,12 +423,15 @@ class _Capture:
             k = self._piece(stream, text, tag)
             piece = text[:k]
 
-            def committed(seg=seg, text=text, k=k, piece=piece):
-                # (the chunk leaves the buffer only now that its line is written)
+            def committed(seg=seg, text=text, k=k, piece=piece, tag=tag):
+                # (the chunk leaves the buffer only now that its line is written; a tagged segment's later chunks
+                # say its tag's "rest")
                 if k == len(text):
                     self.buf.pop(0)
                 else:
                     seg[1] = [text[k:]]
+                    if tag and "rest" in tag:
+                        seg[2] = tag["rest"]
                 self.pending -= len(piece.encode("utf-8", "surrogatepass"))
 
             self.sender.send(self._message(stream, piece, tag), committed)

@@ -4,7 +4,7 @@ import { slowSkip } from "./slow-tests";
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from "node:crypto";
 import { PairServer, PAIR_LIMITS } from "../src/notebook-pair";
 import { sessionLimits, setSessionLimits } from "../src/limits";
-import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, processPort, nativeSessions, type SessionPort, type WorkerHandle } from "../src/local-gateway";
+import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, processPort, nativeSessions, outputKind, type SessionPort, type WorkerHandle } from "../src/local-gateway";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
@@ -2287,4 +2287,13 @@ test("output kinds: a run's error ({exception, mark}) and value ({result, mark})
       { type: "display", data: { "text/plain": "D" } },
     ]);
   } finally { await t.s.close(); }
+});
+
+test("output kinds: ename and evalue clipped by code points, as Python's s[:n], never half of a surrogate pair", () => {
+  const e = "\u{1F600}";
+  const k = (ename: string, evalue: string) => outputKind({ exception: { ename, evalue }, mark: 1 }) as any;
+  assert.equal(k("E", "x".repeat(4095) + e).exception.evalue, "x".repeat(4095) + e, "4096 code points: kept whole");
+  assert.equal(k("E", "x".repeat(4096) + e).exception.evalue, "x".repeat(4096), "the 4097th dropped whole");
+  assert.equal(k("E", e.repeat(5000)).exception.evalue, e.repeat(4096));
+  assert.equal(k(e.repeat(70), "v").exception.ename, e.repeat(64));
 });

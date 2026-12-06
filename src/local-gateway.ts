@@ -275,11 +275,18 @@ const EVALUE_MAX = 4096; // (engine/py/python/sagebrush/remote/child.py's: an er
 // (a session's chunk's kind, for its stream event: the run's error ({exception: {ename, evalue}, mark}) or its value
 //  ({result: true, mark}), src/notebook-session.ts tagged, so the page saves them as Jupyter's error and
 //  execute_result; anything malformed is dropped, the text stays; gateway.py's _output_kind, the same)
+// (the first n code points of s, as Python's s[:n]: never half of a surrogate pair)
+const clipPoints = (s: string, n: number): string => {
+  if (s.length <= n) return s;
+  let i = 0;
+  for (let k = 0; k < n && i < s.length; k++) i += s.codePointAt(i)! > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+};
 export function outputKind(m: any): Record<string, unknown> {
   const mark = Number.isSafeInteger(m?.mark) && m.mark > 0 ? m.mark : null;
   const x = m?.exception;
   let k: Record<string, unknown>;
-  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") k = { exception: { ename: x.ename.slice(0, 64), evalue: x.evalue.slice(0, EVALUE_MAX) } };
+  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") k = { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, EVALUE_MAX) } };
   else if (m?.result === true) k = { result: true };
   else return {};
   if (mark !== null) k.mark = mark;
