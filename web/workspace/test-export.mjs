@@ -1520,7 +1520,9 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     const sz = await docSizes(), docCap = Math.max(...Object.values(sz)) + 1000;
     const before = await lastAt();
     await grows("a document grown past its cap after preflight stops the export", `caps: { doc: ${docCap} }, beforeCapture: async (p) => { if (p === "/Small.ipynb") { const r = await window.sagebrush.workspace.read(p); await window.sagebrush.workspace.write(p, { ...r.content, cells: [...r.content.cells, { id: "big", code: "x".repeat(${docCap}) }] }, { base: r.rev }); } }`, /larger than/);
-    await grows("the total grown past its cap after preflight stops the export", `onPlan: (plan) => { window.__SB_EXPORT_TEST__.caps = { total: plan.bytes + 100 }; }, beforeCapture: async (p) => { if (p === "/data/primes.csv") await window.sagebrush.workspace.write(p, "y".repeat(5000)); }`, /passed .* GiB while it was written/);
+    // (grown by far more than the room the plan keeps for the manifest, so the file's own member stops it: a board's
+    // pictures copied as files add manifest lines, and so that room)
+    await grows("the total grown past its cap after preflight stops the export", `onPlan: (plan) => { window.__SB_EXPORT_TEST__.caps = { total: plan.bytes + 100 }; }, beforeCapture: async (p) => { if (p === "/data/primes.csv") await window.sagebrush.workspace.write(p, "y".repeat(50000)); }`, /passed .* GiB while it was written/);
     await grows("a manifest past a cap lowered after preflight (test-only) stops at its actual size", `onPlan: (plan) => { window.__SB_EXPORT_TEST__.caps = { manifest: 600 }; }`, /manifest/);
     await ev(`${W}.write("/data/primes.csv", "n,p\\n1,2\\n").then(() => 1)`);
   });
