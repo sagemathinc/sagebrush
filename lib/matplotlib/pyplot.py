@@ -132,19 +132,35 @@ def _first_dim_shape(v):
 
 
 def _ragged(v):
-    """whether NumPy can't make a rectangular array of v: sequences mixed with other values (None too), or rows of
-    different lengths"""
+    """None when NumPy can make a rectangular array of v, else the shape it detected before the inhomogeneous part
+    (sequences mixed with other values, None too, or rows of different lengths, at any depth); a 0-d array is a
+    value"""
     import numpy as np
-    if isinstance(v, np.ndarray):
-        if v.dtype != object or v.ndim != 1:
-            return False
-        v = list(v)
-    elif not isinstance(v, (list, tuple)):
-        return False
-    seq = [isinstance(e, (list, tuple, np.ndarray)) for e in v]
-    if any(seq) and not all(seq):
-        return True
-    return all(seq) and len({len(e) for e in v}) > 1
+
+    def seq(e):
+        return isinstance(e, (list, tuple)) or (isinstance(e, np.ndarray) and e.ndim >= 1)
+
+    def shape(e):
+        # (the shape, and whether it is whole)
+        if not seq(e):
+            return (), True
+        if isinstance(e, np.ndarray) and e.dtype != object:
+            return tuple(e.shape), True
+        subs = [shape(t) for t in e]
+        if all(ok for _, ok in subs) and len({s for s, _ in subs}) <= 1:
+            return (len(subs),) + (subs[0][0] if subs else ()), True
+        common = subs[0][0]
+        for s, _ in subs[1:]:
+            k = 0
+            while k < min(len(common), len(s)) and common[k] == s[k]:
+                k += 1
+            common = common[:k]
+        return (len(subs),) + common, False
+
+    if not seq(v):
+        return None
+    s, ok = shape(v)
+    return None if ok else s
 
 
 def _list(v, keep_none=False):
@@ -1373,11 +1389,12 @@ class Axes:
                 refused(k, "x, y, and format string must not be None")
             # (a ragged x or y, a None among sequences too, NumPy's ValueError as matplotlib's asarray raises it)
             for v in ((x, y) if x is not None else (y,)):
-                if _ragged(v):
+                detected = _ragged(v)
+                if detected is not None:
                     refused(k, "setting an array element with a sequence." if hasattr(v, "dtype") else
                             "Input could not be cast to an at-least-1D NumPy array" if x is None else
                             "setting an array element with a sequence. The requested array has an inhomogeneous shape "
-                            "after 1 dimensions. The detected shape was (%d,) + inhomogeneous part." % len(v))
+                            "after %d dimensions. The detected shape was %r + inhomogeneous part." % (len(detected), detected))
             if x is not None:
                 sx, sy = _first_dim_shape(x), _first_dim_shape(y)
                 if sx[:1] != sy[:1]:

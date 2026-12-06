@@ -1,6 +1,7 @@
 # plot with None among the coordinates, as Matplotlib (its object array): the line reads back the None as given, and the
 # axis limits leave it out, for y, x, a y alone, markers, a NumPy object array, a 2-D y and tuples; a ragged x or y and an
-# x given as None refused with Matplotlib's ValueError; a 0-d object array holding None one point.
+# x given as None refused with Matplotlib's ValueError (raggedness at any depth, before any line is drawn); a 0-d array
+# a value, alone or in a list.
 # test/mpl-plot-none.test.ts compares the output with Matplotlib's.
 import matplotlib
 matplotlib.use("Agg")
@@ -54,3 +55,11 @@ case("x None second group", lambda ax: refused(ax, [0, 1], [1, 2], None, [1, 2])
 case("0-d None", lambda ax: one(ax, np.array(None, dtype=object)))
 case("0-d None x", lambda ax: one(ax, np.array(None, dtype=object), [5]))
 case("0-d None y", lambda ax: one(ax, [5], np.array(None, dtype=object)))
+# a 0-d array among the coordinates is a value, not a sequence
+case("0-d array in a list", lambda ax: one(ax, [np.array(1), 2]))
+case("0-d arrays in a list", lambda ax: one(ax, [np.array(1), np.array(2)]))
+# raggedness deeper down, refused before any line is drawn (the limits as they were)
+case("nested ragged", lambda ax: refused(ax, [[None, 1], [2, [3, 4]]]))
+case("nested ragged pair", lambda ax: refused(ax, [0, 1], [[None, 1], [2, [3, 4]]]))
+case("ragged at depth 3", lambda ax: refused(ax, [0, 1], [[[1, 2], [3, 4]], [[1, 2], [3]]]))
+case("ragged 1-d arrays", lambda ax: refused(ax, [0, 1], [np.array([1, 2]), np.array([3])]))
