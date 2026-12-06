@@ -325,7 +325,10 @@ class interp1d(_Interpolator1D):
         # (a few float points, as a delay-equation solver asks for, point by point: the same searches (np.searchsorted
         # and np.interp bisect the floats of x) and float operations as below on each, without the array round
         # trips; whatever else, the general path)
-        pts = _fast_points(x) if type(self) is interp1d else None
+        # (only for data of at most _FAST_X_MAX columns, checked first, so that wider data pays nothing for it)
+        _y = self._y
+        pts = (_fast_points(x) if type(self) is interp1d and type(_y) is np.ndarray and _y.ndim == 2
+               and _y.shape[1] <= _FAST_X_MAX else None)
         if pts is not None:
             y = self._evaluate_points(pts[0])
             if y is not None:
