@@ -41,4 +41,17 @@ for method in ("RK23", "RK45", "DOP853"):
     solve_ivp(lambda t, y: [y[1], -y[0]], (0, 2), [1.0, 0.0], method=method, dense_output=True)
 for name, (ident, contents) in snap.items():
     assert id(getattr(I, name)) == ident and getattr(I, name) == contents, name
+# a long Butcher row (150,000 and 400,000 terms) takes the native path and equals the Python fold, with no
+# stack overflow before the fallback (a spread of the stage indices into Math.max overflowed at 150,000)
+for m in (150000, 400000):
+    terms = [(0, 1e-6)] * m
+    acc = 0.0
+    for k, a in terms:
+        acc += 1.0 * a
+    want = [1.0 + acc * 0.5]
+    assert N._rk_stage([1.0], [[1.0]], terms, 0.5) == want, m
+    tab = {"C": [0.0, 0.5], "A": [[], terms], "B": [0.5, 0.5]}
+    Ks = [None, None, None]
+    y_new, f_new = I._rk_step(lambda t, y: [1.0], 0.0, [1.0], [1.0], 0.5, tab, Ks)
+    assert Ks[1] == [1.0] and y_new == [1.0 + 0.5 * (1.0 * 0.5 + 1.0 * 0.5)], m
 print("rk native contract: ok")

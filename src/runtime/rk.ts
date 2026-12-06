@@ -43,15 +43,18 @@ export function rkStage(y: any, K: any, terms: any, h: any): any {
   const n = Array.isArray(y) ? y.length : -1;
   const yv = rkRow(y, n, rkF), hv = rkF(h);
   if (yv === null || !Number.isFinite(hv) || !Array.isArray(terms)) return null;
+  // (the largest stage index is tracked here, not spread into Math.max, which overflows the stack on a long row)
   const ks: number[] = [], as: number[] = [];
+  let m = 0;
   for (const t of terms) {
     if (!Array.isArray(t) || t.length !== 2 || !Number.isSafeInteger(t[0]) || t[0] < 0) return null;
     const a = rkC(t[1]);
     if (!Number.isFinite(a)) return null;
     ks.push(t[0]);
     as.push(a);
+    if (t[0] + 1 > m) m = t[0] + 1;
   }
-  const Kv = rkK(K, ks.length === 0 ? 0 : Math.max(...ks) + 1, n);
+  const Kv = rkK(K, m, n);
   if (Kv === null) return null;
   const o = new Float64Array(n);
   for (let j = 0; j < n; j++) {
