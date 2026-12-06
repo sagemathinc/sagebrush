@@ -110,3 +110,5 @@ True
 [(False, 42, 'AttributeError'), (False, 42, 'AttributeError')]
 == name-obj
 [('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True), ('no_such_name', True), ('_no_such_name', True)]
+== subclass.metaclass-name
+('AttributeError', "'ReviewRange' object has no attribute 'no_such_name'", 'no_such_name')

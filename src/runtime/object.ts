@@ -823,13 +823,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     // PEP 562: a module-level __getattr__ answers for missing attributes
     const g = Object.prototype.hasOwnProperty.call(o, "__getattr__") ? o.__getattr__ : undefined;
     if (g !== undefined && name !== "__getattr__") {
-      if (dflt === undefined) {
-        try {
-          return callObj(g, [name]);
-        } catch (e: any) {
-          throw missingContext(e, name, o);
-        }
-      }
+      if (dflt === undefined) return callObj(g, [name]);
       try {
         return callObj(g, [name]);
       } catch (e: any) {
@@ -866,13 +860,11 @@ function descrMisses(d: any, o: any): boolean {
   return p !== undefined && p(d, o);
 }
 
-// (as CPython's set_attribute_error_context: an AttributeError from a module's __getattr__ with neither name nor
-// obj set gets both)
-function missingContext(e: any, name: string, o: any): any {
-  if (e !== null && typeof e === "object" && e.$cls !== undefined && isinstance(e, T.AttributeError) && (e.name ?? null) === null && (e.$obj ?? null) === null) {
-    e.name = name;
-    e.$obj = o;
-  }
+// (a miss's name and obj, set on its error as CPython's: name in the instance dict, so pickled; obj an attribute
+// kept out of the instance dict, so of the pickled state, as CPython's AttributeError_getstate keeps only name)
+export function missingNameObj(e: any, name: any, obj: any): any {
+  e.name = name;
+  Object.defineProperty(e, "obj", { value: obj, writable: true, enumerable: false, configurable: true });
   return e;
 }
 
@@ -891,8 +883,7 @@ function raiseMissing(msg: string, h: any, name: string, o: any): never {
   // and obj, as CPython's)
   const plain = h === undefined || name.startsWith("_") || h.$submodules?.includes(name);
   const e = newException(plain ? T.AttributeError : h.$attrs?.get("error") ?? getattr(h, "error", T.AttributeError), [msg]);
-  e.name = name;
-  e.$obj = o;
+  missingNameObj(e, name, o);
   if (!plain) e._hint = h;
   if (handledExceptions.length !== 0) setContext(e);
   throw e;

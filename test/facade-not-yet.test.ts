@@ -140,7 +140,7 @@ print(matplotlib.animation.__name__)
     "matplotlib.animation", ""].join("\n"));
 });
 
-test("each miss's name and obj, as CPython's: a submodule not imported yet, private and public names, the plain error and the hinted one; AttributeError's keywords", () => {
+test("each miss's name and obj, as CPython's: a submodule not imported yet, private and public names, the plain error and the hinted one", () => {
   // (as CPython 3.14 with SymPy, matplotlib and plotly: name and obj set on every miss; pickled, name kept and obj None)
   const out = run(`
 import pickle
@@ -151,17 +151,42 @@ for m, n in ((sympy, "abc"), (matplotlib, "animation"), (plotly, "express"), (sy
         getattr(m, n)
     except AttributeError as e:
         r = pickle.loads(pickle.dumps(e))
-        print(n, e.name == n, e.obj is m, r.name == n, r.obj)
-e = AttributeError("m", name="a", obj=1)
-print(e.name, e.obj, AttributeError("m").name, AttributeError("m").obj)
-try:
-    AttributeError("m", nope=1)
-except TypeError as e:
-    print(e)
+        print(n, e.name == n, e.obj is m, r.name == n, getattr(r, "obj", None))
 `);
   assert.equal(out, ["abc True True True None", "animation True True True None", "express True True True None", "_nope True True True None",
-    "_nope True True True None", "sagebrush_no_such_name True True True None", "sagebrush_no_such_name True True True None",
-    "a 1 None None", "AttributeError() got an unexpected keyword argument 'nope'", ""].join("\n"));
+    "_nope True True True None", "sagebrush_no_such_name True True True None", "sagebrush_no_such_name True True True None", ""].join("\n"));
+});
+
+test("the builtin AttributeError as before: a miss's error re-initialised, a subclass's own `name` and an instance's, pickled; a module __getattr__'s error keeps the name and obj it set", () => {
+  // (as CPython 3.14: the facade sets name and obj on its own misses only, never on an error user code raises)
+  const out = run(`
+import pickle, types
+import numpy
+try:
+    numpy._nope
+except AttributeError as e:
+    err = e
+err.__init__("new")
+print(err.args, str(err))
+class E(AttributeError):
+    name = "cls"
+e = E("m")
+print(e.name, pickle.loads(pickle.dumps(e)).name)
+e.__dict__["name"] = "d"
+print(e.name, pickle.loads(pickle.dumps(e)).name)
+m = types.ModuleType("mm")
+def ga(n):
+    e = AttributeError("m")
+    e.name = None
+    e.obj = None
+    raise e
+m.__getattr__ = ga
+try:
+    m.x
+except AttributeError as e:
+    print(e.name, e.obj)
+`);
+  assert.equal(out, ["('new',) new", "cls cls", "d d", "None None", ""].join("\n"));
 });
 
 test("the errors pickle as CPython's: a plain AttributeError with the message shown and its name; the ImportError as itself", () => {

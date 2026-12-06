@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
@@ -1859,8 +1859,7 @@ export function notYetMissing(msg: any, name: any, mod: any): any {
   const h = mod !== undefined && mod !== null && Object.prototype.hasOwnProperty.call(mod, "__sagebrush_missing__") ? mod.__sagebrush_missing__ : undefined;
   const plain = typeof name !== "string" || h === undefined || h === null || name.startsWith("_") || h.$submodules?.includes(name);
   const e = plain ? T.AttributeError(msg) : Ty.NotYetError(msg);
-  e.name = name;
-  e.$obj = mod ?? null;
+  missingNameObj(e, name, mod ?? null);
   if (!plain) e._hint = h;
   return e;
 }

@@ -110,3 +110,14 @@ case("subclass.metaclass-module", lambda: [(hasattr(o, "no_such_name"), getattr(
 case("name-obj", lambda: [(raised(o, n).name, raised(o, n).obj is o)
                           for o in (s, df, df.columns, pd, pd.errors, MyFrame({"a": [1]}))
                           for n in ("no_such_name", "_no_such_name")])
+
+# (a user's RangeIndex subclass with a metaclass of its own: the plain message names the subclass, as pandas')
+class _ReviewMeta(type):
+    pass
+
+
+class ReviewRange(pd.RangeIndex, metaclass=_ReviewMeta):
+    pass
+
+
+case("subclass.metaclass-name", lambda: (lambda e: (type(e).__name__, str(e), e.name))(raised(ReviewRange(0, 3), "no_such_name")))

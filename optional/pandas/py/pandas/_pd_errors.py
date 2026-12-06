@@ -46,6 +46,14 @@ class AttributeError(_BuiltinAttributeError):
 NotInSagebrushYet = AttributeError
 
 
+def context(e, name, obj):
+    """the error e of a miss, with its name and obj set after it is made, as CPython's (NotInSagebrushYet pickles by its
+    __reduce__: name kept, obj not)"""
+    e.name = name
+    e.obj = obj
+    return e
+
+
 def hint(what):
     """__sagebrush_missing__ for pandas' module or class `what`: the hint for a public name it lacks"""
     def h(name):
@@ -58,8 +66,9 @@ def hint(what):
 def missing(message, h, name, obj=None):
     """the AttributeError for `name`, missing from `obj`: CPython's `message`, name and obj, and for a public name the
     hint that h, a hook or a class's name, gives when shown"""
+    e = context(NotInSagebrushYet(message), name, obj)
+    # (a private name: the message alone, no hint; pickled as the builtin, name kept and obj not, as CPython's)
     if name.startswith("_"):
-        return _BuiltinAttributeError(message, name=name, obj=obj)
-    e = NotInSagebrushYet(message, name=name, obj=obj)
+        return e
     e._pd_hint = h
     return e

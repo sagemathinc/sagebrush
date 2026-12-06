@@ -9,7 +9,7 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
-from ._pd_errors import unsupported_name, NotInSagebrushYet
+from ._pd_errors import unsupported_name, NotInSagebrushYet, context
 from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing, infer
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
@@ -220,14 +220,14 @@ class Index(object):
     def __getattr__(self, name):
         from ._pd_names import INDEX
         if not name.startswith("_") and name in INDEX:
-            raise unsupported_name("%s.%s" % (_type_name(type(self)), name))
+            raise unsupported_name("%s.%s" % (type(self).__name__, name))
         # (a private name, or a user's subclass, told by identity, reading nothing of the user's (no metaclass's
-        # __hash__ or __eq__ either): the plain AttributeError, as pandas')
+        # __hash__ or __eq__ either): the plain AttributeError, with the class's own name, name and obj, as pandas')
         t = type(self)
         if name.startswith("_") or not (t is Index or t is DatetimeIndex or t is RangeIndex):
-            raise AttributeError("'%s' object has no attribute '%s'" % (_type_name(t), name), name=name, obj=self)
+            raise context(AttributeError("'%s' object has no attribute '%s'" % (t.__name__, name)), name, self)
         # (missing()'s error, made here: a hasattr() probe pays no call for it)
-        e = NotInSagebrushYet("'%s' object has no attribute '%s'" % (_OWN_CLASSES[t], name), name=name, obj=self)
+        e = context(NotInSagebrushYet("'%s' object has no attribute '%s'" % (_OWN_CLASSES[t], name)), name, self)
         e._pd_hint = _OWN_CLASSES[t]
         raise e
 
@@ -397,14 +397,6 @@ class RangeIndex(Index):
 
 # (the classes defined here, by identity, and their names: a miss on one of them says it is not in Sagebrush yet)
 _OWN_CLASSES = {Index: "Index", DatetimeIndex: "DatetimeIndex", RangeIndex: "RangeIndex"}
-
-
-def _type_name(t):
-    """t's name, read with no code of the user's run: type's own __name__ for a class whose metaclass is type; for one
-    with a metaclass of its own (whose __name__ may be anything), the name of the class of ours it derives from"""
-    if type(t) is type:
-        return t.__name__
-    return "RangeIndex" if issubclass(t, RangeIndex) else "DatetimeIndex" if issubclass(t, DatetimeIndex) else "Index"
 
 
 def default_index(n):
