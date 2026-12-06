@@ -107,12 +107,30 @@ class Poly3DCollection(ScalarMappable):
         return self._face_colors() if self._ec == "face" else self._ec
 
     def _shown(self):
-        """each face's vertices drawn: all, or with axlim_clip those within the limits (a face keeps the rest, as
-        Matplotlib masks the vertices outside)"""
+        """each face's vertices, with axlim_clip those outside the limits None (masked, as Matplotlib's)"""
         if not self._clip or self.axes is None:
             return self._faces
         b = [sorted(self.axes._lim[a]) for a in "xyz"]
-        return [[p for p in face if all(b[j][0] <= p[j] <= b[j][1] for j in range(3))] for face in self._faces]
+        return [[p if all(b[j][0] <= p[j] <= b[j][1] for j in range(3)) else None for p in face] for face in self._faces]
+
+    @staticmethod
+    def _runs(face):
+        """the subpaths a face is drawn as, and whether it is one closed polygon: with a masked vertex, the face
+        and its closing vertex (its first) broken at each masked one, as Matplotlib's path drops them; each run
+        filled as its own polygon, its edges not closed"""
+        if all(p is not None for p in face):
+            return [list(face)], True
+        runs, cur = [], []
+        for p in list(face) + [face[0]]:
+            if p is None:
+                if cur:
+                    runs.append(cur)
+                cur = []
+            else:
+                cur.append(p)
+        if cur:
+            runs.append(cur)
+        return runs, False
 
     def _order(self):
         """the faces' indices far to near in the view the Axes has now, and the depth of the nearest"""
@@ -121,7 +139,7 @@ class Poly3DCollection(ScalarMappable):
             return list(range(len(self._faces))), math.nan
         M = ax._projection()
         # (a face's depth from its vertices drawn; one with none sorts as NumPy's masked average, 0)
-        z = [[_proj.project(M, *p)[2] for p in face] or [0.0] for face in self._shown()]
+        z = [[_proj.project(M, *p)[2] for p in face if p is not None] or [0.0] for face in self._shown()]
         depth = [self._zsort(zs) for zs in z]
         # (numpy's argsort, reversed: the farthest first)
         order = sorted(range(len(depth)), key=lambda i: depth[i])[::-1]
@@ -211,20 +229,25 @@ class Poly3DCollection(ScalarMappable):
         fcs, ecs = self._per_face(self._face_colors(), order), self._per_face(self._edge_colors(), order)
         out, run = [], None
         for k, i in enumerate(order):
-            pts = []
-            for p in shown[i]:
-                q = _proj.project(M, *p)
-                m = P.map(q[0], q[1], clamp=False) if all(math.isfinite(v) for v in q) else None
-                if m is None:
-                    pts = None
-                    break
-                pts.append(m)
+            runs, closed = self._runs(shown[i])
+            subs = []
+            for run in runs:
+                pts = []
+                for p in run:
+                    q = _proj.project(M, *p)
+                    m = P.map(q[0], q[1], clamp=False) if all(math.isfinite(v) for v in q) else None
+                    if m is None:
+                        pts = None
+                        break
+                    pts.append(m)
+                if pts:
+                    subs.append("M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + ("Z" if closed else ""))
             # (each color list cycled over the faces drawn, as a collection's)
             lw = _lw_px(_width(self._lws, k))
             ec = _cycled(ecs, k)
-            if not pts or len(pts) < (2 if ec is not None and lw > 0 else 3):
+            if not subs or (closed and len(runs[0]) < 3 and not (ec is not None and lw > 0)):
                 continue
-            d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
+            d = "".join(subs)
             style = (_css(_cycled(fcs, k)) if fcs else None, _css(ec) if ec is not None and lw > 0 else None, lw)
             # (neighbors drawn one after another in the same colors: one path, the order kept)
             if run is not None and run[0] == style:
