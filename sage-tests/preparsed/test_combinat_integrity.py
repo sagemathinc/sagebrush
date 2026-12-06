@@ -188,3 +188,11 @@ for f in [lambda: binomial(Integer(_sage_const_5 ), bytearray(b'0x2')), lambda: 
         f()
     except Exception as e:
         print(type(e).__name__)
+# p-adic letters in an integer alphabet; a nonfinite double k with a
+# high-precision n
+print(Word([Qp(_sage_const_5 )(_sage_const_1 ), Integer(_sage_const_2 )], alphabet=_sage_const_1000 ).is_lyndon(), Word([Zp(_sage_const_5 )(_sage_const_1 ), Integer(_sage_const_2 )], alphabet=_sage_const_1000 ).is_lyndon())
+for f in [lambda: binomial(RealField(_sage_const_80 )(_sage_const_5 ), RDF('inf')), lambda: binomial(RealField(_sage_const_80 )(_sage_const_5 ), RDF('NaN'))]:
+    try:
+        f()
+    except Exception as e:
+        print(type(e).__name__)

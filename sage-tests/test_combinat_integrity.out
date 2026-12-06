@@ -184,3 +184,6 @@ OverflowError cannot convert float infinity to integer
 TypeError
 TypeError
 OverflowError
+True True
+OverflowError
+ValueError

@@ -3467,9 +3467,10 @@ def _binom_general(n, k):
         if n in (float("inf"), float("-inf")):
             raise ValueError("cannot convert NaN or infinity to Pari float")
         if _real_kind(k) and (k != k or k in (float("inf"), float("-inf"))):
-            # (an infinite or NaN real k: Sage's TypeError with an RR n, int()'s
-            # OverflowError with an RDF's or a float's)
-            if _real_kind(n) == "rr":
+            # (an infinite or NaN real k: Sage's TypeError when both are RR's,
+            # else int()'s error, an RDF's or float's infinity OverflowError
+            # and NaN ValueError, as Sage's binomial(RealField(80)(5), RDF('inf')))
+            if _real_kind(n) == "rr" and _real_kind(k) == "rr":
                 raise TypeError("either m or x-m must be an integer")
             int(float(k))
         # (k's exact value: a RealField(80) k too, as Sage's binomial(RR(5),

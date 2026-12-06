@@ -187,31 +187,55 @@ class _FiniteWords:
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
             i = _integer_value(letter)
-            return i is not None and i in self._letters
+            if i is not None:
+                return i in self._letters
+            # (no integer value found: compared with each integer, as Sage's
+            # alphabet does, only for an alphabet small enough to compare)
+            # (the range's size by its ends: len() overflows past 2^63)
+            small = self._letters.stop - self._letters.start <= 1 << 16
+            return small and _equal_member(letter, self._letters)
         return letter in self._ranks
 
     def rank(self, letter):
         if self._ranks is not None:
             return self._ranks[letter]
-        return self._letters.index(_integer_value(letter))
+        i = _integer_value(letter)
+        return self._letters.index(letter if i is None else i)
+
+
+def _equal_member(letter, letters):
+    try:
+        return letter in letters
+    except TypeError:
+        return False
 
 
 def _integer_value(letter):
-    """The integer a letter equals, or None: its int(), or for a letter with
-    no int() (GF(4, 'a')(1)) the integer its text reads as, when the letter
-    equals it, as Sage's integer alphabets take it; never a scan of the
-    alphabet."""
+    """The integer a letter equals, or None, as Sage's integer alphabets take
+    it, never by a scan of the alphabet: its int(); for a letter with none,
+    its lift() (Qp(5)(1), Zp(5)(1)) or the integer its text reads as
+    (GF(4, 'a')(1)); each only when the letter equals it."""
+    candidates = []
     try:
-        i = int(letter)
-    except (TypeError, ValueError, OverflowError):
+        candidates.append(int(letter))
+    except (TypeError, ValueError, OverflowError, ArithmeticError):
+        lift = getattr(letter, "lift", None)
+        if callable(lift):
+            try:
+                candidates.append(int(lift()))
+            except Exception:
+                pass
         try:
-            i = int(str(letter))
+            candidates.append(int(str(letter)))
         except (TypeError, ValueError, OverflowError):
-            return None
-    try:
-        return i if i == letter else None
-    except TypeError:
-        return None
+            pass
+    for i in candidates:
+        try:
+            if i == letter:
+                return i
+        except (TypeError, ArithmeticError):
+            pass
+    return None
 
 
 _ALL_WORDS = _FiniteWords(None)

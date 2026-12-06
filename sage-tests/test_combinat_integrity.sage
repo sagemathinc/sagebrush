@@ -187,3 +187,11 @@ for f in [lambda: binomial(Integer(5), bytearray(b'0x2')), lambda: binomial(RR(5
         f()
     except Exception as e:
         print(type(e).__name__)
+# p-adic letters in an integer alphabet; a nonfinite double k with a
+# high-precision n
+print(Word([Qp(5)(1), Integer(2)], alphabet=1000).is_lyndon(), Word([Zp(5)(1), Integer(2)], alphabet=1000).is_lyndon())
+for f in [lambda: binomial(RealField(80)(5), RDF('inf')), lambda: binomial(RealField(80)(5), RDF('NaN'))]:
+    try:
+        f()
+    except Exception as e:
+        print(type(e).__name__)
