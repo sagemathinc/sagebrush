@@ -4285,10 +4285,28 @@ def _interp_part(v, x0, x1, y0, y1, part=False):
     return r
 
 
+def _interp_end_native(v):
+    """Whether interp's left or right is one the native kernel takes: None, or a real number that float64 holds as
+    the loop below's array(res, float64) does (an int in int64's range), so never an error the loop would raise only
+    where the value is used"""
+    if v is None or type(v) is float:
+        return True
+    if isinstance(v, int):
+        return -2 ** 63 <= v < 2 ** 63
+    return isinstance(v, (floating, integer, bool_))
+
+
 def interp(x, xp, fp, left=None, right=None, period=None):
     import bisect
-    xp_l = _floats(xp).tolist()
+    xp_a = _floats(xp)
     fp_a = asarray(fp)
+    # (real values without a period, the common case: the native kernel, which reads xp and fp in place, a call
+    # O(log n) per value rather than O(n) for the lists below; its values bit for bit the loop's)
+    if (period is None and xp_a.ndim == 1 and fp_a.ndim == 1 and fp_a.dtype.kind in "biuf"
+            and 0 < len(xp_a) == len(fp_a) and _interp_end_native(left) and _interp_end_native(right)):
+        r = _np.interp_f64(_floats(x), xp_a, fp_a, left, right)
+        return r if r.ndim else r[()]
+    xp_l = xp_a.tolist()
     cplx = fp_a.dtype.kind == "c"
     fp_l = fp_a.tolist()
     xs = _floats(x)

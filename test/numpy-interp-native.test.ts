@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// np.interp of real values without a period goes to _numpy.interp_f64, which reads xp and fp in place (a call
+// O(log n), not the O(n) of their lists): its values are pinned bit for bit against the Python loop it replaces (kept
+// for complex fp and a period), on a grid with NaN, infinities, duplicate and unsorted knots, exact knots, slopes
+// that overflow, left and right, int, bool, float32 and strided arrays, scalar and n-d x.
+const CLI = __dirname + "/../src/cli.js";
+const run = (code: string) => execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim();
+
+const REF = `
+import bisect, random
+import numpy as np
+
+def ref(x, xp, fp, left=None, right=None):
+    # (the Python loop np.interp had for every case before the kernel)
+    xp_l = np.asarray(xp, dtype=float).tolist()
+    fp_l = np.asarray(fp).tolist()
+    xs = np.asarray(x, dtype=float)
+    lo_v = fp_l[0] if left is None else left
+    hi_v = fp_l[-1] if right is None else right
+    res, n = [], len(xp_l)
+    for v in xs.ravel().tolist():
+        if v != v:
+            res.append(float("nan"))
+        elif v < xp_l[0]:
+            res.append(lo_v)
+        elif v > xp_l[-1]:
+            res.append(hi_v)
+        else:
+            j = bisect.bisect_right(xp_l, v) - 1
+            if j >= n - 1 or v == xp_l[j]:
+                res.append(fp_l[j])
+            else:
+                res.append(np._interp_part(v, xp_l[j], xp_l[j + 1], fp_l[j], fp_l[j + 1]))
+    return np.array(res, dtype=np.float64).reshape(xs.shape)
+`;
+
+test("np.interp: the native kernel's values are the Python loop's, bit for bit, on a grid", () => {
+  const code = `${REF}
+rng = random.Random(4823)
+inf, nan = float("inf"), float("nan")
+special = [0.0, -0.0, 1.0, 0.5, 1e308, -1e308, 1.7e308, -1.7e308, 5e-324, inf, -inf, nan]
+def val():
+    k = rng.random()
+    return rng.choice(special) if k < 0.2 else float(rng.randint(-4, 4)) if k < 0.4 else rng.uniform(-10, 10)
+bad = 0
+cases = 0
+for case in range(600):
+    n = rng.choice([1, 2, 3, 5, 9, 30])
+    m = rng.random()
+    xp = sorted(float(rng.randint(-5, 5)) for _ in range(n)) if m < 0.4 else [val() for _ in range(n)]
+    if 0.4 <= m < 0.7:
+        xp = sorted(xp, key=lambda t: (t != t, t if t == t else 0))
+    fp = [val() for _ in range(n)]
+    xs = [rng.choice(xp) if rng.random() < 0.3 else val() for _ in range(rng.choice([1, 4, 12]))] + [nan, inf, -inf]
+    kw = {}
+    if rng.random() < 0.3:
+        kw["left"] = rng.choice([-99.5, 7, True, nan, np.float32(0.1)])
+    if rng.random() < 0.3:
+        kw["right"] = rng.choice([99.25, -3, inf, np.int64(2)])
+    k = rng.random()
+    xpa, fpa = xp, fp
+    if k < 0.15:
+        fpa = np.array([t != 0 for t in fp])
+    elif k < 0.3:
+        xpa, fpa = np.array(xp, dtype=np.float32), np.array(fp, dtype=np.float32)
+    elif k < 0.45:
+        xpa, fpa = np.array(xp + xp)[::2], np.array(fp + fp)[::2]
+    elif k < 0.55 and all(t == t and abs(t) < 1e9 for t in fp):
+        fpa = np.array([int(t) for t in fp], dtype=np.int64)
+    xv = np.array(xs).reshape(3, -1) if len(xs) == 15 else np.array(xs)
+    got = [np.interp(xv, xpa, fpa, **kw)] + [np.interp(s, xpa, fpa, **kw) for s in xs]
+    want = [ref(xv, xpa, fpa, **kw)] + [ref(s, xpa, fpa, **kw) for s in xs]
+    for g, w in zip(got, want):
+        cases += 1
+        if type(g) is not type(w[()] if w.ndim == 0 else w) or np.asarray(g).shape != w.shape or np.asarray(g).tobytes() != w.tobytes():
+            bad += 1
+            if bad < 5:
+                print("differs:", xpa, fpa, kw, g, w)
+print(cases, bad)
+`;
+  const out = run(code).split("\n");
+  assert.match(out[out.length - 1], /^\d+ 0$/, out.join("\n"));
+});
+
+test("np.interp: scalar and array results, the ends, exact knots and the cases left to the Python loop", () => {
+  const code = `
+import numpy as np
+xp = np.arange(3000.0)
+fp = xp * 0.5
+for r in [np.interp(10.25, xp, fp), np.interp(-1, xp, fp), np.interp(5000, xp, fp, right=-7), np.interp(float("nan"), xp, fp)]:
+    print(type(r).__name__, r)
+print(repr(np.interp([[0.5, 2.0]], [0, 1, 1, 2], [0, 10, 20, 30])))
+# (a slope that overflows: as the loop computes it)
+print(np.interp(5e-301, [0, 1e-300], [1e308, -1e308]))
+print(repr(np.interp(1.5, [1, 2], [1 + 2j, 3])), np.interp(0.5, [1, 2], [3, 4], period=3))
+# (no knots, or fp shorter than xp: left to the loop, which raises)
+for f in [lambda: np.interp(1.0, [], []), lambda: np.interp(2.5, [1, 2, 3], [3, 4])]:
+    try:
+        f()
+        print("computed")
+    except Exception:
+        print("raises")
+`;
+  assert.equal(
+    run(code),
+    [
+      "float64 5.125",
+      "float64 0.0",
+      "float64 -7.0",
+      "float64 nan",
+      "array([[ 5., 30.]])",
+      "-inf",
+      "np.complex128(2+1j) 3.25",
+      "raises",
+      "raises",
+    ].join("\n"),
+  );
+});
