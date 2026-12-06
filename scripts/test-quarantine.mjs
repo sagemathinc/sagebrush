@@ -26,7 +26,13 @@ assert.ok(Array.isArray(read(LIST)), "the checked-in list is well formed");
 n += 3;
 const bad = [
   [{ ...node, owner: "x" }, /unknown key owner/],
-  [{ ...node, suite: "web", file: undefined }, /suite must be node or rust/],
+  [{ ...node, suite: "browser", file: undefined }, /suite must be node, rust or web/],
+  [{ ...node, suite: "web", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/test-a.mjs" }, /file is for node entries/],
+  [{ ...node, suite: "web", name: "../web/test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/helper.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/./test-a.mjs", file: undefined }, /a web name is its suite's script/],
+  [{ ...node, suite: "web", name: "web/x/../test-a.mjs", file: undefined }, /a web name is its suite's script/],
   [{ ...node, name: "" }, /name must be one line/],
   [{ ...node, name: "a\nb" }, /name must be one line/],
   [{ ...node, name: "x".repeat(301) }, /name must be one line/],

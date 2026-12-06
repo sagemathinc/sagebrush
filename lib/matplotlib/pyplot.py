@@ -147,18 +147,59 @@ class Line2D:
         self._prim = prim
 
     def set_label(self, s):
+        if hasattr(self._prim, "_style_spec"):
+            self._prim._style_spec["label_set"] = True
         o = self._prim.options
         o["label_given"] = None if s is None else str(s)
         o["label"] = None if s is None or str(s).startswith("_") else str(s)
 
     def get_label(self):
+        # (none given when the line was made, or an empty one: matplotlib's '_child<n>', n the artists the Axes held
+        # when it was added; a label set since, None too, as set)
         o = self._prim.options
-        return o.get("label_given", o.get("label"))
+        given = o.get("label_given", o.get("label"))
+        sp = self._spec()
+        if not sp.get("label_set") and given in (None, "") and "child_label" in sp:
+            return sp["child_label"]
+        return given
 
     def set_color(self, c):
         o = self._prim.options
         o["color_given"] = to_color(c)
         o["color"] = _opaque(o["color_given"]) if o.get("alpha") is not None else o["color_given"]
+        self._spec()["color"] = c
+
+    def _spec(self):
+        # (the style as given, matplotlib's getters read back: plot records it; a line made otherwise has the defaults)
+        p = self._prim
+        if not hasattr(p, "_style_spec"):
+            p._style_spec = {}
+        return p._style_spec
+
+    def get_color(self):
+        """the color as given (a name, a hex string, a tuple, 'C3'), or the cycle's color it took, as matplotlib's"""
+        sp = self._spec()
+        return sp["color"] if "color" in sp else self._prim.options.get("color_given", self._prim.options.get("color"))
+
+    def get_linestyle(self):
+        """'-', '--', '-.', ':' or 'None' (no line), long names as their short ones, as matplotlib's"""
+        return self._spec().get("linestyle", "-")
+
+    def get_marker(self):
+        return self._spec().get("marker", "None")
+
+    def get_linewidth(self):
+        sp = self._spec()
+        return float(sp["linewidth"]) if "linewidth" in sp else float(rcParams["lines.linewidth"])
+
+    def get_markersize(self):
+        sp = self._spec()
+        return float(sp["markersize"]) if "markersize" in sp else float(rcParams["lines.markersize"])
+
+    def get_alpha(self):
+        return self._prim.options.get("alpha")
+
+    get_c, get_ls, get_lw, get_ms = get_color, get_linestyle, get_linewidth, get_markersize
 
     def get_xdata(self):
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
@@ -200,6 +241,7 @@ class Line2D:
 
     def set_linewidth(self, w):
         self._prim.options["thickness"] = w * PT
+        self._spec()["linewidth"] = w
 
     def __repr__(self):
         return "<matplotlib.lines.Line2D object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -922,6 +964,37 @@ def _fmt_num(v):
     return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
+
+def _scalar_lw(v):
+    """A scalar edge width as a float (a numeric string too, as matplotlib takes it); None for none given or
+    anything that isn't one number."""
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _lw_each(v):
+    """Edge widths, one per artist, from a sequence (bar's per-bar linewidth), a None entry taking matplotlib's
+    default patch width; None for anything else."""
+    if v is None or isinstance(v, str) or _scalar_lw(v) is not None:
+        return None
+    try:
+        return [_patch_lw() if w is None else float(w) for w in v]
+    except (TypeError, ValueError):
+        return None
+
+
+def _patch_lw():
+    # (a None entry of a per-bar linewidth sequence: rcParams["patch.linewidth"] as it is set now)
+    try:
+        return float(rcParams["patch.linewidth"])
+    except (KeyError, TypeError, ValueError, NameError):
+        return 1.0
+
+
 # matplotlib's Quiver.set properties (its PolyCollection's): those that change nothing drawn here, and the rest,
 # which quiver refuses when they are not among its own keywords; any other keyword is matplotlib's AttributeError
 _QUIVER_PROPS = {"UVC", "aa", "agg_filter", "alpha", "animated", "antialiased", "antialiaseds", "array", "capstyle", "clim",
@@ -1247,13 +1320,17 @@ class Axes:
                 continue
             xs = _list(x) if x is not None else list(range(len(ys)))
             fc, fm, fl = _parse_fmt(fmt)
+            ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))
             if kw.get("alpha") is not None:
                 color = _opaque(color)
-            ls = kw.get("linestyle", kw.get("ls", fl or "-"))
+            ls = kw.get("linestyle", kw.get("ls", fl or rcParams["lines.linestyle"]))
             marker = kw.get("marker", fm)
+            if marker is None:
+                # (rcParams' marker the default, as matplotlib's)
+                marker = rcParams["lines.marker"]
             lw = kw.get("linewidth", kw.get("lw", rcParams["lines.linewidth"]))
-            ms = kw.get("markersize", kw.get("ms", 6))
+            ms = kw.get("markersize", kw.get("ms", rcParams["lines.markersize"]))
             label = kw.get("label")
             o = {"color": color, "color_given": given, "thickness": lw * PT, "linestyle": ls if ls not in ("None", "none", " ", "") else "-",
                  "alpha": kw.get("alpha"), "label": None if label is None or str(label).startswith("_") else str(label),
@@ -1266,6 +1343,17 @@ class Axes:
                            label=o["label"], label_given=o["label_given"])
             else:
                 p = Line(xs, ys, **o)
+            # (the style as given, for Line2D's getters, as matplotlib's: the color as given, else the cycle's own
+            # entry; the line style's short name, 'None' for no line; the label '_child<n>' when none is given)
+            cspec = kw.get("color", kw.get("c", fc))
+            if cspec is None:
+                # (the Axes' cycle as its style set it, else rcParams', as matplotlib's prop_cycle gives it)
+                specs = self._style.get("_cycle_specs") or list(rcParams["axes.prop_cycle"].by_key()["color"])
+                cspec = specs[ci % len(specs)] if specs and self._ci > ci else given
+            lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
+            p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
+                             "marker": "None" if marker in (None, "", " ", "none") else marker,
+                             "linewidth": lw, "markersize": ms, "child_label": "_child%d" % len(self._prims)}
             out.append(Line2D(self._add(p, scalex, scaley)))
         return out
 
@@ -1564,7 +1652,8 @@ class Axes:
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None)
+                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
+                   linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
         # byte value), read by the getters)
@@ -1621,8 +1710,14 @@ class Axes:
         col = colors[0] if colors else self._color(color, True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
+        # (a scalar edge width; a per-bar sequence isn't drawn per bar here: the default width, as before)
+        lwv = kw.get("linewidth", kw.get("lw"))
+        # (a per-bar sequence of widths, each bar its own, as matplotlib's)
+        lw = _scalar_lw(lwv)
+        lws = _lw_each(lwv)
         p = Rects(rects, color=col, colors=colors, label=label,
-                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
+                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container",
+                  linewidth=lw, linewidths=lws)
         if tick_label is not None:
             # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
             labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
@@ -2708,7 +2803,8 @@ class Axes:
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
         'scaled', 'auto', 'image', 'square' (each autoscaling again first; 'tight', 'scaled', 'image' and 'square'
-        then keep the limits as they are); emit= passed on to set_xlim and set_ylim."""
+        then keep the limits as they are); emit= passed on to set_xlim and set_ylim.
+        Ported from Matplotlib 3.11.1's _AxesBase.axis (matplotlib License), its options and messages."""
         emit = kw.pop("emit", True)
         if isinstance(arg, (str, bool)):
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()

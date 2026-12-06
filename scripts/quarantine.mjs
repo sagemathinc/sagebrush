@@ -24,8 +24,9 @@
 // SB_QUARANTINE=off (the long tier) prints no arguments: every test runs.  The skipped tests are listed on stderr, so the
 // job's log says what didn't run.
 //
-// An entry: {suite, name, file?, binary?, issue, since, expires, evidence}.  suite is node or rust; name is the test's
-// name (a rust name is its path, a::b::c); file is a node test's file (dist/test/x.test.js), binary a rust test's
+// An entry: {suite, name, file?, binary?, issue, since, expires, evidence}.  suite is node, rust or web; name is the
+// test's name (a rust name is its path, a::b::c; a web name is its suite's script, the whole suite skipped by
+// scripts/web-tests.mjs in a pull request's or merge group's run); file is a node test's file (dist/test/x.test.js), binary a rust test's
 // nextest binary id, which narrows the filter to it; issue is the issue tracking it; since and expires are dates
 // (YYYY-MM-DD), expires at most 7 days after since; evidence is the failed runs' ids.
 import { spawnSync } from "node:child_process";
@@ -36,13 +37,15 @@ import { fileURLToPath } from "node:url";
 export const LIST = fileURLToPath(new URL("../test/quarantine.json", import.meta.url));
 export const WEIGHTS = fileURLToPath(new URL("../test/node-test-weights.json", import.meta.url));
 export const MAX_DAYS = 7;
-const SUITES = new Set(["node", "rust"]);
+const SUITES = new Set(["node", "rust", "web"]);
 const KEYS = new Set(["suite", "name", "file", "binary", "issue", "since", "expires", "evidence"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // (a rust test's path, and a nextest binary id: nothing a filter expression would read as syntax)
 const RUST_NAME = /^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$/;
 const BINARY = /^[A-Za-z0-9_-]+(::[A-Za-z0-9_-]+)?(\/[A-Za-z0-9_-]+)?$/;
 const NODE_FILE = /^(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js$/;
+// (a web suite's name is its script, as scripts/web-tests.mjs finds it: web/**/test-*.mjs or scripts/test-*.mjs)
+const WEB_SUITE = /^(web(\/[A-Za-z0-9._-]+)*\/|scripts\/)test-[A-Za-z0-9._-]+\.mjs$/;
 // The test files CI also runs outside `run` (a script or another workflow calls node --test on them itself, or a runner
 // of its own runs them): a skip there would never apply, so an entry for one is refused.  scripts/test-quarantine.mjs
 // checks this against every node --test in the workflows and their shell scripts.
@@ -67,9 +70,10 @@ export function problems(list) {
     const at = `entry ${i}${e && typeof e.name === "string" ? ` (${e.name})` : ""}`;
     if (!e || typeof e !== "object" || Array.isArray(e)) return out.push(`${at}: not an object`);
     for (const k of Object.keys(e)) if (!KEYS.has(k)) out.push(`${at}: unknown key ${k}`);
-    if (!SUITES.has(e.suite)) out.push(`${at}: suite must be ${[...SUITES].join(" or ")}`);
+    if (!SUITES.has(e.suite)) out.push(`${at}: suite must be node, rust or web`);
     if (typeof e.name !== "string" || !e.name.trim() || e.name.length > 300 || /[\0\n\r]/.test(e.name)) out.push(`${at}: name must be one line, 1 to 300 characters`);
     else if (e.suite === "rust" && !RUST_NAME.test(e.name)) out.push(`${at}: a rust name is a test path, a::b::c`);
+    else if (e.suite === "web" && (!WEB_SUITE.test(e.name) || e.name.split("/").some((seg) => seg === "." || seg === ".."))) out.push(`${at}: a web name is its suite's script, web/**/test-*.mjs or scripts/test-*.mjs`);
     if (e.suite === "node" && !(typeof e.file === "string" && NODE_FILE.test(e.file))) out.push(`${at}: a node entry names its file, dist/test/x.test.js`);
     else if (e.suite === "node" && Object.hasOwn(UNWIRED, e.file)) out.push(`${at}: ${e.file} is also run by ${UNWIRED[e.file]}, which doesn't read the list`);
     if (e.suite !== "node" && "file" in e) out.push(`${at}: file is for node entries`);
