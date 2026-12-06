@@ -115,6 +115,24 @@ def _parse_fmt(fmt):
     return color, marker, ls
 
 
+def _step_expand(xs, ys, where):
+    """the vertices a step line is drawn through: where 'post' each value holds until the next x, else ('pre') each
+    value holds from the previous x"""
+    sx, sy = [], []
+    for i in builtin_range(min(len(xs), len(ys))):
+        if i == 0:
+            sx.append(xs[0])
+            sy.append(ys[0])
+            continue
+        if where == "post":
+            sx += [xs[i], xs[i]]
+            sy += [ys[i - 1], ys[i]]
+        else:
+            sx += [xs[i - 1], xs[i]]
+            sy += [ys[i], ys[i]]
+    return sx, sy
+
+
 def _list(v):
     if v is None:
         return None
@@ -213,12 +231,21 @@ class Line2D:
         p = self._prim
         p.xs = [None if v is None else float(v) for v in _list(x)]
         p._xgiven = list(p.xs)
+        self._restep()
 
     def set_ydata(self, y):
         # (drawn as before; the values as given kept for get_ydata)
         p = self._prim
         p.ys = [None if v is None else float(v) for v in _list(y)]
         p._ygiven = list(p.ys)
+        self._restep()
+
+    def _restep(self):
+        # (a step line draws its data as steps again, as matplotlib's drawstyle does)
+        p = self._prim
+        where = getattr(p, "_step_where", None)
+        if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
+            p.xs, p.ys = _step_expand(p._xgiven, p._ygiven, where)
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -1966,19 +1993,14 @@ class Axes:
 
     def step(self, x, y, *args, where="pre", **kw):
         xs, ys = _list(x), _list(y)
-        sx, sy = [], []
-        for i in builtin_range(len(xs)):
-            if i == 0:
-                sx.append(xs[0])
-                sy.append(ys[0])
-                continue
-            if where == "post":
-                sx += [xs[i], xs[i]]
-                sy += [ys[i - 1], ys[i]]
-            else:
-                sx += [xs[i - 1], xs[i]]
-                sy += [ys[i], ys[i]]
-        return self.plot(sx, sy, *args, **kw)
+        sx, sy = _step_expand(xs, ys, where)
+        lines = self.plot(sx, sy, *args, **kw)
+        # (the lines read back the data as given, as matplotlib's, whose drawstyle draws the steps)
+        for l in lines:
+            p = l._prim
+            p._step_where = where
+            p._xgiven, p._ygiven = list(xs), list(ys)
+        return lines
 
     def stem(self, x, y=None, **kw):
         if y is None:
