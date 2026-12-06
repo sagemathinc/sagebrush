@@ -135,7 +135,7 @@ every premise, are in each packet's `STATEMENTS.md`.
 | [L15](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L15/STATEMENTS.md) | `spelim::Red::{new, rem}` | The reciprocal reduction above: exactly $x \bmod p$ for every 64-bit $x$ and $p \ge 2$, with the $p = 1$ witness recorded. |
 | [L16](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L16/STATEMENTS.md) | `spelim::dense_axpy_u64` | The row update of sparse elimination, $a_i \leftarrow a_i + c\,b_i$ followed by one conditional subtraction of $p^2$: wherever no entry overflows, each updated entry is exact and the rest of the row is unchanged, for any lengths. For reduced inputs (entries of the row below $p^2$, entries of $b$ below $p$, $c$ at most $p$) with $p < 2^{31}$, every updated entry is exactly $(a_i + c\,b_i) \bmod p^2$. One subtraction only: larger values are not claimed reduced. |
 | [L17](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L17/STATEMENTS.md) | `nmod_mat::Mat::rows2` | Borrowing two rows of a matrix at once, one to change and one to read: the views are exactly rows $i$ and $j$, in argument order, and writing back changes row $i$ and nothing else. In a well-formed matrix two different rows never overlap. Asking for the same nonempty row twice is outside the theorem. In the source it panics on a slice bounds check that stays on in release, and the native debug and release probes confirm that; it is not proved. |
-| [L22](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L22/STATEMENTS.md) | `nmod_poly::mul_table_len` | The transform-table length for multiplying polynomials of lengths $a$ and $b$: $0$ when either is below the cutoff of $40$; otherwise, whenever $a + b$ fits in a word, exactly $a + b - 1$. The checked computation succeeds exactly when a length is below the cutoff or $a + b$ fits in a word, and the result is symmetric in $a$ and $b$. Every pair of lengths of real `u64` slices is inside the proved domain. |
+| [L22](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L22/STATEMENTS.md) | `nmod_poly::mul_table_len` | The length requested for the transform table when multiplying polynomials of lengths $a$ and $b$: $0$ when either is below the cutoff of $40$; otherwise, whenever $a + b$ fits in a word, exactly $a + b - 1$, the coefficient count of the untrimmed product. The table builder then rounds that request up to a power of two ($a = b = 40$ requests $79$ and gets a transform of length $128$); that rounding isn't part of L22. The checked computation succeeds exactly when a length is below the cutoff or $a + b$ fits in a word, and the result is symmetric in $a$ and $b$. Every pair of lengths of real `u64` slices is inside the proved domain. |
 
 Each packet is bound to the source commit it was proved at, linked from
 [the table in formal/lean](https://github.com/sagemathinc/sagebrush/tree/master/formal/lean#accepted-packets).
@@ -225,8 +225,10 @@ release returns an unreduced value, as above. L22 has the subtlest one:
 at $a = W - 39$, $b = 40$, with $W$ the largest machine word, the answer
 $a + b - 1 = W$ fits, but the intermediate $a + b$ does not. Debug
 fails there; release wraps twice and returns the right length. The
-theorem's domain is therefore "$a + b$ fits", not "the answer fits", and
-every pair of lengths of real `u64` slices satisfies it. L16 and L17 claim results
+checked computation therefore succeeds exactly when a length is below the
+cutoff, where it returns $0$ without adding, even for $a = W$, $b = 1$,
+whose sum overflows, or when $a + b$ fits; not whenever the answer fits.
+Every pair of lengths of real `u64` slices satisfies it. L16 and L17 claim results
 only where all their arithmetic fits, so debug and release agree there.
 
 **Floating point.** No packet proves anything about floating-point
