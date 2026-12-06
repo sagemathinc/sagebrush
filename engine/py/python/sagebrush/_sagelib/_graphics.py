@@ -2354,8 +2354,8 @@ class Panel:
         return shown and (not angle or _tick_angle(o.get("ytick_rotation")) is not None)
 
     def _ylabel_lost(self, yt, lo, hi, log):
-        """Whether the y label is drawn nowhere and takes no room: matplotlib places it from its tick labels' boxes, nan
-        when a shown one (major or minor, in the view) is turned a non-finite angle, and leaves it out"""
+        # Whether the y label is drawn nowhere and takes no room: matplotlib places it from its tick labels' boxes, nan
+        # when a shown one (major or minor, in the view) is turned a non-finite angle, and leaves it out
         o = self.options
         if not o.get("ylabel"):
             return False
@@ -2367,9 +2367,9 @@ class Panel:
         return False
 
     def _yroom(self, yt, lo, hi, log):
-        """The room a y axis's tick labels take beside it, their pad included, as (labels, upright): labels, the drawn
-        ones' (major, and minor ones turned, each turned its own angle; 4 for none), upright, the major ones' as if
-        upright (left hidden ones take that, as before rotation counted)"""
+        # The room a y axis's tick labels take beside it, their pad included, as (labels, upright): labels, the drawn
+        # ones' (major, and minor ones turned, each turned its own angle; 4 for none), upright, the major ones' as if
+        # upright (left hidden ones take that, as before rotation counted)
         o = self.options
         ts = float(o.get("tick_size", 10.5))
         up = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
@@ -2396,9 +2396,9 @@ class Panel:
         return w * abs(math.cos(t)) + h * abs(math.sin(t)) + 10
 
     def _text_extent(self, s, ts):
-        """(width, ascent, height) of a tick label s (SVG) at size ts: as matplotlib's Agg renderer measures DejaVu
-        Sans (the text_measure option, pyplot's), else estimated, 0.6 of the size a character and matplotlib's least
-        ascent and height for a line, 0.76 and 1 of the size"""
+        # (width, ascent, height) of a tick label s (SVG) at size ts: as matplotlib's Agg renderer measures DejaVu Sans
+        # (the text_measure option, pyplot's), else estimated, 0.6 of the size a character and matplotlib's least ascent
+        # and height for a line, 0.76 and 1 of the size
         m = self.options.get("text_measure")
         t = _strip_tags(s)
         if m is not None:
@@ -2415,16 +2415,16 @@ class Panel:
         return room if self._ylabels_shown() else max(room, up)
 
     def _sides(self, x, w, h, top, bottom, guess, yt, left, right):
-        """(left, right): the margins as the tick labels give them. Turned y tick labels (this panel's or a twin's) may
-        take more room than upright ones would; when that extra room leaves the plot under its 20 units, svg's floor,
-        the extra room is cut, each side's alike in proportion, so the plot keeps its 20 units; no side ever gets less
-        than its upright labels' room, as before rotation counted (if that room alone leaves the plot under 20 units,
-        nothing is cut: the plot keeps its 20 units beyond it, as before, and a wide label overflows, as matplotlib's
-        box stays and its labels do; but a turned label's extra room never pushes a label drawn whole on the canvas
-        there off it). A colorbar's turned labels: its bar moved toward matplotlib's place (left of an
-        upright one's; no label moves matplotlib's), to its box's far side (the right margin before it) but 22 units
-        beyond the box at most (the Axes beside it ends 4 + 4 + its own right margin, 14 at least, before the box);
-        the labels drawn from there"""
+        # (left, right): the margins as the tick labels give them. Turned y tick labels (this panel's or a twin's) may
+        # take more room than upright ones would; when that extra room leaves the plot under its 20 units, svg's floor,
+        # the extra room is cut, each side's alike in proportion, so the plot keeps its 20 units; no side ever gets less
+        # than its upright labels' room, as before rotation counted (if that room alone leaves the plot under 20 units,
+        # nothing is cut: the plot keeps its 20 units beyond it, as before, and a wide label overflows, as matplotlib's
+        # box stays and its labels do; but a turned label's extra room never pushes a label drawn whole on the canvas
+        # there off it). A colorbar's turned labels: its bar moved toward matplotlib's place (left of an upright one's;
+        # no label moves matplotlib's), to its box's far side (the right margin before it) but 22 units beyond the box
+        # at most (the Axes beside it ends 4 + 4 + its own right margin, 14 at least, before the box); the labels drawn
+        # from there
         o = self.options
         if o.get("yaxis_side") == "right" and self._turned_below(yt, guess[2], guess[3], guess[5]):
             return min(left, max(w - right - 20, -22.0)), right
@@ -2464,8 +2464,8 @@ class Panel:
         return self._yroom(yt, lo, hi, log)[0]
 
     def _minor_labels(self, a, majors, lo, hi, log):
-        """The minor ticks set on axis a with their labels as drawn (SVG), [(value, label)]: none where a major tick is
-        (majors, those beyond the view too), within 1e-5 of the view (lo, hi) on the scale"""
+        # The minor ticks set on axis a with their labels as drawn (SVG), [(value, label)]: none where a major tick is
+        # (majors, those beyond the view too), within 1e-5 of the view (lo, hi) on the scale
         o = self.options
         ts = float(o.get("tick_size", 10.5))
         mrk = o.get("markup")
@@ -2482,9 +2482,9 @@ class Panel:
                 for (v, lab), d in zip(kept, dflt)]
 
     def _turned_below(self, yt, lo, hi, log):
-        """[(f, below)]: each drawn turned y tick label's reach below its tick (px), f the tick's place up the axis (0
-        to 1); matplotlib's default rotation_mode puts the turned box's top half its ascent above the tick, so its
-        reach is the rest of its height. Upright ones none (the bottom margin holds them)."""
+        # [(f, below)]: each drawn turned y tick label's reach below its tick (px), f the tick's place up the axis (0 to
+        # 1); matplotlib's default rotation_mode puts the turned box's top half its ascent above the tick, so its reach
+        # is the rest of its height. Upright ones none (the bottom margin holds them).
         o = self.options
         ts = float(o.get("tick_size", 10.5))
         if lo == hi or (log and not (lo > 0 and hi > 0)):
@@ -3042,18 +3042,18 @@ def _next_id():
 
 
 def _tick_angle(r):
-    """A tick label's rotation as drawn and laid out: degrees mod 360, as matplotlib's get_rotation reports it (1e20 is
-    280); None for a non-finite one (nan, inf), whose label matplotlib's renderer draws nowhere and its layout leaves
-    out"""
+    # A tick label's rotation as drawn and laid out: degrees mod 360, as matplotlib's get_rotation reports it (1e20 is
+    # 280); None for a non-finite one (nan, inf), whose label matplotlib's renderer draws nowhere and its layout leaves
+    # out
     r = float(r or 0) % 360
     return r if math.isfinite(r) else None
 
 
 def _ytick_turned(s, rot, x, y, right, box):
-    """A y tick label s turned rot degrees as matplotlib's default rotation_mode places it, anchored at (x, y): the
-    turned box's right edge there (its left, on a right axis, ha 'left'), its top half an ascent above (va
-    'center_baseline'); the text drawn from its end nearer the axis, which a width estimated rather than measured
-    then doesn't move off it. box: its (width, ascent, height), Panel._text_extent's"""
+    # A y tick label s turned rot degrees as matplotlib's default rotation_mode places it, anchored at (x, y): the
+    # turned box's right edge there (its left, on a right axis, ha 'left'), its top half an ascent above (va
+    # 'center_baseline'); the text drawn from its end nearer the axis, which a width estimated rather than measured then
+    # doesn't move off it. box: its (width, ascent, height), Panel._text_extent's
     t = math.radians(rot)
     c, sn = math.cos(t), math.sin(t)
     w, a, h = box

@@ -3878,9 +3878,9 @@ def _rotation(r):
 
 
 def _labelrotation(r):
-    """tick_params' labelrotation as matplotlib's Tick takes it: an angle, a mode ('default' or 'auto', upright on an
-    Axes such as these, as matplotlib's) or (mode, angle); the angle mod 360, as Text.get_rotation reports it (1e20
-    is 280, nan stays nan; None upright, as Text.set_rotation takes it)"""
+    # tick_params' labelrotation as matplotlib's Tick takes it: an angle, a mode ('default' or 'auto', upright on an
+    # Axes such as these, as matplotlib's) or (mode, angle); the angle mod 360, as Text.get_rotation reports it (1e20 is
+    # 280, nan stays nan; None upright, as Text.set_rotation takes it)
     if isinstance(r, str):
         mode, angle = r, 0
     elif isinstance(r, (tuple, list)):
@@ -3893,8 +3893,8 @@ def _labelrotation(r):
 
 
 def _tick_text_extent(s, px):
-    """(width, ascent, height) in pixels of a tick label s at size px (pixels at 100 dpi), as matplotlib's Agg renderer
-    measures DejaVu Sans (_tight_layout's measure)"""
+    # (width, ascent, height) in pixels of a tick label s at size px (pixels at 100 dpi), as matplotlib's Agg renderer
+    # measures DejaVu Sans (_tight_layout's measure)
     from matplotlib._tight_layout import _line_extents
     w, a, below, _ = _line_extents(s, px / PT, 100)
     return w, a, a + below
