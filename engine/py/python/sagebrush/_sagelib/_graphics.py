@@ -786,14 +786,16 @@ class Points(Primitive):
         o = self.options
         return _markers(P, self.xs, self.ys, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
-                        o.get("sizes"), to_color(o.get("edgecolor")))
+                        o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"))
 
     def describe(self):
         n = len(self.xs)
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
-def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
+def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None):
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
+    ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
     pts = P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -801,7 +803,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
         # (the markers a plot of many points uses, each the same text as
         # _marker's, built from the parts all the points share)
         f, c = _fmt, _esc(color)
-        st = ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""
+        st = ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % ew) if edge and ew > 0 else ""
         if marker == ",":
             # (one path of whole pixels, numbered: the pixel a point is in, as
             # _marker's; translucent, the pixels k points are in drawn with
@@ -844,7 +846,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge))
+            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -921,7 +923,7 @@ def pixel_size(u):
     return old
 
 
-def _marker(m, x, y, r, color, edge=None):
+def _marker(m, x, y, r, color, edge=None, ew=0.8):
     c = _esc(color)
     if m == ",":
         # matplotlib's pixel marker: the one pixel of the picture that the point
@@ -933,7 +935,7 @@ def _marker(m, x, y, r, color, edge=None):
         u = _PIXEL
         return '<rect x="%.9g" y="%.9g" width="%.9g" height="%.9g" fill="%s"/>' % (
             math.floor(x / u + 1e-6) * u, math.floor(y / u + 1e-6) * u, u, u, c)
-    st = ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""
+    st = ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % ew) if edge and ew > 0 else ""
     X, Y, R = _fmt(x), _fmt(y), _fmt(r)
     if m in ("o", ".", None, True, "circle"):
         if m == ".":
@@ -1040,6 +1042,13 @@ class Rects(Primitive):
         colors = o.get("colors")
         fill = to_color(o.get("color"), "#1f77b4")
         edge = to_color(o.get("edgecolor"))
+        # (the edge's width, matplotlib's linewidth: none at 0)
+        # (a width of 0 draws no edge; a negative one is drawn at its size, as matplotlib's renderer still draws it)
+        lw = o.get("linewidth")
+        lws = [abs(w) for w in o.get("linewidths") or []]
+        if lw is not None and lw == 0:
+            edge = None
+        lw = 0.8 if lw is None else abs(lw)
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
             if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
@@ -1052,7 +1061,8 @@ class Rects(Primitive):
             c = colors[i % len(colors)] if colors else fill
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""))
+                ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % (lws[i % len(lws)] if lws else lw))
+                if edge and (lws[i % len(lws)] if lws else lw) != 0 else ""))
         return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
