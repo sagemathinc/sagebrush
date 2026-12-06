@@ -314,6 +314,7 @@ jobs:
           # local run, which has no needs.*, keeps 2)
           SAGEBRUSH_TIME_SCALE: "2"
           ENGINE_FULL: ${{ needs.changes.outputs.engine_full }}
+          SAGEBRUSH_FULL_TIER: ${{ needs.changes.outputs.full }}
           # (the slow tests, test/slow-tests.ts: for the full-ci label and the paths they test, scripts/ci-paths.mjs
           # slow_scope, 1 for all of them, arraybuffer for the census parity and train-16 alone; the schedule and a
           # dispatch run them anyway)
