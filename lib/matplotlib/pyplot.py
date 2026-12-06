@@ -2235,7 +2235,10 @@ class Axes:
         stacked = kw.pop("stacked", False)
         if label is not None:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
-            many = isinstance(label, (list, tuple)) or getattr(label, "ndim", 0) >= 1
+            import collections.abc
+            nd = getattr(label, "ndim", None)
+            many = not isinstance(label, (str, bytes)) and (
+                nd >= 1 if isinstance(nd, int) else isinstance(label, collections.abc.Sequence))
             label = [str(v) for v in label] if many else [str(label)]
         sets = _hist_datasets(x)
         if sets == []:
