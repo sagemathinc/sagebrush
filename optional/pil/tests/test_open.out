@@ -119,3 +119,29 @@ formats: !! TypeError: formats must be a list or tuple
 UnidentifiedImageError is OSError True
 px (120, 108, 95, 83) (185, 173, 160, 148) (82, 69, 56, 44)
 px set (1, 2, 3, 4)
+zTXt: !! ValueError: Decompressed data too large for PngImagePlugin.MAX_TEXT_CHUNK
+iTXt: !! ValueError: Decompressed data too large for PngImagePlugin.MAX_TEXT_CHUNK
+iCCP: !! ValueError: Decompressed data too large for PngImagePlugin.MAX_TEXT_CHUNK
+zTXt at the limit [('k', 1048576)]
+text memory: !! ValueError: Too much memory used in text chunks: 68157440>MAX_TEXT_MEMORY
+iTXt {'Description': 'café'} iTXt PIL.PngImagePlugin fr description True
+crop (0, 0, 5, 5): !! DecompressionBombError: Image size (25 pixels) exceeds limit of 20 pixels, could be decompression bomb DOS attack.
+crop (-3, -3, 2, 2): !! DecompressionBombError: Image size (25 pixels) exceeds limit of 20 pixels, could be decompression bomb DOS attack.
+crop (0, 0, 3, 3) (3, 3)
+crop 4x4 (4, 4) ['DecompressionBombWarning']
+open at 10: !! DecompressionBombError: Image size (70 pixels) exceeds limit of 20 pixels, could be decompression bomb DOS attack.
+no limit (10, 7) (50, 50)
+webp [PNG] unidentified
+png [INVALID, PNG] KeyError 'INVALID'
+png [PNG, INVALID] PNG
+png [png] PNG
+png [] unidentified
+png [JPEG] unidentified
+png (PNG,) PNG
+png [1] AttributeError 'int' object has no attribute 'upper'
+garbage [INVALID] KeyError 'INVALID'
+unidentified empty
+unidentified zeros
+unidentified text
+unidentified TGA-like
+unidentified RIFF junk

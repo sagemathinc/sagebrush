@@ -91,3 +91,9 @@ t.thumbnail((20, 20), Image.Resampling.LANCZOS, reducing_gap=None)
 run("thumbnail no gap", lambda: t)
 t = w16.copy()
 case("thumbnail I;16", lambda: t.thumbnail((2, 2)))
+
+# an empty image: zeros (NEAREST and the filters)
+for m in ["L", "1", "I;16", "RGB", "RGBA", "LA"]:
+    for size in [(0, 0), (0, 3), (3, 0)]:
+        for f in [R.NEAREST, R.BILINEAR, R.LANCZOS]:
+            run("resize empty %s %s %s" % (m, size, f.name), lambda: Image.new(m, size).resize((2, 3), f))

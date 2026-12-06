@@ -146,3 +146,119 @@ run("p_dup crop", lambda: d.crop((-1, -1, 2, 3)).convert("RGBA"))
 run("p_dup transpose", lambda: d.transpose(Image.Transpose.ROTATE_90).convert("RGB"))
 run("p_dup resize", lambda: d.resize((5, 3)).convert("L"))
 run("p_dup copy", lambda: d.copy().convert("LA"))
+
+# a derived image has pixels of its own (also for 1x1 images, whose views are contiguous)
+for name, fn in [("transpose", lambda im: im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)),
+                 ("rotate", lambda im: im.rotate(180)), ("split", lambda im: im.split()[0]),
+                 ("getchannel", lambda im: im.getchannel(0)), ("convert RGB", lambda im: im.convert("RGB")),
+                 ("convert L", lambda im: im.convert("L")), ("crop", lambda im: im.crop((0, 0, 1, 1))),
+                 ("resize", lambda im: im.resize((1, 1))), ("merge", lambda im: Image.merge(im.mode, im.split()))]:
+    for m in ["L", "LA", "RGBA"]:
+        src = Image.new(m, (1, 1), 7 if m == "L" else (7,) * len(m))
+        d = fn(src)
+        d.putpixel((0, 0), 13 if d.mode == "L" else (13,) * len(d.mode))
+        print("own pixels", name, m, src.getpixel((0, 0)))
+
+# np.asarray: a read-only copy of the pixels, which can't be made writable
+im = Image.new("L", (1, 1), 7)
+a = np.asarray(im)
+im.putpixel((0, 0), 10)
+print("asarray copy", a.tolist(), a.flags.writeable, np.asarray(im, dtype=np.uint8).flags.writeable,
+      np.asarray(im, dtype=np.float64).flags.writeable, np.array(im).flags.writeable,
+      np.asarray(Image.new("1", (2, 1), 1)).flags.writeable, np.asarray(Image.new("I;16", (2, 1))).flags.writeable)
+case("asarray setflags", lambda: a.setflags(write=True))
+
+# fromarray of a C-contiguous uint8 array: L and RGBA images on its memory, read-only until written to
+for shape in [(2, 2), (2, 2, 4), (2, 2, 3), (2, 2, 2), (3,)]:
+    a = np.full(shape, 7, dtype=np.uint8)
+    im = Image.fromarray(a)
+    a[0] = 19
+    print("fromarray shared", shape, im.getpixel((0, 0)), im.readonly)
+    px = im.load()
+    case("fromarray px set", lambda: px.__setitem__((0, 0), 5))
+    im.putpixel((0, 0), 3 if im.mode == "L" else (3,) * len(im.mode))
+    a[-1] = 21
+    print("   after putpixel", a.ravel().tolist()[:4], im.getpixel((0, 0)), im.getpixel((0, im.height - 1)),
+          im.readonly)
+a = np.full((2, 4), 7, dtype=np.uint8)[:, ::2]
+im = Image.fromarray(a)
+a[0, 0] = 19
+print("fromarray not contiguous", im.getpixel((0, 0)), im.readonly)
+a = np.full((4, 4), 7, dtype=np.uint8)
+im = Image.fromarray(a)
+im2, im3 = im.copy(), im.convert("L")
+a[0, 0] = 1
+print("fromarray copies", im.getpixel((0, 0)), im2.getpixel((0, 0)), im3.getpixel((0, 0)), im2.readonly)
+im.thumbnail((2, 2))
+a[0, 0] = 2
+print("fromarray thumbnail", im.getpixel((0, 0)), im.readonly)
+
+# load(): the pixel access keeps the pixels it was made on
+im = Image.new("L", (2, 1), 5)
+px = im.load()
+px[0.2, 0.4] = 35
+print("px float", im.getpixel((0, 0)), px[1.9, 0.2])
+case("px list get", lambda: px[[0, 0]])
+case("px list set", lambda: px.__setitem__([0, 0], 3))
+case("px np color", lambda: px.__setitem__((0, 0), np.uint8(11)))
+im = Image.fromarray(np.array([[1, 2], [3, 4]], dtype=np.uint8)).copy()
+px = im.load()
+im.thumbnail((1, 1), Image.Resampling.NEAREST)
+print("px after thumbnail", px[0, 0], px[1, 1], im.getpixel((0, 0)))
+px[0, 0] = 9
+print("px after thumbnail set", im.getpixel((0, 0)))
+px = im.load()
+im.close()
+print("px after close", px[0, 0])
+
+# argument types and lengths, as Pillow's C layer parses them
+rgb = Image.new("RGB", (4, 4), (1, 2, 3))
+L1 = Image.new("L", (1, 1), 7)
+for label, fn in [("transpose float", lambda: L1.transpose(2.0)), ("transpose str", lambda: L1.transpose("a")),
+                  ("getchannel float", lambda: L1.getchannel(0.0)), ("getchannel None", lambda: L1.getchannel(None)),
+                  ("getchannel I;16", lambda: Image.new("I;16", (1, 1)).getchannel(0)),
+                  ("resize filter float", lambda: rgb.resize((2, 2), 2.0)),
+                  ("resize 1 filter float", lambda: Image.new("1", (4, 4)).resize((2, 2), 2.0)),
+                  ("resize box 3", lambda: rgb.resize((2, 2), box=(0, 0, 4))),
+                  ("resize box 5", lambda: rgb.resize((2, 2), box=(0, 0, 4, 4, 1))),
+                  ("resize box list", lambda: rgb.resize((2, 2), box=[0, 0, 4, 4])),
+                  ("resize size 3", lambda: rgb.resize((2, 2, 2))), ("resize size 1", lambda: rgb.resize((2,))),
+                  ("reduce 1", lambda: rgb.reduce((2,))), ("reduce 3", lambda: rgb.reduce((2, 2, 2))),
+                  ("reduce float", lambda: rgb.reduce(2.0)), ("reduce list", lambda: rgb.reduce([2, 2])),
+                  ("reduce box 3", lambda: rgb.reduce(2, box=(0, 0, 4))),
+                  ("new np.uint8", lambda: Image.new("L", (1, 1), np.uint8(13))),
+                  ("new RGB np.int64", lambda: Image.new("RGB", (1, 1), np.int64(13))),
+                  ("new RGB np tuple", lambda: Image.new("RGB", (1, 1), (np.uint8(13), 1, 2))),
+                  ("new I;16 np", lambda: Image.new("I;16", (1, 1), np.uint16(300))),
+                  ("putpixel np", lambda: L1.copy().putpixel((0, 0), np.uint8(9)))]:
+    run(label, fn)
+
+# frombytes: a bytes-like object (not looked at for an empty image)
+for label, data in [("int", 8), ("list", [42]), ("str", "a"), ("bytearray", bytearray(b"*")),
+                    ("memoryview", memoryview(b"*")), ("ndarray", np.array([42], dtype=np.uint8)),
+                    ("ndarray u16", np.array([258], dtype=np.uint16)),
+                    ("not contiguous", np.arange(8, dtype=np.uint8)[::4])]:
+    run("frombytes " + label, lambda: Image.frombytes("L", (1, 1), data))
+    run("frombytes 1 " + label, lambda: Image.frombytes("1", (1, 1), data))
+run("frombytes None empty", lambda: Image.frombytes("L", (0, 0), None))
+
+# merge: one band of the image's own mode; the first band of several any one-band mode
+for mode, bm in [("I;16", "I;16"), ("1", "1"), ("L", "1"), ("1", "L"), ("L", "I;16"), ("I;16", "L")]:
+    run("merge %s [%s]" % (mode, bm), lambda: Image.merge(mode, [Image.new(bm, (2, 1), 300 if bm == "I;16" else 1)]))
+run("merge RGB [I;16, L, L]", lambda: Image.merge("RGB", [Image.new("I;16", (1, 1), 300), Image.new("L", (1, 1), 1),
+                                                         Image.new("L", (1, 1), 2)]))
+run("merge RGB [1, L, L]", lambda: Image.merge("RGB", [Image.new("1", (1, 1), 1), Image.new("L", (1, 1), 1),
+                                                      Image.new("L", (1, 1), 1)]))
+run("merge LA [LA, L]", lambda: Image.merge("LA", [Image.new("LA", (1, 1)), Image.new("L", (1, 1))]))
+run("merge P [P]", lambda: Image.merge("P", [Image.open("data/p_trns_index.png")]).convert("RGBA"))
+
+# a P image's channel: a P image
+p = Image.open("data/p_trns_index.png")
+for ch in [p.getchannel(0), p.getchannel("P"), p.split()[0]]:
+    print("P channel", ch.mode, ch.info, bool((np.asarray(ch) == np.asarray(p)).all()),
+          bool((np.asarray(ch.convert("RGBA")) == np.asarray(p.convert("RGBA"))).all()))
+
+# a P image whose palette repeats a color: equality and display
+dd = Image.open("data/p_dup.png")
+print("p_dup eq", dd == Image.open("data/p_dup.png"), dd.copy() == dd.copy(), dd == dd.copy(),
+      dd.getchannel(0).mode, dd.getchannel(0).info, type(dd._repr_png_()).__name__)

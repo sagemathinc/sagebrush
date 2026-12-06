@@ -20,6 +20,40 @@ import numpy as np
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
+# Pillow's PngImagePlugin limits: a compressed text or ICC chunk expands to at
+# most MAX_TEXT_CHUNK bytes, and the text chunks hold MAX_TEXT_MEMORY in all
+MAX_TEXT_CHUNK = 1024 * 1024
+MAX_TEXT_MEMORY = 64 * MAX_TEXT_CHUNK
+
+
+def _pil_is_int(v):
+    # (an int as Python's isinstance under CPython: not a NumPy integer)
+    return isinstance(v, int) and not isinstance(v, np.generic)
+
+
+class iTXt(str):
+    """An iTXt chunk's text, with its language and translated key (Pillow's
+    PngImagePlugin.iTXt)."""
+
+    @staticmethod
+    def __new__(cls, text, lang=None, tkey=None):
+        self = str.__new__(cls, text)
+        self.lang = lang
+        self.tkey = tkey
+        return self
+
+
+iTXt.__module__ = "PIL.PngImagePlugin"
+
+
+def _pil_safe_decompress(s):
+    # (Pillow's _safe_zlib_decompress)
+    dobj = zlib.decompressobj()
+    plaintext = dobj.decompress(s, MAX_TEXT_CHUNK)
+    if dobj.unconsumed_tail:
+        raise ValueError("Decompressed data too large for PngImagePlugin.MAX_TEXT_CHUNK")
+    return plaintext
+
 # (bit depth, color type) -> mode, as Pillow 12.3.0 opens them (16-bit color
 # keeps the high bytes; 2- and 4-bit gray is scaled to 8 bits)
 _pil_modes = {
@@ -46,6 +80,13 @@ def parse(data):
            "depth": None, "ctype": None}
     info = out["info"]
     n = len(data)
+    memory = [0]
+
+    def text_memory(k):
+        memory[0] += k
+        if memory[0] > MAX_TEXT_MEMORY:
+            raise ValueError("Too much memory used in text chunks: %d>MAX_TEXT_MEMORY" % memory[0])
+
     while pos + 8 <= n:
         length, cid = struct.unpack(">I4s", data[pos:pos + 8])
         s = data[pos + 8:pos + 8 + length]
@@ -107,7 +148,7 @@ def parse(data):
             if s[i + 1] != 0:
                 raise SyntaxError("Unknown compression method %s in iCCP chunk" % s[i + 1])
             try:
-                info["icc_profile"] = zlib.decompress(bytes(s[i + 2:]))
+                info["icc_profile"] = _pil_safe_decompress(bytes(s[i + 2:]))
             except zlib.error:
                 info["icc_profile"] = None
         elif cid == b"tEXt":
@@ -116,7 +157,9 @@ def parse(data):
             else:
                 k, v = s, b""
             if k:
-                info[_pil_text(k, "strict")] = bytes(v) if k == b"exif" else _pil_text(v, "replace")
+                v_str = _pil_text(v, "replace")
+                info[_pil_text(k, "strict")] = bytes(v) if k == b"exif" else v_str
+                text_memory(len(v_str))
         elif cid == b"zTXt":
             if b"\0" in s:
                 k, v = s.split(b"\0", 1)
@@ -126,13 +169,15 @@ def parse(data):
             if method != 0:
                 raise SyntaxError("Unknown compression method %s in zTXt chunk" % method)
             try:
-                v = zlib.decompress(bytes(v[1:]))
+                v = _pil_safe_decompress(bytes(v[1:]))
             except zlib.error:
                 v = b""
             if k:
-                info[_pil_text(k, "strict")] = _pil_text(v, "replace")
+                v_str = _pil_text(v, "replace")
+                info[_pil_text(k, "strict")] = v_str
+                text_memory(len(v_str))
         elif cid == b"iTXt":
-            _pil_itxt(s, info)
+            text_memory(_pil_itxt(s, info))
         elif cid == b"eXIf":
             info["exif"] = b"Exif\x00\x00" + bytes(s)
         elif cid == b"acTL":
@@ -145,33 +190,35 @@ def parse(data):
 
 
 def _pil_itxt(s, info):
+    """An iTXt chunk into info; the length of its text (0 if none)."""
     if b"\0" not in s:
-        return
+        return 0
     k, r = s.split(b"\0", 1)
     if len(r) < 2:
-        return
+        return 0
     cf, cm, r = r[0], r[1], r[2:]
     parts = r.split(b"\0", 2)
     if len(parts) != 3:
-        return
+        return 0
     lang, tk, v = parts
     if cf != 0:
         if cm != 0:
-            return
+            return 0
         try:
-            v = zlib.decompress(bytes(v))
+            v = _pil_safe_decompress(bytes(v))
         except zlib.error:
-            return
+            return 0
     if k == b"XML:com.adobe.xmp":
         info["xmp"] = bytes(v)
     try:
         k_str = k.decode("latin-1", "strict")
-        lang.decode("utf-8", "strict")
-        tk.decode("utf-8", "strict")
+        lang_str = lang.decode("utf-8", "strict")
+        tk_str = tk.decode("utf-8", "strict")
         v_str = v.decode("utf-8", "strict")
     except UnicodeError:
-        return
-    info[k_str] = v_str
+        return 0
+    info[k_str] = iTXt(v_str, lang_str, tk_str)
+    return len(v_str)
 
 
 def decode(data, chunks):
@@ -219,44 +266,39 @@ def _pil_chunk(cid, payload):
             + struct.pack(">I", zlib.crc32(cid + payload) & 0xFFFFFFFF))
 
 
-def encode(mode, a, palette=None, transparency=None, dpi=None, compress_level=6):
+def encode(mode, a, palette=None, transparency=None, dpi=None, compress_level=-1, icc=None):
     """PNG bytes for an image of `mode` with pixels `a` (as Sagebrush's PIL
     keeps them); `palette` (bytes, RGB triples) for P; `transparency` as in
-    Pillow's info; `dpi` an (x, y) pair."""
+    Pillow's info; `dpi` an (x, y) pair; `compress_level` zlib's (-1 its
+    default); `icc` an ICC profile (bytes) for an iCCP chunk."""
     h, w = a.shape[0], a.shape[1]
+    out = [SIGNATURE]
     if mode == "1":
         depth, ctype = 1, 0
-        bits = (a != 0).astype(np.uint8)
-        padded = (w + 7) // 8 * 8
-        if padded != w:
-            bits = np.concatenate([bits, np.zeros((h, padded - w), dtype=np.uint8)], axis=1)
-        bits = bits.reshape((h, padded // 8, 8)).astype(np.int64)
-        weights = np.array([128, 64, 32, 16, 8, 4, 2, 1], dtype=np.int64)
-        rows = (bits * weights).sum(axis=2).astype(np.uint8)
     elif mode == "I;16":
         depth, ctype = 16, 0
-        hi = (a.astype(np.int64) >> 8).astype(np.uint8)
-        lo = (a.astype(np.int64) & 255).astype(np.uint8)
-        rows = np.stack([hi, lo], axis=2).reshape((h, w * 2))
     else:
         depth = 8
         ctype = {"L": 0, "P": 3, "RGB": 2, "LA": 4, "RGBA": 6}[mode]
-        rows = a.reshape((h, -1))
-    raw = np.concatenate([np.zeros((h, 1), dtype=np.uint8), rows], axis=1).tobytes()
-    out = [SIGNATURE, _pil_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0))]
+    out.append(_pil_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0)))
+    if icc:
+        # (as Pillow's _save: the profile from the save option or info)
+        out.append(_pil_chunk(b"iCCP", b"ICC Profile\0\0" + zlib.compress(icc)))
+    # (Pillow's palette size: the entries, 1 to 256; tRNS no longer)
+    colors = max(min(len(palette or b"") // 3, 256), 1)
     if mode == "P":
-        out.append(_pil_chunk(b"PLTE", palette))
+        out.append(_pil_chunk(b"PLTE", (palette or b"")[:colors * 3].ljust(colors * 3, b"\0")))
     if transparency is not None:
         if mode == "P":
             if isinstance(transparency, bytes):
-                out.append(_pil_chunk(b"tRNS", transparency[:len(palette) // 3]))
-            elif isinstance(transparency, int):
+                out.append(_pil_chunk(b"tRNS", transparency[:colors]))
+            elif _pil_is_int(transparency):
                 t = max(0, min(255, transparency))
-                out.append(_pil_chunk(b"tRNS", b"\xff" * t + b"\0"))
+                out.append(_pil_chunk(b"tRNS", (b"\xff" * t + b"\0")[:colors]))
             else:
                 raise ValueError("transparency for P must be an integer or bytes")
         elif mode in ("1", "L", "I;16"):
-            if isinstance(transparency, int):
+            if _pil_is_int(transparency):
                 out.append(_pil_chunk(b"tRNS", struct.pack(">H", max(0, min(65535, transparency)))))
             else:
                 raise ValueError("transparency for %s must be an integer" % mode)
@@ -269,6 +311,25 @@ def encode(mode, a, palette=None, transparency=None, dpi=None, compress_level=6)
     if dpi:
         out.append(_pil_chunk(b"pHYs", struct.pack(">IIB", int(dpi[0] / 0.0254 + 0.5),
                                                    int(dpi[1] / 0.0254 + 0.5), 1)))
+    if w == 0 or h == 0:
+        raise ValueError("cannot write empty image")
+    if not -1 <= compress_level <= 9:
+        raise OSError("codec configuration error when writing image file")
+    if mode == "1":
+        bits = (a != 0).astype(np.uint8)
+        padded = (w + 7) // 8 * 8
+        if padded != w:
+            bits = np.concatenate([bits, np.zeros((h, padded - w), dtype=np.uint8)], axis=1)
+        bits = bits.reshape((h, padded // 8, 8)).astype(np.int64)
+        weights = np.array([128, 64, 32, 16, 8, 4, 2, 1], dtype=np.int64)
+        rows = (bits * weights).sum(axis=2).astype(np.uint8)
+    elif mode == "I;16":
+        hi = (a.astype(np.int64) >> 8).astype(np.uint8)
+        lo = (a.astype(np.int64) & 255).astype(np.uint8)
+        rows = np.stack([hi, lo], axis=2).reshape((h, w * 2))
+    else:
+        rows = a.reshape((h, -1))
+    raw = np.concatenate([np.zeros((h, 1), dtype=np.uint8), rows], axis=1).tobytes()
     out.append(_pil_chunk(b"IDAT", zlib.compress(raw, compress_level)))
     out.append(_pil_chunk(b"IEND", b""))
     return b"".join(out)

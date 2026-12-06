@@ -17,6 +17,7 @@ NOTICE.md).
 """
 
 import enum
+import hashlib
 import io
 import math
 import os
@@ -151,13 +152,79 @@ _pil_save_formats = frozenset(["AVIF", "BLP", "BMP", "DDS", "DIB", "EPS", "GIF",
                                "JPEG2000", "MPO", "MSP", "PALM", "PCX", "PDF", "PNG", "PPM", "QOI", "SGI",
                                "TGA", "TIFF", "WEBP", "XBM", "BUFR", "GRIB", "HDF5", "WMF"])
 
-# file signatures of the formats Pillow reads and Sagebrush doesn't
-_pil_signatures = [
-    (b"\xff\xd8\xff", "JPEG"), (b"GIF87a", "GIF"), (b"GIF89a", "GIF"), (b"BM", "BMP"),
-    (b"II*\x00", "TIFF"), (b"MM\x00*", "TIFF"), (b"\x00\x00\x01\x00", "ICO"), (b"\x00\x00\x02\x00", "CUR"),
-    (b"8BPS", "PSD"), (b"qoif", "QOI"), (b"icns", "ICNS"), (b"DDS ", "DDS"), (b"\x00\x00\x00\x0cjP  ", "JPEG2000"),
-    (b"\xffO\xffQ", "JPEG2000"), (b"%PDF", "PDF"), (b"%!PS", "EPS"),
+# Pillow's image file formats, in the order Image.open tries them (the five
+# preinit() registers, then the rest as init() does), each with its plugin's
+# _accept test of the file's first 16 bytes (Pillow 12.3.0's *ImagePlugin.py);
+# a format whose plugin has no test is tried on every file (None here:
+# Sagebrush's PIL doesn't recognize those files, except TGA's, from its
+# header checks).  Sagebrush's PIL reads PNG and refuses the others.
+def _pil_i16(b, o=0):
+    return b[o] | (b[o + 1] << 8)
+
+
+def _pil_i32(b, o=0):
+    return b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)
+
+
+def _pil_tga(b):
+    # (TgaImagePlugin._open's header checks)
+    if len(b) < 18:
+        return False
+    w, h, depth = _pil_i16(b, 12), _pil_i16(b, 14), b[16]
+    if b[1] not in (0, 1) or w <= 0 or h <= 0 or depth not in (1, 8, 16, 24, 32):
+        return False
+    if b[2] not in (1, 2, 3, 9, 10, 11):
+        return False
+    return not b[1] or b[7] in (16, 24, 32)
+
+
+_pil_formats = [
+    ("BMP", lambda b: b.startswith(b"BM")),
+    ("DIB", lambda b: len(b) >= 4 and _pil_i32(b) in (12, 40, 52, 56, 64, 108, 124)),
+    ("GIF", lambda b: b.startswith((b"GIF87a", b"GIF89a"))),
+    ("JPEG", lambda b: b.startswith(b"\xff\xd8\xff")),
+    ("PPM", lambda b: len(b) >= 2 and b.startswith(b"P") and b[1] in b"0123456fy"),
+    ("PNG", lambda b: b.startswith(_pil_png.SIGNATURE)),
+    ("AVIF", lambda b: b[4:8] == b"ftyp" and b[8:12] in (b"avif", b"avis", b"mif1", b"msf1")),
+    ("BLP", lambda b: b.startswith((b"BLP1", b"BLP2"))),
+    ("BUFR", lambda b: b.startswith((b"BUFR", b"ZCZC"))),
+    # (CurImagePlugin._open: a file with no cursors isn't one)
+    ("CUR", lambda b: b.startswith(b"\0\0\2\0") and len(b) >= 6 and _pil_i16(b, 4) > 0),
+    ("PCX", lambda b: len(b) >= 2 and b[0] == 10 and b[1] in (0, 2, 3, 5)),
+    ("DCX", lambda b: len(b) >= 4 and _pil_i32(b) == 0x3ADE68B1),
+    ("DDS", lambda b: b.startswith(b"DDS ")),
+    ("EPS", lambda b: b.startswith(b"%!PS") or (len(b) >= 4 and _pil_i32(b) == 0xC6D3D0C5)),
+    ("FITS", lambda b: b.startswith(b"SIMPLE")),
+    ("FLI", lambda b: len(b) >= 16 and _pil_i16(b, 4) in (0xAF11, 0xAF12) and _pil_i16(b, 14) in (0, 3)),
+    ("FTEX", lambda b: b.startswith(b"FTEX")),
+    ("GBR", lambda b: len(b) >= 8 and _pil_i32(b, 0) >= 20 and _pil_i32(b, 4) in (1, 2)),
+    ("GRIB", lambda b: len(b) >= 8 and b.startswith(b"GRIB") and b[7] == 1),
+    ("HDF5", lambda b: b.startswith(b"\x89HDF\r\n\x1a\n")),
+    ("JPEG2000", lambda b: b.startswith((b"\xff\x4f\xff\x51", b"\x00\x00\x00\x0cjP  \x0d\x0a\x87\x0a"))),
+    ("ICNS", lambda b: b.startswith(b"icns")),
+    ("ICO", lambda b: b.startswith(b"\0\0\1\0")),
+    ("IM", None), ("IMT", None), ("IPTC", None),
+    ("MCIDAS", lambda b: b.startswith(b"\x00\x00\x00\x00\x00\x00\x00\x04")),
+    ("MPEG", lambda b: b.startswith(b"\x00\x00\x01\xb3")),
+    ("TIFF", lambda b: b.startswith((b"MM\x00\x2a", b"II\x2a\x00", b"MM\x2a\x00", b"II\x00\x2a", b"MM\x00\x2b",
+                                     b"II\x2b\x00"))),
+    ("MSP", lambda b: b.startswith((b"DanM", b"LinS"))),
+    ("PCD", None),
+    ("PIXAR", lambda b: b.startswith(b"\200\350\000\000")),
+    ("PSD", lambda b: b.startswith(b"8BPS")),
+    ("QOI", lambda b: b.startswith(b"qoif")),
+    ("SGI", lambda b: len(b) >= 2 and (b[0] << 8 | b[1]) == 474),
+    ("SPIDER", None),
+    ("SUN", lambda b: len(b) >= 4 and (b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]) == 0x59A66A95),
+    ("TGA", _pil_tga),
+    ("WEBP", lambda b: b.startswith(b"RIFF") and b[8:12] == b"WEBP" and b[12:16] in (b"VP8 ", b"VP8X", b"VP8L")),
+    ("WMF", lambda b: b.startswith((b"\xd7\xcd\xc6\x9a\x00\x00", b"\x01\x00\x00\x00"))),
+    ("XBM", lambda b: b.lstrip().startswith(b"#define")),
+    ("XPM", lambda b: b.startswith(b"/* XPM */")),
+    ("XVTHUMB", lambda b: b.startswith(b"P7 332")),
 ]
+_pil_format_ids = [f[0] for f in _pil_formats]
+_pil_format_test = dict(_pil_formats)
 
 
 def _pil_closed():
@@ -314,7 +381,7 @@ def _pil_convert_pixels(mode, a, to, dither=True):
             alpha = a3[:, :, 3] if mode == "RGBA" else np.full((h, w), 255, dtype=np.uint8)
             return np.stack([_pil_l24(a3[:, :, 0], a3[:, :, 1], a3[:, :, 2]), alpha], axis=2)
         if to == "RGB":
-            return np.ascontiguousarray(a3[:, :, :3])
+            return np.array(a3[:, :, :3], copy=True)
         if to == "RGBA":
             return np.concatenate([a3, np.full((h, w, 1), 255, dtype=np.uint8)], axis=2)
         if to == "RGBa" and mode == "RGBA":
@@ -371,6 +438,51 @@ def _pil_index_int(v):
         raise TypeError("'%s' object cannot be interpreted as an integer" % type(v).__name__) from None
 
 
+def _pil_is_int(v):
+    # PyLong_Check (a NumPy integer isn't a Python int under CPython)
+    return isinstance(v, int) and not isinstance(v, np.generic)
+
+
+def _pil_seq(v, n, argn):
+    """PyArg_ParseTuple's "(...)" of n items: argument `argn` as a list."""
+    try:
+        k = len(v)
+        items = [v[i] for i in range(k)]
+    except Exception:
+        raise TypeError("argument %d must be %d-item sequence, not %s" % (argn, n, type(v).__name__)) from None
+    if k != n:
+        raise TypeError("argument %d must be tuple of length %d, not %d" % (argn, n, k))
+    return items
+
+
+def _pil_buffer(data):
+    """The bytes of a bytes-like object `data` (the buffer protocol)."""
+    if isinstance(data, (bytes, bytearray)):
+        return bytes(data)
+    if isinstance(data, memoryview):
+        return data.tobytes()
+    if isinstance(data, np.ndarray):
+        if not data.flags.c_contiguous:
+            raise ValueError("ndarray is not C-contiguous")
+        return data.tobytes()
+    import array
+    if isinstance(data, array.array):
+        return data.tobytes()
+    raise TypeError("a bytes-like object is required, not '%s'" % type(data).__name__)
+
+
+def _decompression_bomb_check(size):
+    if MAX_IMAGE_PIXELS is None:
+        return
+    pixels = max(1, size[0]) * max(1, size[1])
+    if pixels > 2 * MAX_IMAGE_PIXELS:
+        raise DecompressionBombError("Image size (%d pixels) exceeds limit of %d pixels, could be decompression "
+                                     "bomb DOS attack." % (pixels, 2 * MAX_IMAGE_PIXELS))
+    if pixels > MAX_IMAGE_PIXELS:
+        warnings.warn("Image size (%d pixels) exceeds limit of %d pixels, could be decompression bomb DOS "
+                      "attack." % (pixels, MAX_IMAGE_PIXELS), DecompressionBombWarning)
+
+
 def _pil_clip8(v):
     return 0 if v <= 0 else (v if v < 256 else 255)
 
@@ -381,7 +493,7 @@ def _pil_ink(color, mode):
     nb = _pil_nbands[mode]
     if isinstance(color, tuple) and len(color) == 1:
         color = color[0]
-    r_is_int = isinstance(color, int)
+    r_is_int = _pil_is_int(color)
     if not r_is_int:
         if nb == 1:
             raise TypeError("color must be int or single-element tuple")
@@ -468,22 +580,31 @@ def _pil_splitext(name):
 
 
 class _PixelAccess:
-    """What Image.load() returns: px[x, y] reads and writes one pixel."""
+    """What Image.load() returns: px[x, y] reads and writes one pixel of the
+    image's pixels as they were at load() (as Pillow's, which keeps the image
+    core it was made from: a thumbnail() or close() afterwards leaves it on
+    the old pixels); a read-only image's can't write."""
 
     def __init__(self, im):
-        self._pil_im = im
+        snap = Image()
+        snap._pil_mode, snap._pil_size, snap._pil_a = im._pil_mode, im._pil_size, im._pil_a
+        snap._pil_pal, snap._pil_ambig, snap._pil_pad = im._pil_pal, im._pil_ambig, im._pil_pad
+        snap.readonly = im.readonly
+        self._pil_im = snap
 
     def __getitem__(self, xy):
-        return self._pil_im.getpixel(xy)
+        im = self._pil_im
+        im._pil_need_indices("load()[x, y]")
+        return im._pil_get(_pil_getxy(xy))
 
     def __setitem__(self, xy, value):
-        self._pil_im.putpixel(xy, value)
+        im = self._pil_im
+        if im.readonly:
+            raise ValueError("image is readonly")
+        im._pil_put(_pil_getxy(xy), value)
 
-    def getpixel(self, xy):
-        return self._pil_im.getpixel(xy)
-
-    def putpixel(self, xy, value):
-        self._pil_im.putpixel(xy, value)
+    getpixel = __getitem__
+    putpixel = __setitem__
 
 
 _PixelAccess.__name__ = "PixelAccess"
@@ -505,6 +626,10 @@ class Image:
         self._pil_pal = None
         self._pil_ambig = False
         self._pil_pad = None
+        # (an ambiguous P image: its palette entries' alpha in the file, and
+        # which file it was read from, kept only by copy())
+        self._pil_alpha0 = None
+        self._pil_token = None
         self.info = {}
         self.readonly = 0
         self.palette = None
@@ -552,6 +677,7 @@ class Image:
             im._pil_pal = self._pil_pal if pal is None else pal
             im._pil_ambig = self._pil_ambig if pal is None else ambig
             im._pil_pad = self._pil_pad
+            im._pil_alpha0 = self._pil_alpha0
             del im.palette
         return im
 
@@ -580,6 +706,18 @@ class Image:
             return False
         if self.mode == "P" and self._pil_pal != other._pil_pal:
             return False
+        if self.mode == "P" and (self._pil_ambig or other._pil_ambig):
+            # (the indices of an ambiguous P image are known only as colors:
+            # different colors are different indices, and two copies of the
+            # pixels read from one file have the same indices)
+            a, b = self._pil_pixels(), other._pil_pixels()
+            if self._pil_ambig and other._pil_ambig:
+                if not np.array_equal(a, b):
+                    return False
+                if self._pil_token is not None and self._pil_token == other._pil_token:
+                    return True
+            self._pil_need_indices("__eq__")
+            other._pil_need_indices("__eq__")
         return self.tobytes() == other.tobytes()
 
     __hash__ = None
@@ -603,6 +741,10 @@ class Image:
         self._pil_pixels()
         return _PixelAccess(self)
 
+    def _pil_own(self, v):
+        # (pixels of their own for a derived image: never a view of these)
+        return np.array(v, copy=True)
+
     def verify(self):
         return None
 
@@ -621,17 +763,13 @@ class Image:
     def __array__(self, dtype=None, copy=None):
         a = self._pil_pixels()
         self._pil_need_indices("__array__")
-        # (as Pillow's array interface, whose data is bytes: np.asarray gives a
-        # read-only array, np.array a copy of its own)
-        if self._pil_mode == "1":
-            v = a != 0
-        elif copy:
-            v = a.copy()
-        else:
-            v = a.view()
+        # (as Pillow's array interface, whose data is a bytes copy of the
+        # pixels: np.asarray gives a read-only array that can't be made
+        # writable, np.array a copy of its own)
+        v = (a != 0) if self._pil_mode == "1" else a.copy()
         if not copy:
-            v.setflags(write=False)
-        if dtype is not None:
+            v = np.frombuffer(v.tobytes(), dtype=v.dtype).reshape(v.shape)
+        if dtype is not None and np.dtype(dtype) != v.dtype:
             v = v.astype(dtype)
         return v
 
@@ -660,9 +798,11 @@ class Image:
     # -- pixels
 
     def getpixel(self, xy):
-        a = self._pil_pixels()
+        self._pil_pixels()
         self._pil_need_indices("getpixel")
-        x, y = _pil_getxy(tuple(xy))
+        return self._pil_get(_pil_getxy(tuple(xy)))
+
+    def _pil_where(self, x, y):
         w, h = self.size
         if x < 0:
             x = w + x
@@ -670,28 +810,38 @@ class Image:
             y = h + y
         if x < 0 or x >= w or y < 0 or y >= h:
             raise IndexError("image index out of range")
+        return x, y
+
+    def _pil_get(self, xy):
+        a = self._pil_a
+        x, y = self._pil_where(*xy)
         v = a[y, x]
         if a.ndim == 2:
             return int(v)
         return tuple(int(c) for c in v.tolist())
 
     def putpixel(self, xy, value):
-        a = self._pil_pixels()
+        self._pil_pixels()
+        if self.readonly:
+            # (_ensure_mutable: a read-only image, from fromarray, gets pixels of its own first)
+            self._pil_a = self._pil_a.copy()
+            self.readonly = 0
+        self._pil_put_check(value)
+        if not isinstance(xy, (tuple, list)) or len(xy) != 2:
+            raise TypeError("argument 1 must be sequence of length 2")
+        self._pil_put((_pil_index_int(xy[0]), _pil_index_int(xy[1])), value)
+
+    def _pil_put_check(self, value):
         if self._pil_mode == "P":
             if isinstance(value, (list, tuple)) and len(value) in (3, 4):
                 raise _pil_absent("Image.Image.putpixel with an RGB value for a P image",
                                   " (give the palette index)")
             self._pil_need_indices("putpixel")
-        if not isinstance(xy, (tuple, list)) or len(xy) != 2:
-            raise TypeError("argument 1 must be sequence of length 2")
-        x, y = _pil_index_int(xy[0]), _pil_index_int(xy[1])
-        w, h = self.size
-        if x < 0:
-            x = w + x
-        if y < 0:
-            y = h + y
-        if x < 0 or x >= w or y < 0 or y >= h:
-            raise IndexError("image index out of range")
+
+    def _pil_put(self, xy, value):
+        a = self._pil_pixels()
+        self._pil_put_check(value)
+        x, y = self._pil_where(*xy)
         ink = _pil_ink(value, "L" if self._pil_mode in ("1", "P") else self._pil_mode)
         if a.ndim == 2:
             a[y, x] = ink[0]
@@ -701,7 +851,10 @@ class Image:
     # -- copies
 
     def copy(self):
-        return self._pil_new(self._pil_mode, self._pil_pixels().copy())
+        im = self._pil_new(self._pil_mode, self._pil_pixels().copy())
+        if self._pil_mode == "P":
+            im._pil_token = self._pil_token
+        return im
 
     __copy__ = copy
 
@@ -714,6 +867,7 @@ class Image:
             raise ValueError("Coordinate 'lower' is less than 'upper'")
         a = self._pil_pixels()
         x0, y0, x1, y1 = (int(round(v)) for v in box)
+        _decompression_bomb_check((abs(x1 - x0), abs(y1 - y0)))
         # (outside the image: zeros, palette index 0 for a P image, which an
         # ambiguous P image keeps as that entry's RGBA)
         out = np.zeros((y1 - y0, x1 - x0) + a.shape[2:], dtype=a.dtype)
@@ -727,6 +881,7 @@ class Image:
 
     def transpose(self, method):
         a = self._pil_pixels()
+        method = _pil_index_int(method)
         if method == 0:
             v = a[:, ::-1]
         elif method == 1:
@@ -743,7 +898,7 @@ class Image:
             v = np.swapaxes(a, 0, 1)[::-1, ::-1]
         else:
             raise ValueError("No such transpose operation")
-        return self._pil_new(self._pil_mode, np.ascontiguousarray(v))
+        return self._pil_new(self._pil_mode, self._pil_own(v))
 
     def rotate(self, angle, resample=Resampling.NEAREST, expand=0, center=None, translate=None, fillcolor=None):
         angle = angle % 360.0
@@ -794,7 +949,10 @@ class Image:
                 if src == "RGB":
                     if not isinstance(t, (tuple, list)) or len(t) < 3:
                         raise TypeError("transparency for an RGB image must be a 3-tuple")
-                    match = (a3[:, :, 0] == t[0]) & (a3[:, :, 1] == t[1]) & (a3[:, :, 2] == t[2])
+                    # (each value's low byte, as Pillow's 8-bit comparison: a
+                    # 16-bit PNG's key (257, 514, 771) is the pixel (1, 2, 3))
+                    t8 = [int(v) & 255 for v in t[:3]]
+                    match = (a3[:, :, 0] == t8[0]) & (a3[:, :, 1] == t8[1]) & (a3[:, :, 2] == t8[2])
                     if mode == "LA":
                         # (Pillow writes the transparent color's red into the L band there)
                         out[:, :, 0] = np.where(match, a3[:, :, 0], out[:, :, 0])
@@ -815,6 +973,36 @@ class Image:
                     info["transparency"] = one.convert(mode).getpixel((0, 0))
         out = _pil_convert_pixels("L" if src == "I;16" else src, a, mode, dither != Dither.NONE)
         return self._pil_new(mode, out, info=info)
+
+    def _pil_ambig_alpha(self, alpha):
+        """The alpha band of an ambiguous P image under the entries' alpha
+        `alpha` (256 values, from info's transparency): each pixel's color
+        (RGB and the file's alpha) stands for the palette entries with that
+        color; they must all get the same alpha."""
+        pal = self._pil_pal
+        a0 = self._pil_alpha0
+        if all(int(alpha[i]) == a0[i] for i in range(len(a0))):
+            # (the file's transparency: the decoder's alpha)
+            return self._pil_a[:, :, 3].copy()
+        entries = {}
+        for i in range(len(pal) // 3):
+            key = (pal[3 * i] << 24) | (pal[3 * i + 1] << 16) | (pal[3 * i + 2] << 8) | a0[i]
+            entries.setdefault(key, set()).add(int(alpha[i]))
+        a = self._pil_a.astype(np.int64)
+        codes = ((a[:, :, 0] << 24) | (a[:, :, 1] << 16) | (a[:, :, 2] << 8) | a[:, :, 3]).ravel()
+        uniq = np.unique(codes).tolist()
+        vals = []
+        for c in uniq:
+            got = entries.get(c)
+            if got is None or len(got) != 1:
+                raise _pil_absent("Image.Image.convert of this P image with its transparency changed",
+                                  ": its palette repeats a color the image uses, and the repeats now differ "
+                                  "in transparency, so Sagebrush can't tell which index a pixel has")
+            vals.append(got.pop())
+        if not uniq:
+            return self._pil_a[:, :, 3].copy()
+        pos = np.searchsorted(np.array(uniq, dtype=np.int64), codes)
+        return np.array(vals, dtype=np.uint8)[pos].reshape(self._pil_a.shape[:2])
 
     def _pil_from_palette(self, mode, info):
         """frompalette, with Pillow's transparency handling for P images."""
@@ -838,6 +1026,8 @@ class Image:
         if self._pil_ambig:
             rgba = a  # (the RGBA the PNG decoder gave)
             r, g, b, al = rgba[:, :, 0], rgba[:, :, 1], rgba[:, :, 2], rgba[:, :, 3]
+            if mode in ("LA", "RGBA"):
+                al = self._pil_ambig_alpha(alpha if t is not None else np.full(256, 255, dtype=np.uint8))
         else:
             idx = a.astype(np.int64)
             r, g, b = full[idx, 0], full[idx, 1], full[idx, 2]
@@ -927,7 +1117,11 @@ class Image:
 
     def _pil_core_resize(self, size, resample, box):
         """_imaging.c's _resize: the pixels, (h, w[, b])."""
+        # (the C call's arguments: "(ii)|i(ffff)")
+        size = _pil_seq(size, 2, 1)
         xsize, ysize = _pil_index_int(size[0]), _pil_index_int(size[1])
+        resample = _pil_index_int(resample)
+        box = _pil_seq(box, 4, 3)
         f = _pil_resample.f32
         b = [f(float(v)) for v in box]
         a = self._pil_a
@@ -944,6 +1138,9 @@ class Image:
                 and f(b[3] - b[1]) == ysize):
             x0, y0 = int(b[0]), int(b[1])
             return a[y0:y0 + ysize, x0:x0 + xsize].copy()
+        if w == 0 or h == 0:
+            # (nothing to sample: Pillow's transform and resampling fill with zeros)
+            return np.zeros((ysize, xsize) + a.shape[2:], dtype=a.dtype)
         if self._pil_mode == "I;16":
             if resample == Resampling.NEAREST:
                 return _pil_resample.nearest_generic(a, xsize, ysize, b)
@@ -971,8 +1168,10 @@ class Image:
         return self._pil_new(self._pil_mode, self._pil_core_reduce(factor, box))
 
     def _pil_core_reduce(self, factor, box):
+        # (the C call's arguments: "(ii)(iiii)")
+        factor = _pil_seq(factor, 2, 1)
         xscale, yscale = _pil_index_int(factor[0]), _pil_index_int(factor[1])
-        b = [_pil_index_int(v) for v in box]
+        b = [_pil_index_int(v) for v in _pil_seq(box, 4, 2)]
         a = self._pil_a
         w, h = a.shape[1], a.shape[0]
         if xscale < 1 or yscale < 1:
@@ -1015,7 +1214,7 @@ class Image:
         a = self._pil_pixels()
         if _pil_nbands[self._pil_mode] == 1:
             return (self.copy(),)
-        return tuple(self._pil_new("L", np.ascontiguousarray(a[:, :, i])) for i in range(a.shape[2]))
+        return tuple(self._pil_new("L", self._pil_own(a[:, :, i])) for i in range(a.shape[2]))
 
     def getchannel(self, channel):
         a = self._pil_pixels()
@@ -1024,13 +1223,16 @@ class Image:
             if channel not in bands:
                 raise ValueError('The image has no channel "%s"' % channel)
             channel = bands.index(channel)
-        self._pil_need_indices("getchannel")
+        channel = _pil_index_int(channel)
+        if self._pil_mode == "I;16":
+            raise ValueError("image has wrong mode")
         nb = _pil_nbands[self._pil_mode]
         if channel < 0 or channel >= nb:
             raise ValueError("band index out of range")
         if nb == 1:
-            return self._pil_new(self._pil_mode if self._pil_mode != "P" else "L", a.copy(), info=dict(self.info))
-        return self._pil_new("L", np.ascontiguousarray(a[:, :, channel]))
+            # (a copy, as Pillow's; a P image's keeps its palette)
+            return self._pil_new(self._pil_mode, a.copy())
+        return self._pil_new("L", self._pil_own(a[:, :, channel]))
 
     # -- files
 
@@ -1061,7 +1263,7 @@ class Image:
             raise KeyError(fmt)
         if fmt != "PNG":
             raise _pil_absent("Image.Image.save as %s" % fmt, " (Sagebrush's PIL writes PNG files)")
-        for k in ("pnginfo", "icc_profile", "exif", "bits", "save_all", "append_images", "xmp",
+        for k in ("pnginfo", "exif", "bits", "save_all", "append_images", "xmp",
                   "default_image", "duration", "loop", "disposal", "blend"):
             if params.get(k) is not None and params.get(k) is not False:
                 raise _pil_absent("Image.Image.save's %s option" % k)
@@ -1081,13 +1283,20 @@ class Image:
             raise OSError("cannot use transparency for this mode")
         if self._pil_mode in ("LA", "RGBA"):
             transparency = None
-        level = params.get("compress_level", 6)
-        if level is None or level < 0:
-            level = 6
-        return _pil_png.encode(self._pil_mode, a, self._pil_pal, transparency, params.get("dpi"), min(int(level), 9))
+        # (the zip encoder's configuration: compress_level an int, -1 for
+        # zlib's default; optimize compresses best)
+        level = _pil_index_int(params.get("compress_level", -1))
+        if params.get("optimize", False):
+            level = 9
+        return _pil_png.encode(self._pil_mode, a, self._pil_pal, transparency, params.get("dpi"), level,
+                               params.get("icc_profile", self.info.get("icc_profile")))
 
     def _repr_png_(self):
         try:
+            if self._pil_mode == "P" and self._pil_ambig:
+                # (its colors, which is what a viewer shows of Pillow's P file)
+                im = self._pil_from_palette("RGBA", dict(self.info))
+                return _pil_png.encode("RGBA", im._pil_a, compress_level=1)
             return self._pil_png_bytes({"compress_level": 1})
         except Exception:
             return None
@@ -1181,13 +1390,18 @@ def fromarray(obj, mode=None):
         a = arr.reshape((shape[0], 1))
     else:
         a = arr
+    im = Image()
+    if mode in ("L", "RGBA"):
+        # (as Pillow's frombuffer for these modes: a read-only image on the
+        # array's own memory when it is C-contiguous, so that changes to the
+        # array show in the image until the image is written to)
+        im = im._pil_new(mode, a if arr.flags.c_contiguous else a.copy(), info={})
+        im.readonly = 1
+        return im
     if mode == "1":
         a = np.where(a, 255, 0).astype(np.uint8)
     else:
         a = np.array(a, dtype=np.uint8)
-    if mode != "1":
-        a = np.ascontiguousarray(a)
-    im = Image()
     return im._pil_new(mode, a, info={})
 
 
@@ -1200,9 +1414,10 @@ def frombytes(mode, size, data, decoder_name="raw", *args):
     if mode not in ("1", "L", "LA", "RGB", "RGBA", "I;16"):
         raise _pil_unsupported_mode("Image.frombytes", mode)
     w, h = _pil_index_int(size[0]), _pil_index_int(size[1])
-    data = bytes(data)
     if w == 0 or h == 0:
+        # (as Pillow: the data isn't looked at)
         return new(mode, (w, h))
+    data = _pil_buffer(data)
     if mode == "1":
         stride = (w + 7) // 8
         need = stride * h
@@ -1242,16 +1457,23 @@ def merge(mode, bands):
             raise ValueError("mode mismatch")
         if band.size != bands[0].size:
             raise ValueError("size mismatch")
-    if mode not in ("L", "LA", "RGB", "RGBA"):
-        raise _pil_unsupported_mode("Image.merge", mode)
-    if bands[0].mode not in ("L", "1"):
-        raise ValueError("mode mismatch")
     arrs = [b._pil_pixels() for b in bands]
-    if len(arrs) == 1:
-        a = arrs[0].copy()
-    else:
-        a = np.stack(arrs, axis=2)
-    return bands[0]._pil_new(mode, np.ascontiguousarray(a))
+    first = bands[0]
+    if len(bands) == 1:
+        # (ImagingMerge copies a single band of the same mode; "images do not match" otherwise)
+        if first.mode != mode:
+            raise ValueError("images do not match")
+        return first._pil_new(mode, arrs[0].copy())
+    if mode not in ("LA", "RGB", "RGBA"):
+        raise _pil_unsupported_mode("Image.merge", mode)
+    if _pil_nbands[first.mode] != 1:
+        raise ValueError("image has wrong mode")
+    first._pil_need_indices("merge")
+    a0 = arrs[0]
+    if first.mode == "I;16":
+        # (the band's first byte per pixel: the low byte of I;16's little-endian values)
+        a0 = (a0 & 255).astype(np.uint8)
+    return first._pil_new(mode, np.stack([a0] + arrs[1:], axis=2))
 
 
 def open(fp, mode="r", formats=None):
@@ -1280,14 +1502,16 @@ def open(fp, mode="r", formats=None):
         if not isinstance(data, (bytes, bytearray)):
             raise ValueError("StringIO cannot be used to open an image. Binary data must be used instead.")
         data = bytes(data)
-    allowed = None if formats is None else [str(f).upper() for f in formats]
-    if data[:8] == _pil_png.SIGNATURE and (allowed is None or "PNG" in allowed):
-        return _pil_open_png(data, filename)
-    for sig, name in _pil_signatures:
-        if data.startswith(sig) and (allowed is None or name in allowed):
+    # (Pillow's _open_core: the formats in order, a name Pillow doesn't have a KeyError)
+    prefix = data[:16]
+    for name in (_pil_format_ids if formats is None else formats):
+        name = name.upper()
+        test = _pil_format_test[name]
+        # (TGA's header is 18 bytes, read by its plugin)
+        if test is not None and test(data[:18] if name == "TGA" else prefix):
+            if name == "PNG":
+                return _pil_open_png(data, filename)
             raise _pil_absent("Image.open for %s files" % name, " (Sagebrush's PIL reads PNG files)")
-    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        raise _pil_absent("Image.open for WEBP files", " (Sagebrush's PIL reads PNG files)")
     raise UnidentifiedImageError("cannot identify image file %r" % (filename if filename else fp))
 
 
@@ -1301,13 +1525,10 @@ def _pil_open_png(data, filename):
                           ": Sagebrush's PIL reads 8-bit PNG files, 1-bit and 16-bit gray, and palettes")
     if chunks["apng"]:
         raise _pil_absent("Image.open for animated PNG files")
-    pixels = w * h
-    if pixels > 2 * MAX_IMAGE_PIXELS:
-        raise DecompressionBombError("Image size (%d pixels) exceeds limit of %d pixels, could be decompression "
-                                     "bomb DOS attack." % (pixels, 2 * MAX_IMAGE_PIXELS))
-    if pixels > MAX_IMAGE_PIXELS:
-        warnings.warn("Image size (%d pixels) exceeds limit of %d pixels, could be decompression bomb DOS "
-                      "attack." % (pixels, MAX_IMAGE_PIXELS), DecompressionBombWarning)
+    _decompression_bomb_check((w, h))
+    if w > 16384 or h > 16384 or w * h > 16777216:
+        raise _pil_absent("Image.open for a PNG image of %d x %d pixels" % (w, h),
+                          ": Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all")
     a = _pil_png.decode(data, chunks)
     im = PngImageFile()
     im._pil_mode = mode
@@ -1346,6 +1567,8 @@ def _pil_open_png(data, filename):
             im._pil_ambig = True
             im._pil_a = a
             im._pil_pad = (pal[0], pal[1], pal[2], trns[0] if trns else 255) if n else (0, 0, 0, 255)
+            im._pil_alpha0 = [trns[i] if i < len(trns) else 255 for i in range(n)]
+            im._pil_token = hashlib.sha256(data).hexdigest()
         else:
             keys = np.array(table_k, dtype=np.int64)
             vals = np.array(table_v, dtype=np.uint8)

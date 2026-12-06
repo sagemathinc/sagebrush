@@ -1,5 +1,7 @@
 """Helpers for the tests: deterministic pixel arrays (pure Python, the same
-under CPython and Sagebrush) and a short printable digest of an image."""
+under CPython and Sagebrush), a short printable digest of an image, and PNG
+files built chunk by chunk."""
+import struct
 import zlib
 
 import numpy as np
@@ -45,3 +47,16 @@ def run(label, fn):
         print("%s: !! %s: %s" % (label, type(e).__name__, e))
         return
     show(label, im)
+
+
+def chunk(cid, data):
+    return struct.pack(">I", len(data)) + cid + data + struct.pack(">I", zlib.crc32(cid + data) & 0xFFFFFFFF)
+
+
+def png(w, h, depth, ctype, raw, extra=b"", plte=None):
+    """A PNG file: its header, the chunks `extra` (and PLTE) and `raw` (the
+    filtered rows) as its image data."""
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0))
+    if plte is not None:
+        out += chunk(b"PLTE", plte)
+    return out + extra + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")

@@ -22,12 +22,12 @@
   "private_prefix": "_pil_",
   "distribution": "pillow",
   "files": {
-    "py/PIL/Image.py": "0ed577da60832fc07a2ceacf3785ac4eb6739a2ee630a93614341ad2430717b0",
+    "py/PIL/Image.py": "b5b275ce39ed10270effbc75cee074bc16a08e0497c25b32d5803ef0c86ba138",
     "py/PIL/ImageColor.py": "95f34c908b17cd71e2f17929774e86afbbc63a89726fac029295cc3a32484a3a",
     "py/PIL/__init__.py": "8774d77e1c477718544996fc0970893fc30d1e06143e89ca20c2fdab1fc078a5",
     "py/PIL/_pil_license.py": "01163721b4e808081b3db05f71c7a51f35df41cda6f19b68f01f3d573ddc87d8",
     "py/PIL/_pil_names.py": "f6870e8fa8734e4002a24e5ec3b987beca26915a84545a3b247d905d52969a7b",
-    "py/PIL/_pil_png.py": "9d419f68fedfe64e60c3c9d91bb6516fe27a8574d40c519e8e74b683d4badfb7",
+    "py/PIL/_pil_png.py": "07f0eb0934d1cde8d39fbb1c9524230ce7f39e88f2a13865223f370078c708f9",
     "py/PIL/_pil_resample.py": "7ed0cdb7923f628975c8b5423aeae218e24da9c03298b83423cae4d69a2f7609"
   }
 }

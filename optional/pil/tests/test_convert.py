@@ -79,3 +79,26 @@ small.putpixel((1, 1), 300)
 small.info["transparency"] = 200
 for to in ["L", "RGBA", "LA"]:
     run("i16t->" + to, lambda: small.convert(to))
+
+# an RGB image's transparency: each value's low byte against the pixel
+from _imgs import png, chunk
+import io
+import struct
+for t in [(257, 514, 771), (258, 2, 3), (511, 2, 3)]:
+    for depth in (8, 16):
+        raw = b"\0" + (bytes([1, 2, 3, 2, 2, 3, 255, 2, 3]) if depth == 8
+                       else struct.pack(">9H", 257, 514, 771, 514, 514, 771, 65535, 514, 771))
+        im = Image.open(io.BytesIO(png(3, 1, depth, 2, raw, extra=chunk(b"tRNS", struct.pack(">3H", *t)))))
+        for to in ["RGBA", "LA", "L", "RGB"]:
+            run("rgb%d trns %s ->%s" % (depth, t, to), lambda: im.convert(to))
+
+# a P image whose palette repeats a color: transparency taken out or kept
+b = png(2, 1, 8, 3, b"\0\0\1", plte=b"\1\2\3\1\2\3", extra=chunk(b"tRNS", b"\x09\x09"))
+for label, t in [("none", None), ("same", b"\x09\x09"), ("longer", b"\x09\x09\x01"), ("both 0", b"\0\0")]:
+    im = Image.open(io.BytesIO(b))
+    if t is None:
+        del im.info["transparency"]
+    else:
+        im.info["transparency"] = t
+    for to in ["RGBA", "LA"]:
+        run("p_dup transparency %s ->%s" % (label, to), lambda: im.convert(to))

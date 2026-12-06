@@ -64,3 +64,55 @@ px = im.load()
 print("px", px[0, 0], px[3, 2], px[-1, -1])
 px[1, 1] = (1, 2, 3, 4)
 print("px set", im.getpixel((1, 1)))
+
+# Pillow's limits on text chunks: MAX_TEXT_CHUNK expanded, MAX_TEXT_MEMORY in all
+import warnings
+import zlib
+from _imgs import png, chunk
+big = zlib.compress(b"a" * 1048577)
+for label, extra in [("zTXt", chunk(b"zTXt", b"k\0\0" + big)), ("iTXt", chunk(b"iTXt", b"k\0\1\0\0\0" + big)),
+                     ("iCCP", chunk(b"iCCP", b"k\0\0" + big)),
+                     ("zTXt at the limit", chunk(b"zTXt", b"k\0\0" + zlib.compress(b"a" * 1048576))),
+                     ("text memory", b"".join(chunk(b"zTXt", b"k%d\0\0" % i + zlib.compress(b"a" * 1048576))
+                                              for i in range(65)))]:
+    case(label, lambda: print(label, sorted((k, len(v)) for k, v in
+                                            Image.open(io.BytesIO(png(1, 1, 8, 0, b"\0\0", extra=extra))).info.items())))
+
+# iTXt: the text with its language and translated key
+im = Image.open(io.BytesIO(png(1, 1, 8, 0, b"\0\0", extra=chunk(b"iTXt", b"Description\0\0\0fr\0description\0"
+                                                                + "café".encode()))))
+d = im.info["Description"]
+print("iTXt", im.info, type(d).__name__, type(d).__module__, d.lang, d.tkey, d == "café")
+
+# MAX_IMAGE_PIXELS: crop too, and None for no limit
+one = Image.new("L", (1, 1), 5)
+Image.MAX_IMAGE_PIXELS = 10
+for box in [(0, 0, 5, 5), (-3, -3, 2, 2), (0, 0, 3, 3)]:
+    case("crop %s" % (box,), lambda: print("crop", box, one.crop(box).size))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    print("crop 4x4", one.crop((0, 0, 4, 4)).size, [x.category.__name__ for x in w])
+case("open at 10", lambda: Image.open("data/l.png"))
+Image.MAX_IMAGE_PIXELS = None
+print("no limit", Image.open("data/l.png").size, one.crop((0, 0, 50, 50)).size)
+Image.MAX_IMAGE_PIXELS = int(1024 * 1024 * 1024 // 4 // 3)
+
+# formats: in order, names Pillow doesn't have a KeyError
+webp = b"RIFF\x24\0\0\0WEBPVP8 " + b"\0" * 24
+for label, src, formats in [("webp [PNG]", io.BytesIO(webp), ["PNG"]), ("png [INVALID, PNG]", "data/l.png", ["INVALID", "PNG"]),
+                            ("png [PNG, INVALID]", "data/l.png", ["PNG", "INVALID"]), ("png [png]", "data/l.png", ["png"]),
+                            ("png []", "data/l.png", []), ("png [JPEG]", "data/l.png", ["JPEG"]),
+                            ("png (PNG,)", "data/l.png", ("PNG",)), ("png [1]", "data/l.png", [1]),
+                            ("garbage [INVALID]", io.BytesIO(b"garbage" * 4), ["INVALID"])]:
+    try:
+        print(label, Image.open(src, formats=formats).format)
+    except UnidentifiedImageError:
+        print(label, "unidentified")
+    except Exception as e:
+        print(label, type(e).__name__, e)
+for label, data in [("empty", b""), ("zeros", b"\0" * 32), ("text", b"hello, not an image\n" * 3),
+                    ("TGA-like", b"\0\0\2\0" + b"\0" * 20), ("RIFF junk", b"RIFF\0\0\0\0WEBPjunk" + b"\0" * 10)]:
+    try:
+        Image.open(io.BytesIO(data))
+    except UnidentifiedImageError:
+        print("unidentified", label)

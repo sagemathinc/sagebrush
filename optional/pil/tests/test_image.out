@@ -366,3 +366,108 @@ p_dup crop: RGBA (3, 4) {} (4, 3, 4) uint8 crc=355ecf5d head=[10, 20, 30, 255, 1
 p_dup transpose: RGB (2, 3) {} (3, 2, 3) uint8 crc=018f3516 head=[200, 100, 50, 10, 20, 30]
 p_dup resize: L (5, 3) {} (3, 5) uint8 crc=4ecfe3b1 head=[18, 18, 18, 124, 124, 124]
 p_dup copy: LA (3, 2) {} (2, 3, 2) uint8 crc=25ea8b46 head=[18, 255, 18, 255, 124, 255]
+own pixels transpose L 7
+own pixels transpose LA (7, 7)
+own pixels transpose RGBA (7, 7, 7, 7)
+own pixels rotate L 7
+own pixels rotate LA (7, 7)
+own pixels rotate RGBA (7, 7, 7, 7)
+own pixels split L 7
+own pixels split LA (7, 7)
+own pixels split RGBA (7, 7, 7, 7)
+own pixels getchannel L 7
+own pixels getchannel LA (7, 7)
+own pixels getchannel RGBA (7, 7, 7, 7)
+own pixels convert RGB L 7
+own pixels convert RGB LA (7, 7)
+own pixels convert RGB RGBA (7, 7, 7, 7)
+own pixels convert L L 7
+own pixels convert L LA (7, 7)
+own pixels convert L RGBA (7, 7, 7, 7)
+own pixels crop L 7
+own pixels crop LA (7, 7)
+own pixels crop RGBA (7, 7, 7, 7)
+own pixels resize L 7
+own pixels resize LA (7, 7)
+own pixels resize RGBA (7, 7, 7, 7)
+own pixels merge L 7
+own pixels merge LA (7, 7)
+own pixels merge RGBA (7, 7, 7, 7)
+asarray copy [[7]] False False True True False False
+asarray setflags: !! ValueError: cannot set WRITEABLE flag to True of this array
+fromarray shared (2, 2) 19 1
+fromarray px set: !! ValueError: image is readonly
+   after putpixel [19, 19, 21, 21] 3 7 0
+fromarray shared (2, 2, 4) (19, 19, 19, 19) 1
+fromarray px set: !! ValueError: image is readonly
+   after putpixel [19, 19, 19, 19] (3, 3, 3, 3) (7, 7, 7, 7) 0
+fromarray shared (2, 2, 3) (7, 7, 7) 0
+   after putpixel [19, 19, 19, 19] (3, 3, 3) (7, 7, 7) 0
+fromarray shared (2, 2, 2) (7, 7) 0
+   after putpixel [19, 19, 19, 19] (3, 3) (7, 7) 0
+fromarray shared (3,) 19 1
+fromarray px set: !! ValueError: image is readonly
+   after putpixel [19, 7, 21] 3 7 0
+fromarray not contiguous 7 1
+fromarray copies 1 7 7 0
+fromarray thumbnail 6 0
+px float 35 5
+px list get: !! TypeError: argument must be sequence of length 2
+px list set: !! TypeError: argument must be sequence of length 2
+px np color: !! TypeError: color must be int or single-element tuple
+px after thumbnail 1 4 4
+px after thumbnail set 4
+px after close 4
+transpose float: !! TypeError: 'float' object cannot be interpreted as an integer
+transpose str: !! TypeError: 'str' object cannot be interpreted as an integer
+getchannel float: !! TypeError: 'float' object cannot be interpreted as an integer
+getchannel None: !! TypeError: 'NoneType' object cannot be interpreted as an integer
+getchannel I;16: !! ValueError: image has wrong mode
+resize filter float: !! TypeError: 'float' object cannot be interpreted as an integer
+resize 1 filter float: 1 (2, 2) {} (2, 2) uint8 crc=2144df1c head=[0, 0, 0, 0]
+resize box 3: !! TypeError: argument 3 must be tuple of length 4, not 3
+resize box 5: !! TypeError: argument 3 must be tuple of length 4, not 5
+resize box list: RGB (2, 2) {} (2, 2, 3) uint8 crc=3e49f745 head=[1, 2, 3, 1, 2, 3]
+resize size 3: !! TypeError: argument 1 must be tuple of length 2, not 3
+resize size 1: !! TypeError: argument 1 must be tuple of length 2, not 1
+reduce 1: !! TypeError: argument 1 must be tuple of length 2, not 1
+reduce 3: !! TypeError: argument 1 must be tuple of length 2, not 3
+reduce float: !! TypeError: 'float' object cannot be interpreted as an integer
+reduce list: RGB (2, 2) {} (2, 2, 3) uint8 crc=3e49f745 head=[1, 2, 3, 1, 2, 3]
+reduce box 3: !! TypeError: argument 2 must be tuple of length 4, not 3
+new np.uint8: !! TypeError: color must be int or single-element tuple
+new RGB np.int64: !! TypeError: color must be int or tuple
+new RGB np tuple: RGB (1, 1) {} (1, 1, 3) uint8 crc=008c1a2c head=[13, 1, 2]
+new I;16 np: !! TypeError: color must be int or single-element tuple
+putpixel np: !! TypeError: color must be int or single-element tuple
+frombytes int: !! TypeError: a bytes-like object is required, not 'int'
+frombytes 1 int: !! TypeError: a bytes-like object is required, not 'int'
+frombytes list: !! TypeError: a bytes-like object is required, not 'list'
+frombytes 1 list: !! TypeError: a bytes-like object is required, not 'list'
+frombytes str: !! TypeError: a bytes-like object is required, not 'str'
+frombytes 1 str: !! TypeError: a bytes-like object is required, not 'str'
+frombytes bytearray: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+frombytes 1 bytearray: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes memoryview: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+frombytes 1 memoryview: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes ndarray: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+frombytes 1 ndarray: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes ndarray u16: L (1, 1) {} (1, 1) uint8 crc=3c0c8ea1 head=[2]
+frombytes 1 ndarray u16: 1 (1, 1) {} (1, 1) uint8 crc=d202ef8d head=[0]
+frombytes not contiguous: !! ValueError: ndarray is not C-contiguous
+frombytes 1 not contiguous: !! ValueError: ndarray is not C-contiguous
+frombytes None empty: L (0, 0) {} (0, 0) uint8 crc=00000000 head=[]
+merge I;16 [I;16]: I;16 (2, 1) {} (1, 2) uint16 crc=8454fe95 head=[300, 300]
+merge 1 [1]: 1 (2, 1) {} (1, 2) uint8 crc=2fc51328 head=[1, 1]
+merge L [1]: !! ValueError: images do not match
+merge 1 [L]: !! ValueError: images do not match
+merge L [I;16]: !! ValueError: images do not match
+merge I;16 [L]: !! ValueError: images do not match
+merge RGB [I;16, L, L]: RGB (1, 1) {} (1, 1, 3) uint8 crc=390336fb head=[44, 1, 2]
+merge RGB [1, L, L]: RGB (1, 1) {} (1, 1, 3) uint8 crc=909fb2f2 head=[1, 1, 1]
+merge LA [LA, L]: !! ValueError: image has wrong mode
+merge P [P]: RGBA (9, 6) {} (6, 9, 4) uint8 crc=ebb09c5f head=[138, 165, 152, 0, 102, 89]
+P channel P {'transparency': 2} True True
+P channel P {'transparency': 2} True True
+P channel P {'transparency': 2} True True
+p_dup eq True True False P {} bytes

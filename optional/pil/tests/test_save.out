@@ -61,3 +61,30 @@ repr_png LA b'\x89PNG\r\n\x1a\n' LA (14, 9) True
 repr_png RGB b'\x89PNG\r\n\x1a\n' RGB (14, 9) True
 repr_png RGBA b'\x89PNG\r\n\x1a\n' RGBA (14, 9) True
 repr_png RGB b'\x89PNG\r\n\x1a\n' RGB (1, 1) True
+icc True True b'abc' False {}
+save empty L (0, 1): !! ValueError: cannot write empty image
+save empty RGB (1, 0): !! ValueError: cannot write empty image
+save empty 1 (0, 0): !! ValueError: cannot write empty image
+save empty I;16 (0, 2): !! ValueError: cannot write empty image
+save empty, bad transparency: !! ValueError: transparency for L must be an integer
+save empty, compress_level None: !! TypeError: 'NoneType' object cannot be interpreted as an integer
+repr_png empty None
+compress_level None: !! TypeError: 'NoneType' object cannot be interpreted as an integer
+compress_level 3.5: !! TypeError: 'float' object cannot be interpreted as an integer
+compress_level '3': !! TypeError: 'str' object cannot be interpreted as an integer
+compress_level 10: !! OSError: codec configuration error when writing image file
+compress_level -2: !! OSError: codec configuration error when writing image file
+compress_level -1: L (5, 4) {} (4, 5) uint8 crc=24b16607 head=[60, 47, 35, 22, 9, 253]
+compress_level 0: L (5, 4) {} (4, 5) uint8 crc=24b16607 head=[60, 47, 35, 22, 9, 253]
+compress_level 9: L (5, 4) {} (4, 5) uint8 crc=24b16607 head=[60, 47, 35, 22, 9, 253]
+compress_level True: L (5, 4) {} (4, 5) uint8 crc=24b16607 head=[60, 47, 35, 22, 9, 253]
+optimize compress_level 10: L (5, 4) {} (4, 5) uint8 crc=24b16607 head=[60, 47, 35, 22, 9, 253]
+optimize compress_level None: !! TypeError: 'NoneType' object cannot be interpreted as an integer
+P transparency 2: P (6, 5) {'transparency': b'\xff\xff'} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
+P transparency 0: P (6, 5) {'transparency': 0} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
+P transparency 1: P (6, 5) {'transparency': 1} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
+P transparency 300: P (6, 5) {'transparency': b'\xff\xff'} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
+P transparency -1: P (6, 5) {'transparency': 0} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
+P transparency b'\x00\x01\x02': P (6, 5) {'transparency': b'\x00\x01'} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
+P transparency b'': P (6, 5) {'transparency': b''} (5, 6) uint8 crc=3b30446f head=[0, 0, 0, 1, 1, 1]
+L transparency np: !! ValueError: transparency for L must be an integer

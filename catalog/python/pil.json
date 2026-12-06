@@ -15,7 +15,7 @@
       }
     ],
     "differs": [
-      "PNG files only: JPEG, GIF, BMP, TIFF, WebP and Pillow's other formats raise NotImplementedError; animated PNG files too.",
+      "PNG files only: JPEG, GIF, BMP, TIFF, WebP and Pillow's other formats raise NotImplementedError (the format named as Pillow's tests of the file's first bytes name it); animated PNG files too, and PNG images over 16384 pixels on a side or 16777216 in all.",
       "The file is read at once (Pillow reads it lazily); text chunks after the image data are in info from the start.",
       "A palette (P) image whose palette repeats a color the image uses can't give its indices (getpixel, np.asarray, save raise NotImplementedError); convert('RGB') works.",
       "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
@@ -426,7 +426,7 @@
     "kind": "method",
     "signature": "(fp, format=None, **params)",
     "summary": "Write the image to a file name or binary file object as PNG (the format from the extension or format=).",
-    "doc": "Options `transparency`, `dpi`, `compress_level` and `optimize` are used as Pillow uses them; options Pillow's PNG writer ignores are ignored. The bytes differ from Pillow's file, the image read back is the same.",
+    "doc": "Options `transparency`, `dpi`, `icc_profile` (and the profile in `info`), `compress_level` and `optimize` are checked and used as Pillow uses them; options Pillow's PNG writer ignores are ignored. The bytes differ from Pillow's file (Sagebrush's zlib doesn't compress, so `compress_level` and `optimize` don't change the size), the image read back is the same.",
     "examples": [
       {
         "code": "import io\nfrom PIL import Image\nb = io.BytesIO()\nImage.new('L', (2, 2), 7).save(b, format='PNG')\nprint(b.getvalue()[:4])",
@@ -437,7 +437,7 @@
       }
     ],
     "differs": [
-      "PNG only: JPEG and Pillow's other formats raise NotImplementedError, as do the options pnginfo, icc_profile, exif and save_all.",
+      "PNG only: JPEG and Pillow's other formats raise NotImplementedError, as do the options pnginfo, exif and save_all.",
       "Its examples run in the notebook, which loads the PIL package set on import; elsewhere PIL is an optional package (the CLI's --pkgset)."
     ],
     "status": "partial",

@@ -420,7 +420,8 @@ The optional package `optional/pil` (Sagebrush's `PIL`) ports parts of
 Pillow 12.3.0 (github.com/python-pillow/Pillow, tag 12.3.0): its resampling,
 reducing and mode conversions (`src/libImaging/Resample.c`, `Reduce.c`,
 `Geometry.c`, `Convert.c`), the pixel rules of `src/_imaging.c`, and parts of
-`src/PIL/Image.py`, `PngImagePlugin.py` and `ImageColor.py`.
+`src/PIL/Image.py`, `PngImagePlugin.py` and `ImageColor.py`, and the file
+format tests (`_accept`) of its image plugins.
 `optional/pil/NOTICE.md` lists each file and function; the package ships the
 licence as `PIL/_pil_license.py`.
 
