@@ -332,9 +332,11 @@ class Line2D:
         self._mark_stale("x")
         self._hold_limits()
         p = self._prim
-        p._xgiven = _given_values(x)
-        # (drawn as floats, a missing or non-finite value a gap, as plot draws it)
-        p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+        given = _given_values(x)
+        # (drawn as floats, a missing or non-finite value a gap, as plot draws it; values refused leave the line
+        # as it was)
+        drawn = [None if v is None or not math.isfinite(float(v)) else float(v) for v in given]
+        p._xgiven, p.xs = given, drawn
         self._restep()
 
     def set_ydata(self, y):
@@ -342,9 +344,11 @@ class Line2D:
         self._mark_stale("y")
         self._hold_limits()
         p = self._prim
-        p._ygiven = _given_values(y)
-        # (drawn as floats, a missing or non-finite value a gap, as plot draws it)
-        p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+        given = _given_values(y)
+        # (drawn as floats, a missing or non-finite value a gap, as plot draws it; values refused leave the line
+        # as it was)
+        drawn = [None if v is None or not math.isfinite(float(v)) else float(v) for v in given]
+        p._ygiven, p.ys = given, drawn
         self._restep()
 
     def _restep(self):

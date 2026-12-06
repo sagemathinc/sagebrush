@@ -30,3 +30,18 @@ for axis in ("x", "y"):
     assert.equal((path.match(/M/g) || []).length, 2, path);
   }
 });
+
+test("a setter given values it refuses leaves the line as it was: a step line set new data after is still drawn", () => {
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+for bad, good in (("x", "y"), ("y", "x")):
+    plt.figure()
+    (line,) = plt.step([0, 1, 2, 3], [0, 1, 2, 3], where="post")
+    try:
+        getattr(line, "set_" + bad + "data")([[0, 1, 2, 3]])
+    except TypeError:
+        pass
+    getattr(line, "set_" + good + "data")([3, 2, 1, 0])
+    path = re.findall(r'<path d="([^"]*)"[^>]*stroke="#1f77b4"', plt.gcf()._svg())[0]
+    print(path.count("M"), path.count("L"))`]);
+  assert.equal(out, "1 6\n1 6\n");
+});
