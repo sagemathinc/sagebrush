@@ -13,11 +13,11 @@ const read = (n: string) => JSON.parse(raw(n));
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 function validate(input: any, golden: any, known: any, provenance: any) {
   for (const v of [input, golden, known, provenance]) assert.equal(v.format, 1);
-  assert.equal(input.cases.length, 34);
+  assert.equal(input.cases.length, 36);
   const ids = input.cases.map((c: any) => c.id);
-  assert.equal(new Set(ids).size, 34);
-  assert.equal(new Set(input.cases.map((c: any) => c.program + "\n" + c.expression)).size, 34);
-  assert.equal(new Set(input.cases.map((c: any) => c.feature)).size, 34);
+  assert.equal(new Set(ids).size, 36);
+  assert.equal(new Set(input.cases.map((c: any) => c.program + "\n" + c.expression)).size, 36);
+  assert.equal(new Set(input.cases.map((c: any) => c.feature)).size, 36);
   assert.deepEqual(golden.cases.map((c: any) => c.id), ids);
   for (const [k, v] of Object.entries({implementation:"CPython",python:"3.14.10",pandas:"3.1.0",numpy:"2.5.1"})) assert.equal(golden.oracle[k], v);
   assert.deepEqual(golden.capability, {module:"pandas",available:true,qcut:true});
@@ -25,7 +25,7 @@ function validate(input: any, golden: any, known: any, provenance: any) {
   assert.equal(sha(raw("record.py")), provenance.current_recorder_sha256);
   assert.equal(sha(raw("golden.json")), provenance.golden_sha256);
   assert.equal(golden.oracle.recorder_sha256, provenance.generating_recorder_sha256);
-  assert.equal(provenance.case_count, 34);
+  assert.equal(provenance.case_count, 36);
   for (const c of golden.cases) assert.ok(!c.prerequisite_exception && !c.unavailable, c.id);
   for (const [id, e] of Object.entries(known.cases) as [string, any][]) {
     assert.ok(ids.includes(id) && e.area === "pandas" && e.issue === 4162 && e.reason && e.group, `KNOWN registration ${id}`);
@@ -63,7 +63,7 @@ function assess(input: any, actual: any, golden: any, known: any) {
   }
   return {exact,pinned,fixed,capabilityGaps:0,errorContracts};
 }
-test("pandas qcut: 34 immutable real-reference contracts",async t=>{
+test("pandas qcut: 36 immutable real-reference contracts",async t=>{
   const input=read("cases.json"), golden=read("golden.json"),known=read("KNOWN.json"),provenance=read("provenance.json");
   validate(input,golden,known,provenance);
   const prefix=join(repo,".pandas003-fixture-");const own=mkdtempSync(prefix);
@@ -78,17 +78,34 @@ test("pandas qcut: 34 immutable real-reference contracts",async t=>{
       if(counts.pinned.includes(input.cases[i].id))s.todo("KNOWN: "+(known.cases[input.cases[i].id]?.reason||"one capability gap"));
       else assert.deepEqual(actual.cases[i],golden.cases[i]);
     });
-    console.log(`pandas-003 cases=34 exact-contracts=${counts.exact.length} KNOWN=${counts.pinned.length} newly-exact=${counts.fixed.length} capability-gaps=${counts.capabilityGaps} exact-error-contracts=${counts.errorContracts}`);
+    console.log(`pandas-003 cases=36 exact-contracts=${counts.exact.length} KNOWN=${counts.pinned.length} newly-exact=${counts.fixed.length} capability-gaps=${counts.capabilityGaps} exact-error-contracts=${counts.errorContracts}`);
   } finally {assert.ok(own.startsWith(prefix)&&own.length>prefix.length);rmSync(own,{recursive:true,force:true});}
 });
 test("qcut harness: capability exemptions never hide available wrong values",()=>{
   const input=read("cases.json"),g=read("golden.json"),k=read("KNOWN.json"),p=read("provenance.json");validate(input,g,k,p);
-  const no={cases:{},capabilities:{}};assert.equal(assess(input,g,g,no).exact.length,34);
+  const no={cases:{},capabilities:{}};assert.equal(assess(input,g,g,no).exact.length,36);
   const wrong=structuredClone(g);wrong.cases[0]={id:input.cases[0].id,result:{wrong:true}};
   assert.throws(()=>assess(input,wrong,g,no));
   const ids=input.cases.map((c:any)=>c.id);const absent={format:1,import_warnings:[],capability:{module:"pandas",available:false},cases:ids.map((id:string)=>({id,unavailable:"pandas"}))};
   const cap={cases:{},capabilities:{pandas:{area:"pandas",issue:4162,reason:"control",ids,observed:absent.capability}}};
   assert.equal(assess(input,absent,g,cap).capabilityGaps,1);
   assert.throws(()=>assess(input,wrong,g,cap));assert.throws(()=>assess(input,absent,g,no));
-  assert.equal(assess(input,g,g,cap).fixed.length,34);
+  assert.equal(assess(input,g,g,cap).fixed.length,36);
+});
+
+test("qcut integer payloads: one-unit changes survive JSON transport",()=>{
+  // KNOWN without its case exemptions: the one-unit change must surface as a mismatch even while PD310Q-036 is a KNOWN row
+  const input=read("cases.json"),g=read("golden.json"),k={...read("KNOWN.json"),cases:{}};
+  let changed=0;
+  const rounded=structuredClone(g);
+  function mutate(x:any) {
+    if(!x || typeof x!=="object")return;
+    if(x.integer==="9007199254740993"){x.integer="9007199254740992";changed++;}
+    for(const v of Object.values(x))mutate(v);
+  }
+  mutate(rounded);
+  assert.ok(changed>0,"actual large-label reference payload must be present");
+  assert.throws(()=>assess(input,rounded,g,k),/unexpected mismatch PD310Q-036/);
+  const restored=assess(input,g,g,k);
+  assert.equal(restored.fixed.length+restored.exact.length,36);
 });

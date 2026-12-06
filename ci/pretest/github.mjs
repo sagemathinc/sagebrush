@@ -14,7 +14,13 @@ import { createHash } from "node:crypto";
 
 export const OWNER = "sagemathinc";
 export const REPO = "sagebrush";
-export const KMS_KEY = "projects/sagebrush-pretest/locations/us-central1/keyRings/pretest/cryptoKeys/github-app/cryptoKeyVersions/1";
+// (the key's version: ci/pretest/app.json's kms_key_version, 1 when it names none: a rotated key is a reviewed change
+//  to that non-secret file, never an edit on the controller)
+export const kmsKey = (version = 1) => {
+  if (!Number.isSafeInteger(version) || version < 1 || version > 9999) throw new Error("the KMS key version is 1 to 9999");
+  return `projects/sagebrush-pretest/locations/us-central1/keyRings/pretest/cryptoKeys/github-app/cryptoKeyVersions/${version}`;
+};
+export const KMS_KEY = kmsKey(1);
 const API = "https://api.github.com";
 const KMS = "https://cloudkms.googleapis.com/v1";
 const SHA = /^[0-9a-f]{40}$/;
@@ -72,7 +78,7 @@ export function checkText(line) {
 
 // ---- the App JWT, signed in KMS
 export async function appJwt({ appId, sign, now = Date.now }) {
-  if (!/^[0-9]{1,12}$/.test(String(appId))) throw new Error("the App id is a number");
+  if (!/^[1-9][0-9]{0,11}$/.test(String(appId))) throw new Error("the App id is a number");
   const t = Math.floor(now() / 1000);
   const input = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({ iat: t - 60, exp: t + 540, iss: String(appId) }))}`;
   const sig = await sign(createHash("sha256").update(input).digest());
@@ -103,12 +109,14 @@ const gh = (f, method, path, auth, body) =>
     signal: AbortSignal.timeout(30_000),
   });
 
-// An installation token for this repository only, with checks: write only
-export async function installationToken({ jwt, fetch: f = fetch }) {
+// An installation token for this repository only, with checks: write only.  installationId: app.json's, when it names
+// one: an installation that isn't it is refused, never used
+export async function installationToken({ jwt, fetch: f = fetch, installationId = null }) {
   const i = await gh(f, "GET", `/repos/${OWNER}/${REPO}/installation`, `Bearer ${jwt}`);
   if (i.status !== 200) throw new PostError(`installation ${i.status}`);
   const id = (await json(i, "installation"))?.id;
   if (!Number.isSafeInteger(id)) throw new PostError("installation: no id");
+  if (installationId != null && id !== Number(installationId)) throw new PostError("installation: not app.json's");
   const t = await gh(f, "POST", `/app/installations/${id}/access_tokens`, `Bearer ${jwt}`, { repositories: [REPO], permissions: { checks: "write" } });
   if (t.status !== 201) throw new PostError(`access token ${t.status}`);
   const token = (await json(t, "access token"))?.token;
@@ -136,9 +144,9 @@ export function trainCheck(id, line, { done = null, of = null } = {}) {
 
 // One write to a check run: a new one (id null: POST, -> its id) or an update (PATCH, -> the id), or null with only a
 // status logged when GitHub didn't take it
-export async function checkRun(id, body, { appId, sign, fetch: f = fetch, now = Date.now, log = console.log, what = "check" }) {
+export async function checkRun(id, body, { appId, installationId = null, sign, fetch: f = fetch, now = Date.now, log = console.log, what = "check" }) {
   try {
-    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f });
+    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f, installationId });
     const r = id == null
       ? await gh(f, "POST", `/repos/${OWNER}/${REPO}/check-runs`, `token ${token}`, { name: "pretest", ...body })
       : await gh(f, "PATCH", `/repos/${OWNER}/${REPO}/check-runs/${Number(id)}`, `token ${token}`, body);
@@ -157,10 +165,10 @@ export async function checkRun(id, body, { appId, sign, fetch: f = fetch, now = 
 }
 
 // One neutral check run on the measured head.  -> true when GitHub took it; false (with only a status logged) when not
-export async function postNeutral(line, { appId, sign, fetch: f = fetch, now = Date.now, log = console.log }) {
+export async function postNeutral(line, { appId, installationId = null, sign, fetch: f = fetch, now = Date.now, log = console.log }) {
   if (!SHA.test(String(line?.head))) return false;
   try {
-    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f });
+    const token = await installationToken({ jwt: await appJwt({ appId, sign, now }), fetch: f, installationId });
     const { title, summary } = checkText(line);
     const r = await gh(f, "POST", `/repos/${OWNER}/${REPO}/check-runs`, `token ${token}`, {
       name: "pretest", head_sha: line.head, status: "completed", conclusion: "neutral",

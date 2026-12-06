@@ -52,7 +52,7 @@ def verify():
 def validate_reference(record):
     pins = {'implementation':'CPython','python':'3.14.10','pandas':'3.1.0','numpy':'2.5.1'}
     require(canonical({k:record.get('oracle',{}).get(k) for k in pins}) == canonical(pins), 'reference release mismatch')
-    require(record.get('format') == 1 and len(record.get('cases',[])) == 34, 'reference schema/count')
+    require(record.get('format') == 1 and len(record.get('cases',[])) == 36, 'reference schema/count')
 
 
 SAFE_WARNINGS = "import warnings,json,sys\nwarnings.showwarning=lambda m,c,f,n,file=None,line=None: sys.stderr.write(json.dumps({'warning_category':c.__name__,'message':str(m)})+'\\n')\nwarnings.formatwarning=lambda m,c,f,n,line=None: c.__name__+': '+str(m)+'\\n'\n"
@@ -60,7 +60,7 @@ SAFE_WARNINGS = "import warnings,json,sys\nwarnings.showwarning=lambda m,c,f,n,f
 
 def reference(name, setup=''):
     wrapper = SAFE_WARNINGS + "import runpy\n" + setup + "\nsys.argv=[sys.argv[1],sys.argv[2],'--input-sha256',sys.argv[3],'--oracle']\nrunpy.run_path(sys.argv[0],run_name='__main__')\n"
-    p = subprocess.run([args.python,'-c',wrapper,str(fixture/'record.py'),str(fixture/'cases.json'),input_sha],text=True,capture_output=True,timeout=30)
+    p = subprocess.run([args.python,*(['-O'] if sys.flags.optimize and not os.environ.get('PYTHONOPTIMIZE') else []),'-c',wrapper,str(fixture/'record.py'),str(fixture/'cases.json'),input_sha],text=True,capture_output=True,timeout=30)
     (evidence/(name+'.reference.json')).write_text(p.stdout)
     (evidence/(name+'.reference.stderr')).write_text(p.stderr)
     require(p.returncode == 0, 'reference control failed: ' + name)
@@ -144,18 +144,46 @@ pd.qcut=changed""",False),
 ]
 try:
     verify()
-    run('target-baseline',True,'cases=34')
+    run('target-baseline',True,'cases=36')
     baseline=reference('reference-baseline')
     golden=json.loads(original['golden.json'])
     require(canonical(answers(baseline))==canonical(answers(golden)),'real reference answers/capability drift')
-    inject(baseline);run('reference-replay',True,'exact-contracts=34');restore()
-    inject(baseline,no_known=False);run('newly-exact-capability',True,'newly-exact=34');restore()
+    inject(baseline);run('reference-replay',True,'exact-contracts=36');restore()
+    inject(baseline,no_known=False);run('newly-exact-capability',True,'newly-exact=36');restore()
     for name,setup,accepted in mutations:
         measured=reference(name,setup)
         changed_ids=[a['id'] for a,b in zip(measured['cases'],baseline['cases']) if canonical(a)!=canonical(b)]
         require(bool(changed_ids)!=accepted,'mutation efficacy mismatch: '+name)
         inject(measured)
-        run(name,accepted,'exact-contracts=34' if accepted else 'unexpected mismatch '+changed_ids[0]);restore()
+        run(name,accepted,'exact-contracts=36' if accepted else 'unexpected mismatch '+changed_ids[0]);restore()
+    # Focused public-API mutations for the two blocking review defects. Keep
+    # the measured lookup capability registered: available wrong output must fail.
+    focused = [
+        ('integer-q-unadjusted-grid', """import pandas as pd,numpy as np
+_original=pd.qcut
+def changed(x,q,*a,**kw):
+    if type(q) is int:q=np.linspace(0,1,q+1)
+    return _original(x,q,*a,**kw)
+pd.qcut=changed""", 'PD310Q-035'),
+        ('large-label-rounded-one-unit', """import pandas as pd
+_original=pd.qcut
+def changed(x,q,*a,**kw):
+    labels=kw.get('labels')
+    if type(labels) is list:
+        kw['labels']=[v-1 if type(v) is int and v==9007199254740993 else v for v in labels]
+    return _original(x,q,*a,**kw)
+pd.qcut=changed""", 'PD310Q-036'),
+    ]
+    for name,setup,expected_id in focused:
+        measured=reference(name,setup)
+        changed_ids=[a['id'] for a,b in zip(measured['cases'],baseline['cases']) if canonical(a)!=canonical(b)]
+        require(changed_ids==[expected_id],'focused mutation must expose only its new contract: '+name)
+        inject(measured,no_known=False)
+        run(name,False,'unexpected mismatch '+expected_id)
+        restore()
+        inject(baseline,no_known=False)
+        run(name+'-restored-reference',True,'newly-exact=36')
+        restore()
     # Real observations through a deliberately coercing observer: original scalar
     # metadata is erased before capture; this is not a target product mutation.
     source=original['record.py'].decode();anchor='    def scalar(self, value):\n        result ='
@@ -185,7 +213,7 @@ try:
         (fixture/'KNOWN.json').write_text(canonical(known)+'\n');run('KNOWN-drift',False,'KNOWN drift');restore()
         known=json.loads(original['KNOWN.json']);del known['cases'][key]
         (fixture/'KNOWN.json').write_text(canonical(known)+'\n');run('missing-KNOWN',False,'unexpected mismatch');restore()
-    run('target-restored',True,'cases=34')
+    run('target-restored',True,'cases=36')
 finally:
     restore()
 verify()

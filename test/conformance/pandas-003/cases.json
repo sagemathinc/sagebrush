@@ -273,6 +273,22 @@
       "expression": "pd.qcut(data, 2)",
       "intent": "partition",
       "purpose": "Index input captures its original type/dtype/name before the non-Series return is observed."
+    },
+    {
+      "id": "PD310Q-035",
+      "feature": "integer-seven-quantiles-boundary-adjustment",
+      "program": "data = list(range(8))",
+      "expression": "pd.qcut(data, 7, labels=False, retbins=True)",
+      "intent": "partition",
+      "purpose": "Preserve the actual integer-q boundary assignment and original code/bin metadata; an unadjusted explicit quantile grid must differ."
+    },
+    {
+      "id": "PD310Q-036",
+      "feature": "integer-category-label-beyond-binary64-exact-range",
+      "program": "data = [0, 1, 2, 3]",
+      "expression": "pd.qcut(data, 2, labels=[9007199254740993, 1])",
+      "intent": "partition",
+      "purpose": "Preserve original integer category labels losslessly through JSON and Node, including nested scalar payloads; rounding by one unit must differ."
     }
   ]
 }

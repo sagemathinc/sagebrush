@@ -49,7 +49,11 @@ class DraftObserver:
         elif type(value).__module__.split('.')[0] == 'numpy' and hasattr(value, 'item'):
             # Capture original type/dtype FIRST; payload unboxing stays explicit.
             result['payload'] = self.scalar(value.item())
-        elif value is None or type(value) in (str, bool, int):
+        elif type(value) is int:
+            # Decimal payloads preserve every original integer across JSON/Node.
+            # The original type/dtype was captured before any payload encoding.
+            result['integer'] = str(value)
+        elif value is None or type(value) in (str, bool):
             result['value'] = value
         elif type(value) is float:
             result['float64'] = ('nan' if math.isnan(value) else
@@ -180,9 +184,9 @@ def execute(args):
     inputs = json.loads(raw)
     require(type(inputs.get('format')) is int and inputs['format'] == 1, 'input format mismatch')
     cases = inputs.get('cases')
-    require(type(cases) is list and len(cases) == 34, 'input case count mismatch')
-    require([c['id'] for c in cases] == ['PD310Q-%03d' % n for n in range(1, 35)], 'input ids mismatch')
-    require(len(set(c['feature'] for c in cases)) == 34, 'duplicate feature')
+    require(type(cases) is list and len(cases) == 36, 'input case count mismatch')
+    require([c['id'] for c in cases] == ['PD310Q-%03d' % n for n in range(1, 37)], 'input ids mismatch')
+    require(len(set(c['feature'] for c in cases)) == 36, 'duplicate feature')
     try:
         import pandas as pd
         import numpy as np

@@ -5,55 +5,35 @@
   "issue": 4162,
   "groups": [
     {
-      "id": "qcut-public-lookup",
-      "classification": "API capability refusal; pandas module available; no target numerical agreement",
+      "id": "int64-beyond-2**53",
+      "classification": "available qcut; NumPy int64 storage limit (no integer beyond 2**53), not a qcut algorithm gap",
       "observed": {
-        "available": true,
-        "exception": {
-          "message": "pandas.qcut is not in Sagebrush's pandas 0.x subset",
-          "phase": "lookup",
-          "type": "NotImplementedError"
+        "args": {
+          "items": [
+            {
+              "type": {
+                "module": "builtins",
+                "name": "str"
+              },
+              "value": "int64 values beyond 2**53 are not supported yet"
+            }
+          ],
+          "length": 1,
+          "type": {
+            "module": "builtins",
+            "name": "tuple"
+          }
         },
-        "module": "pandas",
-        "qcut": false
+        "message": "int64 values beyond 2**53 are not supported yet",
+        "type": {
+          "module": "builtins",
+          "name": "NotImplementedError"
+        }
       },
       "ids": [
-        "PD310Q-001",
-        "PD310Q-002",
-        "PD310Q-003",
-        "PD310Q-004",
-        "PD310Q-005",
-        "PD310Q-006",
-        "PD310Q-007",
-        "PD310Q-008",
-        "PD310Q-009",
-        "PD310Q-010",
-        "PD310Q-011",
-        "PD310Q-012",
-        "PD310Q-013",
-        "PD310Q-014",
-        "PD310Q-015",
-        "PD310Q-016",
-        "PD310Q-017",
-        "PD310Q-018",
-        "PD310Q-019",
-        "PD310Q-020",
-        "PD310Q-021",
-        "PD310Q-022",
-        "PD310Q-023",
-        "PD310Q-024",
-        "PD310Q-025",
-        "PD310Q-026",
-        "PD310Q-027",
-        "PD310Q-028",
-        "PD310Q-029",
-        "PD310Q-030",
-        "PD310Q-031",
-        "PD310Q-032",
-        "PD310Q-033",
-        "PD310Q-034"
+        "PD310Q-036"
       ],
-      "acceptance": "Provide qcut semantics against immutable real-reference contracts; preserve original return/index/category/code/interval/bin/error metadata; remove capability exemption only after review"
+      "acceptance": "Sagebrush's numpy int64 holds integers beyond 2**53 exactly; then remove this KNOWN row"
     }
   ],
   "numerical_or_boxing_findings": []
