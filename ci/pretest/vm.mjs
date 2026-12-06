@@ -81,6 +81,12 @@ export function gcpWhy(r) {
   return parts.join("; ");
 }
 
+// (a worker's boot image, checked before any insert (sec2, Dec 6; defence in depth behind the org policy
+//  compute.trustedImageProjects): only one of this project's own pretest-img-* images, by the relative path the insert
+//  uses, which the API resolves in the controller's project; a family, another project's image or anything else is refused)
+const OWN_IMAGE = /^global\/images\/pretest-img-[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.test(sourceImage);
+
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
 }
@@ -284,6 +290,7 @@ export function pretestVm(opts = {}) {
             labels: { owner: "sagebrush", purpose: "pretest-worker", run: runId },
             shieldedInstanceConfig: { enableSecureBoot: true, enableVtpm: true, enableIntegrityMonitoring: true },
           };
+          if (!ownImage(body.disks[0].initializeParams.sourceImage)) throw new VmError("image", "the boot image isn't one of this project's pretest-img-* images");
           // (an insert whose answer is lost, or a poll that fails, may still leave a VM: deleted by name, best effort,
           //  before the error goes up; the name is the run's own, so nothing else can be hit)
           const drop = async () => { try { await rawApi("DELETE", `/zones/${zone}/instances/${name}`); } catch { /* (the delete's own failure: maxRunDuration ends it) */ } };
