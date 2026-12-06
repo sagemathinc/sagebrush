@@ -169,6 +169,12 @@ def _build_struct_time(y, m, d, hh, mm, ss, dstflag):
     dnum = _days_before_month(y, m) + d
     return _time.struct_time((y, m, d, hh, mm, ss, wday, dnum, dstflag))
 
+# Sagebrush: as C _datetime, get the offset and name from the timestamp.
+def _local_timezone_from_timestamp(ts):
+    localtm = _time.localtime(ts)
+    return timezone(timedelta(seconds=localtm.tm_gmtoff), localtm.tm_zone)
+
+
 def _format_time(hh, mm, ss, us, timespec='auto'):
     specs = {
         'hours': '{:02d}',
@@ -190,22 +196,20 @@ def _format_time(hh, mm, ss, us, timespec='auto'):
     else:
         return fmt.format(hh, mm, ss, us)
 
+# Sagebrush: as C _datetime, format the stored offset even for a timedelta subclass.
 def _format_offset(off, sep=':'):
-    s = ''
-    if off is not None:
-        if off.days < 0:
-            sign = "-"
-            off = -off
-        else:
-            sign = "+"
-        hh, mm = divmod(off, timedelta(hours=1))
-        mm, ss = divmod(mm, timedelta(minutes=1))
-        s += "%s%02d%s%02d" % (sign, hh, sep, mm)
-        if ss or ss.microseconds:
-            s += "%s%02d" % (sep, ss.seconds)
-
-            if ss.microseconds:
-                s += '.%06d' % ss.microseconds
+    if off is None:
+        return ''
+    us = timedelta._to_microseconds(off)
+    sign = '-' if us < 0 else '+'
+    seconds, us = divmod(abs(us), 1000000)
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    s = "%s%02d%s%02d" % (sign, hours, sep, minutes)
+    if seconds or us:
+        s += "%s%02d" % (sep, seconds)
+        if us:
+            s += '.%06d' % us
     return s
 
 _normalize_century = None
@@ -226,6 +230,13 @@ def _wrap_strftime(object, format, timetuple):
         raise TypeError("strftime() argument 1 must be str, not %s"
                         % ("None" if format is None else type(format).__name__))
     format = str.__str__(format)
+    # Sagebrush: as C _datetime, use the stored clock fields and tzinfo.
+    if issubclass(type(object), datetime):
+        clock = datetime
+    elif issubclass(type(object), time):
+        clock = time
+    else:
+        clock = None
     # Don't call utcoffset() or tzname() unless actually needed.
     freplace = None  # the string to use for %f
     zreplace = None  # the string to use for %z
@@ -245,15 +256,13 @@ def _wrap_strftime(object, format, timetuple):
                 i += 1
                 if ch == 'f':
                     if freplace is None:
-                        freplace = '%06d' % getattr(object,
-                                                    'microsecond', 0)
+                        us = _stored(object, '_microsecond') if clock else 0
+                        freplace = '%06d' % us
                     newformat.append(freplace)
                 elif ch == 'z':
                     if zreplace is None:
-                        if hasattr(object, "utcoffset"):
-                            zreplace = _format_offset(object.utcoffset(), sep="")
-                        else:
-                            zreplace = ""
+                        offset = clock.utcoffset(object) if clock else None
+                        zreplace = _format_offset(offset, sep="")
                     assert '%' not in zreplace
                     newformat.append(zreplace)
                 elif ch == ':':
@@ -262,10 +271,8 @@ def _wrap_strftime(object, format, timetuple):
                         i += 1
                         if ch2 == 'z':
                             if colonzreplace is None:
-                                if hasattr(object, "utcoffset"):
-                                    colonzreplace = _format_offset(object.utcoffset(), sep=":")
-                                else:
-                                    colonzreplace = ""
+                                offset = clock.utcoffset(object) if clock else None
+                                colonzreplace = _format_offset(offset)
                             assert '%' not in colonzreplace
                             newformat.append(colonzreplace)
                         else:
@@ -275,26 +282,27 @@ def _wrap_strftime(object, format, timetuple):
                 elif ch == 'Z':
                     if Zreplace is None:
                         Zreplace = ""
-                        if hasattr(object, "tzname"):
-                            s = object.tzname()
+                        if clock:
+                            s = clock.tzname(object)
                             if s is not None:
                                 # strftime is going to have at this: escape %
                                 Zreplace = s.replace('%', '%%')
                     newformat.append(Zreplace)
                 # Note that datetime(1000, 1, 1).strftime('%G') == '1000' so
                 # year 1000 for %G can go on the fast path.
-                elif ((ch in 'YG' or ch in 'FC') and
-                        object.year < 1000 and _need_normalize_century()):
-                    if ch == 'G':
-                        year = int(_time.strftime("%G", timetuple))
+                # Sagebrush: as C _datetime, use the supplied timetuple's year.
+                elif ch in 'YGFC' and _need_normalize_century():
+                    year = _index(timetuple[0])
+                    if year >= 1000:
+                        push('%')
+                        push(ch)
                     else:
-                        year = object.year
-                    if ch == 'C':
-                        push('{:02}'.format(year // 100))
-                    else:
-                        push('{:04}'.format(year))
+                        if ch == 'G':
+                            year = int(_time.strftime("%G", timetuple))
+                        year = '{:04}'.format(year)
+                        push(year[:-2] if ch == 'C' else year)
                         if ch == 'F':
-                            push('-{:02}-{:02}'.format(*timetuple[1:3]))
+                            push('-%m-%d')
                 else:
                     push('%')
                     push(ch)
@@ -549,20 +557,50 @@ def _check_tzname(name):
         raise TypeError("tzinfo.tzname() must return None or a string, "
                         f"not {type(name).__name__!r}")
 
+# Sagebrush: as C _datetime, which reads its fields from the C struct, read a
+# stored field where the constructor wrote it (a subclass slot of the same name
+# included), without calling a subclass's __getattribute__.
+_stored = object.__getattribute__
+
 # name is the offset-producing method, "utcoffset" or "dst".
 # offset is what it returned.
 # If offset isn't None or timedelta, raises TypeError.
 # If offset is None, returns None.
 # Else offset is checked for being in range.
 # If it is, its integer value is returned.  Else ValueError is raised.
+# Sagebrush: as C _datetime's delta_cmp, compare two offsets (None or
+# timedelta) by their stored components.
+def _same_offset(a, b):
+    if a is None or b is None:
+        return a is b
+    return timedelta._to_microseconds(a) == timedelta._to_microseconds(b)
+
+# Sagebrush: as C _datetime's get_flip_fold_offset, the offset of a copy of
+# dt's stored fields with the other fold, made without calling a subclass's
+# __new__, replace() or utcoffset().
+def _flip_fold_offset(dt):
+    return datetime.utcoffset(_with_fold(dt, not _stored(dt, '_fold')))
+
+# Sagebrush: as C _datetime's new_datetime_ex2, a copy of dt's stored fields
+# with the given fold, of dt's type, made without calling its constructor.
+def _with_fold(dt, fold):
+    t = object.__new__(type(dt))
+    for name in ('_year', '_month', '_day', '_hour', '_minute', '_second',
+                 '_microsecond', '_tzinfo'):
+        object.__setattr__(t, name, _stored(dt, name))
+    object.__setattr__(t, '_hashcode', -1)
+    object.__setattr__(t, '_fold', int(fold))
+    return t
+
 def _check_utc_offset(name, offset):
     assert name in ("utcoffset", "dst")
     if offset is None:
         return
-    if not isinstance(offset, timedelta):
+    # Sagebrush: as C _datetime, validate the stored offset components.
+    if not issubclass(type(offset), timedelta):
         raise TypeError(f"tzinfo.{name}() must return None "
                         f"or timedelta, not {type(offset).__name__!r}")
-    if not -timedelta(1) < offset < timedelta(1):
+    if not -86400000000 < timedelta._to_microseconds(offset) < 86400000000:
         raise ValueError("offset must be a timedelta "
                          "strictly between -timedelta(hours=24) and "
                          f"timedelta(hours=24), not {offset!r}")
@@ -677,106 +715,46 @@ class timedelta:
 
     def __new__(cls, days=0, seconds=0, microseconds=0,
                 milliseconds=0, minutes=0, hours=0, weeks=0):
-        # Doing this efficiently and accurately in C is going to be difficult
-        # and error-prone, due to ubiquitous overflow possibilities, and that
-        # C double doesn't have enough bits of precision to represent
-        # microseconds over 10K years faithfully.  The code here tries to make
-        # explicit where go-fast assumptions can be relied on, in order to
-        # guide the C implementation; it's way more convoluted than speed-
-        # ignoring auto-overflow-to-long idiomatic Python could be.
-
-        for name, value in (
-            ("days", days),
-            ("seconds", seconds),
-            ("microseconds", microseconds),
-            ("milliseconds", milliseconds),
-            ("minutes", minutes),
-            ("hours", hours),
-            ("weeks", weeks)
+        # Sagebrush: as C _datetime, accumulate integral microseconds separately
+        # from the fractional residue, in order from the smallest unit up.
+        total_us = 0
+        leftover_us = 0.0
+        for name, value, factor in (
+            ("microseconds", microseconds, 1),
+            ("milliseconds", milliseconds, 1000),
+            ("seconds", seconds, 1000000),
+            ("minutes", minutes, 60000000),
+            ("hours", hours, 3600000000),
+            ("days", days, 86400000000),
+            ("weeks", weeks, 604800000000),
         ):
-            if not isinstance(value, (int, float)):
+            if issubclass(type(value), int):
+                total_us = total_us + value * factor
+            elif issubclass(type(value), float):
+                fraction, whole = _math.modf(float.__float__(value))
+                total_us = total_us + int(whole) * factor
+                if fraction:
+                    fraction, whole = _math.modf(fraction * factor)
+                    total_us = total_us + int(whole)
+                    leftover_us += fraction
+            else:
                 raise TypeError(
                     f"unsupported type for timedelta {name} component: {type(value).__name__}"
                 )
-
-        # Final values, all integer.
-        # s and us fit in 32-bit signed ints; d isn't bounded.
-        d = s = us = 0
-
-        # Normalize everything to days, seconds, microseconds.
-        days += weeks*7
-        seconds += minutes*60 + hours*3600
-        microseconds += milliseconds*1000
-
-        # Get rid of all fractions, and normalize s and us.
-        # Take a deep breath <wink>.
-        if isinstance(days, float):
-            dayfrac, days = _math.modf(days)
-            daysecondsfrac, daysecondswhole = _math.modf(dayfrac * (24.*3600.))
-            assert daysecondswhole == int(daysecondswhole)  # can't overflow
-            s = int(daysecondswhole)
-            assert days == int(days)
-            d = int(days)
-        else:
-            daysecondsfrac = 0.0
-            d = days
-        assert isinstance(daysecondsfrac, float)
-        assert abs(daysecondsfrac) <= 1.0
-        assert isinstance(d, int)
-        assert abs(s) <= 24 * 3600
-        # days isn't referenced again before redefinition
-
-        if isinstance(seconds, float):
-            secondsfrac, seconds = _math.modf(seconds)
-            assert seconds == int(seconds)
-            seconds = int(seconds)
-            secondsfrac += daysecondsfrac
-            assert abs(secondsfrac) <= 2.0
-        else:
-            secondsfrac = daysecondsfrac
-        # daysecondsfrac isn't referenced again
-        assert isinstance(secondsfrac, float)
-        assert abs(secondsfrac) <= 2.0
-
-        assert isinstance(seconds, int)
-        days, seconds = divmod(seconds, 24*3600)
-        d += days
-        s += int(seconds)    # can't overflow
-        assert isinstance(s, int)
-        assert abs(s) <= 2 * 24 * 3600
-        # seconds isn't referenced again before redefinition
-
-        usdouble = secondsfrac * 1e6
-        assert abs(usdouble) < 2.1e6    # exact value not critical
-        # secondsfrac isn't referenced again
-
-        if isinstance(microseconds, float):
-            microseconds = round(microseconds + usdouble)
-            seconds, microseconds = divmod(microseconds, 1000000)
-            days, seconds = divmod(seconds, 24*3600)
-            d += days
-            s += seconds
-        else:
-            microseconds = int(microseconds)
-            seconds, microseconds = divmod(microseconds, 1000000)
-            days, seconds = divmod(seconds, 24*3600)
-            d += days
-            s += seconds
-            microseconds = round(microseconds + usdouble)
-        assert isinstance(s, int)
-        assert isinstance(microseconds, int)
-        assert abs(s) <= 3 * 24 * 3600
-        assert abs(microseconds) < 3.1e6
-
-        # Just a little bit of carrying possible for microseconds and seconds.
-        seconds, us = divmod(microseconds, 1000000)
-        s += seconds
-        days, s = divmod(s, 24*3600)
-        d += days
-
-        assert isinstance(d, int)
-        assert isinstance(s, int) and 0 <= s < 24*3600
-        assert isinstance(us, int) and 0 <= us < 1000000
+        if leftover_us:
+            rounded_us = round(leftover_us)
+            # At a tie, include the integral sum when choosing the even result.
+            if abs(leftover_us - rounded_us) == 0.5 and total_us & 1:
+                rounded_us = round(leftover_us + 1) - 1
+            total_us = total_us + rounded_us
+        seconds, us = divmod(total_us, 1000000)
+        d, s = divmod(seconds, 86400)
+        # An int subclass can override multiplication. Keep the stored
+        # components integral even if the intermediate result is another type.
+        if not type(d) is type(s) is type(us) is int:
+            us, s, d = _c_int(us), _c_int(s), _c_int(d)
+            if not (0 <= us < 1000000 and 0 <= s < 86400):
+                raise TypeError("divmod() returned a value out of range")
 
         if abs(d) > 999999999:
             # Sagebrush: as C _datetime's new_delta: past a C int, the int
@@ -820,8 +798,8 @@ class timedelta:
 
     def total_seconds(self):
         """Total seconds in the duration."""
-        return ((self.days * 86400 + self.seconds) * 10**6 +
-                self.microseconds) / 10**6
+        # Sagebrush: as C _datetime, read the stored components.
+        return timedelta._to_microseconds(self) / 1000000
 
     # Read-only field accessors
     @property
@@ -896,8 +874,10 @@ class timedelta:
     __rmul__ = __mul__
 
     def _to_microseconds(self):
-        return ((self._days * (24*3600) + self._seconds) * 1000000 +
-                self._microseconds)
+        # Sagebrush: as C _datetime, bypass subclass attribute lookup.
+        return ((_stored(self, '_days') * 86400 +
+                 _stored(self, '_seconds')) * 1000000 +
+                _stored(self, '_microseconds'))
 
     def __floordiv__(self, other):
         if not isinstance(other, (int, timedelta)):
@@ -1147,7 +1127,8 @@ class date:
 
     def ctime(self):
         "Return ctime() style string."
-        weekday = self.toordinal() % 7 or 7
+        # Sagebrush: as C _datetime, bypass a subclass's toordinal().
+        weekday = date.toordinal(self) % 7 or 7
         return "%s %s %2d 00:00:00 %04d" % (
             _DAYNAMES[weekday],
             _MONTHNAMES[self._month],
@@ -1179,7 +1160,9 @@ class date:
         - https://www.w3.org/TR/NOTE-datetime
         - https://www.cl.cam.ac.uk/~mgk25/iso-time.html
         """
-        return "%04d-%02d-%02d" % (self._year, self._month, self._day)
+        # Sagebrush: as C _datetime, format the stored date fields.
+        return "%04d-%02d-%02d" % (_stored(self, '_year'), _stored(self, '_month'),
+                                   _stored(self, '_day'))
 
     __str__ = isoformat
 
@@ -1204,8 +1187,9 @@ class date:
 
     def timetuple(self):
         "Return local time tuple compatible with time.localtime()."
-        return _build_struct_time(self._year, self._month, self._day,
-                                  0, 0, 0, -1)
+        # Sagebrush: as C _datetime, use the stored date fields.
+        return _build_struct_time(_stored(self, '_year'), _stored(self, '_month'),
+                                  _stored(self, '_day'), 0, 0, 0, -1)
 
     def toordinal(self):
         """Return proleptic Gregorian ordinal for the year, month and day.
@@ -1213,7 +1197,9 @@ class date:
         January 1 of year 1 is day 1.  Only the year, month and day values
         contribute to the result.
         """
-        return _ymd2ord(self._year, self._month, self._day)
+        # Sagebrush: as C _datetime, use the date slots on both date types.
+        return _ymd2ord(_stored(self, '_year'), _stored(self, '_month'),
+                         _stored(self, '_day'))
 
     # Sagebrush: as C _datetime, None a value, not an omission
     def replace(self, year=_UNCHANGED, month=_UNCHANGED, day=_UNCHANGED):
@@ -1270,38 +1256,45 @@ class date:
 
     # Computations
 
+    # Sagebrush: as C _datetime, use stored fields and call the constructor
+    # directly for a subclass result.
+    def _add_days(self, days):
+        ordinal = date.toordinal(self) + days
+        if 0 < ordinal <= _MAXORDINAL:
+            return type(self)(*_ord2ymd(ordinal))
+        raise OverflowError("date value out of range")
+
     def __add__(self, other):
         "Add a date to a timedelta."
-        if isinstance(other, timedelta):
-            o = self.toordinal() + other.days
-            if 0 < o <= _MAXORDINAL:
-                return type(self).fromordinal(o)
-            # Sagebrush: as C _datetime
-            raise OverflowError("date value out of range")
+        if issubclass(type(other), timedelta) and not issubclass(type(self), datetime):
+            return date._add_days(self, _stored(other, '_days'))
         return NotImplemented
 
     __radd__ = __add__
 
     def __sub__(self, other):
         """Subtract two dates, or a date and a timedelta."""
-        if isinstance(other, timedelta):
-            return self + timedelta(-other.days)
-        if isinstance(other, date):
-            days1 = self.toordinal()
-            days2 = other.toordinal()
-            return timedelta(days1 - days2)
+        # Sagebrush: as C _datetime, mixed date/datetime subtraction declines.
+        if issubclass(type(self), datetime) or issubclass(type(other), datetime):
+            return NotImplemented
+        if issubclass(type(other), timedelta):
+            return date._add_days(self, -_stored(other, '_days'))
+        if issubclass(type(other), date):
+            return timedelta(date.toordinal(self) - date.toordinal(other))
         return NotImplemented
 
     def weekday(self):
         "Return day of the week, where Monday == 0 ... Sunday == 6."
-        return (self.toordinal() + 6) % 7
+        # Sagebrush: as C _datetime, bypass a subclass's toordinal().
+        return (date.toordinal(self) + 6) % 7
 
     # Day-of-the-week and week-of-the-year, according to ISO
 
     def isoweekday(self):
         "Return day of the week, where Monday == 1 ... Sunday == 7."
+        # Sagebrush: as C _datetime, bypass a subclass's toordinal().
         # 1-Jan-0001 is a Monday
-        return self.toordinal() % 7 or 7
+        return date.toordinal(self) % 7 or 7
 
     def isocalendar(self):
         """Return a named tuple containing ISO year, week number, and weekday.
@@ -1582,62 +1575,50 @@ class time:
         else:
             return NotImplemented
 
+    # Sagebrush: as C _datetime, compare stored wall-clock fields with offsets
+    # in whole seconds, comparing wall-clock microseconds directly.
     def _cmp(self, other, allow_mixed=False):
         assert isinstance(other, time)
-        mytz = self._tzinfo
-        ottz = other._tzinfo
-        myoff = otoff = None
-
-        if mytz is ottz:
-            base_compare = True
-        else:
-            myoff = self.utcoffset()
-            otoff = other.utcoffset()
-            base_compare = myoff == otoff
-
-        if base_compare:
-            return _cmp((self._hour, self._minute, self._second,
-                         self._microsecond),
-                        (other._hour, other._minute, other._second,
-                         other._microsecond))
+        mine = (time._time_seconds(self), _stored(self, '_microsecond'))
+        theirs = (time._time_seconds(other), _stored(other, '_microsecond'))
+        if _stored(self, '_tzinfo') is _stored(other, '_tzinfo'):
+            return _cmp(mine, theirs)
+        myoff = time.utcoffset(self)
+        otoff = time.utcoffset(other)
+        if myoff is otoff:
+            return _cmp(mine, theirs)
         if myoff is None or otoff is None:
             if allow_mixed:
                 return 2 # arbitrary non-zero value
-            else:
-                # Sagebrush: as C _datetime
-                raise TypeError("can't compare offset-naive and offset-aware times")
-        myhhmm = self._hour * 60 + self._minute - myoff//timedelta(minutes=1)
-        othhmm = other._hour * 60 + other._minute - otoff//timedelta(minutes=1)
-        return _cmp((myhhmm, self._second, self._microsecond),
-                    (othhmm, other._second, other._microsecond))
+            raise TypeError("can't compare offset-naive and offset-aware times")
+        mysec = timedelta._to_microseconds(myoff) // 1000000
+        otsec = timedelta._to_microseconds(otoff) // 1000000
+        return _cmp((mine[0] - mysec, mine[1]), (theirs[0] - otsec, theirs[1]))
 
+    def _time_seconds(self):
+        return (_stored(self, '_hour') * 3600 + _stored(self, '_minute') * 60 +
+                _stored(self, '_second'))
+
+    # Sagebrush: as C _datetime, hash the full UTC delta for an aware time.
     def __hash__(self):
         """Hash."""
         if self._hashcode == -1:
-            if self.fold:
-                t = self.replace(fold=0)
+            # A time passes None to tzinfo.utcoffset() regardless of its fold.
+            tzoff = time.utcoffset(self)
+            if tzoff is None:
+                self._hashcode = hash(time._getstate(self)[0])
             else:
-                t = self
-            tzoff = t.utcoffset()
-            if not tzoff:  # zero or None
-                self._hashcode = hash(t._getstate()[0])
-            else:
-                h, m = divmod(timedelta(hours=self.hour, minutes=self.minute) - tzoff,
-                              timedelta(hours=1))
-                assert not m % timedelta(minutes=1), "whole minute"
-                m //= timedelta(minutes=1)
-                if 0 <= h < 24:
-                    self._hashcode = hash(time(h, m, self.second, self.microsecond))
-                else:
-                    self._hashcode = hash((h, m, self.second, self.microsecond))
+                us = time._time_seconds(self) * 1000000 + _stored(self, '_microsecond')
+                us -= timedelta._to_microseconds(tzoff)
+                self._hashcode = hash(timedelta(microseconds=us))
         return self._hashcode
 
     # Conversion to string
 
     def _tzstr(self):
         """Return formatted timezone offset (+xx:xx) or an empty string."""
-        off = self.utcoffset()
-        return _format_offset(off)
+        # Sagebrush: as C _datetime, call the stored tzinfo's utcoffset().
+        return _format_offset(time.utcoffset(self))
 
     def __repr__(self):
         """Convert to formal string, for repr()."""
@@ -1668,9 +1649,11 @@ class time:
         terms of the time to include. Valid options are 'auto', 'hours',
         'minutes', 'seconds', 'milliseconds' and 'microseconds'.
         """
-        s = _format_time(self._hour, self._minute, self._second,
-                          self._microsecond, timespec)
-        tz = self._tzstr()
+        # Sagebrush: as C _datetime, format the stored clock fields and tzinfo.
+        s = _format_time(_stored(self, '_hour'), _stored(self, '_minute'),
+                         _stored(self, '_second'), _stored(self, '_microsecond'),
+                         timespec)
+        tz = time._tzstr(self)
         if tz:
             s += tz
         return s
@@ -1704,8 +1687,9 @@ class time:
         """
         # The year must be >= 1000 else Python's strftime implementation
         # can raise a bogus exception.
-        timetuple = (1900, 1, 1,
-                     self._hour, self._minute, self._second,
+        # Sagebrush: as C _datetime, use the stored clock fields.
+        timetuple = (1900, 1, 1, _stored(self, '_hour'),
+                     _stored(self, '_minute'), _stored(self, '_second'),
                      0, 1, -1)
         return _wrap_strftime(self, format, timetuple)
 
@@ -1723,9 +1707,11 @@ class time:
     def utcoffset(self):
         """Return the timezone offset as timedelta, positive east of UTC
          (negative west of UTC)."""
-        if self._tzinfo is None:
+        # Sagebrush: as C _datetime, use the stored tzinfo.
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return None
-        offset = self._tzinfo.utcoffset(None)
+        offset = tz.utcoffset(None)
         _check_utc_offset("utcoffset", offset)
         return offset
 
@@ -1736,9 +1722,11 @@ class time:
         it mean anything in particular. For example, "GMT", "UTC", "-500",
         "-5:00", "EDT", "US/Eastern", "America/New York" are all valid replies.
         """
-        if self._tzinfo is None:
+        # Sagebrush: as C _datetime, use the stored tzinfo.
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return None
-        name = self._tzinfo.tzname(None)
+        name = tz.tzname(None)
         _check_tzname(name)
         return name
 
@@ -1780,17 +1768,20 @@ class time:
     # Pickle support.
 
     def _getstate(self, protocol=3):
-        us2, us3 = divmod(self._microsecond, 256)
+        # Sagebrush: as C _datetime, the stored fields (also hashed by
+        # __hash__), not a subclass's __getattribute__.
+        us2, us3 = divmod(_stored(self, '_microsecond'), 256)
         us1, us2 = divmod(us2, 256)
-        h = self._hour
-        if self._fold and protocol > 3:
+        h = _stored(self, '_hour')
+        if _stored(self, '_fold') and protocol > 3:
             h += 128
-        basestate = bytes([h, self._minute, self._second,
+        basestate = bytes([h, _stored(self, '_minute'), _stored(self, '_second'),
                            us1, us2, us3])
-        if self._tzinfo is None:
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return (basestate,)
         else:
-            return (basestate, self._tzinfo)
+            return (basestate, tz)
 
     def __setstate(self, string, tzinfo):
         if tzinfo is not None and not isinstance(tzinfo, _tzinfo_class):
@@ -2000,17 +1991,23 @@ class datetime(date):
     # Sagebrush: as C _datetime, True a value, not an omission
     def combine(cls, date, time, tzinfo=_UNCHANGED):
         "Construct a datetime from a given date and a given time."
-        if not isinstance(date, _date_class):
+        if not issubclass(type(date), _date_class):
             # Sagebrush: as C _datetime
             raise TypeError(f"combine() argument 1 must be datetime.date, not {type(date).__name__}")
-        if not isinstance(time, _time_class):
+        if not issubclass(type(time), _time_class):
             # Sagebrush: as C _datetime
             raise TypeError(f"combine() argument 2 must be datetime.time, not {type(time).__name__}")
+        # Sagebrush: as C _datetime, read the slots of both arguments.
         if tzinfo is _UNCHANGED:
-            tzinfo = time.tzinfo
-        return cls(date.year, date.month, date.day,
-                   time.hour, time.minute, time.second, time.microsecond,
-                   tzinfo, fold=time.fold)
+            tzinfo = _stored(time, '_tzinfo')
+        args = (_stored(date, '_year'), _stored(date, '_month'),
+                _stored(date, '_day'), _stored(time, '_hour'),
+                _stored(time, '_minute'), _stored(time, '_second'),
+                _stored(time, '_microsecond'), tzinfo)
+        fold = _stored(time, '_fold')
+        if fold:
+            return cls(*args, fold=fold)
+        return cls(*args)
 
     @classmethod
     def fromisoformat(cls, date_string):
@@ -2064,16 +2061,13 @@ class datetime(date):
 
     def timetuple(self):
         "Return local time tuple compatible with time.localtime()."
-        dst = self.dst()
-        if dst is None:
-            dst = -1
-        elif dst:
-            dst = 1
-        else:
-            dst = 0
-        return _build_struct_time(self.year, self.month, self.day,
-                                  self.hour, self.minute, self.second,
-                                  dst)
+        # Sagebrush: as C _datetime, use the stored date, clock, and tzinfo.
+        dst = datetime.dst(self)
+        dst = -1 if dst is None else int(timedelta._to_microseconds(dst) != 0)
+        return _build_struct_time(_stored(self, '_year'), _stored(self, '_month'),
+                                  _stored(self, '_day'), _stored(self, '_hour'),
+                                  _stored(self, '_minute'),
+                                  _stored(self, '_second'), dst)
 
     def _mktime(self):
         """Return integer POSIX timestamp."""
@@ -2169,54 +2163,50 @@ class datetime(date):
     __replace__ = replace
 
     def _local_timezone(self):
-        if self.tzinfo is None:
-            ts = self._mktime()
-            # Detect gap
-            ts2 = self.replace(fold=1-self.fold)._mktime()
-            if ts2 != ts: # This happens in a gap or a fold
-                if (ts2 > ts) == self.fold:
-                    ts = ts2
-        else:
-            ts = (self - _EPOCH) // timedelta(seconds=1)
-        localtm = _time.localtime(ts)
-        local = datetime(*localtm[:6])
-        # Extract TZ data
-        gmtoff = localtm.tm_gmtoff
-        zone = localtm.tm_zone
-        return timezone(timedelta(seconds=gmtoff), zone)
+        ts = self._mktime()
+        # Detect gap
+        ts2 = self.replace(fold=1-self.fold)._mktime()
+        if ts2 != ts: # This happens in a gap or a fold
+            if (ts2 > ts) == self.fold:
+                ts = ts2
+        return _local_timezone_from_timestamp(ts)
 
     def astimezone(self, tz=None):
-        if tz is None:
-            tz = self._local_timezone()
-        elif not isinstance(tz, tzinfo):
+        if tz is not None and not isinstance(tz, tzinfo):
             # Sagebrush: as C _datetime
             raise TypeError("tzinfo argument must be None or of a tzinfo subclass, "
                             f"not type {type(tz).__name__!r}")
 
-        mytz = self.tzinfo
+        # Sagebrush: as C _datetime, a conversion to the stored tzinfo returns
+        # self before utcoffset() is called; a None offset converts as naive.
+        mytz = _stored(self, '_tzinfo')
+        if mytz is not None:
+            if tz is mytz:
+                return self
+            myoffset = mytz.utcoffset(self)
+            # (as C _datetime's call_utcoffset, check the source offset)
+            _check_utc_offset("utcoffset", myoffset)
         if mytz is None:
             mytz = self._local_timezone()
             myoffset = mytz.utcoffset(self)
-        else:
+        elif myoffset is None:
+            mytz = self.replace(tzinfo=None)._local_timezone()
             myoffset = mytz.utcoffset(self)
-            if myoffset is None:
-                mytz = self.replace(tzinfo=None)._local_timezone()
-                myoffset = mytz.utcoffset(self)
 
-        if tz is mytz:
-            return self
-
-        # Convert self to UTC, and attach the new time zone object.
-        utc = (self - myoffset).replace(tzinfo=tz)
-
-        # Convert from UTC to tz's local time.
-        return tz.fromutc(utc)
+        # Sagebrush: as C _datetime, resolve the local destination at the
+        # converted UTC instant, after choosing the source offset.
+        utc = self - myoffset
+        if tz is None:
+            days = date.toordinal(utc) - date.toordinal(_EPOCH)
+            tz = _local_timezone_from_timestamp(days * 86400 + datetime._time_seconds(utc))
+        return tz.fromutc(utc.replace(tzinfo=tz))
 
     # Ways to produce a string.
 
     def ctime(self):
         "Return ctime() style string."
-        weekday = self.toordinal() % 7 or 7
+        # Sagebrush: as C _datetime, bypass a subclass's toordinal().
+        weekday = date.toordinal(self) % 7 or 7
         return "%s %s %2d %02d:%02d:%02d %04d" % (
             _DAYNAMES[weekday],
             _MONTHNAMES[self._month],
@@ -2247,11 +2237,14 @@ class datetime(date):
             raise TypeError(f"isoformat() argument 1 must be a unicode character, not a string of length {len(sep)}")
         if not isinstance(timespec, str):
             raise TypeError(f"isoformat() argument 2 must be str, not {type(timespec).__name__}")
-        s = ("%04d-%02d-%02d%c" % (self._year, self._month, self._day, sep) +
-             _format_time(self._hour, self._minute, self._second,
-                          self._microsecond, timespec))
+        # Sagebrush: as C _datetime, format the stored date, clock and tzinfo.
+        s = ("%04d-%02d-%02d%c" % (_stored(self, '_year'), _stored(self, '_month'),
+                                   _stored(self, '_day'), sep) +
+             _format_time(_stored(self, '_hour'), _stored(self, '_minute'),
+                          _stored(self, '_second'), _stored(self, '_microsecond'),
+                          timespec))
 
-        off = self.utcoffset()
+        off = datetime.utcoffset(self)
         tz = _format_offset(off)
         if tz:
             s += tz
@@ -2291,9 +2284,11 @@ class datetime(date):
     def utcoffset(self):
         """Return the timezone offset as timedelta positive east of UTC (negative west of
         UTC)."""
-        if self._tzinfo is None:
+        # Sagebrush: as C _datetime, use the stored tzinfo.
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return None
-        offset = self._tzinfo.utcoffset(self)
+        offset = tz.utcoffset(self)
         _check_utc_offset("utcoffset", offset)
         return offset
 
@@ -2304,9 +2299,11 @@ class datetime(date):
         it mean anything in particular. For example, "GMT", "UTC", "-500",
         "-5:00", "EDT", "US/Eastern", "America/New York" are all valid replies.
         """
-        if self._tzinfo is None:
+        # Sagebrush: as C _datetime, use the stored tzinfo.
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return None
-        name = self._tzinfo.tzname(self)
+        name = tz.tzname(self)
         _check_tzname(name)
         return name
 
@@ -2319,9 +2316,11 @@ class datetime(date):
         need to consult dst() unless you're interested in displaying the DST
         info.
         """
-        if self._tzinfo is None:
+        # Sagebrush: as C _datetime, use the stored tzinfo.
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return None
-        offset = self._tzinfo.dst(self)
+        offset = tz.dst(self)
         _check_utc_offset("dst", offset)
         return offset
 
@@ -2359,120 +2358,134 @@ class datetime(date):
 
     def _cmp(self, other, allow_mixed=False):
         assert isinstance(other, datetime)
-        mytz = self._tzinfo
-        ottz = other._tzinfo
-        myoff = otoff = None
-
-        if mytz is ottz:
-            base_compare = True
-        else:
-            myoff = self.utcoffset()
-            otoff = other.utcoffset()
-            # Assume that allow_mixed means that we are called from __eq__
-            if allow_mixed:
-                if myoff != self.replace(fold=not self.fold).utcoffset():
-                    return 2
-                if otoff != other.replace(fold=not other.fold).utcoffset():
-                    return 2
-            base_compare = myoff == otoff
-
-        if base_compare:
+        # Sagebrush: as C _datetime's datetime_richcompare: the stored tzinfo
+        # objects, their offsets as C datetime_utcoffset reads them (not a
+        # subclass's utcoffset()), compared by stored components as C
+        # delta_cmp does.
+        if _stored(self, '_tzinfo') is _stored(other, '_tzinfo'):
             return _cmp((self._year, self._month, self._day,
                          self._hour, self._minute, self._second,
                          self._microsecond),
                         (other._year, other._month, other._day,
                          other._hour, other._minute, other._second,
                          other._microsecond))
-        if myoff is None or otoff is None:
+        myoff = datetime.utcoffset(self)
+        otoff = datetime.utcoffset(other)
+        if _same_offset(myoff, otoff):
+            diff = _cmp((self._year, self._month, self._day,
+                         self._hour, self._minute, self._second,
+                         self._microsecond),
+                        (other._year, other._month, other._day,
+                         other._hour, other._minute, other._second,
+                         other._microsecond))
+        elif myoff is None or otoff is None:
             if allow_mixed:
                 return 2 # arbitrary non-zero value
             else:
                 # Sagebrush: as C _datetime
                 raise TypeError("can't compare offset-naive and offset-aware datetimes")
-        # XXX What follows could be done more efficiently...
-        diff = self - other     # this will take offsets into account
-        if diff.days < 0:
-            return -1
-        return diff and 1 or 0
+        else:
+            delta = datetime.__sub__(self, other)  # this will take offsets into account
+            diff = -1 if delta.days < 0 else (1 if delta else 0)
+        # Assume that allow_mixed means that we are called from __eq__.
+        # (as C _datetime's pep495_eq_exception: equal instants are unequal
+        # if either offset depends on fold; the other fold is probed only then)
+        if allow_mixed and diff == 0:
+            if not _same_offset(_flip_fold_offset(self), myoff):
+                return 2
+            if not _same_offset(_flip_fold_offset(other), otoff):
+                return 2
+        return diff
+
+    # Sagebrush: as C _datetime, normalize the sum of the stored components
+    # and construct the subclass directly, with fold reset to zero.
+    def _add_delta(self, delta, factor):
+        us = (_stored(self, '_microsecond') +
+              factor * _stored(delta, '_microseconds'))
+        carry, us = divmod(us, 1000000)
+        seconds = (datetime._time_seconds(self) +
+                   factor * _stored(delta, '_seconds') + carry)
+        carry, seconds = divmod(seconds, 86400)
+        ordinal = date.toordinal(self) + factor * _stored(delta, '_days') + carry
+        if 0 < ordinal <= _MAXORDINAL:
+            hour, rem = divmod(seconds, 3600)
+            minute, second = divmod(rem, 60)
+            return type(self)(*_ord2ymd(ordinal), hour, minute, second, us,
+                              _stored(self, '_tzinfo'))
+        raise OverflowError("date value out of range")
+
+    def _time_seconds(self):
+        return (_stored(self, '_hour') * 3600 + _stored(self, '_minute') * 60 +
+                _stored(self, '_second'))
 
     def __add__(self, other):
         "Add a datetime and a timedelta."
-        if not isinstance(other, timedelta):
+        if not issubclass(type(other), timedelta):
             return NotImplemented
-        delta = timedelta(self.toordinal(),
-                          hours=self._hour,
-                          minutes=self._minute,
-                          seconds=self._second,
-                          microseconds=self._microsecond)
-        delta += other
-        hour, rem = divmod(delta.seconds, 3600)
-        minute, second = divmod(rem, 60)
-        if 0 < delta.days <= _MAXORDINAL:
-            return type(self).combine(date.fromordinal(delta.days),
-                                      time(hour, minute, second,
-                                           delta.microseconds,
-                                           tzinfo=self._tzinfo))
-        # Sagebrush: as C _datetime
-        raise OverflowError("date value out of range")
+        return datetime._add_delta(self, other, 1)
 
     __radd__ = __add__
 
     def __sub__(self, other):
         "Subtract two datetimes, or a datetime and a timedelta."
-        if not isinstance(other, datetime):
-            if isinstance(other, timedelta):
-                return self + -other
+        if issubclass(type(other), timedelta):
+            return datetime._add_delta(self, other, -1)
+        if not issubclass(type(other), datetime):
             return NotImplemented
 
-        days1 = self.toordinal()
-        days2 = other.toordinal()
-        secs1 = self._second + self._minute * 60 + self._hour * 3600
-        secs2 = other._second + other._minute * 60 + other._hour * 3600
-        base = timedelta(days1 - days2,
-                         secs1 - secs2,
-                         self._microsecond - other._microsecond)
-        if self._tzinfo is other._tzinfo:
-            return base
-        myoff = self.utcoffset()
-        otoff = other.utcoffset()
-        if myoff == otoff:
-            return base
-        if myoff is None or otoff is None:
-            # Sagebrush: as C _datetime
-            raise TypeError("can't subtract offset-naive and offset-aware datetimes")
-        return base + otoff - myoff
+        # Sagebrush: as C _datetime, call the offsets on the stored tzinfo
+        # objects, then subtract the stored date and clock components.
+        offset_us = 0
+        if _stored(self, '_tzinfo') is not _stored(other, '_tzinfo'):
+            myoff = datetime.utcoffset(self)
+            otoff = datetime.utcoffset(other)
+            if myoff is not otoff:
+                if myoff is None or otoff is None:
+                    raise TypeError("can't subtract offset-naive and offset-aware datetimes")
+                offset_us = timedelta._to_microseconds(otoff) - timedelta._to_microseconds(myoff)
+        us = _stored(self, '_microsecond') - _stored(other, '_microsecond')
+        return timedelta(date.toordinal(self) - date.toordinal(other),
+                         datetime._time_seconds(self) - datetime._time_seconds(other),
+                         us + offset_us)
 
     def __hash__(self):
         if self._hashcode == -1:
-            if self.fold:
-                t = self.replace(fold=0)
-            else:
-                t = self
-            tzoff = t.utcoffset()
+            # Sagebrush: as C _datetime, the offset of the fold-0 copy as C
+            # datetime_utcoffset reads it, not a subclass's replace() or
+            # utcoffset().
+            t = _with_fold(self, 0) if _stored(self, '_fold') else self
+            tzoff = datetime.utcoffset(t)
             if tzoff is None:
-                self._hashcode = hash(t._getstate()[0])
+                # (as C _datetime, the stored fields, not a subclass's _getstate())
+                self._hashcode = hash(datetime._getstate(t)[0])
             else:
-                days = _ymd2ord(self.year, self.month, self.day)
-                seconds = self.hour * 3600 + self.minute * 60 + self.second
-                self._hashcode = hash(timedelta(days, seconds, self.microsecond) - tzoff)
+                # Sagebrush: as C _datetime, subtract the offset's stored
+                # components, so a timedelta subclass's __rsub__ is not called.
+                self._hashcode = hash(timedelta(date.toordinal(self),
+                                                datetime._time_seconds(self),
+                                                _stored(self, '_microsecond') -
+                                                timedelta._to_microseconds(tzoff)))
         return self._hashcode
 
     # Pickle support.
 
     def _getstate(self, protocol=3):
-        yhi, ylo = divmod(self._year, 256)
-        us2, us3 = divmod(self._microsecond, 256)
+        # Sagebrush: as C _datetime, the stored fields (also hashed by
+        # __hash__), not a subclass's __getattribute__.
+        yhi, ylo = divmod(_stored(self, '_year'), 256)
+        us2, us3 = divmod(_stored(self, '_microsecond'), 256)
         us1, us2 = divmod(us2, 256)
-        m = self._month
-        if self._fold and protocol > 3:
+        m = _stored(self, '_month')
+        if _stored(self, '_fold') and protocol > 3:
             m += 128
-        basestate = bytes([yhi, ylo, m, self._day,
-                           self._hour, self._minute, self._second,
-                           us1, us2, us3])
-        if self._tzinfo is None:
+        basestate = bytes([yhi, ylo, m, _stored(self, '_day'),
+                           _stored(self, '_hour'), _stored(self, '_minute'),
+                           _stored(self, '_second'), us1, us2, us3])
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return (basestate,)
         else:
-            return (basestate, self._tzinfo)
+            return (basestate, tz)
 
     def __setstate(self, string, tzinfo):
         if tzinfo is not None and not isinstance(tzinfo, _tzinfo_class):
@@ -2645,6 +2658,7 @@ UTC = timezone.utc = timezone._create(timedelta(0))
 # values. This may change in the future.
 timezone.min = timezone._create(-timedelta(hours=23, minutes=59))
 timezone.max = timezone._create(timedelta(hours=23, minutes=59))
+
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 # Some time zone algebra.  For a datetime x, let

@@ -1,0 +1,10 @@
+{
+ "web/latex/results-check.mjs :: wsReader :: catch (err) { return err?.code === \"limit\" ? \"over\" : null; } #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX editor's Run (@sagebrush-latex)",
+  "reason": "Codex W01 (astra's DEP-READ-1): the files a results file records are read within one budget, DEPS_BYTES (64 MiB) in all; past it the results aren't used (\"over\", said)"
+ }
+}

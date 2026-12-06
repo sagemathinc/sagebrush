@@ -90,6 +90,10 @@ class Fn {
   ) {}
 }
 
+// One level of the generated code's indentation: none, since every byte of the precompiled library is downloaded
+// and nothing reads JS columns (tracebacks map by line, the lineMap).  "  " makes the output readable when debugging.
+const PAD = "";
+
 export interface Compiled {
   code: string;
   lineMap: number[];
@@ -112,7 +116,7 @@ export class Emitter {
   // ------------------------------------------------------------ output
 
   w(text: string) {
-    this.fn.buf.push({ text: "  ".repeat(this.indent) + text, py: this.line });
+    this.fn.buf.push({ text: PAD.repeat(this.indent) + text, py: this.line });
   }
   // Temporaries live until the end of the statement that allocated them
   // (compound statements: until the end of their body), then are reused.
@@ -229,7 +233,8 @@ export class Emitter {
         // the code's builtins, $B)
         const ns = this.gns(id) === "$G" ? (nameLoad ? "$G" : "$GL") : "$g";
         if (!this.moduleBinds(id) && this.builtinNames.has(id)) return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : R.unboundName(${q(id)}))`;
-        return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : R.builtinName($B, ${q(id)}))`;
+        // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
+        return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : $N(${q(id)}))`;
       }
       case "class": {
         if (id[0] === "$") return this.classTemp(id);
@@ -592,8 +597,8 @@ export class Emitter {
     this.w(`${tv} = ${th} !== null ? (R.fileOnceS.v = ${es}, R.fileOnceEnd(${th})) : ${call}(${tobj}, ${es});`);
     this.indent--;
     this.w(`} finally {`);
-    this.w(`  if (${th} !== null) { R.fileOnceAbort(${th}); ${th} = null; }`);
-    this.w(`  ${tobj} = undefined;`);
+    this.w(`${PAD}if (${th} !== null) { R.fileOnceAbort(${th}); ${th} = null; }`);
+    this.w(`${PAD}${tobj} = undefined;`);
     this.w("}");
     if (after !== null) after(tv);
     return true;
@@ -661,7 +666,8 @@ export class Emitter {
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
-    if (f.id === "dir") return `sortedKeys(${localsExpr()})`;
+    // (at a module's top level, with a lazy namespace's names not loaded yet, Sage mode's session's: R.dirModule)
+    if (f.id === "dir") return scope.kind === "module" ? "R.dirModule($g)" : `sortedKeys(${localsExpr()})`;
     if (n < 1 || n > 3) return null;
     const args = e.args.map((a) => this.ex(a));
     const callerLocals = n === 1 && scope.kind !== "module" ? localsExpr() : "null";
@@ -843,7 +849,8 @@ export class Emitter {
 
   lambda(e: Extract<A.Expr, { k: "Lambda" }>): string {
     const scope = this.fn.scope.child(e);
-    const self = "lambda$$";
+    const live = !scope.isGenerator && namesStack(e.body);
+    const self = "lambda$$" + (live ? LIVE_MARK : "");
     const [ps, pro, defaults, kwdefaults, sig] = this.params(e.args, self);
     const saved = this.fn;
     this.fn = new Fn(scope, saved, self, e.args.args.length ? e.args.args[0].name : null);
@@ -855,7 +862,7 @@ export class Emitter {
     const decls = [...locals, ...this.fn.temps];
     const star = scope.isGenerator ? "*" : "";
     this.fn = saved;
-    return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}return ${body}; }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
+    return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : `return ${body};`} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
   }
 
   isParam(p: A.Params, n: string): boolean {
@@ -964,7 +971,7 @@ export class Emitter {
       case "While":
         return this.loop(st.orelse, () => {
           this.w(`while (${this.bool(st.test)}) {`);
-          this.w(`  ${INTR_CHECK}`);
+          this.w(`${PAD}${INTR_CHECK}`);
           this.block(st.body);
           this.w("}");
         });
@@ -1151,7 +1158,7 @@ export class Emitter {
 
   // Splice compiled lines of a nested function into the current buffer.
   splice(lines: Line[]) {
-    const pad = "  ".repeat(this.indent);
+    const pad = PAD.repeat(this.indent);
     for (const l of lines) this.fn.buf.push({ text: pad + l.text, py: l.py });
   }
 
@@ -1175,7 +1182,8 @@ export class Emitter {
   funcDef(st: Extract<A.Stmt, { k: "FunctionDef" }>) {
     const decs = this.evalDecorators(st.decorators).map((d) => (d as any).id as string);
     const scope = this.fn.scope.child(st);
-    const self = js(st.name) + "$";
+    const live = !scope.isGenerator && !scope.isAsync && namesStack(st.body);
+    const self = js(st.name) + "$" + (live ? LIVE_MARK : "");
     const [ps, pro, defaults, kwdefaults, sig] = this.params(st.args, self);
     const p = st.args;
     const params = [...p.args.map((a) => a.name), ...p.kwonly.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...(p.kwarg ? [p.kwarg] : [])];
@@ -1194,9 +1202,11 @@ export class Emitter {
     this.indent++;
     for (const l of pro) this.w(l);
     if (locals.length + decls.length) this.w(`let ${[...locals, ...decls].join(", ")};`);
+    if (live) this.w("const $live = R.frameEnter(); try {");
     this.indent--;
     this.splice(lines);
     this.line = st.line;
+    if (live) this.w("} finally { R.frameLeave($live); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
     if (st.annotations?.length) this.w(`${f}.$annotate = ${this.annotateFn(this.fn.scope.child(st.annotations), st.annotations.map(([key, expr]) => ({ key, expr, gate: null })), scope.qualname)};`);
@@ -1287,7 +1297,7 @@ export class Emitter {
       if (ok !== null) this.w(`${ok} = false;`);
       this.w("try {");
       this.block(st.body);
-      if (ok !== null) this.w(`  ${ok} = true;`);
+      if (ok !== null) this.w(`${PAD}${ok} = true;`);
       this.fn.assigned = new Set(before);
       const e = this.temp();
       this.w(`} catch (${e}_) {`);
@@ -1397,21 +1407,30 @@ export class Emitter {
       }
       for (const s of body) this.stmt(s);
     }
+    // (a module's code that names a stack function is marked live while it runs, as such a function's: namesStack)
+    const live = namesStack(body);
     const head = [
-      "(function $module$$($g, R) {",
+      `(function $module$$${live ? LIVE_MARK : ""}($g, R) {`,
       '"use strict";',
       `const {${RUNTIME_NAMES.join(", ")}} = R;`,
       "const $G = R.realGlobals($g);",
       "const $GL = R.globalLoads($G);",
       "const $B = R.builtinsOf($G);",
+      // (one function, so each global name's miss is a short call: the pre-compiled library's size)
+      "const $N = (k) => R.builtinName($B, k, $G);",
       ...this.hoisted,
     ];
     if (this.fn.temps.length) head.push(`let ${this.fn.temps.join(", ")};`);
+    if (live) head.push("const $live = R.frameEnter(); try {");
     const lineMap = [0, ...head.map(() => 0)];
     const out = [...head];
     for (const l of this.fn.buf) {
       out.push(l.text);
       lineMap.push(l.py);
+    }
+    if (live) {
+      out.push("} finally { R.frameLeave($live); }");
+      lineMap.push(0);
     }
     out.push("})");
     lineMap.push(0);
@@ -1491,3 +1510,22 @@ function suspends(e: any): boolean {
   for (const k of Object.keys(e)) if (k !== "k" && k !== "line" && suspends(e[k])) return true;
   return false;
 }
+
+// Whether a function's own code (not that of a def, lambda or class in it) names one of the stack functions:
+// sys._getframe (logging's currentframe), sys._sagebrush_caught_frame (its tb_frame), traceback's format_stack and
+// print_stack.  Such a function's calls are marked live while they run (R.frameEnter, R.frameLeave): traceback's
+// stack functions format a frame saved earlier only when a call marked so proves it is still running (runtime
+// stackItems); no other function pays for the mark.  A generator's or coroutine's frame is never marked (it is off
+// the stack while suspended).
+const STACK_NAMES = new Set(["_getframe", "currentframe", "_sagebrush_caught_frame", "format_stack", "print_stack"]);
+export function namesStack(e: any): boolean {
+  if (e === null || typeof e !== "object") return false;
+  if (Array.isArray(e)) return e.some(namesStack);
+  if (e.k === "Name" && STACK_NAMES.has(e.id)) return true;
+  if (e.k === "Attribute" && STACK_NAMES.has(e.attr)) return true;
+  if (e.k === "FunctionDef" || e.k === "ClassDef" || e.k === "Lambda") return false;
+  for (const k of Object.keys(e)) if (k !== "k" && k !== "line" && namesStack(e[k])) return true;
+  return false;
+}
+// (a marked function's JS name ends with LIVE_MARK, which no Python name's can: runtime pyFrames reads it)
+export const LIVE_MARK = "$F$";

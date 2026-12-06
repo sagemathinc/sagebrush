@@ -296,6 +296,38 @@ pub fn gcd_with_z(f: &[FInt], h: &[BigInt], root_bound: &BigInt) -> Result<FPoly
     Err("the gcd over F did not stabilize".into())
 }
 
+/// How many shifts Trager's search must try for a polynomial of degree
+/// `deg`: deg^2 + 1 (see factor_squarefree), or None when that is past u64
+/// (degree >= 2^32).  Only a completed deg^2 + 1 search proves a polynomial
+/// not squarefree: a saturated count would stop short and assert it
+/// falsely, and a cast to i64 made the range empty past 2^63 (the reviews
+/// of EN08-p2's fix).
+pub(crate) fn shift_count(deg: usize) -> Option<u64> {
+    let d = deg as u64;
+    d.checked_mul(d)?.checked_add(1)
+}
+
+/// The search's shift count, or the range error its callers return when
+/// deg^2 + 1 is not representable (no search, so no verdict).
+pub(crate) fn shift_range(deg: usize) -> Result<u64, String> {
+    shift_count(deg).ok_or_else(|| format!("factor_squarefree: degree {} needs deg^2 + 1 shifts, more than 2^64 (past the shift search's range)", deg))
+}
+
+/// The t-th shift k = 0, 1, -1, 2, -2, ...: for t < u64::MAX it lies in
+/// (-2^63, 2^63), so it is always an i64.
+pub(crate) fn shift_at(t: u64) -> i64 {
+    if t % 2 == 1 {
+        t.div_ceil(2) as i64
+    } else {
+        -((t / 2) as i64)
+    }
+}
+
+/// The first `count` shifts, in order: 0, 1, -1, 2, ...
+pub(crate) fn shift_sequence(count: u64) -> impl Iterator<Item = i64> {
+    (0..count).map(shift_at)
+}
+
 /// The irreducible factors over F of a monic squarefree f in O_F[x], monic
 /// in O_F[x] (Gauss's lemma: O_F is integrally closed), where every root of
 /// f has absolute value at most root_bound under both embeddings. Trager's
@@ -311,8 +343,20 @@ pub fn factor_squarefree(f: &[FInt], root_bound: &BigInt) -> Result<Vec<FPoly>, 
     if f.len() == 2 {
         return Ok(vec![f]);
     }
-    for t in 0..40i64 {
-        let k = if t % 2 == 1 { (t + 1) / 2 } else { -(t / 2) };
+    // The shifts k = 0, 1, -1, 2, ... with no fixed window (a fixed 40 refused
+    // x prod_{a=5..10} (x^2 - 5 a^2), whose first good shift is 21: EN08-p2
+    // F2).  For f squarefree of degree n the norm of f(x - k w) has a repeated
+    // root only when k (w - w') = r' - s for roots s of f and r' of its
+    // conjugate (w != w'): at most n^2 values of k.  So one of the first
+    // n^2 + 1 shifts works, and if none does f is not squarefree.
+    let shifts = shift_range(f.len() - 1)?;
+    for k in shift_sequence(shifts) {
+        {
+            // (a shift is a norm and a modular gcd: each one asks a
+            // WebAssembly host for Stop, in a phase the tests count)
+            let _p = sagebrush_interrupt::enter("hmf shift");
+            sagebrush_interrupt::check_coarse();
+        }
         // f_k(x) = f(x - k w)
         let kw = FInt::new(BigInt::zero(), BigInt::from(-k));
         let fk = shift(&f, &kw);
@@ -322,7 +366,7 @@ pub fn factor_squarefree(f: &[FInt], root_bound: &BigInt) -> Result<Vec<FPoly>, 
             continue;
         }
         // |w| < 2 under both embeddings
-        let bound = root_bound + BigInt::from(2 * k.abs());
+        let bound = root_bound + BigInt::from(k.abs()) * BigInt::from(2);
         let mut out = vec![];
         for (h, e) in sagebrush_poly::try_factor(&n).map_err(|e| e.to_string())?.1 {
             if e != 1 {
@@ -345,7 +389,7 @@ pub fn factor_squarefree(f: &[FInt], root_bound: &BigInt) -> Result<Vec<FPoly>, 
         out.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
         return Ok(out);
     }
-    Err("no shift with a squarefree norm found".into())
+    Err(format!("the polynomial is not squarefree over F: none of the first {} shifts (degree^2 + 1) has a squarefree norm", shifts))
 }
 
 /// Modular helper: the residues modulo md of x as u64.
@@ -389,6 +433,52 @@ mod tests {
         // x^2 - 5 = (x - (2w - 1))(x + (2w - 1)) over F
         let g = vec![fi(-5, 0), fi(0, 0), fi(1, 0)];
         assert_eq!(factor_squarefree(&g, &BigInt::from(3)).unwrap().len(), 2);
+    }
+
+    // The search's shifts are counted and iterated in u64: past degree
+    // 3037000499, deg^2 + 1 exceeds i64::MAX, and a cast to i64 made the
+    // range empty (the review of EN08-p2's fix)
+    #[test]
+    fn shift_sequence_is_representable() {
+        assert_eq!(shift_count(3), Some(10));
+        assert_eq!(shift_sequence(10).collect::<Vec<_>>(), vec![0, 1, -1, 2, -2, 3, -3, 4, -4, 5]);
+        let d = 3_037_000_500usize;
+        assert_eq!(shift_count(d), Some(9_223_372_037_000_250_001));
+        assert_eq!(shift_sequence(shift_count(d).unwrap()).take(3).collect::<Vec<_>>(), vec![0, 1, -1]);
+        assert_eq!(shift_at(u64::MAX - 1), -i64::MAX);
+        assert_eq!(shift_at(u64::MAX - 2), i64::MAX);
+        // degree 2^32: deg^2 + 1 = 2^64 + 1 is not a u64, so there is no
+        // search and no "not squarefree" verdict, only the range error; one
+        // below, the full count (the Codex review's exact-arithmetic probe)
+        #[cfg(target_pointer_width = "64")]
+        {
+            assert_eq!(shift_count(4_294_967_295), Some(18_446_744_065_119_617_026));
+            assert_eq!(shift_count(1 << 32), None);
+            let e = shift_range(1 << 32).unwrap_err();
+            assert!(e.contains("past the shift search's range") && !e.contains("not squarefree"), "{}", e);
+        }
+    }
+
+    #[test]
+    fn en08_p2_f2_shifts_beyond_forty() {
+        // x prod_{a=5..10} (x^2 - 5 a^2) over Q(sqrt 5): every shift k with
+        // |k| <= 20 has a non-squarefree norm, 21 is the first that works
+        // (Codex audit EN08-p2 F2); Sage 10.10: 13 linear factors
+        let c: [i64; 14] = [0, 357210000000000, 0, -9012881250000, 0, 90237235000, 0, -460068125, 0, 1263075, 0, -1775, 0, 1];
+        let f: Vec<FInt> = c.iter().map(|&x| fi(x, 0)).collect();
+        let got = factor_squarefree(&f, &BigInt::from(23)).unwrap();
+        assert_eq!(got.len(), 13);
+        assert!(got.iter().all(|g| g.len() == 2), "{:?}", got);
+        let mut prod = vec![fi(1, 0)];
+        for g in &got {
+            prod = mul(&prod, g);
+        }
+        assert_eq!(prod, f);
+        // a non-squarefree f is refused once deg^2 + 1 shifts are tried:
+        // (x - 1)^2 (x + 1)
+        let g = vec![fi(1, 0), fi(-1, 0), fi(-1, 0), fi(1, 0)];
+        let e = factor_squarefree(&g, &BigInt::from(3)).unwrap_err();
+        assert!(e.contains("not squarefree") && e.contains("10 shifts"), "{}", e);
     }
 
     #[test]

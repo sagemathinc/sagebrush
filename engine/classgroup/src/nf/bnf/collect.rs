@@ -85,6 +85,11 @@ impl RelationSearch {
         let n = field.order.n;
         let (r1, r2) = (field.embeddings.r1, field.embeddings.r2);
         let factor_base_size = field.generator_count;
+        // (setup enlarges the bound until there is a generator; never a
+        // remainder by zero here)
+        if factor_base_size == 0 {
+            return;
+        }
         let mut passes = 0;
         while self.relations.len() < want && passes < 50 * factor_base_size.max(10) {
             sagebrush_interrupt::check();

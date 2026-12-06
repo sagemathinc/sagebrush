@@ -9,14 +9,25 @@ license = "MIT OR Apache-2.0"
 sagebrush-bigint = { path = "../bigint" }
 sagebrush-ball = { path = "../ball" }
 sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-ledger = { path = "../ledger" }
 num-integer = "0.1"
 num-traits = "0.2"
 sagebrush-poly = { path = "../poly" }
 sagebrush-arith = { path = "../arith", default-features = false }
 
+[features]
+# (tests and CI only: the memory ledger's auditing allocator, tests/nf_order_audit.rs)
+ledger-audit = ["sagebrush-ledger/ledger-audit"]
+
 [dev-dependencies]
+# (tests only: a fake usage row, so a refusal mid-run comes at a fixed place)
+sagebrush-ledger = { path = "../ledger", features = ["test-hooks"] }
 # (the LLL benchmark examples drive the unbudgeted L^2 entries)
 sagebrush-poly = { path = "../poly", features = ["bench"] }
+# (the hermite meter test counts the Stop checks; tests/nf_order_stop.rs traces and arms Stop at a chosen check)
+sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
+# (hnf_mod's extended gcd with the fallback forced, tests/hnf_mod_xgcd_charge.rs)
+sagebrush-bigint = { path = "../bigint", features = ["test-hooks"] }
 
 [lints]
 workspace = true

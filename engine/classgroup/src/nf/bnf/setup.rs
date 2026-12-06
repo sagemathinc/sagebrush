@@ -12,20 +12,21 @@ pub(super) struct PreparedField {
     pub log_hr_lower_bound: Option<sagebrush_ball::Ball>,
 }
 
-pub(super) fn prepare_field(f: &[BigInt], extra: &[u64], config: &BnfConfig, t0: &crate::clock::Instant) -> Result<PreparedField, String> {
+pub(super) fn prepare_field(f: &[BigInt], extra: &[u64], config: &BnfConfig, t0: &crate::clock::Instant) -> Result<PreparedField, crate::nf::factor::FactorError> {
     let debug = config.diagnostics.progress;
     let (order, _, assumed_primes) = crate::nf::order::maximal_order_assuming(f)?;
     // a T2-reduced basis: the f64 work below needs a well-scaled one
     let order = crate::nf::embed::reduce_order(&order)?;
     let n = order.n;
-    let discriminant = order.disc();
-    let index = num_integer::Roots::sqrt(&(Order::equation_order(f).disc() / &discriminant).abs());
+    let discriminant = order.disc()?;
+    let disc_f = crate::nf::order::equation_disc(f)?;
+    let index = num_integer::Roots::sqrt(&(&disc_f / &discriminant).abs());
     let embeddings = Embeddings::new(&order)?;
     let (r1, r2) = (embeddings.r1, embeddings.r2);
     // roots of unity: certified (api::roots_of_unity: candidates verified
     // exactly, completeness from residue fields), else a lower bound, and
     // the result records this separately; the analytic lower bound uses w
-    let (w, w_proven) = crate::api::roots_of_unity(&order, &embeddings);
+    let (w, w_proven) = crate::api::roots_of_unity(&order, &embeddings, &disc_f);
     // factor base: the prime ideals of norm < T, with T from Grenie and
     // Molteni's algorithm (nf/grh.rs), at most the uniform 4 log^2 |d_K|
     let log_discriminant = discriminant.to_f64().unwrap().abs().ln();
@@ -38,9 +39,19 @@ pub(super) fn prepare_field(f: &[BigInt], extra: &[u64], config: &BnfConfig, t0:
     // the factor base itself may be larger than the proven bound needs (and
     // relations, for the units, need some primes)
     let fb_min = config.minimum_factor_base_bound;
-    let bound = (generator_bound.max(fb_min).ceil() as u64).max(2);
-    let FactorBase { ideals: factor_base, prime_indices, generator_count } =
-        build_factor_base(&order, &discriminant, bound, extra)?;
+    let mut bound = (generator_bound.max(fb_min).ceil() as u64).max(2);
+    let mut fb = build_factor_base(&order, &discriminant, bound, extra)?;
+    // (no prime ideal of norm below the bound, as for Phi_33, whose least
+    // norms are 67, 121 and 243: the class group is trivial, but the units
+    // come from relations over the factor base, which then has no columns.
+    // The bound is doubled until some prime is a generator; a larger bound
+    // still generates the class group, and the field's own primes end it)
+    while fb.generator_count == 0 {
+        sagebrush_interrupt::check();
+        bound = bound.checked_mul(2).ok_or_else(|| "bnfinit: no prime ideal below any factor-base bound".to_string())?;
+        fb = build_factor_base(&order, &discriminant, bound, extra)?;
+    }
+    let FactorBase { ideals: factor_base, prime_indices, generator_count } = fb;
     let factor_base_size = generator_count;
     // h R estimate
     let res = residue_estimate(&split, residue_window);

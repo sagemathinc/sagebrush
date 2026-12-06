@@ -40,7 +40,7 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: done :: (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted }); #0": {
+  "web/notebook/notebook.js :: done :: (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote }); #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -151,7 +151,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderHeader :: $(\"#banner\").innerHTML = live() #0": {
+  "web/agents/page.ts :: renderHeader :: $(\"#who-info\").innerHTML = live() #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -285,9 +285,22 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(outputShell.srcdoc) } }); #0": {
+  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)) } }); #0": {
    "kind": "renderer",
    "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: outputFrames :: const frames = (hostFrames = createOutputFrames({ srcdoc: PACKAGED_SHELL })); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/output-shell/build.mts :: packShell :: export const packShell = (srcdoc: string): string => srcdoc.replace(/<(\\/?script)/gi, \"\\u0000$1\"); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/cloud/site/src/linux-client.js :: fit :: const term = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: \"monospace\", scrollback: 5000 }); #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
   },
   "web/console.ts ::  :: import css from \"@xterm/xterm/css/xterm.css\" with { type: \"text\" }; #0": {
    "kind": "rich",
@@ -398,11 +411,15 @@
     "web/board/code.ts :: text"
    ]
   },
-  "web/notebook/notebook.js :: paint :: cell.hl.innerHTML = cell.type === \"code\" ? (isMatlab() ? highlightMatlab(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === \"markdown\" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + \"\\n\"; #0": {
+  "web/notebook/notebook.js :: paint :: cell.hl.innerHTML = cell.type === \"code\" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === \"markdown\" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + \"\\n\"; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/notebook/notebook.js :: renderMd :: cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class=\"hc\">Empty Markdown cell: double-click to edit.</p>'; #0": {
+  "web/notebook/notebook.js :: paintFence :: code.innerHTML = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/notebook/notebook.js :: renderMd :: cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class=\"hc\">Empty Markdown cell: double-click to edit.</p>'; #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": [
@@ -410,10 +427,6 @@
     "web/myst/index.ts :: reveal",
     "web/notebook/notebook.js :: renderMd"
    ]
-  },
-  "web/notebook/notebook.js :: showCompleter :: completer.innerHTML = matches.slice(0, 500).map((m, i) => `<li role=\"option\" id=\"sbnb-comp${i}\" aria-selected=\"${i === sel}\">${esc(m.slice(dot))}</li>`).join(\"\"); #0": {
-   "kind": "host",
-   "owner": "host"
   },
   "web/notebook/notebook.js :: tabComplete :: completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`; #0": {
    "kind": "host",
@@ -459,11 +472,6 @@
   "web/questions/index.html :: drawFigure :: el.innerHTML = `<div class=\"wait\">The figure couldn't be drawn${err ? `: ${esc(err.trim().split(\"\\n\").at(-1).slice(0, 200))}` : \"\"}.</div>`; #0": {
    "kind": "host",
    "owner": "host"
-  },
-  "web/questions/index.html :: feedback :: function feedback(el, kind, html) { el.className = `fb ${kind}`; el.innerHTML = mathHtml(html); typeset(el); } #0": {
-   "kind": "rich",
-   "owner": "phase-5",
-   "readers": []
   },
   "web/questions/index.html :: proofEditor :: root.innerHTML = `<div class=\"proof-fallback${opts.readOnly ? \" ro\" : \"\"}\">${opts.readOnly ? \"\" : `<textarea spellcheck=\"false\" aria-label=\"Your proof (LaTeX)\"></textarea>`}<div class=\"proof-prev\"></div></div>`; #0": {
    "kind": "host",
@@ -532,11 +540,6 @@
   "web/questions/index.html :: renderItem :: box.innerHTML = `<h2>Question ${n}<span class=\"pts\"></span></h2><div class=\"prompt\"></div><div class=\"fig\"></div><div class=\"ans\"></div><div class=\"fb\"></div><div class=\"fbfig\"></div><div class=\"attempts\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
-  },
-  "web/questions/index.html :: setMath :: function setMath(el, s) { el.innerHTML = mathHtml(s); typeset(el); } #0": {
-   "kind": "rich",
-   "owner": "phase-5",
-   "readers": []
   },
   "web/questions/index.html :: showTotal :: document.getElementById(\"scoreparts\").innerHTML = parts.join(\" · \"); #0": {
    "kind": "host",
@@ -631,10 +634,209 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/workspace/persist-probe.ts :: on :: f.srcdoc = `<script src=\"${location.origin}/sagebrush-ipc-probe.js\"><\\/script>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: crumbs :: ui.title.innerHTML = all.map((s, k) => (k < all.length - 1 ? `<a href=\"#\" data-k=\"${k}\">${esc(labelOf(s))}</a>` : `<span>${esc(labelOf(s))}</span>`)).join(\" › \"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: embed :: if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: last :: if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = `<pre class=\"out err\">${esc(\"couldn't start Sagebrush's engine: \" + (e?.message ?? e))}</pre>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: last :: if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = outputHtml(nd); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: links :: ui.overlay.innerHTML = `<div class=\"grip\" title=\"Drag to resize\"></div><button class=\"close\" title=\"Close (Esc)\">×</button><h2>${esc(nd.title)}</h2>${body}${links(outL, nd._out)}${links(inL, nd._in)}`; #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/space/src/main.ts :: renderTours :: sel.innerHTML = `<option value=\"\">${tour ? \"On a tour: \" + esc(tour.t.title ?? \"\") : \"Guided tours…\"}</option>` + #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: runNode :: update: (r) => { const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(\".output\").innerHTML = liveHtml(r); }, #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: search :: if (!q || !space) { ul.innerHTML = \"\"; return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: search :: ul.innerHTML = hits.map((h) => { #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: start :: sel.innerHTML = list.map((f) => `<option${f === want ? \" selected\" : \"\"}>${esc(f)}</option>`).join(\"\"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/space/src/main.ts :: tourPill :: el.innerHTML = `<span>On a tour: ${esc(tour.t.title ?? \"Tour\")} · stop ${tour.i + 1} of ${tour.t.steps.length}</span>` + #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/workspace/review/proposal-view.ts :: say :: if (md) await rendered(body, a, b, stale, \"md-rendered\", async () => md, (render, el, t) => { el.innerHTML = render(t); return null; }); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
+  },
+  "web/agents/pilot/chat/index.ts :: agent :: el.innerHTML = `<div class=\"pc-mode\"><span class=\"pc-small\">Show</span><div class=\"rd-views\"><button type=\"button\" data-mode=\"log\" title=\"Everything in order\">Chat log</button><button type=\"button\" data-mode=\"turns\" title=\"One item per turn, like an inbox\">✉ Turns</button></div></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: questions :: if (shown.length) qbar.innerHTML = `❓ ${esc(a?.name ?? \"\")} ${open.length ? `asks you ${n} question${n === 1 ? \"\" : \"s\"}${open.length > 1 ? ` in ${open.length} sets` : \"\"}${open.some((x) => x.revision > (Q.seen.get(x.id) ?? 1)) ? \" · revised\" : \"\"}` : `· questions you answered or declined`}${noted ? ` <span class=\"pc-qnote\">· ${esc(noted)}</span>` : \"\"}<button class=\"small\">${qShut ? \"Show\" : \"Hide\"}</button>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: render :: if (!a) { stream.innerHTML = `<div class=\"pc-empty\">This agent is gone.</div>`; stream.hidden = false; readerEl.hidden = true; return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: render :: else if (!empty) stream.insertAdjacentHTML(\"beforeend\", `<div class=\"pc-empty\">No turns yet. Write to ${esc(a.name)} below.</div>`); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: turnView :: head.innerHTML = `<span class=\"pc-turnsubj\">${esc(h.subject)}</span>${h.waiting ? `<span class=\"rd-tag hi\">needs you</span>` : h.priority === \"high\" ? `<span class=\"rd-tag hi\">for you</span>` : h.priority === \"low\" ? `<span class=\"rd-tag lo\">fyi</span>` : \"\"}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: messageView :: div.innerHTML = `<div class=\"pc-line\"><span class=\"pc-dir\" title=\"${inbound ? \"from\" : \"to\"}\">${inbound ? \"⇠\" : \"⇢\"}</span>${name} #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/chat/index.ts :: personView :: div.innerHTML = `<div class=\"bubble board-text\">${md(m.text)}</div>${tag ? `<div class=\"tag\">${tag}</div>` : \"\"}`; #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/chat/index.ts :: receiptView :: div.innerHTML = `<span class=\"pc-seal\">${r.outcome === \"signed\" ? \"✔\" : \"✕\"}</span><div><b>${esc(r.title)}</b> <span class=\"pc-small\">${r.outcome === \"signed\" ? \"signed by you\" : \"not signed\"} · ${timeagoHtml(r.t)}</span> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: controls :: acts.innerHTML = dead || opts.actions === false ? \"\" : `<span class=\"pc-small\">${esc(PERM_WORD[a.permissions])}</span><span class=\"pc-sp\"></span> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: controls :: queueEl.innerHTML = q.map((t, i) => `<div class=\"pc-q\"><span class=\"pc-small\">Queued ${i + 1}</span> ${esc(t.length > 140 ? t.slice(0, 140) + \"…\" : t)} <button class=\"small\" data-unq=\"${i}\" title=\"Take it out of the queue, back into the box\">Remove</button></div>`).join(\"\"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: dispose :: el.innerHTML = \"\"; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: startNode :: div.innerHTML = `<div class=\"pc-small\"><b>${esc(m.from)}</b> wrote ${timeagoHtml(m.t)} · ${m.via === \"local\" ? \"local bus\" : \"relay\"}${m.state === \"queued\" ? ` · waiting${m.waitReason ? `: ${esc(m.waitReason.replace(/_/g, \" \"))}` : \"\"}` : \"\"}</div><div class=\"rd-start-body\">${ctxRef.md(m.text)}</div>`; #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/chat/reader.ts :: save :: host.innerHTML = `<div class=\"rd-bar\"><span class=\"rd-unread\"></span><button class=\"small\" data-rd=\"allread\">Mark all read</button><button class=\"small\" data-rd=\"archiveall\">Archive all</button> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: about :: d.innerHTML = `<div class=\"rd-about-card\"><h4>Turns</h4> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: const ve = host.querySelector(\".rd-views\")!; if (ve.innerHTML !== vh) ve.innerHTML = vh; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: listEl.innerHTML = html; listHtml = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: if (!i) { if (detailSig !== \"none\") { detailSig = \"none\"; parts.clear(); delete detail.dataset.id; detail.innerHTML = `<div class=\"rd-empty\">${items.length ? \"Choose an item.\" : \"\"}</div>`; } return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: detail.innerHTML = `<div class=\"rd-tools\"></div><h2 class=\"rd-h\"></h2><div class=\"rd-body\"></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: if (detailSig !== tools) { toolsEl.innerHTML = tools; detailSig = tools; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: dispose() { document.removeEventListener(\"keydown\", onKey, true); ro.disconnect(); host.classList.remove(\"rd\", \"rd-full\", \"rd-narrow\", \"rd-detail-open\"); host.innerHTML = \"\"; }, #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/sign.ts :: sign :: sheet.innerHTML = `<div class=\"pc-sheet-card\"><h4></h4> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: fillAudit :: if (html !== auditHtml) { el.innerHTML = html; auditHtml = html; refreshTimes(el); } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: draw :: $(\"#app\").innerHTML = top() + body + `<div id=\"toast\" class=\"toast\" hidden></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: show :: $(\"#pairbody\", box).innerHTML = `<div class=\"step\"><div class=\"muted\">1. Run this on the ${kind === \"vm\" ? \"VM or server\" : \"computer\"}:</div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: show :: $(\"#pairbody\", box).innerHTML = `<div class=\"step\"><div class=\"muted\">2. The host asked to join. Check that it shows this fingerprint, then approve:</div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/artifacts.ts :: draw :: d.innerHTML = `<div class=\"artv-head\"><div class=\"artv-tabs\">${list.map((x) => `<button type=\"button\" class=\"${x.a.id === r.a.id ? \"on\" : \"\"}\" data-art=\"${esc(x.a.id)}\" title=\"${esc(x.a.title)}\">${artifactIcon(x.a)} ${esc(x.a.title)}</button>`).join(\"\")}</div> #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/editor.ts :: pasteHtml :: const md = htmlToMarkdown(new DOMParser().parseFromString(html, \"text/html\").body); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
+  "web/agents/pilot/questions.ts :: questionCard :: div.innerHTML = `${head}${banner}<ol class=\"qlist\">${s.questions.map((q) => `<li>${esc(q.header)}${ch.per.get(q.id) !== \"same\" && s.revision > 1 ? ` <span class=\"qtag\">${ch.per.get(q.id)}</span>` : \"\"}</li>`).join(\"\")}</ol><div class=\"row\"><button class=\"small primary\" data-qopen>Answer</button></div>`; #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/questions.ts :: opt :: div.innerHTML = `${head}${banner}${removed}${body}${s.state === \"open\" ? `<div class=\"row\"><button class=\"small primary\" data-qsend ${ready ? \"\" : \"disabled\"}>${reopened ? \"Send the new answers\" : \"Send answers\"}</button><button class=\"small\" data-qdecline>Decline</button><span class=\"qmeta\">${ready ? \"\" : \"Answer every question to send.\"}</span></div>` #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/selection.ts :: initSelectionTools :: bar.innerHTML = `<button type=\"button\" data-sel=\"reply\">Reply</button><button type=\"button\" data-sel=\"quote\">Quote</button><button type=\"button\" data-sel=\"copy\">Copy</button>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/shell.ts :: setRegion :: el.innerHTML = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/shell.ts :: dialog :: d.innerHTML = `<div class=\"dlg-head\"><h3>${esc(title)}</h3><button class=\"x\" aria-label=\"Close\">✕</button></div>${inner}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/memory.ts :: fill :: const fill = () => { const can = B.agents.filter((a) => a.status !== \"archived\" && B.notesFor(a.id).some((n) => n.namespace === ns.value)); ag.innerHTML = can.map((a) => `<option value=\"${a.id}\">${esc(a.name)}</option>`).join(\"\") || `<option value=\"\">no agent can read these</option>`; }; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/storage.ts :: show :: const show = () => { const v = val(), n = B.trimSavings(ids, v.before, v.what); $(\"#tr-prev\", box).innerHTML = `Frees <b>${bytes(n)}</b>.`; ($(\"#tr-go\", box) as HTMLButtonElement).disabled = !n; }; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/storage.ts :: chatImportDialog :: $(\"#ci-res\", box).innerHTML = out.join(\"<br>\"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/memory.ts :: show :: const show = () => { const xs = pick(); $(\"#cu-prev\", box).innerHTML = `<p class=\"muted\">${xs.length} note${xs.length === 1 ? \"\" : \"s\"}, ${kb(xs.reduce((x, n) => x + n.size, 0))}. They're deleted for good, for every agent that reads them: export them first if you may need them.</p><div class=\"cu-list\">${xs.slice(0, 50).map((n) => `<div class=\"small\"><b>${esc(n.name)}</b> <span class=\"muted\">used ${ta(n.accessed)}</span></div>`).join(\"\")}${xs.length > 50 ? `<div class=\"muted small\">and ${xs.length - 50} more</div>` : \"\"}</div>`; ($(\"#cu-go\", box) as HTMLButtonElement).disabled = !xs.length; $(\"#cu-go\", box).textContent = `Delete ${xs.length} note${xs.length === 1 ? \"\" : \"s\"}`; }; #0": {
+   "kind": "host",
+   "owner": "host"
   }
  }
 }

@@ -12,6 +12,8 @@ import { TRASH, nameOf, splitExt } from "./paths";
 import { syncSection } from "./sync-panel";
 import { learnMore } from "../docs-link";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
+import { PixelBudget, imageSizeOf } from "../image-size";
+import { svgPreviewWhy } from "./svg-budget";
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hook folds away)
 declare const __SB_LATEX__: boolean | undefined;
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -78,6 +80,8 @@ const STYLE = `
 .sbfprev .ph .x { border: 0; background: none; font-size: 16px; padding: 2px 6px; }
 .sbfprev a.btn { display: inline-block; border: 1px solid #d4d4cb; background: #fff; border-radius: 6px; padding: 4px 10px; font-size: 13px; color: inherit; text-decoration: none; }
 .sbfprev .pb { overflow: auto; padding: 10px 14px; flex: 1; min-height: 80px; }
+.sbfprev .where { padding: 8px 14px 0; font-size: 13px; overflow-wrap: anywhere; }
+.sbfprev .where code { font-size: 12px; }
 .sbfprev .pb pre { margin: 0; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 .sbfprev .pb table { border-collapse: collapse; font-size: 12.5px; }
 .sbfprev .pb th, .sbfprev .pb td { border: 1px solid #e2e1d9; padding: 3px 7px; text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
@@ -169,6 +173,16 @@ export function renderPreview(name: string, bytes: Uint8Array): { el: HTMLElemen
   const note = (text: string) => h("p", { className: "note", textContent: text });
   if (kind === "image") {
     if (bytes.length > PREVIEW.imageBytes) return { el: note(`This picture is too large to preview here (${fmtSize(bytes.length)}): download it.`), dispose: () => {} };
+    // (an SVG: drawn only within a preview's budget, its work counted from its text first (web/workspace/svg-budget.ts);
+    //  past it, downloaded)
+    if (ext === ".svg") {
+      const svgWhy = svgPreviewWhy(bytes);
+      if (svgWhy) return { el: note(`This SVG picture isn't previewed here (${svgWhy}): download it.`), dispose: () => {} };
+    }
+    // (decoded, a picture takes 4 bytes a pixel whatever its file's size: admitted by its header's size, as a
+    //  document's pictures are (web/image-size.ts), before any URL is made for it; an SVG has no such header)
+    const why = ext === ".svg" ? null : new PixelBudget().take(imageSizeOf(IMAGES[ext], bytes));
+    if (why) return { el: note(`This picture can't be previewed here (${why}): download it.`), dispose: () => {} };
     // (an <img>, never inline: an SVG's scripts don't run in one)
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: IMAGES[ext] }));
     const img = h("img", { src: url, alt: name });
@@ -220,8 +234,9 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
   const versions = h("div", { className: "pv" });
   box.append(body, actions, versions);
   x.focus();
-  let shown: { dispose: () => void } | null = null;
-  onClose(() => shown?.dispose());
+  // (closed while it reads: nothing made after that, and anything made then let go at once)
+  let shown: { dispose: () => void } | null = null, closed = false;
+  onClose(() => { closed = true; shown?.dispose(); });
   const note = (text: string) => body.replaceChildren(h("p", { className: "note", textContent: text }));
   // (the file as it is now, by its index entry: its id and revision are
   // what Restore and Delete older versions are bound to; its size decides,
@@ -249,6 +264,7 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
     try {
       // (read only if it is still at most the limit, checked holding the lock and by the bytes read)
       const r = await w.readUpTo(e.path, kind === "image" ? PREVIEW.imageBytes : PREVIEW.readBytes);
+      if (closed) return;
       if (r.entry.fid !== e.fid) return note("This file was replaced while it was opened: open it again.");
       shown = renderPreview(name, r.content);
       body.replaceChildren(shown.el);
@@ -257,7 +273,7 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
       else note(err instanceof WorkspaceError ? err.message : String((err as Error)?.message ?? err));
     }
   }
-  await drawVersions(w, e, versions, host, close);
+  if (!closed) await drawVersions(w, e, versions, host, close);
 }
 
 // (a version action refused because the file changed since it was shown: said; the preview, now stale, closed)
@@ -375,6 +391,11 @@ export type StorageHost = PreviewHost & {
   /** opened to export: the export starts at once, as its button would (File ▸ Download ▸ Everything, the file
    * browser's ⋯ and a selection's Download: sim run 11, X05's agent never found the button here) */
   startExport?: boolean;
+  /** where the files are on the computer (the desktop app's workspace folder): said, the panel then about this
+   * computer, not this browser; absent, not said */
+  where?: string;
+  /** Show in folder, beside where: the system's file manager at the workspace's folder */
+  reveal?: () => void;
 };
 
 /** How long ago `at` was, in words: "just now", "5 min ago", "3 h ago", "yesterday", "9 days ago". */
@@ -433,7 +454,13 @@ export async function openStorage(w: Workspace, host: StorageHost): Promise<void
   const { box, close, onClose } = panel("Storage");
   const x = button("✕", close, "x");
   x.setAttribute("aria-label", "Close");
-  box.append(h("div", { className: "ph" }, h("b", { textContent: "Storage in this browser" }), h("span", { className: "m" }), x));
+  box.append(h("div", { className: "ph" }, h("b", { textContent: host.where ? "Storage on this computer" : "Storage in this browser" }), h("span", { className: "m" }), x));
+  // (the desktop app: where the files are, the folder named in full, and Show in folder beside it (#1539))
+  if (host.where) {
+    const at = h("div", { className: "where" }, "Your files are in ", h("code", { textContent: host.where }));
+    if (host.reveal) at.append(" ", button("Show in folder", host.reveal));
+    box.append(at);
+  }
   const body = h("div", { className: "pb" });
   box.append(body);
   x.focus();

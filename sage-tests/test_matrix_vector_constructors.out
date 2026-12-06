@@ -1,0 +1,71 @@
+matrix integral RDF Real Double Field ['1.0'] True
+vector integral RDF Real Double Field ['1.0'] True
+matrix mixed RDF Real Double Field ['2.0', '0.5', '0.3333333333333333'] True
+vector mixed RDF Real Double Field ['2.0', '0.5', '0.3333333333333333'] True
+matrix RDF special Real Double Field ['-0.0', '+infinity', 'NaN'] True
+vector RDF special Real Double Field ['-0.0', '+infinity', 'NaN'] True
+matrix RDF first Real Double Field ['1.0', '2.0'] True
+vector RDF first Real Double Field ['1.0', '2.0'] True
+matrix RR first Real Field with 53 bits of precision ['2.00000000000000', '1.00000000000000'] True
+vector RR first Real Field with 53 bits of precision ['2.00000000000000', '1.00000000000000'] True
+matrix RDF with CDF Complex Double Field ['1.0', '2.0 + 3.0*I'] True
+vector RDF with CDF Complex Double Field ['1.0', '2.0 + 3.0*I'] True
+matrix RDF with QQbar Complex Double Field ['1.0', '2.0'] True
+vector RDF with QQbar Complex Double Field ['1.0', '2.0'] True
+matrix RDF with SR Symbolic Ring ['1.0', '2'] True
+vector RDF with SR Symbolic Ring ['1.0', '2'] True
+matrix incompatible residues TypeError
+vector incompatible residues TypeError
+matrix incompatible residues reversed TypeError
+vector incompatible residues reversed TypeError
+matrix incompatible rational TypeError
+vector incompatible rational TypeError
+matrix incompatible RDF TypeError
+vector incompatible RDF TypeError
+matrix compatible residues Finite Field of size 7 ['3', '2'] True
+vector compatible residues Finite Field of size 7 ['3', '2'] True
+matrix modular gcd Ring of integers modulo 2 ['1', '1'] True
+vector modular gcd Ring of integers modulo 2 ['1', '1'] True
+matrix modular extension Finite Field in a of size 2^2 ['1', 'a'] True
+vector modular extension Finite Field in a of size 2^2 ['1', 'a'] True
+RDF dimensions and flat data Real Double Field ['1.0', '2.0'] True
+RDF dimensions and scalar Real Double Field ['1.0', '0.0', '0.0', '1.0'] True
+RDF iterator rows Real Double Field ['1.0', '2.0'] True
+RDF dictionary Real Double Field ['0.0', '1.0'] True
+RDF and SR dictionary Symbolic Ring ['1.0', '2'] True
+RDF copy matrix Real Double Field [] True
+RDF copy vector Real Double Field [] True
+(0, 4194304) (0, 4194304)
+4194304 4194304
+(0, 4194305) (0, 4194305)
+4194305 4194305
+(3, 0)
+one per row TypeError
+two scalar rows TypeError
+short flat ValueError
+short nested ValueError
+short iterator TypeError
+empty flat ValueError
+long flat ValueError
+valid column Rational Field ['1', '2'] True
+valid iterator Rational Field ['1', '2'] True
+one per row TypeError
+two scalar rows TypeError
+short flat ValueError
+short nested ValueError
+short iterator TypeError
+empty flat ValueError
+long flat ValueError
+valid column Finite Field of size 7 ['1', '2'] True
+valid iterator Finite Field of size 7 ['1', '2'] True
+one per row TypeError
+two scalar rows TypeError
+short flat ValueError
+short nested ValueError
+short iterator TypeError
+empty flat ValueError
+long flat ValueError
+valid column Real Double Field ['1.0', '2.0'] True
+valid iterator Real Double Field ['1.0', '2.0'] True
+vector allowance reference Finite Field of size 7 ['0', '1'] True
+iterator allowance reference Finite Field of size 7 ['0', '1'] True

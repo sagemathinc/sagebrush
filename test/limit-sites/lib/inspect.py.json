@@ -1,0 +1,52 @@
+{
+ "lib/inspect.py :: Signature.format :: If *max_width* integer is passed, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: Signature.format :: If signature is longer than *max_width*, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: Signature.format :: def format(self, *, max_width=None, quote_annotation_strings=True): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: Signature.format :: if max_width is not None and len(rendered) > max_width: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: Signature.format :: signature will try to fit into the *max_width*. #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: cleandoc :: if margin < sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: cleandoc :: margin = sys.maxsize #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: getfullargspec :: raise TypeError('unsupported callable') from ex #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: unwrap :: if (id_func in memo) or (len(memo) >= recursion_limit): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/inspect.py :: unwrap :: recursion_limit = sys.getrecursionlimit() #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ }
+}

@@ -1,0 +1,55 @@
+// Magma rows: maps applied with @ and their type names in errors (x @ n of a number, maps of maps, long chains).
+import { test, assert, WALL, CLI } from "./_shared";
+
+test("x @ n of a number is Magma's error at the @ without running a later map, and names nested maps in one pass", () => {
+  const { spawnSync } = require("node:child_process");
+  // (3 @ #[1,2] @ F is (3 @ #[1,2]) @ F: F never runs; a map 27 deep in its own domain is named Map inside, at once)
+  const src = [
+    "Z := Integers();",
+    'f := function(n) print "map ran"; return n + 1; end function;',
+    "F := map<Z -> Z | n :-> f(n)>;",
+    "3 @ #[1,2] @ F;",
+    "M := map<[1] -> Z | n :-> 0>;",
+    "for i in [1..27] do M := map<[M,M] -> Z | n :-> 0>; end for;",
+    "M @ 4;",
+    '"continued";',
+  ].join("\n") + "\n";
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, "it must not run on");
+  assert.ok(!out.includes("map ran"), out);
+  assert.match(out, /Bad argument types Argument types given: Map\[SeqEnum\[Map\], RngInt\], RngIntElt/, out);
+  // (the chain alone: parsed, and Magma's error at its first @, 3 @ 2 of two integers)
+  const c = spawnSync(process.execPath, [CLI, "--magma"], { input: src.split("\n").slice(0, 4).join("\n") + "\n", encoding: "utf8", timeout: WALL(60000) });
+  const co = c.stdout.replace(/\s+/g, " ");
+  assert.ok(!co.includes("map ran") && !co.includes("bad syntax"), co);
+  assert.match(co, />> 3 @ #\[1,2\] @ F; \^ Runtime error in '@': Bad argument types Argument types given: RngIntElt, RngIntElt/, co);
+  assert.ok(out.includes("continued"), out);
+  assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
+});
+
+test("a map of maps on both sides is named in its error in one pass, a long name plainly Map", () => {
+  const { spawnSync } = require("node:child_process");
+  // (M := map< M -> M | ... > twenty times: each map named once, past a few kB plain Map, never a name doubling per level)
+  const src = "M := map< Integers() -> Integers() | x :-> x >;\nfor i in [1..20] do M := map< M -> M | x :-> x >; end for;\nM @ 4;\n\"continued\";\n";
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, "it must not run on");
+  assert.match(out, /Bad argument types Argument types given: Map\[/, out);
+  assert.ok(out.includes("continued") && out.length < 20000, out.slice(0, 400));
+  assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
+  // (a chain of 1450 maps, each the next one's domain: named to a fixed depth, never the interpreter's stack)
+  const deep = spawnSync(process.execPath, [CLI, "--magma"], { input: "Z := Integers();\nM := map<Z -> Z | x :-> x>;\nfor i in [1..1450] do M := map<M -> Z | x :-> 0>; end for;\n-M;\n\"continued\";\n", encoding: "utf8", timeout: WALL(60000) });
+  const dout = deep.stdout.replace(/\s+/g, " ");
+  assert.match(dout, /Bad argument types Argument types given: Map\[Map\[/, dout.slice(0, 400));
+  assert.ok(!dout.includes("RecursionError") && dout.includes("continued"), dout.slice(-400));
+  // (301 maps in a chain, 3919 characters: named in full, as Magma's)
+  const full = spawnSync(process.execPath, [CLI, "--magma"], { input: "Z := Integers(); M := map<Z -> Z | x :-> x>;\nfor i in [1..300] do M := map<M -> Z | x :-> 0>; end for;\n-M;\n", encoding: "utf8", timeout: WALL(60000) });
+  assert.equal((full.stdout.replace(/\\\n/g, "").replace(/\s+/g, "").match(/Map\[/g) || []).length, 301, full.stdout.slice(0, 400));
+  // (30000 maps in a chain, in a 96 MiB heap: each name dropped once its holder is named; Magma's error, then on)
+  const long = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: "Z := Integers(); M := map<Z -> Z | x :-> x>;\nfor i in [1..30000] do M := map<M -> Z | x :-> 0>; end for;\n-M;\nprint \"continued\";\n", encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(long.status, 0, long.stderr.slice(-400));
+  assert.ok(/Bad argument types/.test(long.stdout) && long.stdout.includes("continued"), long.stdout.slice(-400));
+});

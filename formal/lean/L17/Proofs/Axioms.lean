@@ -1,0 +1,19 @@
+import Proofs.Consequences
+#print axioms L17.bounds_lt
+#print axioms L17.bounds_ge
+#print axioms L17.good_distinct
+#print axioms L17.good_matrix
+#print axioms L17.row_intervals_disjoint
+#print axioms L17.good_zero
+#print axioms L17.back_frame
+#print axioms L17.back_cells
+#print axioms L17.rows2_isolated
+#print axioms L17.rows2_matrix
+#print axioms L17.back_other_cells
+#print axioms L17.mat_eq_of_fields
+#print axioms L17.rows2_zero
+#print axioms L17.write_left
+#print axioms L17.write_right
+#print axioms L17.view_left
+#print axioms L17.view_right
+#print axioms L17.rows2_exact

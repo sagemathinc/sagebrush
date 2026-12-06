@@ -23,7 +23,11 @@
 //! by Gamma(s), so that is what an error in one term costs, and Gamma(a, z)
 //! itself can be near a zero.
 
-use crate::complex::C64;
+use crate::complex::{scale2, C64};
+
+/// ln 2 in two parts, the first with its low 21 bits zero (k LN2_HI is exact for |k| < 2^21).
+const LN2_HI: f64 = 0.693_147_180_369_123_8;
+const LN2_LO: f64 = 1.908_214_929_270_587_7e-10;
 
 /// (1/2) ln(2 pi)
 const HALF_LN_2PI: f64 = 0.918_938_533_204_672_8;
@@ -72,7 +76,16 @@ pub struct Scaled {
 
 impl Scaled {
     pub fn value(self) -> C64 {
-        self.m * self.ln.exp()
+        if self.ln.re.abs() < 700.0 || !self.ln.re.is_finite() {
+            return self.m * self.ln.exp();
+        }
+        // (e^ln past the doubles: e^ln = 2^k e^r, |r| <= ln 2 / 2, the power
+        // of two applied last, so that m e^ln is a double whenever it is one)
+        let k = (self.ln.re / std::f64::consts::LN_2).round();
+        let r = (self.ln.re - k * LN2_HI) - k * LN2_LO;
+        let w = self.m * C64::new(r, self.ln.im).exp();
+        let k = k.clamp(-5000.0, 5000.0) as i32;
+        C64::new(scale2(w.re, k), scale2(w.im, k))
     }
 }
 
@@ -174,27 +187,55 @@ pub fn gamma_inc(a: C64, z: C64) -> Result<Scaled, String> {
     }
     if use_series(a, z) {
         let m = (-a.re).round();
-        if m >= 0.0 && (a + m).abs() <= 0.25 {
-            return Ok(near_pole(a, m as usize, z));
+        let (g, loss) = if m >= 0.0 && (a + m).abs() <= 0.25 {
+            near_pole(a, m as usize, z)
+        } else {
+            series(a, z)?
+        };
+        // (with Re a < 0 the difference Gamma(a) - gamma(a, z) can cancel, or
+        // the alternating sum can, far beyond the switch's measurements, which
+        // were made at Re a = 1/2; there the continued fraction keeps its
+        // digits down to |z| ~ 0.3 |a|: measured against mpmath at 2,448
+        // points with -150 < Re a < 0, |Im a| < 60, Re z >= 0, worst 1.1e-12
+        // with this rule, against 1.8e156 for the series alone; near a pole
+        // the same, the sum past m alternating: Gamma(-171, 30) was
+        // -8.7e-260 for +1.2e-268, Codex's #2367 review)
+        if a.re < 0.0 && loss > SERIES_LOSS_MAX {
+            if let Ok(c) = continued_fraction(a, z) {
+                return Ok(c);
+            }
         }
-        return series(a, z);
+        return Ok(g);
     }
     continued_fraction(a, z)
 }
 
-/// Gamma(a) - gamma(a, z), gamma by A&S 6.5.29.
-fn series(a: C64, z: C64) -> Result<Scaled, String> {
+/// The series' loss (its largest magnitude over its result's) past which a
+/// Re a < 0 argument takes the continued fraction: about two digits of the
+/// sixteen.
+const SERIES_LOSS_MAX: f64 = 100.0;
+
+/// Gamma(a) - gamma(a, z), gamma by A&S 6.5.29, with its loss: the largest
+/// magnitude it subtracts (a term of the sum, carried into gamma, or Gamma(a)
+/// itself) over the result's.
+fn series(a: C64, z: C64) -> Result<(Scaled, f64), String> {
     let _phase = sagebrush_interrupt::enter("lfun.gamma_series");
     let lg = ln_gamma(a).ok_or("gamma_inc: Gamma(a) has a pole")?;
     let lz = z.ln();
     // sum_k z^k / (a)_(k+1)
     let mut term = a.recip();
     let mut sum = term;
+    let mut big = term.abs();
     let mut k = 1.0;
+    let za = z.abs();
     loop {
         term = term * z / (a + k);
         sum = sum + term;
-        if term.abs() <= 1e-17 * sum.abs() {
+        big = big.max(term.abs());
+        // (only past the terms' turn: for Re a < 0 they shrink while |a + k| > |z|
+        // with k < -Re a, then grow again near k = -Re a; from k > -Re a with
+        // |a + k| > |z| they decrease for good)
+        if k > -a.re && (a + k).abs() > za && term.abs() <= 1e-17 * sum.abs() {
             break;
         }
         k += 1.0;
@@ -207,8 +248,10 @@ fn series(a: C64, z: C64) -> Result<Scaled, String> {
     }
     let lgam = a * lz - z; // gamma(a, z) = e^lgam * sum
     let base = if lg.re >= lgam.re { lg } else { lgam };
-    let m = (lg - base).exp() - (lgam - base).exp() * sum;
-    Ok(Scaled { ln: base, m })
+    let (p, q) = ((lg - base).exp(), (lgam - base).exp() * sum);
+    let m = p - q;
+    let loss = p.abs().max(q.abs() * (big / sum.abs())) / m.abs();
+    Ok((Scaled { ln: base, m }, loss))
 }
 
 /// Gamma(a, z) for a = -m + eps, |eps| <= 1/4, small |z|.  With
@@ -218,7 +261,7 @@ fn series(a: C64, z: C64) -> Result<Scaled, String> {
 ///   [..] = (g - p) / P(eps) - ln z * E(eps ln z) / P(0),
 /// g = (Gamma(1 + eps) - 1) / eps, p = (P(eps)/P(0) - 1) / eps, E(x) = expm1(x)/x,
 /// each computed without cancellation (ln Gamma(1 + eps) by A&S 6.1.33).
-fn near_pole(a: C64, m: usize, z: C64) -> Scaled {
+fn near_pole(a: C64, m: usize, z: C64) -> (Scaled, f64) {
     let eps = a + m as f64;
     // ln Gamma(1 + eps) / eps = -gamma + sum_(k>=2) (-1)^k zeta(k) eps^(k-1) / k
     let mut lg_over = C64::real(-std::f64::consts::EULER_GAMMA);
@@ -243,17 +286,30 @@ fn near_pole(a: C64, m: usize, z: C64) -> Scaled {
     for j in 1..=m {
         p0 *= -(j as f64);
     }
-    let pe = (C64::ONE + eps * p) * p0; // P(eps)
     let lz = z.ln();
-    let bracket = (g - p) / pe - lz * expm1_over(eps * lz) * (1.0 / p0);
+    // (the bracket as b e^lb)
+    let (bracket, lb) = if p0.is_finite() {
+        let pe = (C64::ONE + eps * p) * p0; // P(eps)
+        ((g - p) / pe - lz * expm1_over(eps * lz) * (1.0 / p0), 0.0)
+    } else {
+        // (m! past the doubles, m >= 171: 1/P(0) = (-1)^m e^(-ln m!), the
+        // factor kept apart; m! overflowed to inf and 0 * inf made both parts
+        // NaN, Gamma(-171, 1) among them: Codex audit A05-F1)
+        let ln_fact: f64 = (2..=m).map(|j| (j as f64).ln()).sum();
+        let sign = if m.is_multiple_of(2) { 1.0 } else { -1.0 };
+        (((g - p) * (C64::ONE + eps * p).recip() - lz * expm1_over(eps * lz)) * sign, -ln_fact)
+    };
     // z^a sum_(k != m) (-z)^k / (k! (a + k))
     let mut rest = C64::ZERO;
+    let mut big = 0.0f64;
+    let mut cut = false;
     let mut pk = C64::ONE; // (-z)^k / k!
     let mut k = 0usize;
     loop {
         if k != m {
             let t = pk / (a + k as f64);
             rest = rest + t;
+            big = big.max(t.abs());
             if k > m && t.abs() <= 1e-17 * rest.abs().max(1e-300) {
                 break;
             }
@@ -261,11 +317,43 @@ fn near_pole(a: C64, m: usize, z: C64) -> Scaled {
         k += 1;
         pk = pk * (-z) * (1.0 / k as f64);
         if k > 400 {
+            // (if the terms still matter past k = 400, as for z past about
+            // 150, a sum cut short is no value at all, so its loss is
+            // infinite: Gamma(-500.2, 350.14) came out e^-2593 for e^-3287;
+            // for small z they are long negligible, whatever m)
+            // (terms past the doubles, inf or NaN, are a cut sum too)
+            cut = !pk.is_finite() || !big.is_finite() || pk.abs() > 1e-17 * big.max(rest.abs());
             break;
         }
     }
-    let m_val = bracket - (a * lz).exp() * rest;
-    Scaled { ln: C64::ZERO, m: m_val }
+    // Gamma(a, z) = bracket - z^a rest, with its loss as series() measures it
+    let lt = a * lz;
+    if lb == 0.0 && lt.re.abs() < 600.0 {
+        // (both terms doubles: as before, bit for bit)
+        let t = lt.exp() * rest;
+        let m_val = bracket - t;
+        let loss = if cut { f64::INFINITY } else { bracket.abs().max(t.abs() * (big / rest.abs())) / m_val.abs() };
+        return (Scaled { ln: C64::ZERO, m: m_val }, loss);
+    }
+    // (z^a, or the bracket's 1/m!, past the doubles: z^a = 2^1026 at
+    // Gamma(-171, 2^-6), 4.1e306, which was NaN; both terms taken at the
+    // larger one's scale)
+    // (each term's own size folded into its scale first: rest alone can be
+    // e^76 while z^a is e^-783, and the term, 1e-307, then cancelled against
+    // a bracket of the same size unseen, Gamma(-170, 100) = 1.4e-386 coming
+    // out 7.4e-308)
+    // (x / |x| part by part: 1 / |x| overflowed for a subnormal bracket, and
+    // Gamma(-170, 170) came out NaN, Codex's 2c7807a5 review)
+    let unit = |x: C64, l: C64| {
+        let r = x.abs();
+        if r > 0.0 { (C64::new(x.re / r, x.im / r), l + r.ln()) } else { (x, l) }
+    };
+    let ((bn, lb), (rn, lt)) = (unit(bracket, C64::real(lb)), unit(rest, lt));
+    let base = if lb.re >= lt.re { lb } else { lt };
+    let (u, v) = (bn * (lb - base).exp(), rn * (lt - base).exp());
+    let m_val = u - v;
+    let loss = if cut { f64::INFINITY } else { u.abs().max(v.abs() * (big / rest.abs())) / m_val.abs() };
+    (Scaled { ln: base, m: m_val }, loss)
 }
 
 /// Legendre's continued fraction (A&S 6.5.31):
@@ -296,7 +384,12 @@ fn continued_fraction(a: C64, z: C64) -> Result<Scaled, String> {
         d = d.recip();
         let delta = c * d;
         f = f * delta;
-        if (delta - 1.0).abs() < 1e-16 {
+        let change = delta - 1.0;
+        // Norm convergence alone can miss an imaginary correction when the
+        // arguments are almost real, especially near an integer a where a
+        // real numerator vanishes. Use the scale of the imaginary parts.
+        let imag_scale = f.im.abs().max(a.im.abs()).max(z.im.abs());
+        if change.abs() < 1e-16 && (f * change).im.abs() <= 8.0 * f64::EPSILON * imag_scale {
             return Ok(Scaled { ln: a * z.ln() - z, m: f.recip() });
         }
         // (every 32 steps: a sweep of inputs used by the L-series observed about 130 at its slowest sampled point)

@@ -154,3 +154,166 @@ for bad in (lambda: ode(None).set_integrator("zvode"), lambda: ode(lambda t, y: 
     "",
   ].join("\n"));
 });
+
+test("successive integrate() calls restart the kept solver: the values and f's calls of a new ode per call, bit for bit", () => {
+  // (the solver of the last call is kept, its wrapped f and tolerances reused, and restarted with a fresh first step at
+  // (r.t, r.y): exactly what a new solver does, so the results are a fresh ode's for each call. set_f_params,
+  // set_initial_value and set_integrator drop it, as does a changed y kind or shape)
+  const out = py(`
+import numpy as np
+from scipy.integrate import ode
+calls = []
+def f(t, y, a):
+    calls.append(t)
+    return [y[1], -a * y[0] + 0.1 * np.sin(t)]
+def kept(name, ts):
+    r = ode(f).set_integrator(name).set_initial_value([1.0, 0.0], 0.0).set_f_params(2.0)
+    out, same = [], []
+    for k, t in enumerate(ts):
+        if k == 6:
+            r.set_f_params(3.0)
+        if k == 9:
+            r.set_initial_value(r.y * 0.5, r.t)
+        if k == 12:
+            r.set_integrator(name, rtol=1e-9)
+        before = r._solver
+        out.append([v.hex() for v in r.integrate(t).tolist()] + [r.t.hex(), r.get_return_code()])
+        same.append(before is not None and before[2] is r._solver[2])
+    return out, same
+def fresh(name, ts):
+    y, t0, a, opts, out = [1.0, 0.0], 0.0, 2.0, {}, []
+    for k, t in enumerate(ts):
+        if k == 6:
+            a = 3.0
+        if k == 9:
+            y = [v * 0.5 for v in y]
+        if k == 12:
+            opts = {"rtol": 1e-9}
+        r = ode(f).set_integrator(name, **opts).set_initial_value(y, t0).set_f_params(a)
+        y, t0 = r.integrate(t).tolist(), t
+        out.append([v.hex() for v in y] + [r.t.hex(), r.get_return_code()])
+    return out
+ts = [0.01, 0.02, 0.5, 0.5, 1.3, 1.0, 0.7, 0.71, 2.0, 2.5, 2.6, 2.4, 3.0, 3.5, -1.0]
+for name in ("dopri5", "dop853"):
+    del calls[:]
+    a, same = kept(name, ts)
+    ca = list(calls)
+    del calls[:]
+    b = fresh(name, ts)
+    print(name, a == b, ca == calls, "".join("k" if s else "." for s in same))
+`);
+  // (a new solver at the first call and at each call after a set_* (calls 6, 9 and 12); kept at every other)
+  assert.equal(out, ["dopri5 True True .kkkkk.kk.kk.kk", "dop853 True True .kkkkk.kk.kk.kk", ""].join("\n"));
+});
+
+test("the kept solver: an option array changed in place, a copy, a nested call and pickling, each as a new ode per call", () => {
+  // (an rtol, atol or max_step array changed in place is a change; a copy or a deep copy never shares the solver;
+  // a call made from inside f, on the object or a copy of it, never restarts the solver the outer call is using;
+  // the object pickles and copies without it. Each line is what master gives)
+  const out = py(`
+import copy, pickle, warnings
+import numpy as np
+from scipy.integrate import ode
+warnings.simplefilter("ignore")
+rt = [1e-3]
+r = ode(lambda t, y: y).set_integrator("dopri5", rtol=rt).set_initial_value([1.0], 0.0)
+r.integrate(0.01)
+rt[0] = 1e-12
+print("rtol", abs(r.integrate(4.0)[0] - np.exp(4.0)) < 1e-9)
+at = np.array([1e-6])
+r = ode(lambda t, y: [1.0]).set_integrator("dopri5", atol=at).set_initial_value([0.0], 0.0)
+r.integrate(0.01)
+at[0] = -1
+try:
+    r.integrate(0.02)
+    print("atol ok")
+except ValueError as e:
+    print("atol", e)
+ms = np.array(1.0)
+r = ode(lambda t, y: [1.0]).set_integrator("dopri5", max_step=ms, nsteps=3).set_initial_value([0.0], 0.0)
+r.integrate(0.01)
+ms[()] = 0.001
+r.integrate(0.02)
+print("max_step", r.t < 0.02, r.get_return_code())
+p = [1]
+r = ode(lambda t, y, p: [p[0]]).set_integrator("dopri5").set_f_params(p).set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+q = copy.deepcopy(r)
+q.f_params[0][0] = 2
+print("deepcopy", round(q.integrate(0.2)[0], 12), round(r.integrate(0.2)[0], 12))
+box = {}
+def g(t, y):
+    if box.get("c") is not None and not box.get("done"):
+        box["done"] = True
+        box["c"].integrate(0.2)
+    return [1.0]
+r = ode(g).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+box["c"] = copy.copy(r)
+print("nested copy", round(r.integrate(0.3)[0], 12), round(box["c"].y[0], 12), round(r.integrate(0.4)[0], 12))
+box2 = {}
+def h(t, y):
+    if box2.get("r") is not None and not box2.get("done"):
+        box2["done"] = True
+        box2["r"].integrate(box2["r"].t + 0.05)
+    return [1.0]
+r = ode(h).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+box2["r"] = r
+print("nested self", round(r.integrate(0.3)[0], 12), round(r.integrate(0.4)[0], 12))
+r = ode(lambda t, y: [1.0]).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+print("pickle state", "_solver" in r.__dict__, "_solver" in r.__getstate__(), "_solver" in copy.copy(r).__dict__)
+`);
+  assert.equal(out, ["rtol True", "atol `atol` must be positive.", "max_step True -2", "deepcopy 0.3 0.2",
+    "nested copy 0.3 0.2 0.4", "nested self 0.3 0.4", "pickle state True False False", ""].join("\n"));
+});
+
+test("the kept solver: a subclass's slots kept through copies and pickles, and options compared by value only when plain", () => {
+  // (copy, deepcopy and pickle.dumps keep a slotted subclass's slots; an object or string tolerance array, or a
+  // number-like max_step whose value can change, is never taken as unchanged, so the solver is built afresh as on
+  // master. Each line is what master gives)
+  const out = py(`
+import copy, pickle, warnings
+import numpy as np
+from scipy.integrate import ode
+warnings.simplefilter("ignore")
+def fone(t, y):
+    return [1.0]
+class Tagged(ode):
+    __slots__ = ("tag",)
+r = Tagged(fone).set_integrator("dopri5")
+r.tag = "trial-7"
+r.set_initial_value([0.0], 0.0)
+r.integrate(0.1)
+print("slots", copy.copy(r).tag, copy.deepcopy(r).tag, type(pickle.dumps(r)).__name__)
+class Slotted(ode):
+    __slots__ = ("_solver",)
+s = Slotted(fone).set_integrator("dopri5").set_initial_value([0.0], 0.0)
+s.integrate(0.1)
+print("solver slot", type(pickle.dumps(s)).__name__)
+for at in (np.array(1e-6, dtype=object), np.array("0.000001", dtype="U8")):
+    q = ode(fone).set_integrator("dopri5", atol=at).set_initial_value([0.0], 0.0)
+    print("atol", round(q.integrate(0.1)[0], 12), q.get_return_code())
+class Cap:
+    def __init__(self, v):
+        self.v = v
+    def __float__(self):
+        return float(self.v)
+    def __le__(self, o):
+        return self.v <= o
+    def __lt__(self, o):
+        return self.v < o
+    def __ge__(self, o):
+        return self.v >= o
+    def __gt__(self, o):
+        return self.v > o
+cap = Cap(1.0)
+q = ode(fone).set_integrator("dopri5", max_step=cap, nsteps=3).set_initial_value([0.0], 0.0)
+q.integrate(0.01)
+cap.v = 0.001
+q.integrate(0.02)
+print("cap", q.t < 0.02, q.get_return_code())
+`);
+  assert.equal(out, ["slots trial-7 trial-7 bytes", "solver slot bytes", "atol 0.1 1", "atol 0.1 1", "cap True -2", ""].join("\n"));
+});

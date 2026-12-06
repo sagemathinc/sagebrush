@@ -1,5 +1,8 @@
 # Sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](SECURITY.md).
+
 *What Sagebrush is, in one page: [PRODUCT.md](PRODUCT.md) (Sagebrush Space, the Sagebrush app and the Sagebrush engine).*
 
 Fast, certified, parallel engines for research mathematics, written in Rust
@@ -20,8 +23,8 @@ page](https://github.com/sagemathinc/sagebrush/releases), npm
 [PRODUCT.md](PRODUCT.md) describes Sagebrush Space, the Sagebrush app and the
 Sagebrush engine. Sagebrush includes engines for modular symbols and newforms,
 a_p of elliptic curves, polynomials over Z, and class groups and units of
-number fields, and a Python front end in the browser with Sage and Magma
-modes.
+number fields, and a Python front end in the browser with Sage, Magma and
+MATLAB modes.
 
 ## Principles
 
@@ -50,7 +53,7 @@ These define what Sagebrush is.
    FLINT or PARI) and no build system beyond `cargo`. So every engine also
    compiles to WebAssembly and runs wherever WebAssembly runs: in the
    browser, in Node, in a chat artifact, and in CPython through the same
-   code. The whole engine is one 1.7 MB `.wasm` file.
+   code. The engine is one 7.6 MB `.wasm` file, beside three smaller modules.
 4. **Asymptotically fast.** Performance is measured as the inputs grow,
    against the best existing system, and published as tables with every
    number. The goal is to win on the large computations that research needs,
@@ -80,7 +83,7 @@ below 20000. Since it follows smalljac's own method, the agreement with
 smalljac checks the implementation more than the method. On 16 threads it
 beats smalljac's own 16-process mode at 10^7; on one core it is
 1.2-1.6x slower. See [results/ap.md](results/ap.md): measured once there;
-`sagebrush bench ap` reruns Sagebrush's side (11a to 10^8 in 65 s on one
+`sagebrush bench ap --large` reruns Sagebrush's side (11a to 10^8 in 65 s on one
 core, from Python) and checks it against the count recorded from smalljac,
 but it cannot rerun smalljac itself, which is rarely installed.
 
@@ -121,7 +124,7 @@ PARI's `quadclassunit`, which does not certify:
     |d| = 10^20 (6x at 10^32-10^36), quartics from about 10^33 (3.6x at
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
-- **Integer algorithms:** factoring (Pollard rho and ECM), the Hermite and
+- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), the Hermite and
   Smith normal forms, exact LLL, and complex roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
@@ -185,7 +188,7 @@ The same functions are available from:
 | Python (`from sagebrush import modsym`) | PyO3 | releases the GIL; exact coefficients are Python `int`s |
 | Node.js (`require("./engine/node").modsym`) | napi-rs | native addon; exact coefficients are `BigInt`s |
 | Rust (`sagebrush-modsym`) | - | the engine itself |
-| command line (`sagebrush`) | - | `sagebrush modsym N q [p] [--exact] [--threads T]` |
+| command line (`engine/cli`) | cargo | `sagebrush modsym N q [p] [--exact] [--threads T]`; a Rust binary built from source, not the released `sagebrush` command |
 | WebAssembly (`engine/web`) | plain wasm32, JSON in and out | single-threaded |
 
 Every interface is multithreaded except WASM: `threads=0` means all cores.
@@ -239,13 +242,15 @@ POSIX defaults.
   from other sites, and counting use do send data or make requests: see
   [What leaves this browser](https://sagebrush.space/docs/storage#leaves) and
   [web/README.md](web/README.md).
-- **Command line:** `npx sagebrush`, or one self-contained executable from
-  `curl -fsSL https://get.sagebrush.space/install.sh | sh`.
+- **Command line:** `npx sagebrush`, or one self-contained executable for
+  Linux, macOS or Windows from the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases).
 - **Sage mode** (`--sage`): Sage's preparser (`src/sagepre.ts`): `2^3 == 8`,
   `2/3` is an exact rational, `[1..10]`, `[1,3..99]`, `(1..)`, `1.5` prints
   as `1.50000000000000`, `100r`, `12.factor()`, `R.<x> = ZZ[]`, `R.0`,
   `f(x) = x^2`; checked against Sage by `sage-tests/test_language.sage`.
-- **Magma** (`--magma`, implied for `.m` files; a mode of the notebook):
+- **Magma** (`--magma`, implied for `.mag` files and for `.m` files that
+  assign with `:=`; a mode of the notebook):
   `src/magma.ts` translates Magma to Python, run on `lib/_magma.py` over
   the same engines: the language (`:=`, `function`/`procedure` with `~x`
   arguments, `$$`, `select`, comprehensions, ranges, multiple return
@@ -254,7 +259,7 @@ POSIX defaults.
   modular symbols, newforms and elliptic curves. As in Magma, a file stops
   at its first runtime or syntax error, while input on stdin
   (`sagebrush --magma < f.m`) is a session that reports errors and goes on.
-  `magma-tests/` checks 600 lines against Magma itself.
+  `magma-tests/` checks about 5,600 lines against Magma itself.
 - **Number fields and integer matrices:** in Sage mode, `K.<a> =
   NumberField(x^3 - 11)`, `QuadraticField`, `CyclotomicField`, with
   `discriminant`, `signature`, `integral_basis`, `maximal_order`,
@@ -265,7 +270,7 @@ POSIX defaults.
   `solve_right` and `solve_left` (`sagebrush.linalg`; checked by
   `sage-tests/test_linalg.sage`), and over ZZ `hermite_form`,
   `elementary_divisors`, `smith_form` and `LLL`. Also
-  `roots(RR)`, `roots(CC)`, and `factor(n)` by ECM. In Magma mode:
+  `roots(RR)`, `roots(CC)`, and `factor(n)` by ECM and the quadratic sieve. In Magma mode:
   `NumberField`, `QuadraticField`, `MaximalOrder`, `IntegralBasis`,
   `ClassGroup`, `ClassNumber`, `UnitGroup`, `Signature`, `Decomposition`,
   `Matrix`, `HermiteForm`, `SmithForm`, `ElementaryDivisors` and `LLL`.
@@ -275,8 +280,8 @@ POSIX defaults.
   `ModularSymbols`, `CuspForms`, `ModularForms`, `Newforms`, `Gamma0`,
   `DirichletGroup`, `EllipticCurve` and polynomial rings over `ZZ` and `QQ`
   (`R.<x> = ZZ[]`, `f.factor()`, `f.roots()`, `gcd`, `discriminant`) run on
-  the Sagebrush engines (a 1.7 MB WebAssembly build of `engine/web`, loaded
-  on first use), with Sage's printed output: `sage-tests/` checks 3,500
+  the Sagebrush engines (a 7.6 MB WebAssembly build of `engine/web`, loaded
+  on first use), with Sage's printed output: `sage-tests/` checks about 37,000
   lines against Sage. `newform_orbits(N, k)` lists every Galois orbit of
   newforms with its LMFDB label, dimension, trace form and Hecke
   characteristic polynomial. `from sagebrush import modsym, ap, mf, nf,
@@ -309,8 +314,8 @@ POSIX defaults.
     difference simplifies to 0, otherwise numerically at sample points
     (relative tolerance). The numerical check is strong evidence, not a
     proof.
-  - On a corpus of 171 first-year integrals it finds 166; Maxima, what Sage
-    calls, finds 170, including two non-elementary integrals we leave
+  - On a corpus of 171 first-year integrals it finds at least 167; Maxima,
+    what Sage calls, finds 170, including two non-elementary integrals we leave
     unevaluated. 152 of ours print exactly as Sage prints Maxima's answers.
   - `integrate_steps(f, x)` shows the rules used, and `numerical_integral`
     computes adaptive Gauss–Kronrod quadrature.
@@ -349,9 +354,42 @@ POSIX defaults.
   browser, with `scipy.io.loadmat` for their MATLAB data. See
   [PLOTTING.md](PLOTTING.md).
 
+## Build and test
+
+On a fresh Linux or macOS machine, with only git, make and a C compiler
+(`sudo apt-get install build-essential git curl` on Ubuntu,
+`xcode-select --install` on a Mac):
+
+```sh
+git clone https://github.com/sagemathinc/sagebrush
+cd sagebrush
+make test
+```
+
+`make test` first installs every toolchain the tests need (Node.js, pnpm,
+bun, Deno, Python, Rust, and Chrome for the browser tests), at the
+versions in `ci/toolchain.env`, as you under `~/.cache/sagebrush/tools`.
+The one exception is Chrome on Linux x86-64: there it is Google Chrome
+stable's current package, as CI's runner has, not a pinned version
+(elsewhere, Chrome for Testing at the pinned version).
+Nothing is installed system-wide. If something only root can install is
+missing, it tells you the exact command and stops. Then it runs CI's
+Linux jobs in parallel lanes on your working tree, committed or not. Each
+failed job is run once more alone, to tell a flaky one from a real one.
+It ends with one report naming every failure and its failing step's last
+lines. The jobs are CI's own (`.github/workflows/ci.yml`), run by the
+same `scripts/ci-local.py` steps.
+
+```sh
+make test-full                              # every job (make test leaves out ci/test-tiers.json's slowest)
+make test ARGS="--only checks,engine-rust"  # some jobs only
+make bootstrap                              # the toolchains only
+. "$(scripts/bootstrap.sh --env)"           # put them first on PATH in your shell
+```
+
 ## Try it
 
-From Python (3.10 or later; a 1.2 MB wheel for Linux, macOS and Windows):
+From Python (3.10 or later; a wheel of about 7 MB for Linux, macOS and Windows):
 
 ```sh
 pip install sagebrush
@@ -381,6 +419,7 @@ toolchain, and rustup installs it), `uv` and Node.js 24:
 ```sh
 cd engine
 uv venv .venv && uv pip install --python .venv/bin/python maturin ipython
+(cd .. && pnpm install && pnpm wasm && pnpm run build && node scripts/build-cli.mjs && scripts/sync-python-package.sh)   # the Python module's documentation indexes
 (cd py && ../.venv/bin/maturin develop --release)   # Python module
 node/build.sh                                       # Node addon
 ./try-python                                        # IPython, m = sagebrush.modsym
@@ -411,19 +450,21 @@ is `pnpm-lock.yaml`; `npm ci` does not apply) and bun:
 
 ```sh
 pnpm install --frozen-lockfile        # seconds with a warm store
-node scripts/wasm-fetch.mjs           # the four WebAssembly modules wasm/pins.json names (or build them: next line)
+node scripts/wasm-fetch.mjs           # the five WebAssembly modules wasm/pins.json names (or build them: next line)
 node scripts/build-engine.mjs         # the Rust engine as WebAssembly (35 s on 16 cores)
 pnpm run build:cli                    # build/cli/pyjs.cjs, the single-file CLI (a few seconds)
 bun web/build.ts                      # the notebook page in web/dist (about 17 s)
-pnpm test                             # the Node tests (about 24 min one after another; CI runs them as 8 shards)
+pnpm test                             # the Node tests (about 24 min one after another; CI runs them as 2 shards)
 ```
 
 The engine's Rust toolchain is pinned (`engine/rust-toolchain.toml`, 1.99.1;
 rustup installs it on the first `cargo` command under `engine/`), so that
 a fresh build gives exactly the bytes `wasm/pins.json` pins: CI rebuilds
-the modules and fails on master pushes, dispatches and the schedule if they
-differ. Bumping the toolchain is a deliberate pull request that commits the
-new pins with their size marker. The modules embed the crate registry's
+the modules and fails if they differ from pins that record their own
+source. A pull request never commits pins: master's CI commits them after
+the merge (design/wasm-artifacts.md section 13), and a release ships only a
+commit whose pins record its own source. Bumping the toolchain is a
+deliberate pull request with its size marker. The modules embed the crate registry's
 paths, so a local build reproduces the pinned bytes only with CI's path:
 
 ```sh
@@ -463,9 +504,22 @@ wrong. The board's code runs in the page, as on the site; nothing of the
 board is uploaded. As with the notebook, the server listens on 127.0.0.1
 only, needs the random token in the URL it opens, answers only for its own
 host and port, and serves that one file and the page, nothing else. The
-page is sandboxed as the site's board frame is. Edits made in the page
-aren't saved to the file (yet): the file is the board. `src/board-open.ts`;
+page is sandboxed as the site's board frame is. Without `--edit`, the page
+is read only: the file is the board. With `--edit` (a native `.board.json`
+only), the board is edited in the page and saved back to the file;
+`sagebrush board open --help` gives its limits. `src/board-open.ts`;
 `web/test-board-open.mjs` tests it end to end in Chromium.
+`sagebrush board --help` lists every board command.
+
+### LaTeX on your computer
+
+```sh
+npx sagebrush latex check paper.tex    # what the preview can't show or found wrong, by line
+npx sagebrush latex render paper.tex   # paper.html, the preview as Sagebrush's LaTeX editor shows it
+```
+
+`sagebrush latex --help` gives every option, and `latex run`, which runs the
+document's SageTeX code.
 
 sagebrush.space itself is also an app: open it once, and it works offline
 (a service worker, `web/sw.js`). Chrome and Edge offer "Install as an app"
@@ -476,7 +530,10 @@ installed app opens `.ipynb`, `.py` and `.sage` files from the computer.
 ### The desktop app
 
 `app/` is Sagebrush as a desktop app for macOS, Linux and Windows (Tauri 2,
-using the system's web view; the macOS app is 6 MB and its `.dmg` 4 MB).
+using the system's web view). On macOS (Apple silicon) and Linux (x64) it
+also ships an engine with its own Node.js: a separate process in which
+notebooks can run with most of the computer's memory rather than a browser
+tab's.
 It opens and saves `.ipynb` files with the system's dialogs, gives Python the
 files in the notebook's folder, and opens double-clicked notebooks. CI
 builds it for all three systems and runs its self-test in each one's web
@@ -485,7 +542,7 @@ view. See [app/README.md](app/README.md).
 ### A Jupyter kernel
 
 ```sh
-npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python and Magma
+npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python, Magma and MATLAB
 ```
 
 The kernel is pyjs with the engines and SVG graphics. It speaks the
@@ -498,8 +555,9 @@ heartbeats and interrupts, and Stop raises KeyboardInterrupt in Python
 loops and stops the Rust engines.
 
 `test/jupyter_kernel.py` drives it with Jupyter's own client
-(`jupyter_client`) through 18 checks: execution, streams, SVG, errors,
-completion, interrupts, modes and shutdown.
+(`jupyter_client`) through 54 checks: execution, streams, SVG and PNG
+figures, errors, completion, interrupts, `@interact`, the Python, Magma and
+MATLAB modes, and shutdown.
 
 ### For AI agents: the MCP server
 
@@ -515,11 +573,21 @@ claude mcp add sagebrush -- sagebrush-mcp            # Claude Code
 It provides these tools:
 - `sage`: Sage syntax in a persistent session. It returns printed output,
   the last value and SVG plots.
-- `python`, `reset` and `guide`.
+- `python`, `reset`, `guide` and `search_docs` (it searches the documentation
+  of Sagebrush's Sage library).
 - The shortcuts `factor`, `number_field` and `newforms`.
+- `run_status`, `run_result`, `run_cancel`, `run_list` and `run_keep`, for
+  computations that outlast a call.
+- `workspace_connect` and the `workspace_*`, `chat_*` and `latex_comments_*`
+  tools: the person's Sagebrush workspace, its chat panel and LaTeX comments,
+  through their paired page.
 
-Every call has a time limit that interrupts the computation (Ctrl-C reaches
-the Rust engines), and a stuck session is restarted. The Sage preparser is
+A `sage` or `python` call waits up to `wait` seconds (default 60). If the
+computation hasn't ended by then, the call returns a ticket and the
+computation keeps running: `run_result` waits for it, `run_status` shows it
+and `run_cancel` stops it. `run_deadline` interrupts a run after that many
+seconds (Ctrl-C reaches the Rust engines). The shortcut tools keep a time
+limit, and a session that dies is restarted. The Sage preparser is
 `sagebrush.preparse`, a Python port of the browser's; the same `sage-tests`
 pass through it. `engine/py/test_mcp.py` checks the protocol, including
 with the official MCP client.
@@ -544,7 +612,7 @@ use sagebrush_bigint::BigInt;
 
 fn main() -> Result<(), String> {
     let z = |v: &[i64]| v.iter().map(|&c| BigInt::from(c)).collect::<Vec<_>>();
-    // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (ECM)
+    // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (the quadratic sieve)
     let n: BigInt = (BigInt::from(1) << 128u32) + 1;
     println!("{:?}", sagebrush_classgroup::api::factor_integer(&n)?);
     // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (assuming GRH: see k.certified)
@@ -615,16 +683,18 @@ arithmetic, ECM, kernel vectors, the unit lattice). Larger comparisons
 against PARI are in [engine/classgroup/README.md](engine/classgroup/README.md).
 
 For `poly` (Zassenhaus: square-free decomposition, Cantor-Zassenhaus modulo
-several primes, quadratic Hensel lifting on a factor tree, recombination) it
+several primes, quadratic Hensel lifting on a factor tree, recombination),
+`cargo test -p sagebrush-oracle` (it links FLINT, used only as a reference)
 checks the factorization against FLINT on 400 random products, the
 cyclotomic polynomials x^n - 1 and x^(2^k) + 1, and the Hecke polynomials of
 T_2 and T_3 at about 100 levels up to 2003.
 
 ### Merge queue on master
 
-`master`'s branch ruleset already requires GitHub's merge queue (squash, build concurrency 4, groups of 1 to 5,
-status-check timeout 90 minutes) but no status checks. Once the queue-aware workflows have landed, and `app-ci`
-has run at least once, a repository administrator edits that ruleset (**Settings → Rules → Rulesets**):
+`master`'s branch ruleset requires GitHub's merge queue. Its settings on Dec 2 2026: squash, build concurrency 12,
+groups of 1 to 10 merged with no minimum and no wait, status-check timeout 360 minutes, required checks `ci` and
+`app-ci`, and **Only merge non-failing pull requests** off. A repository administrator set it up this way
+(**Settings → Rules → Rulesets**):
 
 - Add **Require status checks to pass**, with the checks `ci` and `app-ci`, source **GitHub Actions**. `ci`
   aggregates the selected core jobs (size included); `app-ci` requires the page and all three desktop platforms.
@@ -634,19 +704,35 @@ has run at least once, a repository administrator edits that ruleset (**Settings
   because of a path filter. `app-ci` appears in the check picker only after it has run once.
 - Add **Require a pull request before merging**, with **0** required approvals: changes are reviewed outside
   GitHub's approval flow.
-- In **Require merge queue**, turn **Only merge non-failing pull requests** on (it is off now), so an entry whose
-  own run failed never lands inside a passing group, and raise the status-check timeout to **120 minutes**: a
-  queue run of the desktop app can take about 80 minutes before it waits for a runner. Keep squash, build
-  concurrency 4 and groups of 1 to 5.
+- In **Require merge queue**, leave **Only merge non-failing pull requests** off: a later entry's passing run, which
+  tests every entry ahead of it, lands them together, so an earlier entry's flaky failure doesn't eject it. Keep the
+  status-check timeout well above a queue run of the desktop app, which can take about 80 minutes before it waits for
+  a runner.
 
 An open pull request reports `app-ci` only after its next CI run, so a pull request opened before these
 workflows landed needs a new run (a push, or a re-run) before it can enter the queue.
 
 Build concurrency limits how many queue builds run at once; the group limits set how many passing entries land
 together. Every queue run tests its cumulative head with the full tier, so labels such as `full-ci` cannot be
-lost; the slower nightly tier stays nightly. A queue run is strict about the engine's modules: a stale
-`wasm/pins.json` fails it, as on a master push. Size comparisons use the payload's `base_sha` and `head_sha`, not
+lost; the slower nightly tier stays nightly. A queue run builds the engine's modules and uses that build: the
+pins are committed on master after the merge (design/wasm-artifacts.md section 13), and a build that differs from
+pins recording its own source fails it. Size comparisons use the payload's `base_sha` and `head_sha`, not
 a moving master or `HEAD^1`, so a group is measured as one change.
+
+#### Reordering the queue
+
+Every queue entry is tested on top of the entries ahead of it, so a change at the front of the queue (a jump, a
+dequeue or a re-enqueue) cancels and rebuilds every group behind it; a group takes about an hour to run. On Dec 2
+2026, 134 of 206 queue runs since 07:00 UTC were cancelled this way, and master merged twice in four hours. The
+queue's policy since then:
+
+1. No jump, dequeue or re-enqueue among the entries whose groups are building (up to the build concurrency, 12 on
+   Dec 2 2026) while they run. The one exception: dequeue just the pull request whose own change breaks groups.
+2. Jumps are batched by the coordinator, in one move, right after a group merges, at most once an hour.
+3. A jumped pull request is never reordered again before it lands.
+4. A re-enqueue after a fix goes to the back, never with `jump: true`, unless the pull request fixes master for
+   everyone.
+5. The CI report counts queue runs cancelled by reordering, per hour; the target is under 10% of runs.
 
 The guarded merge script must retain review, expected-head and required-check
 checks, first verify that master actively requires the queue (refuse if that cannot
@@ -686,7 +772,7 @@ benchmarking caveats: [results/engine-exact.md](results/engine-exact.md) and
 
 | path | contents |
 |---|---|
-| `engine/` | the Rust workspace: engines `modsym`, `ap`, `poly` and `classgroup`; bindings `cli`, `py`, `node`, `wasm`, `web`; `bench` |
+| `engine/` | the Rust workspace: engines `modsym`, `ap`, `poly`, `classgroup`, `galois`, `sym`, `mpoly`, `group`, `hmf`, `lfun` and others; bindings `cli`, `py`, `node`, `web`; `oracle` (tests against FLINT); `bench` |
 | `kernels/` | Rust WebAssembly SIMD kernels (matmul, LU, QR, eigenproblems, SVD, FFT, exp, log) for the numpy runtime |
 | `results/` | write-ups of every experiment, with numbers |
 | `bench/modsym/` | the pure-Python reference implementation and a line-by-line Rust port |
@@ -725,7 +811,10 @@ Most of Sagebrush is MIT OR Apache-2.0. `web/cloud/` is under the Microsoft Refe
 
 A few parts derive from other permissively licensed projects (CPython,
 NumPy, Arm Optimized Routines, fdlibm) or implement another project's
-method with its author's permission (smalljac's, written from scratch);
+method with its author's permission (smalljac's, written from scratch),
+or are ported with their copyright holder's permission (two parts of
+PSAGE, first distributed under the GPL: Hilbert modular forms over
+Q(sqrt(5)) and the modular symbol map of elliptic curves);
 [NOTICE.md](NOTICE.md) lists them with their notices.
 
 ### What each download contains, and under which licenses
@@ -741,7 +830,7 @@ listing every component with its license text, generated by
 | npm `sagebrush`, the standalone executables | the above Rust crates and Cremona data; CPython's parser and some standard-library modules (**PSF License**); code following NumPy (BSD-3-Clause), Arm Optimized Routines (MIT), fdlibm; the notebook page's JavaScript (xterm.js, KaTeX, marked, patchflow and its dependencies: MIT, Apache-2.0, Blue Oak); **KaTeX's fonts (SIL Open Font License 1.1)** | `packages/sagebrush/THIRD-PARTY-NOTICES.txt`; the executables print everything with `sagebrush --licenses` |
 | npm `sagebrush-web` | the Rust crates; CPython's parser (PSF License) | `cdn/THIRD-PARTY-NOTICES.txt` |
 | The web site, sagebrush.space | the same as npm `sagebrush` | [/THIRD-PARTY-NOTICES.txt](https://sagebrush.space/THIRD-PARTY-NOTICES.txt), linked as "Licenses" in the page footer |
-| The desktop app | the web site's contents, plus its native code: Tauri, Wry, Tao and about 400 Rust crates, five of them under the **Mozilla Public License 2.0** (cssparser, cssparser-macros, dtoa-short, option-ext, selectors; used unmodified, source on crates.io). The Linux **AppImage** also bundles shared libraries of the system it was built on (GTK, WebKitGTK and others, mostly **LGPL**), which are dynamically linked and replaceable; they are not listed in the notices. GTK's TIFF image loader, with libtiff and the GPL-licensed libjbig it brings, is removed from the AppImage (`app/strip-appimage.sh`; the build fails if anything still needs them). On Windows and macOS the app uses the operating system's web view. | `THIRD-PARTY-NOTICES.txt` and `THIRD-PARTY-NOTICES-native.txt` in the app (`app/` in the repository) |
+| The desktop app | the web site's contents, plus its native code: Tauri, Wry, Tao and about 400 Rust crates, five of them under the **Mozilla Public License 2.0** (cssparser, cssparser-macros, dtoa-short, option-ext, selectors; used unmodified, source on crates.io). On macOS (Apple silicon) and Linux (x64) the app also contains Node.js, with Node's own license beside its engine (`NODE-LICENSE.txt`); Node.js is not listed in the notices. The Linux **AppImage** also bundles shared libraries of the system it was built on (GTK, WebKitGTK and others, mostly **LGPL**), which are dynamically linked and replaceable; they are not listed in the notices. GTK's TIFF image loader, with libtiff and the GPL-licensed libjbig it brings, is removed from the AppImage (`app/strip-appimage.sh`; the build fails if anything still needs them). On Windows and macOS the app uses the operating system's web view. | `THIRD-PARTY-NOTICES.txt` and `THIRD-PARTY-NOTICES-native.txt` in the app (`app/` in the repository) |
 
 So: everything except the desktop app is permissively licensed throughout
 (MIT, Apache-2.0, BSD-style, PSF, OFL for the fonts, Artistic-2.0 for the

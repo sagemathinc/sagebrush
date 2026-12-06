@@ -18,6 +18,7 @@ import { editProblem, type NotebookEdit } from "./notebook-edit";
 import { authorize, grantFolders, grantProblem, newGrantId, norm, GRANT_ID, type Grant, type TrashEntry } from "./agent-grant";
 import { BRANCHES, within } from "./paths";
 import { entryUrl } from "./entry-url";
+import { IMAGE_BYTES_MAX, isRaster } from "./image-store";
 import { MADE_CHANNEL, type TexMade, type TexMayRun, type TexMayRunYes } from "./agent-made-tex";
 
 /** What the hello's result says (the agent's own claims, shown as such). Over a runner (`link`), the agent's
@@ -35,8 +36,9 @@ export type Hello = { protocol: 1; agent: { name: string; client: string; versio
  * offers "for this turn", its own action and digest (agent-egress.ts); "chat.resume.tag", an agent that gives a
  * chat.resume's tag back on its chat.replay, so the log mirror reads the agent's log apart from the display (mirror.ts);
  * "delegate.1", an agent that takes Delegate's tasks.* requests (pair-delegate-plan-r3.3 §2.5; the page's side is
- * tasks-client.ts); "chat.brief", an agent that drafts a Delegate task's brief from a Pair chat (Delegate briefs). */
-export const FEATURES = ["notebook.edit", "permission.digest", "run.context", "chat.resume", "edit.turn", "chat.steer", "egress.turn", "chat.resume.tag", "delegate.1", "chat.brief", "delegate.run"] as const;
+ * tasks-client.ts); "chat.brief", an agent that drafts a Delegate task's brief from a Pair chat (Delegate briefs);
+ * "workspace.image", an agent that takes a raster image's read as `{entry, rev, image: {base64}}` (imageOut). */
+export const FEATURES = ["notebook.edit", "permission.digest", "run.context", "chat.resume", "edit.turn", "chat.steer", "egress.turn", "chat.resume.tag", "delegate.1", "chat.brief", "delegate.run", "workspace.image"] as const;
 /** The `log` an agent's hello or agent.ready names: its run, as the agent's random hex id; anything else, none. */
 export const logOf = (v: unknown): { instance: string } | undefined => {
   const i = (v as { instance?: unknown } | null)?.instance;
@@ -151,6 +153,8 @@ function entryOut(e: any, origin?: string) {
   if (!e) return null;
   const out: Record<string, unknown> = { path: e.path, kind: e.kind, created: e.created, updated: e.updated };
   for (const k of ["mode", "size", "rev"]) if (e[k] !== undefined) out[k] = e[k];
+  // (a board's copy made without some of its pictures: how many, so the agent knows the copy is incomplete)
+  if (typeof e.picturesLeft === "number" && e.picturesLeft > 0) out.picturesLeft = e.picturesLeft;
   if (e.trashed) out.trashed = { from: e.trashed.from, at: e.trashed.at };
   const u = origin && !e.trashed ? entryUrl(e) : null;
   if (u) out.url = origin + u;
@@ -178,6 +182,20 @@ function contentOut(kind: string, c: unknown, what: string) {
   if (!u) throw new AgentError("storage", "contents in an unknown form");
   if (u.length > MAX) throw tooBig(u.length, what);
   try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(u) }; } catch { return { base64: b64(u) }; }
+}
+// (an image as an agent with "workspace.image" may see it: the rules shared by every place images are kept, at most
+//  IMAGE_BYTES_MAX bytes, so its base64 is at most 5,000,000 characters, the agent's own cap, which it checks again)
+export { IMAGE_BYTES_MAX, isRaster };
+/** A file's contents as bytes, if they are a raster image's; else null (text, a document, other bytes). */
+const imageBytes = (c: unknown): Uint8Array | null => { const u = c instanceof Uint8Array ? c : c instanceof ArrayBuffer ? new Uint8Array(c) : null; return u && isRaster(u) ? u : null; };
+const isImageBytes = (c: unknown) => imageBytes(c) !== null;
+/** A file's bytes, if they are a raster image (else null, read as before): over IMAGE_BYTES_MAX refused with its size
+ * before any encoding. Nothing of the bytes goes into an error. */
+function imageOut(c: unknown, what: string): { base64: string } | null {
+  const u = imageBytes(c);
+  if (!u) return null;
+  if (u.length > IMAGE_BYTES_MAX) throw new AgentError("limit", `${what}: an image of ${u.length} bytes, at most ${IMAGE_BYTES_MAX} for an agent to see`);
+  return { base64: b64(u) };
 }
 /** Contents from the wire (8 MiB at most, refused with their size, never cut). */
 function contentIn(c: any, what: string): unknown {
@@ -243,6 +261,11 @@ export class AgentPairing {
   /** Whether its grant was remembered (kept in IndexedDB with its session, not in a reload record). */
   get remembers(): boolean { return this.remember; }
   private revoked = false;
+  /** Access is already off; only removal of the remembered local material remains. */
+  cleanup: "revoking" | "pending" | null = null;
+  private cleanupJob: Promise<boolean> | null = null;
+  private cleanupRetry: ReturnType<typeof setTimeout> | null = null;
+  private cleanupWait = 1000;
   // (the page's own requests (Delegate's, tasks-client.ts): who hears their answers)
   private ownAnswers: ((msg: any, bytes: number) => boolean) | null = null;
 
@@ -253,7 +276,7 @@ export class AgentPairing {
 
   constructor(
     readonly port: number,
-    how: { code: string } | { session: string; pairingId: string; agent?: { name: string; client: string } } | { link: AgentLink; computer: string },
+    how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string },
     private opts: { verbsFor: (actor: string, host: { owner: () => string | null }) => AgentVerbs; gitBranch?: GitBranch; gitVerbs?: RunVerbs; store: GrantStore; trashEntry: (p: string) => Promise<TrashEntry | null | undefined>; page: { origin: string; path: string }; now?: () => number; WebSocketImpl?: typeof WebSocket; runVerbs?: RunVerbs; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; onCreated?: (c: Created, p: AgentPairing) => void; egressTurn?: boolean; reload?: { storage: ReloadStorage | null; scope: ReloadScope; leaving: () => boolean } },
   ) {
     if ("link" in how) { this.link = how.link; this.computer = how.computer; }
@@ -404,6 +427,8 @@ export class AgentPairing {
     if (this.remember && this.grant.expires !== null) {
       const { delegate: _, ...grant } = this.grant;
       await this.opts.store.putAgentGrant(this.pairingId, { grant, session: this.sessionSecret, port: this.port } satisfies Kept);
+      // A delayed keep must not put key material back after Revoke's delete committed.
+      if (this.revoked) await this.revoke();
     }
   }
 
@@ -460,14 +485,18 @@ export class AgentPairing {
    * has superseded, which must not touch what the person has since chosen. */
   drop(why = "superseded") { this.close(1000, why); }
 
-  /** Revoke: the server told ({}), the socket closed, the kept grant and session forgotten, at once. */
-  async revoke(why = "revoked") {
+  /** Access ends at once. True means the local delete committed; false means revoked, with cleanup pending. */
+  async revoke(why = "revoked"): Promise<boolean> {
+    if (this.cleanupJob) return this.cleanupJob;
     const id = this.pairingId;
     this.revoked = true;
     this.lostRecord = null;
     this.dropReload();
     this.grant = null;
     this.verbs = null;
+    this.sessionSecret = undefined;
+    if (this.hello) delete this.hello.session;
+    this.remember = false;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     if (this.link) {
       // (over a runner: the leg's drain says grant.changed {} and {"unpair":true}, in order, then closes; the pairing
@@ -476,11 +505,45 @@ export class AgentPairing {
       const drained = this.link.disconnect();
       this.end(why);
       await drained;
-      return;
+      return true;
     }
+    this.cleanup = "revoking";
     if (this.sock.readyState === 1) this.send({ jsonrpc: "2.0", method: "grant.changed", params: {} });
     this.close(1000, why);
-    if (id) await this.opts.store.putAgentGrant(id, null);
+    // The closed socket must not retain the hello's session through its open/message closures.
+    this.sock.onopen = null;
+    this.sock.onmessage = null;
+    this.emit();
+    return this.cleanGrant(id);
+  }
+
+  /** Retry local cleanup only: no new connection, grant, or server-side action. */
+  retryCleanup(): Promise<boolean> {
+    if (!this.revoked || !this.cleanup) return Promise.resolve(this.revoked);
+    return this.cleanupJob ?? this.cleanGrant(this.pairingId);
+  }
+
+  private cleanGrant(id: string): Promise<boolean> {
+    if (this.cleanupRetry) { clearTimeout(this.cleanupRetry); this.cleanupRetry = null; }
+    this.cleanup = "revoking";
+    this.emit();
+    const job = (async () => {
+      try {
+        if (id) await this.opts.store.putAgentGrant(id, null);
+        this.cleanup = null;
+        this.cleanupWait = 1000;
+      } catch {
+        // Never call this an active session: the server was revoked and all usable in-memory material dropped.
+        this.cleanup = "pending";
+        this.cleanupRetry = setTimeout(() => { this.cleanupRetry = null; void this.retryCleanup(); }, this.cleanupWait);
+        this.cleanupWait = Math.min(this.cleanupWait * 2, 30000);
+      }
+      this.emit();
+      return this.cleanup === null;
+    })();
+    this.cleanupJob = job;
+    void job.finally(() => { if (this.cleanupJob === job) this.cleanupJob = null; });
+    return job;
   }
 
   private send(m: unknown) { if (this.link) { this.link.send(JSON.stringify(m)); return; } if (this.sock.readyState === 1) this.sock.send(JSON.stringify(m)); }
@@ -600,7 +663,8 @@ export class AgentPairing {
       const extra: Record<string, unknown> = {};
       if (code === "conflict" && method === "workspace.write") {
         // (the current contents, if within the content bound: else the conflict is said without them, and why)
-        try { const r = await verbs!.read((params as any).path); extra.current = { entry: entryOut(r.entry), rev: r.rev, content: contentOut(r.entry.kind, r.content, (params as any).path) }; }
+        // (an image, to an agent that takes images: never as text in an error; it reads it as one)
+        try { const r = await verbs!.read((params as any).path); if (this.images() && isImageBytes(r.content)) extra.currentOmitted = "its current contents are an image: read it"; else extra.current = { entry: entryOut(r.entry), rev: r.rev, content: contentOut(r.entry.kind, r.content, (params as any).path) }; }
         catch (e2: any) { if (e2 instanceof AgentError && e2.code === "limit") extra.currentOmitted = e2.message; }
         // (that read was a wait too: checked again before it is said)
         if (!this.current(g, verbs)) return this.fail(id, "invalid", CHANGED_WHILE_RUNNING);
@@ -613,6 +677,8 @@ export class AgentPairing {
 
   /** Whether this pairing edits notebooks by cell: the page offers it and the agent said it uses it (its hello). */
   private edits() { return !!this.opts.notebookEdit && !!this.hello?.features?.includes("notebook.edit"); }
+  /** Whether this pairing's agent takes a raster image's read as an image (its hello's "workspace.image"). */
+  private images() { return !!this.hello?.features?.includes("workspace.image"); }
 
   /** An agent's edit of a notebook (notebook-edit.ts): its grammar, then the grant as for a write of its path, then the
    * page's own apply (the open notebook's host); the same grant checked after every wait, as for the verbs. */
@@ -771,6 +837,13 @@ export class AgentPairing {
       case "read": {
         const r = await v.read(p.path);
         if (r.entry.kind === "folder") throw new AgentError("invalid", `${p.path} is a folder: list it`);
+        // (a raster image, to an agent that said it takes one: exactly {entry, rev, image}, nothing more; an older
+        //  agent would pass that on as text, so it reads the file as before)
+        const image = this.images() ? imageOut(r.content, p.path) : null;
+        if (image) {
+          if (!Number.isSafeInteger(r.rev) || r.rev < 0) throw new AgentError("storage", `${p.path}: a revision in an unknown form`);
+          return { entry: entryOut(r.entry, url), rev: r.rev, image };
+        }
         // (a notebook's ref, for an edit by cell: the document read, so an edit never reaches another put at its path)
         return { entry: entryOut(r.entry, url), rev: r.rev, content: contentOut(r.entry.kind, r.content, p.path), ...(this.edits() && r.entry.kind === "notebook" && typeof r.entry.ref === "string" ? { ref: r.entry.ref } : {}) };
       }

@@ -119,7 +119,8 @@ fn clear(pk: &Packing, w: u64, z: usize) -> u64 {
     w & !(pk.mask() << pk.shift(z))
 }
 
-/// f as a polynomial in variable z: (the other exponents) -> dense in z.
+/// f as a polynomial in variable z: (the other exponents) -> dense in z
+/// (the entries admitted the dense images: the index is exact).
 fn split(pk: &Packing, f: &SP, z: usize) -> BTreeMap<u64, Vec<u64>> {
     let mut m: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     for &(w, c) in f {
@@ -343,6 +344,11 @@ fn mul_p(pk: &Packing, a: &SP, b: &SP, md: &Modulus) -> SP {
     p.exps.iter().zip(c).map(|(&w, c)| (pk.pack(&pk2.unpack(w)), c as u64)).collect()
 }
 
+/// The bytes reserved per dense slot of the inputs (crate::dense_slots):
+/// pgcd's images are u64 slots, about this many copies at a level (the two
+/// inputs, the gcd and its cofactors, the interpolants).
+const DENSE_BYTES: u64 = 8 * 8;
+
 /// gcd over GF(p) (p large enough for the evaluations), monic in lex.
 pub fn gcd_p(a: &ZPoly, b: &ZPoly, p: u64) -> Result<ZPoly, String> {
     if p < 1 << 20 {
@@ -360,6 +366,8 @@ pub fn gcd_p(a: &ZPoly, b: &ZPoly, p: u64) -> Result<ZPoly, String> {
     if ap.is_empty() && bp.is_empty() {
         return Ok(ZPoly::zero(n));
     }
+    let words: Vec<u64> = ap.iter().chain(&bp).map(|t| t.0).collect();
+    let _dense = crate::reserve_dense("polynomial gcd", crate::dense_slots(&pk, &words), DENSE_BYTES)?;
     for _ in 0..4 {
         let Some((g, abar, bbar)) = pgcd(&pk, &ap, &bp, n, &md) else { continue };
         // checked: G * (A / G) = A and G * (B / G) = B
@@ -433,6 +441,8 @@ pub fn gcd_cofactors(a: &ZPoly, b: &ZPoly) -> Result<(ZPoly, ZPoly, ZPoly), Stri
         // a monomial: gcd 1 after the contents
         (one(n, bits), a1, b1)
     } else {
+        let words: Vec<u64> = a1.exps.iter().chain(&b1.exps).copied().collect();
+        let _dense = crate::reserve_dense("polynomial gcd", crate::dense_slots(&pk, &words), DENSE_BYTES)?;
         modular(&pk, &a1, &b1)?
     };
     // the contents back: a = (ia / ci) (ma / mc) * ca * (ci mc core)

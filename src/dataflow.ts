@@ -70,7 +70,7 @@ const STAR_EXAMPLES: Record<string, [string, string]> = {
   numpy: ["import numpy as np", "array, linspace"],
   math: ["import math", "sqrt, pi"],
   "sage.all": ["import sage.all as sage", "EllipticCurve, QQ"],
-  sympy: ["import sympy as sp", "symbols, solve"],
+  sympy: ["import sympy as sp", "diff, Matrix"],
 };
 
 /** Why `from m import *` is refused, and the way forward (Sagebrush's words). */
@@ -494,12 +494,15 @@ class Visitor {
  * `var('x y')` (or `function('f')`) defines its names, as running it does.
  */
 export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean } = {}): CellAnalysis {
+  // (R, lib/_rill: no def/use analysis yet, and R is never parsed as Python: the cell defines and reads nothing the
+  // graph sees, so cells run in page order and nothing reruns on its account; an R notebook is not reactive)
+  if (opts.mode === "r") return { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set() };
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");
   // (IPython's obj? help lines and magics, as the notebook runs them: the
   // code %time and %timeit run is in the tree, %timeit's in its own function)
   const ipython = !isTranslated(opts.mode);
-  if (ipython) source = ipythonSyntax(source);
+  if (ipython) source = ipythonSyntax(source, opts.mode === "sage");
   if (opts.mode === "sage") source = preparse(source);
   // (the translation's `from _magma import *` brings Magma's functions, not the notebook's names)
   else if (opts.mode === "magma") source = magmaToPython(source, "<cell>").replace(/^from _magma import \*\n/, "");

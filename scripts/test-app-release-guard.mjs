@@ -143,6 +143,20 @@ if (cond) {
     }
     ok(got === signs, `${what}: ${signs ? "signs" : "never signs"} (the condition says ${got})`);
   }
+  // (the page a signed app ships takes only published modules of pins that record its own source: its wasm-modules
+  // step's release input is true on every case that signs, design/wasm-artifacts.md section 13)
+  const pageJob = /^  page:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\n|(?![\s\S]))/m.exec(text)?.[1] ?? "";
+  const rel = /uses: \.\/\.github\/actions\/wasm-modules\n\s+with:\n(?:\s+[a-z-]+: .*\n)*?\s+release: \$\{\{\s*([\s\S]*?)\s*\}\}\n/.exec(pageJob)?.[1];
+  ok(rel !== undefined, "page's wasm-modules step has a release input");
+  if (rel !== undefined) {
+    for (const [what, event_name, ref, inputs, repository, signs] of cases) {
+      if (!signs) continue;
+      let got;
+      try { got = evaluate(rel, ctxOf(event_name, ref, inputs, repository)); } catch (e) { ok(false, `page's release input, ${what}: ${e.message}`); continue; }
+      ok(got === true, `${what}: the page's modules are a release's (published, current pins only); the input says ${got}`);
+    }
+    ok(evaluate(rel, ctxOf("pull_request", "refs/pull/1/merge", {}, REPO)) === false && evaluate(rel, ctxOf("push", "refs/heads/master", {}, REPO)) === false, "a pull request and a master push: not a release (a pending pin builds)");
+  }
   // (never after a page that failed, was skipped or was cancelled, nor in a cancelled run)
   const TAG = ["push", "refs/tags/app-v0.4.0", {}, REPO];
   for (const [what, page, cancelled] of [["the page failed", "failure", false], ["the page was skipped", "skipped", false], ["the page was cancelled", "cancelled", false], ["the run was cancelled", "success", true]]) {
@@ -172,6 +186,20 @@ ok(imported > 0, "a step imports the Apple credentials");
 const fetchAt = at(/^\s*(?:run: )?cargo fetch --locked\s*$/m), bundleAt = at(/node app\/engine\/bundle\.mjs/);
 ok(fetchAt >= 0 && fetchAt < imported, "the app's Rust dependencies are fetched (cargo fetch --locked) before the credentials are imported");
 ok(bundleAt >= 0 && bundleAt < imported, "the engine is bundled (its Node downloaded) before the credentials are imported");
+// The native engine: built before the import (its crates fetched then); after it, signed with the app's identity and
+// copied into the bundle's engine folder BEFORE Tauri builds the app (build.rs pins the SHA-256 of the signed file,
+// and the engine's loader refuses any other bytes); after the build, the bundled copy checked to be that signed file
+{
+  const named = (re) => steps.findIndex((st) => re.test(st.name));
+  const builtAt = at(/cargo build --release --locked -p sagebrush-node/), signNativeAt = named(/^Sign and bundle the native engine$/);
+  const tauriBuildAt = at(/tauri build --ci --bundles /), checkedAt = named(/^The bundled native engine is the signed one$/);
+  ok(builtAt >= 0 && builtAt < imported, "the native engine is built before the credentials are imported");
+  ok(signNativeAt > imported && signNativeAt < tauriBuildAt, "the native engine is signed and bundled after the import and before the app is built");
+  const sn = signNativeAt >= 0 ? steps[signNativeAt].text : "";
+  const signAt = sn.search(/codesign --force --sign "\$SIGN_ID" --options runtime --timestamp/), copyAt = sn.search(/install -m 0755 [^\n]* app\/src-tauri\/engine\/sagebrush-engine\.node/);
+  ok(signAt >= 0 && copyAt > signAt, "the native engine is signed (hardened runtime, a secure timestamp) before it is copied into the bundle");
+  ok(checkedAt > tauriBuildAt && /\bcmp app\/src-tauri\/engine\/sagebrush-engine\.node /.test(steps[checkedAt]?.text ?? "") && /codesign --verify --strict/.test(steps[checkedAt]?.text ?? ""), "after the app is built, its native engine is checked to be the signed file, its signature intact");
+}
 // (after the import: none of the known download commands, and every tauri or cargo step offline)
 const DOWNLOADS = /\b(?:cargo fetch|cargo install|rustup|npm (?:install|ci|i)\b|npx|pnpm|yarn|bun (?:install|add)|curl|wget|bundle\.mjs|brew)\b|actions\/(?:checkout|download-artifact|setup-|cache)/;
 // (tauri or cargo as a command: a build, a test, a bundle; not a path such as app/src-tauri)
@@ -334,6 +362,10 @@ if (jit) {
   const signStep = check.slice(sign, verify);
   ok(/cache-dependencies: false/.test(signStep) && /exclude-environment-credential: true/.test(signStep) && /exclude-azure-cli-credential: false/.test(signStep), "the sign step uses the Azure CLI sign-in alone, with no cache");
   ok(/timestamp-rfc3161: http:\/\/timestamp\.acs\.microsoft\.com/.test(signStep), "the signature is timestamped (RFC 3161)");
+  // (the sign-in is tenant-level: the identity's one role is on the certificate profile, so it sees no subscription,
+  //  and a subscription-id would make azure/login fail with "No subscriptions found" (the first real run, Nov 24))
+  const loginStep = check.slice(login, sign);
+  ok(/^\s+allow-no-subscriptions: true$/m.test(loginStep) && !/subscription-id|AZURE_SUBSCRIPTION_ID/.test(ws), "the sign-in allows no subscription and names none");
   ok(/files: \$\{\{ runner\.temp \}\}\\probe\\sagebrush-signing-probe\.exe/.test(signStep) && !/files-folder|files-catalog/.test(signStep), "the sign step signs the throwaway probe alone");
   const verifyStep = check.slice(verify, upload);
   ok(/verify \/pa \/all/.test(verifyStep) && /Get-AuthenticodeSignature/.test(verifyStep) && /TimeStamperCertificate/.test(verifyStep), "the check runs signtool verify /pa /all and Get-AuthenticodeSignature, timestamp included");

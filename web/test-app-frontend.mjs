@@ -42,11 +42,71 @@ ok(policyOf(policyMts.replace(`"connect-src 'none'",`, "CONNECT,")) === null && 
 ok(!!policy && /connect-src 'none'/.test(policy) && appServes(libRs, policy), "the app serves shell/worker-boot.js with the site's shell worker policy (lib.rs = csp-policy.mts)");
 // (an example's page in File > Examples…'s sandboxed iframe, an opaque origin, loads KaTeX cross-origin: the app's
 // server gives /katex/* and /examples/* CORP, as web/_headers does on the site)
-const corp = (rs) => /if path\.starts_with\("\/katex\/"\) \|\| path\.starts_with\("\/examples\/"\) \{\s*headers\.push\(\("Cross-Origin-Resource-Policy", "cross-origin"\.into\(\)\)\);/.test(rs);
+const corp = (rs) => /if path\.starts_with\("\/katex\/"\) \|\| path\.starts_with\("\/examples\/"\) \|\| path == "\/sagebrush-ipc-probe\.js" \{\s*headers\.push\(\("Cross-Origin-Resource-Policy", "cross-origin"\.into\(\)\)\);/.test(rs);
 ok(corp(libRs) && /^\/katex\/\*\n  Cross-Origin-Resource-Policy: cross-origin$/m.test(readFileSync(join(here, "_headers"), "utf8")), "the app serves /katex/* and /examples/* with Cross-Origin-Resource-Policy: cross-origin, as the site does /katex/* (web/_headers)");
 ok(!corp(libRs.replace('"/katex/"', '"/kat/"')) && !corp(libRs.replace('"cross-origin".into()', '"same-origin".into()')), "a lib.rs rule on another path, or another policy: refused");
 ok(!appServes(libRs.replace("connect-src 'none'; ", ""), policy) && !appServes(libRs.replace(`path == "/shell/worker-boot.js"`, `path == "/shell/worker.js"`), policy),
   "a lib.rs policy other than the site's, or on another path: refused");
+
+// The app's pages' policy (A4: app/page-csp.ts writes it into app/dist/page-csp.json, lib.rs serve_page sends it with
+// every page, and the page has no window.__TAURI__ global, tauri.conf.json): the notebook page's is exactly the
+// site's (web/dist/_headers' "/") with Tauri's IPC, its inline scripts' hashes the same; any other page with none
+// gets the policy without a hash; the server sends it with every HTML response; the desktop app has no IPC global,
+// the phone apps keep theirs (their pages use its fs and dialog plugins)
+const policies = JSON.parse(readFileSync(join(here, "..", "app", "dist", "page-csp.json"), "utf8"));
+const siteRoot = /^\/\n  Content-Security-Policy: ([^\n]*)$/m.exec(readFileSync(join(here, "dist", "_headers"), "utf8"))?.[1];
+const IPC = " ipc: http://ipc.localhost";
+ok(!!siteRoot && policies["index.html"] === siteRoot.replace(/(connect-src [^;]*)/, `$1${IPC}`), "the app's notebook page has the site's policy, its scripts' hashes the same, with Tauri's IPC");
+ok(!!siteRoot && !policies["*"].includes("sha256-") && policies["*"] === siteRoot.replace(/ 'sha256-[^']*'/g, "").replace(/(connect-src [^;]*)/, `$1${IPC}`), "a page with no entry: the same policy without a hash");
+ok(!Object.keys(policies).some((k) => k.startsWith("signer/")), "the approvals window's pages aren't the server's (signer/, its own policy)");
+// (the packaged output shell's script hash, which the site's policies list on every page that shows outputs, web/csp.ts:
+// on every app page as well, merged and sorted as the site's; "*" without; a file that isn't one hash refused)
+{
+  const shell = "'sha256-" + "A".repeat(43) + "='";
+  const bad = join(mkdtempSync(join(tmpdir(), "sb-app-shell-hash-")), "shell-script-hash");
+  writeFileSync(bad, "not a hash\n");
+  const probe = spawnSync("bun", ["-e", `import { pagePolicies, outputShellHashes } from ${JSON.stringify(join(here, "..", "app", "page-csp.ts"))};
+    const dir = ${JSON.stringify(join(here, "..", "app", "dist"))};
+    let refused = false; try { outputShellHashes(${JSON.stringify(bad)}); } catch { refused = true; }
+    console.log(JSON.stringify({ with: pagePolicies(dir, [${JSON.stringify(shell)}]), without: pagePolicies(dir, []), refused }));`], { encoding: "utf8", maxBuffer: 64 << 20 });
+  rmSync(join(bad, ".."), { recursive: true, force: true });
+  let r = null;
+  try { r = JSON.parse(probe.stdout); } catch {}
+  const pages = r ? Object.keys(r.with).filter((k) => k !== "*") : [];
+  const sortedIn = (p) => { const h = /script-src 'self' 'wasm-unsafe-eval' ([^;]*)/.exec(p)?.[1]?.split(" ") ?? []; return h.includes(shell) && h.join(" ") === [...h].sort().join(" "); };
+  ok(!!r && pages.length > 0 && pages.every((k) => sortedIn(r.with[k])) && !r.with["*"].includes(shell) && pages.every((k) => r.without[k] === r.with[k].replace(" " + shell, "").replace("'wasm-unsafe-eval' " + shell, "'wasm-unsafe-eval'")) && r.refused,
+    `the output shell's script hash on every app page, sorted in, not on "*"; without it each page's policy as before; a bad hash file refused: ${r ? pages.length + " pages" : probe.stderr.slice(0, 300)}`);
+}
+// (by the response's type, PageCsp::for_response: an HTML page its own policy; an SVG or XML document the one that runs
+// nothing; anything else none, lib.rs's own test covers each)
+const sendsCsp = (rs) => rs.includes(`if let Some(policy) = csp.for_response(&path, &asset.mime_type) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
+  rs.includes(`if m == "text/html" {\n            Some(self.of(path))`) &&
+  rs.includes(`let csp = PageCsp::from_json(&assets.get("/page-csp.json".into())`);
+ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &asset.mime_type)`, `csp.for_response("/", &asset.mime_type)`)),
+  "the app's server sends each page its policy (lib.rs), and a change to it is seen");
+const conf = (p) => JSON.parse(readFileSync(join(here, "..", "app", "src-tauri", p), "utf8"));
+ok(conf("tauri.conf.json").app.withGlobalTauri === false && conf("tauri.android.conf.json").app.withGlobalTauri === true && conf("tauri.ios.conf.json").app.withGlobalTauri === true,
+  "no window.__TAURI__ in the desktop app's pages (tauri.conf.json); the phone apps keep it");
+
+// The page's capability (app/src-tauri/capabilities/default.json, for the page's exact origin only, nav.rs): only the
+// commands the page calls.  Each allow-<command> is called by name somewhere in the page's code (web/, and the app's
+// settings script, which runs in each page); and of Tauri's own, only listening to events and the window's title
+// (the page's event listeners, web/tauri-ipc.ts; File > Open's title), never core:default (paths, app and window
+// details, menus) or a plugin's
+const capability = conf(join("capabilities", "default.json"));
+const pageCode = (() => {
+  const out = [];
+  const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) { if (!["dist", "node_modules"].includes(e.name)) walk(p); } else if (/\.(m?[jt]s|html)$/.test(e.name) && !/^test-/.test(e.name)) out.push(readFileSync(p, "utf8")); } };
+  walk(here);
+  out.push(readFileSync(join(here, "..", "app", "src-tauri", "src", "settings-init.js"), "utf8"));
+  return out.join("\n");
+})();
+const called = (cmd) => new RegExp(`invoke\\(\\s*"${cmd.replace(/[|]/g, "\\|")}"`).test(pageCode);
+const unused = capability.permissions.filter((p) => typeof p === "string" && p.startsWith("allow-")).map((p) => p.slice(6).replace(/-/g, "_")).filter((c) => !called(c));
+ok(unused.length === 0, `every command the page's capability allows is one the page calls${unused.length ? ": not called: " + unused.join(", ") : ""}`);
+const core = capability.permissions.filter((p) => typeof p !== "string" || !p.startsWith("allow-"));
+ok(JSON.stringify(core) === JSON.stringify(["core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-set-title"]) && called("plugin:event|listen") && called("plugin:event|unlisten") && called("plugin:window|set_title"),
+  "of Tauri's own, only listening to events and the window's title, each called: " + JSON.stringify(core));
 
 // (each change on a copy, undone after)
 const dir = mkdtempSync(join(tmpdir(), "sb-app-frontend-"));
@@ -119,7 +179,9 @@ try {
   r = check();
   ok(r.status === 1 && r.out.includes(`pkgset/${S}.json: missing from app/dist`), "the set's index left out: refused");
   back();
-  const pkg = readdirSync(join(copy, "pkg"))[0];
+  // (the package the Terminal's set pins: pkg/ holds other sets' packages too, so not merely its first file)
+  const shellSet = JSON.parse(readFileSync(join(copy, "pkgset", `${S}.json`), "utf8"));
+  const pkg = `${Object.values(shellSet.packages)[0].js.sha256}.json`;
   back = moveAway(`pkg/${pkg}`);
   r = check();
   ok(r.status === 1 && r.out.includes(`pkg/${pkg} (`) && r.out.includes("missing from app/dist"), "the set's package left out: refused");
@@ -133,6 +195,16 @@ try {
   r = check();
   ok(r.status === 1 && r.out.includes("./more/feature.js: the page names it, but app/dist has no more/feature.js"), "a page import of a module the app doesn't ship: refused");
   writeFileSync(page, html);
+
+  // (each page's policy: a page's inline script changed after page-csp.json was written, refused; and the file left out)
+  writeFileSync(page, html.replace("</body>", "<script>window.added = 1;</script></body>"));
+  r = check();
+  ok(r.status === 1 && r.out.includes("page-csp.json: ") && r.out.includes("not the pages' policies"), "a page's inline script not in page-csp.json: refused");
+  writeFileSync(page, html);
+  back = moveAway("page-csp.json");
+  r = check();
+  ok(r.status === 1 && r.out.includes("page-csp.json: "), "page-csp.json left out: refused");
+  back();
 
   ok(check().status === 0, "the copy, each change undone, passes again");
 } finally {

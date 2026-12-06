@@ -1,0 +1,85 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== frame-new-row.dtypes
+
+a    float32
+dtype: object
+== frame-new-row-sum
+np.float32(3.3554432e+07)
+== series-new-row
+
+0    1.0
+1    2.0
+2    NaN
+dtype: float32
+== series-new-row-add
+
+0    16777216.0
+1    16777218.0
+2           NaN
+dtype: float32
+== concat-outer.dtypes
+
+0    float32
+1    float32
+dtype: object
+== concat-outer
+
+     0    1
+0  1.0  NaN
+1  2.0  NaN
+5  NaN  3.5
+== frame-two-columns.dtypes
+
+a    float32
+b    float32
+dtype: object
+== frame-reorder.dtypes
+
+a    float32
+dtype: object
+== frame-subset.dtypes
+
+a    float32
+dtype: object
+== float64-new-row
+
+0    1.0
+1    2.0
+2    NaN
+dtype: float64
+== int-new-row
+
+0    1.0
+1    2.0
+2    NaN
+dtype: float64
+== bool-new-row
+
+0     True
+1    False
+2      NaN
+dtype: object
+== str-new-row
+
+0      a
+2    NaN
+dtype: str
+== float32-sum-with-nan
+np.float32(1.6777216e+07)

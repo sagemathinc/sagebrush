@@ -1,0 +1,40 @@
+{
+ "lib/_sage_nf.py ::  :: _QUADRATIC_FORMS_CHECK_LIMIT = 10**5 #0": {
+  "class": "3",
+  "owner": "number fields",
+  "row": "inv-28"
+ },
+ "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
+  "class": "coverage",
+  "owner": "number fields (@sagebrush-sage2)",
+  "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+ },
+ "lib/_sage_nf.py :: NumberField :: raise NotImplementedError(\"relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; \" #0": {
+  "class": "coverage",
+  "owner": "number fields (@sagebrush-sage2)",
+  "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
+  "class": "3",
+  "owner": "number fields"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.class_group :: session limits nf.certify_norm_max and nf.certify_index_max make it #0": {
+  "class": "3",
+  "owner": "number fields"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.coerce :: raise NotImplementedError(\"coerce: a number field coerces its own elements, integers and rationals\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "K.coerce(x) for x other than the field's own elements, integers and rationals (Sage has more maps, e.g. from an order): not available yet; another number field's element is refused with Sage's TypeError"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.has_coerce_map_from :: raise NotImplementedError(\"has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
+ },
+ "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ }
+}

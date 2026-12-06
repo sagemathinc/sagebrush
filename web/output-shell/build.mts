@@ -33,6 +33,13 @@ export async function buildOutputShell(build: (o: any) => Promise<any>, entry: s
   };
 }
 
+/**
+ * The packaged page as a bundle's __SB_OUTPUT_SHELL__: each "<script" and "</script" with its "<" as a NUL, so the
+ * bundle holding it (the notebook page's, inlined in index.html) never has a script tag in it, which would end its own
+ * script early. output-frames.js puts each "<" back (PACKAGED_SHELL): the very page, its script's hash unchanged.
+ */
+export const packShell = (srcdoc: string): string => srcdoc.replace(/<(\/?script)/gi, "\u0000$1");
+
 /** The hosted shell's files for one environment's site: its page and the response headers the site serves it with. */
 export function hostedShellFiles(built: { hosted: string; scriptHash: string; styleHash: string }, ancestors: string[]): Record<string, string> {
   const policy = outputShellPolicy([built.scriptHash], [built.styleHash], ancestors.length ? ancestors : ["'none'"]);

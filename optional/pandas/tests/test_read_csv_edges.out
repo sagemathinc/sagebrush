@@ -1,0 +1,551 @@
+== header a,a,a.1
+['a', 'a.2', 'a.1']
+== header a,a,a
+['a', 'a.1', 'a.2']
+== header a,a.1,a
+['a', 'a.1', 'a.2']
+== header a,a,a.1,a.1
+['a', 'a.2', 'a.1', 'a.1.1']
+== header b,a,a,a.1,a.2
+['b', 'a', 'a.3', 'a.1', 'a.2']
+== header usecols a.1
+
+   a.1
+0   30
+== usecols empty
+(0, 0)
+== skiprows after quoted newline
+
+   a     b
+0  1  x\ny
+== skiprows the quoted record
+
+   a  b
+0  2  z
+== skiprows later
+
+   a     b
+0  1  x\ny
+1  2     z
+== skiprows crlf
+
+   a       b
+0  1  x\r\ny
+== empty int64
+((0, 1), ['int64'], ['a'])
+== empty dict
+((0, 2), ['float64', 'bool'], ['a', 'b'])
+== empty nrows 0
+((0, 1), ['int64'], ['a'])
+== empty str
+((0, 1), ['str'], ['a'])
+== empty names
+((0, 1), ['int64'], ['x'])
+== empty no dtype
+((0, 1), ['object'], ['a'])
+== nrows True
+!! ValueError: 'nrows' must be an integer >=0
+== nrows False
+!! ValueError: 'nrows' must be an integer >=0
+== nrows 1.0
+[1]
+== nrows 2.0
+[1, 2]
+== nrows 1.5
+!! ValueError: 'nrows' must be an integer >=0
+== nrows 0
+[]
+== nrows 1
+[1]
+== nrows -1
+!! ValueError: 'nrows' must be an integer >=0
+== nrows inf
+!! OverflowError: cannot convert float infinity to integer
+== quoted empty record
+
+   a
+0   
+1  1
+== quoted empty record, default NA
+
+     a
+0  NaN
+1  1.0
+== blank line
+
+   a
+0  1
+== quoted empty header
+
+   Unnamed: 0
+0           1
+== dtype float64 '1_000'
+!! ValueError: cannot safely convert passed user dtype of float64 for object dtyped data in column 0
+== dtype int64 '1.0'
+[1]
+== dtype float64 'TRUE'
+[1.0]
+== dtype int64 '1_000'
+!! ValueError: cannot safely convert passed user dtype of int64 for object dtyped data in column 0
+== dtype int64 ' 1'
+[1]
+== dtype int64 '1e3'
+[1000]
+== dtype int64 'True'
+[1]
+== dtype int64 '1.5'
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== dtype float64 'true'
+[1.0]
+== dtype int64 'x'
+!! ValueError: invalid literal for int() with base 10: 'x'
+== dtype float64 '18446744073709551615'
+[1.8446744073709552e+19]
+== dtype int64 '18446744073709551615'
+!! ValueError: cannot safely convert passed user dtype of int64 for uint64 dtyped data in column 0
+== dtype float64 'NA'
+[nan]
+== dtype int64 'NA'
+!! ValueError: Integer column has NA values in column 0
+== dtype int64 '1\nNA'
+!! ValueError: Integer column has NA values in column 0
+== dtype float64 'TRUE\nNA'
+[1.0, nan]
+== dtype int64 'TRUE\nNA'
+!! ValueError: cannot safely convert passed user dtype of int64 for <class 'numpy.bool'> dtyped data in column 0 due to NA values
+== dtype float64 '1.5\nx'
+!! ValueError: could not convert string to float: 'x'
+== dtype float64 '1e400'
+[inf]
+== dtype int64 '9223372036854775808'
+!! ValueError: cannot safely convert passed user dtype of int64 for uint64 dtyped data in column 0
+== dtype int64 '1e19'
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== dtype int64 '1\n2.5'
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== dtype float64 '-0'
+[-0.0]
+== dtype float64 '-0\n1'
+[-0.0, 1.0]
+== dtype int64 'True\nFalse'
+[1, 0]
+== dtype int64 '-9223372036854775809'
+!! OverflowError: Overflow
+== dtype float64 '-9223372036854775809'
+[-9.223372036854776e+18]
+== dtype float64 'TRUE\nx'
+!! ValueError: could not convert string to float: 'TRUE'
+== dtype float64 '1\nTRUE'
+!! ValueError: could not convert string to float: 'TRUE'
+== dtype float64 '007'
+[7.0]
+== dtype int64 '1.0\n2'
+[1, 2]
+== na_values 0 and -0
+[nan, 1.5]
+== na_values 0 and 0.0
+[nan, 1.5]
+== na_values 0, ints
+[0, 1]
+== na_values 1.5 and 1.50
+[nan, 2.0]
+== na_values 0, forced float64
+[nan, 1.0]
+== bool index with missing
+Index([1.0, nan], dtype='float64', name='a')
+== bool index
+Index([True, False], dtype='bool', name='a')
+== int index with missing
+Index([1.0, nan], dtype='float64', name='a')
+== na_values [0] on '0\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['0'] on '0\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values [0.0] on '0\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['-0'] on '0\n-0\n1'
+[nan, nan, 1.0]
+== na_values [1] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values [True] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values [1.5] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values ['1e0'] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values [0] on '-0\n0'
+[0.0, nan]
+== na_values ['0'] on '-0\n0'
+[0.0, nan]
+== na_values [0.0] on '-0\n0'
+[0.0, nan]
+== na_values ['-0'] on '-0\n0'
+[nan, nan]
+== na_values [1] on '-0\n0'
+[0, 0]
+== na_values [True] on '-0\n0'
+[0, 0]
+== na_values [1.5] on '-0\n0'
+[0, 0]
+== na_values ['1e0'] on '-0\n0'
+[0, 0]
+== na_values [0] on '0\n-0'
+[nan, 0.0]
+== na_values ['0'] on '0\n-0'
+[nan, 0.0]
+== na_values [0.0] on '0\n-0'
+[nan, 0.0]
+== na_values ['-0'] on '0\n-0'
+[nan, nan]
+== na_values [1] on '0\n-0'
+[0, 0]
+== na_values [True] on '0\n-0'
+[0, 0]
+== na_values [1.5] on '0\n-0'
+[0, 0]
+== na_values ['1e0'] on '0\n-0'
+[0, 0]
+== na_values [0] on 'NA\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['0'] on 'NA\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values [0.0] on 'NA\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['-0'] on 'NA\n-0\n1'
+[nan, nan, 1.0]
+== na_values [1] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values [True] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values [1.5] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values ['1e0'] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values [0] on '1\nNA\n-0'
+[1.0, nan, 0.0]
+== na_values ['0'] on '1\nNA\n-0'
+[1.0, nan, 0.0]
+== na_values [0.0] on '1\nNA\n-0'
+[1.0, nan, 0.0]
+== na_values ['-0'] on '1\nNA\n-0'
+[1.0, nan, nan]
+== na_values [1] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values [True] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values [1.5] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values ['1e0'] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values [0] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values ['0'] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values [0.0] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values ['-0'] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values [1] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values [True] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values [1.5] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values ['1e0'] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values [0] on '-0\n0.5'
+[nan, 0.5]
+== na_values ['0'] on '-0\n0.5'
+[nan, 0.5]
+== na_values [0.0] on '-0\n0.5'
+[nan, 0.5]
+== na_values ['-0'] on '-0\n0.5'
+[nan, 0.5]
+== na_values [1] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values [True] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values [1.5] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values ['1e0'] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values [0] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values ['0'] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values [0.0] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values ['-0'] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values [1] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values [True] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values [1.5] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values ['1e0'] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values [0] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values ['0'] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values [0.0] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values ['-0'] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values [1] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values [True] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values [1.5] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values ['1e0'] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values padded text
+[0, 1]
+== forced float64, -0 before NA
+[0.0, '-0.0', nan]
+== forced float64, -0 before a float
+['-0.0', 1.0, 0.5]
+== forced int64 past uint64
+!! OverflowError: Overflow
+== header ,Unnamed: 0
+['Unnamed: 0.1', 'Unnamed: 0']
+== header ,Unnamed: 0,Unnamed: 0
+['Unnamed: 0.2', 'Unnamed: 0', 'Unnamed: 0.1']
+== header Unnamed: 1,
+['Unnamed: 1', 'Unnamed: 1.1']
+== header a,,a,Unnamed: 1
+['a', 'Unnamed: 1.1', 'a.1', 'Unnamed: 1']
+== header ,,Unnamed: 1,Unnamed: 0.1
+['Unnamed: 0', 'Unnamed: 1.1', 'Unnamed: 1', 'Unnamed: 0.1']
+== header a,a,a.1,a.2,a
+['a', 'a.3', 'a.1', 'a.2', 'a.4']
+== header x.1,x,x,x.1
+['x.1', 'x', 'x.2', 'x.1.1']
+== header Unnamed: 0,
+['Unnamed: 0', 'Unnamed: 1']
+== header ,a,Unnamed: 0.1,Unnamed: 0
+['Unnamed: 0.2', 'a', 'Unnamed: 0.1', 'Unnamed: 0']
+== usecols beside an unnamed column
+
+   Unnamed: 0
+0           2
+== dtype {'a': 'float64'} on a,a,a.1
+((1, 3), ['float64', 'float64', 'int64'], ['a', 'a.2', 'a.1'])
+== dtype {'a.1': 'float64'} on a,a,a.1
+((1, 3), ['int64', 'int64', 'float64'], ['a', 'a.2', 'a.1'])
+== dtype {'a': 'float64', 'a.2': 'str'} on a,a,a.1
+((1, 3), ['float64', 'str', 'int64'], ['a', 'a.2', 'a.1'])
+== dtype for an unnamed column
+((1, 2), ['float64', 'int64'], ['Unnamed: 0', 'x'])
+== dtype int64 '-9223372036854775808.0'
+[-9223372036854775808]
+== dtype int64 '-9.223372036854776e18'
+[-9223372036854775808]
+== dtype int64 '-9223372036854775808\n1.0'
+[-9223372036854775808, 1]
+== dtype int64 '9.223372036854776e18'
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== dtype int64 '-9223372036854777856.0'
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 'true' na_values None
+[1.0]
+== forced int64 'true' na_values None
+[1]
+== forced float64 'true' na_values [0]
+[1.0]
+== forced int64 'true' na_values [0]
+[1]
+== forced float64 'true' na_values [1]
+[1.0]
+== forced int64 'true' na_values [1]
+[1]
+== forced float64 'true' na_values ['1.0']
+[1.0]
+== forced int64 'true' na_values ['1.0']
+[1]
+== forced float64 'False' na_values None
+[0.0]
+== forced int64 'False' na_values None
+[0]
+== forced float64 'False' na_values [0]
+[0.0]
+== forced int64 'False' na_values [0]
+[0]
+== forced float64 'False' na_values [1]
+[0.0]
+== forced int64 'False' na_values [1]
+[0]
+== forced float64 'False' na_values ['1.0']
+[0.0]
+== forced int64 'False' na_values ['1.0']
+[0]
+== forced float64 'TRUE\nfalse' na_values None
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values None
+[1, 0]
+== forced float64 'TRUE\nfalse' na_values [0]
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values [0]
+[1, 0]
+== forced float64 'TRUE\nfalse' na_values [1]
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values [1]
+[1, 0]
+== forced float64 'TRUE\nfalse' na_values ['1.0']
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values ['1.0']
+[1, 0]
+== forced float64 '-0.0' na_values None
+['-0.0']
+== forced int64 '-0.0' na_values None
+[0]
+== forced float64 '-0.0' na_values [0]
+[nan]
+== forced int64 '-0.0' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '-0.0' na_values [1]
+['-0.0']
+== forced int64 '-0.0' na_values [1]
+[0]
+== forced float64 '-0.0' na_values ['1.0']
+['-0.0']
+== forced int64 '-0.0' na_values ['1.0']
+[0]
+== forced float64 '-0.0\n1' na_values None
+['-0.0', 1.0]
+== forced int64 '-0.0\n1' na_values None
+[0, 1]
+== forced float64 '-0.0\n1' na_values [0]
+[nan, 1.0]
+== forced int64 '-0.0\n1' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '-0.0\n1' na_values [1]
+['-0.0', nan]
+== forced int64 '-0.0\n1' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '-0.0\n1' na_values ['1.0']
+['-0.0', nan]
+== forced int64 '-0.0\n1' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values None
+[0.0, 0.5]
+== forced int64 '0\n0.5' na_values None
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values [0]
+[nan, 0.5]
+== forced int64 '0\n0.5' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values [1]
+[0.0, 0.5]
+== forced int64 '0\n0.5' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values ['1.0']
+[0.0, 0.5]
+== forced int64 '0\n0.5' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1e0\n2' na_values None
+[1.0, 2.0]
+== forced int64 '1e0\n2' na_values None
+[1, 2]
+== forced float64 '1e0\n2' na_values [0]
+[1.0, 2.0]
+== forced int64 '1e0\n2' na_values [0]
+[1, 2]
+== forced float64 '1e0\n2' na_values [1]
+[nan, 2.0]
+== forced int64 '1e0\n2' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1e0\n2' na_values ['1.0']
+[nan, 2.0]
+== forced int64 '1e0\n2' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values None
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values None
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values [0]
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values [1]
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values ['1.0']
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1\nNA' na_values None
+[1.0, nan]
+== forced int64 '1\nNA' na_values None
+!! ValueError: Integer column has NA values in column 0
+== forced float64 '1\nNA' na_values [0]
+[1.0, nan]
+== forced int64 '1\nNA' na_values [0]
+!! ValueError: Integer column has NA values in column 0
+== forced float64 '1\nNA' na_values [1]
+[nan, nan]
+== forced int64 '1\nNA' na_values [1]
+!! ValueError: Integer column has NA values in column 0
+== forced float64 '1\nNA' na_values ['1.0']
+[nan, nan]
+== forced int64 '1\nNA' na_values ['1.0']
+!! ValueError: Integer column has NA values in column 0
+== wide '1\nNA\n18446744073709551615' float64
+[1.0, nan, 1.8446744073709552e+19]
+== wide '1\nNA\n18446744073709551615' int64
+!! ValueError: Cannot convert to numerical dtype
+== wide '1\nNA\n-9223372036854775809' float64
+[1.0, nan, -9.223372036854776e+18]
+== wide '1\nNA\n-9223372036854775809' int64
+!! OverflowError: Overflow
+== wide 'NA\n1\n18446744073709551615' float64
+[nan, 1.0, 1.8446744073709552e+19]
+== wide 'NA\n1\n18446744073709551615' int64
+!! ValueError: Cannot convert to numerical dtype
+== wide '1\nNA\n18446744073709551615\n1.5' float64
+[1.0, nan, 1.8446744073709552e+19, 1.5]
+== wide '1\nNA\n18446744073709551615\n1.5' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== wide '1\n2\nNA\n9223372036854775808\nx' float64
+!! ValueError: could not convert string to float: 'x'
+== wide '1\n2\nNA\n9223372036854775808\nx' int64
+!! ValueError: cannot convert float NaN to integer
+== wide '1.0\nNA\n18446744073709551615' float64
+[1.0, nan, 1.8446744073709552e+19]
+== wide '1.0\nNA\n18446744073709551615' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== wide after a float
+[1.0, nan, 1.8446744073709552e+19]
+== dtype {'a': 'float64'} on 'a,a\n' {}
+((0, 2), ['float64', 'object'], ['a', 'a.1'])
+== dtype {'a': 'str'} on 'a,a\n' {}
+((0, 2), ['str', 'object'], ['a', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a\n' {}
+((0, 2), ['object', 'object'], ['a', 'a.1'])
+== dtype {'a': 'float64'} on 'a,a\n1,2\n' {'nrows': 0}
+((0, 2), ['float64', 'object'], ['a', 'a.1'])
+== dtype {'a': 'str'} on 'a,a\n1,2\n' {'nrows': 0}
+((0, 2), ['str', 'object'], ['a', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a\n1,2\n' {'nrows': 0}
+((0, 2), ['object', 'object'], ['a', 'a.1'])
+== dtype {'a': 'float64'} on 'a,a,a.1\n' {}
+((0, 3), ['float64', 'object', 'object'], ['a', 'a.2', 'a.1'])
+== dtype {'a': 'str'} on 'a,a,a.1\n' {}
+((0, 3), ['str', 'object', 'object'], ['a', 'a.2', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a,a.1\n' {}
+((0, 3), ['object', 'object', 'object'], ['a', 'a.2', 'a.1'])
+== dtype {'a': 'float64'} on ',Unnamed: 0\n' {}
+((0, 2), ['object', 'object'], ['Unnamed: 0.1', 'Unnamed: 0'])
+== dtype {'a': 'str'} on ',Unnamed: 0\n' {}
+((0, 2), ['object', 'object'], ['Unnamed: 0.1', 'Unnamed: 0'])
+== dtype {'Unnamed: 0': 'float64'} on ',Unnamed: 0\n' {}
+((0, 2), ['object', 'float64'], ['Unnamed: 0.1', 'Unnamed: 0'])
+== dtype {'a': 'float64'} on 'a,a\n1,2\n' {}
+((1, 2), ['float64', 'float64'], ['a', 'a.1'])
+== dtype {'a': 'str'} on 'a,a\n1,2\n' {}
+((1, 2), ['str', 'str'], ['a', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a\n1,2\n' {}
+((1, 2), ['int64', 'int64'], ['a', 'a.1'])

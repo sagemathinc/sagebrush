@@ -1,4 +1,4 @@
-// ci: web-sync.1 order=20
+// ci: web-sync.1 order=20 solo
 // Tests for the sync service (web/sync/, design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.
 //
@@ -73,15 +73,23 @@ const ST3 = "5a5a5a5a-0003-4a5a-8a5a-5a5a5a5a5a03"; // GET /status beside an ena
 const ST4 = "5a5a5a5a-0004-4a5a-8a5a-5a5a5a5a5a04"; // GET /status while CoCalc is down
 const ST5 = "5a5a5a5a-0005-4a5a-8a5a-5a5a5a5a5a05"; // cold statuses and an enable at once: one CoCalc fetch
 const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled through an outage: a fetch per retry gate
+const IX = "b0d0e000-0001-4e2e-8e2e-e2e2e2e2e2f2"; // bounded reads: a long non-ASCII index, and bodies past their limits (S13)
+const FN = "fe5ce000-0001-4e2e-8e2e-e2e2e2e2e2f1"; // a write in flight when its session is signed out (S07)
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
 
 let failures = 0;
 let count = 0;
+// (the last answer a socket's ask() got, printed with a failure by its shape only: its type, code, req and field names,
+//  never a value, as an answer can hold a ticket or a session: a merge-group run failed every row of one block with no
+//  clue what the server said, Dec 6)
+let lastAnswer;
+const shapeOf = (m) => (m === null || typeof m !== "object" ? { value: m === null ? null : typeof m } : { t: m.t, code: m.code ?? m.error?.code, req: m.req, fields: Object.keys(m).sort() });
 function ok(cond, what) {
   count++;
   if (!cond) {
     failures++;
     console.log("FAIL", what);
+    if (lastAnswer !== undefined) console.log("  (last answer, shape only:", JSON.stringify(shapeOf(lastAnswer)) + ")");
   }
 }
 
@@ -94,7 +102,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const URL_KEY = "url-key";
 const LOSE = "fa17fa17fa17";
 // ---- a fake CoCalc: the limits (§6)
-const fake = { limits: new Map(), down: false, calls: new Map() };
+const fake = { limits: new Map(), down: false, calls: new Map(), times: new Map() };
 // (one storage_bytes for sharing and sync together, §6.1)
 const sync = (storage, reads) => ({ storage_bytes: storage, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: reads } });
 fake.limits.set(A, sync(30_000, 60_000));
@@ -125,6 +133,8 @@ for (const st of [ST1, ST2, ST3, ST4, ST5, ST6]) fake.limits.set(st, sync(1 << 2
 fake.limits.set(Z1, plan(true, 100));
 fake.limits.set(P1, sync(1 << 20, 1 << 20));
 fake.limits.set(P2, sync(1 << 20, 1 << 20));
+fake.limits.set(IX, sync(1 << 26, 1 << 30));
+fake.limits.set(FN, sync(1 << 26, 1 << 26));
 fake.limits.set(S1, sync(1 << 20, 1 << 20));
 for (const t of [TL1, TL2, TL3]) fake.limits.set(t, sync(1 << 20, 1 << 20)); // (the test list's accounts: enable asks for the plan first)
 async function cocalc(req) {
@@ -133,6 +143,7 @@ async function cocalc(req) {
     // (each account's limits requests, counted as they arrive)
     const who = u.searchParams.get("account_id");
     fake.calls.set(who, (fake.calls.get(who) ?? 0) + 1);
+    fake.times.set(who, [...(fake.times.get(who) ?? []), Date.now()]);
     if (fake.limitsGate) await fake.limitsGate;
     if (fake.down) return new Response("down", { status: 503 });
     const l = fake.limits.get(u.searchParams.get("account_id"));
@@ -145,7 +156,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${FN},${IX}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       outboundService: cocalc,
@@ -263,13 +274,13 @@ async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
     async ask(m) {
       const r = ++req;
       s.send({ ...m, req: r });
-      return s.next((x) => x.req === r);
+      return (lastAnswer = await s.next((x) => x.req === r));
     },
   };
   return s;
 }
 async function hello(s, device, index_after = 0) {
-  s.send({ t: "hello", v: 2, device, name: "test", index_after });
+  s.send({ t: "hello", v: 3, device, name: "test", index_after });
   const w = await s.next((m) => m.t === "welcome" || m.t === "error");
   const ix = await s.next((m) => m.t === "index");
   return { welcome: w, index: ix };
@@ -355,7 +366,7 @@ const dev2 = "device-two-0002";
   const s = await socket(sa);
   ok(s.status === 101, "the account socket opens");
   const { welcome, index } = await hello(s, dev1);
-  ok(welcome?.t === "welcome" && welcome.v === 2 && welcome.next_dseq === 1 && welcome.state === "active" && welcome.generation === 1, "welcome, with the generation (for Delete my synced data)");
+  ok(welcome?.t === "welcome" && welcome.v === 3 && welcome.next_dseq === 1 && welcome.state === "active" && welcome.generation === 1, "welcome, with the generation (for Delete my synced data)");
   ok(index?.t === "index" && index.ops.length === 0 && index.more === false, "an empty index");
   const nb = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const op = (dseq, o) => ({ dseq, t: 1000 + dseq, by: "person", kind: "folder", ...o });
@@ -535,25 +546,104 @@ const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).d
 const genOf = async (id) => (await db.prepare("SELECT generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first())?.generation;
 const del = async (session, id) => post(session, "/api/sync/v1/delete", { confirm: "delete", generation: await genOf(id) });
 let acctA = acctNs.get(acctNs.idFromName("acct:" + hashOf(A)));
-const put = (session, bytes, h = sha(bytes)) => fetchAt(SITE, `/api/sync/v1/blob/${h}`, { method: "PUT", headers: { cookie: session, origin: SITE, "content-type": "application/octet-stream" }, body: bytes });
+// (an address `h`, and the bytes' declared SHA-256 `ct`, which R2 checks: both the bytes' hash unless a row says otherwise)
+const put = (session, bytes, h = sha(bytes), ct = sha(bytes)) => fetchAt(SITE, `/api/sync/v1/blob/${h}`, { method: "PUT", headers: { cookie: session, origin: SITE, "content-type": "application/octet-stream", ...(ct === null ? {} : { "x-sb-ct-sha256": ct }) }, body: bytes });
 const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Buffer.alloc(6000, 9);
 {
-  let r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ sha256: sha(big), size: big.length }, { sha256: sha(small), size: small.length }] });
+  let r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: sha(big), ct_sha256: sha(big), size: big.length }, { address: sha(small), ct_sha256: sha(small), size: small.length }] });
   ok(r.status === 200 && (await r.json()).missing.length === 2, "check: both missing");
-  r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ sha256: sha(big), size: 1, extra: 1 }] });
+  r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: sha(big), ct_sha256: sha(big), size: 1, extra: 1 }] });
   ok(r.status === 400, "check: an unknown field is refused");
+  r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: sha(big), size: big.length }] });
+  ok(r.status === 400, "check: an item without ct_sha256 is refused");
+  // (protocol 3, e2e PR 3a: a blob is named by its address; version 2's name for it is an unknown field now)
+  r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ sha256: sha(big), ct_sha256: sha(big), size: big.length }] });
+  ok(r.status === 400, "check: an item naming its blob `sha256` (protocol 2) is refused");
   r = await put(sa, big);
-  ok(r.status === 201 && (await r.json()).sha256 === sha(big), "an upload");
+  ok(r.status === 201 && (await r.json()).address === sha(big), "an upload");
   r = await put(sa, big);
   ok(r.status === 200 && (await r.json()).have === true, "the same bytes again: already held, nothing stored");
-  r = await put(sa, small, sha(big).replace(/^./, "0"));
-  ok(r.status === 400, "bytes that don't match their SHA-256 are refused by R2");
+  r = await put(sa, small, sha(big).replace(/^./, "0"), sha(big));
+  ok(r.status === 400, "bytes that don't match their declared SHA-256 (x-sb-ct-sha256) are refused by R2");
+  r = await put(sa, small, sha(small), null);
+  ok(r.status === 400 && /x-sb-ct-sha256/.test((await r.json()).message ?? ""), "an upload without x-sb-ct-sha256 is refused, even at its bytes' own hash: the address is never taken as their hash");
   let i = await acctA.inspect({ sha256: sha(big) });
   ok(i?.refs === 0 && i.used === 6000, "a held blob counts in usage from its upload; the refused upload gave its reservation back");
   r = await put(sa, Buffer.alloc(60_000, 1));
   ok(r.status === 413, "a file over max_file_bytes is refused");
   r = await put(sa, other);
   ok(r.status === 201, "a second blob");
+  // (e2e PR 3a: an address names bytes but needn't be their hash; the first (ct_sha256, size) held at an address stays,
+  // the same again is "have", and other bytes there are a conflict naming what is held, never adopted or replaced)
+  const one = Buffer.from("x"), two = Buffer.from("y"), addr = sha(Buffer.from("e2e: an address that isn't its bytes' hash"));
+  r = await put(sa, one, addr);
+  ok(r.status === 201 && (await r.json()).address === addr, "bytes under an address that isn't their hash, with their ct_sha256: held");
+  r = await put(sa, one, addr);
+  ok(r.status === 200 && (await r.json()).have === true, "the same bytes again at that address: have");
+  r = await put(sa, two, addr);
+  let rj = await r.json();
+  ok(r.status === 409 && rj.error === "conflict" && JSON.stringify(rj.held) === JSON.stringify({ address: addr, ct_sha256: sha(one), size: 1 }), "other bytes at a held address: 409 conflict naming what is held: " + JSON.stringify(rj));
+  i = await acctA.inspect({ sha256: addr });
+  ok(i?.used === 12_001, "…nothing stored for the conflict: its reservation came back (" + i?.used + ")");
+  const sizeOnly = await acctA.reserve({ account: A, sha256: addr, ct_sha256: sha(one), size: 2 });
+  ok(sizeOnly.error?.code === "conflict" && JSON.stringify(sizeOnly.error.detail?.held) === JSON.stringify({ address: addr, ct_sha256: sha(one), size: 1 }), "a reservation at a held address with its ct but another size: a conflict, never \"have\": " + JSON.stringify(sizeOnly));
+  i = await acctA.inspect({ sha256: addr });
+  ok(i?.used === 12_001 && i.reservations === 0, "…and it reserved nothing: usage and reservations unchanged (" + JSON.stringify({ used: i?.used, reservations: i?.reservations }) + ")");
+  r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: addr, ct_sha256: sha(two), size: 1 }, { address: addr, ct_sha256: sha(one), size: 2 }, { address: addr, ct_sha256: sha(one), size: 1 }] });
+  rj = await r.json();
+  ok(r.status === 200 && rj.missing.length === 0 && rj.conflicts?.length === 2, "check: held as other bytes or another size is a conflict, never present or missing: " + JSON.stringify(rj));
+  // (the race: two uploads to one new address, both reserved before either finalizes; the first finalized wins, the
+  // other is a conflict naming the winner, and its bytes come back.  The loser's reservation is made and finalized by
+  // the object's own calls around the winner's whole upload, so the two are interleaved exactly so)
+  const addr2 = sha(Buffer.from("e2e: the race's address")), late = Buffer.from("l"), early = Buffer.from("m");
+  const lose = await acctA.reserve({ account: A, sha256: addr2, ct_sha256: sha(late), size: 1 });
+  ok(lose.ok?.id !== undefined, "the race: the first upload reserves");
+  r = await put(sa, early, addr2);
+  ok(r.status === 201, "the race: the second upload, finished first, is held");
+  // (the loser's bytes, as its streamed upload would have left them at its reserved key: what its refusal must delete)
+  const raceBucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  await raceBucket.put(lose.ok.key, late);
+  ok((await raceBucket.head(lose.ok.key)) !== null, "(the race: the loser's bytes are in R2 at its reserved key)");
+  const fin = await acctA.finalize({ account: A, id: lose.ok.id, size: 1 });
+  ok(fin.error?.code === "conflict" && JSON.stringify(fin.error.detail?.held) === JSON.stringify({ address: addr2, ct_sha256: sha(early), size: 1 }), "the race: the first upload, finalized second, is a conflict naming the winner, never \"finalized\": " + JSON.stringify(fin));
+  i = await acctA.inspect({ sha256: addr2 });
+  ok(i?.used === 12_002 && i.reservations === 0, "the race: the loser's bytes came back and its reservation is gone (" + JSON.stringify({ used: i?.used, reservations: i?.reservations }) + ")");
+  // (its object queued for deletion, and deleted: waited for as that event, the object gone from R2, since the
+  // account's alarm may drain the queue before any look at it)
+  ok(await until(async () => (await raceBucket.head(lose.ok.key)) === null), "the race: the loser's object is deleted from R2 (queued for deletion, then drained)");
+  const again2 = await acctA.finalize({ account: A, id: lose.ok.id, size: 1 });
+  ok(again2.error !== undefined, "the race: the loser's finalize again is still refused, never \"finalized\": " + JSON.stringify(again2));
+  // (e2e PR 3b-1: a versioned keyed address, "a1:" and 64 hex, is an address wherever one is taken: the PUT and its
+  // answer, a check, the read. Anything else after "a1:", another version, or a prefix that isn't exactly "a1:" is
+  // none; and ct_sha256 is never an address)
+  const vh = sha(Buffer.from("e2e: a keyed address")), v1 = "a1:" + vh, vb = Buffer.from("v"), vNone = "a1:" + sha(Buffer.from("e2e: not held"));
+  r = await put(sa, vb, v1);
+  ok(r.status === 201 && (await r.json()).address === v1, "bytes at a versioned keyed address (a1: and 64 hex): held, the answer naming it");
+  r = await put(sa, vb, v1);
+  ok(r.status === 200 && (await r.json()).have === true, "…the same bytes there again: have");
+  r = await put(sa, Buffer.from("w"), v1);
+  ok(r.status === 409 && (await r.json()).held?.address === v1, "…other bytes there: a conflict naming it, as for any address");
+  r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: v1, ct_sha256: sha(vb), size: 1 }, { address: vNone, ct_sha256: sha(vb), size: 1 }] });
+  rj = await r.json();
+  ok(r.status === 200 && JSON.stringify(rj.missing) === JSON.stringify([vNone]) && !rj.conflicts, "check: a held a1: address is present, one not held is missing: " + JSON.stringify(rj));
+  // (the read as another account, B, holding its own copy: A's read budget is measured below)
+  const sbv = await signIn(B);
+  ok((await put(sbv, vb, v1)).status === 201, "(B holds the same bytes at the same a1: address: its own)");
+  r = await fetchAt(SITE, `/api/sync/v1/blob/${v1}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
+  const vloc = r.headers.get("location") ?? "";
+  const vgot = r.status === 303 ? Buffer.from(await (await dispatch(mf, vloc)).arrayBuffer()) : null;
+  ok(r.status === 303 && vgot?.equals(vb), "a read at the a1: address: a 303 to a signed URL, and its bytes");
+  r = await fetchAt(SITE, `/api/sync/v1/blob/${vh}`, { headers: { cookie: sbv, "sec-fetch-site": "same-origin" } });
+  ok(r.status === 404, "…the same 64 hex without its version is another address: nothing there");
+  for (const bad of ["a2:" + vh, "a1:" + vh.slice(1), "A1:" + vh, "a1:" + vh.toUpperCase(), "a1:a1:" + vh, ":" + vh, "a1" + vh, "a1:" + vh + "0"]) {
+    const pr = await put(sa, vb, bad);
+    const cr = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: bad, ct_sha256: sha(vb), size: 1 }] });
+    ok(pr.status >= 400 && pr.status < 500 && cr.status === 400, `not an address (${bad.slice(0, 8)}…, ${bad.length} characters): the PUT and a check refuse it (${pr.status}, ${cr.status})`);
+  }
+  r = await put(sa, vb, vNone, v1);
+  ok(r.status === 400, "an a1: address as x-sb-ct-sha256 is refused: the bytes' SHA-256 is 64 hex, never an address");
+  r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: vNone, ct_sha256: v1, size: 1 }] });
+  ok(r.status === 400, "…and as a check's ct_sha256");
   r = await put(sa, Buffer.alloc(20_000, 3));
   ok(r.status === 507 && (await r.json()).error === "storage_full", "over storage_bytes: storage_full");
   // a read: debited at issue, a 303 to a signed URL on the user-content domain
@@ -655,7 +745,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
 {
   // a dead upload on an otherwise idle account: its reservation ends, and its bytes come back, by the alarm alone
   const before = (await acctA.inspect({}))?.used;
-  const r = await acctA.reserve({ account: A, sha256: "d".repeat(64), size: 1234 });
+  const r = await acctA.reserve({ account: A, sha256: "d".repeat(64), ct_sha256: "d".repeat(64), size: 1234 });
   ok(r?.ok?.id && (await acctA.inspect({}))?.used === before + 1234, "a reservation charges its bytes");
   await until(async () => (await acctA.inspect({}))?.used === before);
   ok((await acctA.inspect({}))?.used === before, "with nothing else happening, the reservation's end gives its bytes back (the alarm was armed at reserve)");
@@ -702,12 +792,12 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
 // ---- astra's slice-2 findings (CORR-796-1..2)
 {
   // a finalize answered again: the same answer for the same size, a conflict for another
-  const r = await acctA.reserve({ account: A, sha256: sha(Buffer.from("fin")), size: 3 });
+  const r = await acctA.reserve({ account: A, sha256: sha(Buffer.from("fin")), ct_sha256: sha(Buffer.from("fin")), size: 3 });
   ok(r?.ok?.id, "(a reservation)");
   const f1 = await acctA.finalize({ account: A, id: r.ok.id, size: 3 });
   const f2 = await acctA.finalize({ account: A, id: r.ok.id, size: 3 });
   const f3 = await acctA.finalize({ account: A, id: r.ok.id, size: 4 });
-  ok(f1?.ok?.sha256 === sha(Buffer.from("fin")) && f2?.ok?.sha256 === f1.ok.sha256 && f3?.error?.code === "conflict", "finalize repeated gives its first answer; another size is a conflict (CORR-796-2)");
+  ok(f1?.ok?.address === sha(Buffer.from("fin")) && f2?.ok?.address === f1.ok.address && f3?.error?.code === "conflict", "finalize repeated gives its first answer; another size is a conflict (CORR-796-2)");
   // an outbox bigger than one alarm's 100: the alarm runs again until it is empty
   const n = await acctA.seed({ outbox: 250 });
   ok(n >= 250, "(250 keys in the outbox)");
@@ -1266,7 +1356,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   // CORR-5E2-2: a purge while an upload is outstanding
   const se = await signIn(E);
   const acctE = acctNs.get(acctNs.idFromName("acct:" + hashOf(E)));
-  const late = await acctE.reserve({ account: E, sha256: sha(Buffer.from("late put")), size: 8 });
+  const late = await acctE.reserve({ account: E, sha256: sha(Buffer.from("late put")), ct_sha256: sha(Buffer.from("late put")), size: 8 });
   ok(late?.ok?.key, "(an upload reserved, its bytes not yet in R2)");
   ok((await del(se, E)).status === 202, "(E: Delete my synced data, meanwhile)");
   // (within the test's 3 s reservation)
@@ -1303,7 +1393,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
       } catch {}
     },
   });
-  const upload = fetchAt(SITE, `/api/sync/v1/blob/${sha(bytes)}`, { method: "PUT", headers: { cookie: sg, origin: SITE, "content-type": "application/octet-stream", "content-length": "4" }, body, duplex: "half" });
+  const upload = fetchAt(SITE, `/api/sync/v1/blob/${sha(bytes)}`, { method: "PUT", headers: { cookie: sg, origin: SITE, "content-type": "application/octet-stream", "content-length": "4", "x-sb-ct-sha256": sha(bytes) }, body, duplex: "half" });
   await new Promise((r) => setTimeout(r, 200));
   ok((await del(sg, G)).status === 202, "(G: Delete my synced data, while an upload's bytes are still coming)");
   // (the test's reservation is 3 s and the cut-off a second before it: just after the cut-off, the
@@ -1777,7 +1867,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: M, request_id: crypto.randomUUID() }))).status === 202, "(CoCalc purges M, which never synced)");
   const lcM = await acctM.lifecycle();
   const lateEnM = await acctM.enable({ account: M, hash: hashOf(M) });
-  const lateResM = await acctM.reserve({ account: M, sha256: sha(Buffer.from("m")), size: 1 });
+  const lateResM = await acctM.reserve({ account: M, sha256: sha(Buffer.from("m")), ct_sha256: sha(Buffer.from("m")), size: 1 });
   ok(lcM?.deleted === true && lcM.state === null && lateEnM?.error?.code === "forbidden" && lateResM?.error?.code === "forbidden" && (await acctM.lifecycle())?.state === null && (await rowOf(M)) === null,
     "an enable and an upload that were past their session check, arriving after, are refused: no storage, no row");
   ok([401, 403].includes((await post(sm, "/api/sync/v1/enable", {})).status) && (await acctM.lifecycle())?.state === null, "and so is every later enable");
@@ -1810,14 +1900,18 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const st3 = await signIn(T3);
   const acctT3 = acctNs.get(acctNs.idFromName("acct:" + hashOf(T3)));
   ok((await post(st3, "/api/sync/v1/enable", {})).status === 200, "(T3: sync on)");
-  const r3 = await acctT3.reserve({ account: T3, sha256: sha(Buffer.from("t3 slack")), size: 8000 });
+  // (the alarm gives unused slack back 300 ms to 1 s after an abandon; on a loaded host that can come before the share
+  // below, which then has nothing to ask back. Held across the next two rows, so they test sharing's own give-back)
+  await acctT3.testHoldSlack({ on: true });
+  const r3 = await acctT3.reserve({ account: T3, sha256: sha(Buffer.from("t3 slack")), ct_sha256: sha(Buffer.from("t3 slack")), size: 8000 });
   await acctT3.abandon({ id: r3.ok.id });
   const b3 = await acctT3.budget();
   ok(r3?.ok?.id && b3.claim >= 8000 && b3.files === 0 && (await claimOf(T3)) === b3.claim, "(T3: an upload reserved and abandoned leaves the claim holding " + b3.claim + " it doesn't use)");
   const sh3 = await sharePut(st3, Buffer.alloc(5000, 31));
   ok([200, 201].includes(sh3.status) && (await claimOf(T3)) === 0 && (await acctT3.budget()).claim === 0, "sharing at the edge: sync gives back its unused claim, and the upload goes (" + sh3.status + ")");
+  await acctT3.testHoldSlack({ on: false });
   // (fail closed: the give-back can't reach D1, so the refusal stands)
-  const r3b = await acctT3.reserve({ account: T3, sha256: sha(Buffer.from("t3 slack 2")), size: 4900 });
+  const r3b = await acctT3.reserve({ account: T3, sha256: sha(Buffer.from("t3 slack 2")), ct_sha256: sha(Buffer.from("t3 slack 2")), size: 4900 });
   await acctT3.abandon({ id: r3b.ok.id });
   // (the raise left more than 2 chunks of slack, which the alarm gives back 300 ms later: settled first, so no alarm
   // is pending to write the give-back below for it; the chunk in tests is account.ts's chunk(): L / 64, 64 at least)
@@ -1928,7 +2022,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const acctU1 = acctNs.get(acctNs.idFromName("acct:" + hashOf(U1)));
   ok((await post(su1, "/api/sync/v1/enable", {})).status === 200, "(U1: sync on, generation 1)");
   await gs("claim-raise-answer", true);
-  const pr1 = acctU1.reserve({ account: U1, sha256: sha(Buffer.from("u1 raise")), size: 5000 });
+  const pr1 = acctU1.reserve({ account: U1, sha256: sha(Buffer.from("u1 raise")), ct_sha256: sha(Buffer.from("u1 raise")), size: 5000 });
   ok(await until(async () => (await claimOf(U1)) >= 5000), "(the raise's statement ran in D1: 5,000 granted, its answer held)");
   ok((await del(su1, U1)).status === 202 && (await until(async () => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(U1)).first())?.state === "purged")), "(meanwhile, Delete my synced data: generation 1 purged, its claim 0)");
   const en2u = await (await post(su1, "/api/sync/v1/enable", {})).json();
@@ -1942,10 +2036,10 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const acctU2 = acctNs.get(acctNs.idFromName("acct:" + hashOf(U2)));
   ok((await post(su2, "/api/sync/v1/enable", {})).status === 200, "(U2: sync on, storage_bytes 10,000)");
   await gs("claim-raise-answer", true);
-  const pr2 = acctU2.reserve({ account: U2, sha256: sha(Buffer.from("u2 raise")), size: 5000 });
+  const pr2 = acctU2.reserve({ account: U2, sha256: sha(Buffer.from("u2 raise")), ct_sha256: sha(Buffer.from("u2 raise")), size: 5000 });
   ok(await until(async () => (await claimOf(U2)) >= 5000), "(the raise's statement ran: its answer held)");
   // (and a second upload's raise queued behind it, with the limit as it was when it asked)
-  const pr2b = acctU2.reserve({ account: U2, sha256: sha(Buffer.from("u2 raise, queued")), size: 4000 });
+  const pr2b = acctU2.reserve({ account: U2, sha256: sha(Buffer.from("u2 raise, queued")), ct_sha256: sha(Buffer.from("u2 raise, queued")), size: 4000 });
   await new Promise((r) => setTimeout(r, 200));
   fake.limits.set(U2, sync(0, 1 << 20));
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: U2, issued: Date.now(), limits: sync(0, 1 << 20) }))).json()).applied === true, "(meanwhile, a downgrade to 0)");
@@ -1971,7 +2065,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const acctV1 = acctNs.get(acctNs.idFromName("acct:" + hashOf(V1)));
   ok((await post(sv1, "/api/sync/v1/enable", {})).status === 200, "(V1: sync on, empty, storage_bytes 10,000)");
   await gs("claim-raise-answer", true);
-  const prv = acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 raise")), size: 5000 });
+  const prv = acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 raise")), ct_sha256: sha(Buffer.from("v1 raise")), size: 5000 });
   ok(await until(async () => (await claimOf(V1)) >= 5000), "(the raise's statement ran in D1: its answer held)");
   fake.limits.set(V1, sync(0, 1 << 20));
   ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now(), limits: sync(0, 1 << 20) }))).json()).applied === true, "(meanwhile, a downgrade to 0)");
@@ -1988,7 +2082,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   // (and a lower limit alone: slack within 2 chunks of the old one, beyond 2 of the new, is given back)
   fake.limits.set(V1, sync(10_000, 1 << 20));
   await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now(), limits: sync(10_000, 1 << 20) }));
-  const rv2 = await acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 small")), size: 100 });
+  const rv2 = await acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 small")), ct_sha256: sha(Buffer.from("v1 small")), size: 100 });
   await acctV1.abandon({ id: rv2.ok.id });
   // (until no alarm is pending at all: the upload's own end has passed, so only the notice can arm one)
   ok(await until(async () => (await acctV1.budget()).alarm === null, 10_000), "(nothing pending: no alarm)");
@@ -2157,7 +2251,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok((await post(sz1, "/api/sync/v1/enable", {})).status === 200, "(Z1: on, storage_bytes 1 MiB, retention 100 days)");
   const gz = (name, on) => fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
   await gz("claim-raise-answer", true);
-  const prz = acctZ1.reserve({ account: Z1, sha256: sha(Buffer.from("z1 raise")), size: 40_000 });
+  const prz = acctZ1.reserve({ account: Z1, sha256: sha(Buffer.from("z1 raise")), ct_sha256: sha(Buffer.from("z1 raise")), size: 40_000 });
   ok(await until(async () => ((await db.prepare("SELECT claim_bytes FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z1)).first())?.claim_bytes ?? 0) >= 40_000), "(the raise's statement ran in D1: its answer held)");
   fake.limits.set(Z1, plan(false, 100));
   // (a 100-day retention: its deadline's alarm is far off, so only the grant's own can give it back soon)
@@ -2216,6 +2310,20 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(a2?.ops?.[0]?.seq && ix2?.ops?.length === 9 && ix2.ops.slice(0, 8).every((o) => o.parent === undefined) && ix2.ops[8].parent === F1,
     "an object whose ops table predates parent gains the column on restart: old ops come back without it, a new op carries it: " + JSON.stringify(ix2?.ops?.map((o) => o.parent ?? null)));
   s2.ws.close();
+  // (e2e PR 3a) an object made before blobs had a ciphertext hash: its restart adds the column; its old holdings read as
+  // ct = their address (what R2 checked them against), and every new holding stores its own
+  const old = Buffer.from("held before ct_sha256");
+  ok((await put(sp, old)).status === 201, "(P holds a blob)");
+  ok((await acctP().testOldBlobs()) === true, "(P's holdings and reservations lose ct_sha256, as before the column)");
+  await acctP().crash().catch(() => {});
+  await until(async () => (await acctP().inspect({}).catch(() => null)) !== null, 10_000);
+  ok((await acctP().testHeldCt({ sha256: sha(old) })) === null, "after a restart the column is back, and the old row's is NULL");
+  const c3 = await (await post(sp, "/api/sync/v1/blobs/check", { blobs: [{ address: sha(old), ct_sha256: sha(old), size: old.length }] })).json();
+  ok(c3.missing.length === 0 && c3.conflicts === undefined, "an old holding reads as ct = its address: present, no conflict: " + JSON.stringify(c3));
+  const r3 = await put(sp, old);
+  ok(r3.status === 200 && (await r3.json()).have === true, "…and the same bytes again are \"have\"");
+  const fresh = Buffer.from("held after ct_sha256"), freshAt = sha(Buffer.from("e2e: P's new address"));
+  ok((await put(sp, fresh, freshAt)).status === 201 && (await acctP().testHeldCt({ sha256: freshAt })) === sha(fresh), "a holding made after the migration stores its own ct_sha256");
 }
 
 // ---- the client's side of the contract: ops made by the client's own outbox (web/workspace/sync-outbox.ts
@@ -2260,18 +2368,18 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // a session of another account, or another generation, is refused before anything is sent or stored)
   const mine = sha("sagebrush-account\n" + P2), other = sha("sagebrush-account\n" + P1);
   const sb = await socket(sp);
-  sb.send({ t: "hello", v: 2, device: "device-bind-0001", name: "t", index_after: 0, account: other, generation: 1 });
+  sb.send({ t: "hello", v: 3, device: "device-bind-0001", name: "t", index_after: 0, account: other, generation: 1 });
   const refusedHello = await sb.next((m) => m.t === "welcome" || m.t === "error");
   ok(refusedHello?.t === "error" && refusedHello.code === "forbidden" && refusedHello.detail?.reason === "account", "hello bound to another account's hash: refused, no welcome: " + JSON.stringify(refusedHello));
-  sb.send({ t: "hello", v: 2, device: "device-bind-0001", name: "t", index_after: 0, account: mine, generation: 2 });
+  sb.send({ t: "hello", v: 3, device: "device-bind-0001", name: "t", index_after: 0, account: mine, generation: 2 });
   const refusedGen = await sb.next((m) => m.t === "welcome" || m.t === "error");
   ok(refusedGen?.t === "error" && refusedGen.code === "conflict" && refusedGen.detail?.reason === "generation", "hello bound to another generation: refused: " + JSON.stringify(refusedGen));
-  sb.send({ t: "hello", v: 2, device: "device-bind-0001", name: "t", index_after: 0, account: mine, generation: 1 });
+  sb.send({ t: "hello", v: 3, device: "device-bind-0001", name: "t", index_after: 0, account: mine, generation: 1 });
   ok((await sb.next((m) => m.t === "welcome" || m.t === "error"))?.t === "welcome", "hello bound to its own account and generation: welcome");
   sb.ws.close();
   const bytes3 = Buffer.from("bound bytes");
-  const checkAs = (h) => fetchAt(SITE, "/api/sync/v1/blobs/check", { method: "POST", headers: { cookie: sp, origin: SITE, "content-type": "application/json", ...h }, body: JSON.stringify({ blobs: [{ sha256: sha(bytes3), size: bytes3.length }] }) });
-  const putAs = (h) => fetchAt(SITE, `/api/sync/v1/blob/${sha(bytes3)}`, { method: "PUT", headers: { cookie: sp, origin: SITE, "content-type": "application/octet-stream", ...h }, body: bytes3 });
+  const checkAs = (h) => fetchAt(SITE, "/api/sync/v1/blobs/check", { method: "POST", headers: { cookie: sp, origin: SITE, "content-type": "application/json", ...h }, body: JSON.stringify({ blobs: [{ address: sha(bytes3), ct_sha256: sha(bytes3), size: bytes3.length }] }) });
+  const putAs = (h) => fetchAt(SITE, `/api/sync/v1/blob/${sha(bytes3)}`, { method: "PUT", headers: { cookie: sp, origin: SITE, "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(bytes3), ...h }, body: bytes3 });
   ok((await checkAs({ "x-sync-account": other })).status === 403 && (await checkAs({ "x-sync-account": mine, "x-sync-generation": "2" })).status === 409 && (await checkAs({ "x-sync-account": mine, "x-sync-generation": "1" })).status === 200, "blobs/check bound: another account 403, another generation 409, its own 200");
   ok((await putAs({ "x-sync-account": other })).status === 403 && (await putAs({ "x-sync-account": mine, "x-sync-generation": "2" })).status === 409, "PUT bound to another account or generation: refused");
   const still = await (await checkAs({ "x-sync-account": mine, "x-sync-generation": "1" })).json();
@@ -2335,7 +2443,9 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const coldRes = await cold;
   ok(fake.calls.get(ST5) === 1 && coldRes[2][0] === 200 && coldRes[2][1].state === "active" && coldRes.every(([c5]) => c5 === 200),
     "cold statuses and an enable at once: one CoCalc request between them, and the enable turns sync on: " + JSON.stringify({ calls: fake.calls.get(ST5), res: coldRes.map(([, x]) => x.state ?? x) }));
-  // polled through an outage: one CoCalc request per retry gate, not one per poll; an enable meanwhile asks none either
+  // polled through an outage: one CoCalc request per retry gate (500 ms in test mode), not one per poll; an enable
+  // meanwhile asks none either.  The polls are sequential round trips, so on a slow runner they can outlast one gate:
+  // what holds whatever the speed is that consecutive requests are a gate apart, and far fewer than the polls
   fake.down = true;
   const s6 = await signIn(ST6);
   const polls = [];
@@ -2346,12 +2456,363 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   polls.push((await status(s6))[1]);
   const calls6b = fake.calls.get(ST6);
   fake.down = false;
-  ok(calls6 === 1 && calls6b === 2 && polls.every((x) => x.reason === "cocalc_unreachable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
-    "8 statuses and an enable during an outage: one CoCalc request, then one more after the retry gate, each unreachable with retry_after: " + JSON.stringify({ calls6, calls6b, en: en6.status }));
+  const gaps6 = (fake.times.get(ST6) ?? []).slice(1).map((t, i) => t - fake.times.get(ST6)[i]);
+  ok(calls6 >= 1 && calls6 < 9 && gaps6.every((g) => g >= 450) && calls6b === calls6 + 1 && polls.every((x) => x.reason === "cocalc_unreachable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
+    "8 statuses and an enable during an outage: one CoCalc request per retry gate (each a gate apart), not one per poll, then one more after the gate, each unreachable with retry_after: " + JSON.stringify({ calls6, calls6b, gaps6, en: en6.status }));
   await new Promise((r) => setTimeout(r, 600));
   // and a status from another site is refused like every sync request
   const xr = await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: s1, origin: "https://evil.test" } });
   ok(xr.status === 403, "a status asked from another site is refused (403)");
+}
+
+// ---- S13: reads bounded before they allocate. An index page counts UTF-8 bytes and reads from storage only the page and
+// the row past it; the delete and blobs/check bodies are read to their limits of the stream itself
+{
+  const sx = await signIn(IX);
+  ok((await post(sx, "/api/sync/v1/enable", {})).status === 200, "(S13: sync on)");
+  const acctX = acctNs.get(acctNs.idFromName("acct:" + hashOf(IX)));
+  const w = await socket(sx);
+  await hello(w, "bounded-dev-0001");
+  // (paths of four 250-character names of a 3-byte character: about 1,000 characters, 3,000 UTF-8 bytes each)
+  const nm = (c, i) => c.repeat(245) + String(i).padStart(5, "0");
+  const base = ["/" + nm("あ", 0), "/" + nm("あ", 0) + "/" + nm("い", 0), "/" + nm("あ", 0) + "/" + nm("い", 0) + "/" + nm("う", 0)];
+  let dseq = 1;
+  const mk = (path) => ({ dseq: dseq++, t: 9000 + dseq, by: "person", op: "mkdir", path, kind: "folder" });
+  const all = [...base.map(mk)];
+  for (let i = 1; i <= 997; i++) all.push(mk(base[2] + "/" + nm("え", i)));
+  for (let at = 0; at < all.length; at += 500) {
+    const a = await w.ask({ t: "ops", ops: all.slice(at, at + 500) });
+    if (!a?.ops?.every((o) => Number.isInteger(o.seq))) ok(false, "(S13: ops stored: " + JSON.stringify(a)?.slice(0, 200) + ")");
+  }
+  const page = await w.ask({ t: "pull_index", after: 0 });
+  const utf8 = (page?.ops ?? []).reduce((n, o) => n + Buffer.byteLength(JSON.stringify(o)), 0);
+  const read = await acctX.testIndexRead();
+  ok(page?.more === true && utf8 <= 1 << 20 && page.ops.length < 1000, `an index page of non-ASCII paths stays within 1 MiB in UTF-8 bytes: ${page?.ops?.length} ops, ${utf8} bytes, more`);
+  // (the cursor's own count: the page, the row past it that ended the page, and the one SQLite steps to ahead of that)
+  const whole = Buffer.byteLength(JSON.stringify(page));
+  ok(whole <= 1 << 20, `and the whole index message, around its ops, stays within 1 MiB too: ${whole} bytes`);
+  ok(read?.rows <= page.ops.length + 2 && read.bytes === utf8 + page.ops.length, `and it read from storage only the page and the rows just past it: ${JSON.stringify(read)} for ${page?.ops?.length} ops, not the ${1001} a page could take`);
+  // (the pages cover the log exactly, in order)
+  let after = 0, pages = 0;
+  const seqs = [], firstSeq = page?.ops?.[0]?.seq;
+  for (;;) {
+    const p = await w.ask({ t: "pull_index", after });
+    seqs.push(...p.ops.map((o) => o.seq));
+    pages++;
+    if (!p.more) break;
+    after = p.ops[p.ops.length - 1].seq;
+  }
+  // (the page is exactly as long as the budget allows: each op's JSON and its comma, within 1 MiB less 1 KiB for the
+  // message around them, and the next op would have passed it)
+  const cost = (o) => Buffer.byteLength(JSON.stringify(o)) + 1;
+  const budget = (1 << 20) - 1024;
+  const used = page.ops.reduce((n, o) => n + cost(o), 0);
+  const next = (await w.ask({ t: "pull_index", after: page.ops[page.ops.length - 1].seq }))?.ops?.[0];
+  ok(used <= budget && next && used + cost(next) > budget, `the first page is the longest that fits the budget: ${used} of ${budget} bytes, the next op ${next ? cost(next) : "?"} more`);
+  // (the exact sequence, in order: a page that repeats or drops one op fails this, not only one that loses count)
+  const expected = Array.from({ length: 1000 }, (_, i) => firstSeq + i);
+  ok(pages >= 3 && seqs.length === 1000 && seqs.every((q, i) => q === expected[i]), `paged through, every op once and in order: ${seqs.length} ops in ${pages} pages`);
+
+  // (bodies past their limits: a stream that sends more than the limit and then never ends is answered 413 at once)
+  const stalled = (n) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n).fill(32)); } });
+  const quick = async (path, n) => {
+    const t0 = Date.now();
+    const r = await Promise.race([
+      fetchAt(SITE, path, { method: "POST", headers: { cookie: sx, origin: SITE, "content-type": "application/json" }, body: stalled(n), duplex: "half" }),
+      new Promise((res) => setTimeout(() => res(null), 4000)),
+    ]);
+    return { status: r?.status ?? "no answer", ms: Date.now() - t0 };
+  }
+  const d = await quick("/api/sync/v1/delete", 2048);
+  ok(d.status === 413 && d.ms < 3000, `a delete body past 1 KiB, never ending, is refused 413 once the limit is passed (${JSON.stringify(d)})`);
+  const c = await quick("/api/sync/v1/blobs/check", (128 << 10) + 4096);
+  ok(c.status === 413 && c.ms < 3000, `a blobs/check body past 128 KiB, never ending, is refused 413 once the limit is passed (${JSON.stringify(c)})`);
+  // (a valid delete with a body past the limit is refused, and nothing is deleted)
+  const gen = (await db.prepare("SELECT generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(IX)).first())?.generation;
+  const big = await fetchAt(SITE, "/api/sync/v1/delete", { method: "POST", headers: { cookie: sx, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: gen, pad: " ".repeat(2000) }) });
+  const st = await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(IX)).first();
+  ok(big.status === 413 && st?.state !== "deleting" && st?.state !== "purged", `a delete with a 2 KB body is refused 413 before it's read as a delete, and the account's sync stays (${big.status}, ${st?.state})`);
+  w.ws.close();
+}
+
+// ---- S07: a write in flight when its session is signed out is not committed. Held at the document (its test gate)
+// after the account object's checks passed and the forward left, the session is signed out through /auth/logout, then
+// the write goes on: the document refuses it (the revoke fenced it there), and nothing of it is stored. Once each for
+// an account socket's batch, a document socket's batch and a clear; another session of the account checks the result
+{
+  const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
+  const docOf = (doc) => docNs.get(docNs.idFromName(`doc:${hashOf(FN)}:${doc}`));
+  const acctF = acctNs.get(acctNs.idFromName("acct:" + hashOf(FN)));
+  const keep = await signIn(FN);
+  ok((await post(keep, "/api/sync/v1/enable", {})).status === 200, "(S07: sync on for the account)");
+  const k = await socket(keep);
+  await hello(k, "fence-keep-0001");
+  const signOut = async (session) => (await fetchAt(SITE, "/auth/logout", { method: "POST", headers: { cookie: session, origin: SITE } })).status;
+  // (a large batch sent again while it's answered busy: on a loaded host its forward can outlive the test pins' 1 s and
+  // be refused "this forward expired; send again", which commits nothing, so the same batch is simply resent)
+  const sendBig = async (m) => {
+    for (let i = 0; i < 8; i++) {
+      const r = await k.ask(m);
+      if (r?.batch || (r && r.code !== "busy")) return r;
+      await new Promise((res) => setTimeout(res, 200));
+    }
+    return null;
+  };
+  // (a pull that gets no answer within the socket helper's 3 s, as on a loaded host, is asked again)
+  const ids = async (doc) => {
+    for (let i = 0; i < 5; i++) {
+      const r = await k.ask({ t: "pull", doc, epoch: 1, after: 0 });
+      if (r?.t === "batches") return r.items.flatMap((it) => it.patches.map((e) => e.id));
+    }
+    return null;
+  };
+  const blobF = Buffer.from("a blob of S07's held batch");
+  await put(keep, blobF);
+  const refsF = async () => (await acctF.inspect({ sha256: sha(blobF) }))?.refs;
+
+  // (an account socket's batch, with a blob)
+  {
+    const doc = "fe5c00000001";
+    const s = await signIn(FN);
+    const w = await socket(s);
+    await hello(w, "fence-acct-0001");
+    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN01"), [], "seed"]], { kind: "board" }));
+    const refs0 = await refsF();
+    const held = pid(2, "clientFN01");
+    await docOf(doc).hold({ name: `before:${held}` });
+    const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN01")], "late", [sha(blobF)]]]));
+    await new Promise((r) => setTimeout(r, 200));
+    ok((await signOut(s)) === 200, "(S07: the batch's session signs out while the batch waits at its document)");
+    await docOf(doc).open({ name: `before:${held}` });
+    await p;
+    const got = await ids(doc);
+    const pins = (await acctF.inspect({ sha256: sha(blobF) }))?.pins ?? [];
+    ok(got !== null && !got.includes(held) && got.length === 1, `an account socket's batch held across its session's sign-out is not committed: the document has only the seed (${JSON.stringify(got)})`);
+    ok(await until(async () => (await refsF()) === refs0 && !((await acctF.inspect({ sha256: sha(blobF) }))?.pins ?? []).some((x) => String(x.ref).endsWith(held)), 5000), `and its blob's pin is gone, the blob's references as before (${JSON.stringify(pins)})`);
+  }
+
+  // (an account socket's batch whose session signs out before the forward leaves: held after the account object's
+  // last await, before its checks; refused there, and the document never sees it)
+  {
+    const doc = "fe5c00000006";
+    const s = await signIn(FN);
+    const w = await socket(s);
+    await hello(w, "fence-acct-0002");
+    // (seeded by the other session: this session has forwarded nothing to this document, so no fence can reach it there,
+    // and only the account object's own check can refuse the batch)
+    await k.ask(batch(doc, 1, [[1, pid(1, "clientFN06"), [], "seed"]], { kind: "board" }));
+    const gateF = (on) => fetchAt(SITE, `/__test/gate?name=forward-checks&on=${on ? 1 : 0}`, { method: "POST" });
+    // (its own patchflow client: the seed's belongs to the other session's device)
+    const held = pid(2, "clientFN6B");
+    await gateF(true);
+    const p = w.ask(batch(doc, 1, [[1, held, [pid(1, "clientFN06")], "late"]]));
+    await new Promise((r) => setTimeout(r, 200));
+    ok((await signOut(s)) === 200, "(S07: the batch's session signs out before its forward leaves)");
+    await gateF(false);
+    await p;
+    const got = await ids(doc);
+    ok(got !== null && !got.includes(held) && got.length === 1, `an account socket's batch whose session signed out before the forward is refused at the account object (${JSON.stringify(got)})`);
+  }
+
+  // (a document socket's batch)
+  {
+    const doc = "fe5c00000002";
+    const s = await signIn(FN);
+    const w = await socket(s);
+    await hello(w, "fence-docs-0001");
+    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN02"), [], "seed"]], { kind: "board" }));
+    const t = await w.ask({ t: "ticket", doc });
+    const d = await socket(s, SITE, `/api/sync/v1/doc/${hashOf(FN)}/${doc}?ticket=${t.ticket}`);
+    ok(d.status === 101, "(S07: a document socket open)");
+    const held = pid(2, "clientFN02");
+    await docOf(doc).hold({ name: `before:${held}` });
+    const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN02")], "late"]]));
+    await new Promise((r) => setTimeout(r, 200));
+    ok((await signOut(s)) === 200, "(S07: the document socket's session signs out while its batch waits)");
+    await docOf(doc).open({ name: `before:${held}` });
+    await p;
+    const got = await ids(doc);
+    ok(got !== null && !got.includes(held) && got.length === 1, `a document socket's batch held across its session's sign-out is not committed (${JSON.stringify(got)})`);
+  }
+
+  // (a clear)
+  {
+    const doc = "fe5c00000003";
+    const s = await signIn(FN);
+    const w = await socket(s);
+    await hello(w, "fence-clr-00001");
+    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN03"), [], "seed"]], { kind: "board" }));
+    const root = pid(9, "clientFN03");
+    await docOf(doc).hold({ name: `clear:${root}` });
+    const p = w.ask({ t: "clear", doc, expect_head: { epoch: 1, seq: 1 }, root: { patches: [{ cseq: 1, id: root, parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
+    await new Promise((r) => setTimeout(r, 200));
+    ok((await signOut(s)) === 200, "(S07: the clear's session signs out while the clear waits)");
+    await docOf(doc).open({ name: `clear:${root}` });
+    await p;
+    const after = await k.ask({ t: "pull", doc, epoch: 1, after: 0 });
+    ok(after?.t === "batches" && after.head?.epoch === 1 && after.items.length === 1, `a clear held across its session's sign-out is not committed: still epoch 1, its history kept (${JSON.stringify(after?.head)})`);
+  }
+
+  // (S07 P2: a pull reads from storage only the bodies it returns: seven batches of 690 KB (three 230 KB patches each),
+  // a default pull returns the four that fit 4 MiB, says there's more, and has read exactly those four bodies, not the
+  // seven it could have)
+  {
+    const doc = "fe5c00000005";
+    const C5 = "clientFN05", B = 690_000;
+    // (batch i: cseq 3i-2..3i, each patch's parent the one before it)
+    const bigBatch = (i) => {
+      const ps = [];
+      for (let j = 3 * i - 2; j <= 3 * i; j++) ps.push([j, pid(j, C5), j === 1 ? [] : [pid(j - 1, C5)], Buffer.alloc(B / 3, 96 + i).toString()]);
+      return batch(doc, 1, ps, i === 1 ? { kind: "board" } : {});
+    };
+    for (let i = 1; i <= 7; i++) {
+      const r = await sendBig(bigBatch(i));
+      if (!r?.batch) ok(false, "(S07 P2: batch " + i + " stored: " + JSON.stringify(r)?.slice(0, 200) + ")");
+    }
+    const p = await k.ask({ t: "pull", doc, epoch: 1, after: 0 });
+    const read = await docOf(doc).testPullRead();
+    ok(p?.items?.length === 4 && p.more === true && p.items.map((it) => it.seq).join() === "1,2,3,4", `a pull of seven 690 KB batches returns the four that fit, in order, with more (${p?.items?.length}, more ${p?.more})`);
+    ok(read?.rows === 4 && read.bodyBytes === 4 * B && read.sizingText === 0, `and it read only those four rows from storage: ${JSON.stringify(read)}, not the ${7 * B} body bytes of all seven`);
+    const p2 = await k.ask({ t: "pull", doc, epoch: 1, after: 4 });
+    const read2 = await docOf(doc).testPullRead();
+    ok(p2?.items?.map((it) => it.seq).join() === "5,6,7" && p2.more === false && read2?.rows === 3 && read2.bodyBytes === 3 * B, `the next page: the other three, no more, three rows read (${JSON.stringify(read2)})`);
+    const one = await k.ask({ t: "pull", doc, epoch: 1, after: 0, limit: 1 });
+    const read1 = await docOf(doc).testPullRead();
+    ok(one?.items?.length === 1 && one.more === true && read1?.rows === 1 && read1.bodyBytes === B, `limit 1: one item, more, one row read (${JSON.stringify(read1)})`);
+  }
+
+  // (S07 P2, envelopes: twelve batches whose envelopes are what's large (2,000 tiny patches each, 8 parents apiece,
+  // about half a MB of envelope text a batch), a default pull returns the ones that fit and reads only those rows'
+  // envelopes, not the twelve its limit would have read)
+  {
+    const doc = "fe5c00000007";
+    const C7 = "clientFN07", N = 2000;
+    let cseq = 0;
+    const heavy = () => {
+      const ps = [];
+      for (let j = 0; j < N; j++) {
+        cseq++;
+        const parents = [];
+        for (let q = Math.max(1, cseq - 8); q < cseq; q++) parents.push(pid(q, C7));
+        ps.push([cseq, pid(cseq, C7), parents, "x"]);
+      }
+      return batch(doc, 1, ps, cseq === N ? { kind: "board" } : {});
+    };
+    for (let i = 1; i <= 12; i++) {
+      const r = await sendBig(heavy());
+      if (!r?.batch) ok(false, "(S07 P2: envelope-heavy batch " + i + " stored: " + JSON.stringify(r)?.slice(0, 200) + ")");
+      await new Promise((res) => setTimeout(res, 300));
+    }
+    const p = await k.ask({ t: "pull", doc, epoch: 1, after: 0 });
+    const read = await docOf(doc).testPullRead();
+    const n = p?.items?.length ?? 0;
+    ok(n > 1 && n < 12 && p.more === true, `a pull of twelve envelope-heavy batches returns the ones that fit 4 MiB, with more (${n})`);
+    ok(read?.rows === n && read.sizingText === 0, `and it read only those rows' envelopes and bodies from storage, deciding from lengths alone (${JSON.stringify(read)}), not the twelve rows' envelopes the limit allows`);
+  }
+
+  // (a session that reaches its end during the hold, with no sign-out: its end is set a few seconds ahead in D1 before
+  // the socket opens, so the socket carries it; the write is held at its document past that end, then released)
+  const shortSession = async (secs) => {
+    const s = await signIn(FN);
+    const until = Math.floor(Date.now() / 1000) + secs;
+    await db.prepare("UPDATE sessions SET expires = ?1 WHERE token_hash = ?2").bind(until, createHash("sha256").update(decodeURIComponent(s.split("=")[1])).digest("hex")).run();
+    return { s, until };
+  };
+  // (the write is sent just before the session's end and held just past it: under the test pins' 1 s, so the forward
+  // itself is still live and only the session's end can refuse it)
+  const at = async (ms) => { while (Date.now() < ms) await new Promise((r) => setTimeout(r, 20)); };
+  {
+    const doc = "fe5c00000008";
+    const { s, until } = await shortSession(6);
+    const w = await socket(s);
+    await hello(w, "fence-time-0001");
+    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN08"), [], "seed"]], { kind: "board" }));
+    const held = pid(2, "clientFN08");
+    await docOf(doc).hold({ name: `before:${held}` });
+    await at(until * 1000 - 500);
+    const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN08")], "late"]]));
+    await at(until * 1000 + 150);
+    await docOf(doc).open({ name: `before:${held}` });
+    await p;
+    const got = await ids(doc);
+    ok(got !== null && !got.includes(held) && got.length === 1, `an account socket's batch whose session reaches its end while it waits at its document is not committed (${JSON.stringify(got)})`);
+  }
+  {
+    const doc = "fe5c00000009";
+    const { s, until } = await shortSession(7);
+    const w = await socket(s);
+    await hello(w, "fence-time-0002");
+    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN09"), [], "seed"]], { kind: "board" }));
+    const t = await w.ask({ t: "ticket", doc });
+    const d = await socket(s, SITE, `/api/sync/v1/doc/${hashOf(FN)}/${doc}?ticket=${t.ticket}`);
+    ok(d.status === 101, "(S07: a document socket open, its session ending in seconds)");
+    const held = pid(2, "clientFN09");
+    await docOf(doc).hold({ name: `before:${held}` });
+    await at(until * 1000 - 500);
+    const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN09")], "late"]]));
+    await at(until * 1000 + 150);
+    await docOf(doc).open({ name: `before:${held}` });
+    await p;
+    const got = await ids(doc);
+    ok(got !== null && !got.includes(held) && got.length === 1, `a document socket's batch whose session reaches its end while it waits is not committed: the forward carries the socket's real session end (${JSON.stringify(got)})`);
+  }
+
+  // (plaintext ops whose session is revoked while the socket's periodic D1 recheck is awaited: held at a test gate that
+  // makes the recheck due; the session is revoked in the account object (its D1 row kept, so the recheck itself
+  // passes); only the check inside the ops' own transaction can refuse them)
+  {
+    const s = await signIn(FN);
+    const w = await socket(s);
+    await hello(w, "fence-ops-00001");
+    const sess = createHash("sha256").update(decodeURIComponent(s.split("=")[1])).digest("hex");
+    const gs = (name, on) => fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
+    await gs("session-recheck", true);
+    w.send({ t: "ops", req: 1, ops: [{ dseq: 1, t: 1, by: "person", op: "mkdir", path: "/s07-recheck", kind: "folder" }] });
+    await new Promise((r) => setTimeout(r, 300));
+    await acctF.revoke({ session: sess, expires: Date.now() + 3600_000 });
+    await gs("session-recheck", false);
+    await new Promise((r) => setTimeout(r, 500));
+    const log = (await k.ask({ t: "pull_index", after: 0 }))?.ops ?? [];
+    const w2 = await socket(await signIn(FN));
+    const h = await hello(w2, "fence-ops-00001");
+    ok(!log.some((o) => o.path === "/s07-recheck") && h.welcome?.next_dseq === 1, `ops whose session is revoked during their socket's D1 recheck are not committed, and the device's order didn't move (next dseq ${h.welcome?.next_dseq})`);
+    w2.ws.close();
+  }
+
+  // (the session's end, to the millisecond, with the document's session clock fixed (its test seam): a write at exactly
+  // its session's end is refused, one a millisecond before it is committed. Every other clock of the write is the real
+  // one, so the forward itself is live and only the session check decides)
+  {
+    const doc = "fe5c0000000b";
+    const { s, until } = await shortSession(120);
+    const w = await socket(s);
+    await hello(w, "fence-edge-0001");
+    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN0b"), [], "seed"]], { kind: "board" }));
+    const end = until * 1000;
+    await docOf(doc).testSessionAt({ at: end });
+    const atEnd = await w.ask(batch(doc, 1, [[2, pid(2, "clientFN0b"), [pid(1, "clientFN0b")], "at the end"]]));
+    await docOf(doc).testSessionAt({ at: end - 1 });
+    const before = await w.ask(batch(doc, 1, [[2, pid(3, "clientFN0b"), [pid(1, "clientFN0b")], "just before"]]));
+    await docOf(doc).testSessionAt({ at: null });
+    const got = await ids(doc);
+    ok(atEnd?.t === "error" && atEnd.code === "forbidden" && !got?.includes(pid(2, "clientFN0b")), "a write at exactly its session's end is refused (forbidden), not committed: " + JSON.stringify(atEnd));
+    ok(before?.batch?.new === 1 && got?.includes(pid(3, "clientFN0b")), "…and one a millisecond before its end is committed: " + JSON.stringify(before));
+    w.ws.close();
+  }
+
+  // (control: the same hold with no sign-out commits, so the rows above are the sign-out's doing)
+  {
+    const doc = "fe5c00000004";
+    await k.ask(batch(doc, 1, [[1, pid(1, "clientFN04"), [], "seed"]], { kind: "board" }));
+    const held = pid(2, "clientFN04");
+    await docOf(doc).hold({ name: `before:${held}` });
+    const p = k.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN04")], "kept"]]));
+    await new Promise((r) => setTimeout(r, 200));
+    await docOf(doc).open({ name: `before:${held}` });
+    const r = await p;
+    ok(r?.batch?.new === 1 && (await ids(doc))?.includes(held), "control: the same held batch, its session kept, is committed");
+  }
+  k.ws.close();
 }
 
 // ---- astra's narrowed CORR-PR58-1, last: it waits for a whole purge, so it runs after the cases whose clocks a
@@ -2364,7 +2825,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const gateP2 = (on) => fetchAt(SITE, `/__test/gate?name=reserve-allocate&on=${on ? 1 : 0}`, { method: "POST" });
   const bytes4 = Buffer.from("bytes of generation 1, late");
   await gateP2(true);
-  const latePut = fetchAt(SITE, `/api/sync/v1/blob/${sha(bytes4)}`, { method: "PUT", headers: { cookie: sp, origin: SITE, "content-type": "application/octet-stream", "x-sync-account": mine, "x-sync-generation": "1" }, body: bytes4 });
+  const latePut = fetchAt(SITE, `/api/sync/v1/blob/${sha(bytes4)}`, { method: "PUT", headers: { cookie: sp, origin: SITE, "content-type": "application/octet-stream", "x-sync-account": mine, "x-sync-generation": "1", "x-sb-ct-sha256": sha(bytes4) }, body: bytes4 });
   await new Promise((r) => setTimeout(r, 300));
   const acctP2 = acctNs.get(acctNs.idFromName("acct:" + mine));
   ok((await del(sp, P2)).status === 202, "(P2: Delete my synced data, generation 1, while the PUT waits)");
@@ -2375,7 +2836,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const lr = await latePut;
   const lrb = await lr.json().catch(() => ({}));
   ok(lr.status === 409 && lrb.reason === "generation", "a PUT bound to generation 1, held across its purge and generation 2's start, is refused at its allocation: " + JSON.stringify({ status: lr.status, body: lrb }));
-  const chk2 = await (await fetchAt(SITE, "/api/sync/v1/blobs/check", { method: "POST", headers: { cookie: sp, origin: SITE, "content-type": "application/json", "x-sync-account": mine, "x-sync-generation": "2" }, body: JSON.stringify({ blobs: [{ sha256: sha(bytes4), size: bytes4.length }] }) })).json();
+  const chk2 = await (await fetchAt(SITE, "/api/sync/v1/blobs/check", { method: "POST", headers: { cookie: sp, origin: SITE, "content-type": "application/json", "x-sync-account": mine, "x-sync-generation": "2" }, body: JSON.stringify({ blobs: [{ address: sha(bytes4), ct_sha256: sha(bytes4), size: bytes4.length }] }) })).json();
   ok(chk2.missing?.includes(sha(bytes4)), "…and generation 2 holds nothing of it");
 }
 

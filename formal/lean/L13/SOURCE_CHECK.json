@@ -1,0 +1,153 @@
+{
+  "source_commit": "7420362ebbb8e02e71c9614cd5ecf559ea6cd885",
+  "source_record": "GitHub commits/master API, captured before original extraction",
+  "source_files": [
+    {
+      "path": "engine/nd/src/chol.rs",
+      "git_blob": "444d83a09f4c7e033e25c01155de6dfa294c473b",
+      "sha256": "adb0a411738a4b79294eef1b8eb566ebac319fc6e82c3d8a50d97e80692ccca3"
+    },
+    {
+      "path": "engine/nd/src/cond.rs",
+      "git_blob": "9c955cc24ec67d99645f74dd6e989eea88771224",
+      "sha256": "b07a30dc4c6443c7b0d258c9593cfbcb1dd95c120aa38de9e64ca4c0f7ee0160"
+    },
+    {
+      "path": "engine/nd/src/lu.rs",
+      "git_blob": "cb2ce7d81bf2c30802213370273f9fc63f58380f",
+      "sha256": "5a6be723e6c3fd8cd137c9ff4f608db867bb3621b9443bc0aa3e9b125e23ec03"
+    },
+    {
+      "path": "engine/nd/src/gemm.rs",
+      "git_blob": "0b82a2b5511eafe2de7fab5afc5cbd6f62d08423",
+      "sha256": "f5f5e94adb00d4856d0bae07f9d62e71ac3314fccc719abb99f2786c3efae9ae"
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2"
+  },
+  "accepted_packet_archive_sha256": "58c786bc2e3737e4aea5ec9e901b3c403ecf05b2c4ad84d014bc9c2d89b58059",
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "source_tools_rebuilt": true,
+    "generated_lean_and_llbc_byte_identical": true,
+    "plain_lake_build": "PASS",
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only"
+  },
+  "trusted_primitives": [
+    {
+      "path": "Primitives/Assume.lean",
+      "sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1",
+      "description": "Strict assume model (false fails undef)"
+    },
+    {
+      "path": "Primitives/OptionDiscriminant.lean",
+      "sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574",
+      "description": "Backend-generated logical Option discriminants (None=0, Some=1); no memory-layout claim"
+    }
+  ],
+  "publication_changes": {
+    "generated_source_comments_normalized": [
+      "LuSolve/Funs.lean",
+      "Potrf/Funs.lean",
+      "Potrs/Funs.lean",
+      "fresh/LuSolve/LuSolve/Funs.lean",
+      "fresh/Potrf/Potrf/Funs.lean",
+      "fresh/Potrs/Potrs/Funs.lean",
+      "open-solve/Extracted/Funs.lean"
+    ],
+    "backend_dependency": "Shared unchanged vendor/aeneas-lean; relative Lake dependency path adjusted and package name normalized",
+    "proof_terms": "Unchanged"
+  },
+  "lean_source_bindings": {
+    "Cond/Funs.lean": {
+      "accepted_sha256": "abffb7d542a95474b7c9dacfca531be1da42662fbb09a2b562871134cc7100ec",
+      "published_sha256": "abffb7d542a95474b7c9dacfca531be1da42662fbb09a2b562871134cc7100ec"
+    },
+    "Cond/Types.lean": {
+      "accepted_sha256": "31bf6bc2656ee314b0e808433e6ce57ecffbb4740f3f762c5d550b34ac29892b",
+      "published_sha256": "31bf6bc2656ee314b0e808433e6ce57ecffbb4740f3f762c5d550b34ac29892b"
+    },
+    "LuSolve/Funs.lean": {
+      "accepted_sha256": "7fbdb0622ea456410c99c885e251c34e8b124aa143420a32c2a61983a0e05c98",
+      "published_sha256": "ac6c84526a1eb79e425e0b18912decc0741149d1f1bfaffde298bfa2cc83b091"
+    },
+    "LuSolve/FunsExternal.lean": {
+      "accepted_sha256": "a2c29546c0d30fc2f010076416e5189aff96eb23aa7e44e33516a2b75d291311",
+      "published_sha256": "a2c29546c0d30fc2f010076416e5189aff96eb23aa7e44e33516a2b75d291311"
+    },
+    "LuSolve/Types.lean": {
+      "accepted_sha256": "a0c4c0677b3be927408c695f8de762b6b5422cab653166326a0e226e8dd5ae77",
+      "published_sha256": "a0c4c0677b3be927408c695f8de762b6b5422cab653166326a0e226e8dd5ae77"
+    },
+    "Potrf/Funs.lean": {
+      "accepted_sha256": "24634d9920b354ecb46bcd3343d2f5b4cfc87e079d4ef2add66345147601eee3",
+      "published_sha256": "69b1234494c5639acab38dd91779a2ec7a5119bf2d68972972a88b007447d306"
+    },
+    "Potrf/FunsExternal.lean": {
+      "accepted_sha256": "235fb74800122b9c799455b54f2b84cd5712e88a19ec7273f1f6cfe4fa137855",
+      "published_sha256": "235fb74800122b9c799455b54f2b84cd5712e88a19ec7273f1f6cfe4fa137855"
+    },
+    "Potrf/Types.lean": {
+      "accepted_sha256": "4facb677ed0bed96372aa45de11d23ea2ff46fb212814295e35adf5650d14b66",
+      "published_sha256": "4facb677ed0bed96372aa45de11d23ea2ff46fb212814295e35adf5650d14b66"
+    },
+    "Potrs/Funs.lean": {
+      "accepted_sha256": "c53568bb9c6a45164f3c06f875507ec495a2f7c2f877b975717e123ac4d254e2",
+      "published_sha256": "8b204ce09e1519c1da52711a63e537d92c0483ec155b9316adc2f83b33785bba"
+    },
+    "Potrs/FunsExternal.lean": {
+      "accepted_sha256": "5a28127105b56112e9406d8f8acd824fe2fb7b735d2b1838eb7a2f71165e4dce",
+      "published_sha256": "5a28127105b56112e9406d8f8acd824fe2fb7b735d2b1838eb7a2f71165e4dce"
+    },
+    "Potrs/Types.lean": {
+      "accepted_sha256": "0e7f6ad19d753ac19ac21df7086bb1c600a9ae9570883993785c1cc0a1d52f54",
+      "published_sha256": "0e7f6ad19d753ac19ac21df7086bb1c600a9ae9570883993785c1cc0a1d52f54"
+    },
+    "Primitives/Assume.lean": {
+      "accepted_sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1",
+      "published_sha256": "e7fc30ed3a3e28a987b990d52057c4d62049a956af1340bfba0ddbb2aaec91d1"
+    },
+    "Primitives/OptionDiscriminant.lean": {
+      "accepted_sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574",
+      "published_sha256": "29cbe589875de356b8ff597d7d824595ee17f419fe5b509b530200519cfa2574"
+    },
+    "Proofs/Arithmetic.lean": {
+      "accepted_sha256": "ff06c7e3489e2b616e96943ae671c76b12fe82e9325ddf97362c5c520b577a44",
+      "published_sha256": "ff06c7e3489e2b616e96943ae671c76b12fe82e9325ddf97362c5c520b577a44"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "b69813c7f30b39a4b121ce3602305f33e565cca00622995b8276c0fa689d50d0",
+      "published_sha256": "b69813c7f30b39a4b121ce3602305f33e565cca00622995b8276c0fa689d50d0"
+    },
+    "Proofs/Common.lean": {
+      "accepted_sha256": "99bb02d7bd3408472f71a8f91d6215fc51e07110e6be614252c3b3c785328f54",
+      "published_sha256": "99bb02d7bd3408472f71a8f91d6215fc51e07110e6be614252c3b3c785328f54"
+    },
+    "Proofs/Gates.lean": {
+      "accepted_sha256": "0e00eb025a3091f519aa41b81703290ed17f927e64e055c94bf11a95dd7e9d27",
+      "published_sha256": "0e00eb025a3091f519aa41b81703290ed17f927e64e055c94bf11a95dd7e9d27"
+    },
+    "Proofs/LuDependencies.lean": {
+      "accepted_sha256": "8c07545d10f8d82e985a4db0fe7496f6557556140c5ceb98e81ef65cfd393cbd",
+      "published_sha256": "8c07545d10f8d82e985a4db0fe7496f6557556140c5ceb98e81ef65cfd393cbd"
+    },
+    "Proofs/Options.lean": {
+      "accepted_sha256": "698ae419c23a11db153d79bcae71cc329b3914b8fb50d77e234c0dd0cd4f2817",
+      "published_sha256": "698ae419c23a11db153d79bcae71cc329b3914b8fb50d77e234c0dd0cd4f2817"
+    },
+    "Proofs/Scratch.lean": {
+      "accepted_sha256": "d4fd38255bafb7db05679f0753cc3d4447e65b75a98bb1cf657e0eb018218c18",
+      "published_sha256": "d4fd38255bafb7db05679f0753cc3d4447e65b75a98bb1cf657e0eb018218c18"
+    },
+    "Proofs/Workspaces.lean": {
+      "accepted_sha256": "b4e186d8587c2b15bec7f64cfe26f7019bd5ae2e24e74b575202eff3dac261ec",
+      "published_sha256": "b4e186d8587c2b15bec7f64cfe26f7019bd5ae2e24e74b575202eff3dac261ec"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "27580a35e5d0e83603ab240230af656d7ed43debe3df16c827ef741acf569709",
+      "published_sha256": "e1443d9270e203e0511f369076fac1af844bcc614f70f6e6e2289d558781dfcd"
+    }
+  }
+}

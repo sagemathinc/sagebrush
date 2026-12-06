@@ -43,6 +43,51 @@ fn gamma_inc_against_mpmath() {
     eprintln!("Gamma(a, z): largest error {:.2e}", worst);
 }
 
+// Codex EN09 F2: Re a < 0, against tests/gamma_negative_reference.txt (mpmath at 60 digits, by
+// gen/gamma_negative_reference.py), each value against |Gamma(a, z)| itself: the series' sum and
+// its difference Gamma(a) - gamma(a, z) both cancel there far beyond the L-series' rays.
+#[test]
+fn gamma_inc_with_negative_re_a_against_mpmath() {
+    let neg: Vec<Vec<f64>> = include_str!("gamma_negative_reference.txt")
+        .lines()
+        .filter(|l| l.starts_with("neg "))
+        .map(|l| l.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect())
+        .collect();
+    assert!(neg.len() > 400);
+    let mut worst = 0f64;
+    for v in neg {
+        let (a, z) = (C64::new(v[0], v[1]), C64::new(v[2], v[3]));
+        let want = C64::new(v[4], v[5]);
+        let g = gamma_inc(a, z).unwrap();
+        let err = ((g.ln - want).exp() * g.m - 1.0).abs();
+        worst = worst.max(err);
+        assert!(err < ALLOW_NEG, "Gamma({:?}, {:?}): relative error {:.1e}", a, z, err);
+    }
+    eprintln!("Gamma(a, z), Re a < 0: largest relative error {:.2e}", worst);
+}
+
+const ALLOW_NEG: f64 = 4e-12;
+
+#[test]
+fn the_audit_witness() {
+    // Gamma(-40 - 5i, 30i) (PARI and mpmath agree): it was -1.49e-54 + 2.77e-55 i
+    let g = gamma_inc(C64::new(-40.0, -5.0), C64::new(0.0, 30.0)).unwrap().value();
+    let want = C64::new(-3.25119992042747247e-58, 2.23460067439341943e-58);
+    assert!((g - want).abs() < 1e-12 * want.abs(), "{:?}", g);
+}
+
+// Codex EN09 F1: ln |z| past the largest double (|z| itself overflows), and below the
+// smallest normal one (|z| underflows)
+#[test]
+fn ln_of_extreme_arguments() {
+    let l = C64::new(f64::MAX, f64::MAX).ln();
+    assert!((l.re - 710.1292864836639).abs() < 1e-12 && (l.im - std::f64::consts::FRAC_PI_4).abs() < 1e-15, "{:?}", l);
+    let l = C64::new(1e-310, 1e-310).ln();
+    assert!((l.re - (-713.4548052378742)).abs() < 1e-12, "{:?}", l);
+    // a real argument: ln |x| itself
+    assert_eq!(C64::new(-7.5, 0.0).ln().re, 7.5f64.ln());
+}
+
 #[test]
 fn gamma_inc_refuses_outside_its_domain() {
     let a = C64::new(1.0, 2.0);

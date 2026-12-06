@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, consumeCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import * as Obj from "./object";
 import * as O from "./ops";
 import * as F from "./format";
@@ -22,7 +22,10 @@ import "./engine";
 import "./progress-module";
 import * as Prog from "./progress";
 import "./raster";
+import "./plot3d";
 import "./mpcore";
+import "./skltree";
+import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
@@ -235,16 +238,17 @@ export function yieldFrom(x: any): any {
     throw(e: any) {
       // generator.throw(typ, val): a delegate's own throw() gets the
       // arguments unchanged, as in CPython.
+      // (a GeneratorExit closes the delegate, as CPython's: never its throw(), however it was thrown in)
+      if (Obj.isinstance(e, T.GeneratorExit)) {
+        const c = Obj.getattr(target, "close", null);
+        if (c !== null) Obj.callObj(c, []);
+        throw e;
+      }
       const raw = e?.$rawThrow;
       if (raw !== undefined) {
         const t0 = Obj.getattr(target, "throw", null);
         if (t0 !== null) return step(() => Obj.callObj(t0, raw));
         if (raw.invalid) throw Obj.markRaised(Obj.T.TypeError(raw.invalid));
-      }
-      if (Obj.isinstance(e, T.GeneratorExit)) {
-        const c = Obj.getattr(target, "close", null);
-        if (c !== null) Obj.callObj(c, []);
-        throw e;
       }
       const t = Obj.getattr(target, "throw", null);
       // CPython's CLEANUP_THROW: a StopIteration thrown in at a `yield from`
@@ -271,15 +275,43 @@ export function yfr(v: any): any {
   return v ?? null;
 }
 
+// (a context manager's hooks as CPython 3.14's: __exit__ looked up and bound, then __enter__, then __enter__
+// called; each bound as a special method is (a function, a staticmethod or classmethod, a callable object, a
+// descriptor's __get__, run at the lookup). The emitted code asks for __exit__ first: withExit binds both, in that
+// order, and leaves the bound __enter__ for withEnter)
+function bindHook(m: any, name: string): (...args: any[]) => any {
+  const raw = Obj.lookupType(Obj.typeOf(m), name);
+  if (typeof raw === "function") {
+    const f = Obj.dunderFn(raw);
+    return (...args: any[]) => f(m, ...args);
+  }
+  const g = raw !== null && typeof raw === "object" ? Obj.lookupType(Obj.typeOf(raw), "__get__") : undefined;
+  const bound = g !== undefined ? Obj.callDescrGet(g, raw, m, Obj.typeOf(m)) : raw;
+  return (...args: any[]) => Obj.callObj(bound, args);
+}
+let pendingEnter: [any, (...args: any[]) => any] | null = null;
+const protocolMissing = (m: any, hook: string) => raise(T.TypeError, `'${Obj.typeOf(m).$qualname ?? typeName(m)}' object does not support the context manager protocol (missed ${hook} method)`);
+const enterMissing = (m: any) => protocolMissing(m, "__enter__");
 export function withEnter(m: any): any {
-  const f = Ty.lookupDunder(m, "__enter__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(m)}' object does not support the context manager protocol`);
-  return f(m);
+  let f: (...args: any[]) => any;
+  if (pendingEnter !== null && pendingEnter[0] === m) {
+    f = pendingEnter[1];
+    pendingEnter = null;
+  } else {
+    pendingEnter = null;
+    if (Obj.lookupType(Obj.typeOf(m), "__enter__") === undefined) enterMissing(m);
+    f = bindHook(m, "__enter__");
+  }
+  return f();
 }
 export function withExit(m: any): (t: any, v: any, tb: any) => any {
-  const f = Ty.lookupDunder(m, "__exit__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(m)}' object does not support the context manager protocol (missed __exit__ method)`);
-  return (t, v, tb) => f(m, t, v, tb);
+  pendingEnter = null;
+  if (Obj.lookupType(Obj.typeOf(m), "__exit__") === undefined) protocolMissing(m, "__exit__");
+  const f = bindHook(m, "__exit__");
+  if (Obj.lookupType(Obj.typeOf(m), "__enter__") === undefined) enterMissing(m);
+  const enter = bindHook(m, "__enter__");
+  pendingEnter = [m, enter];
+  return (t, v, tb) => f(t, v, tb);
 }
 
 // A bare `raise` outside any except clause of its own function: the
@@ -383,6 +415,18 @@ Obj.hooks.excThrown = (e: any) => {
 
 // ------------------------------------------------------------------ globals, locals, exec, eval
 
+// dir() at a module's top level: its names, and a lazy namespace's names that aren't loaded yet (Sage mode's session,
+// lib/_sage_lazy.py _Session), which a use would load; exec's separate locals list only themselves
+export function dirModule(g: any): any[] {
+  const ks = sortedKeys(Obj.moduleLocals(g));
+  const more = lazyUnloaded(g);
+  return more.length ? [...new Set([...ks, ...more])].sort() : ks;
+}
+// A lazy namespace's names not loaded yet (dir(), tab completion: src/interactive.ts); none for any other namespace
+export function lazyUnloaded(g: any): string[] {
+  const lazy = g[Obj.NS_GLOBALS] === undefined ? g[Obj.NS_LAZY] : undefined;
+  return lazy === undefined ? [] : (O.toArray(Obj.callObj(Obj.getattr(lazy, "_unloaded"), [])) as string[]);
+}
 export function sortedKeys(d: any): any[] {
   if (Obj.typeOf(d) === T.dict) return O.toArray(d).sort();
   const a = mappingKeys(d);
@@ -544,6 +588,15 @@ export function globalLoads(G: any): any {
 }
 // `del name` at a module's top level, or of a name declared global
 export function delName(ns: any, k: string): void {
+  // (a lazy namespace, Sage mode's session: the name is deleted for good, a later use a NameError rather than its
+  // domain loaded again; one of its names not loaded yet deletes as a bound one does, lib/_sage_lazy.py _Session)
+  const lazy = ns[Obj.NS_GLOBALS] === undefined ? ns[Obj.NS_LAZY] : undefined;
+  if (lazy !== undefined) {
+    const unloaded = Obj.callObj(Obj.getattr(lazy, "_delete"), [k]) === true;
+    if (ns[k] === undefined && !unloaded) raise(T.NameError, `name '${k}' is not defined`);
+    delete ns[k];
+    return;
+  }
   // (a layered namespace checks its locals itself; elsewhere a builtin's
   // name is unbound too, unlike a load's, CPython's DELETE_NAME/GLOBAL)
   if (ns[Obj.NS_GLOBALS] === undefined && ns[k] === undefined) raise(T.NameError, `name '${k}' is not defined`);
@@ -572,18 +625,20 @@ function sourceOf(src: any, fn: string): [string, string] {
 export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
-  M.loader.exec(text, execNamespace(globals, locals, g, callerLocals, bl), src instanceof CodeObject && src.mode === "single" ? "single" : "exec", filename, { sage });
+  M.loader.exec(text, execNamespace(globals, locals, g, callerLocals, bl), src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
   return null;
 }
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
-  if (src instanceof CodeObject && src.mode === "exec") return execIn(src, globals, locals, g, callerLocals, bl);
+  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) return execIn(src, globals, locals, g, callerLocals, bl);
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
   return M.loader.exec(text.replace(/^[ \t]+/, ""), execNamespace(globals, locals, g, callerLocals, bl), "eval", filename, { sage });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
   const [text] = sourceOf(src, "compile");
-  if (mode !== "exec" && mode !== "eval" && mode !== "single") raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
+  // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
+  //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
+  if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", String(filename), { sage });
   return new CodeObject(text, String(filename), mode, sage);
 }
@@ -594,6 +649,20 @@ Obj.builtin(compileBuiltin, "compile");
 B.builtins.compile = compileBuiltin;
 // compile() for Sage source (lib/sage_all.py's timeit): 2^3 is a power and
 // 1/2 exact when the code object runs
+// Sage mode's session namespace (lib/_sage_lazy.py session): `session`, a _Session, supplies the names a global load
+// misses there (builtinName) and hears of `del` (delName); only that namespace, never a library module's
+// (with the dict alone: its session, or None, for a copy of it to have one too, _sage_lazy.session_copy)
+B.builtins.__pyjs_lazy_namespace__ = Obj.builtin((g: any, session: any = undefined) => {
+  if (!(g instanceof Obj.PyDict)) raise(T.TypeError, "__pyjs_lazy_namespace__() needs a namespace's dict");
+  // (a module's namespace object behind its dict, globals()'s or the module's __dict__'s, and the dict itself, which
+  // exec/eval over it reads, Obj.namespaceOf)
+  const m = (g as any).$m;
+  const behind = m instanceof Obj.ObjMap || m instanceof Obj.AttrMap ? m.o : null;
+  if (session === undefined) return (g as any)[Obj.NS_LAZY] ?? behind?.[Obj.NS_LAZY] ?? null;
+  (g as any)[Obj.NS_LAZY] = session;
+  if (behind !== null) behind[Obj.NS_LAZY] = session;
+  return null;
+}, "__pyjs_lazy_namespace__");
 B.builtins.__pyjs_compile_sage__ = Obj.builtin((src: any, filename: any, mode: any) => compileSource(src, filename, mode, true), "__pyjs_compile_sage__");
 B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_open"), "open"), a), "open");
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
@@ -650,7 +719,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v);
+    displayValue(v, true);
   }
   return null;
 }, "displayhook");
@@ -664,19 +733,90 @@ B.builtins.__pyjs_sage_displayhook__ = Obj.builtin((v: any) => Obj.callObj(B.bui
 // when there is one; otherwise the text repr is printed.  R.host is also
 // reachable from Python as __pyjs_host__(op, *args) for things like
 // interact's output routing.
+// (in IPython's order, its DisplayFormatter's: a value's _repr_*_ methods may depend on one another's effects)
 const RICH: [string, string][] = [
-  ["_repr_svg_", "image/svg+xml"], ["_repr_png_", "image/png"], ["_repr_jpeg_", "image/jpeg"], ["_repr_html_", "text/html"],
-  ["_repr_markdown_", "text/markdown"], ["_repr_latex_", "text/latex"], ["_repr_json_", "application/json"],
+  ["_repr_html_", "text/html"], ["_repr_markdown_", "text/markdown"], ["_repr_svg_", "image/svg+xml"], ["_repr_png_", "image/png"],
+  ["_repr_jpeg_", "image/jpeg"], ["_repr_latex_", "text/latex"], ["_repr_json_", "application/json"],
 ];
+// (a formatter's answer when its call raised: the format left out)
+const FAILED = Symbol("failed");
+/** An exception a formatter raised, as IPython's catch_format_error takes it: reported (its traceback on stderr), but
+ * NotImplementedError, which says it has no such format, quietly; anything not an Exception (KeyboardInterrupt,
+ * SystemExit) goes on up. */
+function formatError(e: any): void {
+  if (!Obj.isinstance(e, T.Exception)) throw e;
+  if (Obj.isinstance(e, T.NotImplementedError)) return;
+  B.stdout.flush();
+  B.stderr.write(formatException(e));
+  B.stderr.flush();
+}
+/** A formatter's call (its exception: formatError, and FAILED); _repr_mimebundle_'s with include and exclude, as
+ * IPython calls it. */
+function formatterCall(f: any, bundle = false): any {
+  try {
+    return bundle ? Obj.callKw(f, [], ["include", "exclude"], [null, null]) : Obj.callObj(f, []);
+  } catch (e) {
+    formatError(e);
+    return FAILED;
+  }
+}
+/** A value's formatter method, looked up as IPython's get_real_method looks it up: none if the lookup raises (a
+ * property's exception, quietly), if it isn't callable, or if the value answers for any name (its canary). */
+function formatterOf(v: any, name: string): any {
+  try {
+    if (Obj.getattr(v, "_ipython_canary_method_should_not_exist_", null) !== null) return null;
+    const m = Obj.getattr(v, name, null);
+    return m !== null && Obj.callObj(B.builtins.callable, [m]) === true ? m : null;
+  } catch (e) {
+    if (!Obj.isinstance(e, T.Exception)) throw e;
+    return null;
+  }
+}
+// (the types a formatter may give, IPython's _return_type: anything else is left out with a FormatterWarning)
+const TEXT_ONLY: [any, string] = [[T.str], "<class 'str'>"];
+const RETURNS: Record<string, [any[], string]> = {
+  "text/plain": TEXT_ONLY as any, "text/html": TEXT_ONLY as any, "text/markdown": TEXT_ONLY as any, "image/svg+xml": TEXT_ONLY as any, "text/latex": TEXT_ONLY as any,
+  "image/png": [[T.bytes, T.str], "(<class 'bytes'>, <class 'str'>)"], "image/jpeg": [[T.bytes, T.str], "(<class 'bytes'>, <class 'str'>)"],
+  // (and a JSON text, as this library's IPython.display.JSON gives)
+  "application/json": [[T.list, T.dict, T.str], "(<class 'list'>, <class 'dict'>)"],
+};
+// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it). Its text,
+//  made in IPython.core.formatters as IPython's is, names the object by IPython's _safe_repr, so a "default" filter
+//  tells two objects' warnings apart)
+function formatterWarning(mime: string, r: any, said: string, v: any): void {
+  B.stdout.flush();
+  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [mime, r, said, v]);
+  B.stderr.flush();
+}
+function returnOk(mime: string, r: any, v: any): boolean {
+  const [types, said] = RETURNS[mime] ?? [[], ""];
+  if (r === null || types.some((t: any) => Obj.isinstance(r, t))) return true;
+  formatterWarning(mime, r, said, v);
+  return false;
+}
 function base64(b: Uint8Array): string {
   let s = "";
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function mimeValue(v: any): string | null {
+// (a JSON MIME type: application/json, or any +json one, as Jupyter's)
+const isJsonMime = (mime: string) => mime === "application/json" || /\+json$/.test(mime);
+// (json.dumps writes a NaN or an infinity as NaN, Infinity or -Infinity, which JSON hasn't: each as its repr, a string,
+// as Jupyter's message packer cleans them, jupyter_client's json_clean; the rest of the text as it is)
+const finiteJson = (t: string) => t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : m === "NaN" ? '"nan"' : m[0] === "-" ? '"-inf"' : '"inf"'));
+/** A MIME value as the text a bundle carries: a string as it is, bytes as base64; a JSON MIME type's value (a dict or a
+ * list, say) as JSON, through Python's json, so None, True and quotes are JSON's (Jupyter keeps it as that object), a NaN
+ * or an infinity its repr (finiteJson); any
+ * other value, and a JSON one json can't write, its str(). */
+function mimeValue(v: any, mime = ""): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
   if (v instanceof Obj.PyBytes) return base64(v.a.subarray(0, v.n));
+  if (isJsonMime(mime)) {
+    try {
+      return finiteJson(F.str(Obj.callObj(Obj.getattr(M.importModule("json"), "dumps"), [v])));
+    } catch {}
+  }
   return F.str(v);
 }
 // (a display's metadata, as Jupyter's: a PNG's width and height to show it at, say; JSON, through Python's json)
@@ -694,6 +834,8 @@ export function bundleMetadata(b: Record<string, string>): Record<string, unknow
   return (b as any)[META];
 }
 const META = Symbol("metadata");
+// (a bundle that _repr_mimebundle_ gave: shown as a display even if only its text/plain, as IPython shows it)
+const BUNDLED = Symbol("bundled");
 /** The line a figure left to be said under it (lib/_graphics.py InlineFigure: shown as a PNG, and why), written once
  * its display is: a host calls this after it shows a value's bundle. */
 export function sayNote(): void {
@@ -703,44 +845,65 @@ export function sayNote(): void {
   B.stdout.write(F.str(n) + "\n");
   B.stdout.flush();
 }
-export function mimeBundle(v: any): Record<string, string> | null {
+/** A value's MIME bundle, as IPython's DisplayFormatter makes it: _repr_mimebundle_'s, then each format it didn't give,
+ * in IPython's order (with `plain`, its text/plain first, displayText), every formatter isolated (formatterCall,
+ * formatterOf, returnOk). Without `plain`, null if no format was made; with it, {} if none was (its __repr__ raised,
+ * said); null for None or a type. */
+export function mimeBundle(v: any, plain = false): Record<string, string> | null {
   if (v === null || Obj.isType(v)) return null;
   // (a line left by a figure whose display didn't happen is dropped: only this bundle's own is said, sayNote)
   delete B.builtins.__sagebrush_note__;
   const out: Record<string, string> = {};
   const meta: Record<string, unknown> = {};
-  const mb = Obj.getattr(v, "_repr_mimebundle_", null);
+  // (a bundle's value whose str() raises: the error goes on up and nothing is shown, as Jupyter's kernel can't send
+  //  such a bundle and stops (its JSON cleaning raising))
+  const put = (mime: string, x: any) => {
+    const s = mimeValue(x, mime);
+    if (s !== null) out[mime] = s;
+  };
+  const mb = formatterOf(v, "_repr_mimebundle_");
   if (mb !== null) {
-    let r = Obj.callObj(mb, []);
-    if (r !== null && !(r instanceof Obj.PyDict)) {
-      // (data, metadata), the metadata keyed by MIME type
+    let r = formatterCall(mb, true);
+    // ((data, metadata), the metadata keyed by MIME type; anything but a dict or that pair, left out, said)
+    if (r !== FAILED && r !== null && Obj.typeOf(r) === T.tuple && O.toArray(r).length === 2) {
       const [data, md] = O.toArray(r);
       Object.assign(meta, metadataOf(md) ?? {});
       r = data;
     }
     if (r instanceof Obj.PyDict) {
-      for (const k of O.toArray(r)) {
-        const s = mimeValue(O.getitem(r, k));
-        if (s !== null) out[String(k)] = s;
-      }
+      for (const k of O.toArray(r)) put(String(k), O.getitem(r, k));
+    } else if (r !== FAILED && r !== null) {
+      formatterWarning("application/x-mimebundle", r, "(<class 'dict'>, <class 'tuple'>)", v);
+    }
+  }
+  // (what _repr_mimebundle_ gave, even text/plain alone, is a display: BUNDLED)
+  if (Object.keys(out).length) (out as any)[BUNDLED] = true;
+  // (text/plain first, as IPython's formatters run: a __repr__ the others depend on, or that raises (said, left out))
+  if (plain && !("text/plain" in out)) {
+    try {
+      out["text/plain"] = displayText(v);
+    } catch (e) {
+      formatError(e);
     }
   }
   for (const [method, mime] of RICH) {
     if (mime in out) continue;
-    const f = Obj.getattr(v, method, null);
+    const f = formatterOf(v, method);
     if (f === null) continue;
-    let r = Obj.callObj(f, []);
+    let r = formatterCall(f);
+    if (r === FAILED) continue;
     // (IPython's (data, metadata) from a _repr_*_ method: the metadata is this MIME type's)
+    let m: Record<string, unknown> | null = null;
     if (r !== null && Obj.typeOf(r) === T.tuple && O.toArray(r).length === 2) {
       const [data, md] = O.toArray(r);
-      const m = metadataOf(md);
-      if (m) meta[mime] = m;
+      m = metadataOf(md);
       r = data;
     }
-    const s = mimeValue(r);
-    if (s !== null) out[mime] = s;
+    if (!returnOk(mime, r, v)) continue;
+    if (m) meta[mime] = m;
+    put(mime, r);
   }
-  if (!Object.keys(out).length) return null;
+  if (!Object.keys(out).length) return plain ? out : null;
   for (const k of Object.keys(meta)) if (!(k in out)) delete meta[k];
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
@@ -764,26 +927,34 @@ export function displayText(v: any): string {
   return typeof t === "string" ? t : F.str(t);
 }
 
-function displayValue(v: any): boolean {
+// (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
+// through host.result), as Jupyter's execute_result)
+function displayValue(v: any, result = false): boolean {
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
+  // (one that raises: said, and the value then shown as any other, as IPython's formatter does)
   if (host?.interact && v !== null && !Obj.isType(v)) {
-    const ipd = Obj.getattr(v, "_ipython_display_", null);
-    if (ipd !== null) {
-      Obj.callObj(ipd, []);
-      return true;
-    }
+    const ipd = formatterOf(v, "_ipython_display_");
+    if (ipd !== null && formatterCall(ipd) !== FAILED) return true;
   }
   if (host?.display) {
-    const b = mimeBundle(v);
+    const b = mimeBundle(v, true);
     if (b !== null) {
-      b["text/plain"] ??= displayText(v);
-      B.stdout.flush();
-      if (host.display(b)) {
-        sayNote();
-        return true;
+      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
+        B.stdout.flush();
+        if (host.display(b, result)) {
+          sayNote();
+          return true;
+        }
       }
+      // (text only: printed, as before; none (its __repr__ raised, said): nothing)
+      if ("text/plain" in b) {
+        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
+        else B.stdout.write(b["text/plain"] + "\n");
+      }
+      return false;
     }
   }
   B.stdout.write(displayText(v) + "\n");
@@ -978,6 +1149,8 @@ export interface ScriptInfo {
   // its code and its functions' $globals hold it strongly; once none is left
   // it may be collected, as a dead exec's or cell's namespace should be)
   globals?: WeakRef<any>;
+  // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
+  module?: boolean;
 }
 export const scripts = new Map<string, ScriptInfo>();
 
@@ -992,6 +1165,36 @@ interface Frame {
   // a def or lambda)
   kind?: string;
   info: ScriptInfo;
+  first?: number; // (the def's line: its function's header, where V8 gives the enclosing position)
+  // (a call marked live while it runs, src/emit.ts namesStack: whether this frame's function is one, and, in a
+  // capture that holds every marked call running, which call this frame is)
+  marked?: boolean;
+  call?: LiveCall;
+}
+
+// The calls of marked functions running (src/emit.ts namesStack: the functions that name a stack function), the
+// outermost first: each entered (R.frameEnter) when its function's code starts, and left (R.frameLeave) when it
+// ends, however it ends.  A call's object is its identity: a frame of a capture that held every marked call
+// running is that call's (readFrames), and it is still running while its object is live.  (Nothing else is
+// recorded per call: an unmarked function pays nothing.)
+interface LiveCall {
+  live: boolean;
+}
+// (the end of a marked function's JS name, src/emit.ts LIVE_MARK's: no Python name's JS name ends with it)
+const LIVE_MARK = "$F$";
+const liveCalls: LiveCall[] = [];
+export function frameEnter(): LiveCall {
+  const t = { live: true };
+  liveCalls.push(t);
+  return t;
+}
+export function frameLeave(t: LiveCall): void {
+  t.live = false;
+  const i = liveCalls.lastIndexOf(t);
+  if (i < 0) return;
+  // (calls inside it have ended with it)
+  for (let k = i + 1; k < liveCalls.length; k++) liveCalls[k].live = false;
+  liveCalls.length = i;
 }
 
 // The frames an exception was raised through, outermost first, and whether
@@ -1041,13 +1244,17 @@ function pyFrames(sites: any[]): Frame[] {
     const pyLine = info.lineMap[cs.getLineNumber()] ?? 0;
     // (a leading $ is the compiler's own function: a module's top level or a
     // comprehension, never a def, whose name comes from a Python identifier)
-    const raw = String(cs.getFunctionName() ?? "");
+    let raw = String(cs.getFunctionName() ?? "");
+    const marked = raw.endsWith(LIVE_MARK);
+    if (marked) raw = raw.slice(0, -LIVE_MARK.length);
+    // (a global name's miss, the module's $N helper (src/emit.ts): part of the line that used the name, not a frame)
+    if (raw === "$N") continue;
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info });
+    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
 }
@@ -1164,6 +1371,10 @@ function readFrames(sites: any): Capture {
     const ns = frameState.testLostGlobals ? undefined : f.info.globals?.deref();
     globals.push(ns === undefined ? undefined : Ty.globalsOf(ns));
   }
+  // (each marked frame's call, when the marked frames are as many as the marked calls running: the stack holds
+  // every one, in the same order; else none is told)
+  const marked = frames.filter((f) => f.marked);
+  if (marked.length === liveCalls.length) marked.forEach((f, k) => (f.call = liveCalls[liveCalls.length - 1 - k]));
   return { frames, globals, complete: known && frameState.entryDepth >= 1 && markers === frameState.entryDepth, made: [] };
 }
 
@@ -1176,8 +1387,14 @@ function incomplete(fn: string, n: number): never {
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));
-  const c = withSites((s) => (isCallSites(s) ? readFrames(s) : null), true);
-  if (c === null) return raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return frameIn(fn, capture(fn), d);
+}
+// (the frames here, where they can be verified)
+function capture(fn: string): Capture {
+  if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+}
+function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
   return incomplete(fn, c.frames.length);
@@ -1263,6 +1480,41 @@ frames is a RuntimeError rather than None (see sys._getframe).`;
 for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
+// The frame a warning starts from: its caller's, with the frames of Python functions standing for C ones
+// (M.cFunctions: warnings.warn's own, lib/_operator.py's, functools.partial's __call__, lib/numpy's types' methods
+// and the functions of NumPy's C extension) dropped from the chain,
+// f_back too, as CPython's stacklevel counts Python frames and a C function has none. A frame is one by its
+// function's identity: its module's own code (never an exec's or another module's, whatever its filename), in
+// that module's namespace, at the def line. Keep the warning path independent of the replaceable sys._getframe
+// attribute.
+// In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
+// its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
+// code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+const ownModule = (f: Frame): any => {
+  const ns = f.info.module ? f.info.globals?.deref() : undefined;
+  return ns === undefined ? undefined : M.ownNamespace(ns);
+};
+M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
+  const c = capture("_getframe");
+  const keep: boolean[] = new Array(c.frames.length);
+  // (the modules of the C function being run, outermost frame first: c.frames is innermost first)
+  let inside = new Set<any>();
+  for (let i = c.frames.length - 1; i >= 0; i--) {
+    const f = c.frames[i], ns = ownModule(f);
+    if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
+      if (M.cHelperModules.has(ns)) inside.add(ns);
+      keep[i] = false;
+    } else if (ns !== undefined && inside.has(ns)) {
+      keep[i] = false;
+    } else {
+      keep[i] = true;
+      inside = new Set();
+    }
+  }
+  const python: Capture = { frames: c.frames.filter((_, i) => keep[i]), globals: c.globals.filter((_, i) => keep[i]), complete: c.complete, made: [] };
+  // (the helper's own caller, warnings.warn, is the first frame: dropped as standing for C, or else skipped here)
+  return frameIn("_getframe", python, keep[0] ? 1 : 0);
+}, "_sagebrush_warning_frame");
 
 // The frames of a handled exception's traceback, as CPython's: from the
 // frame that caught it (excEnter records which function that was) to where
@@ -1314,17 +1566,27 @@ function formatOne(e: any, caught = false, limit: number | null = null): string[
   if (limit !== null) frames = limit >= 0 ? frames.slice(0, limit) : frames.slice(Math.max(0, frames.length + limit));
   if (frames.length) {
     out.push("Traceback (most recent call last):\n");
-    for (const f of frames) out.push(`  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+    out.push(...entryLines(frames));
   }
   out.push(...exceptionOnly(e));
   return out;
 }
+// (a traceback's entries, each `  File "name", line N, in func` and its line)
+const entryLines = (frames: Frame[]) => frames.map((f) => `  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+
+// The entries of a handled exception's traceback alone, as format_exception lists them between its header and the
+// exception's lines, with no str() of the exception (atexit's report, lib/_atexit.py, writes the frames as
+// PyTraceBack_Print does, then str()s the exception once, as CPython's write_unraisable_exc_file)
+M.sysExtras._sagebrush_tb_entries = Obj.builtin((e: any) => entryLines(Obj.isinstance(e, T.BaseException) ? caughtFrames(e) : []), "_sagebrush_tb_entries");
 
 // The exception's own lines, as traceback.format_exception_only: its type and
 // message; a SyntaxError's with where it was found above (syntaxErrorLines).
 function exceptionOnly(e: any): string[] {
   const t = Obj.typeOf(e);
-  const mod = t.$module === "builtins" || t.$module === "__main__" ? "" : t.$module + ".";
+  // (the module as CPython's reads it: the class's __module__, assigned in its body or later, else where it was made)
+  const dm = t.$dict?.get("__module__");
+  const m = typeof dm === "string" ? dm : t.$module;
+  const mod = m === "builtins" || m === "__main__" ? "" : m + ".";
   const stype = `${mod}${t.$qualname}`;
   if (Obj.isinstance(e, T.SyntaxError)) return syntaxErrorLines(e, stype);
   let msg: string;
@@ -1446,7 +1708,7 @@ function interrupted(): void {
     B.stdout.flush();
     B.stderr.flush();
   }
-  if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+  if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 export const R: any = {
@@ -1494,6 +1756,8 @@ export const R: any = {
   siteGet: Obj.siteGet,
   siteSet: Obj.siteSet,
   siteCall: Obj.siteCall,
+  frameEnter,
+  frameLeave,
   callObj: Obj.callObj,
   callKw: Obj.callKw,
   tooManyArgs: Obj.tooManyArgs,
@@ -1514,6 +1778,8 @@ export const R: any = {
   realGlobals: Obj.realGlobals,
   localsDict,
   sortedKeys,
+  dirModule,
+  lazyUnloaded,
   delName,
   originalBuiltins,
   builtinsOf: M.builtinsOf,
@@ -1691,9 +1957,15 @@ M.newBuiltinModule("traceback", (m) => {
   }, true);
   fn("format_exception_only", (a: any, b: any = undefined) => {
     const e = exc(a, b);
-    // (a SyntaxError's location lines too, as CPython's)
+    // (a SyntaxError's location lines too, as CPython's; a str() that raises is "<exception str() failed>", as
+    // CPython's _safe_string writes it)
     if (Obj.isinstance(e, T.SyntaxError)) return exceptionOnly(e);
-    const s = F.str(e);
+    let s: string;
+    try {
+      s = F.str(e);
+    } catch {
+      s = "<exception str() failed>";
+    }
     return [`${typeName(e)}${s ? ": " + s : ""}\n`];
   });
   withKw("print_exception", ["exc", "value", "tb", "limit", "file", "chain"], 1, (g) => {
@@ -1716,9 +1988,95 @@ M.newBuiltinModule("traceback", (m) => {
   fn("format_tb", (..._a: any[]) => []);
   fn("extract_tb", (..._a: any[]) => []);
   fn("extract_stack", (..._a: any[]) => []);
-  fn("format_stack", (..._a: any[]) => []);
-  fn("print_stack", (..._a: any[]) => null);
+  // format_stack(f=None, limit=None) and print_stack(f=None, limit=None, file=None), as CPython 3.14's: the frames
+  // from the outermost to f (by default the caller's), each `  File "name", line N, in func` and its line, a frame
+  // repeated more than 3 times in a row as "[Previous line repeated N more times]"; limit as extract_stack's (the
+  // innermost `limit`, or with a negative one the outermost -limit), sys.tracebacklimit when None (logging's
+  // stack_info and its handleError's call stack print with these)
+  const stackItems = (fn: string, f: any, limit: any): string[] => {
+    // (a limit of 0 walks no frame at all, as CPython's islice(walk_stack(f), 0): nothing is read, on any engine)
+    const lim = limitOf(limit);
+    if (lim === 0) return [];
+    let fr: PyFrame;
+    if (f === undefined || f === null) {
+      const c = capture("print_stack");
+      if (c.frames.length === 0) return [];
+      fr = frameOf(c, 0);
+    } else if (f instanceof PyFrame) fr = f;
+    else {
+      // (CPython's walk_stack reads f.f_lineno, then f.f_back: anything else is refused, not walked)
+      Obj.getattr(f, "f_lineno");
+      return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`);
+    }
+    // (innermost first, as walk_stack goes; past a stack that can't be shown complete, the error f_back gives)
+    let frames = fr.c.frames.slice(fr.i);
+    if (!fr.c.complete) incomplete("_getframe", fr.c.frames.length);
+    // (each frame's line as its f_lineno reads when the stack is formatted, as CPython's.  A frame given is formatted
+    // only when it is provably still running, by identity with a call on the stack here: the nearest marked call
+    // at or inside it in its capture (src/emit.ts namesStack; it calls the frame's function, or is it) still
+    // running, as every frame outside a running call is, the same calls at the same depths outward; its frames
+    // are then read from the stack here, each at its current line.  Otherwise its current line is unknown (frames
+    // are snapshots, with no line kept up to date: one that has returned, or another call of the same function
+    // from the same line, can't be told by its function or lines), and it is refused, not given a wrong line)
+    if (f !== undefined && f !== null) frames = runningFrames(fn, fr);
+    if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
+    frames = frames.reverse();
+    const out: string[] = [];
+    const CUTOFF = 3;
+    let last: Frame | null = null,
+      count = 0;
+    const repeated = () => {
+      const n = count - CUTOFF;
+      out.push(`  [Previous line repeated ${n} more time${n > 1 ? "s" : ""}]\n`);
+    };
+    for (const s of frames) {
+      if (last === null || last.file !== s.file || last.line !== s.line || last.name !== s.name) {
+        if (count > CUTOFF) repeated();
+        last = s;
+        count = 0;
+      }
+      count++;
+      if (count > CUTOFF) continue;
+      out.push(`  File "${s.file}", line ${s.line}, in ${coName(s)}\n` + (s.text ? `    ${s.text}\n` : ""));
+    }
+    if (count > CUTOFF) repeated();
+    return out;
+  };
+  withKw("format_stack", ["f", "limit"], 0, (g) => stackItems("format_stack", g.f, g.limit ?? null));
+  withKw("print_stack", ["f", "limit", "file"], 0, (g) => emit(stackItems("print_stack", g.f, g.limit ?? null), g.file));
 });
+
+// The frames of a given frame, innermost first, read from the stack here at their current lines, when the frame
+// is proved still running (stackItems); else a NotImplementedError
+function runningFrames(fn: string, fr: PyFrame): Frame[] {
+  const refuse = (): never =>
+    raise(T.NotImplementedError, `traceback.${fn}(f): a frame that is no longer running is not supported in Sagebrush (its current line is not tracked; this frame of ${coName(fr.c.frames[fr.i])} isn't proved to be running here)`);
+  let k = fr.i;
+  while (k >= 0 && !fr.c.frames[k].marked) k--;
+  const call = k >= 0 ? fr.c.frames[k].call : undefined;
+  if (call === undefined || !call.live) return refuse();
+  const now = capture("_getframe");
+  const at = now.frames.findIndex((s) => s.call === call);
+  if (!now.complete || at < 0) return refuse();
+  const j = at + (fr.i - k);
+  if (now.frames.length - j !== fr.c.frames.length - fr.i) return refuse();
+  return now.frames.slice(j);
+}
+
+// The frame that caught a handled exception, as CPython's e.__traceback__.tb_frame (this runtime has no traceback
+// objects): a live frame of the stack, whose f_back is its caller (logging's Handler.handleError walks from it to
+// print the call stack).  An exception never raised has none, an AttributeError as None's tb_frame; one whose
+// catching frame can't be told is refused (caughtFrames)
+M.sysExtras._sagebrush_caught_frame = Obj.builtin((e: any) => {
+  if (!Obj.isinstance(e, T.BaseException)) raise(T.TypeError, "_sagebrush_caught_frame() takes an exception");
+  const tb = e.$tb === undefined ? [] : caughtFrames(e);
+  if (tb.length === 0) raise(T.AttributeError, "'NoneType' object has no attribute 'tb_frame'");
+  const c = capture("_getframe");
+  // (the catching function's innermost frame now: the one in whose handler this runs)
+  const i = c.frames.findIndex((f) => f.fn === tb[0].fn);
+  if (i < 0) raise(T.NotImplementedError, `the frame that caught this exception (${tb[0].name}) has returned: its frame object is gone here`);
+  return frameOf(c, i);
+}, "_sagebrush_caught_frame");
 
 // The module whose Python code is calling (for type(name, bases, ns), which
 // CPython names after the caller's globals): the nearest compiled frame.

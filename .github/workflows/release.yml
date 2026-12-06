@@ -11,42 +11,125 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-permissions:
-  actions: read # verify the tagged commit's full CI before publishing
-  contents: write # GitHub release assets
-  id-token: write # npm trusted publishing and provenance
+# (each job states its own permissions: the native-addons build runs third-party build tools and gets read only)
+permissions: {}
 
 jobs:
-  release:
+  # The native engine's Linux addons (#7 N1; engine/node), for the @sagebrush/native-linux-* packages: built with
+  # cargo-zigbuild against glibc 2.17, so every Linux still supported can load them; a too-old or musl system gets
+  # WebAssembly and the reason (packages/sagebrush/bin/native-choice.cjs). A dispatch builds them without releasing.
+  native-addons:
     if: github.repository == 'sagemathinc/sagebrush'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 40
+    permissions:
+      contents: read # no write, no OIDC: this job runs third-party build tools
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+          targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+      - name: cargo-zigbuild and zig (hash-locked wheels, scripts/native-build-requirements.txt)
+        run: |
+          pip install --require-hashes --only-binary :all: -r scripts/native-build-requirements.txt
+      - name: build the addons against glibc 2.17, and check the floor
+        run: |
+          set -e
+          cd engine
+          for arch in x86_64 aarch64; do
+            cargo zigbuild --release --locked -p sagebrush-node --target $arch-unknown-linux-gnu.2.17
+            f=target/$arch-unknown-linux-gnu/release/libsagebrush_node.so
+            floor=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+            echo "$arch: $floor $(sha256sum "$f" | cut -d' ' -f1)"
+            [ "$floor" = GLIBC_2.17 ] || { echo "the $arch addon needs $floor, not GLIBC_2.17"; exit 1; }
+            mkdir -p ../native/$arch && cp "$f" ../native/$arch/sagebrush.node
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-addons
+          path: native/
+          if-no-files-found: error
+
+  # The Jupyter kernel, end to end with Jupyter's own client, on the bundle built as the release job builds it.  Its
+  # own job, read-only: pip resolves jupyter_client's dependencies at run time, so none of that code runs in the job
+  # that can publish and write the release.  Neither job uses an Actions cache: any job can write one (its token's
+  # permissions don't govern that), so this one's could reach the release job's install.
+  kernel-smoke:
+    if: github.repository == 'sagemathinc/sagebrush'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
-          version: 11
+          version: "11.29.0"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-          cache: pnpm
-      # (the four WebAssembly modules wasm/pins.json names, published: design/wasm-artifacts.md section 6)
+          node-version: "24.22.3"
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: "false"
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: v2.x
+          release: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      # The Jupyter release smoke test uses Python 3.14, as in CI.
+          no-cache: "true"
+      # (Python 3.14, as in CI)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: the bundle, then the Jupyter kernel with Jupyter's own client
+        run: |
+          node scripts/build-cli.mjs
+          bun web/build.ts
+          node scripts/build-cli.mjs
+          python3 -m venv /tmp/jv && /tmp/jv/bin/pip install -q jupyter_client==8.10.0
+          /tmp/jv/bin/python test/jupyter_kernel.py build/cli/pyjs.cjs
+
+  release:
+    if: github.repository == 'sagemathinc/sagebrush'
+    needs: [kernel-smoke, native-addons]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # verify the tagged commit's full CI before publishing
+      contents: write # GitHub release assets
+      id-token: write # npm trusted publishing and provenance
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # (every toolchain this job installs at an exact version, the ones the last release ran:
+      # scripts/check-release-toolchain.mjs fails CI on a mutable one in any job that can write)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: "11.29.0"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.22.3"
+          registry-url: https://registry.npmjs.org
+      # (the five WebAssembly modules wasm/pins.json names, published: design/wasm-artifacts.md section 6; a release only from a commit whose pins record its own source, section 13)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: "false"
+          release: "true"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: "2.9.8"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+          no-cache: "true"
       - name: npm with trusted publishing (needs npm >= 11.5)
-        run: npm install -g npm@latest
+        run: npm install -g npm@12.2.3
       - run: pnpm install --frozen-lockfile
       - name: require green full CI for the tagged commit
         if: startsWith(github.ref, 'refs/tags/v')
@@ -73,9 +156,6 @@ jobs:
           bun web/build.ts
           node scripts/build-cli.mjs
           node web/test-cli-assets.mjs build/cli/pyjs.cjs
-          # the Jupyter kernel, end to end with Jupyter's own client
-          python3 -m venv /tmp/jv && /tmp/jv/bin/pip install -q jupyter_client
-          /tmp/jv/bin/python test/jupyter_kernel.py build/cli/pyjs.cjs
           for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc; do
             node scripts/build-cli.mjs --deno --target=$t
           done
@@ -140,6 +220,17 @@ jobs:
           fi
           echo "uploaded to https://get.sagebrush.space/$dest/"
           curl -fsSI "https://get.sagebrush.space/$dest/SHA256SUMS" | head -1
+      # The native packages, published before sagebrush (its optional dependencies, and the pins it ships): only once
+      # publishing them is approved (the repository variable SB_PUBLISH_NATIVE=true); until then sagebrush ships
+      # without pins or optional dependencies, and runs WebAssembly, saying so.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SB_PUBLISH_NATIVE == 'true'
+        with:
+          name: native-addons
+          path: native
+      - name: native packages (@sagebrush/native-linux-*)
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SB_PUBLISH_NATIVE == 'true'
+        run: node scripts/native-packages.mjs --wire --publish --addon linux-x64-gnu=native/x86_64/sagebrush.node --addon linux-arm64-gnu=native/aarch64/sagebrush.node
       - name: publish to npm
         if: startsWith(github.ref, 'refs/tags/v')
         run: |

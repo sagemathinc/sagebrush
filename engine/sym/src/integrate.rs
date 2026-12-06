@@ -76,9 +76,21 @@ pub fn integrate(f: &Expr, x: &str) -> Option<Expr> {
     Some(r)
 }
 
+/// Restores the trace state integrate_steps found, on every exit: also
+/// when a Stop (or a panic) unwinds through it, so that tracing never stays
+/// on and later ordinary integrations don't keep their step trees.
+struct TraceGuard(Option<Vec<Vec<Step>>>);
+
+impl Drop for TraceGuard {
+    fn drop(&mut self) {
+        let prev = self.0.take();
+        TRACE.with(|t| *t.borrow_mut() = prev);
+    }
+}
+
 /// The antiderivative with the steps that found it.
 pub fn integrate_steps(f: &Expr, x: &str) -> Option<(Expr, Step)> {
-    TRACE.with(|t| *t.borrow_mut() = Some(vec![vec![]]));
+    let _restore = TraceGuard(TRACE.with(|t| t.borrow_mut().replace(vec![vec![]])));
     let r = integrate(f, x);
     let steps = TRACE.with(|t| t.borrow_mut().take()).and_then(|mut s| s.pop()).unwrap_or_default();
     let r = r?;
@@ -98,6 +110,11 @@ pub fn verify(f: &Expr, big_f: &Expr, x: &str) -> bool {
     let z = sub(&d, f);
     if z.is_zero() {
         return true;
+    }
+    // (a delta has no value off the real axis: an answer with one is checked exactly, after sifting, g(x)
+    // dirac_delta(a x + b) = g(-b/a) dirac_delta(a x + b))
+    if has_dirac(&z) {
+        return simplify_full(&sift(&expand(&z), x)).is_zero();
     }
     let mut syms = free_symbols(f);
     syms.extend(free_symbols(big_f));
@@ -280,12 +297,139 @@ struct Ctx<'a> {
 }
 
 /// (a, b) with e = a x + b, a != 0 free of x.
-fn linear(e: &Expr, x: &str) -> Option<(Expr, Expr)> {
-    let c = crate::poly::coeffs(e, x)?;
-    if c.len() != 2 || c[1].is_zero() || depends(&c[1], x) || depends(&c[0], x) {
+fn has_dirac(e: &Expr) -> bool {
+    matches!(&e.kind, Kind::Fun(Fun::DiracDelta, _)) || e.children().iter().any(has_dirac)
+}
+
+/// g(x) dirac_delta(a x + b) as (g, a, b, the delta's argument): one delta factor, to the first power, of an
+/// argument linear in x.
+fn dirac_factor(t: &Expr, x: &str) -> Option<(Expr, Expr, Expr, Expr)> {
+    let fs = factors(t);
+    let i = fs.iter().position(|f| matches!(&f.kind, Kind::Fun(Fun::DiracDelta, _)))?;
+    let Kind::Fun(_, a) = &fs[i].kind else { return None };
+    if fs.iter().enumerate().any(|(j, f)| j != i && has_dirac(f)) {
         return None;
     }
-    Some((c[1].clone(), c[0].clone()))
+    let (p, q) = linear(&a[0], x)?;
+    let g = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| f.clone()).collect());
+    Some((g, p, q, a[0].clone()))
+}
+
+/// Whether e has an infinity, NaN or a non-finite float in it.
+fn no_value(e: &Expr) -> bool {
+    let bad_num = match e.as_num() {
+        Some(crate::num::Num::Float(a, b, _)) => !a.is_finite() || !b.is_finite(),
+        Some(n) => n.mp_nan(),
+        None => false,
+    };
+    bad_num || e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(no_value)
+}
+
+/// Certainly not 0: an exact nonzero number, a real float away from 0 by more than rounding, or a constant of
+/// known sign.
+fn clearly_nonzero(v: &Expr) -> bool {
+    match v.as_num() {
+        Some(crate::num::Num::Float(re, im, _)) => *im == 0.0 && re.abs() > 1e-9,
+        Some(n @ crate::num::Num::Exact(..)) => !n.is_zero(),
+        Some(_) => false,
+        None => matches!(crate::domain::const_sign(v), Some(1 | -1)),
+    }
+}
+
+/// The magnitude of a real constant (0 if it has no interval).
+fn magnitude(e: &Expr) -> f64 {
+    crate::interval::ival(e, "\u{0}", crate::interval::Iv(0.0, 0.0)).map_or(0.0, |i| i.0.abs().max(i.1.abs()))
+}
+
+/// The sign of s - t, two real constants: exactly, or for floats only when the two are apart by more than rounding
+/// relative to scale (the size of the numbers compared); None when unknown or within rounding.
+fn side(s: &Expr, t: &Expr, scale: f64) -> Option<i32> {
+    let d = sub(s, t);
+    match d.as_num() {
+        Some(crate::num::Num::Float(re, im, _)) => {
+            (*im == 0.0 && re.abs() > 1e-9 * scale.max(f64::MIN_POSITIVE)).then(|| if *re > 0.0 { 1 } else { -1 })
+        }
+        Some(crate::num::Num::Exact(..)) | None => crate::domain::const_sign(&d),
+        Some(_) => None,
+    }
+}
+
+/// n with w = heaviside(u)^n, n a positive integer (n = 1 for heaviside(u)).
+fn heaviside_power(w: &Expr, u: &Expr) -> Option<Expr> {
+    fun_power(w, u, Fun::Heaviside)
+}
+
+/// n with w = sgn(u)^n, n a positive integer.
+fn sign_power(w: &Expr, u: &Expr) -> Option<Expr> {
+    fun_power(w, u, Fun::Sign)
+}
+
+fn fun_power(w: &Expr, u: &Expr, f: Fun) -> Option<Expr> {
+    let is_f = |e: &Expr| matches!(&e.kind, Kind::Fun(g, v) if *g == f && v[0] == *u);
+    match &w.kind {
+        _ if is_f(w) => Some(one()),
+        Kind::Pow(b0, e0) if is_f(b0) && e0.as_num().is_some_and(|n| n.is_integer() && n.is_positive()) => Some(e0.clone()),
+        _ => None,
+    }
+}
+
+fn has_fun(e: &Expr, f: Fun) -> bool {
+    matches!(&e.kind, Kind::Fun(g, _) if *g == f) || e.children().iter().any(|c| has_fun(c, f.clone()))
+}
+
+/// Whether g may jump at x = r: a heaviside, sgn or delta of an argument not clearly a nonzero number there, a floor or
+/// ceil of one not a non-integer rational there, or a formal derivative of one depending on x.
+fn jumps_at(g: &Expr, x: &str, r: &Expr) -> bool {
+    if let Kind::Fun(f, v) = &g.kind {
+        if v.iter().any(|a| depends(a, x)) {
+            let at = |a: &Expr| subs(a, &[(sym(x), r.clone())]);
+            let bad = match f {
+                // (a linear argument: by where its root is, relative to the size of the two roots, so that a
+                // step with small float coefficients is not near 0 everywhere)
+                Fun::Heaviside | Fun::Sign | Fun::DiracDelta => match linear(&v[0], x) {
+                    Some((p2, q2)) => {
+                        let r2 = neg(&div(&q2, &p2));
+                        !matches!(side(r, &r2, magnitude(r).max(magnitude(&r2))), Some(1 | -1))
+                    }
+                    None => !clearly_nonzero(&at(&v[0])),
+                },
+                Fun::Floor | Fun::Ceil => !at(&v[0]).as_num().and_then(|n| n.as_rat()).is_some_and(|q| !q.is_integer()),
+                Fun::Deriv(..) => true,
+                _ => false,
+            };
+            if bad {
+                return true;
+            }
+        }
+    }
+    g.children().iter().any(|c| jumps_at(c, x, r))
+}
+
+/// Each term g(x) dirac_delta(a x + b) of a sum as g(-b/a) dirac_delta(a x + b).
+fn sift(e: &Expr, x: &str) -> Expr {
+    let one_term = |t: &Expr| match dirac_factor(t, x) {
+        Some((g, p, q, u)) => mul2(&subs(&g, &[(sym(x), neg(&div(&q, &p)))]), &fun1(Fun::DiracDelta, &u)),
+        None => t.clone(),
+    };
+    match &e.kind {
+        Kind::Add(v) => add(v.iter().map(one_term).collect()),
+        _ => one_term(e),
+    }
+}
+
+fn linear(e: &Expr, x: &str) -> Option<(Expr, Expr)> {
+    // (sparse: a high power of x, x^(2^63 - 1), is not linear, and is never
+    // made dense to find that out)
+    let c = crate::poly::sparse_coeffs(e, x)?;
+    if c.keys().any(|k| *k > 1) {
+        return None;
+    }
+    let a = c.get(&1)?.clone();
+    let b = c.get(&0).cloned().unwrap_or_else(zero);
+    if a.is_zero() || depends(&a, x) || depends(&b, x) {
+        return None;
+    }
+    Some((a, b))
 }
 
 /// The factors of a product (or the single factor).
@@ -399,6 +543,12 @@ impl<'a> Ctx<'a> {
                     }).collect()))
                 });
             }
+        }
+        if let Some(r) = self.dirac(f) {
+            return Some(r);
+        }
+        if let Some(r) = self.formal_derivative(f) {
+            return Some(r);
         }
         if let Some(r) = self.table(f) {
             return Some(r);
@@ -597,6 +747,32 @@ impl<'a> Ctx<'a> {
 
     // ---------------------------------------------------------------- rational
 
+    /// g(x) dirac_delta(a x + b): g(-b/a)/a heaviside(a x + b), as Sage (Maxima) gives it (by its derivative and the
+    /// sifting property; 1/a, not 1/|a|, as Maxima writes it).
+    /// D[0](f)(p x + q): f(p x + q)/p, for a named one-argument function (floor, ceil and the functions Sage
+    /// differentiates formally): integrate(diff(floor(x), x), x) is floor(x), as in Sage.
+    fn formal_derivative(&self, f: &Expr) -> Option<Expr> {
+        let x = self.x;
+        let (c, rest) = split_coeff(f);
+        let Kind::Fun(Fun::Deriv(name, idx), a) = &rest.kind else { return None };
+        if idx.as_slice() != [0] || a.len() != 1 {
+            return None;
+        }
+        let g = Fun::from_name(name)?;
+        let (p, _) = linear(&a[0], x)?;
+        step("formal derivative", f, x, || Some(mul(vec![num(c.clone()), recip(&p), fun1(g.clone(), &a[0])])))
+    }
+
+    fn dirac(&self, f: &Expr) -> Option<Expr> {
+        let x = self.x;
+        let (g, p, q, u) = dirac_factor(f, x)?;
+        let c = subs(&g, &[(self.xs(), neg(&div(&q, &p)))]);
+        if depends(&c, x) {
+            return None;
+        }
+        step("sifting (dirac_delta)", f, x, || Some(mul(vec![c.clone(), recip(&p), fun1(Fun::Heaviside, &u)])))
+    }
+
     fn rational(&self, f: &Expr) -> Option<Expr> {
         let x = self.x;
         let (n, d) = together(f);
@@ -631,11 +807,14 @@ impl<'a> Ctx<'a> {
             out.push(mul2(&div(&r, &mul2(&int(2), a)), &log(&d)));
         }
         if !t.is_zero() {
+            // (either square root of the discriminant gives an antiderivative:
+            // both forms are even in sd, so the plain root serves for every
+            // value of the parameters, real or complex, as Sage's arctan(x/y)/y)
             if positive(&disc) {
-                let sd = sqrt_pos(&disc);
+                let sd = sqrt_even(&disc);
                 out.push(mul(vec![int(2), t, recip(&sd), fun1(Fun::Atan, &div(&lin, &sd))]));
             } else if positive(&neg(&disc)) {
-                let sd = sqrt_pos(&neg(&disc));
+                let sd = sqrt_even(&neg(&disc));
                 out.push(mul(vec![t, recip(&sd), log(&div(&sub(&lin, &sd), &add2(&lin, &sd)))]));
             } else {
                 return None;
@@ -699,8 +878,14 @@ impl<'a> Ctx<'a> {
         let mut dens = vec![];
         exponent_denominators(f, &xs, &mut dens);
         if dens.len() >= 2 {
-            let l = dens.iter().fold(1i64, |acc, d| num_integer::lcm(acc, *d));
-            if l <= 60 {
+            // (checked: an lcm past 60 is no candidate, and past i64 it is
+            // never formed; x^(1/4294967291) and x^(1/4294967279) give
+            // 18446743979220271189)
+            let l = dens.iter().try_fold(1i64, |acc, d| {
+                let m = (acc / num_integer::gcd(acc, *d)).checked_mul(*d)?;
+                (m <= 60).then_some(m)
+            });
+            if let Some(l) = l {
                 cands.push(pow(&xs, &rat(1, l)));
             }
         }
@@ -1501,6 +1686,25 @@ fn sqrt_pos(e: &Expr) -> Expr {
     mul(out)
 }
 
+/// A square root of c b1^(2 j1) b2^(2 j2) ... as sqrt(c) b1^j1 b2^j2 ...,
+/// for a formula even in the root (either root serves, so no |b| and no
+/// principal-branch condition); any other expression its principal sqrt.
+fn sqrt_even(e: &Expr) -> Expr {
+    if let Kind::Add(_) = &e.kind {
+        return sqrt(e);
+    }
+    let (c, rest) = split_coeff(e);
+    let mut out = vec![sqrt(&num(c))];
+    for f in factors(&rest) {
+        let (b, k) = base_exp(&f);
+        match k.as_i64() {
+            Some(k) if k % 2 == 0 => out.push(pow(&b, &int(k / 2))),
+            _ => out.push(sqrt(&f)),
+        }
+    }
+    mul(out)
+}
+
 /// 1/sqrt(a x^2 + b x + c) by completing the square (a, c numbers decide
 /// between arcsin, arcsinh and a log).
 fn inv_sqrt_quadratic(qq: &Expr, a: &Expr, b: &Expr, c: &Expr, x: &Expr) -> Option<Expr> {
@@ -1867,6 +2071,98 @@ fn gcd_q(a: &Q, b: &Q) -> Q {
 /// limits (which also handles infinite bounds).  None if no antiderivative
 /// was found; an error if the integral diverges.
 pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
+    // terms g(x) dirac_delta(p x + q), by sifting: g(c)/p (heaviside(p b + q) - heaviside(p a + q)), c = -q/p (the
+    // antiderivative jumps there, which the general rule below refuses). Sage's (Maxima's) answers here are not
+    // one rule (they are not additive over a sum, and differ between roots 0 and 1 at an end): only the cases
+    // where they follow one are evaluated, every other one is unknown (None), never a different value.
+    if has_dirac(f) {
+        let terms = match &f.kind {
+            Kind::Add(v) => v.clone(),
+            _ => vec![f.clone()],
+        };
+        let deltas = terms.iter().filter(|t| has_dirac(t)).count();
+        // equal ends: 0, before anything else
+        if sub(b, a).is_zero() {
+            return Some(zero());
+        }
+        // the direction of [a, b]: ascending, or descending (reversed only for an increasing argument, below)
+        let ascending = match crate::domain::const_sign(&sub(b, a)) {
+            Some(1) => true,
+            Some(-1) => false,
+            _ => return None,
+        };
+        let scale = magnitude(a).max(magnitude(b)).max(magnitude(&sub(b, a)));
+        let (mut out, mut rest) = (vec![], vec![]);
+        for t in terms {
+            if !has_dirac(&t) {
+                rest.push(t);
+                continue;
+            }
+            let (g, p, q, u) = dirac_factor(&t, x)?;
+            let increasing = match p.as_num() {
+                Some(n) if n.is_positive() => true,
+                Some(n) if n.is_negative() => false,
+                _ => return None,
+            };
+            // the sign of u at each end, from where the root is relative to it (exactly, or for floats apart by more
+            // than rounding relative to the size of the ends and the interval; unknown otherwise)
+            let root = neg(&div(&q, &p));
+            let dir = if increasing { 1 } else { -1 };
+            let (sb, sa) = match (side(b, &root, scale), side(a, &root, scale)) {
+                (Some(sb), Some(sa)) => (dir * sb, dir * sa),
+                _ => return None,
+            };
+            // the root outside the interval, for either order of the ends: 0, the weight never evaluated there (it
+            // may be singular, log(x) or 1/x at 0)
+            if sb == sa && sb != 0 {
+                continue;
+            }
+            if !ascending && !increasing {
+                return None;
+            }
+            let h = |s: i32| int(if s > 0 { 1 } else { 0 });
+            let (hb, ha) = (h(sb), h(sa));
+            let (k, w) = split_const(&g, x);
+            let power = heaviside_power(&w, &u);
+            if sb == 0 || sa == 0 {
+                // the root at an end: k heaviside(u)^n dirac_delta(u), n >= 1, is 0 as Sage gives it over [a, b] on
+                // the side u <= 0 (heaviside(0) = 0 in F(b) - F(a)), and on either side at the root x = 0 (at x = 1 on
+                // the side u >= 0 Sage gives half the jump); any other case at an end is unknown
+                let other = if sb == 0 { sa } else { sb };
+                if ascending && power.is_some() && (other < 0 || q.is_zero()) && !(sb == 0 && sa == 0) {
+                    continue;
+                }
+                return None;
+            }
+            // k heaviside(u)^n dirac_delta(u) is the derivative of k/(p (n + 1)) heaviside(u)^(n + 1): its full jump,
+            // as Sage gives it for u increasing, and for u decreasing when n = 1 (for n >= 2 Sage gives k/2^n/|p|)
+            if let Some(n) = power.filter(|n| increasing || n.is_one()) {
+                let n1 = add(vec![n, one()]);
+                out.push(mul(vec![k, recip(&p), recip(&n1), sub(&pow(&hb, &n1), &pow(&ha, &n1))]));
+                continue;
+            }
+            // k sgn(u)^n dirac_delta(u), n odd, alone: 0, the jump of sgn(u)^(n + 1) (Sage: 0; with other deltas in
+            // the sum Sage's answers are not the sum of these, and for n even not the jump: unknown)
+            if deltas == 1 && sign_power(&w, &u).is_some_and(|n| n.as_num().and_then(|n| n.as_i64()).is_some_and(|n| n % 2 == 1)) {
+                continue;
+            }
+            // a weight with a jump (or a delta) at the root has no value there to sift, and Sage's answer with a sgn
+            // in a sum of deltas, or with an abs, is not the sifted one: unknown
+            if jumps_at(&g, x, &root) || (deltas > 1 && has_fun(&g, Fun::Sign)) || has_fun(&g, Fun::Abs) {
+                return None;
+            }
+            // (no value there, x log|x| or sin(x)/x at 0: a NaN, an infinity or a division by zero is unknown)
+            let c = crate::err::catch(|| subs(&g, &[(sym(x), root)])).ok()?;
+            if depends(&c, x) || no_value(&c) {
+                return None;
+            }
+            out.push(mul(vec![c, recip(&p), sub(&hb, &ha)]));
+        }
+        if !rest.is_empty() {
+            out.push(definite(&add(rest), x, a, b)?);
+        }
+        return Some(add(out));
+    }
     let big_f = integrate(f, x)?;
     match crate::definite::definite(f, &big_f, x, a, b, &has_bad) {
         crate::definite::Outcome::Value(v) => Some(v),
@@ -1881,6 +2177,21 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
 mod tests {
     use super::*;
     use crate::parse::parse;
+
+    // integrate_steps inside a traced integration restores the outer trace
+    // it found, not none (the guard's previous state)
+    #[test]
+    fn a_nested_traced_integration_restores_the_outer_trace() {
+        let x = parse("x");
+        let marker = Step { rule: "outer".into(), integrand: x.clone(), var: "x".into(), result: x.clone(), sub: vec![] };
+        TRACE.with(|t| *t.borrow_mut() = Some(vec![vec![marker]]));
+        assert!(integrate_steps(&parse("x^2"), "x").is_some());
+        let outer = TRACE.with(|t| t.borrow_mut().take());
+        let outer = outer.expect("the outer trace is back");
+        assert_eq!(outer.len(), 1);
+        assert_eq!(outer[0].len(), 1);
+        assert_eq!(outer[0][0].rule, "outer");
+    }
 
     fn check(f: &str, expect: Option<&str>) {
         let e = parse(f);

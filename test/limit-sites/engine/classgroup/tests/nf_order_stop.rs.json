@@ -1,0 +1,22 @@
+{
+ "engine/classgroup/tests/nf_order_stop.rs ::  :: use sagebrush_classgroup::nf::order::maximal_order; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits) and the tests' calls of maximal_order: matched text that refuses nothing"
+ },
+ "engine/classgroup/tests/nf_order_stop.rs :: stop_at :: assert_eq!(maximal_order(f).unwrap().0.basis, want, \"{site}: the next call\"); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits) and the tests' calls of maximal_order: matched text that refuses nothing"
+ },
+ "engine/classgroup/tests/nf_order_stop.rs :: stop_at :: let r = sagebrush_interrupt::catch(|| maximal_order(f).map(|o| o.0.n)); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits) and the tests' calls of maximal_order: matched text that refuses nothing"
+ },
+ "engine/classgroup/tests/nf_order_stop.rs :: stop_at :: let want = maximal_order(f).unwrap().0.basis; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits) and the tests' calls of maximal_order: matched text that refuses nothing"
+ }
+}

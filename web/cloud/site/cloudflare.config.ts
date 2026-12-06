@@ -1,0 +1,230 @@
+// https://sagebrush.space: the browser demo (web/index.html + the pyjs
+// worker bundle), served as static assets by a Worker.  Build the files
+// with `bun web/build.ts`, which also copies them to web/cloud/site/public/.
+//
+// `--mode dev` deploys the same site to https://dev.sagebrush.space with
+// the share API on (web/share/server.ts): the dev R2 bucket and D1 database,
+// shared files served by web/cloud/files on the configured files host, and sign-in
+// with WorkOS (staging) into Sagebrush-owned accounts, nothing of CoCalc's.  The
+// production site has the share API too (sign-in with WorkOS (production) into
+// Sagebrush-owned accounts, nothing of CoCalc's, and sharing): its own R2 bucket
+// and D1 database, both named sagebrush-share, and files served on the
+// configured files host.  Its secrets are set on the Worker or come from the
+// deploy's secrets file, never from this repository.
+//
+// Both sites have sync (web/cloud/sync, web/cloud/design/sync-server.md): its two object
+// classes (SQLite storage), their bindings and limits, for the accounts in
+// SYNC_ACCOUNTS (a secret: comma-separated account ids), or with production's
+// SYNC_ADMIT "all" every signed-in account with a plan (the kill switch: unset
+// SYNC_ADMIT and empty SYNC_ACCOUNTS), each from its own entry: src/dev.ts
+// and src/prod.ts.  The dev site alone also lets DEV's synthetic accounts
+// sync (SYNC_TEST_ACCOUNTS, a reviewed text binding below) and has the
+// databaseSize probe; production binds neither, nor any dev or test binding
+// (test-no-test-accounts-in-prod.mjs, test-no-probe-in-prod.mjs).
+//
+// Both sites have connected computers (web/cloud/remote): the relay's and the
+// account's object classes (SQLite storage), the per-IP limit and the challenge
+// key (DEV's derived from its SESSION_KEY, production's a secret of its own), each
+// site with its own objects and limit namespace, for the accounts its
+// allow-list names only (unset or empty, nobody: the kill switch).
+import { filesOrigin } from "../../content-domains.mts";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
+import * as entrypoint from "./src/prod.ts" with { type: "cf-worker" };
+import * as devEntrypoint from "./src/dev.ts" with { type: "cf-worker" };
+
+// The fleet (core's web/cloud/fleet: agent hosts' leases, chain, grants and the person's fleet routes, /api/fleet/v1/*),
+// mounted in this Worker (src/index.ts), on the site's own host and session. Its D1 per mode is created in the first
+// deploy (wrangler d1 create, the owner's Cloudflare turn) and its id written here; until then the id is empty, the
+// fleet has no bindings, and every /api/fleet/v1 route stays a 404, as before. LEASE_KEY_SEED and LEASE_KEY_ID are set
+// together by the lease-seed command, in that same turn, never in a repository or the deploy's
+// secrets file. The id isn't secret (the command prints it, and the chain pins it), but it's made with the seed, a
+// fresh core id each time, so it's set where the seed is, both in one `wrangler secret bulk`. Until the seed is set, the
+// lease and pairing routes answer 503; the lease route also needs the id (pairing doesn't use it).
+// The two are declared only once they're set (LEASE_KEY_SET, flipped in the commit that follows the lease-seed
+// command): a deploy refuses a declared secret that has no value (auto-dev run 46485380320), so declaring them
+// earlier would stop every deploy of that mode.
+const FLEET_DB_ID: { dev: string; prod: string } = { dev: "d98bf41f-98d0-471c-889e-d00e6bd41adf", prod: "" };
+const LEASE_KEY_SET: { dev: boolean; prod: boolean } = { dev: false, prod: false };
+const fleetBindings = (dev: boolean) => {
+  const id = dev ? FLEET_DB_ID.dev : FLEET_DB_ID.prod;
+  if (!id) return {};
+  return {
+    FLEET_DB: bindings.d1({ name: dev ? "sagebrush-fleet-dev" : "sagebrush-fleet", id }),
+    FLEET_AUD: bindings.text(dev ? "https://dev.sagebrush.space" : "https://sagebrush.space"),
+    ...((dev ? LEASE_KEY_SET.dev : LEASE_KEY_SET.prod) ? { LEASE_KEY_ID: bindings.secret(), LEASE_KEY_SEED: bindings.secret() } : {}),
+  };
+};
+
+export default defineConfig({
+  worker: ({ mode }) => {
+    const dev = mode === "dev";
+    return {
+      name: dev ? "sagebrush-site-dev" : "sagebrush-site",
+      compatibilityDate: "2026-10-01",
+      // (both entries are the shared one, ./src/index.ts, with sync on: ./src/prod.ts, and ./src/dev.ts with DEV's probe)
+      entrypoint: dev ? devEntrypoint : entrypoint,
+      assets: { htmlHandling: "auto-trailing-slash", notFoundHandling: "404-page" },
+      domains: [dev ? "dev.sagebrush.space" : "sagebrush.space"],
+      env: {
+        ASSETS: bindings.assets(),
+        // engines by their content, kept forever (web/engines.ts, scripts/publish-engine.mjs)
+        ENGINES: bindings.r2({ name: "sagebrush-releases" }),
+        // (the fleet's, on both modes once its D1 exists: above)
+        ...fleetBindings(dev),
+        // (the signer origin, the keys Worker's (web/cloud/keys): its SignerGate entrypoint (web/cloud/keys/signer-gate.ts,
+        // exported by src/index.ts) serves it, building every redirect, return location and Origin check from this, never
+        // from a request's host)
+        SIGNER_ORIGIN: bindings.text(dev ? "https://keys-dev.sagebrush.space" : "https://keys.sagebrush.space"),
+        ...(dev
+          ? {
+              SHARE_DB: bindings.d1({ name: "sagebrush-share-dev", id: "94675861-6f72-4cbc-a419-b28647eb9e9e" }),
+              SHARE_BUCKET: bindings.r2({ name: "sagebrush-share-dev" }),
+              FILES_ORIGIN: bindings.text(filesOrigin("dev")),
+              // (the site's own origin, for link previews' canonical URLs: share-ux-plan r2 §6.3)
+              SITE_ORIGIN: bindings.text("https://dev.sagebrush.space"),
+              SHARE_DEV: bindings.text("1"),
+              // (sign-in with WorkOS AuthKit, staging, into Sagebrush-owned accounts: nothing of CoCalc's, no CoCalc
+              // origin, client secret, purge key or plan key, so CoCalc's sign-in, purges, plans, admin check and tiers
+              // are all off here.  The WorkOS client id, issuer and API key and the refresh-token keys are secrets set
+              // on the Worker by hand from the owner's files, never in the deploy's secrets file or this repository:
+              // cf deploy inherits them)
+              AUTH_PROVIDER: bindings.text("workos"),
+              AUTH_ENV: bindings.text("dev"),
+              AUTH_ORIGIN: bindings.text("https://dev.sagebrush.space"),
+              WORKOS_CLIENT_ID: bindings.secret(),
+              WORKOS_ISSUER: bindings.secret(),
+              WORKOS_API_KEY: bindings.secret(),
+              REFRESH_KEYS: bindings.secret(),
+              SESSION_KEY: bindings.secret(),
+              DEV_AUTH_TOKEN: bindings.secret(),
+              // sync (web/cloud/design/sync-server.md §2, §3, §9, §11)
+              SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncAccount" }),
+              SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDoc" }),
+              // (the databaseSize probe's own namespace, DEV only: web/cloud/sync/dev-probe.ts, plan-sync-dev-dbsize-probe r3)
+              SYNC_DOC_PROBE: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDocProbe" }),
+              CF_VERSION_METADATA: bindings.versionMetadata(),
+              // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
+              // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
+              // per account; CoCalc's admin calls, 120 a minute)
+              SYNC_INGRESS_IP: bindings.rateLimit({ namespace: "4108", simple: { limit: 1000000, period: 60 } }),
+              SYNC_PREAUTH: bindings.rateLimit({ namespace: "4101", simple: { limit: 60, period: 60 } }),
+              SYNC_ACCOUNT_INGRESS: bindings.rateLimit({ namespace: "4109", simple: { limit: 3000, period: 60 } }),
+              SYNC_ADMIN_LIMIT: bindings.rateLimit({ namespace: "4102", simple: { limit: 120, period: 60 } }),
+              // (active users: /api/active, per client IP, 10 a minute (active-users plan r2 §1.2 M-rate))
+              ACTIVE_LIMIT: bindings.rateLimit({ namespace: "4105", simple: { limit: 10, period: 60 } }),
+              // (a device's file URLs are signed here and served by web/cloud/files, under FILES_ORIGIN)
+              SYNC_ACCOUNTS: bindings.secret(),
+              // (DEV's synthetic accounts that may sync too, reviewed here, never a secret; production has neither list:
+              // test-no-test-accounts-in-prod.mjs.  In order: the end-to-end check's; the sync fuzz harness's two scratch
+              // accounts, fz-scratch-1 and fz-scratch-2 (plan-fuzz-F3b A4: fixed for the fuzz programme, their data wiped
+              // after each campaign, removed from here when it ends).  Each gets DEV's fixed plan (sync/test-plan.ts))
+              SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"),
+              SYNC_URL_KEY: bindings.secret(),
+              // agents (web/cloud/design/agent-endpoint.md, fs-sync step 1a; release n19): on, DEV only (agentOn also needs
+              // SHARE_DEV "1" and GRANT_TAG_KEY, so unset means off); failed authentications per IP, 10 a minute (as
+              // core's test-agent.mjs), a namespace of its own; the grant tag key a secret set by hand, never in the
+              // deploy's secrets file: cf deploy inherits it, and refuses to deploy while it's unset.  Production binds
+              // none of it (test-no-probe-in-prod.mjs)
+              SYNC_AGENT: bindings.text("1"),
+              SYNC_AGENT_FAIL: bindings.rateLimit({ namespace: "4107", simple: { limit: 10, period: 60 } }),
+              GRANT_TAG_KEY: bindings.secret(),
+              // remotes (web/remote, b4a): the relay and the account's objects, and the per-IP limit before any D1
+              // work, 60 a minute.  Production binds its own (below); test-no-probe-in-prod.mjs checks that DEV's
+              // test-only parts (REMOTE_TIERS, the synthetic account) stay here
+              REMOTE_RELAY: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "RemoteRelay" }),
+              REMOTE_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "RemoteAccount" }),
+              REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4106", simple: { limit: 60, period: 60 } }),
+              // (b4b: on.  The challenge key derived from SESSION_KEY (server.ts chalKey(): HKDF-SHA-256 under its own
+              // label), no secret of its own, so no deploy workflow change; who may enroll: reviewed here, never a
+              // secret, as sync's test accounts are.  REMOTE_ACCOUNTS: the end-to-end check's synthetic account, and
+              // the owner's Sagebrush account on DEV (the id DEV's WorkOS sign-in gave it).  REMOTE_TIERS: any account whose
+              // CoCalc tier is exactly admin (core's authTier()); with WorkOS sign-in (above) no CoCalc tier is an
+              // authority, so it admits nobody here.  Both comma-separated, as web/cloud/remote/server.ts allowed() reads
+              // them; web/cloud/site/test-remote-accounts.mjs checks who may enroll and who may not)
+              REMOTE_CHAL_DERIVE: bindings.text("session-hkdf-v1"),
+              REMOTE_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
+              REMOTE_TIERS: bindings.text("admin"),
+              // the network relay for Linux in a tab (relay-dev.sagebrush.cloud; src/relay-token.ts mints its tokens):
+              // RELAY_HMAC, the relay's key, a secret set by hand from the relay's own copy (never in the deploy's
+              // secrets file or this repository: cf deploy inherits it, and refuses to deploy while it's unset);
+              // RELAY_EMAIL_DOMAIN, who may have a token, reviewed here, never a secret: a signed-in WorkOS session whose
+              // verified email is at exactly this domain (no subdomains).
+              // Production binds neither (web/cloud/site/test-relay-token.mjs)
+              RELAY_HMAC: bindings.secret(),
+              RELAY_EMAIL_DOMAIN: bindings.text("sagemath.com"),
+              // (Linux in a tab, /linux/ (src/linux.ts), for the same people as the relay: its kernel, SDK, terminal and
+              // Debian image, read by an allow list from this private bucket, which has no public URL)
+              LINUX_ASSETS: bindings.r2({ name: "sagebrush-linux-dev" }),
+            }
+          : {
+              // (sign-in with WorkOS, sharing, and sync for SYNC_ACCOUNTS only; no dev sign-in, no test accounts, no
+              // probe: test-no-test-accounts-in-prod.mjs, test-no-probe-in-prod.mjs)
+              SHARE_DB: bindings.d1({ name: "sagebrush-share", id: "45ab1876-8005-4aeb-a6bb-dce86856eb2f" }),
+              SHARE_BUCKET: bindings.r2({ name: "sagebrush-share" }),
+              FILES_ORIGIN: bindings.text(filesOrigin("prod")),
+              SITE_ORIGIN: bindings.text("https://sagebrush.space"),
+              // (sign-in with WorkOS AuthKit, production, into Sagebrush-owned accounts, as DEV's: nothing of CoCalc's,
+              // no CoCalc origin, client secret, purge key or plan key, so CoCalc's sign-in, purges, plans, admin check
+              // and tiers are all off here.  The WorkOS client id, issuer and API key and the refresh-token keys are
+              // secrets set on the Worker by hand from the owner's files, never in the deploy's secrets file or this
+              // repository: cf deploy inherits them.  Removing the CoCalc secrets here doesn't remove the ones stored
+              // on the Worker: they are deleted there by hand, with this change's deploy)
+              AUTH_PROVIDER: bindings.text("workos"),
+              AUTH_ENV: bindings.text("prod"),
+              AUTH_ORIGIN: bindings.text("https://sagebrush.space"),
+              WORKOS_CLIENT_ID: bindings.secret(),
+              WORKOS_ISSUER: bindings.secret(),
+              WORKOS_API_KEY: bindings.secret(),
+              REFRESH_KEYS: bindings.secret(),
+              SESSION_KEY: bindings.secret(),
+              // (active users: /api/active, per client IP, 10 a minute; production's own namespace, 42xx as sync's,
+              // files' and support's: namespace ids are account-wide, and 4104 is support's DEV SUPPORT_IP)
+              ACTIVE_LIMIT: bindings.rateLimit({ namespace: "4205", simple: { limit: 10, period: 60 } }),
+              // sync (web/cloud/design/sync-server.md §2, §3, §9, §11): the dev site's bindings, production's own objects
+              SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncAccount" }),
+              SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncDoc" }),
+              // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
+              // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
+              // per account; CoCalc's admin calls, 120 a minute; namespaces of their own, never DEV's)
+              SYNC_INGRESS_IP: bindings.rateLimit({ namespace: "4207", simple: { limit: 1000000, period: 60 } }),
+              SYNC_PREAUTH: bindings.rateLimit({ namespace: "4201", simple: { limit: 60, period: 60 } }),
+              SYNC_ACCOUNT_INGRESS: bindings.rateLimit({ namespace: "4208", simple: { limit: 3000, period: 60 } }),
+              SYNC_ADMIN_LIMIT: bindings.rateLimit({ namespace: "4202", simple: { limit: 120, period: 60 } }),
+              // (who may sync: William's account first (Nov 1 GO); set by hand, never in a file here)
+              SYNC_ACCOUNTS: bindings.secret(),
+              // (signs a device's file URLs, served by the production files Worker with the same key)
+              SYNC_URL_KEY: bindings.secret(),
+              // (the interim plan, while production has no plan source: DEV's fixed plan for an account in SYNC_ACCOUNTS
+              // whose WorkOS identity has a verified address on this list.  Comma-separated addresses, a secret set by
+              // hand, never in a file here; unset or empty, nobody has a plan: web/sync/env.ts emailListed)
+              SYNC_EMAILS: bindings.secret(),
+              // (who may ask to sync: every signed-in account (William, Dec 5 2026, sagebrush#4142).  Only an account with
+              // a plan gets sync: one on SYNC_EMAILS or on an active class's list (interim-plan.ts); every other one is
+              // told "Sync isn't available yet", as before.  SYNC_ACCOUNTS still admits by id.)
+              SYNC_ADMIT: bindings.text("all"),
+              // connected computers (web/cloud/remote): production's own relay and account objects, and the per-IP
+              // limit before any D1 work, 60 a minute, in a namespace of its own (42xx, as the rest of production's,
+              // never DEV's).  The challenge key is a secret of its own, set by hand and never in the deploy's secrets
+              // file (like sync's production secrets), with no derive mode here: server.ts's explicit key wins, and an
+              // empty one is inert, never a fallback.  Who may connect: the one account below only, and no tiers, until all
+              // of this is tested: the owner's Sagebrush account on production (WorkOS sign-in, above)
+              REMOTE_RELAY: bindings.durableObject({ worker: "sagebrush-site", exportName: "RemoteRelay" }),
+              REMOTE_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site", exportName: "RemoteAccount" }),
+              REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4206", simple: { limit: 60, period: 60 } }),
+              REMOTE_CHAL_KEY: bindings.secret(),
+              REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+            }),
+      },
+      // (sync's two classes and the remotes' two on both; the probe's on dev only)
+      exports: {
+        SyncAccount: exports.durableObject({ storage: "sqlite" }),
+        SyncDoc: exports.durableObject({ storage: "sqlite" }),
+        ...(dev ? { SyncDocProbe: exports.durableObject({ storage: "sqlite" }) } : {}),
+        RemoteRelay: exports.durableObject({ storage: "sqlite" }),
+        RemoteAccount: exports.durableObject({ storage: "sqlite" }),
+      },
+      // (the scheduled job on both: sharing's (purges cut short, the R2 delete outbox, expired sessions) and sync's)
+      triggers: [triggers.scheduled({ schedule: "17 3 * * *" })],
+    };
+  },
+});

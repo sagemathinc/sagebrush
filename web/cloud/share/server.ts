@@ -1,7 +1,8 @@
 // Shared collections: the API on sagebrush.space (design/sharing.md).
 //
 //   GET  /auth/login?return=/path      sign in with CoCalc (code + PKCE); with AUTH_PROVIDER "workos", with
-//                                      WorkOS AuthKit instead (and CoCalc is then no authority here at all)
+//                                      WorkOS AuthKit instead (and CoCalc is then no authority here at all);
+//                                      &reauth=1 (WorkOS only): sign in again, recorded as sessions.reauth_ms
 //   GET  /auth/callback                the provider sends the user back here
 //   POST /auth/logout
 //   POST /auth/dev                     dev only: a session for a test account
@@ -21,6 +22,12 @@
 //   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
 //   POST /api/admin/purge              CoCalc: an account was deleted (signed)
 //   GET  /api/admin/purge/<request_id> (signed)
+//
+// At the signer origin (signer-session-gate-d1.md), only through the site's SignerGate (web/cloud/keys/signer-gate.ts),
+// under its context (SignerContext), and only with WorkOS:
+//   GET  /auth/login[?return=/path]    always a fresh sign-in (max_age=0), its redirect SIGNER_ORIGIN/auth/callback
+//   GET  /auth/callback                makes a 'signer' session: the __Host-sb_signer cookie, an hour idle, 8 hours at most
+//   POST /auth/logout                  ends that signer session
 //
 // How storage stays consistent (D1 and R2 can't share a transaction):
 //
@@ -50,10 +57,15 @@
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
+import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
+import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeMirror, mirrorGone } from "../mirror/server.ts";
 import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
 import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
+// (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
+// its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
+import { atSignerOrigin, kindsSql, signerOf, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
 export interface D1Result<T> { results: T[]; meta?: { changes?: number } }
 export interface D1Stmt {
@@ -100,6 +112,9 @@ export interface ShareEnv {
   /** with AUTH_PROVIDER "local": every account's limits unless account_limits has its own row, as JSON
    * {"storage_bytes": n, "max_file_bytes": n}; missing or invalid, no uploads (fail closed) */
   DEFAULT_LIMITS?: string;
+  /** with AUTH_PROVIDER "workos": the admins who may make and revoke grants, comma-separated account ids (grants.ts
+   * adminSet: parsed exactly, any malformed entry means no admins); kept in the versioned Worker config */
+  SAGEBRUSH_ADMINS?: string;
   /** this deployment's name in identity configuration ("id-dev"): no two environments share a key cache */
   AUTH_ENV?: string;
   /** the one origin sign-in runs on (the callback's): a request for another origin is refused */
@@ -163,7 +178,7 @@ export const MAX_VERSIONS = 1000;
 export const MAX_AUTHOR = 200;
 const DEV_LIMITS: Limits = { tier: "dev", storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, private_links: false };
 /** Sagebrush's own free plan, the only plan with AUTH_PROVIDER "workos" until grants arrive (no CoCalc tier counts) */
-export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: 256 * 1024 * 1024, max_file_bytes: MAX_PUT, private_links: false };
+export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: FREE_STORAGE_BYTES, max_file_bytes: MAX_PUT, private_links: false };
 /**
  * A WorkOS session's life here (identity plan, sessions):
  * - It ends SESSION_DAYS after it began (abs_expires), whatever else happens; nothing moves that end.
@@ -173,7 +188,8 @@ export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: 256 * 1024 * 1
  * - While WorkOS can't be asked, it keeps working until GRACE_S after its last validation (never after a failed
  *   attempt), then answers "unavailable" (its row and the user's work are kept: signing in again can't help then).
  *   A failed attempt isn't retried for REFRESH_RETRY_S.  A local sign-out, sign-out everywhere or disable ends it at
- *   once, grace or not.
+ *   once, grace or not.  A refresh WorkOS answered whose access token can't be verified yet counts as a failed
+ *   attempt, but keeps WorkOS's replacement refresh token (the old one is spent), unverified until the next refresh.
  */
 const WORKOS_VALID_S = 3600;
 const GRACE_S = 24 * 3600;
@@ -294,6 +310,8 @@ const guard = (db: D1, cond: string, ...binds: unknown[]) => [
 interface Who { id: string; session: string }
 const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?3 AND a.deleting IS NULL)";
 const live = (db: D1, who: Who) => guard(db, LIVE, who.id, who.session, now());
+/** Whether `who`'s session is still live, outside any transaction: what a failed guarded write is answered by. */
+const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
 /**
  * The admin page's grant for a session (admin-visibility r2, ADM-C2), at time t: written only while that exact
  * session is live for the same account, not being deleted, checked in the INSERT itself, so a sign-out, purge or
@@ -383,21 +401,27 @@ function touch(env: ShareEnv, ctx: Ctx | undefined, id: string, session: string,
 }
 
 /**
- * The sessions a deployment accepts: only its own mode's kinds, in both directions (a WorkOS sign-in's never counts with
- * CoCalc sign-in, nor a CoCalc sign-in's with WorkOS's), /auth/dev's only while DEV's gates are configured, and never
- * one whose account is disabled or that is past its absolute end.  (?2: now, as every caller binds it.)
+ * The sessions a lookup accepts, as SQL (?2: now, as readSession binds it): `set`'s (signer.ts kindsSql: SIGNER_KINDS,
+ * the signer's 'signer' rows alone; PUBLIC_KINDS, the public path's, below, never 'signer').  The public path's are only
+ * its own mode's kinds, in both directions (a WorkOS sign-in's never counts with CoCalc sign-in, nor a CoCalc sign-in's
+ * with WorkOS's), /auth/dev's only while DEV's gates are configured, and never one whose account is disabled or that is
+ * past its absolute end.
  */
-export function sessionKinds(env: ShareEnv): string {
+function sessionKinds(env: ShareEnv, set: KindSet): string {
   // (an unknown provider name accepts no session at all, never a fallback to another mode's)
   if (!knownProvider(env)) return " AND 0";
-  const dev = devGates(env);
-  // (a 'local' row is valid only whole: a bounded idle limit, its last activity and an absolute end, so its expires is
-  // the idle check; a partial or invalid row counts as no session)
-  if (localMode(env)) return ` AND s.kind = 'local' AND s.idle_s >= ${IDLE_MIN_S} AND s.idle_s <= ${IDLE_MAX_S} AND s.last_used IS NOT NULL AND s.last_used <= ?2 AND s.abs_expires IS NOT NULL AND s.expires <= s.abs_expires AND s.expires <= s.last_used + s.idle_s AND a.disabled IS NULL AND s.abs_expires > ?2`;
-  const k = workosMode(env) ? (dev ? "'workos', 'dev'" : "'workos'") : dev ? "'legacy', 'dev'" : "'legacy'";
-  return ` AND s.kind IN (${k}) AND a.disabled IS NULL AND (s.abs_expires IS NULL OR s.abs_expires > ?2)`;
+  return kindsSql(set, {
+    workos: workosMode(env),
+    publicKinds: () => {
+      const dev = devGates(env);
+      // (a 'local' row is valid only whole: a bounded idle limit, its last activity and an absolute end, so its expires
+      // is the idle check; a partial or invalid row counts as no session)
+      if (localMode(env)) return LOCAL_KINDS;
+      const k = workosMode(env) ? (dev ? "'workos', 'dev'" : "'workos'") : dev ? "'legacy', 'dev'" : "'legacy'";
+      return ` AND s.kind IN (${k}) AND a.disabled IS NULL AND (s.abs_expires IS NULL OR s.abs_expires > ?2)`;
+    },
+  });
 }
-const kinds = sessionKinds;
 /** DEV's test sign-in, /auth/dev: on only with both of its gates, never with AUTH_PROVIDER "local" or an unknown one;
  * its sessions count only while they are on */
 const devGates = (env: ShareEnv) => env.SHARE_DEV === "1" && !!env.DEV_AUTH_TOKEN && knownProvider(env) && !localMode(env);
@@ -416,7 +440,7 @@ async function account(req: Request, env: ShareEnv, ctx?: Ctx): Promise<Who | nu
 }
 
 export type SessionResult =
-  | { kind: "ok"; id: string; session: string; expires: number; created: number }
+  | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null }
   | { kind: "none" }
   | { kind: "unavailable" };
 
@@ -431,29 +455,48 @@ export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise
   return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created } : null;
 }
 
-interface SessionRow {
+export interface SessionRow {
   account_id: string; expires: number; created: number; last_active: number | null; kind: string;
   validated: number | null; abs_expires: number | null; refresh_ct: string | null; key_version: string | null;
   refresh_failed: number | null; identity_id: string | null; provider_sid: string | null; generation: number;
-  agen: number; subject: string | null; idle_s: number | null; last_used: number | null;
+  agen: number; subject: string | null; idle_s: number | null; last_used: number | null; reauth_ms: number | null;
 }
 const SESSION_ROW = `SELECT s.account_id, s.expires, s.created, a.last_active, s.kind, s.validated, s.abs_expires, s.refresh_ct, s.key_version, s.idle_s, s.last_used,
-  s.refresh_failed, s.identity_id, s.provider_sid, s.generation, a.generation AS agen, i.subject
+  s.reauth_ms, s.refresh_failed, s.identity_id, s.provider_sid, s.generation, a.generation AS agen, i.subject
   FROM sessions s JOIN accounts a ON a.account_id = s.account_id LEFT JOIN identities i ON i.identity_id = s.identity_id`;
+
+/**
+ * THE session lookup (B2): the one place the sessions table is read to learn whose a token is.  The row for token hash
+ * `hash`, of an account not being deleted, unexpired unless a WorkOS row (whose hour is decided by refreshing), and of a
+ * kind `kinds` accepts: required, and every caller names one of signer.ts's two sets
+ * (web/cloud/keys/test-session-lookup-census.mjs).  Every other read of sessions either writes, or re-checks a session this one
+ * already resolved, by its hash and its account together.
+ */
+export async function readSession(env: ShareEnv, hash: string, kinds: KindSet): Promise<SessionRow | null> {
+  return env.SHARE_DB!.prepare(`${SESSION_ROW} WHERE s.token_hash = ?1 AND (s.kind = 'workos' OR s.expires > ?2) AND a.deleting IS NULL${sessionKinds(env, kinds)}`).bind(hash, now()).first<SessionRow>();
+}
 
 /**
  * The session a request carries.  A WorkOS session last validated WORKOS_VALID_S ago or more is refreshed with WorkOS
  * first (see WORKOS_VALID_S): "ok" once WorkOS accepts, or while WorkOS can't be asked and it is within its grace;
  * "none" when WorkOS refuses (the session is then ended) or there is no session; "unavailable" past the grace.
+ * With `signer` (SignerGate's context only), the signer session instead: the signer's own cookie, a 'signer' row
+ * (signer.ts readSessionFor), which is never refreshed (its sign-in was a fresh one, at most SIGNER_ABS_S ago) and whose idle limit
+ * moves as any.  Each path reads its own cookie and no other, so neither one's cookie is a session on the other.
  */
-export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx): Promise<SessionResult> {
-  const tok = cookies(req).get(SESSION);
+export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, given?: SignerContext): Promise<SessionResult> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
+  // (under the signer context, only a request at SIGNER_ORIGIN, as SignerGate rebuilds it: G4)
+  if (signer && !atSignerOrigin(req, signer)) return { kind: "none" };
+  const tok = signer ? signerToken(req) : cookies(req).get(SESSION);
   // (a token not of the shape this site makes is none, before any hash or D1 read: the sync service's failure
   // limit counts it with no database work)
   if (!tok || !SESSION_TOKEN.test(tok) || !env.SHARE_DB) return { kind: "none" };
   const session = await sha256Hex(tok);
   // (a WorkOS row past its hour is still read: whether it may be used is decided below, by refreshing)
-  const read = () => env.SHARE_DB!.prepare(`${SESSION_ROW} WHERE s.token_hash = ?1 AND (s.kind = 'workos' OR s.expires > ?2) AND a.deleting IS NULL${kinds(env)}`).bind(session, now()).first<SessionRow>();
+  // (which kinds count is signer.ts's to say: the signer's 'signer' rows under its context, else the public path's)
+  const read = () => readSessionFor(env, session, signer);
   let row = await read();
   // (every decision is made on a row read now and on the clock now: after any await (a refresh, its D1 writes) the
   // row is read again and decided afresh, so a grace or an absolute end that passed meanwhile is never let through)
@@ -487,7 +530,7 @@ export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx): Pro
     // through past the session's stored end)
     if (!(expires > now())) return { kind: "none" };
   }
-  return { kind: "ok", id: row.account_id, session, expires, created: row.created };
+  return { kind: "ok", id: row.account_id, session, expires, created: row.created, reauthMs: row.reauth_ms };
 }
 
 /** How often a session with an idle limit records its holder's activity (seconds): at most once an hour, and always
@@ -496,6 +539,10 @@ export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx): Pro
 export const IDLE_TOUCH_S = 3600;
 /** The idle limits a 'local' session may carry (seconds): 10 minutes to 90 days */
 export const IDLE_MIN_S = 600, IDLE_MAX_S = 90 * 86400;
+/** The public path's sessions with AUTH_PROVIDER "local" (sessionKinds; PUBLIC_KINDS adds its refusal of 'signer'), as
+ * SQL (?2: now): a 'local' row valid only whole. The portable server's own store keeps the same text (its CORE_LOCAL,
+ * compared with this one by its auth-machine test). */
+export const LOCAL_KINDS = ` AND s.kind = 'local' AND s.idle_s >= ${IDLE_MIN_S} AND s.idle_s <= ${IDLE_MAX_S} AND s.last_used IS NOT NULL AND s.last_used <= ?2 AND s.abs_expires IS NOT NULL AND s.expires <= s.abs_expires AND s.expires <= s.last_used + s.idle_s AND a.disabled IS NULL AND s.abs_expires > ?2`;
 export const touchEvery = (idle_s: number) => Math.min(IDLE_TOUCH_S, Math.max(1, Math.floor(idle_s / 2)));
 /**
  * A session with an idle limit (sessions.idle_s, set by whoever made it) keeps `expires` at
@@ -526,7 +573,7 @@ export async function sessionForSignOut(req: Request, env: ShareEnv): Promise<{ 
   const tok = cookies(req).get(SESSION);
   if (!tok || !env.SHARE_DB) return null;
   const session = await sha256Hex(tok);
-  const row = await env.SHARE_DB.prepare(`SELECT s.account_id FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND (s.kind = 'workos' OR s.expires > ?2) AND a.deleting IS NULL${kinds(env)}`).bind(session, now()).first<{ account_id: string }>();
+  const row = await readSession(env, session, PUBLIC_KINDS);
   return row ? { id: row.account_id, session } : null;
 }
 
@@ -584,10 +631,13 @@ async function refreshSessionRow(env: ShareEnv, session: string, row: SessionRow
   const r = await refreshSession(c, plain);
   if (!r.ok) return r.kind === "refused" ? endFenced(db, fence, "refused") : markUnavailable(db, fence, row);
   const v = await verifyAccessToken(c, r.accessToken);
-  if (!v.ok) return v.kind === "unavailable" ? markUnavailable(db, fence, row) : endFenced(db, fence, "refresh-invalid");
+  if (!v.ok && v.kind !== "unavailable") return endFenced(db, fence, "refresh-invalid");
   // (a refresh never moves a session to another identity, or onto another WorkOS session)
-  if (v.subject !== row.subject || v.sid !== row.provider_sid) return endFenced(db, fence, "refresh-mismatch");
+  if (v.ok && (v.subject !== row.subject || v.sid !== row.provider_sid)) return endFenced(db, fence, "refresh-mismatch");
   const sealed = await seal(keys, ctxSeal, r.refreshToken);
+  // (WorkOS rotated the token but its answer can't be checked yet: the old token is spent, so the replacement is kept,
+  // as an outage, and checked at the next refresh before anything moves)
+  if (!v.ok) return keepUnverified(db, fence, sealed);
   // (the identity's verified email, as this refresh's answer gives it for this very subject: anything else, a missing,
   // unverified or malformed address or another user's, clears it.  Updated on a successful fenced refresh, in the same
   // batch and only if the session update took, and only if no newer answer (a later ticket) was written already; an
@@ -603,6 +653,16 @@ async function refreshSessionRow(env: ShareEnv, session: string, row: SessionRow
 /** WorkOS couldn't be asked: the session may be used until its grace ends; validated never moves. */
 async function markUnavailable(db: D1, fence: () => readonly unknown[], _row: SessionRow): Promise<RefreshOutcome> {
   const res = await db.prepare(`UPDATE sessions SET refresh_failed = ?6, expires = MIN(COALESCE(validated, 0) + ${GRACE_S}, abs_expires) WHERE ${REFRESH_FENCE}`).bind(...fence()).run();
+  return Number(res.meta?.changes ?? 0) === 1 ? "unavailable" : "raced";
+}
+
+/**
+ * A refresh WorkOS answered whose access token can't be verified yet (its keys unreachable): as markUnavailable, plus
+ * the replacement refresh token, since WorkOS refuses the spent one after its short reuse window.  validated, the
+ * email and the identity don't move: the next refresh verifies the token this one leads to before any of them do.
+ */
+async function keepUnverified(db: D1, fence: () => readonly unknown[], sealed: Awaited<ReturnType<typeof seal>>): Promise<RefreshOutcome> {
+  const res = await db.prepare(`UPDATE sessions SET refresh_ct = ?8, key_version = ?9, refresh_failed = ?6, expires = MIN(COALESCE(validated, 0) + ${GRACE_S}, abs_expires) WHERE ${REFRESH_FENCE}`).bind(...fence(), sealed.ct, sealed.version).run();
   return Number(res.meta?.changes ?? 0) === 1 ? "unavailable" : "raced";
 }
 
@@ -625,15 +685,19 @@ async function startSession(env: ShareEnv, who: { account_id: string; email?: st
   const t = now();
   const h = await accountHash(who.account_id);
   const hash = await sha256Hex(token);
-  if (workosMode(env)) return startIdentitySession(env, who.account_id, ttl, ident ?? { kind: "dev" }, token, hash, h, t);
+  // (with WorkOS, a session needs its identity: a WorkOS sign-in's or /auth/dev's, never one by default)
+  if (workosMode(env)) return ident ? startIdentitySession(env, who.account_id, ttl, ident, token, hash, h, t) : null;
   try {
     await db.batch([
       ...guard(db, `NOT EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?1) AND NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2 AND deleting IS NOT NULL)`, h, who.account_id),
       // (active users, r2 §1.1: a new account counts on its day, only while no account row exists yet)
       db.prepare("INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client) DO UPDATE SET new_accounts = new_accounts + 1").bind(periods(Math.floor(touchClock() / 1000)).day, who.account_id),
       db.prepare("INSERT INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(account_id) DO UPDATE SET email = ?2, name = ?3, last_login = ?4").bind(who.account_id, who.email ?? null, who.name ?? null, t),
-      db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind) VALUES (?1, ?2, ?3, ?4, ?5)").bind(hash, who.account_id, t, t + ttl, ident?.kind === "dev" ? "dev" : "legacy"),
-      // (at most SESSIONS_MAX per account: the oldest go, HARD-SHARE-3)
+      // (reauth_ms: /auth/dev's (DEV only) is now; a CoCalc sign-in's is NULL, since it proves no fresh sign-in)
+      db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, reauth_ms) VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?5 = 'dev' THEN ${D1_NOW_MS} END)`).bind(hash, who.account_id, t, t + ttl, ident?.kind === "dev" ? "dev" : "legacy"),
+      // (at most SESSIONS_MAX per account: the oldest go, HARD-SHARE-3.  Not through the onSessionsEnded hooks: it's the
+      // account's own new sign-in, and an evicted session is gone from D1, so it opens nothing new and its sync sockets end
+      // at their next recheck)
       db.prepare("DELETE FROM sessions WHERE account_id = ?1 AND rowid NOT IN (SELECT rowid FROM sessions WHERE account_id = ?1 ORDER BY created DESC, rowid DESC LIMIT ?2)").bind(who.account_id, SESSIONS_MAX),
     ]);
   } catch {
@@ -646,8 +710,10 @@ async function startSession(env: ShareEnv, who: { account_id: string; email?: st
  * A session's identity, with AUTH_PROVIDER "workos": a WorkOS sign-in's, or /auth/dev's (DEV only).  A WorkOS one
  * carries its refresh token (sealed here, bound to the new session), when its attempt started (D1 ms, for the
  * sign-out-everywhere barrier) and the slot its callback reserved (pending_exchanges), which becomes the session.
+ * `reauthUntil` (D1 ms): for a re-authentication (see reauthUntil), the last moment its session may record one.
+ * `signerSession`: a sign-in at the signer origin (SignerGate's context), whose session is a 'signer' one.
  */
-type SessionIdentity = { kind: "workos"; identity_id: string; sid: string; refreshToken: string; started: number; pending: string; email: string | null; ticket: number } | { kind: "dev" };
+type SessionIdentity = { kind: "workos"; identity_id: string; sid: string; refreshToken: string; started: number; pending: string; email: string | null; ticket: number; reauthUntil: number | null; signerSession?: true } | { kind: "dev" };
 
 /** The address to store for the identity of a verified token's subject: WorkOS's verified one for that same user, or null. */
 const verifiedEmail = (u: WorkosUser | null, subject: string) => (u && u.id === subject ? u.email : null);
@@ -677,13 +743,21 @@ const EVICTED = "SELECT rowid FROM sessions WHERE account_id = ?1 AND rowid NOT 
  * is its validation hour (WORKOS_VALID_S), never past its absolute end; a /auth/dev session's, as asked.  A WorkOS
  * session takes over its callback's reserved slot, and the sessions it evicts move into the revoke outbox, all in the
  * same batch.
+ *
+ * A signer sign-in's (signer-session-gate-d1.md §2) is a 'signer' row instead: the same guards, barrier, slot and cap,
+ * with an idle limit of SIGNER_IDLE_S (kept as for 'local': expires is MIN(abs_expires, last_used + idle_s)), an
+ * absolute end SIGNER_ABS_S after it was made, and its re-authentication recorded as any re-authentication is.  It holds
+ * its WorkOS session's sid (so every way it ends queues that session's revocation, as for 'workos') but no refresh
+ * token: it is never refreshed, since it ends within SIGNER_ABS_S and every signed write needs a sign-in within the last
+ * 5 minutes anyway.
  */
 async function startIdentitySession(env: ShareEnv, account: string, ttl: number, ident: SessionIdentity, token: string, hash: string, h: string, t: number): Promise<{ cookie: string; expires: number; hash: string } | null> {
   const db = env.SHARE_DB!;
-  const abs = t + SESSION_DAYS * DAY;
-  const expires = ident.kind === "workos" ? Math.min(t + WORKOS_VALID_S, abs) : Math.min(t + ttl, abs);
+  const signer = ident.kind === "workos" && ident.signerSession === true;
+  const abs = t + (signer ? SIGNER_ABS_S : SESSION_DAYS * DAY);
+  const expires = signer ? Math.min(t + SIGNER_IDLE_S, abs) : ident.kind === "workos" ? Math.min(t + WORKOS_VALID_S, abs) : Math.min(t + ttl, abs);
   let sealed: { version: string; ct: string } | null = null;
-  if (ident.kind === "workos") {
+  if (ident.kind === "workos" && !signer) {
     const c = workosConfig(env);
     const keys = await sealKeys(env.REFRESH_KEYS);
     if (!c || !keys) return null;
@@ -702,16 +776,20 @@ async function startIdentitySession(env: ShareEnv, account: string, ttl: number,
             // sweep has already turned into a sid-unknown row makes no session, and is settled by the caller)
             ...guard(db, "EXISTS (SELECT 1 FROM pending_exchanges WHERE id = ?1)", ident.pending),
             db.prepare("DELETE FROM pending_exchanges WHERE id = ?1").bind(ident.pending),
-            db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated, refresh_ct, key_version, generation) SELECT ?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?7, ?3, ?8, ?9, (SELECT generation FROM accounts WHERE account_id = ?2) WHERE EXISTS (SELECT 1 FROM identities WHERE identity_id = ?5 AND account_id = ?2)").bind(hash, account, t, expires, ident.identity_id, ident.sid, abs, sealed!.ct, sealed!.version),
+            signer
+              ? db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated, idle_s, last_used, generation, reauth_ms) SELECT ?1, ?2, ?3, ?4, '${SIGNER_KIND}', ?5, ?6, ?7, ?3, ?8, ?3, (SELECT generation FROM accounts WHERE account_id = ?2), ${reauthAt(D1_NOW_MS, "?9")} WHERE EXISTS (SELECT 1 FROM identities WHERE identity_id = ?5 AND account_id = ?2)`).bind(hash, account, t, expires, ident.identity_id, ident.sid, abs, SIGNER_IDLE_S, ident.reauthUntil)
+              : db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated, refresh_ct, key_version, generation, reauth_ms) SELECT ?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?7, ?3, ?8, ?9, (SELECT generation FROM accounts WHERE account_id = ?2), ${reauthAt(D1_NOW_MS, "?10")} WHERE EXISTS (SELECT 1 FROM identities WHERE identity_id = ?5 AND account_id = ?2)`).bind(hash, account, t, expires, ident.identity_id, ident.sid, abs, sealed!.ct, sealed!.version, ident.reauthUntil),
           ]
-        : [db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'dev', ?5, ?3)").bind(hash, account, t, expires, abs)]),
+        : [db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'dev', ?5, ?3, ${D1_NOW_MS})`).bind(hash, account, t, expires, abs)]),
       // (the session must exist: a WorkOS session whose identity isn't this account's inserted nothing above)
-      ...guard(db, "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1)", hash),
+      ...guard(db, "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1 AND account_id = ?2)", hash, account),
       // (the identity's verified email, as this sign-in's WorkOS answer gave it, or null: in the session's own batch, so
       // a sign-in that stands has always offered it, and one refused wrote nothing; a newer answer already written wins)
       ...(ident.kind === "workos" ? [db.prepare(`UPDATE identities SET email = ?2, email_at = ?3, email_obs = ?4 WHERE identity_id = ?1 AND ${emailNewer(4)}`).bind(ident.identity_id, ident.email, t, ident.ticket)] : []),
-      // (at most SESSIONS_MAX per account: the oldest go, their WorkOS sessions queued for revoking)
-      db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'evicted', ?3, ?3 FROM sessions WHERE provider_sid IS NOT NULL AND rowid IN (${EVICTED})`).bind(account, SESSIONS_MAX, t),
+      // (at most SESSIONS_MAX per account: the oldest go, their WorkOS sessions queued for revoking.  Not through the
+      // onSessionsEnded hooks: it's the account's own new sign-in, and an evicted session is gone from D1, so it opens
+      // nothing new and its sync sockets end at their next recheck)
+      db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, 'evicted', ?3, ?3 FROM sessions WHERE provider_sid IS NOT NULL AND rowid IN (${EVICTED})`).bind(account, SESSIONS_MAX, t),
       db.prepare(`DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE rowid IN (${EVICTED}))`).bind(account, SESSIONS_MAX),
       db.prepare(`DELETE FROM sessions WHERE rowid IN (${EVICTED})`).bind(account, SESSIONS_MAX),
     ]);
@@ -719,7 +797,9 @@ async function startIdentitySession(env: ShareEnv, account: string, ttl: number,
     return null;
   }
   // (a WorkOS session's cookie lasts to its absolute end: past each validation hour the browser must still send it,
-  // so the server can refresh; whether it is usable stays the server's decision)
+  // so the server can refresh; whether it is usable stays the server's decision.  A signer session's too, past each
+  // idle touch; it is the signer's own cookie, never SESSION)
+  if (signer) return { cookie: signerCookie(token, abs - t), expires, hash };
   return { cookie: cookie(SESSION, token, (ident.kind === "workos" ? abs : expires) - t), expires, hash };
 }
 
@@ -747,12 +827,37 @@ const STATE_SKEW_S = 60;
 const statesMax = (env: ShareEnv) => (devGates(env) && env.AUTH_STATES_MAX ? Number(env.AUTH_STATES_MAX) : AUTH_STATES_MAX);
 const STATES_EXPIRED = "DELETE FROM auth_states WHERE rowid IN (SELECT rowid FROM auth_states WHERE expires < ?1 LIMIT ?2)";
 
-async function workosLogin(req: Request, env: ShareEnv): Promise<Response> {
+/**
+ * A re-authentication (sessions.reauth_ms): /auth/login?reauth=1 asks AuthKit to sign the person in again (max_age=0)
+ * and writes `reauth: true` into the signed sign-in state, never anywhere the browser could set it.  Its callback's
+ * session records D1's clock when it is made, only within the state's life (REAUTH_LIFE_MS from `started`), and only
+ * if the access token's auth_time (AuthKit's time of the person's last active sign-in, whole seconds) isn't before
+ * `started`.  Without a usable auth_time it records nothing: the token's iat is this exchange's own and proves no sign-in.
+ * Every other session's reauth_ms is NULL, except /auth/dev's (DEV only), which is now.
+ */
+const REAUTH_LIFE_MS = 600_000;
+/** the SQL value of a new session's reauth_ms: `nowSql` while it is at most `until` (a parameter, NULL for none), else NULL */
+export const reauthAt = (nowSql: string, until: string) => `CASE WHEN ${until} IS NOT NULL AND ${nowSql} <= ${until} THEN ${nowSql} END`;
+/** The last moment (D1 ms) a callback's session may record a re-authentication, or null when it may not record one. */
+export function reauthUntil(st: { reauth?: unknown; started: number }, claims: Readonly<Record<string, unknown>>): number | null {
+  if (st.reauth !== true) return null;
+  const at = claims.auth_time;
+  // (whole seconds: a sign-in within the second `started` falls in stands, one in any earlier second doesn't)
+  if (typeof at !== "number" || !Number.isSafeInteger(at) || at * 1000 + 999 < st.started) return null;
+  return st.started + REAUTH_LIFE_MS;
+}
+
+async function workosLogin(req: Request, env: ShareEnv, given?: SignerContext): Promise<Response> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
   const c = workosConfig(env);
   const url = new URL(req.url);
   // (no usable refresh-token keys: a session couldn't be kept valid, so sign-in is unavailable before WorkOS is asked)
   if (!c || !(await sealKeys(env.REFRESH_KEYS))) return authErr(503, "sign-in is unavailable");
-  if (url.origin !== env.AUTH_ORIGIN) return authErr(404, "not found");
+  // (the app's sign-in runs only for AUTH_ORIGIN; the signer's is SignerGate's, whose origin is its own binding.  Each
+  // one's redirect, state cookie and return location come from its context (signer.ts signInOf, H2, G4))
+  if (!signer && url.origin !== env.AUTH_ORIGIN) return authErr(404, "not found");
+  const si = signInOf({ origin: env.AUTH_ORIGIN!, stateCookie: OAUTH }, signer);
   const state = b64url(random(16));
   const nonce = b64url(random(16));
   const verifier = b64url(random(32));
@@ -761,11 +866,18 @@ async function workosLogin(req: Request, env: ShareEnv): Promise<Response> {
   // sign-out everywhere, which is on the same clock)
   const d = await env.SHARE_DB!.prepare(`SELECT ${D1_NOW_MS} AS t`).first<{ t: number }>().catch(() => null);
   if (!d || !Number.isSafeInteger(d.t)) return authErr(503, "sign-in is unavailable; try again soon");
-  const payload = b64url(enc.encode(JSON.stringify({ state, nonce, verifier, ret: returnPath(url.searchParams.get("return"), url.origin), exp: now() + 600, started: d.t })));
-  const signed = `${payload}.${await hmac(env.SESSION_KEY!, "workos-oauth\n" + payload)}`;
-  const to = authorizeUrl(c, { redirectUri: `${env.AUTH_ORIGIN}/auth/callback`, state, challenge, signUp: url.searchParams.get("screen") === "sign-up" });
-  return new Response(null, { status: 302, headers: { location: to, "set-cookie": cookie(OAUTH, signed, 600), ...AUTH_HEADERS } });
+  // (a signer sign-in is always a fresh one, max_age=0, whatever the request asks, and never a sign-up screen)
+  const reauth = si.reauth(url.searchParams.get("reauth") === "1");
+  const ret = si.returnTo(url.searchParams.get("return"));
+  const payload = b64url(enc.encode(JSON.stringify({ kind: si.kind, redirect_uri: si.redirectUri, state, nonce, verifier, ret, exp: now() + REAUTH_LIFE_MS / 1000, started: d.t, ...(reauth ? { reauth: true } : {}) })));
+  const signed = `${payload}.${await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload)}`;
+  const to = authorizeUrl(c, { redirectUri: si.redirectUri, state, challenge, signUp: si.signUp(url.searchParams.get("screen") === "sign-up"), reauth });
+  return new Response(null, { status: 302, headers: { location: to, "set-cookie": cookie(si.stateCookie, signed, 600), ...AUTH_HEADERS } });
 }
+
+/** The account a WorkOS identity already has, or null: nothing is made. */
+export const existingIdentityAccount = (db: D1, issuer: string, subject: string) =>
+  db.prepare("SELECT identity_id, account_id FROM identities WHERE issuer = ?1 AND subject = ?2").bind(issuer, subject).first<{ identity_id: string; account_id: string }>();
 
 /**
  * The account for a WorkOS identity: the existing one, or a new account made with it in one batch.  The identity
@@ -773,7 +885,7 @@ async function workosLogin(req: Request, env: ShareEnv): Promise<Response> {
  * the whole batch rolls back (so no account is left without its identity), and the winner's is read instead.
  */
 export async function identityAccount(db: D1, issuer: string, subject: string): Promise<{ identity_id: string; account_id: string } | null> {
-  const find = () => db.prepare("SELECT identity_id, account_id FROM identities WHERE issuer = ?1 AND subject = ?2").bind(issuer, subject).first<{ identity_id: string; account_id: string }>();
+  const find = () => existingIdentityAccount(db, issuer, subject);
   const found = await find();
   if (found) return found;
   const account_id = crypto.randomUUID(), identity_id = crypto.randomUUID(), t = now();
@@ -830,21 +942,41 @@ const CLAIM_S = 30;
  * freeing its slot.  Not delivered: tried again later, with backoff (a minute, doubling), and after REVOKE_ATTEMPTS
  * kept as exhausted.
  */
-export async function drainRevokes(env: ShareEnv, n = 200, budgetMs = 20_000): Promise<{ delivered: number; failed: number }> {
-  const out = { delivered: 0, failed: 0 };
+export async function drainRevokes(env: ShareEnv, n = 200, budgetMs = 20_000): Promise<{ delivered: number; failed: number; held: number }> {
+  const out = { delivered: 0, failed: 0, held: 0 };
   const c = workosMode(env) ? workosConfig(env) : null;
   if (!c) return out;
   const db = env.SHARE_DB!;
   const start = Date.now();
-  const due = (await db.prepare("SELECT id, sid, attempts FROM revoke_outbox WHERE exhausted = 0 AND sid_unknown = 0 AND next_at <= ?1 AND (claim IS NULL OR claim_until < ?1) ORDER BY next_at LIMIT ?2").bind(now(), n).all<{ id: number; sid: string; attempts: number }>()).results;
+  const due = (await db.prepare("SELECT id, sid, account_id, attempts FROM revoke_outbox WHERE exhausted = 0 AND sid_unknown = 0 AND next_at <= ?1 AND (claim IS NULL OR claim_until < ?1) ORDER BY next_at LIMIT ?2").bind(now(), n).all<{ id: number; sid: string; account_id: string | null; attempts: number }>()).results;
   for (const r of due) {
     if (Date.now() - start > budgetMs) break;
     const claim = b64url(random(12));
     const t = now();
-    const got = await db.prepare("UPDATE revoke_outbox SET claim = ?2, claim_until = ?3 WHERE id = ?1 AND sid = ?4 AND attempts = ?5 AND exhausted = 0 AND (claim IS NULL OR claim_until < ?6)").bind(r.id, claim, t + CLAIM_S, r.sid, r.attempts, t).run();
+    // (a WorkOS session another local session of the same account still holds isn't revoked: several local sessions can share one sid (one
+    // AuthKit sign-in, used twice), and ending one of them, by sign-out, cap eviction or expiry, mustn't end the
+    // others' provider session.  Its row goes instead, in the same batch as the claim that then can't happen: the
+    // obligation is the holder's now, whose own end queues the sid again.  So the last local session to end revokes it)
+    const [held, got] = await db.batch([
+      db.prepare("DELETE FROM revoke_outbox WHERE id = ?1 AND sid = ?2 AND attempts = ?3 AND exhausted = 0 AND (claim IS NULL OR claim_until < ?4) AND EXISTS (SELECT 1 FROM sessions s WHERE s.provider_sid = ?2 AND s.account_id = revoke_outbox.account_id)").bind(r.id, r.sid, r.attempts, t),
+      // (and only while no other row for this account's sid is claimed: one drain at a time owns a sid, so two drains
+      // never send it together, and the one delivery then retires its siblings below)
+      db.prepare("UPDATE revoke_outbox SET claim = ?2, claim_until = ?3 WHERE id = ?1 AND sid = ?4 AND attempts = ?5 AND exhausted = 0 AND (claim IS NULL OR claim_until < ?6) AND NOT EXISTS (SELECT 1 FROM revoke_outbox o WHERE o.sid = ?4 AND o.account_id IS revoke_outbox.account_id AND o.id != ?1 AND o.claim IS NOT NULL AND o.claim_until >= ?6)").bind(r.id, claim, t + CLAIM_S, r.sid, r.attempts, t),
+    ]);
+    if (Number(held.meta?.changes ?? 0) === 1) {
+      out.held++;
+      continue;
+    }
     if (Number(got.meta?.changes ?? 0) !== 1) continue;
     if ((await revokeSession(c, r.sid)) === "revoked") {
-      await db.prepare("DELETE FROM revoke_outbox WHERE id = ?1 AND claim = ?2").bind(r.id, claim).run();
+      // (and the same account's other rows for this sid, met by this one delivery: the ends that remove several rows at
+      // once queue each sid once (SELECT DISTINCT), but rows queued at different times can still name one sid, and a
+      // second delivery would be answered 404, retried until exhausted.  None is claimed by another drain: the claim
+      // above refuses a sid already claimed; one whose claim lapsed meanwhile is left alone by the claim check, as before)
+      await db.batch([
+        db.prepare("DELETE FROM revoke_outbox WHERE id = ?1 AND claim = ?2").bind(r.id, claim),
+        db.prepare("DELETE FROM revoke_outbox WHERE sid = ?1 AND account_id IS ?2 AND id != ?3 AND sid_unknown = 0 AND (claim IS NULL OR claim_until < ?4)").bind(r.sid, r.account_id, r.id, now()),
+      ]);
       out.delivered++;
     } else {
       const a = r.attempts + 1;
@@ -860,45 +992,95 @@ export async function outboxCounts(db: D1): Promise<{ queued: number; exhausted:
   return (await db.prepare(`SELECT (SELECT COUNT(*) FROM revoke_outbox WHERE exhausted = 0 AND sid_unknown = 0) AS queued, (SELECT COUNT(*) FROM revoke_outbox WHERE exhausted = 1) AS exhausted, (SELECT COUNT(*) FROM revoke_outbox WHERE sid_unknown = 1) AS unknown, ${SLOTS_USED} AS used`).first<{ queued: number; exhausted: number; unknown: number; used: number }>())!;
 }
 
+/** A session ended in bulk (sign-out everywhere, disable): its token hash, and its latest end (seconds), the longest it
+ * could have lasted. */
+export type EndedSession = { session: string; ends: number };
+type EndingHook = (env: ShareEnv, account: string) => Promise<unknown>;
+type EndedHook = (env: ShareEnv, account: string, sessions: EndedSession[], before: unknown) => Promise<void>;
+let endingHook: EndingHook | null = null;
+let endedHook: EndedHook | null = null;
+/**
+ * What else ends an account's sessions, registered once at import by the code that holds them (the sync service's
+ * sockets), each given the request's bindings.  `ending` runs before every bulk end (sign-out everywhere, disable)
+ * deletes anything; a failure refuses a sign-out everywhere with nothing changed (it can be asked again), but never a
+ * disable.  `ended` gets exactly the sessions that bulk end
+ * deleted, after the delete, so none made meanwhile is missed, with what this same call's `ending` returned (its own
+ * record, scoped to the request: nothing is shared between requests).  Neither is set here: without them, ending
+ * sessions is only this module's.
+ */
+export function onSessionsEnded(hooks: { ending?: EndingHook; ended?: EndedHook }): void {
+  endingHook = hooks.ending ?? null;
+  endedHook = hooks.ended ?? null;
+}
+/** The deleted sessions handed on.  They are gone already, so a failure is the hook's to handle (it logs it), never the
+ * request's answer. */
+async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSession[], before: unknown): Promise<void> {
+  if (!endedHook || sessions.length === 0) return;
+  try {
+    await endedHook(env, account, sessions, before);
+  } catch {
+    // (the hook handles its own failures; one that throws anyway doesn't fail a bulk end that already happened)
+  }
+}
+
 /**
  * Every session of an account ends now, its WorkOS sessions queued for revoking, in one batch with the account's
  * generation bumped (a refresh started before can't write) and, for a sign-out everywhere, the barrier set on D1's
  * clock (a sign-in started before can't make a session).  With `disable`, the account also can't sign in again.
+ * Returns the sessions the batch deleted.
  */
-async function endAllSessions(db: D1, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<void> {
+async function endAllSessions(db: D1, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
   const t = now();
-  await db.batch([
+  const rs = await db.batch([
     db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
-    db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
+    db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
-    db.prepare("DELETE FROM sessions WHERE account_id = ?1").bind(account),
+    db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
   ]);
+  return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 
-/** Disable an account: no sign-in, every session ended at once (the admin action that needs I3's proof calls this). */
+/** Disable an account: no sign-in, every session ended at once (the admin action that needs I3's proof calls this).
+ * The registered `ending` hook first; a disable always happens, even if it fails (D1's disable is the authoritative
+ * stop, and `ended` still gets every deleted session). */
 export async function disableAccount(env: ShareEnv, account: string): Promise<void> {
-  await endAllSessions(env.SHARE_DB!, account, "disabled", true);
+  let before: unknown;
+  try {
+    before = endingHook ? await endingHook(env, account) : undefined;
+  } catch {
+    // (the hook's own failure, never a reason to leave an account enabled)
+  }
+  await sessionsEnded(env, account, await endAllSessions(env.SHARE_DB!, account, "disabled", true), before);
 }
 
-async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response> {
+async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
   const c = workosConfig(env);
   const url = new URL(req.url);
   if (!c || !(await sealKeys(env.REFRESH_KEYS))) return authErr(503, "sign-in is unavailable");
-  if (url.origin !== env.AUTH_ORIGIN) return authErr(404, "not found");
+  if (!signer && url.origin !== env.AUTH_ORIGIN) return authErr(404, "not found");
+  const si = signInOf({ origin: env.AUTH_ORIGIN!, stateCookie: OAUTH }, signer);
   const db = env.SHARE_DB!;
-  const raw = cookies(req).get(OAUTH) ?? "";
+  // (the state cookie this context's /auth/login set (G7); at the signer origin exactly one of its name, S2)
+  const raw = si.state(req) ?? "";
   const [payload, sig] = raw.length <= STATE_MAX ? raw.split(".") : [];
-  if (!payload || !sig || !same(sig, await hmac(env.SESSION_KEY!, "workos-oauth\n" + payload))) return authErr(400, "sign-in expired; try again");
-  let st: { state?: unknown; nonce?: unknown; verifier?: unknown; ret?: unknown; exp?: unknown; started?: unknown };
+  if (!payload || !sig || !same(sig, await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload))) return authErr(400, "sign-in expired; try again");
+  let st: { kind?: unknown; redirect_uri?: unknown; state?: unknown; nonce?: unknown; verifier?: unknown; ret?: unknown; exp?: unknown; started?: unknown; reauth?: unknown };
   try {
     st = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))));
   } catch {
     return authErr(400, "sign-in expired; try again");
   }
-  const clear = cookie(OAUTH, "", 0);
+  const clear = cookie(si.stateCookie, "", 0);
   if (typeof st.exp !== "number" || st.exp < now() || typeof st.state !== "string" || typeof st.nonce !== "string" || typeof st.verifier !== "string" || typeof st.started !== "number" || !Number.isSafeInteger(st.started) || !same(st.state, url.searchParams.get("state") ?? "")) return authErr(400, "sign-in expired; try again");
-  // (checked again: the cookie was written by this code, but never trust a path twice removed)
-  const ret = returnPath(typeof st.ret === "string" ? st.ret : null, url.origin);
+  // (H2: a state of this context's own kind, sent to WorkOS with this context's own redirect_uri; any other, an app
+  // state at the signer origin or a signer state on the public path, whatever cookie it came in, is refused here,
+  // before its state is spent, a slot reserved or a code sent to WorkOS)
+  if (!stateFits(st, si)) return authErr(400, "sign-in expired; try again");
+  // (checked again: the cookie was written by this code, but never trust a path twice removed; at the signer origin,
+  // an absolute URL on SIGNER_ORIGIN, G4)
+  const ret = si.location(si.returnTo(typeof st.ret === "string" ? st.ret : null));
   const code = url.searchParams.get("code");
   const failed = url.searchParams.get("error") !== null;
   // (a callback with neither a code nor an error is refused before its state is spent)
@@ -937,8 +1119,16 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx): Promise<Re
     ctx.waitUntil(drainRevokes(env, 5, 6000));
     return !v.ok && v.kind === "unavailable" ? authErr(503, "sign-in is unavailable; try again soon") : authErr(401, "sign-in failed; try again");
   }
+  // (at the signer origin, only an identity that already has an account here: a signer sign-in makes no account and no
+  // session for a new one, whose WorkOS session is queued for revoking in its slot; the person is told to sign up on
+  // the app first, by a page linking AUTH_ORIGIN, the configured one, never the request's)
+  if (signer && !(await existingIdentityAccount(db, c.issuer, v.subject))) {
+    await settleExchange(db, pending, { sid: v.sid, reason: "signer-no-account" });
+    ctx.waitUntil(drainRevokes(env, 5, 6000));
+    return signerNoAccount(env.AUTH_ORIGIN!, clear);
+  }
   const ident = await identityAccount(db, c.issuer, v.subject);
-  const session = ident && (await startSession(env, { account_id: ident.account_id }, undefined, { kind: "workos", identity_id: ident.identity_id, sid: v.sid, refreshToken: x.refreshToken, email: verifiedEmail(x.user, v.subject), ticket, started: st.started, pending }));
+  const session = ident && (await startSession(env, { account_id: ident.account_id }, undefined, { kind: "workos", identity_id: ident.identity_id, sid: v.sid, refreshToken: x.refreshToken, email: verifiedEmail(x.user, v.subject), ticket, started: st.started, pending, reauthUntil: reauthUntil({ reauth: st.reauth, started: st.started }, v.claims), ...(signer ? { signerSession: true as const } : {}) }));
   if (!ident || !session) {
     // (refused here: the account disabled or being deleted, the sign-out-everywhere barrier, no account could be made,
     // or the exchange took so long that the sweep counted it as unknown; WorkOS's session is queued for revoking in
@@ -949,6 +1139,22 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx): Promise<Re
     return swept ? authErr(503, "sign-in took too long; try again") : ident ? authErr(403, "this account can't sign in") : authErr(503, "sign-in is unavailable; try again soon");
   }
   await db.batch(activityBatch(db, ident.account_id, session.hash, touchClock(), country(req))).catch(() => {});
+  // (a re-authentication replaces the session this browser held: it is ended as a sign-out ends it, its WorkOS session
+  // queued for revoking unless it is the new session's own.  At the signer origin, the signer session it held, and
+  // only a 'signer' row)
+  const prior = st.reauth === true ? (signer ? signerToken(req) : cookies(req).get(SESSION)) : undefined;
+  if (prior && SESSION_TOKEN.test(prior)) {
+    const ph = await sha256Hex(prior);
+    const only = signerRowsOnly(signer);
+    if (ph !== session.hash) {
+      await db.batch([
+        db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'replaced', ?2, ?2 FROM sessions WHERE token_hash = ?1 AND provider_sid IS NOT NULL AND provider_sid != ?3${only}`).bind(ph, now(), v.sid),
+        db.prepare("DELETE FROM admin_grants WHERE session = ?1").bind(ph),
+        db.prepare(`DELETE FROM sessions WHERE token_hash = ?1${only}`).bind(ph),
+      ]).catch(() => {});
+      ctx.waitUntil(drainRevokes(env, 5, 6000));
+    }
+  }
   const h = new Headers({ location: ret, ...AUTH_HEADERS });
   h.append("set-cookie", clear);
   h.append("set-cookie", session.cookie);
@@ -1022,9 +1228,25 @@ async function localLimits(env: ShareEnv, id: string): Promise<Limits | null> {
   return ok(v) ? { tier: "local", storage_bytes: v.storage_bytes, max_file_bytes: Math.min(v.max_file_bytes, MAX_PUT), private_links: false } : null;
 }
 
+/** A grants read that failed: the request is answered 503, never with the free plan taken as the truth. */
+export class GrantsUnavailable extends Error {}
+
+/** With WorkOS sign-in: Sagebrush's free plan, with what the account's grants active now give (grants.ts grantTotals:
+ * the largest storage, never a sum); read from the primary each time, so a revocation counts on the next request. */
+async function grantLimits(env: ShareEnv, id: string): Promise<Limits> {
+  let g;
+  try {
+    g = await grantTotals(env.SHARE_DB!, id, now());
+  } catch {
+    throw new GrantsUnavailable("grants unreadable");
+  }
+  if (g.count === 0) return FREE_LIMITS;
+  return { tier: "grant", storage_bytes: Math.max(FREE_LIMITS.storage_bytes, g.storage_bytes ?? 0), max_file_bytes: FREE_LIMITS.max_file_bytes, private_links: FREE_LIMITS.private_links || g.private_links };
+}
+
 export async function limits(env: ShareEnv, who: Who): Promise<Limits | null> {
-  // (no CoCalc plan counts with WorkOS sign-in: Sagebrush's free plan, until grants)
-  if (workosMode(env)) return FREE_LIMITS;
+  // (no CoCalc plan counts with WorkOS sign-in: Sagebrush's free plan and the account's grants)
+  if (workosMode(env)) return grantLimits(env, who.id);
   if (localMode(env)) return localLimits(env, who.id);
   if (!knownProvider(env)) return null;
   const db = env.SHARE_DB!;
@@ -1523,14 +1745,19 @@ async function mine(env: ShareEnv, id: string): Promise<Response> {
  * the files no other version of the owner's uses, in one transaction.  Its
  * files stop being served at once; R2 follows (drain).
  */
-async function deleteCollection(env: ShareEnv, account: string, cid: string): Promise<{ bytes: number }> {
+async function deleteCollection(env: ShareEnv, who: Who, cid: string): Promise<{ bytes: number } | "ended" | "gone"> {
   const db = env.SHARE_DB!;
+  const account = who.id;
   const t = now();
   // (held files this collection uses that no other collection of the owner's does)
   const unused = `SELECT h.sha256 FROM holdings h WHERE h.account_id = ?1 AND h.sha256 IN (SELECT vb.sha256 FROM version_blobs vb JOIN versions v ON v.hash = vb.version WHERE v.collection = ?2)
     AND NOT EXISTS (SELECT 1 FROM version_blobs vb JOIN versions v ON v.hash = vb.version WHERE vb.sha256 = h.sha256 AND v.owner = ?1 AND v.collection <> ?2)`;
   const b = await db.prepare(`SELECT COALESCE(SUM(size), 0) AS n FROM holdings WHERE account_id = ?1 AND sha256 IN (${unused})`).bind(account, cid).first<{ n: number }>();
-  await db.batch([
+  // (the session and the ownership checked again inside the transaction: a sign-out, or a twin delete, during the
+  // awaits above leaves everything as it was)
+  const stmts = [
+    ...live(db, who),
+    ...guard(db, "EXISTS (SELECT 1 FROM collections WHERE id = ?2 AND owner = ?1)", account, cid),
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT manifest_key, ?2 FROM versions WHERE collection = ?1").bind(cid, t),
     db.prepare(`INSERT OR IGNORE INTO r2_deletes (key, created) SELECT key, ?3 FROM holdings WHERE account_id = ?1 AND sha256 IN (${unused})`).bind(account, cid, t),
     db.prepare(`DELETE FROM holdings WHERE account_id = ?1 AND sha256 IN (${unused})`).bind(account, cid),
@@ -1541,8 +1768,55 @@ async function deleteCollection(env: ShareEnv, account: string, cid: string): Pr
     db.prepare("UPDATE upload_receipts SET state = 'retired', retired = ?3 WHERE owner = ?1 AND collection = ?2 AND state = 'committed'").bind(account, cid, t),
     // (and at most RETIRED_RECEIPTS_MAX of them per account, the newest)
     db.prepare("DELETE FROM upload_receipts WHERE owner = ?1 AND state = 'retired' AND rowid NOT IN (SELECT rowid FROM upload_receipts WHERE owner = ?1 AND state = 'retired' ORDER BY retired DESC, rowid DESC LIMIT ?2)").bind(account, RETIRED_RECEIPTS_MAX),
-  ]);
+  ];
+  try {
+    await db.batch(stmts);
+  } catch (e) {
+    if (!(await isLive(db, who))) return "ended";
+    if (!(await db.prepare("SELECT 1 AS x FROM collections WHERE id = ?1 AND owner = ?2").bind(cid, account).first())) return "gone";
+    throw e;
+  }
   return { bytes: b?.n ?? 0 };
+}
+
+/**
+ * An account's grants at its purge (grants design d1 §4, d1r1 G2, William's Q3: anonymize, keep the audit trail): every
+ * active grant is revoked, with its audit row; the holder's id becomes the account's hash (as tombstones keep it); and
+ * every free-text field becomes the fixed "removed".  A Stripe grant's source_ref, the Stripe object id, is kept on
+ * purpose: it points at Stripe's own records, which Stripe keeps under its accounting retention, and nothing beside it
+ * here names the person.  An admin grant's source_ref is the admin's own request id, free text, so it becomes
+ * "purged:<grant id>": unique, and outside the request id grammar (no ":"), so no admin request can take it first and
+ * block the purge on the UNIQUE.  Every request hash (of the raw account id) goes.
+ * The account's id is replaced by its hash wherever it appears as an admin too (created_by, revoked_by, the audit's actor),
+ * and its rate rows go.  In the batch that marks the account deleting, so nothing new can name it after.
+ */
+function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
+  return [
+    // (a class the account holds (0020) isn't revoked: its students keep it to its end; its holder becomes the hash)
+    db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?2, 'purge', 'revoke', NULL FROM grants WHERE account_id = ?1 AND revoked_at IS NULL AND id NOT IN (SELECT grant_id FROM grant_classes)").bind(account, t),
+    db.prepare("UPDATE grant_audit SET detail = 'removed' WHERE detail IS NOT NULL AND grant_id IN (SELECT id FROM grants WHERE account_id = ?1)").bind(account),
+    db.prepare("UPDATE grant_audit SET actor = ?2 WHERE actor = ?1").bind(account, h),
+    db.prepare(`UPDATE grants SET revoked_at = COALESCE(revoked_at, ?3), revoked_by = COALESCE(revoked_by, 'purge'), revoke_reason = 'removed',
+      note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, account_id = ?2,
+      source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)`).bind(account, h, t),
+    // (a class it holds: its holder anonymized, its request id replaced, and its free text erased as every grant's is: its
+    // revocation reason, and its title (an admin may have typed a name there); it stays active for its students, who
+    // don't need the title)
+    db.prepare(`UPDATE grants SET account_id = ?2, source_ref = 'purged:' || id, request_hash = NULL, note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, revoke_reason = CASE WHEN revoke_reason IS NULL THEN NULL ELSE 'removed' END WHERE account_id = ?1 AND id IN (SELECT grant_id FROM grant_classes)`).bind(account, h),
+    db.prepare("UPDATE grants SET created_by = ?2 WHERE created_by = ?1").bind(account, h),
+    db.prepare("UPDATE grants SET revoked_by = ?2 WHERE revoked_by = ?1").bind(account, h),
+    db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1").bind(account),
+    // (classes, 0020: the account's addresses leave every class list, each replaced with 'removed', while its identities
+    // still name them (this batch runs before they go); it leaves every class it teaches, its id becoming its hash; and
+    // where it edited a class as an admin, its id becomes its hash too)
+    db.prepare("UPDATE grant_emails SET email = 'removed', removed_at = COALESCE(removed_at, ?2), removed_by = COALESCE(removed_by, 'purge') WHERE email IN (SELECT email FROM identities WHERE account_id = ?1 AND email IS NOT NULL)").bind(account, t),
+    db.prepare("UPDATE grant_instructors SET removed_at = COALESCE(removed_at, ?3), removed_by = COALESCE(removed_by, 'purge'), account_id = ?2 WHERE account_id = ?1").bind(account, h, t),
+    db.prepare("UPDATE grant_emails SET added_by = ?2 WHERE added_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_emails SET removed_by = ?2 WHERE removed_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_instructors SET added_by = ?2 WHERE added_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_instructors SET removed_by = ?2 WHERE removed_by = ?1").bind(account, h),
+    db.prepare("UPDATE grant_class_events SET actor = ?2 WHERE actor = ?1").bind(account, h),
+  ];
 }
 
 /**
@@ -1559,11 +1833,15 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   await db.batch([
     db.prepare("INSERT INTO accounts (account_id, created, deleting) VALUES (?1, ?2, ?2) ON CONFLICT(account_id) DO UPDATE SET deleting = ?2, email = NULL, name = NULL, last_active = NULL").bind(account, t),
     // (with WorkOS sign-in: the account's WorkOS sessions queued for revoking, in the batch that drops them)
-    ...(workosMode(env) ? [db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'deleted', ?2, ?2 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, t)] : []),
+    ...(workosMode(env) ? [db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, 'deleted', ?2, ?2 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, t)] : []),
+    // (its sessions end here, not through endAllSessions, so the onSessionsEnded hooks don't see them: safe, since this
+    // batch marks the account deleting, which fails every live() check, and the sync service's own purge removes the
+    // account's sockets and objects)
     db.prepare("DELETE FROM sessions WHERE account_id = ?1").bind(account),
     // (the sessions' admin grants with them: admin-visibility-plan r1h §1.8)
     db.prepare("DELETE FROM admin_grants WHERE account_id = ?1").bind(account),
     ...(admin ? [db.prepare("INSERT OR IGNORE INTO tombstones (account_hash, created) VALUES (?1, ?2)").bind(h, t)] : []),
+    ...grantsPurge(db, account, h, t),
   ]);
   // (the account's remotes, web/remote: their enrolled keys, before the purge advances, so a failure here leaves it
   // running, retried when its lease ends; skipped where 0009 isn't applied yet)
@@ -1671,18 +1949,29 @@ export async function signedWith(req: Request, key: string | undefined, body: st
  * account or operation.  The sync service binds through this too, before it
  * touches any account object (design/sync-server.md §7.1, CORR-E9C-1).
  */
-export async function bindPurge(env: ShareEnv, account: string, rid: string, kind: "admin" | "self"): Promise<"accepted" | "conflict"> {
+export async function bindPurge(env: ShareEnv, account: string, rid: string, kind: "admin" | "self", who?: Who): Promise<"accepted" | "conflict" | "ended"> {
   const db = env.SHARE_DB!;
   const h = await accountHash(account);
-  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, ?4, 'pending', ?5) ON CONFLICT(request_id) DO NOTHING").bind(rid, h, account, kind, now()).run();
+  const insert = db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, ?4, 'pending', ?5) ON CONFLICT(request_id) DO NOTHING").bind(rid, h, account, kind, now());
+  // (a person's own purge is admitted only while the session asking is live, in the same transaction; once admitted it
+  // runs to the end without it, since the purge itself removes it)
+  if (who) {
+    try {
+      await db.batch([...live(db, who), insert]);
+    } catch (e) {
+      if (!(await isLive(db, who))) return "ended";
+      throw e;
+    }
+  } else await insert.run();
   const p = await db.prepare("SELECT account_hash, kind, collection FROM purges WHERE request_id = ?1").bind(rid).first<{ account_hash: string; kind: string; collection: string | null }>();
   // (a request id names one operation: the same id for another account is refused)
   return !p || p.account_hash !== h || p.kind !== kind || p.collection !== null ? "conflict" : "accepted";
 }
 
 /** Start (or resume) deleting all of an account's shared data. */
-async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string, kind: "admin" | "self"): Promise<"accepted" | "conflict"> {
-  if ((await bindPurge(env, account, rid, kind)) === "conflict") return "conflict";
+async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string, kind: "admin" | "self", who?: Who): Promise<"accepted" | "conflict" | "ended"> {
+  const b = await bindPurge(env, account, rid, kind, who);
+  if (b !== "accepted") return b;
   ctx.waitUntil(runPurge(env, rid));
   return "accepted";
 }
@@ -1747,18 +2036,32 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     db.prepare(`INSERT OR IGNORE INTO r2_deletes (key, created) SELECT key, ?2 FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY, t),
     db.prepare(`DELETE FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY),
   ]);
+  // (classes, 0020: a class's list keeps its addresses until CLASS_RETENTION_S after the class ended, by its window or
+  // its revocation; then each becomes 'removed', with one event row per class.  The rows stay, as the record that a
+  // student was listed and when)
+  // (due at exactly CLASS_RETENTION_S after the end; 50 classes a batch, until none is left or 40 batches have run)
+  const ended = `SELECT g.id FROM grants g JOIN grant_classes c ON c.grant_id = g.id WHERE COALESCE(MIN(g.revoked_at, g.valid_until), g.valid_until) <= ?1 AND EXISTS (SELECT 1 FROM grant_emails e WHERE e.grant_id = g.id AND e.email <> 'removed') LIMIT 50`;
+  for (let i = 0; i < 40; i++) {
+    const r = await db.batch([
+      db.prepare(`INSERT INTO grant_class_events (grant_id, at, actor, action, detail) SELECT id, ?2, 'retention', 'retention', NULL FROM (${ended})`).bind(t - CLASS_RETENTION_S, t),
+      db.prepare(`UPDATE grant_emails SET email = 'removed', removed_at = COALESCE(removed_at, ?2), removed_by = COALESCE(removed_by, 'retention') WHERE email <> 'removed' AND grant_id IN (${ended})`).bind(t - CLASS_RETENTION_S, t),
+    ]).catch(() => null);
+    if (!r || Number((r[0] as { meta?: { changes?: number } })?.meta?.changes ?? 0) < 50) break;
+  }
   await drain(env, 500);
   await reconcile(env);
   if (workosMode(env)) {
     // (a WorkOS session isn't removed when its hour passes: it may be refreshed at its next use.  It goes at its
     // absolute end, its revocation queued in the same batch, so it holds its slot until then; a pending exchange that
     // never finished becomes an outbox row whose sid is unknown, never a freed slot)
-    await db.prepare("DELETE FROM sessions WHERE expires < ?1 AND kind != 'workos'").bind(t).run();
-    const past = "SELECT rowid FROM sessions WHERE kind = 'workos' AND abs_expires <= ?1 ORDER BY rowid LIMIT 500";
+    // (a signer session holds its WorkOS session's sid too, so it goes as a WorkOS one does, its revocation queued in the
+    // same batch, once it is past its idle limit or its absolute end, which expires already is)
+    await db.prepare(`DELETE FROM sessions WHERE expires < ?1 AND kind NOT IN ('workos', '${SIGNER_KIND}')`).bind(t).run();
+    const past = `SELECT rowid FROM sessions WHERE ((kind = 'workos' AND abs_expires <= ?1) OR (kind = '${SIGNER_KIND}' AND expires < ?1)) ORDER BY rowid LIMIT 500`;
     const stale = "SELECT id FROM pending_exchanges WHERE expires < ?1 ORDER BY id LIMIT 500";
     for (let i = 0; i < 20; i++) {
       const rs = (await db.batch([
-        db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'expired', ?1, ?1 FROM sessions WHERE provider_sid IS NOT NULL AND rowid IN (${past})`).bind(t),
+        db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, 'expired', ?1, ?1 FROM sessions WHERE provider_sid IS NOT NULL AND rowid IN (${past})`).bind(t),
         db.prepare(`DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE rowid IN (${past}))`).bind(t),
         db.prepare(`DELETE FROM sessions WHERE rowid IN (${past})`).bind(t),
         db.prepare(`INSERT INTO revoke_outbox (sid, account_id, sid_unknown, reason, created, next_at, exchange_id) SELECT NULL, NULL, 1, 'exchange-stale', ?1, ?1, id FROM pending_exchanges WHERE id IN (${stale})`).bind(t),
@@ -1832,10 +2135,54 @@ export function noindex(r: Response): Response {
   return new Response(r.body, { status: r.status, statusText: r.statusText, headers });
 }
 
-/** The share API (/auth/, /api/share/, /api/admin/), or null for any other path; every answer says NOINDEX. */
-export async function handleShare(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | null> {
-  const r = await route(req, env, ctx);
+/**
+ * The share API (/auth/, /api/share/, /api/admin/), or null for any other path; every answer says NOINDEX.  With
+ * `signer` (SignerGate's context, which only SignerGate makes), the signer origin's /auth/ routes alone (signerRoute).
+ */
+export async function handleShare(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response | null> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
+  if (signer && !new URL(req.url).pathname.startsWith("/auth/")) return null;
+  let r: Response | null;
+  try {
+    r = signer
+      ? await signerAuth(req, ctx, signer, {
+          on: !!env.SHARE_DB && workosMode(env),
+          login: (q: Request, sc: SignerContext) => workosLogin(q, env, sc),
+          callback: (q: Request, c: Ctx, sc: SignerContext) => workosCallback(q, env, c, sc),
+          signOut: (c: Ctx, t: string | undefined, sc: SignerContext) => signOut(env, c, t, sc),
+          err,
+          json,
+        })
+      : await route(req, env, ctx);
+  } catch (e) {
+    if (!(e instanceof GrantsUnavailable)) throw e;
+    r = err(503, "your plan can't be read right now; try again soon");
+  }
   return r && noindex(r);
+}
+
+/**
+ * A sign-out of the session `t` names, if any (the cookie's token): decided locally, never by asking WorkOS first, and
+ * not activity (no last_active).  With `signer`, only a 'signer' row: the signer origin's sign-out ends that session and
+ * nothing of the app's.
+ */
+async function signOut(env: ShareEnv, ctx: Ctx, t: string | undefined, given?: SignerContext): Promise<void> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
+  if (!t) return;
+  const h = await sha256Hex(t);
+  const db = env.SHARE_DB!;
+  const only = signerRowsOnly(signer);
+  // (a WorkOS session: deleted here, its revocation queued in the same batch; WorkOS is then asked, and a failure
+  // stays queued: the answer is never claimed as done.  And the session's admin grant, if any: admin-visibility-plan
+  // r1h §1.8)
+  await db.batch([
+    ...(workosMode(env) ? [db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'logout', ?2, ?2 FROM sessions WHERE token_hash = ?1 AND provider_sid IS NOT NULL${only}`).bind(h, now())] : []),
+    db.prepare("DELETE FROM admin_grants WHERE session = ?1").bind(h),
+    db.prepare(`DELETE FROM sessions WHERE token_hash = ?1${only}`).bind(h),
+  ]);
+  if (workosMode(env)) ctx.waitUntil(drainRevokes(env, 5, 6000));
 }
 
 async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | null> {
@@ -1853,6 +2200,23 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // (CoCalc is no authority here: its sign-in and its signed purge call are gone; never a fallback to them)
     if (p === "/auth/login" && m === "GET") return workosLogin(req, env);
     if (p === "/auth/callback" && m === "GET") return workosCallback(req, env, ctx);
+    // (the grant routes, Sagebrush's own admins: same-origin for a write, then grants.ts's checks in order)
+    // (and the class routes, classes.ts, behind the same checks)
+    const grantRoute = p === "/api/admin/grants" || p.startsWith("/api/admin/grants/");
+    if (grantRoute || p === "/api/admin/classes" || p.startsWith("/api/admin/classes/")) {
+      // (same-origin is grants.ts's check, after the route and the session, as its order says)
+      const deps = {
+        session: async (q: Request) => {
+          const r = await sessionResult(q, env, ctx);
+          return r.kind === "ok" ? { kind: "ok" as const, id: r.id, session: r.session, reauthMs: r.reauthMs } : r;
+        },
+        now: () => Date.now(),
+        sha256Hex,
+        sameSite,
+      };
+      const g = await (grantRoute ? handleGrantsAdmin : handleClassesAdmin)(req, url, env.SHARE_DB, env.SAGEBRUSH_ADMINS, deps);
+      if (g) return g;
+    }
     if (p.startsWith("/api/admin/")) return err(404, "not found");
   } else {
     if (p === "/auth/login" && m === "GET") return login(req, env);
@@ -1876,21 +2240,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   }
   // (a sign-out isn't activity: it doesn't count toward last_active)
   if (p === "/auth/logout" && m === "POST") {
-    // (a sign-out is decided locally, never by asking WorkOS first, and isn't activity: no last_active)
-    const t = cookies(req).get(SESSION);
-    // (and the session's admin grant, if any: admin-visibility-plan r1h §1.8)
-    if (t) {
-      const h = await sha256Hex(t);
-      const db = env.SHARE_DB;
-      // (a WorkOS session: deleted here, its revocation queued in the same batch; WorkOS is then asked, and a failure
-      // stays queued: the answer is never claimed as done)
-      await db.batch([
-        ...(workosMode(env) ? [db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'logout', ?2, ?2 FROM sessions WHERE token_hash = ?1 AND provider_sid IS NOT NULL").bind(h, now())] : []),
-        db.prepare("DELETE FROM admin_grants WHERE session = ?1").bind(h),
-        db.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(h),
-      ]);
-      if (workosMode(env)) ctx.waitUntil(drainRevokes(env, 5, 6000));
-    }
+    await signOut(env, ctx, cookies(req).get(SESSION));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
   if (p === "/auth/logout-everywhere" && m === "POST" && workosMode(env)) {
@@ -1898,7 +2248,15 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // asking WorkOS, so it works past the hour, past the grace and while WorkOS is down; same-origin was checked above)
     const s = await sessionForSignOut(req, env);
     if (!s) return err(401, "sign in first");
-    await endAllSessions(env.SHARE_DB, s.id, "everywhere");
+    // (the registered hooks: `ending` first, which can refuse the sign-out with nothing changed (then sign out again);
+    // `ended` after, with the sessions this deleted, so one made in between is handed on too)
+    let before: unknown;
+    try {
+      before = endingHook ? await endingHook(env, s.id) : undefined;
+    } catch {
+      return err(503, "signing out didn't finish; try again");
+    }
+    await sessionsEnded(env, s.id, await endAllSessions(env.SHARE_DB, s.id, "everywhere"), before);
     ctx.waitUntil(drainRevokes(env, 25, 6000));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
@@ -1936,7 +2294,9 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   if (g && m === "DELETE") {
     const c = await env.SHARE_DB.prepare("SELECT owner FROM collections WHERE id = ?1").bind(g[1]).first<{ owner: string }>();
     if (!c || c.owner !== id) return err(404, "no such collection");
-    const r = await deleteCollection(env, id, g[1]);
+    const r = await deleteCollection(env, who, g[1]);
+    if (r === "ended") return err(401, "sign in first");
+    if (r === "gone") return err(404, "no such collection");
     // (a record of it, kept DELETION_RECORD_DAYS and at most DELETION_RECORDS_MAX per account, HARD-SHARE-3)
     const h = await accountHash(id);
     await env.SHARE_DB.batch([
@@ -1950,7 +2310,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     const b = (await req.json().catch(() => null)) as { confirm?: string } | null;
     if (b?.confirm !== "delete") return err(400, 'send {"confirm": "delete"}');
     const rid = crypto.randomUUID();
-    await startPurge(env, ctx, id, rid, "self");
+    if ((await startPurge(env, ctx, id, rid, "self", who)) === "ended") return err(401, "sign in first");
     return json({ ok: true, request_id: rid }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
   return err(404, "not found");

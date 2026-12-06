@@ -1,0 +1,40 @@
+1/2 + x (ZZ[x]) => x + 1/2 | parent: Univariate Polynomial Ring in x over Rational Field
+x + y => TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in y over Rational Field'
+ZZ.has_coerce_map_from(QQ) => False | parent: <class 'bool'>
+QQ.has_coerce_map_from(ZZ) => True | parent: <class 'bool'>
+ZZ(1/2) => TypeError: no conversion of this rational to integer
+ZZ(4/2) => 2 | parent: Integer Ring
+ZZ.coerce(4/2) => TypeError: no canonical coercion from Rational Field to Integer Ring
+QQ.coerce(2) => 2 | parent: Rational Field
+RR.has_coerce_map_from(QQ) => True | parent: <class 'bool'>
+QQ.has_coerce_map_from(RR) => False | parent: <class 'bool'>
+QQ(RR(0.5)) => 1/2 | parent: Rational Field
+1/2 + RR(1) => 1.50000000000000 | parent: Real Field with 53 bits of precision
+RealField(100)(1) + RR(1) => 2.00000000000000 | parent: Real Field with 53 bits of precision
+CC(1) + RR(1) => 2.00000000000000 | parent: Complex Field with 53 bits of precision
+a + 1/2 => a + 1/2 | parent: Number Field in a with defining polynomial x^2 - 2
+a + b => TypeError: unsupported operand parent(s) for +: 'Number Field in a with defining polynomial x^2 - 2' and 'Number Field in b with defining polynomial x^3 - 3'
+K.coerce(L(3)) => TypeError: no canonical coercion from Number Field in b with defining polynomial x^3 - 3 to Number Field in a with defining polynomial x^2 - 2
+K(L(3)) => 3 | parent: Number Field in a with defining polynomial x^2 - 2
+c + RR(1) => 2.41421356237309 | parent: Real Field with 53 bits of precision
+a + RR(1) => TypeError: unsupported operand parent(s) for +: 'Number Field in a with defining polynomial x^2 - 2' and 'Real Field with 53 bits of precision'
+RR.has_coerce_map_from(E) => True | parent: <class 'bool'>
+RR.has_coerce_map_from(K) => False | parent: <class 'bool'>
+x + a => x + a | parent: Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2
+GF(5)(3) + 1/2 => TypeError: unsupported operand parent(s) for +: 'Finite Field of size 5' and 'Rational Field'
+GF(5)(3) + GF(7)(1) => TypeError: unsupported operand parent(s) for +: 'Finite Field of size 5' and 'Finite Field of size 7'
+Zmod(6)(1) + Zmod(3)(1) => 2 | parent: Ring of integers modulo 3
+Zmod(3).has_coerce_map_from(Zmod(6)) => True | parent: <class 'bool'>
+matrix(ZZ,2,[1,2,3,4]) * (1/2) => [1/2   1]
+[3/2   2] | parent: Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+vector(ZZ,[1,2]) * x => (x, 2*x) | parent: Ambient free module of rank 2 over the integral domain Univariate Polynomial Ring in x over Integer Ring
+coercion_model.explain(ZZ['x'], QQ) (pushout) => NameError: name 'pushout' is not defined
+pushout(ZZ['x'], QQ['y']) => NameError: name 'pushout' is not defined
+QQ['x'].construction() => (Poly[x], Rational Field) | parent: <class 'tuple'>
+parent(ZZ['x'].coerce_map_from(ZZ)) => 'PolynomialBaseringInjection' | parent: <class 'str'>
+x/2 => 1/2*x | parent: Univariate Polynomial Ring in x over Rational Field
+x//2 => 0 | parent: Univariate Polynomial Ring in x over Integer Ring
+int(2) + x => x + 2 | parent: Univariate Polynomial Ring in x over Integer Ring
+2.5 + x => x + 2.50000000000000 | parent: Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+QQ(1) == ZZ(1) => True | parent: <class 'bool'>
+a == L(3) => False | parent: <class 'bool'>

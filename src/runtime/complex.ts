@@ -2,14 +2,14 @@
 // generic dunder path: int/float return NotImplemented for complex operands
 // and complex.__radd__ etc. take over.
 
-import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn } from "./object";
+import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
-import { floatRepr, formatComplex, repr } from "./format";
+import { floatRepr, formatComplex, formatSpecText, repr } from "./format";
 import { newBuiltinModule } from "./modules";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
-import { glibcExp, glibcLog, glibcLog1p, glibcPow } from "./libm";
+import { glibcExp, glibcHypot, glibcLog, glibcLog1p, glibcPow } from "./libm";
 
 export class PyComplex {
   constructor(public re: number, public im: number) {}
@@ -43,7 +43,7 @@ function cpow(a: [number, number], b: [number, number]): PyComplex {
     if (bi !== 0 || br < 0) st.edom = true;
     [re, im] = [0, 0];
   } else {
-    const vabs = CR.hypot(ar, ai);
+    const vabs = glibcHypot(ar, ai);
     let len = glibcPow(vabs, br);
     const at = CR.atan2(ai, ar);
     let phase = at * br;
@@ -60,6 +60,16 @@ function cpow(a: [number, number], b: [number, number]): PyComplex {
   if (isInf(re) || isInf(im)) raise(T.OverflowError, "complex exponentiation");
   return new PyComplex(re, im);
 }
+
+function power(a: any, b: any, m: any = null): PyComplex | typeof NotImplemented {
+  const x = toC(a);
+  if (x === undefined) return NotImplemented;
+  const y = toC(b);
+  if (y === undefined) return NotImplemented;
+  if (m !== null) raise(T.ValueError, "complex modulo");
+  return cpow(x, y);
+}
+
 // (CPython's c_powi and c_powu: x ** n for an integer n, |n| <= 100)
 function cpowi(xr: number, xi: number, n: number, st: { edom: boolean }): [number, number] {
   const powu = (k: number): PyComplex => {
@@ -171,10 +181,10 @@ function cdiv(a: [number, number], b: [number, number]): PyComplex {
 // (real: a real dividend, whose absent imaginary part has no terms here
 // either, so a zero keeps its sign, as CPython 3.14's _Py_rc_quot)
 function recoverQuot(a: number, b: number, c: number, d: number, x: number, y: number, real = false): [number, number] {
-  if ((isInf(a) || isInf(b)) && isFin(c) && isFin(d)) {
+  if (!real && (isInf(a) || isInf(b)) && isFin(c) && isFin(d)) {
     a = sgn(isInf(a), a);
     b = sgn(isInf(b), b);
-    return real ? [Infinity * (a * c), Infinity * (-a * d)] : [Infinity * (a * c + b * d), Infinity * (b * c - a * d)];
+    return [Infinity * (a * c + b * d), Infinity * (b * c - a * d)];
   }
   if ((isInf(c) || isInf(d)) && isFin(a) && isFin(b)) {
     c = sgn(isInf(c), c);
@@ -366,15 +376,8 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"]);
     if (r === 0) raise(T.ZeroDivisionError, "division by zero");
     return new PyComplex(c[0] / r, c[1] / r);
   }, rcdiv, cdiv);
-  M("__pow__", (a: any, b: any, m: any = null) => {
-    if (m !== null) raise(T.ValueError, "complex modulo");
-    const y = toC(b);
-    return y === undefined ? NotImplemented : cpow(toC(a)!, y);
-  });
-  M("__rpow__", (a: any, b: any) => {
-    const y = toC(b);
-    return y === undefined ? NotImplemented : cpow(y, toC(a)!);
-  });
+  M("__pow__", power);
+  M("__rpow__", (a: any, b: any, m: any = null) => power(b, a, m));
   M("__neg__", (a: any) => new PyComplex(-toC(a)![0], -toC(a)![1]));
   M("__pos__", (a: any) => new PyComplex(...toC(a)!));
   M("__abs__", (a: any) => {
@@ -397,13 +400,15 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"]);
   });
   M("__hash__", (a: any) => {
     const [r, i] = toC(a)!;
-    const h = BigInt(O.hashAny(O.mkfloat(r))) + 1000003n * BigInt(O.hashAny(O.mkfloat(i)));
+    // (the parts' exact hashes: hashAny's are doubles, which round past 2**53)
+    const h = BigInt(O.hashExact(O.mkfloat(r))) + 1000003n * BigInt(O.hashExact(O.mkfloat(i)));
     let x = BigInt.asIntN(64, h);
     if (x === -1n) x = -2n;
     return O.normBig(x);
   });
   M("__repr__", (a: any) => complexRepr(new PyComplex(...toC(a)!)));
-  M("__format__", (a: any, spec: string) => {
+  M("__format__", (a: any, specArg: any) => {
+    const spec = formatSpecText(specArg, "__format__");
     const c = new PyComplex(...toC(a)!);
     if (spec === "") return complexRepr(c);
     return formatComplex(c.re, c.im, spec);
@@ -415,7 +420,22 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"]);
   Ty.getset(complexType, "imag", (a: any) => O.mkfloat(toC(a)![1]));
   // float has these too
   Ty.method(T.float, "__complex__", (x: any) => new PyComplex(O.fv(unbox(x))!, 0));
-  complexType.$dict.set("from_number", new Ty.PyClassMethod(pyfn((_c: any, x: any) => new PyComplex(...asComplex(x, "argument")), "from_number")));
+  // complex.from_number(x), as CPython 3.14's: a complex (a subclass's value, its hooks not called) as it is; else
+  // __complex__; else a real number as PyFloat_AsDouble takes it (a float subclass's value, an int subclass's
+  // __float__, else __index__), never a str; a subclass called with the complex
+  complexType.$dict.set("from_number", Ty.fromNumberMethod("complex", (cls: any, x: any) => {
+    let c: [number, number];
+    if (unbox(x) instanceof PyComplex) c = toC(x)!;
+    else if (lookupType(typeOf(x), "__complex__") !== undefined) c = complexResult(O.lookupSpecial(x, "__complex__")(x));
+    else {
+      const v = Ty.asDouble(x);
+      if (v === undefined) raise(T.TypeError, `must be real number, not ${typeName(x)}`);
+      Ty.intDoubleOverflow(x, v);
+      c = [v, 0];
+    }
+    const r = new PyComplex(c[0], c[1]);
+    return cls === complexType ? r : callObj(cls, [r]);
+  }));
 }
 void FloatBox;
 void PyBytes;

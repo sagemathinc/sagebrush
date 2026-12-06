@@ -123,7 +123,8 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
     out = out.slice(0, classAt);
     const has = (ch: string) =>
       (pos !== "" && new RegExp(`[${pos}]`, "u" + (cur & I && !asc() ? "i" : "")).test(ch)) || negSets.some((n) => !new RegExp(`[${n}]`, "u").test(ch));
-    let body = pos;
+    // (a literal trailing hyphen escaped before letters are added after it, which would make it a range)
+    let body = cur & I && /(^|[^\\])(\\\\)*-$/.test(pos) ? pos.slice(0, -1) + "\\-" : pos;
     if (cur & I && asc()) {
       // (each ASCII letter the class holds, in both cases)
       for (let k = 0; k < 26; k++) {
@@ -642,7 +643,7 @@ export class PyPattern {
     if (s === undefined) return null;
     return this.isBytes ? new PyBytes(new Uint8Array(Buffer.from(s, "latin1"))) : s;
   }
-  exec(kind: "search" | "match" | "full", string: any, pos: any = 0, endpos: any = null): PyMatch | null {
+  exec(kind: "search" | "match" | "full", string: any, pos: any = 0, endpos: any = undefined): PyMatch | null {
     const s0 = this.str(string);
     let [p, e] = bounds(s0, pos, endpos);
     const s = e < s0.length ? s0.slice(0, e) : s0;
@@ -653,11 +654,21 @@ export class PyPattern {
   }
 }
 
-// pos and endpos, given in code points, as UTF-16 offsets into s
+// (a Py_ssize_t argument, as CPython's converter takes it: by __index__, else its TypeError; past the range its
+// OverflowError)
+function ssize(x: any): number {
+  const v = O.index(x);
+  if (typeof v === "number") return v;
+  if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
+  return Number(v);
+}
+
+// pos and endpos, given in code points, as UTF-16 offsets into s (endpos omitted: the end; given, None too, an
+// index)
 function bounds(s: string, pos: any, endpos: any): [number, number] {
   const sp = SP.pairs(s);
   const n = sp === null ? s.length : s.length - sp.n;
-  let p = Number(pos ?? 0), e = endpos === null || endpos === undefined ? n : Number(endpos);
+  let p = ssize(pos), e = endpos === undefined ? n : ssize(endpos);
   if (p < 0) p = 0;
   if (p > n) p = n;
   if (e < 0) e = 0;
@@ -732,9 +743,22 @@ function templatePieces(p: PyPattern, tmpl: string): Piece[] {
       if (k < 0 || k > p.groups) raise(/^\d+$/.test(name) ? ReError : T.IndexError, `invalid group reference ${name}`);
       group(k);
       i += g[0].length;
+    } else if (d === "0") {
+      // (\0 and up to two more octal digits: that character, as CPython's parse_template)
+      let o = "0";
+      while (o.length < 3 && /[0-7]/.test(tmpl[i + 1] ?? "")) o += tmpl[++i];
+      lit += String.fromCharCode(parseInt(o, 8));
     } else if (/\d/.test(d)) {
+      // (three octal digits: an octal escape, at most 0o377; else one or two digits: a group number)
       let num = d;
       if (/\d/.test(tmpl[i + 1] ?? "")) num += tmpl[++i];
+      if (/^[0-7]{2}$/.test(num) && /[0-7]/.test(tmpl[i + 1] ?? "")) {
+        num += tmpl[++i];
+        const v = parseInt(num, 8);
+        if (v > 0o377) raise(ReError, `octal escape value \\${num} outside of range 0-0o377`);
+        lit += String.fromCharCode(v);
+        continue;
+      }
       const k = Number(num);
       if (k > p.groups) raise(ReError, `invalid group reference ${k}`);
       group(k);
@@ -749,8 +773,9 @@ function templatePieces(p: PyPattern, tmpl: string): Piece[] {
   return out;
 }
 function expandTemplate(p: PyPattern, tmpl: string, m: PyMatch): string {
-  return templatePieces(p, tmpl).map((x) => ("lit" in x ? x.lit : (m.m[x.group] ?? ""))).join("");
+  return expandPieces(templatePieces(p, tmpl), m);
 }
+const expandPieces = (pieces: Piece[], m: PyMatch): string => pieces.map((x) => ("lit" in x ? x.lit : (m.m[x.group] ?? ""))).join("");
 // (a template of the other kind than the pattern: its pieces joined in its
 // own kind, as CPython's expand_template does, so the first matched group,
 // of the pattern's kind, is refused by its place in that join: the first
@@ -775,7 +800,9 @@ function expandOtherKind(p: PyPattern, pieces: Piece[], m: PyMatch): void {
 // (an other-kind template is parsed once, here: its pieces, and its
 // literals joined in its own kind, kept for every match, daybreak2's
 // RE-LIMIT-C0D-1)
-type Repl = { call: any } | { tmpl: string } | { literal: any } | { other: Piece[]; lits: any };
+// (a template of the pattern's kind is parsed here too, once, before any scan, as CPython compiles it: an invalid
+// one is refused even when nothing matches or a negative count replaces nothing)
+type Repl = { call: any } | { tmpl: Piece[] } | { literal: any } | { other: Piece[]; lits: any };
 function replOf(p: PyPattern, repl: any): Repl {
   // (callable() as the builtin decides it)
   if (typeof repl === "function" || lookupType(typeOf(repl), "__call__") !== undefined) return { call: repl };
@@ -783,7 +810,7 @@ function replOf(p: PyPattern, repl: any): Repl {
   const b = text === undefined ? O.bufferOf(repl) : undefined;
   if (text === undefined && b === undefined) raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(repl)} found`);
   const own = b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!;
-  if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: own };
+  if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own) };
   // (the other kind: parsed as a template all the same; without groups it
   // is one literal piece, of its own kind)
   const pieces = templatePieces(p, own);
@@ -794,7 +821,7 @@ function replOf(p: PyPattern, repl: any): Repl {
 
 function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number] {
   const s = p.str(string);
-  const n = Number(count ?? 0);
+  const n = ssize(count);
   const r = replOf(p, repl);
   let out = "", last = 0, k = 0;
   // (the pieces CPython joins: each non-empty stretch of the subject, and
@@ -823,7 +850,7 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
     }
     seams.push(out.length);
     if ("tmpl" in r) {
-      out += expandTemplate(p, r.tmpl, pm);
+      out += expandPieces(r.tmpl, pm);
       piece++;
     } else if ("literal" in r) add(r.literal);
     else if ("other" in r) {
@@ -889,7 +916,7 @@ function scan(p: PyPattern, s: string, from: number, each: (m: RegExpExecArray) 
   }
 }
 
-function allMatches(p: PyPattern, string: any, pos: any = 0, endpos: any = null): PyMatch[] {
+function allMatches(p: PyPattern, string: any, pos: any = 0, endpos: any = undefined): PyMatch[] {
   const s0 = p.str(string);
   const [ps, e] = bounds(s0, pos, endpos);
   const s = s0.slice(0, e);
@@ -971,10 +998,10 @@ newBuiltinModule("re", (mod) => {
   mod.Pattern = Pattern;
   mod.Match = Match;
   const P = (name: string, f: any, sg: string[] | null = null) => Ty.method(Pattern, name, f, sg ? sig(sg) : null);
-  P("match", (p: PyPattern, s: any, pos: any = 0, endpos: any = null) => p.exec("match", s, pos, endpos), ["self", "string", "pos", "endpos"]);
-  P("search", (p: PyPattern, s: any, pos: any = 0, endpos: any = null) => p.exec("search", s, pos, endpos), ["self", "string", "pos", "endpos"]);
-  P("fullmatch", (p: PyPattern, s: any, pos: any = 0, endpos: any = null) => p.exec("full", s, pos, endpos), ["self", "string", "pos", "endpos"]);
-  const findall = (p: PyPattern, s: any, pos: any = 0, endpos: any = null) =>
+  P("match", (p: PyPattern, s: any, pos: any = 0, endpos: any = undefined) => p.exec("match", s, pos, endpos), ["self", "string", "pos", "endpos"]);
+  P("search", (p: PyPattern, s: any, pos: any = 0, endpos: any = undefined) => p.exec("search", s, pos, endpos), ["self", "string", "pos", "endpos"]);
+  P("fullmatch", (p: PyPattern, s: any, pos: any = 0, endpos: any = undefined) => p.exec("full", s, pos, endpos), ["self", "string", "pos", "endpos"]);
+  const findall = (p: PyPattern, s: any, pos: any = 0, endpos: any = undefined) =>
     allMatches(p, s, pos, endpos).map((m) => {
       if (p.groups === 0) return m.group(0);
       if (p.groups === 1) return m.group(1) ?? p.out("");
@@ -983,12 +1010,14 @@ newBuiltinModule("re", (mod) => {
       return tuple(g);
     });
   P("findall", findall, ["self", "string", "pos", "endpos"]);
-  P("finditer", (p: PyPattern, s: any, pos: any = 0, endpos: any = null) => new O.ListIter(allMatches(p, s, pos, endpos)), ["self", "string", "pos", "endpos"]);
+  P("finditer", (p: PyPattern, s: any, pos: any = 0, endpos: any = undefined) => new O.ListIter(allMatches(p, s, pos, endpos)), ["self", "string", "pos", "endpos"]);
   P("sub", (p: PyPattern, repl: any, s: any, count: any = 0) => subImpl(p, repl, s, count)[0], ["self", "repl", "string", "count"]);
   P("subn", (p: PyPattern, repl: any, s: any, count: any = 0) => tuple(subImpl(p, repl, s, count)), ["self", "repl", "string", "count"]);
   const split = (p: PyPattern, string: any, maxsplit: any = 0) => {
     const s = p.str(string);
-    const n = Number(maxsplit);
+    const n = ssize(maxsplit);
+    // (a negative limit: no split, the whole subject)
+    if (n < 0) return [p.out(s)];
     const out: any[] = [];
     let last = 0, k = 0;
     for (const m of allMatches(p, string)) {

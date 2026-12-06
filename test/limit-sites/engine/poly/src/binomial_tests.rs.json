@@ -1,0 +1,96 @@
+{
+ "engine/poly/src/binomial_tests.rs :: a_4200_bit_binomial_takes_stage_b :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_generic_binomial_is_rejected_before_any_bisection :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_generic_binomial_needs_only_the_proofs_work :: let b = Budget::new(Limits { work: hi, ..Limits::DEFAULT }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_generic_binomial_needs_only_the_proofs_work :: let b = Budget::new(Limits { work: scan + need - 1, ..Limits::DEFAULT }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_generic_binomial_needs_only_the_proofs_work :: let b = Budget::new(Limits { work: scan + need, ..Limits::DEFAULT }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_generic_binomial_needs_only_the_proofs_work :: let b = Budget::new(Limits { work: w, ..Limits::DEFAULT }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_generic_binomial_needs_only_the_proofs_work :: let probe = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_generic_binomial_needs_only_the_proofs_work :: let ub = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_refused_certificate_step_counts_nothing :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/binomial_tests.rs :: a_refused_certificate_step_counts_nothing :: let mut meter = sagebrush_arith::cost::Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word max or MAX (an operand's maxbits, or u64::MAX as a test meter's allowance), not a limit: the route's work is bounded by the factoring budget it debits"
+ },
+ "engine/poly/src/binomial_tests.rs :: ledger_audit_at :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_early_proof_allocates_nothing_coefficient_sized :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_early_proof_allocates_nothing_coefficient_sized :: let b = Budget::unlimited(); #1": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_fold_residues_are_exact :: assert!(rm < u64::MAX && r48 < (1 << 48) - 1, \"{bits} bits: 2^k - 1 is folded to 0\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_piece_costs_are_charged_for_their_whole_life :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_piece_ledger_overflow_is_none :: assert!(piece_cost(1, 1, 1, u64::MAX).is_none()); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_piece_ledger_overflow_is_none :: assert!(piece_cost(u64::MAX, 1, 1, 1).is_none()); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_piece_ledger_overflow_is_none :: assert!(plan_powers(u64::MAX, 2, &[2]).is_none()); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_piece_power_has_no_u32_cutoff :: let e = u32::MAX as u64 + 1; #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_residue_prefilter_agrees_with_exact_root :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_residue_prefilter_never_rejects_a_power :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: the_residue_proof_folds_each_coefficient_once :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial_tests.rs :: units_reach_the_tally :: let mut meter = sagebrush_arith::cost::Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word max or MAX (an operand's maxbits, or u64::MAX as a test meter's allowance), not a limit: the route's work is bounded by the factoring budget it debits"
+ }
+}
