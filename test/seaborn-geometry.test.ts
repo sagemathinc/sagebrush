@@ -167,8 +167,9 @@ print(plt.rcParams["font.size"], sns.color_palette(n_colors=1).as_hex())
 });
 
 test("seaborn.color_palette refuses by name the palettes seaborn has and Sagebrush doesn't yet, and still rejects unknown names", () => {
-  // (seaborn 0.13.2 draws all of the first eight; here each raises NotImplementedError naming the palette and those
-  // that are here; an unknown name is seaborn's ValueError, as test/seaborn-oracle.json's "palettes" case checks too)
+  // (seaborn 0.13.2 draws all of the first eight; the husl, light: and dark: ones are drawn here too (their colors are
+  // test/seaborn-oracle.json's "palettes-husl-light-dark" case), the others raise NotImplementedError naming the
+  // palette and those that are here; an unknown name is seaborn's ValueError, as the "palettes" case checks too)
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import seaborn as sns
 for a in [("husl", 5), ("light:b", 3), ("dark:r", 3), ("mako_r", 3), ("vlag", 3), ("flare", 3), ("crest", 3),
@@ -178,20 +179,20 @@ for a in [("husl", 5), ("light:b", 3), ("dark:r", 3), ("mako_r", 3), ("vlag", 3)
         print(a[0], "drawn")
     except NotImplementedError as e:
         m = str(e)
-        print(a[0], "NotImplementedError", m.split(" (its palettes here")[0], "hls" in m and "not yet husl" in m)
+        print(a[0], "NotImplementedError", m.split(" (its palettes here")[0], "husl" in m and "not yet mako" in m)
     except ValueError as e:
         print(a[0], "ValueError", e)
 `], { encoding: "utf8" });
   assert.equal(out, [
-    "husl NotImplementedError seaborn.color_palette('husl') True",
-    "light:b NotImplementedError seaborn.color_palette('light:b') True",
-    "dark:r NotImplementedError seaborn.color_palette('dark:r') True",
+    "husl drawn",
+    "light:b drawn",
+    "dark:r drawn",
     "mako_r NotImplementedError seaborn.color_palette('mako_r') True",
     "vlag NotImplementedError seaborn.color_palette('vlag') True",
     "flare NotImplementedError seaborn.color_palette('flare') True",
     "crest NotImplementedError seaborn.color_palette('crest') True",
-    // (name_d blends two of the palette's colors: husl's, refused)
-    "husl_d NotImplementedError seaborn.color_palette('husl') True",
+    // (name_d blends two of the palette's colors: husl's, drawn)
+    "husl_d drawn",
     "nope ValueError 'nope' is not a valid palette name",
     "JET ValueError No.",
     "",

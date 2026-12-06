@@ -50,6 +50,15 @@ def legend(ax):
     return {"title": lg.get_title().get_text(), "texts": [t.get_text() for t in lg.get_texts()]}
 def scat(ax):
     return {"coll": [coll(c) for c in ax.collections], "frame": frame(ax), "legend": legend(ax)}
+def legface(ax):
+    # (each legend marker's face color, its alpha the marker's own if it has one, as drawn)
+    out = []
+    for h in ax.get_legend().legend_handles:
+        c = [float(v) for v in matplotlib.colors.to_rgba(h.get_markerfacecolor())]
+        if h.get_alpha() is not None:
+            c[3] = float(h.get_alpha())
+        out.append(c)
+    return out
 def linegeom(ax):
     return {"lines": [{"x": np.asarray(l.get_xdata(), dtype=float).tolist(), "y": np.asarray(l.get_ydata(), dtype=float).tolist(),
                        "color": [float(v) for v in matplotlib.colors.to_rgba(l.get_color())], "lw": float(l.get_linewidth()),
@@ -104,6 +113,10 @@ plt.close("all")
 matplotlib.rcdefaults()
 PT = 100 / 72
 def _rgba(c):
+    # (a color as drawn: a CSS "rgba(r, g, b, a)" one too, a point's color with its own alpha)
+    if isinstance(c, str) and c.startswith("rgba("):
+        r, g, b, a = (float(v) for v in c[5:-1].split(","))
+        return [r / 255, g / 255, b / 255, a]
     return [float(v) for v in matplotlib.colors.to_rgba(c)]
 def _kind(ax, k):
     return [p for p in ax._prims if type(p).__name__ == k]
@@ -174,6 +187,8 @@ def band(ax):
     return {"band": out, "line": [[float(v) for v in p.ys] for p in _kind(ax, "Line")]}
 def scat(ax):
     return {"coll": [coll(p) for p in _kind(ax, "Points")], "frame": frame(ax), "legend": legend(ax)}
+def legface(ax):
+    return [_rgba(h._prim.options["color"]) for h in ax.get_legend().legend_handles]
 '''
 
 CASES = [
@@ -318,5 +333,126 @@ out = heat(ax)
     ('heat-default-rocket', r'''
 ax = sns.heatmap(np.array([[1.0, 2.0], [3.0, 4.0]]))
 out = heat(ax)
+'''),
+    ('palettes-husl-light-dark', r'''
+out = {}
+for a in [("husl", 2), ("husl",), ("husl", 3, 0.5), ("husl", 12), ("husl_d", 3), ("light:b", 3), ("light:#5A9_r", 4),
+          ("dark:salmon",), ("dark:red_r", 3), ("light:seagreen", 2)]:
+    out[repr(a)] = [[float(v) for v in c] for c in sns.color_palette(*a)]
+'''),
+    ('theme-husl-line', r'''
+sns.set_theme(style="whitegrid", palette="husl")
+ax = sns.lineplot(x=[0, 1], y=[0, 1])
+out = {"color": linegeom(ax)["lines"][0]["color"],
+       "cycle": [matplotlib.colors.to_hex(c) for c in plt.rcParams["axes.prop_cycle"].by_key()["color"]]}
+'''),
+    ('scatter-hue-many-husl', r'''
+ax = sns.scatterplot(x=list(range(12)), y=list(range(12)), hue=list("abcdefghijkl"))
+out = scat(ax)
+'''),
+    ('scatter-num-light', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="size", palette="light:#5A9")
+out = scat(ax)
+'''),
+    ('bar-std', r'''
+ax = sns.barplot(x=["a", "a", "b", "b", "b"], y=[2, 4, 1, 4, 10], estimator="std", errorbar=None)
+out = bars(ax)
+'''),
+    ('bar-count', r'''
+ax = sns.barplot(x=["a", "a", "b"], y=[2, 4, 1], estimator="count", errorbar=None)
+out = bars(ax)
+'''),
+    ('bar-auto-dodge-one-level-each', r'''
+ax = sns.barplot(x=["a", "b"], y=[2, 4], hue=["u", "v"], errorbar=None)
+out = bars(ax)
+'''),
+    ('bar-hue-same-as-x', r'''
+ax = sns.barplot(x=["a", "b"], y=[2, 4], hue=["a", "b"], errorbar=None)
+out = bars(ax)
+'''),
+    ('bar-color-with-hue', r'''
+ax = sns.barplot(x=["a", "a", "b"], y=[2, 4, 5], hue=["u", "v", "u"], color="red", errorbar=None)
+out = bars(ax)
+'''),
+    ('bar-series-index', r'''
+ax = sns.barplot(x=pd.Series(["a", "b"], index=[0, 1]), y=pd.Series([20, 10], index=[1, 0]), errorbar=None)
+out = bars(ax)
+'''),
+    ('heat-center-flat', r'''
+ax = sns.heatmap([[0, 0], [0, 0]], center=0, cbar=False)
+out = heat(ax)
+'''),
+    ('heat-int-format', r'''
+ax = sns.heatmap([[1, 2]], annot=True, fmt="03d")
+out = heat(ax)
+'''),
+    ('heat-short-ticklabels', r'''
+ax = sns.heatmap([[1, 2, 3]], xticklabels=["a", "b"])
+out = heat(ax)
+'''),
+    ('scatter-categorical-x', r'''
+ax = sns.scatterplot(x=["B", "A", "B"], y=[1, 2, 3])
+out = scat(ax)
+'''),
+    ('scatter-size-list', r'''
+ax = sns.scatterplot(x=[1, 2, 3], y=[1, 2, 3], s=[9, 16, 25])
+out = scat(ax)
+'''),
+    ('scatter-color-list', r'''
+ax = sns.scatterplot(x=[1, 2, 3], y=[1, 2, 3], c=["red", "green", "blue"])
+out = scat(ax)
+'''),
+    ('scatter-rc-marker', r'''
+matplotlib.rcParams["scatter.marker"] = "x"
+ax = sns.scatterplot(x=[1, 2, 3], y=[1, 2, 3])
+out = scat(ax)
+'''),
+    ('scatter-hue-order-repeated', r'''
+ax = sns.scatterplot(x=[1, 2, 3], y=[1, 2, 3], hue=["a", "b", "c"], hue_order=["a", "c", "a"])
+out = scat(ax)
+'''),
+    ('scatter-hue-order-empty', r'''
+ax = sns.scatterplot(x=[1, 2, 3], y=[1, 2, 3], hue=["a", "b", "c"], hue_order=[])
+out = scat(ax)
+'''),
+    ('scatter-num-hue-missing-x', r'''
+ax = sns.scatterplot(x=[1, 2, np.nan], y=[4, 5, 6], hue=[0, 1, 10], palette="viridis")
+out = scat(ax)
+'''),
+    ('scatter-cat-hue-missing-x', r'''
+ax = sns.scatterplot(x=[np.nan, 2, 3], y=[4, 5, 6], hue=["a", "b", "c"])
+out = scat(ax)
+'''),
+    ('scatter-num-hue-order', r'''
+ax = sns.scatterplot(x=[1, 2, 3], y=[1, 2, 3], hue=[1, 10, 100], hue_order=[100, 10, 1])
+out = scat(ax)
+'''),
+    ('scatter-lognorm', r'''
+ax = sns.scatterplot(x=[1, 2, 3], y=[1, 2, 3], hue=[1, 10, 100], hue_norm=matplotlib.colors.LogNorm(1, 100),
+                     palette="viridis")
+out = scat(ax)
+'''),
+    ('scatter-series-index', r'''
+ax = sns.scatterplot(x=pd.Series([1, 2], index=[0, 1]), y=pd.Series([20, 10], index=[1, 0]))
+out = scat(ax)
+'''),
+    ('scatter-series-index-outer', r'''
+ax = sns.scatterplot(x=pd.Series([1, 2], index=[0, 1]), y=pd.Series([20, 10, 5], index=[1, 0, 2]))
+out = scat(ax)
+'''),
+    ('scatter-legend-alpha', r'''
+ax = sns.scatterplot(x=range(8), y=range(8), hue=range(8), palette="viridis", marker="x", alpha=0.25, legend="brief")
+out = scat(ax)
+out["leg"] = {"face": legface(ax)}
+'''),
+    ('scatter-dict-rgba', r'''
+ax = sns.scatterplot(x=[1, 2], y=[1, 2], hue=["a", "b"], palette={"a": (1, 0, 0, 0.5), "b": (0, 0, 1, 1)})
+out = scat(ax)
+out["leg"] = {"face": legface(ax)}
+'''),
+    ('scatter-label-later-legend', r'''
+ax = sns.scatterplot(x=[1, 2], y=[1, 2], hue=["a", "b"], label="data", legend=False)
+ax.legend()
+out = legend(ax)
 '''),
 ]
