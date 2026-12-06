@@ -2232,15 +2232,149 @@ class Axes:
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
+        stacked = kw.pop("stacked", False)
+        sets = _hist_datasets(x)
+        if sets is not None and len(sets) > 1:
+            return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
+                                   edgecolor, histtype, stacked or histtype == "barstacked")
+        if sets is not None:
+            # (one dataset in a list, as matplotlib's [[...]]: its weights unwrapped by _hist_weights)
+            x = sets[0]
+        counts, edges = self._hist_counts(x, bins, range, density, cumulative, weights)
+        col = self._color(color) if alpha is None else _opaque(self._color(color))
+        self._hist_draw(counts, edges, col, alpha, label, edgecolor, histtype)
+        import sys
+        np = sys.modules.get("numpy")
+        if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
+            counts, edges = np.array(counts), np.array(edges)
+        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+
+    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None):
+        """a histogram's bars (rects as (x, y, width, height), the full bins unless given) or its step outline"""
+        nb = len(counts)
+        if histtype == "step":
+            xs, ys = [edges[0]], [0.0]
+            for i in builtin_range(nb):
+                xs += [edges[i], edges[i + 1]]
+                ys += [counts[i], counts[i]]
+            xs.append(edges[-1])
+            ys.append(0.0)
+            self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
+        else:
+            if rects is None:
+                rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
+            # (matplotlib's: the label on the first bar, and a BarContainer)
+            self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
+                            legend_role="both" if label is not None else "container"))
+        self._opts.setdefault("_bars", True)
+        self._opts.setdefault("_ysticky", []).append(0.0)
+
+    def _hist_many(self, sets, bins, range, density, cumulative, weights, color, alpha, label, edgecolor,
+                   histtype, stacked):
+        """several datasets in one hist, as matplotlib's (ported from Matplotlib 3.11.1's Axes.hist, matplotlib
+        License; NOTICE.md): one set of bins from all of them, each counted over those edges (its own density
+        unless stacked), stacked as running sums; bars side by side in 0.8 of a bin, or stacked; a step outline
+        each.  Returns the counts (one row a dataset), the edges and a list of the BarContainers."""
+        import numbers
+        nx = len(sets)
+        wsets = [None] * nx if weights is None else (_hist_datasets(weights) or [weights])
+        if len(wsets) != nx or any(w is not None and len(_list(w)) != len(_list(xi)) for xi, w in zip(sets, wsets)):
+            raise ValueError("weights should have the same shape as x")
+        if color is None:
+            cols = [self._color() for _ in sets]
+        else:
+            given = [color] if isinstance(color, str) or _color_like(color) else list(color)
+            cols = [to_color(c) for c in given] * (nx if len(given) == 1 and _color_like(color) else 1)
+            if len(cols) != nx:
+                raise ValueError("The 'color' keyword argument must have one color per dataset, but %d datasets "
+                                 "and %d colors were provided" % (nx, len(cols)))
+        # (the bins from every dataset together; with no values at all, the first one's, from the range)
+        f32 = all(_hist_is_f32(xi) for xi in sets)
+        if any(len(_list(xi)) for xi in sets):
+            joined = [v for xi in sets for v in (xi.tolist() if hasattr(xi, "tolist") else list(xi))]
+            if f32:
+                import numpy as np
+                joined = np.array(joined, dtype="float32")
+            # (matplotlib's range ends are the datasets' own minimum and maximum, the first found on a tie: when
+            # both are float32 values, NumPy's linspace runs in float32 even over float64 data)
+            ends32 = None
+            if range is None and isinstance(bins, int):
+                lo = hi = None
+                for xi in sets:
+                    vals = [v for v in _list(xi) if v == v]
+                    if vals:
+                        a, b = min(vals), max(vals)
+                        if lo is None or a < lo[0]:
+                            lo = (a, _hist_is_f32(xi))
+                        if hi is None or b > hi[0]:
+                            hi = (b, _hist_is_f32(xi))
+                ends32 = lo is not None and lo[1] and hi[1]
+            _, edges = self._hist_counts(joined, bins, range, False, False, None, ends32=ends32)
+        else:
+            _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
+        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=f32 and
+                                  isinstance(bins, int))[0] for xi, wi in zip(sets, wsets)]
+        nb = len(edges) - 1
+        widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
+        if stacked:
+            for k in builtin_range(1, nx):
+                tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
+            if density:
+                total = _pairwise_sum(tops[-1], float)
+                tops = [[(c / widths[i]) / total for i, c in enumerate(row)] for row in tops]
+        if cumulative:
+            back = isinstance(cumulative, numbers.Number) and cumulative < 0
+            order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
+            for k, row in enumerate(tops):
+                shares = [c * widths[i] for i, c in enumerate(row)] if density else row
+                acc, out = 0.0, [0.0] * nb
+                for i in order:
+                    acc += shares[i]
+                    out[i] = acc
+                tops[k] = out
+        labels = [] if label is None else ([label] if isinstance(label, str) else [str(v) for v in label])
+        prims = []
+        if histtype == "step" or histtype == "stepfilled":
+            # (drawn last dataset first, as matplotlib's; returned in order)
+            for k in builtin_range(nx - 1, -1, -1):
+                self._hist_draw(tops[k], edges, cols[k], alpha, labels[k] if k < len(labels) else None, edgecolor,
+                                "step")
+                prims.append(self._prims[-1])
+            prims.reverse()
+        else:
+            dr = 1.0 if stacked else 0.8
+            bottom = [0.0] * nb
+            for k in builtin_range(nx):
+                if stacked:
+                    rects = [(edges[i], bottom[i], widths[i], tops[k][i] - bottom[i]) for i in builtin_range(nb)]
+                    bottom = tops[k]
+                else:
+                    # (each bar dr / nx of its bin, centred at its offset from the bin's left edge)
+                    rects = []
+                    for i in builtin_range(nb):
+                        w = dr * widths[i] / nx
+                        centre = edges[i] + (-0.5 * dr * widths[i] * (1 - 1 / nx) + 0.5 * widths[i]) + k * w
+                        rects.append((centre - w / 2, 0.0, w, tops[k][i]))
+                col = cols[k] if alpha is None else _opaque(cols[k])
+                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
+                                histtype, rects)
+                prims.append(self._prims[-1])
+        import numpy as np
+        return np.array(tops, dtype=float), np.array(edges, dtype=float), [
+            _Artist(q, "container.BarContainer") for q in prims]
+
+    def _hist_counts(self, x, bins, range, density, cumulative, weights, edges32=False, ends32=None):
+        """one dataset's counts and its bins, as NumPy's histogram makes them under matplotlib; edges32: the
+        edges given are a float32 array's (a density's widths their float32 differences); ends32: the range's
+        ends are float32 values, so a bin count's edges are made in float32 whatever the data's type"""
         # (a NaN is dropped with its weight, as matplotlib's: each value keeps its own weight; the values are read
         # in place, no list of the kept ones, so a long sample needs no more memory than before)
         data = _list(x)
         ws, wkind, wrap = _hist_weights(weights, len(data))
         # (float32 data: NumPy's edges for a bin count are float32 and the bin index is found in float32, from the
         # data's own limits, or with an explicit range in double from the float32 offset)
-        f32 = str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
-            str(getattr(v, "dtype", "")) == "float32" for v in x)
-        kind = ("f32data" if range is None else "f32range") if f32 else None
+        f32 = _hist_is_f32(x)
+        kind = "f32data" if ends32 else ("f32data" if range is None else "f32range") if f32 else None
         lo = hi = None
         for v in data:
             if v == v:
@@ -2311,8 +2445,8 @@ class Axes:
                 total = wrap.total(sum(counts))
             else:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
-            width = (lambda i: _f32(edges[i + 1] - edges[i])) if f32 and isinstance(bins, int) else (
-                lambda i: edges[i + 1] - edges[i])
+            w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
+            width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
             counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
@@ -2326,27 +2460,7 @@ class Axes:
             for i in order:
                 acc += shares[i]
                 counts[i] = acc
-        col = self._color(color) if alpha is None else _opaque(self._color(color))
-        if histtype == "step":
-            xs, ys = [edges[0]], [0.0]
-            for i in builtin_range(nb):
-                xs += [edges[i], edges[i + 1]]
-                ys += [counts[i], counts[i]]
-            xs.append(edges[-1])
-            ys.append(0.0)
-            self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
-        else:
-            rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
-            # (matplotlib's: the label on the first bar, and a BarContainer)
-            self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
-                            legend_role="both" if label is not None else "container"))
-        self._opts.setdefault("_bars", True)
-        self._opts.setdefault("_ysticky", []).append(0.0)
-        import sys
-        np = sys.modules.get("numpy")
-        if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
-            counts, edges = np.array(counts), np.array(edges)
-        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+        return counts, edges
 
     def fill_between(self, x, y1, y2=0, alpha=None, color=None, label=None, where=None, **kw):
         xs, a = _list(x), _list(y1)
@@ -4511,6 +4625,35 @@ def _hist_weights(weights, n):
     if not all(type(w) is float for w in vals):
         vals = [float(w) for w in vals]
     return vals, kind, None
+
+
+def _hist_is_f32(x):
+    """x float32 data as NumPy takes it: a float32 array, or a list of float32 scalars"""
+    return str(getattr(x, "dtype", "")) == "float32" or isinstance(x, (list, tuple)) and bool(x) and all(
+        str(getattr(v, "dtype", "")) == "float32" for v in x)
+
+
+def _hist_datasets(x):
+    """hist's datasets as matplotlib's _reshape_2D finds them: a 2-D array's columns, a list's items when any of
+    them is a sequence (a number among them a dataset of one); None for one flat dataset"""
+    nd = getattr(x, "ndim", None)
+    if nd is not None:
+        if nd == 2:
+            return [x[:, i] for i in builtin_range(x.shape[1])]
+        return None
+    if isinstance(x, (list, tuple)) and any(hasattr(v, "__len__") and not isinstance(v, str) for v in x):
+        return [v if hasattr(v, "__len__") and not isinstance(v, str) else [v] for v in x]
+    return None
+
+
+def _color_like(c):
+    """c one color (a name, or an RGB(A) tuple of numbers), not a list of them"""
+    if isinstance(c, str):
+        return True
+    try:
+        return len(c) in (3, 4) and all(isinstance(v, (int, float)) for v in c)
+    except TypeError:
+        return False
 
 
 def _pairwise_sum(vals, rnd):
