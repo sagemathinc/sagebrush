@@ -64,3 +64,17 @@ def two_d_xy(ax):
 
 
 case("2-D x and y", two_d_xy)
+
+
+# a one-column x broadcast against a two-column y: two lines, both through the one x column
+case("one-column x", lambda ax: [data(l) for l in ax.step([[0], [1], [2]], [[1, 10], [2, 20], [3, 30]], where="post")])
+
+
+# a non-finite value in one column of a 2-D y: a gap, out of the y limits
+def two_d_nonfinite(ax, y):
+    lines = ax.step([0, 1, 2], y, where="post")
+    return [data(l) for l in lines] + [tuple(round(float(v), 6) for v in ax.get_ylim())]
+
+
+case("2-D y inf", lambda ax: two_d_nonfinite(ax, [[1, 10], [2, float("inf")], [3, 30]]))
+case("2-D y nan", lambda ax: two_d_nonfinite(ax, [[float("nan"), 10], [2, 20], [3, 30]]))

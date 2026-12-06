@@ -245,7 +245,10 @@ class Line2D:
         p = self._prim
         where = getattr(p, "_step_where", None)
         if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
-            p.xs, p.ys = _step_expand(p._xgiven, p._ygiven, where)
+            from numbers import Real
+            sx, sy = _step_expand(p._xgiven, p._ygiven, where)
+            # (as plot draws them: floats, a non-finite value a gap, out of the limits)
+            p.xs, p.ys = ([(float(v) if math.isfinite(v) else None) if isinstance(v, Real) else v for v in s] for s in (sx, sy))
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -2002,8 +2005,9 @@ class Axes:
         for j, l in enumerate(lines):
             p = l._prim
             p._step_where = where
-            p._xgiven = [row[j] for row in xs] if xcols else list(xs)
-            p._ygiven = [row[j] for row in ys] if cols else list(ys)
+            # (a one-column array broadcast against the other's columns)
+            p._xgiven = [row[j if len(row) > 1 else 0] for row in xs] if xcols else list(xs)
+            p._ygiven = [row[j if len(row) > 1 else 0] for row in ys] if cols else list(ys)
             if xcols or cols:
                 # (each line drawn through its own columns' steps)
                 l._restep()
