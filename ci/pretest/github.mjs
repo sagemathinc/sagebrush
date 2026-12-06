@@ -78,7 +78,7 @@ export function checkText(line) {
 
 // ---- the App JWT, signed in KMS
 export async function appJwt({ appId, sign, now = Date.now }) {
-  if (!/^[0-9]{1,12}$/.test(String(appId))) throw new Error("the App id is a number");
+  if (!/^[1-9][0-9]{0,11}$/.test(String(appId))) throw new Error("the App id is a number");
   const t = Math.floor(now() / 1000);
   const input = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({ iat: t - 60, exp: t + 540, iss: String(appId) }))}`;
   const sig = await sign(createHash("sha256").update(input).digest());

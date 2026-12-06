@@ -117,10 +117,23 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 3 && S.readApp(join(d2, "app.json")).installationId === null, "a named key version is kept; no installation_id: none is checked");
     // (the repository's own: the App, its installation, and the key version the controller signs with)
     const mine = S.readApp();
-    ok(mine?.appId === "6050750" && mine.installationId === "188830525" && mine.kmsKeyVersion === 1, "ci/pretest/app.json names App 6050750, installation 188830525, key version 1");
+    // (the key version isn't pinned here: a rotation is a one-line change to app.json, and this suite must pass it)
+    ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
+      `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
+    writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
+    ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
     for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
       ["an installation_id that isn't a number", JSON.stringify({ app_id: 1, installation_id: "7 x" })],
-      ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })])]) {
+      ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })]),
+      // (Codex on #4381: each number judged by its JSON text: arrays, strings, 0 and fractions that parse to integers)
+      ...[[42], 0, "42", -42, null].map((v) => [`an installation_id of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, installation_id: v })]),
+      ...[[6050750], 0, "6050750"].map((v) => [`an app_id of ${JSON.stringify(v)}`, JSON.stringify({ app_id: v })]),
+      ["a kms_key_version of 1.0000000000000001 (a fraction that parses to 1)", '{"app_id": 1, "kms_key_version": 1.0000000000000001}'],
+      ["a kms_key_version of 1e0", '{"app_id": 1, "kms_key_version": 1e0}'],
+      ["a kms_key_version of 2.0", '{"app_id": 1, "kms_key_version": 2.0}'],
+      ["an app_id only inside a nested object", '{"x": {"app_id": 5}}'],
+      ["a duplicate app_id whose last value is a fraction", '{"app_id": 5, "app_id": 5.5}'],
+      ["an array", "[5]"]]) {
       writeFileSync(join(d2, "bad.json"), body);
       ok(throws(() => S.readApp(join(d2, "bad.json"))), `an app.json that's ${what} stops the service rather than posting as something else`);
     }

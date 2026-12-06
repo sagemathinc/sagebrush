@@ -170,12 +170,25 @@ export const APP_FILE = new URL("./app.json", import.meta.url);
 export function readApp(path = APP_FILE) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  // (each number judged by its JSON text, not the value it parses to: an array, a string, 0, a sign, an exponent or a
+  //  fraction, even one that rounds to an integer such as 1.0000000000000001, is refused: Codex on #4381)
+  // (the sources by holder, so a nested object's field can't stand in for a top-level one)
+  const sources = new Map();
   let j;
-  try { j = JSON.parse(text); } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
-  if (!/^[0-9]{1,12}$/.test(String(j?.app_id ?? ""))) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
-  if (j.installation_id !== undefined && !/^[0-9]{1,12}$/.test(String(j.installation_id))) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
-  if (j.kms_key_version !== undefined && !(Number.isSafeInteger(j.kms_key_version) && j.kms_key_version >= 1 && j.kms_key_version <= 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
-  return { appId: String(j.app_id), installationId: j.installation_id === undefined ? null : String(j.installation_id), kmsKeyVersion: j.kms_key_version ?? 1 };
+  try {
+    j = JSON.parse(text, function (k, v, c) {
+      if (!sources.has(this)) sources.set(this, Object.create(null));
+      sources.get(this)[k] = c?.source;
+      return v;
+    });
+  } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
+  if (j === null || typeof j !== "object" || Array.isArray(j)) throw new Error("ci/pretest/app.json isn't an object");
+  const src = sources.get(j) ?? Object.create(null);
+  const num = (k, max) => typeof src[k] === "string" && /^[1-9][0-9]*$/.test(src[k]) && Number(src[k]) <= max;
+  if (!num("app_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
+  if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
+  if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version) };
 }
 export function unitArgs(app, state = STATE) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
