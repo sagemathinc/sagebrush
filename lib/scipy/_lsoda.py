@@ -28,6 +28,15 @@ def _fmin(a, b):
     return b if a != a or b < a else a
 
 
+def _div(a, b):
+    # Match C double division at zero without changing finite quotients.
+    if b != 0.0:
+        return a / b
+    if a == 0.0 or math.isnan(a):
+        return float("nan")
+    return math.copysign(float("inf"), a) * math.copysign(1.0, b)
+
+
 # LU with partial pivoting after LAPACK's dgetrf/dgetrs (documented
 # algorithm), in the operation order pinned by design/odeint-lsoda.md
 # section 2: matched to SciPy 1.18.1's OpenBLAS (Haswell kernel) by
@@ -82,7 +91,7 @@ def _getrs(a, piv, b, n, offset=0):
     for i in range(n - 1, -1, -1):
         for k in range(n - 1, i, -1):
             b[i] = b[i] - a[offset + i + k*n] * b[k]
-        b[i] = b[i] / a[offset + i + i*n]
+        b[i] = _div(b[i], a[offset + i + i*n])
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
@@ -101,7 +110,7 @@ def _fnorm(n, a, w, offset=0):
     for i in range(n):
         acc = 0.0
         for j in range(n):
-            acc = acc + abs(a[offset + i + j*n]) / w[j]
+            acc = acc + _div(abs(a[offset + i + j*n]), w[j])
         an = _fmax(an, acc * w[i])
     return an
 
@@ -290,12 +299,12 @@ def _stoda_corrector(st, f, y, yh, ewt, savf, acor, wm, ipiv, pnorm):
             if m != 0:
                 rm = 1024.0
                 if dl <= 1024.0 * delp:
-                    rm = dl / delp
+                    rm = _div(dl, delp)
                 rate = _fmax(rate, rm)
                 st.crate = _fmax(0.2 * st.crate, rm)
             dcon = dl * _fmin(1.0, 1.5 * st.crate) / (st.tesco[1 + (st.nq - 1) * 3] * st.conit)
             if dcon <= 1.0:
-                st.pdest = _fmax(st.pdest, rate / abs(st.h * el[0]))
+                st.pdest = _fmax(st.pdest, _div(rate, abs(st.h * el[0])))
                 if st.pdest != 0.0:
                     st.pdlast = st.pdest
                 break
@@ -343,7 +352,7 @@ def _stoda_corrector_failure(st, yh, ncf, told):
         return -1, ncf
     rh = 0.25
     st.ipup = st.miter
-    rh = _fmax(rh, st.hmin / abs(st.h))
+    rh = _fmax(rh, _div(st.hmin, abs(st.h)))
     _stoda_rescale(st, rh, yh)
     return 0, ncf
 
@@ -377,13 +386,13 @@ def _stoda(st, f, y, yh, ewt, savf, acor, wm, ipiv):
             st.ialth = st.l
             _stoda_reset(st)
         if st.h != st.hold:
-            rh = st.h / st.hold
+            rh = _div(st.h, st.hold)
             st.h = st.hold
-            rh = _fmax(rh, st.hmin / abs(st.h))
+            rh = _fmax(rh, _div(st.hmin, abs(st.h)))
             _stoda_rescale(st, rh, yh)
     elif st.jstart == -2:
         if st.h != st.hold:
-            rh = st.h / st.hold
+            rh = _div(st.h, st.hold)
             st.h = st.hold
             _stoda_rescale(st, rh, yh)
     _stoda_predict(st, yh)
@@ -424,7 +433,7 @@ def _stoda(st, f, y, yh, ewt, savf, acor, wm, ipiv):
                     st.jstart = 1
                     return
                 rh = 0.1
-                rh = _fmax(st.hmin / abs(st.h), rh)
+                rh = _fmax(_div(st.hmin, abs(st.h)), rh)
                 st.h = st.h * rh
                 for i in range(n):
                     y[i] = yh[i]
@@ -497,7 +506,7 @@ def _stoda(st, f, y, yh, ewt, savf, acor, wm, ipiv):
                         st.pdlast = 0.0
                         st.nq = nqm2
                         st.l = st.nq + 1
-                        rh = _fmax(rh, st.hmin / abs(st.h))
+                        rh = _fmax(rh, _div(st.hmin, abs(st.h)))
                         _stoda_rescale(st, rh, yh)
                         should_reset_rmax = 1
                         switched = True
@@ -531,7 +540,7 @@ def _stoda(st, f, y, yh, ewt, savf, acor, wm, ipiv):
                         st.pdlast = 0.0
                         st.nq = nqm1
                         st.l = st.nq + 1
-                        rh = _fmax(rh, st.hmin / abs(st.h))
+                        rh = _fmax(rh, _div(st.hmin, abs(st.h)))
                         _stoda_rescale(st, rh, yh)
                         should_reset_rmax = 1
                         switched = True
@@ -596,7 +605,7 @@ def _stoda(st, f, y, yh, ewt, savf, acor, wm, ipiv):
                 st.nq = newq
                 st.l = st.nq + 1
                 _stoda_reset(st)
-                rh = _fmax(rh, st.hmin / abs(st.h))
+                rh = _fmax(rh, _div(st.hmin, abs(st.h)))
                 _stoda_rescale(st, rh, yh)
                 should_reset_rmax = 1
                 break
@@ -616,7 +625,7 @@ def _stoda(st, f, y, yh, ewt, savf, acor, wm, ipiv):
             st.nq = newq
             st.l = st.nq + 1
             _stoda_reset(st)
-        rh = _fmax(rh, st.hmin / abs(st.h))
+        rh = _fmax(rh, _div(st.hmin, abs(st.h)))
         _stoda_rescale(st, rh, yh)
         if st.kflag == 0:
             should_reset_rmax = 1
@@ -639,7 +648,7 @@ def _intdy(st, t, yh, dky):
     tp = st.tn - hu - 100.0 * _EPS * (st.tn + hu)
     if (t - tp) * (t - st.tn) > 0.0:
         return -2
-    s = (t - st.tn) / st.h
+    s = _div(t - st.tn, st.h)
     n, nyh = st.n, st.nyh
     for i in range(n):
         dky[i] = yh[i + (st.l - 1) * nyh]
@@ -680,16 +689,16 @@ def _prja(st, f, y, yh, ewt, ftem, savf, wm, ipiv):
         j1 = 2
         for j in range(n):
             yj = y[j]
-            r = _fmax(srur * abs(yj), r0 / ewt[j])
+            r = _fmax(srur * abs(yj), _div(r0, ewt[j]))
             y[j] = y[j] + r
-            fac = -hl0 / r
+            fac = _div(-hl0, r)
             f(st.tn, y, ftem)
             for i in range(n):
                 wm[i + j1] = (ftem[i] - savf[i]) * fac
             y[j] = yj
             j1 += n
         st.nfe += n
-    st.pdnorm = _fnorm(n, wm, ewt, 2) / abs(hl0)
+    st.pdnorm = _div(_fnorm(n, wm, ewt, 2), abs(hl0))
     j = 2
     for i in range(n):
         wm[j] = wm[j] + 1.0
@@ -850,8 +859,12 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             tol = _fmax(tol, 100.0 * _EPS)
             tol = _fmin(tol, 0.001)
             sm = _vmnorm(n, yh, ewt, n)
-            sm = 1.0 / (tol * w0 * w0) + (tol * sm * sm)
-            h0 = 1.0 / math.sqrt(sm)
+            sm = _div(1.0, tol * w0 * w0) + (tol * sm * sm)
+            h0 = _div(1.0, math.sqrt(sm))
+            if not math.isfinite(h0) or h0 <= 0.0:
+                # Keep finite master results when the formula underflows or
+                # overflows; hmax=0 retains the existing unlimited convention.
+                h0 = _fmin(tdist, opt["hmax"]) if opt["hmax"] > 0.0 else tdist
             h0 = _fmin(h0, tdist)
             h0 = math.copysign(h0, tout - t)
         rh = abs(h0) * st.hmxi
@@ -1108,7 +1121,9 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     descending = m > 1 and times[-1] < times[0]
     search_times = [-v for v in times] if descending else times
     cur = float(times[0]) if m else 0.0
-    k = 0
+    k = 1 if m else 0
+    if m:
+        out[0] = y
     while k < m and tt[k] == cur:
         out[k] = y
         k += 1
@@ -1125,13 +1140,20 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
         # Unlike SciPy's direction-independent wrapper comparison, preserve
         # the critical boundary for decreasing grids too. No RHS call may
         # cross that boundary (the master-parity contract).
-        if itask == 4 and (tout - crit[ci])*direction > 0.0:
+        while itask == 4 and (tout - crit[ci])*direction > 0.0:
+            boundary = float(crit[ci])
+            if (boundary - cur)*direction > 0.0:
+                cur, istate = _lsoda(st, f, y, cur, boundary, 4, istate, opt, boundary,
+                                     yh, ewt, savf, acor, wm, ipiv)
+                if istate < 0:
+                    break
             ci += 1
             tc = float(crit[ci]) if ci < len(crit) else float("nan")
-        if ci >= len(crit):
-            itask = 1
-        cur, istate = _lsoda(st, f, y, cur, tout, itask, istate, opt, tc,
-                             yh, ewt, savf, acor, wm, ipiv)
+            if ci >= len(crit):
+                itask = 1
+        if istate > 0:
+            cur, istate = _lsoda(st, f, y, cur, tout, itask, istate, opt, tc,
+                                 yh, ewt, savf, acor, wm, ipiv)
         end = k + 1
         out[k] = y
         if itask == 1 and istate == 2:

@@ -26,6 +26,72 @@ print(odeint(rhs,1.25,[0.],full_output=True)[0].tolist(),len(calls))
 `), "(0, 1) 0\nValueError negative dimensions are not allowed 0\n[[1.25]] 0\n");
 });
 
+test("odeint: a single NaN time preserves the initial row without callbacks", () => {
+  assert.equal(py(`
+from scipy.integrate import odeint
+calls=[]
+def rhs(y,t):
+    calls.append(t)
+    return -y
+for full in (False,True):
+    value=odeint(rhs,[1.25,-0.0],[float('nan')],full_output=full)
+    out,info=value if full else (value,None)
+    print(out.shape,str(out.dtype),[[float(v).hex() for v in row] for row in out.tolist()],len(calls))
+    if full:
+        print(info['message'],len(info['nst']))
+`), "(1, 2) float64 [['0x1.4000000000000p+0', '-0x0.0p+0']] 0\n(1, 2) float64 [['0x1.4000000000000p+0', '-0x0.0p+0']] 0\nNothing was done; the integration time was 0. 0\n");
+});
+
+test("scipy.integrate: IEEE division preserves signed infinities and NaNs", () => {
+  assert.equal(py(`
+import math
+from scipy._lsoda import _div, _fnorm, _intdy, _prja, _getrs, _State
+pairs=[(1.,0.),(-1.,0.),(1.,-0.),(-1.,-0.),(0.,0.),(0.,-0.),(float('nan'),0.),(float('inf'),0.),(float('-inf'),-0.),(3.,2.),(-0.,2.),(1.,float('inf')),(float('inf'),float('inf'))]
+print([float(_div(a,b)).hex() for a,b in pairs])
+print(_fnorm(1,[1.],[0.]),_fnorm(1,[0.],[0.]))
+st=_State(1,[1e-8],[1e-8],1,2,None,36,21)
+st.h=0.;st.hu=0.;st.nyh=1;st.nq=1;st.l=2
+out=[0.]
+print(_intdy(st,0.,[1.,0.],out),math.isnan(out[0]))
+st.el0=1.;st.miter=2
+_prja(st,lambda t,y,out: out.__setitem__(0,-y[0]),[1.],[1.],[0.],[0.],[-1.],[0.,0.,0.],[0])
+print(math.isnan(st.pdnorm),st.nje,st.nfe)
+x=[1.]
+_getrs([0.],[0],x,1)
+print(float(x[0]).hex())
+`), "['inf', '-inf', '-inf', 'inf', 'nan', 'nan', 'nan', 'inf', 'inf', '0x1.8000000000000p+0', '-0x0.0p+0', '0x0.0p+0', 'nan']\n0.0 0.0\n0 True\nTrue 1 1\ninf\n");
+});
+
+test("odeint: extreme initial steps preserve finite constant rows", () => {
+  assert.equal(py(`
+import warnings
+import numpy as np
+from scipy.integrate import odeint
+cases=[('decay',[0.,1e-160],{}),('decay',[0.,1e-170,2e-170],{}),('zero',[0.,1e160],{}),('zero',[0.,1e-160],{}),('decay',[0.,-1e-170,-2e-170],{}),('decay',[0.,1e-160],{'hmax':1e-161})]
+for kind,times,options in cases:
+    rhs=(lambda y,t:-y) if kind=='decay' else (lambda y,t:0.*y)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter('always')
+        out,info=odeint(rhs,[1.],times,full_output=True,**options)
+    print(out.shape,str(out.dtype),bool(np.all(np.isfinite(out))),bool(np.all(out==1.)),info['message'],len(seen))
+`), "(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n");
+});
+
+test("odeint: each critical time is reached before the next output", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.integrate import odeint
+for times,h0,critical,expected in [([0.,1.],1.,[.5,1.],.02),([1.,0.],-1.,[.5,0.],-.02)]:
+    calls=[]
+    def pulse(y,t):
+        calls.append(t)
+        return [1. if .49<=t<=.51 else 0.]
+    out,info=odeint(pulse,[0.],times,h0=h0,tcrit=critical,full_output=True)
+    # Section 3.1's scalar analytic ceiling; a missed pulse is 0.02 away.
+    print(out.shape,str(out.dtype),bool(np.all(np.isfinite(out))),abs(float(out[-1,0])-expected)<=3e-7,.5 in calls,info['message'])
+`), "(2, 1) float64 True True True Integration successful.\n(2, 1) float64 True True True Integration successful.\n");
+});
+
 test("scipy.integrate: unimplemented options raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
