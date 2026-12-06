@@ -1,8 +1,17 @@
-"""Execute the independent small numerical-table fixtures; never read reference source."""
+"""Execute independent numerical-table fixtures using public reference APIs.
+
+Issue: https://github.com/sagemathinc/sagebrush/issues/4205
+Original input-lifetime repair: PR #4411 review
+https://github.com/sagemathinc/sagebrush/pull/4411#issuecomment-7448126305
+The generating recorder is preserved byte-for-byte as record.generating.txt.
+"""
 import json
 import math
 import platform
 import sys
+import warnings
+warnings.formatwarning = lambda message, category, filename, lineno, line=None: (
+    json.dumps({'warning_category': category.__name__, 'message': str(message)})+'\n')
 import pandas as pd
 import numpy as np
 
@@ -50,13 +59,16 @@ def observe(cases):
     return results
 
 
-inputs = json.load(open(sys.argv[1]))
+with open(sys.argv[1]) as stream:
+    inputs = json.load(stream)
+if '--oracle' in sys.argv:
+    pins = [(platform.python_implementation(), 'CPython'),
+            (platform.python_version(), '3.14.10'), (pd.__version__, '3.1.0'),
+            (np.__version__, '2.5.1')]
+    if any(actual != expected for actual, expected in pins):
+        raise ValueError('live reference release pin mismatch')
 result = {'format': 1, 'cases': observe(inputs['cases'])}
 if '--oracle' in sys.argv:
-    assert platform.python_implementation() == 'CPython'
-    assert platform.python_version() == '3.14.10'
-    assert pd.__version__ == '3.1.0'
-    assert np.__version__ == '2.5.1'
     result['oracle'] = {'system': 'pandas', 'version': pd.__version__, 'numpy': np.__version__,
                         'python': platform.python_version(), 'implementation': platform.python_implementation(),
                         'python_build': sys.version, 'machine': platform.machine(), 'system_platform': platform.system()}

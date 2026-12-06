@@ -66,7 +66,9 @@ const P = "document.querySelector('.sbfprev')";
 const rowSel = (p) => `#wssidebar .frow[data-path=${JSON.stringify(p)}]`;
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error("no " + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
 const menu = (label) => ev(`(() => { const b = [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === ${JSON.stringify(label)}); if (!b) throw new Error("no menu item " + ${JSON.stringify(label)}); b.click(); return 1; })()`);
-const panelButton = (re) => ev(`(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => ${re}.test(x.textContent)); if (!b) throw new Error("no button " + ${JSON.stringify(String(re))}); b.click(); return 1; })()`);
+// (waits for the button: the storage panel redraws in two steps, its usage line at once and its list after an await, so
+// a check that saw the first can come before the second's buttons are there)
+const panelButton = async (re) => { const find = `[...document.querySelectorAll(".sbfprev button")].find((x) => ${re}.test(x.textContent))`; await until(`!!${find}`); return ev(`(() => { const b = ${find}; if (!b) throw new Error("no button " + ${JSON.stringify(String(re))}); b.click(); return 1; })()`); };
 const closePanel = () => ev(`(() => { document.querySelector(".sbfprev .ph .x")?.click(); return 1; })()`);
 const history = (p) => ev(`${W}.history(${JSON.stringify(p)}).then((h) => h.length)`);
 const text = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.content))`);

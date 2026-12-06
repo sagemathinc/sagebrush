@@ -1,0 +1,142 @@
+# Hex's driver: a Mathlib-free package with one compiled executable per
+# problem family (so a mistake in one doesn't stop the others). Every Hex
+# package is pinned to the commit that Hex's own lake-manifest.json names at
+# leanprover/hex 7750a15d0c07 (all tag v0.12.0); vm-run.sh checks the resolved
+# manifest against these pins. Untested until the VM run.
+name = "hexbench"
+defaultTargets = []
+
+[[require]]
+name = "HexBasic"
+git = "https://github.com/leanprover/hex-basic.git"
+rev = "f3ec4bd78149d07b4fd2372010563334f285b37e"
+
+[[require]]
+name = "HexArith"
+git = "https://github.com/leanprover/hex-arith.git"
+rev = "5ae42d0127e49eb3973ae01a5304a7adb2a9ee65"
+
+[[require]]
+name = "HexModular"
+git = "https://github.com/leanprover/hex-modular.git"
+rev = "e06542b296abf09ff37c441dd3cb84f84a4ac6c0"
+
+[[require]]
+name = "HexModArith"
+git = "https://github.com/leanprover/hex-mod-arith.git"
+rev = "2688c3795438f41788bbaf2b32f9de7ab95d0916"
+
+[[require]]
+name = "HexPoly"
+git = "https://github.com/leanprover/hex-poly.git"
+rev = "abd5af1e8e95d110a4a38466de98e079670a9fdf"
+
+[[require]]
+name = "HexPolyFast"
+git = "https://github.com/leanprover/hex-poly-fast.git"
+rev = "940c806ea055a71492be413b8bd547439d07013e"
+
+[[require]]
+name = "HexPolyZ"
+git = "https://github.com/leanprover/hex-poly-z.git"
+rev = "9a6908a4d088034b75c0ca3aca986f7734693226"
+
+[[require]]
+name = "HexPolyFp"
+git = "https://github.com/leanprover/hex-poly-fp.git"
+rev = "af043a29afc4a51aab2ed46dfd0f4b3f35866161"
+
+[[require]]
+name = "HexMatrix"
+git = "https://github.com/leanprover/hex-matrix.git"
+rev = "9ddb48e6f3749621903c6f47217293fd32770b94"
+
+[[require]]
+name = "HexDeterminant"
+git = "https://github.com/leanprover/hex-determinant.git"
+rev = "63ac605db0f09621b7f783537761609ddbc1a8c7"
+
+[[require]]
+name = "HexBareiss"
+git = "https://github.com/leanprover/hex-bareiss.git"
+rev = "92185d7aa38c681038abf00fdef743883b41dad7"
+
+[[require]]
+name = "HexRowReduce"
+git = "https://github.com/leanprover/hex-row-reduce.git"
+rev = "69a52b120d8b51925bae4513f8aaf552fcc4170d"
+
+[[require]]
+name = "HexGramSchmidt"
+git = "https://github.com/leanprover/hex-gram-schmidt.git"
+rev = "c1e79db744e3352b9bd55b4a77479cae2f0ac399"
+
+[[require]]
+name = "HexLLL"
+git = "https://github.com/leanprover/hex-lll.git"
+rev = "70f0eaecf3f70fc842d8ea0a82b29a10b3820aa0"
+
+[[require]]
+name = "HexGFqRing"
+git = "https://github.com/leanprover/hex-gfq-ring.git"
+rev = "b0a9743feed772fdc1f466898f7ab0228dae0fc4"
+
+[[require]]
+name = "HexHensel"
+git = "https://github.com/leanprover/hex-hensel.git"
+rev = "ce5b54edb3c6dd94eedf7afffaf03068d546e410"
+
+[[require]]
+name = "HexBerlekamp"
+git = "https://github.com/leanprover/hex-berlekamp.git"
+rev = "4328593ccd49c2364deb75db7dc7e96a0a88800d"
+
+[[require]]
+name = "HexPrimality"
+git = "https://github.com/leanprover/hex-primality.git"
+rev = "a1c09bf31790cc6f9d4869d97fcd736c1ef7ef68"
+
+[[require]]
+name = "HexBerlekampZassenhaus"
+git = "https://github.com/leanprover/hex-berlekamp-zassenhaus.git"
+rev = "8dd9ef54a8be6aba85de9d78efab37fdd2f9d53b"
+
+[[lean_lib]]
+name = "BenchCommon"
+
+[[lean_exe]]
+name = "zmul"
+root = "BenchZmul"
+
+[[lean_exe]]
+name = "zgcd"
+root = "BenchZgcd"
+
+[[lean_exe]]
+name = "zfactor"
+root = "BenchZfactor"
+
+[[lean_exe]]
+name = "fpfactor"
+root = "BenchFpfactor"
+
+[[lean_exe]]
+name = "fpmul"
+root = "BenchFpmul"
+
+[[lean_exe]]
+name = "det"
+root = "BenchDet"
+
+[[lean_exe]]
+name = "rank"
+root = "BenchRank"
+
+[[lean_exe]]
+name = "lll"
+root = "BenchLll"
+moreLinkArgs = ["-ldl"]
+
+[[lean_exe]]
+name = "isprime"
+root = "BenchIsprime"

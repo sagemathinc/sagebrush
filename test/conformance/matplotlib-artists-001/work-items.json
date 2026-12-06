@@ -1,0 +1,946 @@
+{
+  "format": 1,
+  "area": "Python plotting",
+  "product_issues": [
+    4157,
+    4158
+  ],
+  "accounting": {
+    "rows": 33,
+    "exact": 0,
+    "capability_gap_rows": 33,
+    "wrong_artist_geometry_observations": 0,
+    "tolerance_rows": 0
+  },
+  "groups": [
+    {
+      "issue": 4157,
+      "cases": [
+        "MA001-A01",
+        "MA001-A02",
+        "MA001-A03",
+        "MA001-A04",
+        "MA001-A05",
+        "MA001-A06",
+        "MA001-A07",
+        "MA001-A08",
+        "MA001-A09",
+        "MA001-A10",
+        "MA001-A11",
+        "MA001-A12",
+        "MA001-A13",
+        "MA001-A14",
+        "MA001-A15",
+        "MA001-A16",
+        "MA001-A17",
+        "MA001-A18",
+        "MA001-A18"
+      ],
+      "gap": "Axes.arrow / pyplot.arrow entry-point refusals; existing facade available. A18 additionally records unavailable pyplot.sca prerequisite. A18 additionally records unavailable pyplot.sca prerequisite."
+    },
+    {
+      "issue": 4158,
+      "cases": [
+        "MA001-T01",
+        "MA001-T02",
+        "MA001-T03",
+        "MA001-T04",
+        "MA001-T05",
+        "MA001-T06",
+        "MA001-T07",
+        "MA001-T08",
+        "MA001-T09",
+        "MA001-T10",
+        "MA001-T11",
+        "MA001-T12",
+        "MA001-T13",
+        "MA001-T14",
+        "MA001-T15"
+      ],
+      "gap": "Axes.table entry-point refusal; existing facade available."
+    },
+    {
+      "area": "Python plotting",
+      "gap": "Existing observer primitives: missing get_autoscalex_on/get_autoscaley_on, patches/tables; limit tuples have equal displayed numbers in initial state but builtin float versus original numpy.float64 boxing. Kept visible, not counted as 32 wrong-number bugs.",
+      "issues": [
+        4157,
+        4158
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "MA001-A01",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A02",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A03",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A04",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "module 'matplotlib.pyplot' has no attribute 'arrow': matplotlib's pyplot.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A05",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A06",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A07",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A08",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A09",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A10",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A11",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A12",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A13",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A14",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A15",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A16",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A17",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'arrow': matplotlib's Axes.arrow is not in Sagebrush yet (to find what is: sagebrush --search arrow --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-A18",
+      "area": "Python plotting",
+      "issue": 4157,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation",
+        "other_axes_counts"
+      ],
+      "operation": {
+        "error": {
+          "message": "module 'matplotlib.pyplot' has no attribute 'sca': matplotlib's pyplot.sca is not in Sagebrush yet (to find what is: sagebrush --search sca --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual pyplot.sca prerequisite refusal before pyplot.arrow; neither current-axes routing nor artist geometry agrees. Both axes counts remain independently observed as getter gaps."
+    },
+    {
+      "id": "MA001-T01",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T02",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T03",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T04",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T05",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T06",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T07",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T08",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T09",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T10",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T11",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T12",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T13",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "artist",
+        "artist_after_layout",
+        "axes_after",
+        "axes_after_layout",
+        "axes_before",
+        "axes_counts",
+        "mutation",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T14",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    },
+    {
+      "id": "MA001-T15",
+      "area": "Python plotting",
+      "issue": 4158,
+      "kind": "capability-gap",
+      "changed_channels": [
+        "axes_after",
+        "axes_before",
+        "axes_counts",
+        "operation"
+      ],
+      "operation": {
+        "error": {
+          "message": "'Axes' object has no attribute 'table': matplotlib's Axes.table is not in Sagebrush yet (to find what is: sagebrush --search table --mode python, or the search box)",
+          "phase": "operation",
+          "type": {
+            "module": "builtins",
+            "name": "AttributeError"
+          }
+        },
+        "status": "error"
+      },
+      "disposition": "Actual entry-point refusal; zero structured artist agreement. Independent axes/getter and boxing differences remain pinned."
+    }
+  ]
+}
