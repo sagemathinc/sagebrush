@@ -2243,13 +2243,18 @@ class Axes:
         # passes them all to plot; more groups each stepped, an x not given the indices)
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
-        groups, none_x = _plot_groups((x, y) + tuple(args))
+        # (step's x and y are always data, a string y too; its format and any more groups follow)
+        fmt0 = args[0] if args and isinstance(args[0], str) else ""
+        more, more_none = _plot_groups(args[1 if fmt0 else 0:])
+        groups = [(_rows(x), _rows(y), fmt0)] + more
+        none_x = ({0} if x is None else set()) | {k + 1 for k in more_none}
         self._check_plot_groups(groups, none_x, kw)
         if len(groups) > 1:
             out = []
             for gx, gy, gfmt in groups:
-                out += self.step(list(builtin_range(len(gy))) if gx is None else gx, gy, *([gfmt] if gfmt else []),
-                                 where=where, **kw)
+                # (an x not given: the indices of y's rows, one for a single value)
+                gx = list(builtin_range(_plot_shape(gy)[0])) if gx is None else gx
+                out += self.step(gx, gy, *([gfmt] if gfmt else []), where=where, **kw)
             return out
         x, y, fmt = groups[0]
         fmt = (fmt,) if fmt else ()

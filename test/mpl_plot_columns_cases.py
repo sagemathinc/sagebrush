@@ -84,3 +84,9 @@ def scatter_rows(ax):
 
 
 case("scatter one-value NumPy rows", scatter_rows)
+# step: a later group of one value (x the index 0), a 0-d array too; step's own y is data even when a string; an x
+# given as None refused
+case("step later group of one value", lambda ax: ax.step([0, 1], [2, 3], "-", 8))
+case("step later group, 0-d array", lambda ax: ax.step([0, 1], [2, 3], "-", np.array(8)))
+case("step string y", lambda ax: ax.step([0], "0", "-"))
+case("step x None", lambda ax: ax.step(None, [1, 2]))
