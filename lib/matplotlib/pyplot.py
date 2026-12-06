@@ -245,9 +245,20 @@ class Line2D:
         self.set_xdata(x)
         self.set_ydata(y)
 
+    def _hold_limits(self):
+        # (the Axes' data limits stay those of the data the line was plotted with, as matplotlib's dataLim, which
+        # set_xdata and set_ydata don't change: the line's box for autoscaling held as it is now)
+        p = self._prim
+        if "bbox" not in p.__dict__:
+            held = p.bbox()
+            p.bbox = lambda held=held: held
+            # (and its coordinates as plotted, which a log axis's autoscaling reads)
+            p._plotted_xs, p._plotted_ys = list(p.xs), list(p.ys)
+
     def set_xdata(self, x):
         # (drawn as before; the values as given kept for get_xdata)
         self._mark_stale("x")
+        self._hold_limits()
         p = self._prim
         p.xs = [None if v is None else float(v) for v in _list(x)]
         p._xgiven = list(p.xs)
@@ -255,6 +266,7 @@ class Line2D:
     def set_ydata(self, y):
         # (drawn as before; the values as given kept for get_ydata)
         self._mark_stale("y")
+        self._hold_limits()
         p = self._prim
         p.ys = [None if v is None else float(v) for v in _list(y)]
         p._ygiven = list(p.ys)
@@ -2846,7 +2858,8 @@ class Axes:
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
         'scaled', 'auto', 'image', 'square' (each autoscaling again first; 'tight', 'scaled', 'image' and 'square'
-        then keep the limits as they are); emit= passed on to set_xlim and set_ylim."""
+        then keep the limits as they are); emit= passed on to set_xlim and set_ylim.
+        Ported from Matplotlib 3.11.1's _AxesBase.axis (matplotlib License), its options and messages."""
         emit = kw.pop("emit", True)
         if isinstance(arg, (str, bool)):
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
@@ -3366,6 +3379,7 @@ class Figure:
     def _svg(self, background=True, grow=True, raster=False):
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
+        self._recache_lines()
         svg = _drawn(raster, lambda: render_svg(
             self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow))
         # (a facecolor the program gave, or set in rcParams, colors the
@@ -3402,6 +3416,14 @@ class Figure:
 
     def description(self):
         return describe_svg(self._svg())
+
+    def _recache_lines(self):
+        # (a draw remakes each line's processed data, as matplotlib's recache when drawing: a coordinate set since
+        # is read afresh after it)
+        for ax in self.axes:
+            for p in getattr(ax, "_prims", ()):
+                if getattr(p, "_stale", None):
+                    p._proc, p._stale = None, set()
 
     def savefig(self, fname, *, transparent=None, dpi=None, format=None, metadata=None, bbox_inches=None,
                 pad_inches=None, facecolor=None, edgecolor=None, **kw):

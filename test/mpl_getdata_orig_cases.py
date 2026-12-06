@@ -78,3 +78,20 @@ def swapped(ax):
 
 case("swapped", swapped)
 case("x after an incompatible y", lambda ax: (lambda l: (l.set_ydata([9, 10]), vals(l.get_xdata(orig=False))))(ax.plot([1, 2, 3], [4, 5, 6])[0]))
+
+
+# a draw remakes the processed data: after a new y and a draw, x is read broadcast
+def after_draw(ax, draw):
+    (l,) = ax.plot([7], [3])
+    l.set_ydata([3, 4, 5])
+    draw(ax.figure)
+    return vals(l.get_xdata(orig=False))
+
+
+def save(fig):
+    import io
+    fig.savefig(io.BytesIO(), format="svg")
+
+
+case("x after a new y and savefig", lambda ax: after_draw(ax, save))
+case("x after a new y and canvas.draw", lambda ax: after_draw(ax, lambda f: f.canvas.draw()))
