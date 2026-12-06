@@ -207,7 +207,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
       created = await vm.create({ run, shard });
     } catch (e) {
       const code = String(e?.code ?? "create");
-      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20), detail: clean(e?.message, 300) });
+      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20), detail: detailOf(e) });
     }
     name = created.name;
     setName(name);
@@ -226,7 +226,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code });
     return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code });
   } catch (e) {
-    return out("infra", { why: "error", detail: clean(e?.message ?? e, 300) });
+    return out("infra", { why: "error", detail: detailOf(e) });
   }
 }
 
@@ -255,6 +255,9 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
   if (details.length) Object.defineProperty(line, DETAILS, { value: details, enumerable: false });
   return line;
 }
+// (an error's words for the log: a VmError's (code set), which are the controller's own and gcpWhy's allowlist; of any
+//  other error only its class, as its message may quote anything)
+const detailOf = (e) => (typeof e?.code === "string" ? clean(e.message, 300) : clean(e?.name ?? "error", 60));
 // (a line's attempts' own words: a symbol, never serialized; empty for a line without them)
 const DETAILS = Symbol("details");
 export const detailsOf = (line) => line?.[DETAILS] ?? [];

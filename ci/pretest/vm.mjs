@@ -48,25 +48,38 @@ const HOSTKEY = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
 const SSH_USER = "pretest";
 const GONE = new Set(["STOPPING", "STOPPED", "TERMINATED", "SUSPENDING", "SUSPENDED"]);
 
-// Text for a log line (GCP's words on a refusal, or an error made from them): line breaks and tabs become spaces and
-// every other non-printable is removed first, so nothing can split a token past its rule; then anything token-shaped is
-// redacted (a bearer value, an OAuth access token, a JWT of 2 to 5 parts, a GitHub token, a long key-like run, a
-// standard Base64 key); then the whole is clipped to `max`, so a clipped token's prefix can't get through either
-const TOKENISH = [
-  /\bBearer\b[\s:=]+\S+/gi, /\bya29\.[\w.-]+/g, /\bey[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]*){1,4}/g,
-  /\b(?:gh[pousr]_|github_pat_)\w+/g, /[A-Za-z0-9+_=-]{40,}/g, /[A-Za-z0-9+\/]{40,}={0,2}/g,
-];
+// Text for a log line made of the controller's own words (a VmError's message: fixed text, names and gcpWhy's output):
+// printable characters only, clipped to `max`
 export function clean(text, max = 200) {
   let m;
   try { m = String(text ?? ""); } catch { return ""; }
-  m = m.replace(/[\t\n\r\f\v]/g, " ").replace(/[^\x20-\x7e]/g, "");
-  for (const re of TOKENISH) m = m.replace(re, "[redacted]");
-  m = m.trim();
+  m = m.replace(/[\t\n\r\f\v]/g, " ").replace(/[^\x20-\x7e]/g, "").trim();
   if (m.length <= max) return m;
   return max > 3 ? m.slice(0, max - 3) + "..." : m.slice(0, Math.max(0, max));
 }
-// GCP's own words on a refusal (error.message: the permission and the resource it names, which a reason alone doesn't)
-export const gcpWhy = (r, max = 200) => clean(r?.json?.error?.message, max);
+
+// GCP's refusal, by ALLOWLIST, never its free text (which can't be shown free of credentials by any set of patterns:
+// Codex on #4644): its status code and reasons (words), the permission names its message names (compute.images.list),
+// and the resource paths it names (projects/<id>/global|zones/<zone>/<kind>/<name>); anything else in the message is
+// "[rest omitted]".  The words and paths are what say why a call was refused; nothing in them is a credential.
+const WORD = /^[A-Za-z_]{1,40}$/;
+const PERMISSION = /^[a-z]+(?:\.[a-zA-Z]+)+$/;
+const RESOURCE = /^projects\/[a-z][a-z0-9-]{4,28}[a-z0-9]\/(?:global|zones\/[a-z]+-[a-z]+[0-9]+-[a-z])\/[a-zA-Z]+\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const safeWord = (w) => (typeof w === "string" && WORD.test(w) ? w : w ? "[omitted]" : "");
+export function gcpWhy(r) {
+  const e = r?.json?.error;
+  if (e === null || typeof e !== "object") return "";
+  const head = [];
+  if (typeof e.status === "string" && /^[A-Z_]{1,40}$/.test(e.status)) head.push(e.status);
+  for (const x of Array.isArray(e.errors) ? e.errors.slice(0, 5) : []) if (typeof x?.reason === "string" && WORD.test(x.reason) && !head.includes(x.reason)) head.push(x.reason);
+  const msg = typeof e.message === "string" ? e.message : "";
+  const words = msg.split(/[\s'"`,;()[\]{}<>]+/).map((w) => w.replace(/[.:]+$/, "")).filter(Boolean);
+  const perms = [...new Set(words.filter((w) => PERMISSION.test(w)))].slice(0, 5);
+  const paths = [...new Set(words.map((w) => (w.includes("projects/") ? w.slice(w.indexOf("projects/")) : w)).filter((w) => RESOURCE.test(w)))].slice(0, 3);
+  const parts = [head.join(" "), perms.join(" "), paths.join(" ")].filter(Boolean);
+  if (msg.trim()) parts.push("[rest omitted]");
+  return parts.join("; ");
+}
 
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
@@ -281,10 +294,10 @@ export function pretestVm(opts = {}) {
             // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of
             //  rights is neither, and stops here: it means the project isn't as the setup script left it)
             const reason = String(r.json?.error?.errors?.[0]?.reason ?? r.json?.error?.status ?? "");
-            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403 ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
-            if (r.status === 400) throw new VmError("request", `insert ${name}: 400 ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
-            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: reason.slice(0, 60), ...(gcpWhy(r) ? { message: gcpWhy(r) } : {}) });
-            lastRefusal = `${r.status} ${reason.slice(0, 60)}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`;
+            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            if (r.status === 400) throw new VmError("request", `insert ${name}: 400${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: safeWord(reason), ...(gcpWhy(r) ? { message: gcpWhy(r) } : {}) });
+            lastRefusal = `${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`;
             continue;
           }
           // (no operations right: the instance itself says whether the insert took)
