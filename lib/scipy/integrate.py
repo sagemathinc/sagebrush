@@ -425,6 +425,17 @@ class OdeSolver:
     TOO_SMALL_STEP = "Required step size is less than spacing between numbers."
 
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
+        self._set_state(t0, y0, t_bound, support_complex)
+        self.vectorized = vectorized
+        g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, "solve_ivp")
+
+        def counted(t, y):
+            self.nfev += 1
+            return g(t, y)
+        self._fun = counted
+
+    def _set_state(self, t0, y0, t_bound, support_complex):
+        """The part of __init__ that depends on t0, y0 and t_bound (ode.integrate's restart redoes only this)."""
         self.t_old = None
         self.t = float(t0)
         y0 = np.asarray(y0)
@@ -440,13 +451,6 @@ class OdeSolver:
         self._complex = is_complex
         self.n = len(self._y)
         self.t_bound = float(t_bound)
-        self.vectorized = vectorized
-        g = _wrap_fun(fun, self.n, is_complex, False, (), vectorized, "solve_ivp")
-
-        def counted(t, y):
-            self.nfev += 1
-            return g(t, y)
-        self._fun = counted
         self.direction = (1.0 if t_bound > t0 else -1.0) if t_bound != t0 else 1.0
         self.status = "running"
         self.nfev = 0
@@ -509,6 +513,18 @@ class _RungeKutta(OdeSolver):
             raise ValueError("`max_step` must be positive.")
         self.max_step = float(max_step)
         self._rtol, self._atol = _tolerances(rtol, atol, self.n)
+        self._first_step = first_step
+        self._begin(t0, t_bound)
+
+    def _restart(self, t0, y0, t_bound):
+        """Start again at (t0, y0) towards t_bound, exactly as a new solver with the same fun and options would: the
+        wrapped fun and the validated tolerances are kept; the first step is chosen afresh."""
+        self._set_state(t0, y0, t_bound, True)
+        self.y_old = None
+        self._begin(t0, t_bound)
+
+    def _begin(self, t0, t_bound):
+        first_step = self._first_step
         self._f = self._fun(self.t, self._y)
         tab = self._tab
         if first_step is None:
@@ -1056,6 +1072,7 @@ class ode:
         self._integrator = None
         self._success = None
         self._code = None
+        self._solver = None
 
     @property
     def y(self):
@@ -1068,6 +1085,7 @@ class ode:
             y = y.reshape(1)
         self._y = y
         self.t = t
+        self._solver = None
         if self._integrator is None:
             self.set_integrator("")
         self._success = True
@@ -1097,17 +1115,20 @@ class ode:
         self._integrator = {"name": name, "method": method, "rtol": p.get("rtol", rtol), "atol": p.get("atol", atol),
                             "nsteps": int(p.get("nsteps", nsteps)), "max_step": p.get("max_step", 0.0) or math.inf,
                             "first_step": p.get("first_step", 0.0) or None}
+        self._solver = None
         self._success = True
         return self
 
     def set_f_params(self, *args):
         """Set extra parameters for f: f(t, y, *args)."""
         self.f_params = args
+        self._solver = None
         return self
 
     def set_jac_params(self, *args):
         """Set extra parameters for the Jacobian (accepted: Sagebrush's integrators don't call it)."""
         self.jac_params = args
+        self._solver = None
         return self
 
     def set_solout(self, solout):
@@ -1131,10 +1152,29 @@ class ode:
             what = "lsoda" if it["name"] == "lsoda" else "vode(method='bdf')"
             warnings.warn("scipy.integrate.ode: %s is integrated with a non-stiff Runge-Kutta solver in Sagebrush, "
                           "not SciPy's stiff/multistep method" % what, RuntimeWarning, stacklevel=2)
-        cls = DOP853 if it["name"] == "dop853" else RK45
         f, args = self.f, self.f_params
-        solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
-                     rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
+        # (the solver of the last call is restarted at (self.t, self.y) when nothing it was built from has changed:
+        # f, f_params, the integrator and its options, y's kind and shape. A restart is a new solver's every step,
+        # the fresh first step included, so the values are a new solver's; only the wrapping of f and the
+        # validated tolerances are kept)
+        key = (it, f, args, it["rtol"], it["atol"], it["max_step"], it["first_step"])
+        shape = (self._y.dtype.kind, self._y.shape)
+        cached = getattr(self, "_solver", None)
+        if cached is not None and cached[1] == shape and all(u is v for u, v in zip(cached[0], key)):
+            solver = cached[2]
+            try:
+                solver._restart(self.t, self._y, t)
+            except BaseException:
+                self._solver = None
+                raise
+        else:
+            self._solver = None
+            cls = DOP853 if it["name"] == "dop853" else RK45
+            solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
+                         rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
+            # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call)
+            if all(v > 100 * _EPS for v in solver._rtol):
+                self._solver = (key, shape, solver)
         steps = 0
         while solver.status == "running":
             if steps >= it["nsteps"]:

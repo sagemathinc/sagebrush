@@ -154,3 +154,54 @@ for bad in (lambda: ode(None).set_integrator("zvode"), lambda: ode(lambda t, y: 
     "",
   ].join("\n"));
 });
+
+test("successive integrate() calls restart the kept solver: the values and f's calls of a new ode per call, bit for bit", () => {
+  // (the solver of the last call is kept, its wrapped f and tolerances reused, and restarted with a fresh first step at
+  // (r.t, r.y): exactly what a new solver does, so the results are a fresh ode's for each call. set_f_params,
+  // set_initial_value and set_integrator drop it, as does a changed y kind or shape)
+  const out = py(`
+import numpy as np
+from scipy.integrate import ode
+calls = []
+def f(t, y, a):
+    calls.append(t)
+    return [y[1], -a * y[0] + 0.1 * np.sin(t)]
+def kept(name, ts):
+    r = ode(f).set_integrator(name).set_initial_value([1.0, 0.0], 0.0).set_f_params(2.0)
+    out, same = [], []
+    for k, t in enumerate(ts):
+        if k == 6:
+            r.set_f_params(3.0)
+        if k == 9:
+            r.set_initial_value(r.y * 0.5, r.t)
+        if k == 12:
+            r.set_integrator(name, rtol=1e-9)
+        before = r._solver
+        out.append([v.hex() for v in r.integrate(t).tolist()] + [r.t.hex(), r.get_return_code()])
+        same.append(before is not None and before[2] is r._solver[2])
+    return out, same
+def fresh(name, ts):
+    y, t0, a, opts, out = [1.0, 0.0], 0.0, 2.0, {}, []
+    for k, t in enumerate(ts):
+        if k == 6:
+            a = 3.0
+        if k == 9:
+            y = [v * 0.5 for v in y]
+        if k == 12:
+            opts = {"rtol": 1e-9}
+        r = ode(f).set_integrator(name, **opts).set_initial_value(y, t0).set_f_params(a)
+        y, t0 = r.integrate(t).tolist(), t
+        out.append([v.hex() for v in y] + [r.t.hex(), r.get_return_code()])
+    return out
+ts = [0.01, 0.02, 0.5, 0.5, 1.3, 1.0, 0.7, 0.71, 2.0, 2.5, 2.6, 2.4, 3.0, 3.5, -1.0]
+for name in ("dopri5", "dop853"):
+    del calls[:]
+    a, same = kept(name, ts)
+    ca = list(calls)
+    del calls[:]
+    b = fresh(name, ts)
+    print(name, a == b, ca == calls, "".join("k" if s else "." for s in same))
+`);
+  // (a new solver at the first call and at each call after a set_* (calls 6, 9 and 12); kept at every other)
+  assert.equal(out, ["dopri5 True True .kkkkk.kk.kk.kk", "dop853 True True .kkkkk.kk.kk.kk", ""].join("\n"));
+});
