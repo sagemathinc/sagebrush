@@ -166,12 +166,16 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     // (every ci/pretest entry script has this same guard, comparing argv[1]'s real path; none compares it as given)
     // (with --preserve-symlinks-main, import.meta.url keeps the link's path: the service still starts)
     const pl = spawnSync(process.execPath, ["--preserve-symlinks-main", entry], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
-    ok(pl.status === 1 && /^controller: the service, /m.test(pl.stdout), `... and with --preserve-symlinks-main too (exit ${pl.status}; ${JSON.stringify(pl.stdout.split("\n")[0].slice(0, 100))})`);
+    // (exactly one service: the entry, never also the copy service.mjs imports by its other path (Codex, Dec 6: two loops
+    //  on a node without import.meta.main))
+    const banners = (pl.stdout.match(/^controller: the service, /gm) ?? []).length;
+    ok(pl.status === 1 && banners === 1, `... and with --preserve-symlinks-main too, exactly one service (exit ${pl.status}; ${banners} banners)`);
     // (every ci/pretest entry script has this same guard: node's import.meta.main, else argv[1] as given or resolved)
-    const guard = 'if (typeof import.meta.main === "boolean") return import.meta.main;\n  try { return [process.argv[1], realpathSync(process.argv[1])].some((p) => import.meta.url === pathToFileURL(p).href); } catch { return false; }';
+    const guard = 'if (typeof import.meta.main === "boolean") return import.meta.main;';
+    const fallback = 'try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }';
     for (const f of ["controller", "oneshot", "service", "table", "worker-run"]) {
       const src = readFileSync(join(root, "ci", "pretest", `${f}.mjs`), "utf8");
-      ok(src.includes(guard) && !src.includes("pathToFileURL(process.argv[1]"), `${f}.mjs's entry guard is import.meta.main, else argv[1] as given or resolved`);
+      ok(src.includes(guard) && src.includes(fallback) && !src.includes("pathToFileURL(process.argv[1]"), `${f}.mjs's entry guard is import.meta.main, else exactly one of argv[1] as given or resolved`);
     }
   } finally {
     rmSync(d3, { recursive: true, force: true });

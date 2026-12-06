@@ -394,12 +394,14 @@ export function writeOut(out, r) {
   return text;
 }
 
-// (whether node was started with this file: node's own import.meta.main where it has one (24.2+), else argv[1] as given
-//  or with its links resolved, as import.meta.url is either, by --preserve-symlinks-main; ctl-1 runs ci/pretest through
-//  /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
 const isMain = () => {
   if (typeof import.meta.main === "boolean") return import.meta.main;
-  try { return [process.argv[1], realpathSync(process.argv[1])].some((p) => import.meta.url === pathToFileURL(p).href); } catch { return false; }
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
 };
 if (isMain()) {
   let a;
