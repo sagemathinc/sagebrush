@@ -228,4 +228,21 @@ axs[1, 1].twinx().plot([0, 1], [5, 6])
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (a twin's hidden right tick labels take no room; its label's pad does)
+    ("twinx_labelright_off", """
+fig, ax = plt.subplots()
+t = ax.twinx()
+t.set_yticks([0, 1], ["a very long label", "another long label"])
+t.tick_params(axis="y", labelright=False)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("twinx_labelpad", """
+fig, ax = plt.subplots()
+t = ax.twinx()
+t.set_yticks([10])
+t.set_ylabel("twin label", labelpad=15)
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]

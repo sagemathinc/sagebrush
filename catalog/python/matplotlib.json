@@ -762,8 +762,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
-      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_alpha, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label, visibility and clip_on are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), alpha (one, or one per segment), visible and clip_on; a zorder other than 2 is NotImplementedError (drawn in the order added); rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",
@@ -782,8 +782,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
-      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_alpha, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label, visibility and clip_on are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), alpha (one, or one per segment), visible and clip_on; a zorder other than 2 is NotImplementedError (drawn in the order added); rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",
@@ -802,8 +802,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
-      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_alpha, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label, visibility and clip_on are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), alpha (one, or one per segment), visible and clip_on; a zorder other than 2 is NotImplementedError (drawn in the order added); rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",
@@ -822,8 +822,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label and visibility are there.",
-      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), one alpha and visible; zorder, clip_on, rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
+      "Each segment is drawn as a line, the first carrying the legend entry. Of LineCollection's methods, get_segments, get_colors, get_linewidth, get_alpha, get_label, get_visible and the setters of colors, line widths, line styles, alpha, label, visibility and clip_on are there.",
+      "Keywords: colors (color, edgecolor), linestyles (linestyle, ls; their names, not dash patterns), linewidth(s) (lw), alpha (one, or one per segment), visible and clip_on; a zorder other than 2 is NotImplementedError (drawn in the order added); rasterized and others that change nothing drawn are passed over; Collection's other properties (cmap, hatch, ...) and data= are NotImplementedError, an unknown keyword Matplotlib's AttributeError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",

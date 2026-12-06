@@ -194,3 +194,122 @@ def twinx_legends():
     return [t.get_text() for t in ax.legend().get_texts()], [t.get_text() for t in ax2.legend().get_texts()]
 case("twinx legends", twinx_legends)
 
+
+
+# ---- the review's cases: nonfinite segments, empty collections, colors, alpha, widths, styles, keyword order
+def nonfinite_ends():
+    # (a segment with a nonfinite end empty, out of the limits)
+    fig, ax = plt.subplots()
+    a = ax.hlines([1, 2], [np.nan, 10], [0, 20])
+    out = [segs(a), lim(ax.get_xlim()), lim(ax.get_ylim())]
+    fig, ax = plt.subplots()
+    b = ax.vlines([1, 2, np.inf], 0, [np.inf, 3, 1])
+    return out + [segs(b), lim(ax.get_xlim()), lim(ax.get_ylim())]
+case("nonfinite ends", nonfinite_ends)
+
+
+def empty_collection():
+    # (an artist all the same: numbered, in the legend, its state kept; no limits asked for)
+    fig, ax = plt.subplots()
+    a = ax.hlines([], 0, 1, label="empty")
+    line, = ax.plot([1, 2])
+    ax2 = plt.subplots()[1]
+    b = ax2.vlines([], 0, 1, visible=False, alpha=0.25)
+    b.set_color("r")
+    return (a.get_label(), line.get_label(), [t.get_text() for t in ax.legend().get_texts()], b.get_visible(),
+            b.get_alpha(), colors(b), segs(b), lim(ax2.get_xlim()), lim(ax2.get_ylim()))
+case("empty collection", empty_collection)
+
+
+def alpha_setter():
+    fig, ax = plt.subplots()
+    c = ax.hlines(1, 0, 1, colors="#ff000040", alpha=0.9)
+    out = [colors(c)]
+    c.set_alpha(None)
+    out += [colors(c), c.get_alpha()]
+    try:
+        c.set_alpha(1.5)
+    except ValueError as e:
+        out.append(str(e))
+    return out
+case("alpha setter", alpha_setter)
+
+
+def color_specs():
+    ax = plt.subplots()[1]
+    return (colors(ax.hlines([1, 2], 0, 1, colors=("red", 0.2))), colors(ax.hlines([1, 2], 0, 1, colors=["none", "red"], alpha=0.5)),
+            colors(ax.hlines([1, 2], 0, 1, colors=[])), colors(ax.hlines(1, 0, 1, colors=[(0, 0, 1), "C1"], alpha=[0.2, 0.8])))
+case("color specs", color_specs)
+
+
+def width_types():
+    ax = plt.subplots()[1]
+    return [(type(w).__name__, np.asarray(w).tolist()) for w in (
+        ax.hlines(1, 0, 1, linewidths=None).get_linewidth(), ax.hlines(1, 0, 1, linewidths=[1, 2]).get_linewidth(),
+        ax.hlines(1, 0, 1, linewidths=3).get_linewidth(), ax.hlines(1, 0, 1, lw=[1, 2], linestyles=["-", "--"]).get_linewidth(),
+        ax.hlines(1, 0, 1).get_linewidth())]
+case("width types", width_types)
+
+
+case("empty bad style", lambda: plt.subplots()[1].hlines([], 0, 1, linestyles="foo"))
+case("bad style in a list", lambda: plt.subplots()[1].hlines(1, 0, 1, linestyles=["solid", "foo"]))
+case("broadcast before keywords", lambda: plt.subplots()[1].hlines(1, [0, 1], 1, foo=1))
+
+
+# ---- twins: pyplot's current Axes, shared ticks, tick parameters, place, cla
+def twin_current():
+    fig, ax = plt.subplots()
+    t = ax.twinx()
+    a = plt.subplot(111)
+    plt.plot([0, 1], [10, 11])
+    return a is ax, plt.gca() is ax, lim(ax.get_ylim()), lim(t.get_ylim())
+case("subplot after twinx", twin_current)
+
+
+def ticks_of(*axs):
+    return [([float(v) for v in a.get_xticks()], [t.get_text() for t in a.get_xticklabels()]) for a in axs]
+
+
+def twin_of_twin_ticks():
+    fig, ax = plt.subplots()
+    t = ax.twinx()
+    u = t.twinx()
+    u.set_xticks([0.23, 0.53], ["x", "y"])
+    return ticks_of(ax, t, u)
+case("twin of twin ticks", twin_of_twin_ticks)
+
+
+def shared_ticks():
+    # (ticks set on a twin of a shared x axis: every Axes sharing it, the labels hidden above the last row)
+    fig, (a, b) = plt.subplots(2, 1, sharex=True)
+    t = a.twinx()
+    t.set_xticks([0.23, 0.53], ["x", "y"])
+    out = ticks_of(a, b, t)
+    fig, (a, b) = plt.subplots(1, 2, sharex=True)
+    b.set_xticks([0.1, 0.7])
+    return out + ticks_of(a)
+case("shared ticks", shared_ticks)
+
+
+def twin_tick_params():
+    fig, ax = plt.subplots()
+    t = ax.twinx()
+    t.set_xticks([0.2, 0.5], ["a", "b"], rotation=45)
+    t.set_yticks([0.2, 0.5], ["c", "d"], rotation=45)
+    out = [[x.get_rotation() for x in a] for a in (ax.get_xticklabels(), t.get_xticklabels(), t.get_yticklabels())]
+    t.tick_params(axis="x", labelbottom=False)
+    return out, t.get_xticklabels(), len(ax.get_xticklabels())
+case("twin tick params", twin_tick_params)
+
+
+def twin_place():
+    fig, ax = plt.subplots()
+    t = ax.twinx()
+    t.set_position([0.2, 0.3, 0.4, 0.5])
+    out = [box(ax), box(t)]
+    fig, ax = plt.subplots()
+    t = ax.twinx()
+    fig.colorbar(t.scatter([0, 1], [0, 1], c=[0, 1]), ax=t)
+    t.cla()
+    return out + [box(ax), box(t), len(fig.axes), t.get_adjustable()]
+case("twin place", twin_place)

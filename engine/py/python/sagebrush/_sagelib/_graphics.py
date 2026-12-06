@@ -744,9 +744,9 @@ class Line(Primitive):
         color = to_color(o.get("color"), "#1f77b4")
         out = ""
         if parts:
-            dash = DASHES.get(o.get("linestyle", "-"), None)
-            out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="round"%s%s/>' % (
-                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)),
+            dash = o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)
+            out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="%s"%s%s/>' % (
+                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)), o.get("cap", "round"),
                 ' stroke-dasharray="%s"' % dash if dash else "",
                 ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
@@ -2148,7 +2148,7 @@ class Panel:
         # (a reference line asked to autoscale its axis without a finite value: that axis too)
         prims = self._data_prims()
         nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments, Quiver)) and p.bbox() is None
-                                for p in prims)
+                                and not p.options.get("nodata") for p in prims)
         # (an inverted axis is a view set: data without a finite value keeps it, as matplotlib's mutated viewLim)
         nf = [(nonfinite or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
                                          and p.options.get("autoscale_request") for p in prims)))
@@ -2335,19 +2335,24 @@ class Panel:
         left = (lw + (ls + 6 if o.get("ylabel") else 0)) if o.get("axes", True) else 8
         return left, max(top, room), self._twin_right(w, h, top, bottom), bottom
 
+    def _right_room(self, yt):
+        # (a y axis on the right: its tick labels' room, unless a twin's are hidden (labelright=False))
+        o = self.options
+        return max([len(_strip_tags(s)) for _, s in yt] + [1]) * float(o.get("tick_size", 10.5)) * 0.61 + 10 \
+            if yt and (o.get("ytick_labels") is not False or not o.get("twin_host")) else 4
+
     def _twin_right(self, w, h, top, bottom):
-        """The right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
-        take there, their tick labels and labels"""
+        # (the right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
+        # take there, their tick labels and labels with their pads)
         right = 14
         for tw in self.options.get("twin_room") or ():
             t = tw.options
             if t.get("axes", True) is False:
                 continue
-            ts, ls = float(t.get("tick_size", 10.5)), float(t.get("label_size", 12))
             g = tw.ranges(max(w - 70, 50), max(h - top - bottom, 50))
             yt = tw.ticks(g[2], g[3], g[5], t.get("yticks"), t.get("yticklabels"), max(3, int(h / 70)), "y")
-            room = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
-            right = max(right, room + (ls + 6 if t.get("ylabel") else 0))
+            right = max(right, tw._right_room(yt) + (float(t.get("label_size", 12)) + 6 + float(t.get("ylabel_pad", 0))
+                                                     if t.get("ylabel") else 0))
         return right
 
     def svg(self, x, y, w, h):
@@ -2477,7 +2482,7 @@ class Panel:
                 lwr = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
                 pad = float(o.get("ylabel_pad", 0))
                 if right_y:
-                    cx = P.left + pw + lwr + ls * 0.55 + pad
+                    cx = P.left + pw + self._right_room(yt) + ls * 0.55 + pad
                     rot = 90 if o.get("ylabel_rotation") == 90 else -90
                 else:
                     cx, rot = P.left - lwr - ls * 0.55 - pad, -90
@@ -2548,7 +2553,8 @@ class Panel:
                 continue
             if right_y:
                 ytick.append("M%s %sh4" % (_fmt(P.left + P.w), _fmt(p[1])))
-                ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
+                if o.get("ytick_labels") is not False or not o.get("twin_host"):
+                    ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
                 continue
             ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-4" if frame else "-3"))
             if skip_y is not None and abs(v - skip_y) < 1e-12:
@@ -2762,7 +2768,7 @@ class Panel:
             if p.options.get("hidden"):
                 pass  # (an artist not drawn: its text, no swatch)
             elif p.kind in ("line", "axline"):
-                dash = DASHES.get(p.options.get("linestyle", "-"))
+                dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh22" stroke="%s" stroke-width="%s"%s%s/>' % (
                     _fmt(lx + 7), _fmt(cy), c, _fmt(p.options.get("thickness", 1.5)), ' stroke-dasharray="%s"' % dash if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
