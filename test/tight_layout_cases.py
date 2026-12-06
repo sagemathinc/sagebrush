@@ -245,4 +245,15 @@ t.set_ylabel("twin label", labelpad=15)
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (turned y tick labels, a twin's on the right too: each turned box's width is their room)
+    ("twinx_rotated_yticklabels", """
+fig, ax = plt.subplots()
+ax.set_yticks([0, 1], ["left label", "b"], rotation=60)
+t = ax.twinx()
+t.set_yticks([0, 1], ["a long right label", "c"])
+t.tick_params(axis="y", labelrotation=-35)
+t.set_ylabel("twin")
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]

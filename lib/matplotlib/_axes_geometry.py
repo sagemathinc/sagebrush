@@ -377,7 +377,7 @@ def ticklabels(ax, a):
         texts = _mpl_log_format(pos, lo, hi)
     else:
         texts = _mpl_labels(pos, lo, hi)
-    rot = float(ax._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
+    rot = float(ax._opts.get(a + "tick_rotation") or 0)
     return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
 
 

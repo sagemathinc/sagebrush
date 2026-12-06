@@ -2338,15 +2338,15 @@ class Panel:
         if o.get("exact"):
             return 0, (tts + 4 if o.get("title") and o.get("subtitle") else 0), 0, 0
         top, bottom, _, yt, room = self._margins(x, y, w, h)
-        lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
+        lw = _ytick_room(yt, ts, float(o.get("ytick_rotation") or 0))
         left = (lw + (ls + 6 if o.get("ylabel") else 0)) if o.get("axes", True) else 8
         return left, max(top, room), self._twin_right(w, h, top, bottom), bottom
 
     def _right_room(self, yt):
         # (a y axis on the right: its tick labels' room, unless a twin's are hidden (labelright=False))
         o = self.options
-        return max([len(_strip_tags(s)) for _, s in yt] + [1]) * float(o.get("tick_size", 10.5)) * 0.61 + 10 \
-            if yt and (o.get("ytick_labels") is not False or not o.get("twin_host")) else 4
+        return _ytick_room(yt, float(o.get("tick_size", 10.5)), float(o.get("ytick_rotation") or 0)) \
+            if o.get("ytick_labels") is not False or not o.get("twin_host") else 4
 
     def _twin_right(self, w, h, top, bottom):
         # (the right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
@@ -2380,7 +2380,7 @@ class Panel:
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
         right = self._twin_right(w, h, top, bottom)
-        lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
+        lw = _ytick_room(yt, ts, float(o.get("ytick_rotation") or 0))
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):
             # (matplotlib's axes: the box is the plot area; labels and the
@@ -2489,7 +2489,7 @@ class Panel:
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
                     _fmt(P.left + pw / 2), _fmt(P.top + ph + (ts * 1.75 if has_xt else 4) + ls * 1.0), _fmt(ls), _fill(o.get("label_color")), rich(xlabel, ls)))
             if ylabel:
-                lwr = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
+                lwr = _ytick_room(yt, ts, float(o.get("ytick_rotation") or 0))
                 pad = float(o.get("ylabel_pad", 0))
                 if right_y:
                     cx = P.left + pw + self._right_room(yt) + ls * 0.55 + pad
@@ -2535,6 +2535,8 @@ class Panel:
             skip_y = yv if (P.xlo < 0 < P.xhi and yv == 0.0) else None
         labels, ylabels, ytick = [], [], []
         xrot = float(o.get("xtick_rotation") or 0) % 360
+        # (turned y labels: _ytick_turned, matplotlib's rotation= and labelrotation; upright ones as before)
+        yrot = float(o.get("ytick_rotation") or 0) % 360
         for v, s in xt:
             p = P.map(v, P.ylo, clamp=False)
             if p is None:
@@ -2564,7 +2566,8 @@ class Panel:
             if right_y:
                 ytick.append("M%s %sh4" % (_fmt(P.left + P.w), _fmt(p[1])))
                 if o.get("ytick_labels") is not False or not o.get("twin_host"):
-                    ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
+                    ylabels.append(_ytick_turned(s, ts, yrot, P.left + P.w + 6, p[1], True) if yrot else
+                                   '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (_fmt(P.left + P.w + 6), _fmt(p[1]), s))
                 continue
             ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-4" if frame else "-3"))
             if skip_y is not None and abs(v - skip_y) < 1e-12:
@@ -2572,7 +2575,8 @@ class Panel:
             if o.get("ytick_labels") is False:  # (labelleft=False)
                 continue
             lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
-            ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (_fmt(lx), _fmt(p[1]), s))
+            ylabels.append(_ytick_turned(s, ts, yrot, lx, p[1], False) if yrot else
+                           '<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (_fmt(lx), _fmt(p[1]), s))
         # (minor ticks set: shorter marks, 2 points to the major ticks' 3.5, as matplotlib's, with their labels; none
         # where a major tick is, within 1e-5 of the view on the scale)
         mrk = o.get("markup")
@@ -2595,6 +2599,7 @@ class Panel:
             kept = [(v, (_mathdefault_svg(d) if d else "") if lab is None else (mrich(lab) if lab else ""))
                     for (v, lab), d in zip(kept, dflt)]
             mrot = float(o.get(a + "minor_rotation") or 0)
+            ymrot = mrot % 360
             for v, lab in kept:
                 p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
                 if p is None or not (min(lo_, hi_) <= v <= max(lo_, hi_)):
@@ -2608,15 +2613,16 @@ class Panel:
                 elif right_y:
                     ytick.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
                     if lab and o.get("yminor_labels") is not False:
-                        ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (
-                            _fmt(P.left + P.w + 6), _fmt(p[1]), lab))
+                        ylabels.append(_ytick_turned(lab, ts, ymrot, P.left + P.w + 6, p[1], True) if ymrot else
+                                       '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (
+                                           _fmt(P.left + P.w + 6), _fmt(p[1]), lab))
                 else:
                     ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
                     if lab and o.get("yminor_labels") is not False:
                         lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
-                        rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(lx), _fmt(p[1])) if mrot else ""
-                        ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle"%s>%s</text>' % (
-                            _fmt(lx), _fmt(p[1]), rot, lab))
+                        ylabels.append(_ytick_turned(lab, ts, ymrot, lx, p[1], False) if ymrot else
+                                       '<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (
+                                           _fmt(lx), _fmt(p[1]), lab))
         # (matplotlib's offset texts: x at the right end below the tick labels, y above the axis's top)
         offs = getattr(self, "_offset_text", {})
         if offs.get("x") and o.get("xtick_labels") is not False:
@@ -2840,6 +2846,34 @@ _ids = [0]
 def _next_id():
     _ids[0] += 1
     return _ids[0]
+
+
+def _ytick_room(yt, ts, rot=0.0):
+    """The room a y axis's tick labels yt take beside it, their pad included (4 for none): the widest label's box
+    turned rot degrees, as matplotlib measures a turned Text, its height the tick size"""
+    if not yt:
+        return 4
+    t = math.radians(rot)
+    return max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 * abs(math.cos(t)) + ts * abs(math.sin(t)) + 10
+
+
+def _ytick_turned(s, ts, rot, x, y, right):
+    """A y tick label s turned rot degrees as matplotlib's default rotation_mode places it, anchored at (x, y): the
+    turned box's right edge there (its left, on a right axis, ha 'left'), its top half an ascent above (va
+    'center_baseline'); the text drawn from its end nearer the axis, which a width estimated rather than measured
+    then doesn't move off it"""
+    t = math.radians(rot)
+    c, sn = math.cos(t), math.sin(t)
+    # (DejaVu Sans' ascent and height, matplotlib's least for a line: 0.76 and 1 of the size)
+    w, a, h = 0.6 * ts * len(_strip_tags(s)), 0.76 * ts, ts
+    turn = lambda px, py: (px * c - py * sn, px * sn + py * c)
+    xs, ys = zip(*(turn(px, py) for px in (0.0, w) for py in (0.0, -h)))
+    ox, oy = min(xs) if right else max(xs), max(ys) - a / 2
+    end = (c < -1e-9 if right else c > 1e-9) if abs(c) > 1e-9 else sn > 0
+    px, py = turn(w if end else 0.0, -a)
+    tx, ty = x + px - ox, y - py + oy
+    return '<text x="%s" y="%s" text-anchor="%s" transform="rotate(%s %s %s)">%s</text>' % (
+        _fmt(tx), _fmt(ty), "end" if end else "start", _fmt(-rot), _fmt(tx), _fmt(ty), s)
 
 
 def _strip_tags(s):

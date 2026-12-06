@@ -82,3 +82,68 @@ for which in ("major", None, "both"):
     print([w for w in ("M0", "M1", "m1", "m2") if ">%s<" % w in s])`]);
   assert.equal(out, "['m1', 'm2']\n['m1', 'm2']\n[]\n");
 });
+
+test("turned y tick labels drawn where matplotlib 3.11.1 puts them, major and minor, on the left and on a twin's right, by each way of asking", () => {
+  // (each label's drawn point (the end of its baseline nearer the axis, from which it is drawn) from its anchor (the
+  // tick's end and pad), y down, in pixels at 100 dpi: matplotlib 3.11.1's for 'a' (major) and 'c' (minor), from its
+  // Text._get_layout, DejaVu Sans measured; Sagebrush estimates the width, within 0.6 of these)
+  const want: Record<string, [string, number, number]> = {
+    "left 45": ["end", -2.36, 2.19], "left 90": ["end", -3.34, -5.28], "left 330": ["end", -5.28, 8.36], "left 135": ["start", -2.36, 3.45],
+    "right 45": ["start", 7.46, 8.55], "right 90": ["end", 10.55, -5.28], "right 330": ["start", 1.67, 3.86], "right 135": ["end", 7.46, -2.92],
+  };
+  const minor: Record<string, number> = { "left 330": 7.86, "left 135": 2.74, "right 45": 7.84 };
+  const out = run(["-c", `import json, re, matplotlib.pyplot as plt
+def drawn(rot, side, how):
+    fig, ax = plt.subplots()
+    t = ax.twinx() if side == "right" else ax
+    t.set_ylim(0, 1)
+    if how == "set_yticks":
+        t.set_yticks([0.25], ["a"], rotation=rot)
+    elif how == "tick_params":
+        t.set_yticks([0.25], ["a"]); t.tick_params(axis="y", labelrotation=rot)
+    else:
+        plt.sca(t); plt.yticks([0.25], ["a"], rotation=rot)
+    t.set_yticks([0.5], ["c"], minor=True, rotation=rot)
+    svg = fig._svg()
+    panel = svg[svg.rindex('<g class="sb-panel"'):]
+    x0, y0, w, h = map(float, re.search(r'data-box="([^"]*)"', panel).group(1).split())
+    out = []
+    for m in re.finditer(r'<text x="([-\\d.]+)" y="([-\\d.]+)" text-anchor="(\\w+)" transform="rotate\\(([-\\d.]+) ([-\\d.]+) ([-\\d.]+)\\)">([ac])</text>', panel):
+        x, y, v = float(m[1]), float(m[2]), 0.25 if m[7] == "a" else 0.5
+        out.append([m[7], m[3], x - (x0 + w + 6 if side == "right" else x0 - 6), y - (y0 + h * (1 - v)), float(m[4]), [float(m[5]), float(m[6])] == [x, y]])
+    plt.close(fig)
+    return out
+res = {}
+for side in ("left", "right"):
+    for rot, how in ((45, "set_yticks"), (90, "tick_params"), (-30, "yticks"), (135, "set_yticks")):
+        res["%s %d" % (side, rot % 360)] = drawn(rot, side, how)
+print(json.dumps(res))`]);
+  const got = JSON.parse(out);
+  assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort());
+  for (const [k, [anchor, dx, dy]] of Object.entries(want)) {
+    const rot = Number(k.split(" ")[1]);
+    assert.deepEqual(got[k].map((r: any[]) => r[0]), ["a", "c"], k);
+    for (const [lab, a, x, y, r, about] of got[k]) {
+      const my = lab === "c" && k in minor ? minor[k] : dy;
+      assert.equal(a, anchor, `${k} ${lab}`);
+      assert.ok(Math.abs(x - dx) <= 1 && Math.abs(y - my) <= 1, `${k} ${lab}: ${x} ${y}, matplotlib ${dx} ${my}`);
+      assert.equal(r, -rot, `${k} ${lab}`);
+      assert.ok(about, `${k} ${lab}: turned about its drawn point`);
+    }
+  }
+});
+
+test("turned y tick labels take their turned width as room: a long label turned upright needs less, a twin's on the right too", () => {
+  const out = run(["-c", `import re, matplotlib.pyplot as plt
+def box(rot, twin):
+    fig, ax = plt.subplots()
+    t = ax.twinx() if twin else ax
+    t.set_yticks([0, 1], ["a rather long label", "b"], rotation=rot)
+    b = [float(v) for v in re.search(r'data-box="([^"]*)"', fig._svg()).group(1).split()]
+    plt.close(fig)
+    return b
+l0, l90, l45 = box(0, False), box(90, False), box(45, False)
+r0, r90 = box(0, True), box(90, True)
+print(l90[0] < l45[0] < l0[0], 13.89 + 10 <= l90[0], r90[0] + r90[2] > r0[0] + r0[2], 640 - (r90[0] + r90[2]) >= 13.89 + 10)`]);
+  assert.equal(out, "True True True True\n");
+});

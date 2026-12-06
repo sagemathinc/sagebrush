@@ -305,7 +305,7 @@ def _layout_input(ax, dpi):
         xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
         xtick_size=xtick, ytick_size=ytick,
-        xrot=float(o.get("xtick_rotation") or 0), yrot=float(o.get("_ytick_rotation") or 0),
+        xrot=float(o.get("xtick_rotation") or 0), yrot=float(o.get("ytick_rotation") or 0),
         xlabel="" if twin else o.get("xlabel") or "", ylabel=o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
