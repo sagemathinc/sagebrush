@@ -231,6 +231,18 @@ def _list(v, keep_none=False):
     return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
 
 
+def _given_values(v):
+    """a line setter's values as given (a NumPy array's as Python's), for its getter, as matplotlib keeps them"""
+    if isinstance(v, (int, float)):
+        return [v]
+    tolist = getattr(v, "tolist", None)
+    if tolist is not None:
+        v = tolist()
+        if not isinstance(v, list):
+            return [v]
+    return list(v)
+
+
 def _given_data(given, drawn):
     """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
     number (a column of lists), as before"""
@@ -303,18 +315,19 @@ class Line2D:
         # the drawn ones skip them. orig=False: matplotlib's processed data, x and y as floats broadcast together)
         if orig:
             p = self._prim
-            if hasattr(p, "_step_where"):
-                # (a step line: its data as given, dates and Decimals too; its vertices are drawn as steps)
+            if hasattr(p, "_xgiven"):
+                # (set_xdata's values as given: Decimals, Fractions, integers and booleans too; a step line's
+                # data as given, its vertices drawn as steps)
                 return list(p._xgiven)
-            return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
+            return _given_data(getattr(p, "_xdata", p.xs), p.xs)
         return self._cached("x")[0]
 
     def get_ydata(self, orig=True):
         if orig:
             p = self._prim
-            if hasattr(p, "_step_where"):
+            if hasattr(p, "_ygiven"):
                 return list(p._ygiven)
-            return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
+            return _given_data(getattr(p, "_ydata", p.ys), p.ys)
         return self._cached("y")[1]
 
     def _cached(self, axis):
@@ -371,8 +384,18 @@ class Line2D:
         self._mark_stale("x")
         self._hold_limits()
         p = self._prim
-        p.xs = [None if v is None else float(v) for v in _list(x)]
-        p._xgiven = list(p.xs)
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
+        p._xgiven = _given_values(x)
+        try:
+            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+        except BaseException:
+            if had:
+                p._xgiven = before
+            else:
+                del p._xgiven
+            raise
         self._restep()
 
     def set_ydata(self, y):
@@ -380,8 +403,18 @@ class Line2D:
         self._mark_stale("y")
         self._hold_limits()
         p = self._prim
-        p.ys = [None if v is None else float(v) for v in _list(y)]
-        p._ygiven = list(p.ys)
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
+        p._ygiven = _given_values(y)
+        try:
+            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+        except BaseException:
+            if had:
+                p._ygiven = before
+            else:
+                del p._ygiven
+            raise
         self._restep()
 
     def _restep(self):
