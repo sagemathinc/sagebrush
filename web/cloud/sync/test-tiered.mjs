@@ -348,8 +348,10 @@ await section("a rekey mid-verification", async () => {
   const t0 = await acct.testFiles({ sha256: f.sha256 });
   await gate("verify-stream", true);
   const held = verify(sa, f.sha256);
-  await new Promise((r) => setTimeout(r, 200));
-  const t1 = await acct.testFiles({ sha256: f.sha256 });
+  // (the held call's verifyBegin, which restarts the row, runs before the gate: waited for by its new incarnation, not a
+  //  fixed 200 ms, which a loaded runner can outlast: a merge-group flake, Dec 6)
+  let t1 = await acct.testFiles({ sha256: f.sha256 });
+  for (const end = Date.now() + 15_000; t1.row?.vinc === t0.row.vinc && Date.now() < end; t1 = await acct.testFiles({ sha256: f.sha256 })) await new Promise((r) => setTimeout(r, 50));
   ok(t1.row.position === 0 && t1.row.vinc !== t0.row.vinc && t1.row.reg === t0.row.reg, "a rekeyed chunk restarts the verification: position 0, a new incarnation, the same registration");
   await gate("verify-stream", false);
   r = await (await held).json();
