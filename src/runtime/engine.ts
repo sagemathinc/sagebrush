@@ -21,6 +21,9 @@ interface Engine {
   memory: WebAssembly.Memory;
   /** Optional (engines from before progress lack it): the progress frames. */
   sb_progress_ptr?(): number;
+  sb_panic_ptr?(): number;
+  sb_clock_slot?(): number;
+  sb_panic_len?(): number;
   sb_alloc(len: number): number;
   sb_free(ptr: number, len: number): void;
   sb_call(ptr: number, len: number): number;
@@ -89,12 +92,39 @@ function engineBytes(): Uint8Array {
 /** The engine's progress frames (progress.ts), if this engine has them. */
 let frames: Uint32Array | null = null;
 
+/** The engine's clock slot (engine/interrupt's tick, the export
+ *  sb_clock_slot): its address in the live instance (0: none, an engine before
+ *  the tick), and a view of that instance's memory, made again when the
+ *  memory has grown (the view is detached: length 0) or the instance is
+ *  another. */
+let clockSlot = 0;
+let clock: Uint32Array | null = null;
+let clockOf: WebAssembly.Memory | null = null;
+/** The clock's writes (for test/engine-tick.test.ts). */
+let clockWrites = 0;
+
 // sagebrush.interrupted: Ctrl-C, polled by the engine's long loops
 // (engine/interrupt); an interrupted call traps and the instance is retired.
 // The same import copies the engine's progress frames into the shared slots
 // (progress.ts), so progress needs no import of its own, and answers the
 // page's flush request: what was printed before the call is sent while it runs.
+// It also writes this host's clock (microseconds, modulo 2^30) into the
+// engine's clock slot, so the engine asks again every 128 checks at most, and
+// about once a millisecond when its checks are slower than that, whatever its
+// loops' pace; an engine without the slot asks every 1024 checks.
 function interrupted(): number {
+  const a = clockSlot;
+  if (a !== 0 && (a & 3) === 0 && E !== null) {
+    const m = E.memory;
+    if (clock === null || clockOf !== m || clock.length === 0) {
+      clockOf = m;
+      clock = new Uint32Array(m.buffer);
+    }
+    if (a >>> 2 < clock.length) {
+      clock[a >>> 2] = ((performance.now() * 1000) >>> 0) & 0x3fffffff;
+      clockWrites++;
+    }
+  }
   if (takeFlush()) {
     stdout.flush();
     stderr.flush();
@@ -106,6 +136,11 @@ function interrupted(): number {
     P.syncFrames(frames);
   }
   return INTR[0] & INTR_CTRL_C;
+}
+
+/** The instance's clock slot (sb_clock_slot), or 0: none. */
+function clockSlotOf(e: Engine): number {
+  return typeof e.sb_clock_slot === "function" ? e.sb_clock_slot() >>> 0 : 0;
 }
 
 function engine(): Engine {
@@ -424,6 +459,8 @@ function retire(e: Engine) {
   E = null;
   liveId = 0;
   frames = null;
+  clockSlot = 0;
+  clock = clockOf = null;
   shareTo = null;
 }
 
@@ -600,6 +637,7 @@ function createInstance(): Engine {
   // the totals and R_ret, before anything runs on it
   if (typeof e.sb_set_memory_total === "function") pushTotals(e, totals);
   pushRetired();
+  clockSlot = clockSlotOf(e);
   frames = typeof e.sb_progress_ptr === "function" ? frameView(e) : null;
   if (frames) {
     try {
@@ -809,6 +847,37 @@ function rawCall(e: Engine, request: string): string {
   return new TextDecoder().decode(new Uint8Array(e.memory.buffer, r, e.sb_reply_len()));
 }
 
+/** A panic in the engine: a bug, raised as SystemError (engineError). */
+export class EnginePanic extends Error {}
+
+/** After a trap, before the instance is retired: the engine's panic record
+ *  (engine/web sb_panic_ptr) as an EnginePanic, or the trap as it is (an
+ *  interruption, a host error, an engine without the record, or none). */
+function panicOf(e: Engine, err: unknown): unknown {
+  if (!(err instanceof WebAssembly.RuntimeError) || typeof e.sb_panic_len !== "function" || typeof e.sb_panic_ptr !== "function") return err;
+  try {
+    const n = e.sb_panic_len() >>> 0;
+    if (n === 0 || n > 512) return err;
+    const bytes = new Uint8Array(e.memory.buffer, e.sb_panic_ptr() >>> 0, n);
+    // (whole characters: the record is cut at 512 bytes, maybe inside one)
+    let text = "";
+    for (let k = n; k >= n - 3 && k > 0; k--) {
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, k));
+        break;
+      } catch {
+        text = "";
+      }
+    }
+    if (text === "") return err;
+    // ("panicked at <file:line:col>:\n<message>", std's form)
+    const m = /^panicked at ([^\n]*?):\n([\s\S]*)$/.exec(text);
+    return new EnginePanic(m ? `${m[2].replace(/\s+/g, " ").trim()} (at ${m[1]})` : text.replace(/\s+/g, " ").trim());
+  } catch {
+    return err;
+  }
+}
+
 /** After an engine call: its progress frames' calls end (all of them, and a
  *  new engine generation, when the call trapped and the instance is gone). */
 function callEnded(trapped: boolean) {
@@ -840,9 +909,10 @@ export function engineCall(request: string): string {
   } catch (err) {
     // a Rust panic (wasm unreachable) leaves the instance unusable
     inCall--;
+    const why = panicOf(e, err);
     retire(e);
     callEnded(true);
-    throw err;
+    throw why;
   }
   inCall--;
   callEnded(false);
@@ -878,7 +948,9 @@ export function symCall(request: string): string {
     r = e.sb_sym_call(p, req.length);
   } catch (err) {
     // an error or an interrupt trapped: read the error (an engine call that
-    // may grow the memory: before D_i is frozen), then retire the instance
+    // may grow the memory: before D_i is frozen; after the panic record,
+    // which that call could overwrite), then retire the instance
+    const why = panicOf(e, err);
     let msg = "";
     try {
       const q = e.sb_last_error();
@@ -890,7 +962,7 @@ export function symCall(request: string): string {
     retire(e);
     callEnded(true);
     if (msg) return msg;
-    throw err;
+    throw why;
   }
   inCall--;
   callEnded(false);
@@ -914,9 +986,10 @@ export function mpCall(req: Uint8Array): Uint8Array {
   } catch (err) {
     // an interrupt (or a bug) trapped: retire the instance
     inCall--;
+    const why = panicOf(e, err);
     retire(e);
     callEnded(true);
-    throw err;
+    throw why;
   }
   inCall--;
   callEnded(false);
@@ -1265,6 +1338,7 @@ function engineError(err: any): any {
   if (NATIVE ? consumeCtrlC() : takeCtrlC()) return Obj.raise(Obj.T.KeyboardInterrupt);
   if (err instanceof CreationRefused) throw Obj.raiseExc(creationRefusal(err));
   if (err instanceof StagingRefused) throw Obj.raiseExc(stagingRefusal(err));
+  if (err instanceof EnginePanic) return Obj.raise(Obj.T.SystemError, `internal error in the Sagebrush engine (a bug; please report it): ${err.message}`);
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 
@@ -1310,13 +1384,16 @@ export const retireTest = {
     oHostBytes,
     liveId,
     pending: [...pending].map(([id, p]) => ({ id, ...p })),
-    roots: { E: E !== null, frames: frames !== null, shareTo: shareTo !== null },
+    roots: { E: E !== null, frames: frames !== null, clock: clockOf !== null, shareTo: shareTo !== null },
+    clockWrites,
   }),
   /** Forget all retirement state (between tests). */
   reset() {
     E = null;
     liveId = 0;
     frames = null;
+    clockSlot = 0;
+    clock = clockOf = null;
     shareTo = null;
     pending.clear();
     retiredSum = 0;
@@ -1341,6 +1418,7 @@ export const retireTest = {
       const { instance } = await WebAssembly.instantiate(bytes as any, Object.freeze({ sagebrush: Object.freeze({ interrupted }) }) as any);
       E = instance.exports as unknown as Engine;
       liveId = nextId++;
+      clockSlot = clockSlotOf(E);
     } finally {
       creating = 0;
     }

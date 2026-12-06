@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -370,31 +370,79 @@ class DataFrame(object):
 
     def to_numpy(self, dtype=None, copy=False, na_value=RS.NO_VALUE):
         """The values as a 2-D numpy array (see _pd_export), converted to
-        dtype if given (see _pd_series.export_as), then the missing values
-        as na_value if given. Read-only when the columns share one dtype and
-        neither copy nor na_value is given, as pandas' (a view of its one
-        block)."""
+        dtype if given (see _pd_series.export_as), then what is NaN in that
+        as na_value if given (without dtype, the missing values). Read-only
+        where pandas' is a view of its one block (see below)."""
         filling = na_value is not RS.NO_VALUE and not (isinstance(na_value, float) and na_value != na_value)
         if dtype is None and not filling:
-            return self._pd_export("DataFrame.to_numpy()", copy)
+            # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
+            return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))
         cols = self._pd_cols
-        if dtype is not None:
-            # (pandas casts before it fills: a float NaN cast to an integer is numpy's, whatever na_value is)
-            if is_int_target(dtype) and any(c.dtype in FLOATS and c.isna().any() for c in cols):
-                raise _unsupported("DataFrame.to_numpy(dtype=) of missing values to an integer dtype (pandas casts NaN "
-                                   "with numpy before na_value applies)")
-        if filling:
-            cols = [with_na_value(c, na_value) for c in cols]
+        if dtype is None and filling and cols and all(c.dtype in INTS or c.dtype in FLOATS for c in cols) and \
+                any(c.dtype in FLOATS for c in cols) and \
+                (any(c.dtype != cols[0].dtype for c in cols) or all(numpy_into_float32(c, na_value) for c in cols)):
+            # (float and integer columns of more than one dtype: pandas interleaves them first, then fills; a NumPy
+            # number into float32 columns: cast first, see numpy_into_float32)
+            dtype = common_dtype(cols)
         if dtype is None:
+            cols = [with_na_value(c, na_value) for c in cols] if filling else cols
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
-        a = export_as(cols, dtype, "DataFrame.to_numpy(dtype=)")
-        if not copy and not filling and cols and all(c.dtype == cols[0].dtype for c in cols):
+        from ._pd_category import CategoricalDtype
+        # (pandas: each str or category column (an extension array) by its own to_numpy(dtype=, na_value=), see
+        # filled_cast; numpy columns cast; then na_value set where the result is NaN, a str "nan" cast to float too)
+        what = "DataFrame.to_numpy(dtype=)"
+        ext = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
+        if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
+            # (a str or object target: master's, the missing values filled, then the export)
+            a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
+        elif na_value is not RS.NO_VALUE and any(ext):
+            a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
+            for j, (c, e) in enumerate(zip(cols, ext)):
+                a[:, j] = filled_cast(c, a.dtype, na_value, what) if e else export_as([c], a.dtype, what)[:, 0]
+        else:
+            a = export_as(cols, dtype, what, len(self))
+        if na_value is not RS.NO_VALUE and a.dtype.kind in "fc" and (a != a).any():
+            # (pandas sets na_value where a float result is NaN)
+            set_na(a, a != a, na_value)
+        # (read-only only where pandas' is certainly a view of one block: numeric columns of one dtype, or one str or
+        # category column, without na_value. Object columns are one block or several in pandas depending on how the
+        # frame was built, which Sagebrush doesn't track: a writable copy, never read-only where pandas' is writable)
+        if not copy and na_kept(na_value, cols) and cols and all(c.dtype == cols[0].dtype for c in cols) and \
+                (cols[0].dtype in INTS or cols[0].dtype in FLOATS or cols[0].dtype == "bool" or
+                 (len(cols) == 1 and (cols[0].dtype is STR or isinstance(cols[0].dtype, CategoricalDtype)) and
+                  na_value is RS.NO_VALUE)):
             a.flags.writeable = False
         return a
 
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
-            raise _unsupported("numpy.asarray(DataFrame, dtype=)")
+            cols, n, what = self._pd_cols, len(self), "numpy.asarray(DataFrame, dtype=)"
+            target = numeric_target(dtype, what)
+            mixed = bool(cols) and any(c.dtype != cols[0].dtype for c in cols)
+            view = bool(cols) and not mixed and all(holds_as(c, target) for c in cols)
+            from ._pd_category import CategoricalDtype
+            cats = [isinstance(c.dtype, CategoricalDtype) for c in cols]
+            if copy is False:
+                # (pandas' rule, checked before any cast so that a refused copy warns of nothing: a non-empty frame that
+                # is not one block (mixed dtypes, or more than one str or category column, each its own block) raises
+                # pandas' own message; otherwise its values must have the dtype)
+                own = [c.dtype is STR or k for c, k in zip(cols, cats)]
+                if n and (mixed or (len(cols) > 1 and any(own))):
+                    raise ValueError(NO_COPY.split("\n")[0])
+                # (one category column with rows: never taken as a view here, numpy's message)
+                base = None if n and any(cats) else common_dtype(cols)
+                # (base is None first: numpy's dtype equals None as float64)
+                if base is None or base != target:
+                    raise ValueError(NO_COPY)
+            if mixed or (len(cols) > 1 and any(cats)):
+                # (columns of different dtypes, or category columns: pandas' interleaved values, then numpy's cast)
+                a = interleaved(cols, n, what).astype(target)
+            else:
+                a = export_as(cols, target, what, n)
+            # (read-only where every column already has the dtype: pandas' view of its one block)
+            if view and not copy:
+                a.flags.writeable = False
+            return a
         if any(c.dtype is STR for c in self._pd_cols):
             # (Sagebrush's numpy can't take a string array from __array__ yet; to_numpy() gives one)
             raise _unsupported("numpy.asarray(DataFrame) of str columns (DataFrame.to_numpy() gives a '<U' array of a frame of only str columns)")
