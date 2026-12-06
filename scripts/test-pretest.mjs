@@ -509,6 +509,7 @@ try {
       if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
         polls++;
         if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
+        if (five.opAlwaysThrows) throw new TypeError("fetch failed");
         if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
         if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
         if (polls < 3 || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
@@ -552,6 +553,8 @@ try {
   //  cleanup undone)
   r = await run({ opThrows: 1 });
   ok(!r.okAll && r.five.includes("waiting on it failed (TypeError)") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `a throw while waiting: FAIL, and the VM is still deleted (${r.five})`);
+  r = await run({ opAlwaysThrows: true });
+  ok(!r.okAll && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && r.left !== undefined, "every operation read throws: the VM is still sent DELETE, and the run fails with the admin line (the insert can't be confirmed settled)");
   r = await run({ op: "never", noVm: true }, 4000);
   const del = r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`);
   ok(!r.okAll && r.five.includes("no answer within 4 s") && del > 0 && r.calls.slice(del).some((c) => c === `GET /zones/${Z}/operations/operation-123-abc`) && !r.left, "an insert still pending at the timeout, no VM yet: a DELETE is sent and the insert's operation is followed to DONE before it counts as gone");

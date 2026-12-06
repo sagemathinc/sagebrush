@@ -62,14 +62,15 @@ export async function preflight(o) {
   //  is one, is DONE (a still-pending insert can make the VM after a 404; a DELETE cancels it, as on Dec 6). DELETE is
   //  sent on every round until then; a call that throws is one more round; false if that never happens within 30)
   async function gone(name, opName) {
+    // (the instance and the operation are read separately, so an operation read that keeps failing never keeps the
+    //  DELETE from being sent)
+    const call = async (method, path) => { try { return await api(method, path); } catch { return null; } };
     for (let i = 0; i < 30; i++) {
-      try {
-        const g = await api("GET", `/zones/${zone}/instances/${name}`);
-        const op = opName ? await api("GET", `/zones/${zone}/operations/${opName}`) : null;
-        const settled = !op || (op.status === 200 && op.json?.status === "DONE");
-        if (g.status === 404 && settled) return true;
-        if (g.status === 200 || !settled) await api("DELETE", `/zones/${zone}/instances/${name}`);
-      } catch { /* (the next round asks again) */ }
+      const g = await call("GET", `/zones/${zone}/instances/${name}`);
+      const op = opName ? await call("GET", `/zones/${zone}/operations/${opName}`) : undefined;
+      const settled = op === undefined || (op?.status === 200 && op.json?.status === "DONE");
+      if (g?.status === 404 && settled) return true;
+      if (g?.status !== 404 || !settled) await call("DELETE", `/zones/${zone}/instances/${name}`);
       await sleep(2000);
     }
     return false;
