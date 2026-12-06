@@ -26,6 +26,19 @@ from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, 
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
+try:
+    from matplotlib import _names
+except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
+    class _names:
+        AXES = FIGURE = PYPLOT = ()
+try:
+    from _not_yet import hint_known as _hint_known, missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: no hook, the plain AttributeError)
+    def _hint_known(what, label, names):
+        return None
+
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 
 PT = 100 / 72  # pixels per point at 100 dpi
 
@@ -231,6 +244,18 @@ def _list(v, keep_none=False):
     return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
 
 
+def _given_values(v):
+    """a line setter's values as given (a NumPy array's as Python's), for its getter, as matplotlib keeps them"""
+    if isinstance(v, (int, float)):
+        return [v]
+    tolist = getattr(v, "tolist", None)
+    if tolist is not None:
+        v = tolist()
+        if not isinstance(v, list):
+            return [v]
+    return list(v)
+
+
 def _given_data(given, drawn):
     """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
     number (a column of lists), as before"""
@@ -303,18 +328,19 @@ class Line2D:
         # the drawn ones skip them. orig=False: matplotlib's processed data, x and y as floats broadcast together)
         if orig:
             p = self._prim
-            if hasattr(p, "_step_where"):
-                # (a step line: its data as given, dates and Decimals too; its vertices are drawn as steps)
+            if hasattr(p, "_xgiven"):
+                # (set_xdata's values as given: Decimals, Fractions, integers and booleans too; a step line's
+                # data as given, its vertices drawn as steps)
                 return list(p._xgiven)
-            return _given_data(getattr(p, "_xgiven", getattr(p, "_xdata", p.xs)), p.xs)
+            return _given_data(getattr(p, "_xdata", p.xs), p.xs)
         return self._cached("x")[0]
 
     def get_ydata(self, orig=True):
         if orig:
             p = self._prim
-            if hasattr(p, "_step_where"):
+            if hasattr(p, "_ygiven"):
                 return list(p._ygiven)
-            return _given_data(getattr(p, "_ygiven", getattr(p, "_ydata", p.ys)), p.ys)
+            return _given_data(getattr(p, "_ydata", p.ys), p.ys)
         return self._cached("y")[1]
 
     def _cached(self, axis):
@@ -371,8 +397,18 @@ class Line2D:
         self._mark_stale("x")
         self._hold_limits()
         p = self._prim
-        p.xs = [None if v is None else float(v) for v in _list(x)]
-        p._xgiven = list(p.xs)
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
+        p._xgiven = _given_values(x)
+        try:
+            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+        except BaseException:
+            if had:
+                p._xgiven = before
+            else:
+                del p._xgiven
+            raise
         self._restep()
 
     def set_ydata(self, y):
@@ -380,8 +416,18 @@ class Line2D:
         self._mark_stale("y")
         self._hold_limits()
         p = self._prim
-        p.ys = [None if v is None else float(v) for v in _list(y)]
-        p._ygiven = list(p.ys)
+        # (the values as given kept first, as matplotlib's, which converts them later; drawn as floats, a missing or
+        # non-finite value a gap, as plot draws it; values refused leave the line as it was)
+        had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
+        p._ygiven = _given_values(y)
+        try:
+            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+        except BaseException:
+            if had:
+                p._ygiven = before
+            else:
+                del p._ygiven
+            raise
         self._restep()
 
     def _restep(self):
@@ -1073,18 +1119,6 @@ class ErrorbarContainer(tuple):
         return "<ErrorbarContainer object of %d artists>" % len(self)
 
 
-def _missing(what):
-    """the hint for a name of matplotlib's that Sagebrush lacks (an
-    AttributeError's, src/runtime/object.ts missingHint)"""
-    def hint(name):
-        from matplotlib import _names
-        if name in getattr(_names, what.upper()):
-            return (": matplotlib's %s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python,"
-                    " or the search box)" % (what, name, name))
-        return None
-    return hint
-
-
 def _axes_style():
     """The rc settings an Axes takes when it is made, as matplotlib's do
     (so a style in a with-block stays with the plots made in it): its
@@ -1296,7 +1330,7 @@ def _rgba_css(r):
 
 
 class Axes:
-    __sagebrush_missing__ = _missing("Axes")
+    __sagebrush_missing__ = _hint_known("matplotlib.axes.Axes", "matplotlib's Axes", _names.AXES)
 
     def __init__(self, fig, rect):
         self.figure = fig
@@ -3358,7 +3392,7 @@ class _AxesArray:
 
 
 class Figure:
-    __sagebrush_missing__ = _missing("Figure")
+    __sagebrush_missing__ = _hint_known("matplotlib.figure.Figure", "matplotlib's Figure", _names.FIGURE)
 
     def __init__(self, figsize=None, dpi=None, facecolor=None, **kw):
         fs = figsize or rcParams["figure.figsize"]
@@ -3563,7 +3597,50 @@ class Figure:
         for ax in self.axes:
             ax._apply_aspect()
         panels = [self._placed(ax) for ax in self.axes]
+        self._align_margins(panels)
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
+
+    def _align_margins(self, panels):
+        """The grid's panels, so that their plot areas line up: each takes the
+        widest left and right margins of the panels in its grid column, and
+        the tallest top and bottom margins of those in its row (the room their
+        tick labels, axis labels and titles take), as render_frame lays out
+        their boxes.  Exact panels (subplots_adjust, gridspec) are placed by
+        matplotlib's positions already; fixed-aspect panels (imshow, axis
+        equal) and colorbar Axes keep their own margins."""
+        from matplotlib._axes_geometry import _uses_grid
+        width, height = self._size[0] * 100, self._size[1] * 100
+        top = 30 if self._suptitle else 0
+        cells = []
+        for ax, (p, (fx, fy, fw, fh)) in zip(self.axes, panels):
+            if p.options.get("exact") or not _uses_grid(ax) or getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None:
+                continue
+            # (a fixed aspect's plot area is shrunk to its shape inside the box, as matplotlib's apply_aspect, which
+            # places it by its box: a floor from a neighbour's labels would move and shrink it instead)
+            if p.options.get("fit_aspect") and p.options.get("aspect_ratio") not in (None, "automatic", "auto"):
+                continue
+            nrows, ncols = ax._grid
+            row, col = min(nrows - 1, int(round(fy * nrows))), min(ncols - 1, int(round(fx * ncols)))
+            # (the box render_frame gives it)
+            w, h = fw * width - 8, fh * (height - top) - 4
+            m = p.margins(fx * width + 4, top + fy * (height - top) + 2, w, h)
+            cells.append((p, (nrows, ncols, row, col), m, (w, h)))
+        cols, rows = {}, {}
+        for _, (nr, nc, r, c), (l, t, rt, b), _ in cells:
+            k = (nr, nc, c)
+            cols[k] = (max(cols.get(k, (0, 0))[0], l), max(cols.get(k, (0, 0))[1], rt))
+            k = (nr, nc, r)
+            rows[k] = (max(rows.get(k, (0, 0))[0], t), max(rows.get(k, (0, 0))[1], b))
+        # (shared only if every panel of the column (row) keeps its smallest plot width (height), 20 units, with
+        # them, as render_frame's _min_top; else each keeps its own, rather than push a panel out of its box)
+        for _, (nr, nc, r, c), _, (w, h) in cells:
+            if cols[(nr, nc, c)] is not None and w - sum(cols[(nr, nc, c)]) < 20:
+                cols[(nr, nc, c)] = None
+            if rows[(nr, nc, r)] is not None and h - sum(rows[(nr, nc, r)]) < 20:
+                rows[(nr, nc, r)] = None
+        for p, (nr, nc, r, c), _, _ in cells:
+            (l, rt), (t, b) = cols[(nr, nc, c)] or (0, 0), rows[(nr, nc, r)] or (0, 0)
+            p.options["margins_at_least"] = (l, t, rt, b)
 
     def _placed(self, ax):
         """An Axes' panel and where it goes: in the figure's grid as the
@@ -4285,8 +4362,9 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     return cb
 
 
-# (a name of matplotlib.pyplot's that Sagebrush lacks: its AttributeError says so)
-__sagebrush_missing__ = _missing("pyplot")
+# (a name of matplotlib.pyplot's that Sagebrush lacks: its AttributeError says so, those of _names.PYPLOT with the
+# wording they had before the _not_yet module)
+__sagebrush_missing__ = _hint_known(__name__, "matplotlib's pyplot", _names.PYPLOT)
 
 
 def __getattr__(name):
@@ -4295,4 +4373,11 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
-    raise AttributeError("module 'matplotlib.pyplot' has no attribute %r%s" % (name, __sagebrush_missing__(name) or ""))
+    msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
