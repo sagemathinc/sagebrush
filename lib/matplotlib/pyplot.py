@@ -1607,13 +1607,6 @@ class Axes:
                     ax._drop_unheld_view(a)
         return p
 
-    def _twin_yrotation(self, r):
-        # (a twin's y tick labels are drawn on the right without a rotation: refused rather than dropped from
-        # what is drawn)
-        if r and "_twin_host" in self.__dict__:
-            raise NotImplementedError("matplotlib's rotation of a twinx Axes' y tick labels is not in Sagebrush yet")
-        return r
-
     def _child(self):
         # (matplotlib's label of an artist given none: '_child<n>', n the artists the Axes holds, a LineCollection
         # one whatever lines draw it (_lcx: the lines more than one))
@@ -3160,16 +3153,31 @@ class Axes:
         which = kw.get("which", "major")
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+        rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if labelsize is not None:
             # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
                 if axis in (a, "both"):
                     self._opts["_%stick_size" % a] = self._opts["tick_size"]
-        if kw.get("labelrotation") is not None and axis in ("x", "both"):
-            self._opts["xtick_rotation"] = float(kw["labelrotation"])
-        if kw.get("labelrotation") is not None and axis in ("y", "both"):
-            self._opts["_ytick_rotation"] = self._twin_yrotation(float(kw["labelrotation"]))
+        # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
+        # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
+        # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
+        # is lost, another kind's labelrotation stays)
+        for a in ("x", "y"):
+            if axis not in (a, "both"):
+                continue
+            for kind, key in (("major", a + "tick_rotation"), ("minor", "_" + a + "minor_rotation")):
+                kept = "_" + key.lstrip("_") + "_kw"
+                if kw.get("reset") and which in (kind, "both"):
+                    self._opts.pop(kept, None)
+                if kw.get("reset"):
+                    if self._opts.get(kept) is None:
+                        self._opts.pop(key, None)
+                    else:
+                        self._opts[key] = self._opts[kept]
+                if rot is not None and which in (kind, "both"):
+                    self._opts[key] = self._opts[kept] = rot
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
@@ -3538,14 +3546,12 @@ class Axes:
                 ax._opts["_" + a + "minorfmt"] = fmt
             # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
             if kw.get("rotation") is not None:
-                r = _rotation(kw["rotation"])
-                self._opts["_" + a + "minor_rotation"] = self._twin_yrotation(r) if a == "y" else r
+                self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
             return
         self._opts["_" + a + "fmt"] = fmt
         # (Text properties for the labels: rotation=45)
         if kw.get("rotation") is not None:
-            r = _rotation(kw["rotation"])
-            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = r if a == "x" else self._twin_yrotation(r)
+            self._opts[a + "tick_rotation"] = _rotation(kw["rotation"])
         self._apply_tick_format(a)
         self._share_ticks(a)
 
@@ -3978,6 +3984,8 @@ class Axes:
                 o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = _GroupWarned(self)
+        # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
+        o["text_measure"] = _tick_text_extent
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
@@ -4035,6 +4043,29 @@ def _rotation(r):
     if isinstance(r, str):
         return {"horizontal": 0.0, "vertical": 90.0}[r]
     return float(r) % 360
+
+
+def _labelrotation(r):
+    # tick_params' labelrotation as matplotlib's Tick takes it: an angle, a mode ('default' or 'auto', upright on an
+    # Axes such as these, as matplotlib's) or (mode, angle); the angle mod 360, as Text.get_rotation reports it (1e20 is
+    # 280, nan stays nan; None upright, as Text.set_rotation takes it)
+    if isinstance(r, str):
+        mode, angle = r, 0
+    elif isinstance(r, (tuple, list)):
+        mode, angle = r
+    else:
+        mode, angle = "default", r
+    if mode not in ("auto", "default"):
+        raise ValueError("%r is not a valid value for labelrotation. Supported values are 'auto', 'default'" % (mode,))
+    return float(angle if angle is not None else 0) % 360
+
+
+def _tick_text_extent(s, px):
+    # (width, ascent, height) in pixels of a tick label s at size px (pixels at 100 dpi), as matplotlib's Agg renderer
+    # measures DejaVu Sans (_tight_layout's measure)
+    from matplotlib._tight_layout import _line_extents
+    w, a, below, _ = _line_extents(s, px / PT, 100)
+    return w, a, a + below
 
 
 class _AxesFraction:
@@ -5118,7 +5149,7 @@ def yticks(ticks=None, labels=None, **kw):
     if ticks is not None:
         gca().set_yticks(ticks, labels)
     if kw.get("rotation") is not None:
-        gca()._opts["_ytick_rotation"] = gca()._twin_yrotation(_rotation(kw["rotation"]))
+        gca()._opts["ytick_rotation"] = _rotation(kw["rotation"])
     if ticks is None and labels is None and not kw:
         from matplotlib._axes_geometry import ticks_now
         return ticks_now(gca(), "y")

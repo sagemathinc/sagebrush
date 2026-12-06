@@ -295,7 +295,7 @@ def twin_tick_params():
     fig, ax = plt.subplots()
     t = ax.twinx()
     t.set_xticks([0.2, 0.5], ["a", "b"], rotation=45)
-    t.set_yticks([0.2, 0.5], ["c", "d"])  # (a rotation here is refused: test/mpl-lines-twin.test.ts)
+    t.set_yticks([0.2, 0.5], ["c", "d"], rotation=45)
     out = [[x.get_rotation() for x in a] for a in (ax.get_xticklabels(), t.get_xticklabels(), t.get_yticklabels())]
     t.tick_params(axis="x", labelbottom=False)
     return out, t.get_xticklabels(), len(ax.get_xticklabels())
@@ -313,3 +313,34 @@ def twin_place():
     t.cla()
     return out + [box(ax), box(t), len(fig.axes), t.get_adjustable()]
 case("twin place", twin_place)
+
+
+def twin_y_rotations():
+    # (a twin's y tick labels turned by each way of asking, major and minor; the host's its own)
+    fig, ax = plt.subplots()
+    t = ax.twinx()
+    R = lambda labels: [x.get_rotation() for x in labels]
+    out = []
+    t.tick_params(axis="y", labelrotation=30)
+    out.append(R(t.get_yticklabels()))
+    plt.sca(t)
+    plt.yticks([0.25, 0.75], ["p", "q"], rotation=-20)
+    t.set_yticks([0.5], ["m"], minor=True, rotation=100)
+    out += [R(t.get_yticklabels()), R(t.get_yticklabels(minor=True)), R(ax.get_yticklabels())]
+    return out
+case("twin y rotations", twin_y_rotations)
+
+
+def twin_y_rotation_which():
+    # (a twin's labelrotation by which: its minor labels', both, its major ones'; the host's untouched; one angle mod 360)
+    fig, ax = plt.subplots()
+    t = ax.twinx()
+    R = lambda labels: [x.get_rotation() for x in labels]
+    t.set_yticks([0.2], ["M"])
+    t.set_yticks([0.5], ["m"], minor=True)
+    out = []
+    for which, rot in (("minor", 45), ("both", -30), ("major", 1e20)):
+        t.tick_params(axis="y", which=which, labelrotation=rot)
+        out.append([R(t.get_yticklabels()), R(t.get_yticklabels(minor=True)), R(ax.get_yticklabels())])
+    return out
+case("twin y rotation which", twin_y_rotation_which)
