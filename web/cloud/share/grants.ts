@@ -22,9 +22,12 @@ export const ADMIN_REAUTH_MS = 300_000;
 export const ADMIN_RATE = Object.freeze({ limit: 30, windowS: 60 });
 export const ADMIN_BODY_MAX = 4096;
 
-const ACCOUNT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const GRANT_ID = /^[a-z2-7]{26}$/;
-const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
+export const ACCOUNT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const GRANT_ID = /^[a-z2-7]{26}$/;
+export const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
+/** How fresh an identity's WorkOS-verified address must be to count for a class (seconds): a session's absolute life,
+ * as the interim sync plan's (web/cloud/sync/interim-plan.ts EMAIL_FRESH_S) */
+export const CLASS_EMAIL_FRESH_S = 31 * 86400;
 
 /**
  * SAGEBRUSH_ADMINS parsed exactly (d1r1 G3): comma-separated account ids, each trimmed, empty entries dropped.  Any
@@ -39,17 +42,36 @@ export function adminSet(raw: string | undefined): { admins: ReadonlySet<string>
 }
 
 /** The SQL condition that grant row g is active at ?t, its time parameter */
-const ACTIVE = (t: string) => `g.revoked_at IS NULL AND g.valid_from <= ${t} AND ${t} < g.valid_until`;
+export const ACTIVE = (t: string) => `g.revoked_at IS NULL AND g.valid_from <= ${t} AND ${t} < g.valid_until`;
+
+/**
+ * SQL, a FROM clause: the active classes (g, c) that list one of account ?a's addresses: an active row of a class's list
+ * equal to a WorkOS-verified address of one of the account's identities, confirmed after ?f (seconds), the class
+ * active at ?t.  Exact equality only (both sides are stored lowercased); never a domain or a pattern.  It starts from
+ * the account's own identities (identities_account) and their addresses (grant_emails_email), so its cost is the
+ * account's rows, never the number of grants or classes (Codex #4634 r1 item 1).  A class listing two of its addresses
+ * appears twice: count DISTINCT g.id.
+ */
+export const CLASSES_OF = (a: string, f: string, t: string) => `FROM identities i JOIN grant_emails e ON e.email = i.email AND e.removed_at IS NULL
+  JOIN grants g ON g.id = e.grant_id JOIN grant_classes c ON c.grant_id = g.id
+  WHERE i.account_id = ${a} AND i.email IS NOT NULL AND i.email_at > ${f} AND ${ACTIVE(t)}`;
 
 /**
  * What the account's grants active at t give: the largest storage (never a sum) and whether any gives private links,
- * remote computers or GPU access.  One read of the primary, no cache; a failed read throws (the caller answers 503).
+ * remote computers or GPU access.  Its own grants, and every active class (0020) that lists one of its fresh verified
+ * addresses: a class gives only its storage per student, and never its seats or anything else to the student; a class's
+ * holder gets nothing from holding it (its own grants leave classes out).  One
+ * read of the primary, no cache; a failed read throws (the caller answers 503).
  */
 export async function grantTotals(db: D1, account: string, t: number): Promise<{ count: number; storage_bytes: number | null; private_links: boolean; remote: boolean; gpu: boolean }> {
-  const r = await db.prepare(`SELECT COUNT(*) AS n, MAX(g.storage_bytes) AS s, MAX(g.private_links) AS p, MAX(g.remote) AS r, MAX(g.gpu) AS q
-    FROM grants g WHERE g.account_id = ?1 AND ${ACTIVE("?2")}`).bind(account, t).first<{ n: number; s: number | null; p: number | null; r: number | null; q: number | null }>();
-  if (!r || !Number.isSafeInteger(r.n)) throw new Error("grants unreadable");
-  return { count: r.n, storage_bytes: r.s ?? null, private_links: r.p === 1, remote: r.r === 1, gpu: r.q === 1 };
+  const r = await db.prepare(`SELECT COUNT(*) AS n, MAX(g.storage_bytes) AS s, MAX(g.private_links) AS p, MAX(g.remote) AS r, MAX(g.gpu) AS q,
+    (SELECT COUNT(DISTINCT g.id) ${CLASSES_OF("?1", "?3", "?2")}) AS cn,
+    (SELECT MAX(c.storage_bytes) ${CLASSES_OF("?1", "?3", "?2")}) AS cs
+    FROM grants g WHERE g.account_id = ?1 AND ${ACTIVE("?2")} AND NOT EXISTS (SELECT 1 FROM grant_classes c WHERE c.grant_id = g.id)`).bind(account, t, t - CLASS_EMAIL_FRESH_S)
+    .first<{ n: number; s: number | null; p: number | null; r: number | null; q: number | null; cn: number; cs: number | null }>();
+  if (!r || !Number.isSafeInteger(r.n) || !Number.isSafeInteger(r.cn)) throw new Error("grants unreadable");
+  const s = r.s === null && r.cs === null ? null : Math.max(r.s ?? 0, r.cs ?? 0);
+  return { count: r.n + r.cn, storage_bytes: s, private_links: r.p === 1, remote: r.r === 1, gpu: r.q === 1 };
 }
 
 /** The access an account's grants open now; any failure is no access (false), never a fallback.  `gpu` only decides
@@ -67,16 +89,16 @@ export async function entitlements(db: D1, account: string, t: number): Promise<
 /** The admin's session, as the mounting code resolves it: the account, and its re-authentication (ms) or null. */
 export type AdminSession = { kind: "ok"; id: string; session: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
 /** The acting admin: the account and the token hash of the session it was checked with. */
-type Actor = { id: string; session: string };
+export type Actor = { id: string; session: string };
 /** SQL: the actor's own session still exists, hasn't expired AT THE WRITE (unixepoch(), D1's clock as the statement
  * runs, in seconds as `expires` is; never the request's earlier clock, which a session can outlive in flight) and
  * its account isn't disabled or being deleted (?s session hash, ?a account). Every write carries it, so an admin whose
  * session ended or who was purged after its checks writes nothing: the purge deletes its sessions in the batch that
  * anonymizes, and a write either commits before that batch (and is anonymized by it) or matches no session. (A WorkOS
  * session in its refresh grace counts as ended here: an admin write fails closed and is retried after the refresh.) */
-const ACTOR_LIVE = (s: string, a: string) => `EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ${s} AND s.account_id = ${a} AND s.expires > unixepoch() AND (s.abs_expires IS NULL OR s.abs_expires > unixepoch()) AND a.deleting IS NULL AND a.disabled IS NULL)`;
-const actorLive = async (db: D1, actor: Actor) => !!(await db.prepare(`SELECT 1 AS x WHERE ${ACTOR_LIVE("?1", "?2")}`).bind(actor.session, actor.id).first());
-const signedOut = () => json(401, { error: "sign in first" });
+export const ACTOR_LIVE = (s: string, a: string) => `EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ${s} AND s.account_id = ${a} AND s.expires > unixepoch() AND (s.abs_expires IS NULL OR s.abs_expires > unixepoch()) AND a.deleting IS NULL AND a.disabled IS NULL)`;
+export const actorLive = async (db: D1, actor: Actor) => !!(await db.prepare(`SELECT 1 AS x WHERE ${ACTOR_LIVE("?1", "?2")}`).bind(actor.session, actor.id).first());
+export const signedOut = () => json(401, { error: "sign in first" });
 export interface AdminDeps {
   session(req: Request): Promise<AdminSession>;
   /** the Worker's clock (ms); tests replace it */
@@ -89,12 +111,12 @@ export interface AdminDeps {
 }
 
 const HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
-const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: HEADERS });
+export const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: HEADERS });
 /** the one refusal for "not an admin" and for a stale or missing re-authentication alike: nothing about who is one */
 const forbidden = () => json(403, { error: "admin only", reauth: "/auth/login?reauth=1" });
 const GRANT_COLS = "id, account_id, storage_bytes, private_links, remote, gpu, seats, valid_from, valid_until, source, source_ref, note, created_at, created_by, revoked_at, revoked_by, revoke_reason";
 
-function newGrantId(): string {
+export function newGrantId(): string {
   const a = "abcdefghijklmnopqrstuvwxyz234567";
   return [...crypto.getRandomValues(new Uint8Array(26))].map((x) => a[x & 31]).join("");
 }
@@ -106,6 +128,33 @@ export async function handleGrantsAdmin(req: Request, url: URL, db: D1, adminsRa
   if (p !== "/api/admin/grants" && !revoke) return null;
   const write = req.method === "POST";
   if (!write && !(req.method === "GET" && !revoke)) return json(405, { error: "method not allowed" });
+  const g = await adminGate(req, adminsRaw, deps, write);
+  if (g instanceof Response) return g;
+  const { actor, tS } = g;
+  if (!write) {
+    const account = url.searchParams.get("account") ?? "";
+    if (!ACCOUNT.test(account)) return json(400, { error: "account: an account id" });
+    const grants = (await db.prepare(`SELECT ${GRANT_COLS} FROM grants WHERE account_id = ?1 ORDER BY created_at DESC, id`).bind(account).all()).results;
+    const audit = (await db.prepare("SELECT a.grant_id, a.at, a.actor, a.action, a.detail FROM grant_audit a JOIN grants g ON g.id = a.grant_id WHERE g.account_id = ?1 ORDER BY a.id").bind(account).all()).results;
+    return json(200, { grants, audit });
+  }
+  // 5. a write's shape: JSON, bounded
+  const b = await jsonBody(req, ADMIN_BODY_MAX);
+  if (b instanceof Response) return b;
+  // 6. the request itself (createGrant, revokeGrant), and only then, just before a write, the admin's rate (rateHit):
+  // a refusal or an exact retry spends none of it
+  if (!revoke) return createGrant(db, actor, b, tS, deps);
+  let id: string;
+  try { id = decodeURIComponent(revoke[1]); } catch { return json(404, { error: "no such grant" }); }
+  return revokeGrant(db, actor, id, b, tS, deps);
+}
+
+/**
+ * Steps 1 to 4 of every admin route (the grant routes here, the class routes in classes.ts), in order: a live session,
+ * the exact allow-list, a fresh re-authentication of that very session, and for a write, same-origin.  The actor and
+ * the clock in seconds, or the refusal.
+ */
+export async function adminGate(req: Request, adminsRaw: string | undefined, deps: AdminDeps, write: boolean): Promise<{ actor: Actor; tS: number } | Response> {
   // 1. a live session
   let s: AdminSession;
   try { s = await deps.session(req); } catch { return json(503, { error: "sign-in can't be checked right now" }); }
@@ -121,36 +170,28 @@ export async function handleGrantsAdmin(req: Request, url: URL, db: D1, adminsRa
   const tS = Math.floor(t / 1000);
   // 4. a write: from this site's own pages
   if (write && !deps.sameSite(req)) return json(403, { error: "cross-site request" });
-  if (!write) {
-    const account = url.searchParams.get("account") ?? "";
-    if (!ACCOUNT.test(account)) return json(400, { error: "account: an account id" });
-    const grants = (await db.prepare(`SELECT ${GRANT_COLS} FROM grants WHERE account_id = ?1 ORDER BY created_at DESC, id`).bind(account).all()).results;
-    const audit = (await db.prepare("SELECT a.grant_id, a.at, a.actor, a.action, a.detail FROM grant_audit a JOIN grants g ON g.id = a.grant_id WHERE g.account_id = ?1 ORDER BY a.id").bind(account).all()).results;
-    return json(200, { grants, audit });
-  }
-  // 5. a write's shape: JSON, bounded
+  return { actor: { id: s.id, session: s.session }, tS };
+}
+
+/** A write's body: JSON (its content-type), at most `max` bytes by its content-length and by what arrives, one object. */
+export async function jsonBody(req: Request, max: number): Promise<Record<string, unknown> | Response> {
   if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return json(415, { error: "JSON only" });
   const len = req.headers.get("content-length");
-  if (len === null || !/^[0-9]+$/.test(len) || Number(len) > ADMIN_BODY_MAX) return json(413, { error: "a body of at most 4096 bytes, with its content-length" });
+  const tooBig = () => json(413, { error: `a body of at most ${max} bytes, with its content-length` });
+  if (len === null || !/^[0-9]+$/.test(len) || Number(len) > max) return tooBig();
   const text = await req.text();
-  if (new TextEncoder().encode(text).length > ADMIN_BODY_MAX) return json(413, { error: "a body of at most 4096 bytes, with its content-length" });
+  if (new TextEncoder().encode(text).length > max) return tooBig();
   let b: Record<string, unknown>;
   try { b = JSON.parse(text); } catch { return json(400, { error: "a JSON object is required" }); }
   if (!b || typeof b !== "object" || Array.isArray(b)) return json(400, { error: "a JSON object is required" });
-  // 6. the request itself (createGrant, revokeGrant), and only then, just before a write, the admin's rate (rateHit):
-  // a refusal or an exact retry spends none of it
-  const actor: Actor = { id: s.id, session: s.session };
-  if (!revoke) return createGrant(db, actor, b, tS, deps);
-  let id: string;
-  try { id = decodeURIComponent(revoke[1]); } catch { return json(404, { error: "no such grant" }); }
-  return revokeGrant(db, actor, id, b, tS, deps);
+  return b;
 }
 
 /**
  * The admin's rate, spent once a write is about to happen: null to go on, or the refusal (429, or 401 if the session
  * ended meanwhile). One batch: the old hits pruned, then this one inserted only under the limit and a live session.
  */
-async function rateHit(db: D1, actor: Actor, t: number): Promise<Response | null> {
+export async function rateHit(db: D1, actor: Actor, t: number): Promise<Response | null> {
   const hit = await db.batch([
     db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1 AND t <= ?2").bind(actor.id, t - ADMIN_RATE.windowS),
     db.prepare(`INSERT INTO grant_admin_hits (admin, t, id) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM grant_admin_hits WHERE admin = ?1 AND t > ?4) < ?5 AND ${ACTOR_LIVE("?6", "?1")}`)

@@ -1,0 +1,158 @@
+== plain classes, hits and misses
+b in A -> True
+a in B -> False
+c in (A, B) -> False
+c in (A, (B, (C,))) -> True
+c in () -> False
+c in ((), ((),)) -> False
+c in object -> True
+1 in (int, float, complex) -> True
+1.5 in (int, float, complex) -> True
+'s' in (int, float, complex) -> False
+True in int -> True
+None in (int, A) -> False
+[] in (tuple, dict) -> False
+A in type -> True
+A in (int, A) -> False
+type in type -> True
+b in Tup((C, A)) -> True
+c in [C] -> raises TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+c in (A, [C]) -> raises TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+c in (C, [C]) -> True
+c in (A, 3) -> raises TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+c in 3 -> raises TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+issubclass B (C, (A,)) -> True
+issubclass B [A] -> raises TypeError issubclass() arg 2 must be a class, a tuple of classes, or a union
+issubclass B () -> False
+issubclass 3 A -> raises TypeError issubclass() arg 1 must be a class
+== union types
+1 in int | str -> True
+b'' in int | str -> False
+None in A | None -> True
+b in (C, int | A) -> True
+b in (A | C) | int -> True
+b in C | int -> False
+b in (C, (int | str, A | None)) -> True
+1 in int | list[int] -> True
+issubclass B C | A -> True
+== metaclass __instancecheck__ / __subclasscheck__
+c in Yes -> True
+c in No -> False
+No() in No (exact type first) -> True
+c in (No, Yes, No) -> True
+c in (No, C, Yes) -> True
+issubclass C (No, Yes) -> True
+issubclass No No -> False
+calls [('inst', 'Yes'), ('inst', 'No'), ('inst', 'No'), ('inst', 'Yes'), ('inst', 'No'), ('sub', 'No'), ('sub', 'Yes'), ('sub', 'No')]
+c in No, the metaclass changed -> True
+c in No, its __instancecheck__ deleted -> False
+Yes() in No -> False
+calls []
+== ABCs
+Reg() in Abc -> True
+c in Abc -> False
+Sized() in collections.abc.Sized -> True
+c in collections.abc.Sized -> False
+[] in (collections.abc.Mapping, collections.abc.Sequence) -> True
+1.5 in numbers.Real -> True
+1j in numbers.Real -> False
+issubclass Reg Abc -> True
+c in Abc after register -> True
+== typing objects (generic aliases)
+[] in list[int] -> raises TypeError isinstance() argument 2 cannot be a parameterized generic
+[] in (int, list[int]) -> raises TypeError isinstance() argument 2 cannot be a parameterized generic
+[] in (list, list[int]) -> True
+{} in dict[str, int] -> raises TypeError isinstance() argument 2 cannot be a parameterized generic
+issubclass list list[int] -> raises TypeError issubclass() argument 2 cannot be a parameterized generic
+list[int] in types.GenericAlias -> True
+int | str in types.UnionType -> True
+Sized() in Proto -> True
+c in Proto -> False
+c in (int, Proto, C) -> True
+== __class__ that differs from type(x)
+Liar() in A -> True
+Liar() in (C, int, A) -> True
+Liar() in (C, int) -> False
+Liar() in Liar -> True
+Liar() in (Liar, C) -> True
+__class__ reads 6
+SubLiar() in A -> True
+NotAType() in A -> False
+RaisesAttr() in A -> False
+RaisesValue() in A -> raises ValueError bad class
+RaisesValue() in RaisesValue -> True
+RaisesValue() in (C, RaisesValue) -> raises ValueError bad class
+GetAttribute() in A -> True
+GetAttribute() in C -> False
+GetAttr() (only __getattr__) in A -> False
+instance dict __class__ in A -> False
+type(instance dict one) is C -> True
+MockLike(spec=A) in A -> True
+MockLike(spec=A) in (C, A) -> True
+MockLike(spec=A) in C -> False
+MockLike(spec=A) in MockLike -> True
+MockLike() in A -> False
+MockLike().child in MockLike -> True
+WithLiarMeta in C -> True
+WithLiarMeta in type -> True
+super(B, b) in A -> False
+super(B, b) in super -> True
+== invalidation: __class__ assignment, a __class__ added after first use
+e in A -> False
+e in A after e.__class__ = B -> True
+e in C after e.__class__ = B -> False
+Later() in A -> False
+LaterSub() in (C, A) -> False
+Later() in A -> False
+LaterSub() in (C, A) -> False
+Later() in A -> False
+LaterSub() in (C, A) -> False
+Later() in A, a __getattribute__ added -> True
+LaterSub() in A, a __getattribute__ added -> True
+LaterSub() in (C, A), a __getattribute__ added -> True
+Later() in A, __getattribute__ deleted -> False
+LaterSub() in A, __getattribute__ deleted -> False
+LaterSub() in A, a __getattribute__ on the root -> True
+LaterSub() in A, deleted again -> False
+== module functions called as mod.f(...)
+[('one', 0), ('one', 1), ('two', 2), ('two', 3), ('one', 4), ('one', 5)]
+mod.f(1) deleted -> raises AttributeError module 'mod' has no attribute 'f'
+mod.f(1) set through __dict__ -> ('two', 1)
+mod.f(1) not callable -> raises TypeError 'int' object is not callable
+mod.f() a class -> 'A'
+mod.f(1) a callable instance -> ('callable', 1)
+mod.f(1, 2, k=3) -> ((1, 2), ['k'])
+mod.f(*range(3)) -> ((0, 1, 2), [])
+== PEP 562 __getattr__
+[('lazy', 'g', 0), ('lazy', 'g', 1), ('now set', 2)]
+lazy.g(5) deleted, __getattr__ again -> ('lazy', 'g', 5)
+== ModuleType subclasses
+pm.f(1) the property wins -> ('property', 1)
+sm.f(0) -> ('one', 0)
+sm.f(1) -> ('one', 1)
+sm.f(2) a property added on the class -> ('added property', 2)
+sm.f(1) the property deleted -> ('one', 1)
+sm.f(1) a class function, the instance's wins -> ('one', 1)
+gm.f(1) -> ('__getattribute__', 1)
+== a module's __class__ assigned
+cm.f(0) -> ('one', 0)
+cm.f(1) as PropModule -> ('property', 1)
+cm.f(9) back to ModuleType -> ('one', 9)
+cm.f(9) as GaModule -> ('__getattribute__', 9)
+== an instance's own functions
+[('one', 0), ('one', 1), ('two', 2), ('two', 3)]
+h.cb2(1) the instance's function, not the method -> ('one', 1)
+h.cb2(1) the method again -> ('method', 1)
+h.cb(1) a property added on the class -> ('Holder property', 1)
+== an instance's own function over a non-data descriptor that becomes a data descriptor
+c.f() own over a non-data descriptor -> ('own', 'own', 'own')
+c.f() after D gains __set__ -> ('descriptor', 'descriptor', 'descriptor')
+c.f() own again (new D) -> ('own', 'own', 'own')
+c.f() after D gains __delete__ -> ('descriptor', 'descriptor', 'descriptor')
+c.f() own again (another new D) -> ('own', 'own', 'own')
+c.f() after the descriptor's __class__ becomes a data descriptor's -> ('data descriptor', 'data descriptor', 'data descriptor')
+w.f() own over a plain function -> ('own over a method', 'own over a method', 'own over a method')
+w.f() the method again -> ('method', 'method', 'method')
+loop(math) -> 661
+loop(fake) -> 100
+loop(math) again -> 661

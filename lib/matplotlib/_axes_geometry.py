@@ -9,6 +9,15 @@ from matplotlib import rcParams
 from matplotlib.transforms import Bbox
 
 
+def subplot_params(fig):
+    """A figure's subplot parameters (left, right, bottom, top, wspace, hspace): those subplots_adjust or
+    tight_layout set, else rcParams' as they were when it was made, as matplotlib's SubplotParams."""
+    sp = (getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None)) if fig is not None else None
+    if sp is None:
+        sp = {k: float(rcParams["figure.subplot." + k]) for k in ("left", "right", "bottom", "top", "wspace", "hspace")}
+    return sp
+
+
 def grid_bbox(nrows, ncols, row, col, pars=None):
     """The Bbox of cell (row, col) of an nrows x ncols grid of subplots, by
     matplotlib's GridSpec arithmetic (the figure's subplot parameters, pars:
@@ -386,6 +395,10 @@ class FigureCanvas:
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
                     p.table._update_positions()  # (its cells laid out, as matplotlib's draw lays them out)
+        # (each line's processed data made again, as matplotlib's draw does)
+        recache = getattr(self.figure, "_recache_lines", None)
+        if recache is not None:
+            recache()
 
     def draw_idle(self):
         self.draw()
