@@ -7,7 +7,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
+          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "linalg-inverse",
@@ -19,7 +19,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
+          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "linalg-solve",
@@ -31,7 +31,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
+          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "linalg-determinant",
@@ -43,7 +43,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
+          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "linalg-norms",
@@ -55,7 +55,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
+          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "linalg-eigen",
@@ -67,7 +67,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
+          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "linalg-svd",
@@ -79,7 +79,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linalg' from 'scipy'",
+          "message": "cannot import name 'linalg' from 'scipy': scipy.linalg is not in Sagebrush yet (to find what is: sagebrush --search linalg --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "linalg-overwrite",
@@ -91,7 +91,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'root' from 'scipy.optimize'",
+          "message": "cannot import name 'root' from 'scipy.optimize': scipy.optimize.root is not in Sagebrush yet (to find what is: sagebrush --search root --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "optimize-root",
@@ -103,7 +103,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linprog' from 'scipy.optimize'",
+          "message": "cannot import name 'linprog' from 'scipy.optimize': scipy.optimize.linprog is not in Sagebrush yet (to find what is: sagebrush --search linprog --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "optimize-linprog-infeasible",
@@ -115,7 +115,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linprog' from 'scipy.optimize'",
+          "message": "cannot import name 'linprog' from 'scipy.optimize': scipy.optimize.linprog is not in Sagebrush yet (to find what is: sagebrush --search linprog --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "optimize-linprog-feasible",
@@ -127,7 +127,7 @@
       "observed": {
         "error": {
           "class": "ImportError",
-          "message": "cannot import name 'linear_sum_assignment' from 'scipy.optimize'",
+          "message": "cannot import name 'linear_sum_assignment' from 'scipy.optimize': scipy.optimize.linear_sum_assignment is not in Sagebrush yet (to find what is: sagebrush --search linear_sum_assignment --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "optimize-assignment",
@@ -290,7 +290,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'uniform'",
+          "message": "module 'scipy.stats' has no attribute 'uniform': scipy.stats.uniform is not in Sagebrush yet (to find what is: sagebrush --search uniform --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "stats-uniform-shift-scale",
@@ -302,7 +302,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'gamma'",
+          "message": "module 'scipy.stats' has no attribute 'gamma': scipy.stats.gamma is not in Sagebrush yet (to find what is: sagebrush --search gamma --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "stats-gamma-frozen",
@@ -314,7 +314,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.stats' has no attribute 'hypergeom'",
+          "message": "module 'scipy.stats' has no attribute 'hypergeom': scipy.stats.hypergeom is not in Sagebrush yet (to find what is: sagebrush --search hypergeom --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "stats-hypergeom-quantiles",
@@ -326,7 +326,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'jn_zeros'",
+          "message": "module 'scipy.special' has no attribute 'jn_zeros': scipy.special.jn_zeros is not in Sagebrush yet (to find what is: sagebrush --search jn_zeros --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "special-bessel-zero",
@@ -338,7 +338,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'jn_zeros'",
+          "message": "module 'scipy.special' has no attribute 'jn_zeros': scipy.special.jn_zeros is not in Sagebrush yet (to find what is: sagebrush --search jn_zeros --mode python, or the search box)",
           "phase": "setup"
         },
         "id": "special-drumhead",
@@ -350,7 +350,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'sici'",
+          "message": "module 'scipy.special' has no attribute 'sici': scipy.special.sici is not in Sagebrush yet (to find what is: sagebrush --search sici --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "special-sici",
@@ -362,7 +362,7 @@
       "observed": {
         "error": {
           "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'hankel1'",
+          "message": "module 'scipy.special' has no attribute 'hankel1': scipy.special.hankel1 is not in Sagebrush yet (to find what is: sagebrush --search hankel1 --mode python, or the search box)",
           "phase": "expression"
         },
         "id": "special-hankel-kernel",

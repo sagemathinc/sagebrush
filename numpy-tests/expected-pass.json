@@ -67,6 +67,7 @@
   "test_sklearn_draws.py",
   "test_string_walk.py",
   "test_strings.py",
+  "test_take_along_axis.py",
   "test_textio.py",
   "test_tile.py",
   "test_tri_indices.py",

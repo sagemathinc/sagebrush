@@ -1,0 +1,78 @@
+version 0.1.0 0.1.0 0.1.0
+open JPEG: NotImplementedError: PIL.Image.open for JPEG files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+open GIF bytes: NotImplementedError: PIL.Image.open for GIF files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+open BMP bytes: NotImplementedError: PIL.Image.open for BMP files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+save JPEG: NotImplementedError: PIL.Image.Image.save as JPEG is not in Sagebrush yet (Sagebrush's PIL writes PNG files)
+save .jpg: NotImplementedError: PIL.Image.Image.save as JPEG is not in Sagebrush yet (Sagebrush's PIL writes PNG files)
+save pnginfo: NotImplementedError: PIL.Image.Image.save's pnginfo option is not in Sagebrush yet
+save exif: NotImplementedError: PIL.Image.Image.save's exif option is not in Sagebrush yet
+convert P: NotImplementedError: PIL.Image.Image.convert to mode 'P' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert CMYK: NotImplementedError: PIL.Image.Image.convert to mode 'CMYK' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert I: NotImplementedError: PIL.Image.Image.convert to mode 'I' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert F: NotImplementedError: PIL.Image.Image.convert to mode 'F' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert YCbCr: NotImplementedError: PIL.Image.Image.convert to mode 'YCbCr' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert HSV: NotImplementedError: PIL.Image.Image.convert to mode 'HSV' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert LAB: NotImplementedError: PIL.Image.Image.convert to mode 'LAB' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert RGBX: NotImplementedError: PIL.Image.Image.convert to mode 'RGBX' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert PA: NotImplementedError: PIL.Image.Image.convert to mode 'PA' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert I;16: NotImplementedError: PIL.Image.Image.convert to mode 'I;16' is not in Sagebrush yet (Sagebrush's PIL converts to 1, L, LA, RGB and RGBA)
+convert matrix: NotImplementedError: PIL.Image.Image.convert with a matrix is not in Sagebrush yet
+rotate 45: NotImplementedError: PIL.Image.Image.rotate by 45.0 degrees is not in Sagebrush yet: Sagebrush's PIL rotates by multiples of 90 degrees (a non-square image by 90 or 270 only with expand=True), without center or translate
+rotate 90 non-square: NotImplementedError: PIL.Image.Image.rotate by 90.0 degrees is not in Sagebrush yet: Sagebrush's PIL rotates by multiples of 90 degrees (a non-square image by 90 or 270 only with expand=True), without center or translate
+rotate 180 center: NotImplementedError: PIL.Image.Image.rotate by 180.0 degrees with center or translate is not in Sagebrush yet: Sagebrush's PIL rotates by multiples of 90 degrees (a non-square image by 90 or 270 only with expand=True), without center or translate
+fromarray float64: NotImplementedError: PIL.Image.fromarray of an array of dtype float64 (Pillow's mode 'F') is not in Sagebrush yet: Sagebrush's PIL makes images from uint8 arrays ((h, w), (h, w, 2), (h, w, 3), (h, w, 4)) and bool (h, w) arrays; for example (a * 255).astype(np.uint8)
+fromarray float32: NotImplementedError: PIL.Image.fromarray of an array of dtype float32 (Pillow's mode 'F') is not in Sagebrush yet: Sagebrush's PIL makes images from uint8 arrays ((h, w), (h, w, 2), (h, w, 3), (h, w, 4)) and bool (h, w) arrays; for example (a * 255).astype(np.uint8)
+fromarray int32: NotImplementedError: PIL.Image.fromarray of an array of dtype int32 (Pillow's mode 'I') is not in Sagebrush yet: Sagebrush's PIL makes images from uint8 arrays ((h, w), (h, w, 2), (h, w, 3), (h, w, 4)) and bool (h, w) arrays; for example (a * 255).astype(np.uint8)
+fromarray uint16: NotImplementedError: PIL.Image.fromarray of an array of dtype uint16 (Pillow's mode 'I') is not in Sagebrush yet: Sagebrush's PIL makes images from uint8 arrays ((h, w), (h, w, 2), (h, w, 3), (h, w, 4)) and bool (h, w) arrays; for example (a * 255).astype(np.uint8)
+fromarray mode P: NotImplementedError: PIL.Image.fromarray with mode='P' for a L array is not in Sagebrush yet
+new P: NotImplementedError: PIL.Image.new for mode 'P' is not in Sagebrush yet (Sagebrush's PIL has it for modes 1, L, LA, RGB, RGBA and I;16)
+new CMYK: NotImplementedError: PIL.Image.new for mode 'CMYK' is not in Sagebrush yet (Sagebrush's PIL has it for modes 1, L, LA, RGB, RGBA and I;16)
+new F: NotImplementedError: PIL.Image.new for mode 'F' is not in Sagebrush yet (Sagebrush's PIL has it for modes 1, L, LA, RGB, RGBA and I;16)
+new I: NotImplementedError: PIL.Image.new for mode 'I' is not in Sagebrush yet (Sagebrush's PIL has it for modes 1, L, LA, RGB, RGBA and I;16)
+Image.Image.filter: NotImplementedError: PIL.Image.Image.filter is not in Sagebrush yet
+Image.Image.paste: NotImplementedError: PIL.Image.Image.paste is not in Sagebrush yet
+Image.Image.getdata: NotImplementedError: PIL.Image.Image.getdata is not in Sagebrush yet
+Image.Image.point: NotImplementedError: PIL.Image.Image.point is not in Sagebrush yet
+Image.Image.histogram: NotImplementedError: PIL.Image.Image.histogram is not in Sagebrush yet
+Image.Image.quantize: NotImplementedError: PIL.Image.Image.quantize is not in Sagebrush yet
+Image.Image.transform: NotImplementedError: PIL.Image.Image.transform is not in Sagebrush yet
+Image.Image.putalpha: NotImplementedError: PIL.Image.Image.putalpha is not in Sagebrush yet
+Image.Image.getextrema: NotImplementedError: PIL.Image.Image.getextrema is not in Sagebrush yet
+Image.Image.getpalette: NotImplementedError: PIL.Image.Image.getpalette is not in Sagebrush yet
+Image.Image.im: NotImplementedError: PIL.Image.Image.im is not in Sagebrush yet
+tobytes encoder: NotImplementedError: PIL.Image.Image.tobytes with encoder arguments is not in Sagebrush yet (only the default raw form)
+frombytes rawmode: NotImplementedError: PIL.Image.frombytes with a decoder or raw mode is not in Sagebrush yet (only the default raw form)
+P palette: NotImplementedError: PIL.Image.Image.palette (a P image's ImagePalette) is not in Sagebrush yet; im.convert('RGB') gives its colors
+P putpixel rgb: NotImplementedError: PIL.Image.Image.putpixel with an RGB value for a P image is not in Sagebrush yet (give the palette index)
+P dup getpixel: NotImplementedError: PIL.Image.Image.getpixel for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
+P dup asarray: NotImplementedError: PIL.Image.Image.__array__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
+P dup save: NotImplementedError: PIL.Image.Image.save for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
+P dup convert [[[10, 20, 30], [10, 20, 30], [200, 100, 50]], [[200, 100, 50], [10, 20, 30], [10, 20, 30]]]
+PIL.ImageDraw: NotImplementedError: PIL.ImageDraw is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
+PIL.ImageOps: NotImplementedError: PIL.ImageOps is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
+PIL.ImageFilter: NotImplementedError: PIL.ImageFilter is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
+PIL.ImageFont: NotImplementedError: PIL.ImageFont is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
+PIL.ImageEnhance: NotImplementedError: PIL.ImageEnhance is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
+from PIL import ImageDraw: NotImplementedError: PIL.ImageDraw is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
+Image.blend: NotImplementedError: PIL.Image.blend is not in Sagebrush yet
+Image.composite: NotImplementedError: PIL.Image.composite is not in Sagebrush yet
+Image.alpha_composite: NotImplementedError: PIL.Image.alpha_composite is not in Sagebrush yet
+Image.frombuffer: NotImplementedError: PIL.Image.frombuffer is not in Sagebrush yet
+Image.linear_gradient: NotImplementedError: PIL.Image.linear_gradient is not in Sagebrush yet
+Image.Exif: NotImplementedError: PIL.Image.Exif is not in Sagebrush yet
+PIL.nosuch: !! AttributeError: module 'PIL' has no attribute 'nosuch'
+Image.nosuch: !! AttributeError: module 'PIL.Image' has no attribute 'nosuch'
+Image.ANTIALIAS: !! AttributeError: module 'PIL.Image' has no attribute 'ANTIALIAS'
+im.nosuch: !! AttributeError: 'Image' object has no attribute 'nosuch'
+display b'\x89PNG\r\n\x1a\n' b'\x89PNG\r\n\x1a\n'
+open 16385 x 1: NotImplementedError: PIL.Image.open for a PNG image of 16385 x 1 pixels is not in Sagebrush yet: Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all
+open 1 x 16385: NotImplementedError: PIL.Image.open for a PNG image of 1 x 16385 pixels is not in Sagebrush yet: Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all
+P dup transparency 0: NotImplementedError: PIL.Image.Image.convert of this P image with its transparency changed is not in Sagebrush yet: its palette repeats a color the image uses, and the repeats now differ in transparency, so Sagebrush can't tell which index a pixel has
+P dup eq transposed: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
+open PPM: NotImplementedError: PIL.Image.open for PPM files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+open PGM text: NotImplementedError: PIL.Image.open for PPM files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+open SGI: NotImplementedError: PIL.Image.open for SGI files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+open PCX: NotImplementedError: PIL.Image.open for PCX files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+open TGA: NotImplementedError: PIL.Image.open for TGA files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+open WEBP: NotImplementedError: PIL.Image.open for WEBP files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
+p_dup thumbnail eq: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
