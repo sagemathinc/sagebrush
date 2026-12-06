@@ -546,8 +546,14 @@ try {
   ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("the insert succeeded") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `the insert went through: FAIL, and the VM is deleted (${r.five})`);
   r = await run({ vmStatus: "RUNNING" });
   ok(!r.okAll && r.five.includes("the VM is RUNNING") && !r.left, `a VM that boots: FAIL at once (${r.five})`);
-  r = await run({ disk: { status: 200, json: { sourceImage: "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201" } } });
-  ok(!r.okAll && r.five.includes("its boot disk exists, not from this project's images"), `a boot disk from the foreign image: FAIL (${r.five})`);
+  const DEB = "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201";
+  r = await run({ disk: { status: 200, json: { status: "READY", sourceImage: DEB } } });
+  ok(!r.okAll && r.five.includes("its boot disk was made from a foreign image (READY)"), `a READY boot disk from the foreign image: FAIL (${r.five})`);
+  // (Dec 6, ctl-1: the disk record is CREATING as soon as the insert is accepted; the policy refuses it after)
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`), `a CREATING foreign disk, then the named refusal: PASS (${r.five})`);
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } }, op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `a foreign disk CREATING until the deadline: FAIL (${r.five})`);
   r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
   ok(!r.okAll && r.five.includes("for another reason: ZONE_RESOURCE_POOL_EXHAUSTED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
   r = await run({ op403: true });
