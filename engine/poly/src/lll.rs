@@ -988,11 +988,12 @@ mod tests {
     /// admits; so does the chosen route's own peak, and exactly that peak is
     /// the Budget's; one byte less refuses with a memory refusal; nothing
     /// stays reserved and the live heap is back where it was. One shape is
-    /// rows (identity | 10^60 + i), whose L^2 state is larger than the
-    /// exact LLL's, so the exact LLL runs; one takes the L^2 route.
+    /// rows (identity | 10^20 + i), whose L^2 state is larger than the
+    /// exact LLL's, so the exact LLL runs (a 5 x 6 basis takes that route up
+    /// to about 92-bit entries); one takes the L^2 route.
     #[test]
     fn reduce_admits_what_the_exact_lll_admits() {
-        let big = BigInt::from(10u32).pow(60);
+        let big = BigInt::from(10u32).pow(20);
         let wide: Vec<Vec<BigInt>> = (0..5u64)
             .map(|i| {
                 let mut r: Vec<BigInt> = (0..5u64).map(|j| BigInt::from((i == j) as u8)).collect();
@@ -1354,7 +1355,7 @@ mod tests {
         let (h, _, _) = hnf_budgeted(&b, &(0..1000).map(|_| z(&[&[1, 2]])[0].clone()).collect::<Vec<_>>()).unwrap();
         assert!(exact(&h));
         let mut seed = 0x5ca1_ab1e_u64;
-        let big = BigInt::from(10u32).pow(60);
+        let big = BigInt::from(10u32).pow(20);
         let wide: Vec<Vec<BigInt>> = (0..5u64)
             .map(|i| {
                 let mut r: Vec<BigInt> = (0..5u64).map(|j| BigInt::from((i == j) as u8)).collect();
@@ -1431,7 +1432,7 @@ mod tests {
         }
         // reduce_held's hand-off, on each route (its rows given in a list with
         // spare room): what it returns lives within the reservation it returns
-        let big = BigInt::from(10u32).pow(60);
+        let big = BigInt::from(10u32).pow(20);
         let wide: Vec<Vec<BigInt>> = (0..5u64)
             .map(|i| {
                 let mut r: Vec<BigInt> = (0..5u64).map(|j| BigInt::from((i == j) as u8)).collect();
