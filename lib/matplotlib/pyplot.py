@@ -4619,8 +4619,9 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
-        if g["location"] in ("bottom", "top"):
-            # (the Axes drawn in the box matplotlib's geometry leaves it: _placed)
+        if g["location"] in ("bottom", "top") and getattr(parent, "name", None) != "3d":
+            # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
+            # its _draw_rect)
             parent._cb_box = True
         fig.axes.append(cax)
     orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")

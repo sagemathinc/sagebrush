@@ -137,3 +137,16 @@ for loc in ("top", "bottom"):
     plt.close(fig)`]);
   assert.equal(out, "top 576.0 True True\nbottom 576.0 True True\n");
 });
+
+test("a 3-D plot with a colorbar below or above it keeps Matplotlib's square: its first pane where Matplotlib draws it", () => {
+  // (Matplotlib 3.11.1's SVG: the first pane's four corners, in px, rounded; its width to height 0.519 either way)
+  const out = run(["-c", `import matplotlib.pyplot as plt, numpy as np, re
+for loc in ("bottom", "top"):
+    fig, ax = plt.subplots(subplot_kw={"projection": "3d"})
+    x, y = np.meshgrid([0, 1], [0, 1])
+    fig.colorbar(ax.plot_surface(x, y, x + y, cmap="viridis"), location=loc)
+    p = re.findall(r'<path d="([^"]*)"', fig._svg())[0]
+    print(loc, [round(float(v)) for v in re.findall(r"[-\\d.]+", p)])
+    plt.close(fig)`]);
+  assert.equal(out, "bottom [218, 253, 304, 181, 302, 78, 213, 143]\ntop [202, 354, 300, 272, 299, 154, 196, 229]\n");
+});
