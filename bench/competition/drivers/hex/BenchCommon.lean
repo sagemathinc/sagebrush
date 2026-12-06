@@ -7,7 +7,8 @@ timing rule and writing the answer in the format of ../../README.md.
 
 Timing: `IO.monoNanosNow` around the call alone, forced with `IO.lazyPure`;
 the minimum of 3 runs, 1 when the first takes over 10 s, none after the runs
-add up to 300 s; a first run over 300 s is a timeout.
+add up to 300 s; a first run over 300 s is a timeout. The environment
+variable BENCH_CAP (whole seconds) replaces the 300 s.
 
 Untested until the VM run: written against the Hex sources at the pinned
 commits without compiling.
@@ -18,6 +19,12 @@ open Lean
 namespace Bench
 
 def capNs : Nat := 300 * 1000000000
+/-- The cap: BENCH_CAP seconds when it is set to a natural number, else `capNs`. -/
+def capFromEnv : IO Nat := do
+  match (← IO.getEnv "BENCH_CAP").bind String.toNat? with
+  | some s => pure (s * 1000000000)
+  | none => pure capNs
+
 def slowNs : Nat := 10 * 1000000000
 def version : String := "hex 7750a15d0c07 (split repos at tag v0.12.0)"
 
@@ -66,6 +73,7 @@ def natsJson (a : Array Nat) : Json := Json.arr (a.map fun c => Json.str (toStri
 /-- Runs `run (← setup)` as the timing rule says; the run times in
 nanoseconds and the last answer (`none` after a run over the cap). -/
 def bench {α β : Type} (setup : IO α) (run : α → β) : IO (Array Nat × Option β) := do
+  let cap ← capFromEnv
   let mut times : Array Nat := #[]
   let mut total : Nat := 0
   let mut last : Option β := none
@@ -77,10 +85,10 @@ def bench {α β : Type} (setup : IO α) (run : α → β) : IO (Array Nat × Op
     let dt := t1 - t0
     times := times.push dt
     total := total + dt
-    if dt > capNs then
+    if dt > cap then
       return (times, none)
     last := some r
-    if times.size ≥ 3 ∨ times[0]! > slowNs ∨ total > capNs then
+    if times.size ≥ 3 ∨ times[0]! > slowNs ∨ total > cap then
       break
   return (times, last)
 
@@ -96,7 +104,7 @@ def finish {β : Type} (a : Args) (times : Array Nat) (r : Option (Except String
   let best := times.foldl min (times[0]!)
   match r with
   | none => write a (Json.mkObj [("status", Json.str "timeout"), ("times", ts),
-      ("error", Json.str "one run took over 300 s")])
+      ("error", Json.str "one run took over the cap (BENCH_CAP, default 300 s)")])
   | some (.error m) => write a (Json.mkObj [("status", Json.str "not supported"), ("times", ts),
       ("error", Json.str m)])
   | some (.ok v) => write a (Json.mkObj [("status", Json.str "ok"), ("time", secs best), ("times", ts),
