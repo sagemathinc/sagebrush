@@ -139,3 +139,37 @@ const EXPECTED = [
   "sage jupyter html=d5cb27e9-205 plain=5a77a68d-17 [('plot3d-v2-6b30489c-6ac9.html', '27f6e3c3-179870'), ('plot3d-v2-b3a1691f-9cb1.html', 'b7bf4977-205410')]",
   "",
 ].join("\n");
+
+test("what stays the Python's: a subclass's _html, a point sequence of its own, tuples and lists mixed, NaN bits, _f1 of a tuple", () => {
+  // (each as master gives it: a subclass's _html() is the bundle's HTML; a list subclass's iteration and slicing
+  // are its segments' (A, C, B here, not the stored A, B, C); a tuple point then a list point raise as a + b does; a NaN
+  // rounds to float("nan")'s bits; "%.1f" % (0.25,) takes the tuple as its arguments)
+  const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", `
+import struct
+import sage_plot3d as p3
+class Branded(p3.Graphics3d):
+    def _html(self, *a, **k):
+        return "<!-- branded -->" + super()._html(*a, **k)
+print(Branded(p3.line3d([(0, 0, 0), (1, 2, 3)])._primitives)._repr_mimebundle_()["text/html"][:16])
+A, B, C = (0, 0, 0), (1, 1, 1), (2, 0, 1)
+class Odd(list):
+    def __iter__(self):
+        return iter([A, C, B])
+    def __getitem__(self, k):
+        return [A, C, B][k]
+print([o["pos"] for o in p3.Graphics3d([p3.Lines(Odd([A, B, C]))])._scene()["objects"]])
+try:
+    p3.Graphics3d([p3.Lines([(0, 0, 0), [1, 1, 1]])])._scene()
+except TypeError as e:
+    print("TypeError", e)
+x = struct.unpack(">d", bytes.fromhex("fff8000000000042"))[0]
+print(struct.pack(">d", p3._significant([x], 5, p3._r)[0]).hex(), p3._f1((0.25,)))
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "<!-- branded -->",
+    "[[0, 0, 0, 2.0, 0, 1.0, 2.0, 0, 1.0, 1.0, 1.0, 1.0]]",
+    "TypeError can only concatenate tuple (not \"list\") to tuple",
+    "7ff8000000000000 0.2",
+    "",
+  ].join("\n"));
+});

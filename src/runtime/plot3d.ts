@@ -6,7 +6,9 @@
 //          float (a subclass, say) is r(v)
 //   segments(points, p, r) -> the coordinates of a polyline's segments, as
 //          significant(): for each two consecutive points, neither None, the
-//          first's then the second's (each point rounded once)
+//          first's then the second's (each point rounded once); None unless
+//          points is a list or tuple of tuples or lists, one kind per segment
+//          (the Python's own then)
 //   fixed1(v) -> "%.1f" % v, a trailing ".0" dropped, "-0" made "0" (_f1)
 // The module isn't CPython's: sage_plot3d falls back to its Python.
 
@@ -48,7 +50,18 @@ newBuiltinModule("_sbplot3d", (m) => {
   }, "significant");
   m.segments = Obj.builtin((points: any, p: any, r: any) => {
     const n = digits(p);
-    const pts = items(points);
+    // (only a list or tuple exactly, of points each exactly a tuple or a list and of one kind within a segment (as
+    // a + b would be): anything else, whose iteration, slicing or + may be its own, is None, for the Python to do)
+    if (!Array.isArray(points) || (Obj.typeOf(points) !== Obj.T.list && Obj.typeOf(points) !== Obj.T.tuple)) return null;
+    const pts = points;
+    for (let i = 0; i < pts.length; i++) {
+      const q = pts[i];
+      if (q === null) continue;
+      const t = Obj.typeOf(q);
+      if (!Array.isArray(q) || (t !== Obj.T.list && t !== Obj.T.tuple)) return null;
+      const b = pts[i + 1];
+      if (i + 1 < pts.length && b !== null && Obj.typeOf(b) !== t) return null;
+    }
     const out: any[] = [];
     const round = (q: any) => items(q).map((v) => rounded(v, n, r));
     // (a point is rounded when a segment first needs it, as the Python rounds a segment's: a point on no segment
@@ -72,7 +85,8 @@ newBuiltinModule("_sbplot3d", (m) => {
   m.fixed1 = Obj.builtin((v: any) => {
     const x = plain(v);
     if (x !== undefined) return formatFixed1Short(x);
-    const s = percentFormat("%.1f", Obj.tuple([v]));
+    // (a tuple is %'s arguments themselves, as in "%.1f" % v)
+    const s = percentFormat("%.1f", Obj.isinstance(v, Obj.T.tuple) ? v : Obj.tuple([v]));
     const t = s.endsWith(".0") ? s.slice(0, -2) : s;
     return t === "-0" ? "0" : t;
   }, "fixed1");

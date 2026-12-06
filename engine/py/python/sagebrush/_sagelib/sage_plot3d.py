@@ -116,11 +116,17 @@ except ImportError:  # (CPython)
         return [r(v) for v in values]
 
     def _segments(pts, p, r):
-        out = []
-        for a, b in zip(pts, pts[1:]):
-            if a is not None and b is not None:
-                out.extend(r(v) for v in a + b)
-        return out
+        return None
+
+
+def _segments_py(pts, r):
+    """a polyline's segments' coordinates: the native _segments's, for the points it leaves to Python (a list subclass,
+    a point that isn't a tuple or a list, a tuple and a list in one segment)"""
+    out = []
+    for a, b in zip(pts, pts[1:]):
+        if a is not None and b is not None:
+            out.extend(r(v) for v in a + b)
+    return out
 
 
 # ------------------------------------------------------------------ primitives
@@ -568,7 +574,10 @@ class Graphics3d:
                     o["colors"] = col
                 objs.append(o)
             elif isinstance(p, Lines):
-                objs.append({"type": "lines", "pos": _segments(p.pts, 5, _r), "color": _hex(p.color()),
+                pos = _segments(p.pts, 5, _r)
+                if pos is None:
+                    pos = _segments_py(p.pts, _r)
+                objs.append({"type": "lines", "pos": pos, "color": _hex(p.color()),
                              "width": float(p.options.get("thickness", 1.5))})
             elif isinstance(p, Points3):
                 objs.append({"type": "points", "pos": _significant([v for q in p.pts for v in q], 5, _r),
@@ -628,8 +637,9 @@ class Graphics3d:
             out["text/plain"] = repr(self)
             return out
         svg = self._svg()
-        return {SCENE_MIME: scene, "image/svg+xml": svg, "text/html": viewer_html(scene, svg, title),
-                "text/plain": repr(self)}
+        # (a subclass's own _html() is its HTML, as before)
+        html = viewer_html(scene, svg, title) if type(self)._html is Graphics3d._html else self._html()
+        return {SCENE_MIME: scene, "image/svg+xml": svg, "text/html": html, "text/plain": repr(self)}
 
     def show(self, **options):
         """Show the scene (an interactive WebGL view in the notebook, SVG otherwise).

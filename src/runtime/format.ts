@@ -267,7 +267,9 @@ function formatGeneral(x: number, p: number, upper: boolean, alt: boolean, noneT
 // value that may be a tie (its p+1 digits ending in 5: an exact tie shows exactly so) takes formatGeneral's exact
 // path; Number() parses correctly rounded, as float() does
 export function roundSignificant(x: number, p: number): number {
-  if (x !== x || x === Infinity || x === -Infinity || x === 0) return x;
+  // (a NaN as float("nan") gives it, whatever its sign and payload)
+  if (x !== x) return NaN;
+  if (x === Infinity || x === -Infinity || x === 0) return x;
   const a = Math.abs(x);
   const s = a.toPrecision(p + 1);
   const e = s.indexOf("e");
