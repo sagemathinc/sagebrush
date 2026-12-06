@@ -1056,6 +1056,15 @@ def _render_svg(g):
             th = _fmt(float(p.options.get("thickness", 1.5)) * 1.2)
             # (each point projected and written once, when a segment first needs it: its depth and "x y")
             end = '" stroke="%s" stroke-width="%s" stroke-linecap="round"/>' % (col, th)
+            if type(p.pts) not in (list, tuple):
+                # (a sequence of its own kind: its iteration and slicing, as the segments of the scene take them)
+                for a_, b_ in zip(p.pts, p.pts[1:]):
+                    if a_ is None or b_ is None:
+                        continue
+                    pa, pb = proj(disp(a_)), proj(disp(b_))
+                    items.append(((pa[2] + pb[2]) / 2 + 1e-6, '<path d="M%s %sL%s %s' % (
+                        _f1(pa[0]), _f1(pa[1]), _f1(pb[0]), _f1(pb[1])) + end))
+                continue
             prev, pa = None, None
             for b_ in p.pts:
                 pb = None
