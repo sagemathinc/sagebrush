@@ -5135,10 +5135,11 @@ class Colorbar:
             self.ax._opts[self._long() + "label_pad"] = pad * PT + (self._label_shift if self._long() == "x" else 0)
 
     def set_ticks(self, ticks, labels=None, **kw):
-        getattr(self.ax, "set_%sticks" % self._long())(ticks, labels)
+        # (on the long axis, minor=True its minor ticks, the major ones kept, as matplotlib's)
+        getattr(self.ax, "set_%sticks" % self._long())(ticks, labels, minor=bool(kw.get("minor", False)))
 
     def set_ticklabels(self, labels, **kw):
-        getattr(self.ax, "set_%sticklabels" % self._long())(labels)
+        getattr(self.ax, "set_%sticklabels" % self._long())(labels, minor=bool(kw.get("minor", False)))
 
 
 _NO_MAPPABLE = ("No mappable was found to use for colorbar creation. First define a mappable such as an image "
@@ -5198,6 +5199,16 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
+    if kw.get("format") is not None:
+        # (format=, a string: its labels for the long axis's ticks, the locator's or those set, as matplotlib's
+        # FormatStrFormatter or StrMethodFormatter)
+        if not isinstance(kw["format"], str):
+            raise NotImplementedError("colorbar(format=%r): only a format string is supported by Sagebrush's "
+                                      "matplotlib" % (kw["format"],))
+        cax._opts[cb._long() + "tick_strfmt"] = kw["format"]
+    if kw.get("ticks") is not None:
+        # (ticks=: the long axis's ticks, as matplotlib's FixedLocator)
+        cb.set_ticks(kw["ticks"])
     if current is not None:
         fig._ca = (current, len(fig.axes))
     return cb
