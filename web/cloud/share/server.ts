@@ -312,19 +312,6 @@ const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id =
 const live = (db: D1, who: Who) => guard(db, LIVE, who.id, who.session, now());
 /** Whether `who`'s session is still live, outside any transaction: what a failed guarded write is answered by. */
 const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
-/**
- * The admin page's grant for a session (admin-visibility r2, ADM-C2), at time t: written only while that exact
- * session is live for the same account, not being deleted, checked in the INSERT itself, so a sign-out, purge or
- * expiry while the token exchange was on its way writes nothing.  The rows written (0: refused).  (Here, not in
- * the admin page's queries, which never name a session's token.)
- */
-export async function putAdminGrant(db: D1, session: string, account: string, g: { grant_id: string; factor_verified_at: number; expires_at: number }, t: number): Promise<number> {
-  const r = await db.prepare(`INSERT INTO admin_grants (session, account_id, grant_id, factor_at, expires_at)
-SELECT ?1, ?2, ?3, ?4, ?5
-WHERE EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND s.expires > ?6 AND a.deleting IS NULL)
-ON CONFLICT(session) DO UPDATE SET account_id = ?2, grant_id = ?3, factor_at = ?4, expires_at = ?5`).bind(session, account, g.grant_id, g.factor_verified_at, g.expires_at, t).run();
-  return Number((r.meta as { changes?: number } | undefined)?.changes ?? 0);
-}
 
 // ---- sessions
 
