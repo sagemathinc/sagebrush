@@ -52,8 +52,11 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   candidate, drift, sync with its probe and canary, D1, history, the order) is still measured from the real baseline.
   One addition: D1's inventory is the baseline's plus the files the adopted run acknowledged as applied, since DEV's
   D1 has them.  They are the migration files at the adopted run's commit: its deploy passed the D1 gate against the
-  same baseline with exactly those.  A file of them removed or changed since is `gone` and stops; one still there
-  needs no acknowledgment again, and the success record's `migrations_applied` holds it.  The deploy also never goes
+  same baseline with exactly those.  That commit is pinned first to the one DEV serves.  The run's attempt and failure
+  records must name the same commit, as both cloud and core.  It must be on master's first-parent line, where each n
+  names one commit, and be the run's own commit or a first-parent ancestor of it.  A migration file of that inventory
+  removed or changed since is `gone` and stops.  One still there needs no acknowledgment again, and the success
+  record's `migrations_applied` holds it.  The deploy also never goes
   below the adopted run's n, which DEV serves.  The adopted run is identified only from the workflow bot's own records
   (`gates.mjs`, `adoptionOf`).  Its attempt must be the newest after the baseline.  A failure record of the run after
   that attempt must say deployed true, outcome `rollback failed` or `restore check failed`.  Its n is derived from its

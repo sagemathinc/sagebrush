@@ -70,7 +70,7 @@ export function historyOf(git, base, main, nOf) {
 // it too, and could print any log line and write the bot's records); its attempt has exactly one job named deploy; that job's log has exactly one `after:` line of dev-state.mjs (ours and
 // live one version, deployed true), and cf deploy's one Current Version ID is the same version.  Job logs are written
 // only by the job itself and read here through the API with the plan's actions: read; nothing a person supplies.
-//   -> the version id, or throws
+//   -> { version, headSha: the run's commit }, or throws
 export const WORKFLOW = ".github/workflows/cloud-dev.yml";
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 export function versionFromLog(log) {
@@ -95,13 +95,18 @@ export async function runVersion(gh, git, repo, run, attempt, head) {
   if (!complete || jobs.length !== 1 || !Number.isSafeInteger(jobs[0].id)) throw new Error(`run ${run} attempt ${attempt} hasn't exactly one deploy job`);
   const log = await gh.get(`/repos/${repo}/actions/jobs/${jobs[0].id}/logs`);
   if (typeof log !== "string") throw new Error(`run ${run}'s deploy job log isn't text`);
-  return versionFromLog(log);
+  return { version: versionFromLog(log), headSha: r.head_sha };
 }
 
 // The adoption for the input adopt_run (gates.mjs adoptionOf, then the run's n, derived from its cloud commit; the
-// version it deployed, from its deploy job's log (runVersion, the run's commit on master's head's first-parent line), equal to its failure record's deployed_version when that
-// is present; and DEV's D1 inventory, adopted): the facts dev-state.mjs prior identifies the live version by, and the
-// D1 gate's inventory, or { reason }.
+// version it deployed, from its deploy job's log (runVersion, the run's commit on master's head's first-parent line),
+// equal to its failure record's deployed_version when that is present; and DEV's D1 inventory, adopted): the facts
+// dev-state.mjs prior identifies the live version by, and the D1 gate's inventory, or { reason }.
+// (the recorded commit, pinned to exactly the one DEV serves before anything is read from it: adoptionOf has its
+// attempt and failure records name the same cloud and core; core is cloud (a decision's core is its main); cloud is in
+// the clone and on master's head's first-parent line, where n is one per commit, so the served n, derive(cloud), names
+// that one commit; and it is the run's own commit or a first-parent ancestor of it, since a run deploys a candidate at
+// or before its head)
 // (the D1 inventory: the adopted run passed the D1 gate against this same baseline (nothing between is a success) with
 // the migration files at its commit (its decision.deploy.migrations, git.migrations of its cloud), so those are exactly
 // the baseline's plus the files it acknowledged as applied: no record carries that acknowledgment, the commit does)
@@ -110,13 +115,16 @@ export async function adoptionFor(gh, git, repo, records, run, nOf, head) {
   const a = adoptionOf(records, run);
   if (a.reason) return a;
   const refuse = (why) => ({ reason: `adopt_run ${JSON.stringify(run)}: ${why}` });
-  let n, version, migrations;
+  let n, version, headSha, migrations;
+  if (a.core !== a.cloud) return refuse(`its records' core ${a.core.slice(0, 8)} isn't their cloud ${a.cloud.slice(0, 8)}: a decision's core is the commit it deploys`);
+  if (!git.has(a.cloud)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't in the clone`);
+  if (!SHA.test(head ?? "") || !git.isFirstParentAncestor(a.cloud, head)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't on master's first-parent line: its n doesn't name one commit`);
   try { n = nOf(a.cloud); } catch (e) { return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${e.message}`); }
   if (!Number.isSafeInteger(n) || n < 1) return refuse(`no release n for ${a.cloud.slice(0, 8)}: ${JSON.stringify(n)}`);
-  try { version = await runVersion(gh, git, repo, run, a.run_attempt, head); } catch (e) { return refuse(`the version it deployed can't be identified: ${e.message}`); }
+  try { ({ version, headSha } = await runVersion(gh, git, repo, run, a.run_attempt, head)); } catch (e) { return refuse(`the version it deployed can't be identified: ${e.message}`); }
   if (a.deployed_version && a.deployed_version !== version) return refuse(`its failure record's deployed_version ${a.deployed_version} isn't ${version}, the version its deploy job's log names`);
+  if (!git.isFirstParentAncestor(a.cloud, headSha)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't the run's own ${headSha.slice(0, 8)} or a first-parent ancestor of it: a run deploys a candidate at or before its head`);
   const base = baselineOf(records);
-  if (!git.has(a.cloud)) return refuse(`its commit ${a.cloud.slice(0, 8)} isn't in the clone: its D1 inventory can't be read`);
   try { migrations = git.migrations(a.cloud); } catch (e) { return refuse(`its D1 inventory: ${e.message}`); }
   const at = new Set(migrations.map(mkey)), missing = base.migrations_applied.map(mkey).filter((k) => !at.has(k));
   if (missing.length) return refuse(`the migration files at its commit lack the baseline's ${missing.join(", ")}: its deploy can't have passed the D1 gate`);

@@ -366,6 +366,28 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
   }
   // (the schedule's run, at master's head itself: accepted, as the dispatch at DEP above)
   assert.equal((await plan(w({ run: { event: "schedule", head_sha: M } }), { inputs: person })).deploy.action, "deploy");
+  // (Codex, the recorded commit pinned to the one DEV serves: X derives OLD's n 70 and only it (and M) carry 0002.sql,
+  // never applied nor acknowledged; X is in the clone, an ancestor of M but off its first-parent line (a merged side
+  // branch), so its n doesn't name one commit: refused before its inventory is read, and the D1 gate never sees 0002)
+  {
+    const X = S("b"), M2 = { name: "web/share/migrations/0002.sql", sha256: "2".repeat(64) };
+    const xGit = { has: (r) => ORDER.includes(r) || r === X, isAncestor: (a2, b2) => a2 === X || (ORDER.includes(a2) && ORDER.indexOf(a2) <= ORDER.indexOf(b2)), migrations: (rev) => (rev === X || rev === M ? [...MIG, M2] : MIG) };
+    const xNOf = (m) => (m === X ? 70 : nOf(m));
+    for (const core of [OLD, X]) {
+      const recs = [{ ...fail, payload: { ...fail.payload, cloud: X, core } }, { ...at, payload: { ...at.payload, cloud: X, core } }, SEEDREC];
+      const x = await plan(w({ records: recs }), { git: xGit, nOf: xNOf, inputs: person });
+      assert.equal(x.deploy.action, "stop", x.deploy.reason);
+      assert.match(x.deploy.reason, core === X ? /^adopt_run "47541768323": its commit bbbbbbbb isn't on master's first-parent line: its n doesn't name one commit/ : /^adopt_run "47541768323": its records' core 77777777 isn't their cloud bbbbbbbb/);
+      assert.equal(x.deploy.adoption, null);
+    }
+    // (without adopt_run, the same candidate's 0002 is new and needs its acknowledgment, as the base gate answers)
+    assert.match((await plan(w(), { git: xGit, nOf: xNOf, inputs: { ...person, adoptRun: null } })).deploy.reason, /^D1: migration files differ from the baseline's \(new or changed: web\/share\/migrations\/0002\.sql/);
+  }
+  // (the recorded commit after the run's own: a run deploys a candidate at or before its head)
+  assert.match((await plan(w({ run: { head_sha: SEED } }), { inputs: person })).deploy.reason, /^adopt_run "47541768323": its commit 77777777 isn't the run's own 44444444 or a first-parent ancestor of it/);
+  assert.equal((await plan(w({ run: { head_sha: OLD } }), { inputs: person })).deploy.action, "deploy", "the run's own commit");
+  // (the attempt and failure records naming different commits: refused (gates.mjs adoptionOf))
+  for (const p2 of [{ cloud: DEP }, { core: DEP }]) assert.match((await plan(w({ records: [{ ...fail, payload: { ...fail.payload, ...p2 } }, at, SEEDREC] }), { inputs: person })).deploy.reason, /^adopt_run "47541768323": its failure record's commits aren't its attempt's/);
   // (its n must derive)
   assert.match((await plan(w(), { inputs: person, nOf: (m) => (m === OLD ? (() => { throw new Error("off the line"); })() : nOf(m)) })).deploy.reason, /^adopt_run "47541768323": no release n for 77777777: off the line/);
   // (the schedule, plan-only or a dispatch without resume never adopts)

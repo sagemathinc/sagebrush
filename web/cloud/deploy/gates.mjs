@@ -78,9 +78,11 @@ const key = (m) => `${m.name} ${m.sha256}`;
 // only a ref named master) with one deploy job (its `after:` line and cf's Current Version ID); the
 // failure record's deployed_version (written since recover reports it), when present, must be the same version, and is
 // never enough alone.  dev-state.mjs prior then requires the live version to be that one, serving derive(cloud) and a
-// stamp with its core.  One exception to "every gate from the real baseline": the D1 inventory is the baseline's plus
-// the files the adopted run acknowledged as applied (plan.mjs adoptionFor, adoption.migrations_applied), since DEV's D1
-// has those; a file of it removed or changed since is gone, and stops.
+// stamp with its core.  The recorded commit is pinned first: the attempt and failure records name one cloud and core,
+// core is cloud, and cloud is on master's first-parent line (where n is one per commit, so the served n names it) at
+// or before the run's own commit.  One exception to "every gate from the real baseline": the D1 inventory is the
+// baseline's plus the files the adopted run acknowledged as applied (plan.mjs adoptionFor, adoption.migrations_applied,
+// read from that pinned commit), since DEV's D1 has those; a file of it removed or changed since is gone, and stops.
 //   adoptionOf(records, run) -> { run_id, run_attempt, message, cloud, core, outcome, deployed_version } | { reason }
 export const ADOPTABLE = ["rollback failed", "restore check failed"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
