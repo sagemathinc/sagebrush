@@ -18,6 +18,10 @@
 //     its base has this commit's wasm/pins.json: nothing to do (or, if it isn't queued, queued as that head); one
 //     proposing anything more, or cut before master's pins last changed (it conflicts with master), is replaced as an
 //     older pin is;
+//   - an older pin (other pins), proposing exactly wasm/pins.json, that is in the merge queue: left there to land.  It
+//     is pending once it lands, not wrong (below); the run after its landing pins this source.  Dequeuing it would
+//     rebuild every group behind it, and its replacement would wait out its checks at the back of the queue: about a
+//     quarter of merges change the source, so a pin replaced at each one rarely landed (#4603);
 //   - otherwise, in this order: an older pin's entry is dequeued (a refusal because it is already in a group is fine:
 //     the next step drops it from the queue anyway), its auto-merge is turned off, the branch is force-updated to this
 //     pin commit and read back, the pull request opened (or its text updated), and auto-merge turned on with
@@ -37,9 +41,13 @@ export const PIN_BRANCH = "pins/auto";
 const realGit = (root) => (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 // (gh, with the App's token in GH_TOKEN: its JSON answer)
 const realGh = (args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) || "null");
+const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// (GitHub reads a just-pushed branch's old head for a few seconds: auto-merge with the new head's oid is refused meanwhile)
+export const STALE_HEAD = /expected head oid does not match/i;
+export const ENQUEUE_TRIES = 6, ENQUEUE_WAIT_MS = 5000;
 
 // Returns { action: "queued" | "current", lines }; throws on any refusal.  (`git`, `gh`: the runners, a test's stand-ins)
-export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(root), gh = realGh } = {}) {
+export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(root), gh = realGh, sleep = sleepMs } = {}) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`wasm-pin-commit: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || git(["rev-parse", "HEAD"]) !== sha) throw new Error(`wasm-pin-commit: the checkout isn't this run's commit ${sha}`);
@@ -66,19 +74,34 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   const lines = [`pin commit ${pin} on ${sha}:`, readFileSync(pinsPath(root), "utf8").trimEnd()];
 
   // (queued once its checks pass, as exactly `oid` (fails closed: an error fails the job))
+  // (a refusal because GitHub still reads the branch's old head is tried again, ENQUEUE_TRIES times in all, ENQUEUE_WAIT_MS
+  // apart; any other refusal, or the last, fails the job: on Dec 6 one such refusal right after the force-update failed it)
   const enqueue = (pr, oid) => {
-    try {
-      gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
-    } catch (e) {
-      throw new Error(`wasm-pin-commit: pull request #${pr.number} at ${oid} couldn't be queued: ${String(e.stderr ?? e.message).trim().slice(0, 300)}`);
+    for (let k = 1; ; k++) {
+      try {
+        gh(["api", "graphql", "-f", "query=mutation($id: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $oid}) { clientMutationId } }", "-f", `id=${pr.node_id}`, "-f", `oid=${oid}`]);
+        return;
+      } catch (e) {
+        const why = String(e.stderr ?? e.message).trim();
+        if (k < ENQUEUE_TRIES && STALE_HEAD.test(why)) {
+          sleep(ENQUEUE_WAIT_MS);
+          continue;
+        }
+        throw new Error(`wasm-pin-commit: pull request #${pr.number} at ${oid} couldn't be queued: ${why.slice(0, 300)}`);
+      }
     }
   };
-  // (whether the pull request is in the queue, or has auto-merge on: one GraphQL read, which must answer)
-  const queuedOrPending = (pr) => {
+  // (the pull request's queue state: whether it is in the queue, and whether auto-merge is on; one GraphQL read, which
+  // must answer)
+  const queueState = (pr) => {
     const r = gh(["api", "graphql", "-f", "query=query($id: ID!) { node(id: $id) { ... on PullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { state } } } }", "-f", `id=${pr.node_id}`]);
     const n = r?.data?.node;
     if (n === undefined || n === null || typeof n !== "object") throw new Error(`wasm-pin-commit: pull request #${pr.number}'s queue state can't be read`);
-    return n.autoMergeRequest != null || n.mergeQueueEntry != null;
+    return { inQueue: n.mergeQueueEntry != null, autoMerge: n.autoMergeRequest != null };
+  };
+  const queuedOrPending = (pr) => {
+    const q = queueState(pr);
+    return q.inQueue || q.autoMerge;
   };
   // the open pin pull request, if any: at most one
   const owner = repo.split("/")[0];
@@ -108,6 +131,8 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
       enqueue(pr, head);
       return { action: "queued", lines: [`pull request #${pr.number} had this build's pins (${head.slice(0, 12)}) but wasn't queued: queued now`] };
     }
+    // (an older pin, exactly wasm/pins.json, already in the merge queue: left to land (header, #4603))
+    if (pinsOnly && queueState(pr).inQueue) return { action: "waiting", lines: [`pull request #${pr.number}'s older pin (${head.slice(0, 12)}) is in the merge queue: left to land; the run after it lands pins this source`] };
     // (an older pin: out of the queue first; already in a group, the force-update below drops it)
     try {
       gh(["api", "graphql", "-f", "query=mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }", "-f", `id=${pr.node_id}`]);

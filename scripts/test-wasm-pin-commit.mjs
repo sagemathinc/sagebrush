@@ -62,20 +62,24 @@ try {
   const art = artifact(run);
   const source = sourceOf(repo);
   // (GitHub, as the job's gh sees it: the open pin pull requests, and every call made)
-  const hub = { prs: [], calls: [], dequeueFails: false, enableFails: false };
+  const hub = { prs: [], calls: [], dequeueFails: false, enableFails: false, inQueue: false, staleHead: 0 };
   const gh = (args) => {
     hub.calls.push(args);
     const q = args.find((a) => a.startsWith("query=")) ?? "";
     const v = (k) => (args.find((a) => a.startsWith(k + "=")) ?? "").slice(k.length + 1);
     if (args[0] === "api" && args[1] === "graphql" && /^query=query/.test(q)) {
       const pr = hub.prs.find((p) => p.node_id === v("id"));
-      return { data: { node: { autoMergeRequest: pr.queued === pr.head.sha ? { enabledAt: "t" } : null, mergeQueueEntry: null } } };
+      return { data: { node: { autoMergeRequest: pr.queued === pr.head.sha ? { enabledAt: "t" } : null, mergeQueueEntry: hub.inQueue ? { state: "QUEUED" } : null } } };
     }
     if (args[0] === "api" && args[1] === "graphql") {
       if (/dequeuePullRequest/.test(q) && hub.dequeueFails) throw Object.assign(new Error("x"), { stderr: "the pull request is already in a merge group" });
       if (/disablePullRequestAutoMerge/.test(q)) throw Object.assign(new Error("x"), { stderr: "auto-merge is not enabled" });
       if (/enablePullRequestAutoMerge/.test(q)) {
         if (hub.enableFails) throw Object.assign(new Error("x"), { stderr: "pull request is not mergeable" });
+        if (hub.staleHead > 0) {
+          hub.staleHead--;
+          throw Object.assign(new Error("x"), { stderr: "gh: Failed to add PR #7: expected head oid does not match the current head oid" });
+        }
         const pr = hub.prs.find((p) => p.node_id === v("id"));
         pr.queued = v("oid");
       }
@@ -204,6 +208,45 @@ try {
   ok(JSON.stringify(mutations()) === JSON.stringify(["dequeuePullRequest", "disablePullRequestAutoMerge", "enablePullRequestAutoMerge"]), "...in the order dequeue, auto-merge off, (force-update), auto-merge on");
   ok(gitIn(remote)("rev-parse", "master") === sha2, "...master untouched");
 
+  // an older pin in the merge queue: left to land, nothing dequeued, pushed or queued (#4603: a pin replaced at every
+  // source change rarely landed, and each replacement rebuilt the groups behind it)
+  // (a merge on master's tip, never on the local pin commit: the open pin stays unmerged)
+  const engineChange = (text, id) => {
+    git("reset", "-q", "--hard", gitIn(remote)("rev-parse", "master"));
+    writeFileSync(join(repo, "engine", "lib.rs"), text);
+    git("commit", "-qam", "an engine change " + id);
+    git("push", "-q", "origin", "HEAD:refs/heads/master");
+    return { ...run, GITHUB_SHA: git("rev-parse", "HEAD"), GITHUB_RUN_ID: id };
+  };
+  const runQ = engineChange("fn f() { 21; }\n", "50");
+  hub.inQueue = true;
+  hub.calls = [];
+  const rq = pinCommit(artifact(runQ), { root: repo, env: runQ, gh });
+  ok(rq.action === "waiting" && mutations().length === 0 && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pin2 && rq.lines.some((l) => /#7's older pin .* is in the merge queue: left to land/.test(l)), "an older pin in the merge queue: left to land (nothing dequeued, pushed or queued)");
+  // ...but one proposing anything more than wasm/pins.json is replaced even in the queue (a writer's push never lands as the pin)
+  hub.files = [{ filename: "wasm/pins.json", status: "modified" }, { filename: "engine/lib.rs", status: "modified" }];
+  git("reset", "-q", "--hard", runQ.GITHUB_SHA);
+  hub.calls = [];
+  const rw = pinCommit(artifact(runQ), { root: repo, env: runQ, gh, sleep: () => {} });
+  ok(rw.action === "queued" && JSON.stringify(mutations()) === JSON.stringify(["dequeuePullRequest", "disablePullRequestAutoMerge", "enablePullRequestAutoMerge"]) && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === git("rev-parse", "HEAD"), "...unless it proposes more than wasm/pins.json: replaced through the force-update path, in the queue or not");
+  hub.files = undefined;
+  hub.inQueue = false;
+  // GitHub still reading the old head right after the force-update: auto-merge tried again until it takes, never unqueued
+  const runS = engineChange("fn f() { 22; }\n", "51");
+  hub.staleHead = 2;
+  hub.calls = [];
+  let slept = 0;
+  let rs = { action: "threw" };
+  try { rs = pinCommit(artifact(runS), { root: repo, env: runS, gh, sleep: () => slept++ }); } catch (e) { rs.why = e.message; }
+  ok(rs.action === "queued" && hub.prs[0].queued === git("rev-parse", "HEAD") && slept === 2 && mutations().filter((m) => m === "enablePullRequestAutoMerge").length === 3, "a stale-head refusal of auto-merge (the branch just pushed): tried again, and queued on the third try");
+  const runS2 = engineChange("fn f() { 23; }\n", "52");
+  hub.staleHead = 99;
+  slept = 0;
+  refused(() => pinCommit(artifact(runS2), { root: repo, env: runS2, gh, sleep: () => slept++ }), /couldn't be queued: .*expected head oid does not match/, "...at most six tries: then the job fails, naming the refusal");
+  ok(slept === 5, `...five waits between the six tries (${slept})`);
+  hub.staleHead = 0;
+  git("reset", "-q", "--hard", runS2.GITHUB_SHA);
+
   // the older pin already in a merge group (the dequeue refused): the force-update and the new queueing still land it
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 3; }\n");
   git("commit", "-qam", "a third engine change");
@@ -224,7 +267,9 @@ try {
   const sha4 = git("rev-parse", "HEAD");
   const run4 = { ...run, GITHUB_SHA: sha4, GITHUB_RUN_ID: "44" };
   hub.enableFails = true;
-  refused(() => pinCommit(artifact(run4), { root: repo, env: run4, gh }), /#7 at [0-9a-f]{40} couldn't be queued: pull request is not mergeable/, "auto-merge refused for the new pin: the job fails, naming the pull request");
+  let waited = 0;
+  refused(() => pinCommit(artifact(run4), { root: repo, env: run4, gh, sleep: () => waited++ }), /#7 at [0-9a-f]{40} couldn't be queued: pull request is not mergeable/, "auto-merge refused for the new pin: the job fails, naming the pull request");
+  ok(waited === 0, `...at once: only a stale-head refusal is tried again (${waited} waits)`);
   ok(hub.prs[0].queued === pin3, "...and the queue still holds only what it held (nothing new queued unchecked)");
   hub.enableFails = false;
   // ...and the next run of that build, finding its pins in the pull request but not queued, queues them
