@@ -24,6 +24,21 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
  },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: assert_eq!(wa.max_bits(), scan(&wa), \"case {case}: the kept bits after narrow\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: assert_eq!(wa.max_bits(), scan(&wa), \"case {case}: the kept bits after sub_mul (S)\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: assert_eq!(wa.max_bits(), scan(&wa), \"case {case}: the kept bits after sub_mul\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
+ },
  "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: let mb = wa.max_bits(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -73,6 +88,11 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: split :: let edge = [0u64, 1, 2, 0xffff_ffff, 1 << 32, u64::MAX - 1, u64::MAX, 1 << 63, (1 << 63) - 1]; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size or an all-ones limb (max_bits against a fresh scan, u64::MAX as an edge word); refuses nothing"
  },
  "engine/poly/src/limbs.rs :: widen :: let ext = if (c[self.w - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
   "class": "none",
