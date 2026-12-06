@@ -1037,6 +1037,12 @@ def _vertical(orient, x, y):
     return not (x is not None and y is None)
 
 
+def _same_length(*vectors):
+    """Raise seaborn's (pandas') ValueError when the given vectors (None for an absent one) differ in length."""
+    if len({len(v) for v in vectors if v is not None}) > 1:
+        raise ValueError("All arrays must be of the same length")
+
+
 def _xy(vert, pos, val):
     return (pos, val) if vert else (val, pos)
 
@@ -1167,6 +1173,7 @@ def barplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, 
             keys = [0] * len(vals)
         cats = _level_order(keys, order if order is not None else _known_order(data, cat))
         hk, _ = _variable(data, hue)
+        _same_length(keys, vals, hk)
         hlev = _level_order(hk, hue_order if hue_order is not None else _known_order(data, hue)) \
             if hk is not None else [None]
         cells = {}
@@ -1393,6 +1400,7 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
     if ys is None:
         ys = list(range(len(xs)))
     hs, hn = _variable(data, hue)
+    _same_length(xs, ys, hs)
     rows = [i for i in range(len(xs)) if not _missing_value(xs[i]) and not _missing_value(ys[i])
             and (hs is None or not _missing_value(hs[i]))]
     px = [float(xs[i]) for i in rows]

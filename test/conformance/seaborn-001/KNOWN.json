@@ -1,192 +1,192 @@
 {
   "cases": {
     "SNS-bar-000": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-000",
         "warnings": []
       }
     },
     "SNS-bar-001": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-001",
         "warnings": []
       }
     },
     "SNS-bar-002": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-002",
         "warnings": []
       }
     },
     "SNS-bar-003": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-003",
         "warnings": []
       }
     },
     "SNS-bar-004": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-004",
         "warnings": []
       }
     },
     "SNS-bar-005": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-005",
         "warnings": []
       }
     },
     "SNS-bar-006": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-006",
         "warnings": []
       }
     },
     "SNS-bar-007": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-007",
         "warnings": []
       }
     },
     "SNS-bar-008": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-008",
         "warnings": []
       }
     },
     "SNS-bar-009": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-009",
         "warnings": []
       }
     },
     "SNS-bar-010": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-010",
         "warnings": []
       }
     },
     "SNS-bar-011": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-011",
         "warnings": []
       }
     },
     "SNS-bar-012": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-012",
         "warnings": []
       }
     },
     "SNS-bar-013": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-013",
         "warnings": []
       }
     },
     "SNS-bar-014": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-014",
         "warnings": []
       }
     },
     "SNS-bar-015": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-bar-015",
         "warnings": []
@@ -293,7 +293,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-000",
@@ -305,7 +305,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-001",
@@ -317,7 +317,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-002",
@@ -329,7 +329,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-003",
@@ -341,7 +341,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-004",
@@ -353,7 +353,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-005",
@@ -365,7 +365,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-006",
@@ -377,7 +377,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-007",
@@ -389,7 +389,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-008",
@@ -401,7 +401,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-009",
@@ -413,7 +413,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-010",
@@ -425,7 +425,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-011",
@@ -449,7 +449,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-001",
@@ -473,7 +473,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-003",
@@ -497,7 +497,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-005",
@@ -521,7 +521,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-007",
@@ -545,7 +545,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-009",
@@ -569,7 +569,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-011",
@@ -593,7 +593,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-013",
@@ -617,7 +617,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-015",
@@ -641,7 +641,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-017",
@@ -665,32 +665,20 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-019",
         "warnings": []
       }
     },
-    "SNS-invalid-000": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
-      "observed": {
-        "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
-        },
-        "id": "SNS-invalid-000",
-        "warnings": []
-      }
-    },
     "SNS-invalid-002": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.barplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.barplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-invalid-002",
         "warnings": []
@@ -713,7 +701,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-000",
@@ -725,7 +713,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-001",
@@ -737,7 +725,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-002",
@@ -749,7 +737,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-003",
@@ -761,7 +749,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-004",
@@ -773,7 +761,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-005",
@@ -785,7 +773,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-006",
@@ -797,7 +785,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-007",
@@ -809,7 +797,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-008",
@@ -821,7 +809,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-009",
@@ -833,7 +821,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-010",
@@ -845,7 +833,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-011",
@@ -857,7 +845,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-012",
@@ -869,7 +857,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-013",
@@ -881,7 +869,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-014",
@@ -893,7 +881,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-015",
@@ -905,7 +893,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-016",
@@ -917,7 +905,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-017",
@@ -929,7 +917,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-018",
@@ -941,7 +929,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-019",
@@ -949,240 +937,240 @@
       }
     },
     "SNS-scatter-000": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-000",
         "warnings": []
       }
     },
     "SNS-scatter-001": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-001",
         "warnings": []
       }
     },
     "SNS-scatter-002": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-002",
         "warnings": []
       }
     },
     "SNS-scatter-003": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-003",
         "warnings": []
       }
     },
     "SNS-scatter-004": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-004",
         "warnings": []
       }
     },
     "SNS-scatter-005": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-005",
         "warnings": []
       }
     },
     "SNS-scatter-006": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-006",
         "warnings": []
       }
     },
     "SNS-scatter-007": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-007",
         "warnings": []
       }
     },
     "SNS-scatter-008": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-008",
         "warnings": []
       }
     },
     "SNS-scatter-009": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-009",
         "warnings": []
       }
     },
     "SNS-scatter-010": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-010",
         "warnings": []
       }
     },
     "SNS-scatter-011": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-011",
         "warnings": []
       }
     },
     "SNS-scatter-012": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-012",
         "warnings": []
       }
     },
     "SNS-scatter-013": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-013",
         "warnings": []
       }
     },
     "SNS-scatter-014": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-014",
         "warnings": []
       }
     },
     "SNS-scatter-015": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-015",
         "warnings": []
       }
     },
     "SNS-scatter-016": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-016",
         "warnings": []
       }
     },
     "SNS-scatter-017": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-017",
         "warnings": []
       }
     },
     "SNS-scatter-018": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-018",
         "warnings": []
       }
     },
     "SNS-scatter-019": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.scatterplot); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (scatterplot and barplot geometry is checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.scatterplot is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-scatter-019",
         "warnings": []
