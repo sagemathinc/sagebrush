@@ -16,6 +16,9 @@ import type { D1 } from "./server.ts";
 
 /** A grant's storage cap and longest window, as the migration's CHECKs (seconds). */
 export const GRANT_STORAGE_MAX = 1099511627776;
+/** Sagebrush's free plan's storage (bytes): server.ts FREE_LIMITS, and the floor of sync's class plan, so one account has
+ * one storage budget in sharing and sync */
+export const FREE_STORAGE_BYTES = 256 * 1024 * 1024;
 export const GRANT_WINDOW_MAX_S = 2 * 365 * 86400;
 /** How fresh an admin's re-authentication must be (ms), and an admin's writes per minute. */
 export const ADMIN_REAUTH_MS = 300_000;

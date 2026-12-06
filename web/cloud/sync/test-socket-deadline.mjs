@@ -690,5 +690,64 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
   await mf.dispose();
 }
 
+// ---- classes (sagebrush#4692): with production's interim plan (WorkOS sign-in, no CoCalc, no SHARE_DEV) and SYNC_ADMIT
+// "all", a student who loses their last class goes read-only even when its plan wasn't confirmed for longer than the TTL
+// (2 s in test mode); relisted, the deadline's alarm renews it instead of purging it, however idle it was
+{
+  const wsession = async (db, account) => {
+    const token = randomBytes(32).toString("base64url");
+    const t = nowS();
+    await db.prepare("INSERT OR IGNORE INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, 'X', ?3, ?3)").bind(account, `${account}@example.com`, t).run();
+    await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3)").bind(sha(token), account, t, t + 3600, t + 30 * 86400).run();
+    return `__Host-sb_session=${token}`;
+  };
+  const { mf, db, socket, post, hello, fetchAt } = await setup({ AUTH_PROVIDER: "workos" });
+  const K = crypto.randomUUID(), CLS = "k".repeat(26), t = nowS();
+  const k1 = await wsession(db, K);
+  await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at, email_obs) VALUES ('ident-k', 'https://auth.example.test', 'user_k', ?1, ?2, 'kid@uni.test', ?2, 1)").bind(K, t).run();
+  await db.prepare("INSERT INTO accounts (account_id, created) VALUES ('holder-k', ?1) ON CONFLICT DO NOTHING").bind(t).run();
+  await db.prepare("INSERT INTO grants (id, account_id, seats, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, 'holder-k', 5, ?2, ?3, 'admin', ?1, ?2, 'admin')").bind(CLS, t - 600, t + 86400).run();
+  await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, ?2)").bind(CLS, t, 1 << 24).run();
+  await db.prepare("INSERT INTO grant_emails (grant_id, email, added_at, added_by, added_edit) VALUES (?1, 'kid@uni.test', ?2, 'admin', 'seed')").bind(CLS, t).run();
+  const status = async () => (await (await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: k1, origin: SITE } })).json());
+  const en = await post(k1, "/api/sync/v1/enable", {});
+  ok(en.status === 200 && (await status()).state === "active", `classes: a listed student turns sync on (${en.status})`);
+  // (a socket open while listed; the class revoked, then nothing asked for longer than the TTL: the first request after
+  // it is a write on that socket, as in Codex's case.  It must not be taken, and the account is read-only after)
+  const s1 = await socket(k1);
+  await hello(s1, "device-kd-aaaa");
+  await db.prepare("UPDATE grants SET revoked_at = ?2, revoked_by = 'admin' WHERE id = ?1").bind(CLS, nowS()).run();
+  await sleep(2600);
+  const w = await s1.ask({ t: "ops", ops: [op(1, "/after-lapse")] });
+  const st = await status();
+  ok(!JSON.stringify(w).includes('"seq":') && st.state === "readonly", `classes: losing the last class, with the plan unconfirmed past its TTL, the next write on an open socket isn't taken and the account is read-only (${JSON.stringify(w)?.slice(0, 140)}; ${st.state})`);
+  const w2 = await s1.ask({ t: "ops", ops: [op(2, "/after-lapse-2")] });
+  ok(JSON.stringify(w2).includes("readonly"), `classes: a later write is refused as read-only (${JSON.stringify(w2)?.slice(0, 140)})`);
+  s1.close?.();
+  // (read-only, then nothing confirmed for longer than the TTL: a reader that consults no source still finds the lapsed
+  // plan (its storage, so downloads keep their budget), never no plan)
+  {
+    const ns0 = await mf.getDurableObjectNamespace("SYNC_ACCOUNT");
+    await sleep(2600);
+    const l = await ns0.get(ns0.idFromName("acct:" + hashOf(K))).testLimitsNow();
+    ok(l && l.sync?.enabled === false && l.storage_bytes === 256 * 1024 * 1024, `classes: a lapsed plan past its TTL is kept (read-only, its storage), never dropped (${JSON.stringify(l)?.slice(0, 140)})`);
+  }
+  // (relisted with no request at all; at the deadline the alarm's retention step asks the lists and renews, never purges)
+  await db.prepare("UPDATE grants SET revoked_at = NULL, revoked_by = NULL WHERE id = ?1").bind(CLS).run();
+  const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT");
+  const acct = ns.get(ns.idFromName("acct:" + hashOf(K)));
+  const at = await acct.retentionPurgeAt();
+  const r = await acct.retainAt({ at: at + 1 });
+  const after = await status();
+  ok(r === "renewed" && after.state === "active", `classes: relisted before the alarm, the deadline renews it, never purges (${r}, ${after.state})`);
+  // (the control: still delisted at the deadline, the purge runs)
+  await db.prepare("UPDATE grants SET revoked_at = ?2, revoked_by = 'admin' WHERE id = ?1").bind(CLS, nowS()).run();
+  await sleep(2600);
+  ok((await status()).state === "readonly", "classes: delisted again, read-only again");
+  const at2 = await acct.retentionPurgeAt();
+  ok((await acct.retainAt({ at: at2 + 1 })) === "purge", "classes: still delisted at the deadline: the purge runs");
+  await mf.dispose();
+}
+
 console.log(`${count - failures}/${count} checks passed`);
 process.exit(failures ? 1 : 0);

@@ -178,6 +178,8 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ### NumPy (BSD 3-Clause)
 
+`lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
+`linspace` in `numpy/_core/function_base.py` and `histogram` in `numpy/lib/_histograms_impl.py`),
 `lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
@@ -548,6 +550,16 @@ Cameron Davidson-Pilon, replicated styles from FiveThirtyEight.com"),
 the sixteen `seaborn-v0_8*.mplstyle` files ("Seaborn common parameters",
 "Seaborn deep palette", "Seaborn notebook context" and the like: the
 seaborn styles matplotlib ships, which it renamed `seaborn-v0_8-*` in 3.6).
+`lib/matplotlib/table.py` ports from matplotlib 3.11.1's
+`lib/matplotlib/table.py` (original code copyright 2004 John Gill and John
+Hunter; subsequent changes the Matplotlib development team): the automatic
+font size (`Cell.auto_set_font_size`, `Table._auto_set_font_size`), the
+automatic column width, the cell text position (`Cell._set_text_position`)
+and `table()`'s DataFrame handling and `fontsize=`. Changes: text widths are
+Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
+matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
+`lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
+`font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
 
 `lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
 four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its

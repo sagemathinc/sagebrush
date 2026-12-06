@@ -102,3 +102,11 @@ distinct contracts. No course/customer material is used.
 repair-disposition.md lists every reported material finding and nonblocking note.
 Author repair READY is not independent CLEAR. Fresh independent Codex and actual
 Claude review, plus the separately routed integration acceptance check, remain gates.
+
+## Product status
+
+Axes.arrow, pyplot.arrow, Axes.table, pyplot.table and pyplot.sca are now in
+Sagebrush, with the observer primitives (get_autoscalex_on/get_autoscaley_on,
+patches/tables and numpy.float64 limits). All 33 rows are exact against the
+target, so KNOWN.json is empty and work-items.json records the resolution;
+the target-accounting paragraphs above describe the corpus as recorded.
