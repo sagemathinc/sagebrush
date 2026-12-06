@@ -1,6 +1,7 @@
 # plot with a 2-D x or y, as Matplotlib's _plot_args: one line per column, a single column used with each of the
 # other's, the color cycle advancing per line, a format string on each; columns that differ (both above one) refused
-# before any line is drawn; an empty two-column array two empty lines; step's lines too.
+# before any line is drawn, as are more than two dimensions; an empty two-column array two empty lines; step's lines
+# too.
 # test/mpl-plot-columns.test.ts compares the output with Matplotlib's.
 import matplotlib
 matplotlib.use("Agg")
@@ -30,3 +31,38 @@ case("2-D x None in it", lambda ax: ax.plot([[0, 1], [None, 2]], [[1, 2], [3, 4]
 case("2-D x fmt", lambda ax: ax.plot([[0, 10], [1, 11]], [2, 3], "r--"))
 # step's lines too: a 2-D x with a shared y series, a line per x column
 case("step 2-D x, 1-D y", lambda ax: ax.step([[0, 10], [1, 20], [2, 30]], [1, 2, 3], where="post"))
+
+
+# a 2-D series of integers past 2**53, columns kept
+big = [[1, 2**60 + 1], [2, 2**61 + 1]]
+case("2-D integers past 2**53", lambda ax: ax.plot(big))
+case("step 2-D integers past 2**53", lambda ax: ax.step([0, 1], big))
+# scalex/scaley False hold the view for each column's line too
+case("columns, scalex and scaley False", lambda ax: ax.plot([[10, 100], [20, 200]], [30, 40], scalex=False, scaley=False))
+case("step columns, scalex and scaley False", lambda ax: ax.step([[10, 100], [20, 200]], [30, 40], scalex=False, scaley=False))
+# step: an all-missing 2-D x keeps a view set; ragged data refused as plot does; more x, y groups each stepped
+case("step all-missing 2-D x", lambda ax: (ax.set_xlim(5, 8, auto=True), ax.step([[np.nan, np.nan]] * 2, [[1, 2], [3, 4]]))[1])
+case("step ragged x", lambda ax: ax.step([[[0, 1], [10]], [[2, 3], [20]]], [1, 2], where="post"))
+case("step two groups", lambda ax: ax.step([[10, 100], [20, 200]], [30, 40], "-", [[10, 100], [20, 200]], [30, 40], where="post"))
+# a group refused after a 2-D one: the color cycle past the lines it would have made
+
+
+def after_refused(ax):
+    try:
+        ax.plot([[0, 10], [1, 20], [2, 30]], [2, 4, 3], [[0, 1, 2], [3, 4, 5], [6, 7, 8]], [[2, 5], [4, 6], [3, 7]])
+    except ValueError as e:
+        print("refused:", e)
+    return ax.plot([0, 1], [0, 1])
+
+
+case("color after a refused group", after_refused)
+# more than two dimensions refused
+case("3-D x", lambda ax: ax.plot(np.ones((3, 2, 2)), [2, 4, 3]))
+case("3-D y", lambda ax: ax.plot(np.ones((3, 2, 2))))
+# step: arrays with no rows keep their columns
+case("step no rows, two columns", lambda ax: ax.step(np.zeros((0, 2)), []))
+case("step no rows, columns differ", lambda ax: ax.step(np.zeros((0, 2)), np.zeros((0, 3))))
+# step where='mid' (its vertices: test/mpl-plot-columns.test.ts)
+case("step mid columns", lambda ax: ax.step([[0, 10], [2, 14], [4, 18]], [2, 4, 3], where="mid"))
+# a list of NumPy rows is a 2-D array
+case("list of NumPy rows", lambda ax: ax.plot([np.array([0, 10]), np.array([1, 20]), np.array([2, 30])], [2, 4, 3]))
