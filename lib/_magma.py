@@ -4936,6 +4936,23 @@ def _empty_identity(op, s, pos):
     raise unsupported()
 
 
+def _gen_name(R, k, pos):
+    """The k-th name of R<x, ...> := value bound: Name(R, k) where Magma names that structure one generator at
+    a time (_NAMED_ONE_BY_ONE), its refusal at the k-th name (pos), the earlier names bound; else R.k."""
+    head = _ext_type(R).split("[")[0]
+    if head in _NAMED_ONE_BY_ONE:
+        n = (None if head in ("FldRat", "FldRe", "RngIntRes") else 1 if head == "RngInt" else
+             _ngens(R) if head == "GrpPerm" else R.n if isinstance(R, _MVectorSpace) else Dimension(R))
+        if n is None:
+            raise MagmaError("Bad argument types", "'Name'", True, pos)
+        if k > n:
+            raise MagmaError("Argument 2 (%d) should be in the range [%d .. %d]" % (k, -n if head == "GrpPerm" else 1, n),
+                             "'Name'", True, pos)
+        if head == "RngInt":
+            return 1  # (Name(Integers(), 1), as Magma's)
+    return _gen(R, k, pos)
+
+
 def _gen(R, i, pos=None):
     if hasattr(R, "_magma_gen"):
         try:
@@ -7335,8 +7352,34 @@ def _refcall(f, refs, *args, **kw):
         _REFCALL[0] = old
 
 
-def _assign_gen_names(R, names):
-    """R<x, ...> := ...: the generators' names (a list of strings)."""
+# (the elements R<x> := value takes without naming anything, as Magma 2.18-5's AssignNames: a polynomial or a
+# rational function; any other element, a collection, a map or a program is its Bad argument types)
+_NAMES_TAKEN = frozenset("RngUPolElt RngMPolElt FldFunRatUElt FldFunRatMElt".split())
+_NOT_NAMEABLE = frozenset("SeqEnum SetEnum SetIndx SetMulti Tup List Map UserProgram Intrinsic Rec".split())
+# (the structures whose names Magma gives through Name, one generator at a time, R<x> := value binding x to
+# Name(R, 1) and so on: those with no AssignNames of their own)
+_NAMED_ONE_BY_ONE = frozenset("FldRat FldRe RngIntRes RngInt ModTupFld ModTupRng GrpPerm".split())
+
+
+def _assign_gen_names(R, names, pos=None):
+    """R<x, ...> := ...: the generators' names (a list of strings), checked as Magma 2.18-5's AssignNames
+    checks them before any is given, its error at the target's < (pos): a value that is no structure is Bad
+    argument types; too many names for the structure, its count.  (A structure named one generator at a
+    time is checked by _gen_name instead.)"""
+    t = _ext_type(R)
+    if t == type(R).__name__ and callable(R) and not isinstance(R, type):
+        # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own)
+        t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") else "UserProgram"
+    head = t.split("[")[0]
+    if (head.endswith("Elt") and head not in _NAMES_TAKEN) or head in _NOT_NAMEABLE:
+        raise MagmaError("Bad argument types\nArgument types given: %s ~, SeqEnum[MonStgElt]" % t, "'AssignNames'",
+                         True, pos)
+    if len(names) > 1:
+        count = ("must have length 1" if head in ("FldFin", "RngUPol", "FldCom") else
+                 "should have length at most 1" if head == "FldFunRat" else
+                 "must have length 2" if head in ("FldNum", "FldQuad", "FldCyc") else None)
+        if count is not None:
+            raise MagmaError("Argument 2 " + count, "'AssignNames'", True, pos)
     if isinstance(R, _MPolyRingZQ) and names:
         # (the session's shared ring: renamed for printing only, _shown)
         R._shown = names[0]

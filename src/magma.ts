@@ -1049,13 +1049,14 @@ class Parser {
     if (this.at("<")) {
       const save = this.i;
       this.next();
-      const gens: string[] = [];
+      const gens: string[] = [], at: Tok[] = [this.toks[save]];
       while (this.peek().t === "id") {
+        at.push(this.peek());
         gens.push(this.next().v);
         if (!this.eat(",")) break;
       }
       // (and in a multiple assignment, G<g>, m := ext<F | 3>, the values at their places)
-      if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name) };
+      if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name), at };
       this.i = save;
       return null;
     }
@@ -1140,8 +1141,10 @@ class Parser {
   nameGens(g: Target, value: string) {
     this.declareGlobal(g.py);
     this.emit(`${g.py} = ${value}`);
-    this.emit(`_m._assign_gen_names(${g.py}, ${JSON.stringify(g.names)})`);
-    g.gens!.forEach((x, k) => { this.declareGlobal(x); this.emit(`${x} = _m._gen(${g.py}, ${k + 1})`); });
+    // (AssignNames' errors at the <, Name's at the name it refuses: g.at)
+    const pos = (t: Tok) => `(${t.line}, ${t.col})`;
+    this.emit(`_m._assign_gen_names(${g.py}, ${JSON.stringify(g.names)}, ${pos(g.at![0])})`);
+    g.gens!.forEach((x, k) => { this.declareGlobal(x); this.emit(`${x} = _m._gen_name(${g.py}, ${k + 1}, ${pos(g.at![k + 1])})`); });
   }
 
   // ---- control
@@ -2368,6 +2371,7 @@ interface Target {
   gens?: string[];
   names?: string[];
   name?: string;
+  at?: Tok[]; // a gens target's < and its names' tokens
 }
 
 /**
