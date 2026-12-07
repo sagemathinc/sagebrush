@@ -236,3 +236,33 @@ print(f.x.tolist(), f.y.tolist(), g(1.5).tolist())
     "",
   ].join("\n"));
 });
+
+test("interp1d's linear points on 2-d data in one runtime call: the general path's values and errors, bit for bit", () => {
+  // (a subclass takes the general path, the array kernels: each result's bytes, or its error, the same)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+class General(interp1d):
+    pass
+x = np.array([-2.0, -0.5, 0.0, 0.0, 1.5, 4.0])
+y = np.array([[1.0, -0.0, 3.0], [2.5, 1e300, -1.0], [0.0, 2.0, 7.0], [5.0, -4.0, 1.0], [-3.0, 0.5, 0.25], [8.0, 6.0, -2.0]])
+yi = y.copy(); yi[1, 1] = np.inf; yi[4, 2] = -np.inf; yi[5, 0] = np.nan  # (0 * inf at a knot: a NaN, sign bit and all)
+pts = [-2.0, -1.25, -0.5, 1.5, 3.0, 4.0, -0.0, 5.0, -3.0, float("inf"), float("-inf"), float("nan"), 0.75, 2.0]
+same, n = 0, 0
+for data, axis in [(y, 0), (y.T.copy(), -1), (np.asfortranarray(y.T), 1), (yi, 0), (yi.T.copy(), -1)]:
+    for be, fill in [(False, np.nan), (None, "extrapolate"), (False, np.array([9.0, -9.0, 0.5])), (False, -1.0), (True, np.nan)]:
+        a, b = interp1d(x, data, axis=axis, bounds_error=be, fill_value=fill), General(x, data, axis=axis, bounds_error=be, fill_value=fill)
+        for p in pts + [pts[:3], np.array(pts[3:6])]:
+            r = []
+            for f in (a, b):
+                try:
+                    v = f(p)
+                    r.append((v.shape, v.dtype.str, v.tobytes()))
+                except Exception as e:
+                    r.append((type(e).__name__, str(e)))
+            n += 1
+            same += r[0] == r[1]
+print(same, n)
+`);
+  assert.equal(out, "400 400\n");
+});
