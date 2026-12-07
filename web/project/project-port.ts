@@ -39,6 +39,9 @@ export interface ProjectPortOptions {
   failed?: (path: string, why: string) => void;
   /** how long after a file's last write its push starts, in ms (default 1 s) */
   pushMs?: number;
+  /** how long a cell's end, the session's end, or a removal or rename waits for pushes the service asked to pause, in
+   * ms (default 60 s): past it the write stays pending and its push goes on; a removal or rename is refused (EBUSY) */
+  waitMs?: number;
   /** whether the operation being served was given up (a Stop): asked again just before each change it would make, after
    * every lookup it waited on, so a stopped one changes nothing (default: never) */
   cancelled?: () => boolean;
@@ -157,17 +160,36 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null };
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
-  // (a push the service asks to pause (RATE_LIMITED) is tried again after the pause for up to this long, the write
-  // pending meanwhile; at most PUSH_SLOTS pushes reach the service at once, each path's in order)
-  const PUSH_PATIENCE_MS = 60_000, PUSH_SLOTS = 2;
+  // (a push the service asks to pause (RATE_LIMITED) is tried again after each pause until it is taken, the write
+  // pending meanwhile: never dropped for that; at most PUSH_SLOTS pushes reach the service at once, each path's in
+  // order, but a path a removal or rename waits on (hurried) goes without waiting for a slot)
+  const PUSH_SLOTS = 2;
+  const waitMs = o.waitMs ?? 60_000;
   let freeSlots = PUSH_SLOTS;
-  const slotWaiters: (() => void)[] = [];
-  const takeSlot = () => (freeSlots > 0 ? (freeSlots--, Promise.resolve()) : new Promise<void>((res) => slotWaiters.push(res)));
+  const slotWaiters: { pp: string; go: (slotted: boolean) => void }[] = [];
+  const hurried = new Set<string>();
+  const takeSlot = (pp: string): Promise<boolean> => {
+    if (hurried.has(pp)) return Promise.resolve(false);
+    if (freeSlots > 0) {
+      freeSlots--;
+      return Promise.resolve(true);
+    }
+    return new Promise((go) => slotWaiters.push({ pp, go }));
+  };
   const giveSlot = () => {
     const next = slotWaiters.shift();
-    if (next) next();
+    if (next) next.go(true);
     else freeSlots++;
   };
+  const hurry = (pp: string) => {
+    for (const k of pending.keys()) if (within(k, pp)) hurried.add(k);
+    for (let i = slotWaiters.length - 1; i >= 0; i--) {
+      if (hurried.has(slotWaiters[i].pp)) slotWaiters.splice(i, 1)[0].go(false);
+    }
+  };
+  // (`p` settled, or past `ms`: whether it settled)
+  const within_ = <T>(p: Promise<T>, ms: number) =>
+    Promise.race([p.then(() => true), new Promise<boolean>((res) => setTimeout(() => res(false), ms))]);
   let localN = 0;
   // (each path's pushes, one at a time, in order; another path's never waits on them)
   const pushing = new Map<string, Promise<unknown>>();
@@ -283,22 +305,21 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   function push(pp: string): Promise<string | null> {
     const run = (pushing.get(pp) ?? Promise.resolve()).then(async (): Promise<string | null> => {
       // (the service asking for a pause (RATE_LIMITED): the same push again after it, the write kept pending meanwhile)
-      const began = Date.now();
       for (;;) {
         const w = pending.get(pp);
         if (!w) return null;
         if (w.timer) clearTimeout(w.timer);
         w.timer = null;
         let err: unknown;
-        await takeSlot();
+        const slotted = await takeSlot(pp);
         try {
           return await pushOnce(pp, w);
         } catch (e) {
           err = e;
         } finally {
-          giveSlot();
+          if (slotted) giveSlot();
         }
-        if (failureCode(err) !== "RATE_LIMITED" || Date.now() - began >= PUSH_PATIENCE_MS) return pushLost(pp, w, err);
+        if (failureCode(err) !== "RATE_LIMITED") return pushLost(pp, w, err);
         const ms = Math.min(5000, Math.max(50, Number((err as { retryMs?: unknown })?.retryMs) || 500));
         await new Promise((res) => setTimeout(res, ms));
       }
@@ -344,14 +365,29 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     for (const k of [...pending.keys()]) if (within(k, pp)) failed = (await push(k)) ?? failed;
     return failed;
   }
+  // … waiting at most waitMs: "EBUSY" when a push is still paused (its write pending, its push going on)
+  async function settleWithin(pp: string): Promise<string | null> {
+    let failed: string | null = null;
+    const all = (async () => {
+      failed = await settleUnder(pp);
+      for (const [k, t] of [...pushing]) if (within(k, pp)) await t;
+    })();
+    return (await within_(all, waitMs)) ? failed : "EBUSY";
+  }
   // (a change that needs p's pending writes in the project first: none saved, nothing changed)
   // (`mark`: pushes finished when the change began, so a push of p in flight then, which fails at any point after, counts)
   async function barrier(p: string, what: string, mark = pushesDone) {
     const pp = proj(p);
-    let failed = await settleUnder(pp);
-    // (… and a push of p in flight as this began (a pending write's own timer), which settleUnder waited for; another
-    // path's isn't waited on)
-    for (const [k, t] of [...pushing]) if (within(k, pp)) await t;
+    // (p's own pushes go first, not after other files' in the slots; a push of p in flight as this began (a pending
+    // write's own timer) is waited for too; another path's isn't)
+    hurry(pp);
+    let failed: string | null;
+    try {
+      failed = await settleWithin(pp);
+    } finally {
+      for (const k of [...hurried]) if (within(k, pp)) hurried.delete(k);
+    }
+    if (failed === "EBUSY") throw refuse("EBUSY", p, `the project asked to wait while Python's version is saved, so nothing was ${what} yet: try again`);
     for (const [k, f] of pushFailed) if (within(k, pp) && f.at > mark) failed ??= f.code;
     if (failed) throw refuse(failed, p, `Python's version wasn't saved to the project, so nothing was ${what}`);
   }
@@ -496,11 +532,12 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     ledger: () => ({ ops: used.ops, written_bytes: used.written_bytes }),
   };
   return Object.assign(port satisfies FilePort, {
-    /** every pending write pushed (a cell's end, the session's) */
-    settle: () => settleUnder("/"),
-    /** the session's end: what is pending pushed, then every later operation is EBADF */
+    /** every pending write pushed (a cell's end), waiting at most waitMs: a push still paused goes on after */
+    settle: () => settleWithin("/"),
+    /** the session's end: what is pending pushed (waiting at most waitMs; a paused one goes on), then every later
+     * operation is EBADF */
     close: async () => {
-      await settleUnder("/");
+      await settleWithin("/");
       open = false;
     },
     /** what the project has changed since is seen: every listing read again when next needed (a cell's start) */
