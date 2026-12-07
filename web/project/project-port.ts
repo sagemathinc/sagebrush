@@ -158,7 +158,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
   let localN = 0;
-  let pushing: Promise<unknown> = Promise.resolve();
+  // (each path's pushes, one at a time, in order; another path's never waits on them)
+  const pushing = new Map<string, Promise<unknown>>();
   // (each push that failed, by project path: its errno and when, in pushes finished, so a barrier sees one that was in
   // flight when it began)
   let pushesDone = 0;
@@ -193,7 +194,11 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     try {
       entries = await listing(parentOf(pp));
     } catch (e) {
-      if (failureCode(e) === "NOT_FOUND") return undefined;
+      // (its folder gone: nothing in it is what was there, whatever is made there later)
+      if (failureCode(e) === "NOT_FOUND") {
+        for (const k of [...ids.keys()]) if (within(k, parentOf(pp))) ids.delete(k);
+        return undefined;
+      }
       throw e;
     }
     const x = entries.find((e) => e.name === name);
@@ -264,7 +269,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // One pending write pushed (one at a time, in order): the content as it is when its push starts, by compare-and-swap
   // or exclusive create.  Later writes to the same file stay pending, on the pushed SHA-256.
   function push(pp: string): Promise<string | null> {
-    const run = pushing.then(async (): Promise<string | null> => {
+    const run = (pushing.get(pp) ?? Promise.resolve()).then(async (): Promise<string | null> => {
       const w = pending.get(pp);
       if (!w) return null;
       if (w.timer) clearTimeout(w.timer);
@@ -298,7 +303,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
         return errno;
       }
     });
-    pushing = run.catch(() => {});
+    const tail = run.catch(() => {});
+    pushing.set(pp, tail);
+    void tail.then(() => { if (pushing.get(pp) === tail) pushing.delete(pp); });
     return run;
   }
   // Every pending write at or under project path `pp` pushed now: the errno of the first that wasn't saved, or null
@@ -308,11 +315,13 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     return failed;
   }
   // (a change that needs p's pending writes in the project first: none saved, nothing changed)
-  async function barrier(p: string, what: string) {
-    const pp = proj(p), mark = pushesDone;
+  // (`mark`: pushes finished when the change began, so a push of p in flight then, which fails at any point after, counts)
+  async function barrier(p: string, what: string, mark = pushesDone) {
+    const pp = proj(p);
     let failed = await settleUnder(pp);
-    // (… and a push of p in flight as this began (a pending write's own timer), which settleUnder waited for)
-    await pushing;
+    // (… and a push of p in flight as this began (a pending write's own timer), which settleUnder waited for; another
+    // path's isn't waited on)
+    for (const [k, t] of [...pushing]) if (within(k, pp)) await t;
     for (const [k, f] of pushFailed) if (within(k, pp) && f.at > mark) failed ??= f.code;
     if (failed) throw refuse(failed, p, `Python's version wasn't saved to the project, so nothing was ${what}`);
   }
@@ -427,8 +436,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     async mv(a: string, b: string) {
       mutating(a);
       mutating(b);
-      await barrier(a, "moved");
-      await barrier(b, "moved");
+      const mark = pushesDone;
+      await barrier(a, "moved", mark);
+      await barrier(b, "moved", mark);
       const e = await noFolder(a, "moved");
       if (o.cancelled?.()) throw refuse("EIO", a, "stopped");
       await ifStill(a, "moved", e, (v) => client.rename(proj(a), proj(b), v));
