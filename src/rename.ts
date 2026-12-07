@@ -1687,7 +1687,7 @@ const isStmt = (n: any) => STATEMENTS.has(n._type);
 //   `__dict__` or `__globals__`, `__main__`, `sys.modules`) and has a string naming it (8);
 // - Sage: a symbolic function's definition `f(x) = ...` binds x itself, by var (11).
 // Python and Sage only: MATLAB's renamer is its own.
-function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: ReadonlySet<string> = new Set()): boolean {
+function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: Set<string> = new Set()): boolean {
   if (mode !== "python" && mode !== "sage") return false;
   let tree: any;
   try {
