@@ -1,0 +1,31 @@
+// ci: web-runner order=472
+// The p-<k> entry's Worker (worker.mjs): only a project origin is served, only GET and HEAD, and what it serves is the
+// assets binding's answer untouched (the build's _headers are the single source of the entry's headers).
+import worker, { HOST_RE } from "./worker.mjs";
+
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail) : "")); if (!c) failures++; };
+const K = "abcdefghijklmnopqrstuvwxyz".slice(0, 20) + "234567"; // (26 of base32's lower-case alphabet)
+const asked = [];
+const answer = new Response("<!doctype html>", { status: 200, headers: { "cross-origin-opener-policy": "same-origin", "content-security-policy": "frame-ancestors 'none'" } });
+const env = { ASSETS: { fetch: async (req) => { asked.push(req.url); return answer; } } };
+const get = (url, method = "GET") => worker.fetch(new Request(url, { method }), env);
+
+const r = await get(`https://p-${K}.cocalc.sagebrush.space/`);
+ok(r === answer && asked.length === 1, "a project origin: the assets binding's own response, untouched (no header added or changed)");
+ok((await get(`https://p-${K}.cocalc-dev.sagebrush.space/engine/x/y.wasm`)) === answer, "the -dev family too, any path the build has (the binding answers 404 for the rest)");
+ok((await get(`https://p-${K}.cocalc.sagebrush.space/`, "HEAD")) === answer, "HEAD is served");
+const n = asked.length;
+for (const host of [`p-${K.slice(1)}.cocalc.sagebrush.space`, `p-${K}x.cocalc.sagebrush.space`, `p-${K.slice(0, 25)}1.cocalc.sagebrush.space`,
+  `q-${K}.cocalc.sagebrush.space`, `x.p-${K}.cocalc.sagebrush.space`, "cocalc.sagebrush.space", "sagebrush.space", `p-${K}.cocalc.sagebrush.space.evil.example`]) {
+  const x = await get(`https://${host}/`);
+  ok(x.status === 404 && x.headers.get("cache-control") === "no-store", `${host}: 404, never the build`, x.status);
+}
+ok((await get(`https://p-${K}.cocalc.sagebrush.space:8443/`)).status === 404, "a non-default port: 404");
+ok((await get(`http://p-${K}.cocalc.sagebrush.space/`)).status === 404, "plain http: 404");
+for (const m of ["POST", "PUT", "DELETE", "OPTIONS"]) ok((await get(`https://p-${K}.cocalc.sagebrush.space/`, m)).status === 405, `${m}: 405`);
+ok(asked.length === n, "no refused request reached the assets binding");
+ok(HOST_RE.test(`p-${K}.cocalc.sagebrush.space`) && !HOST_RE.test(`p-${K}.cocalc.sagebrush.space.`), "HOST_RE: exact, anchored");
+
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);

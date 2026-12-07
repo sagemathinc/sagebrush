@@ -1,0 +1,17 @@
+{
+  // The per-project entry, p-<k>.cocalc.sagebrush.space (worker.mjs). Deployed only once DNS and the certificate exist
+  // (the step put to William: *.cocalc and *.cocalc-dev proxied, an advanced certificate for both).
+  "name": "sagebrush-cocalc-entry",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "*.cocalc.sagebrush.space/*", "zone_name": "sagebrush.space" }],
+  "assets": { "directory": "../dist-cocalc", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none", "html_handling": "auto-trailing-slash" },
+  "env": {
+    "dev": {
+      "name": "sagebrush-cocalc-entry-dev",
+      "routes": [{ "pattern": "*.cocalc-dev.sagebrush.space/*", "zone_name": "sagebrush.space" }]
+    }
+  }
+}
