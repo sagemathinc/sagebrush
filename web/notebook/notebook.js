@@ -2235,12 +2235,28 @@ export function createNotebook(root, opts = {}) {
       const name = r.path.slice(r.path.lastIndexOf("/") + 1);
       imageUrls.put(r.path, u);
       cell.attachments = { ...(cell.attachments ?? {}), [name]: { [FILE_KEY]: r.path } };
-      lines.push(`![image](attachment:${name})`);
+      lines.push(await imageLine(name, u));
     }
     // (the cell may have gone, or stopped being Markdown, while the images were saved: the files stay, nothing is
     //  written into another cell)
     if (!lines.length || !still()) return;
     insertMd(cell, lines.join("\n\n"));
+  }
+  // The Markdown for a pasted image: Jupyter's `![image](attachment:<name>)`, or on a HiDPI screen (devicePixelRatio
+  // above 1, when the paste is made) `<img src="attachment:<name>" alt="image" width="<w>">`, w its pixel width over
+  // that ratio, so it shows at the size it was copied at on any screen (a screenshot on a 2x screen has twice the
+  // pixels of what was seen). Jupyter takes that form too; an image that doesn't decode keeps the plain form.
+  async function imageLine(name, bytes) {
+    const dpr = window.devicePixelRatio || 1;
+    if (dpr > 1 && typeof createImageBitmap === "function") {
+      try {
+        const bm = await createImageBitmap(new Blob([bytes]));
+        const w = Math.max(1, Math.round(bm.width / dpr));
+        bm.close();
+        return `<img src="attachment:${name}" alt="image" width="${w}">`;
+      } catch { /* (not decodable here: the plain form) */ }
+    }
+    return `![image](attachment:${name})`;
   }
   // Markdown put into a cell as the person would type it: at the caret of the block or editor being written in, else
   // after the cell's text (kept as it is, every space of it), then drawn; an input event, so it is saved and recorded.
