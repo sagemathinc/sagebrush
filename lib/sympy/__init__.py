@@ -1002,6 +1002,18 @@ def _subs1(e, o, n):
 
 def _subs_all(e, args):
     """Engine expression e with subs(*args) applied, as SymPy's subs."""
+    try:
+        return _subs_pairs(e, args)
+    except (ValueError, ZeroDivisionError) as x:
+        if "division by zero" not in str(x):
+            raise
+        # (the engine divided by zero on the way: at a pole SymPy's zoo, (1/X).subs(X, 0), or nan; through an
+        # intermediate 1/0, (1/(1/X + 1)).subs(X, 0), or an underflow, SymPy's finite value; refused, never guessed)
+        raise _subs_refused("that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches "
+                            "another way)") from None
+
+
+def _subs_pairs(e, args):
     import itertools
     unordered = False
     if len(args) == 2:
