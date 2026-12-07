@@ -1449,12 +1449,12 @@ class Parser {
     const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
-    // (its handlers dropped, its own first and then those of the functions defined in it, while it would nest past
-    // the bound where it is: a function's own check sees only the depth inside the one around it)
-    for (let k = 0; k < 100 && tooDeep(lines.map((l) => saveInd + l)); k++) {
-      const fewer = withoutFrame(lines);
-      if (fewer === lines) break;
-      lines = fewer;
+    // (its handlers dropped where it would nest past the bound where it is (a function's own check sees only the
+    // depth inside the one around it): its own first, then, if that isn't enough, all those of the functions defined
+    // in it at once, so the depth is checked at most three times however many functions it holds)
+    if (tooDeep(lines.map((l) => saveInd + l))) {
+      lines = withoutFrame(lines);
+      if (tooDeep(lines.map((l) => saveInd + l))) lines = withoutFrames(lines);
     }
     // (what its frame shows, and how it prints: function(x) ... end function)
     lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"})`);
@@ -2445,6 +2445,32 @@ function withoutFrame(lines: string[]): string[] {
     return [...lines.slice(0, t - 1), ...body, ...lines.slice(x + 3)];
   }
   return lines;
+}
+/** A function's lines with every frame's handler left out, in one pass: each handler's `_mpos = None` and `try:`
+ * dropped, the lines under it one level less deep for each handler they are in, and its `except` with its two lines
+ * dropped. */
+function withoutFrames(lines: string[]): string[] {
+  const out: string[] = [], open: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i], m = /^( *)_mpos = None$/.exec(l);
+    if (m && lines[i + 1] === m[1] + "try:") {
+      open.push(m[1]);
+      i++;
+      continue;
+    }
+    const top = open[open.length - 1];
+    if (top !== undefined && l === top + "except Exception as _mfe:" && (lines[i + 1] ?? "").includes("_m._frame(_mfe,")) {
+      open.pop();
+      i += 2;
+      continue;
+    }
+    // (a line under k handlers being dropped, its handler's own lines a level deeper: k levels less deep; the
+    // handlers' indents end with the function's own, the lines dropped around it start at most there)
+    let k = 0;
+    for (const ind of open) if (l.startsWith(ind + "    ")) k++;
+    out.push(l.slice(4 * k));
+  }
+  return out;
 }
 const frameLabel = (f: Frame) => (f.label === null ? "None" : JSON.stringify(f.label));
 interface ChainMark {

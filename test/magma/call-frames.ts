@@ -31,7 +31,7 @@ test("a loop's condition failing when checked again is said at the loop, and a r
   assert.match(r.stdout, /after\n$/);
 });
 
-test("a function's frames cost it no nesting: 88 ifs inside a function, or 86 in three nested ones, in a file run as before", () => {
+test("a function's frames cost it no nesting: 88 ifs inside a function, or 86 in three nested ones (with 200 functions beside them), in a file run as before", () => {
   // (a function its handlers would nest past the bound is emitted without them: no frames, the bound master's)
   const { spawnSync } = require("node:child_process");
   const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
@@ -51,6 +51,14 @@ test("a function's frames cost it no nesting: 88 ifs inside a function, or 86 in
     const r2 = spawnSync(process.execPath, [CLI, "--magma", nested], { encoding: "utf8", timeout: WALL(60000) });
     assert.equal(r2.stdout, "7\n", r2.stderr);
     assert.equal(r2.status, 0);
+    // (200 shallow functions declared before the deep one: every handler dropped at once, the depth checked at most
+    // three times; Codex on #5585)
+    const siblings = join(dir, "siblings.m");
+    writeFileSync(siblings, "function f1()\nfunction f2()\n" + Array.from({ length: 200 }, (_, i) => `function spare${i}() return 0; end function;\n`).join("") +
+      "function f3()\n" + "if true then\n".repeat(86) + "return 7;\n" + "end if;\n".repeat(86) + "end function;\nreturn f3();\nend function;\nreturn f2();\nend function;\nprint f1();\n");
+    const r3 = spawnSync(process.execPath, [CLI, "--magma", siblings], { encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r3.stdout, "7\n", r3.stderr);
+    assert.equal(r3.status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
