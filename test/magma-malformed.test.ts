@@ -400,6 +400,11 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   // (an operand that binds names, a quantifier's witness: the nested form, so the witness stays the statement's)
   const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0);");
   assert.doesNotMatch(w, /_m\._chain/);
+  // (decided from the parse, not the code's text: a ":=" in a string literal binds nothing, first or later operand,
+  // nor does a witness inside a function the operand makes, which binds there: the flat form)
+  assert.match(py('x := "a:=b"' + ' cat "c"'.repeat(34) + ";"), /_m\._chain\("a:=b", _m\._cat, lambda: "c"/);
+  assert.match(py('x := "c"' + ' cat "c"'.repeat(20) + ' cat "x := y"' + ' cat "c"'.repeat(13) + ";"), /_m\._chain\("c", [^]*lambda: "x := y"/);
+  assert.match(py("x := " + terms(34) + " + (func< | exists(t){t : t in [1, 2] | t gt 1} select 1 else 0 >)();"), /_m\._chain\(1, _m\._add/);
   // a nested chain counts against the Python's bound as brackets do: 32 operators in 14 parentheses or 74 ifs, one
   // more refused; 33 operators, flat, in 45 parentheses or 89 ifs
   const fate = (s: string) => { const p = py(s); return p.includes(TOO_DEEP) ? "deep" : "py"; };
