@@ -216,3 +216,18 @@ for bad in ["list[int][str]", "list[T][int, str]", "dict[T, S][int]", "(int | st
         print(bad, "->", e)
 a = list[T][int]
 print(type(a), a.__origin__, a.__args__, a.__parameters__, list[T].__parameters__, (T | S).__parameters__)
+
+# ---- substitution: a list among an alias's args, *tuple[int, ...] as an item, a starred alias; and
+# annotationlib.get_annotate_from_class_namespace's __annotate_func__ (a namespace made by hand)
+import types
+a = tuple[[T], T][int]
+print(a, a.__args__, type(a.__args__[0]).__name__, tuple[(T, S), T][int, str].__args__)
+print(tuple[*Ts][*tuple[int, ...]], tuple[*Ts][*tuple[int, str]], tuple[T, *Ts][int, *tuple[str, ...]])
+st = (*tuple[T],)[0]
+print(st, st[int], st[int].__unpacked__, getattr(st[int], "__typing_unpacked_tuple_args__", None))
+f = lambda format: {"a": int}
+print(annotationlib.get_annotate_from_class_namespace({"__annotate_func__": f}) is f, annotationlib.get_annotate_from_class_namespace({"__annotate__": f, "__annotate_func__": None}) is f, annotationlib.get_annotate_from_class_namespace({}))
+def body(ns):
+    ns["__annotate_func__"] = lambda format: {"k": int, "v": str}
+TD = types.new_class("TD", (TypedDict,), {}, body)
+print(TD.__annotations__, sorted(TD.__required_keys__))

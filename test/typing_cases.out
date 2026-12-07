@@ -60,3 +60,8 @@ dict[T, S][int] -> Too few arguments for dict[~T, ~S]; actual 1, expected at lea
 (int | str)[int] -> int | str is not a generic class
 (T | None)[int, str] -> Too many arguments for ~T | None; actual 2, expected 1
 <class 'types.GenericAlias'> <class 'list'> (<class 'int'>,) () (~T,) (~T, ~S)
+tuple[[int], int] ([<class 'int'>], <class 'int'>) list ((<class 'int'>, <class 'str'>), <class 'int'>)
+tuple[*tuple[int, ...]] tuple[int, str] tuple[int, *tuple[str, ...]]
+*tuple[~T] *tuple[int] True (<class 'int'>,)
+True True None
+{'k': <class 'int'>, 'v': <class 'str'>} ['k', 'v']
