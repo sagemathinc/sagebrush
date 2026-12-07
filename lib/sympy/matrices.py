@@ -34,7 +34,15 @@ class Matrix(object):
                 rows = [[x] for x in data]
         if rows and len(set(len(r) for r in rows)) != 1:
             raise ValueError("mismatched dimensions")
-        self._m = [[_s.sympify(x) for x in r] for r in rows]
+        if any(_is_sequence(x) for r in rows for x in r):
+            # (an entry that is itself a sequence, Matrix([np.array([[1], [2]])]): SymPy keeps it whole, a non-Expr
+            # entry it deprecates; never flattened into numbers)
+            raise NotImplementedError("a Matrix entry that is a sequence (SymPy's deprecated non-Expr entry) is not "
+                                      "part of Sagebrush's sympy, which covers %s" % _s._COVERED)
+        # (a 0-d object array is its element, np.array(X) the symbol X; a numeric one goes to sympify as it is, so
+        # a float32 is refused, not widened)
+        self._m = [[_s.sympify(x.item() if getattr(x, "ndim", None) == 0 and x.dtype.kind == "O" else x) for x in r]
+                   for r in rows]
         self.rows = len(rows)
         self.cols = cols if cols is not None else len(rows[0]) if rows else 0
 
@@ -141,8 +149,10 @@ class Matrix(object):
 
 def _is_sequence(x):
     """Whether x is a sequence as SymPy's Matrix reads one: indexable, not a
-    string or a dict (a list, tuple, range, deque, bytes, a 1-D array)."""
-    return hasattr(x, "__getitem__") and not isinstance(x, (str, dict, Matrix))
+    string or a dict (a list, tuple, range, deque, bytes, a 1-D array; a 0-d
+    array is an entry)."""
+    return (hasattr(x, "__getitem__") and not isinstance(x, (str, dict, Matrix))
+            and getattr(x, "ndim", 1) != 0)
 
 
 def _sized(rows, nrows, ncols):
