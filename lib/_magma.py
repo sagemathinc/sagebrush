@@ -2879,6 +2879,17 @@ def _enclosing_unset(name):
                      % (name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name))
 
 
+def _short_self(make):
+    """A func< > whose body has $$: the function made with $$ bound to itself."""
+    f = None
+
+    def me(*a, **k):
+        return f(*a, **k)
+
+    f = make(me)
+    return f
+
+
 def _not_supported(what, pos=None):
     """Something the translator parses but Sagebrush doesn't do yet."""
     raise MagmaError("%s is not supported yet" % what, None, True, pos)
@@ -3877,7 +3888,14 @@ def _is_curve(x):
     return isinstance(x, _smod.EllipticCurve_rational_field) or getattr(type(x), "_lazy_magma_type", None) in ("CrvEll", "CrvPln")
 
 
+def _resolved(x):
+    """A forward's cell, once its definition filled it, stands for that function (G := F; after F is defined, G is F)."""
+    c = x.cell if isinstance(x, _CellCall) else x
+    return c.value if isinstance(c, _Cell) and c.value is not None else x
+
+
 def _eq(a, b, pos=None, op="eq"):
+    a, b = _resolved(a), _resolved(b)
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_equal(a, b, pos)
     if _cyc_elt(a) or _cyc_elt(b):
