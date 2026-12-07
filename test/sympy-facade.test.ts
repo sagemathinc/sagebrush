@@ -145,6 +145,17 @@ for v in [1e-4, 1e-5, 9.99e-5, 1.5e-5, 1e15, 1e14, 123456789012345.0, 1e16, 0.00
 print(Integer(3)**-2, Integer(2)**-1, (-2)**Integer(-3), 2**Integer(-2), (X + 1).subs(X, 2)**-2)
 print(round((X/3).subs(X, 1), 4), round((7*X/2).subs(X, 1)), round((5*X/2).subs(X, 1)), round((-X/3).subs(X, 1), 2))
 print(diff(3), diff(3, X), diff(X**4, (X, 2)), diff(X**4, X, X), diff(X**4, (X, 0)), diff(X*Y, (X, 1), (Y, 1)))
+t, f, h = (X/3).subs(X, 1), (5*X/2).subs(X, 1), (X/2).subs(X, 1)
+print(round(t, 0), round(t, -1), round(f, 0), round(f, -1), round(-f, 0), round((X*1234/10**8).subs(X, 1), 6), round(t/10**5, 8))
+print(round((X*996/10**5).subs(X, 1), 3), round((X*9996/10**10).subs(X, 1), 7), round((X*6/10**3).subs(X, 1), 2), round(f*1000, -2))
+print(round((h + X/10**12).subs(X, 1)), round((h - X/10**12).subs(X, 1)), round((575*X/1000 - X/10**11).subs(X, 1), 2))
+for r, n in (((h + X/10**16).subs(X, 1), None), ((h + X/10**20).subs(X, 1), None), ((h - X/10**18).subs(X, 1), None),
+             ((575*X/1000 + X/10**17).subs(X, 1), 2), ((X*(10**15 + 1)/2).subs(X, 1), None), ((X/3).subs(X, 10**15), 2)):
+    try:
+        print(round(r, n))
+    except NotImplementedError as e:
+        # (SymPy: 0, 0, 0, 0.58, 500000000000000 and 333333333333333.33, by its 16 significant digits)
+        print(str(e).split(", which")[0])
 `);
   assert.equal(out, [
     "0.000100000000000000 X + 0.0001",
@@ -159,6 +170,15 @@ print(diff(3), diff(3, X), diff(X**4, (X, 2)), diff(X**4, X, X), diff(X**4, (X, 
     "1/9 1/2 -1/8 1/4 1/9",
     "0.3333 4 2 -0.33",
     "0 0 12*X**2 12*X**2 X**4 1",
+    "0.0 0.0 2.00000000000000 0.0 -2.00000000000000 1.2e-5 3.33e-6",
+    "0.01 1.e-6 0.01 2500",
+    "1 0 0.57",
+    "round of 5000000000000001/10000000000000000 to 0 digits",
+    "round of 50000000000000000001/100000000000000000000 to 0 digits",
+    "round of 499999999999999999/1000000000000000000 to 0 digits",
+    "round of 57500000000000001/100000000000000000 to 2 digits",
+    "round of 1000000000000001/2 to 0 digits",
+    "round of 1000000000000000/3 to 2 digits",
     "",
   ].join("\n"));
 });

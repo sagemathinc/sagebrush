@@ -65,14 +65,17 @@ def _latex_float(x):
 class Float(float):
     """A floating-point number, printed as SymPy prints a Float."""
 
-    __slots__ = ("_digits",)
+    __slots__ = ("_digits", "_text")
 
-    def __new__(cls, x, digits=None):
+    def __new__(cls, x, digits=None, text=None):
         self = float.__new__(cls, x)
         self._digits = digits
+        self._text = text
         return self
 
     def __repr__(self):
+        if self._text is not None:
+            return self._text
         if self._digits is not None:
             return "%.*f" % (self._digits, self)
         return _full(float(self))
@@ -222,6 +225,50 @@ def _engine(x):
     return _E.SR(float(v) if isinstance(v, float) else v)
 
 
+def _mag10(a):
+    """The i with 0.1 <= a/10**i < 1, for a positive Fraction."""
+    from fractions import Fraction
+    i = len(str(a.numerator // a.denominator)) if a >= 1 else 0
+    while a < Fraction(10) ** (i - 1):
+        i -= 1
+    while a >= Fraction(10) ** i:
+        i += 1
+    return i
+
+
+def _round_rational(f, n):
+    """round(r, n) of a nonzero non-integer rational r = f, as SymPy 1.14's
+    Expr.round gives it (after SymPy 1.14.0's sympy/core/expr.py, BSD
+    3-Clause): an Integer for n None; else a Float of mag(r) + n significant
+    digits, or of 15 when the result is a whole number."""
+    from fractions import Fraction
+    p = n or 0
+    allow = _mag10(abs(f)) + p
+    t = abs(f) * Fraction(10) ** p
+    d = abs(t - t.numerator // t.denominator - Fraction(1, 2))
+    # (SymPy rounds r to 16 significant digits first and its exact-half test never holds there, so near a half at
+    # the rounding digit, or exactly at one in the 15th digit, its answer isn't the exact one: round of
+    # 1/2 + 10**-20 is 0 in SymPy; refused, as is a result of more digits than a float prints)
+    if allow > 15 or (0 < d and d * 10 ** 13 <= t) or (d == 0 and allow >= 15):
+        raise NotImplementedError("round of %s to %s digits, which SymPy computes to 16 significant digits, is not "
+                                  "part of Sagebrush's sympy, which covers %s" % (f, p, _COVERED))
+    rv = Fraction(round(f, p))
+    if rv.denominator == 1:
+        return Integer(int(rv)) if n is None else Float(float(rv))
+    if not allow and rv > f:
+        allow += 1
+    if allow <= 0:
+        # (a negative number rounding to -10**-n at its first digit: SymPy's Float of no digits, -0.e-2)
+        raise NotImplementedError("round of %s to %s digits is not part of Sagebrush's sympy, which covers %s"
+                                  % (f, p, _COVERED))
+    x = rv.numerator / rv.denominator
+    e = _mag10(abs(rv)) - 1
+    if e >= -4:
+        return Float(x, allow - 1 - e)
+    m, k = ("%.*e" % (allow - 1, x)).split("e")
+    return Float(x, text=(m if "." in m else m + ".") + "e%d" % int(k))
+
+
 def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
@@ -314,16 +361,14 @@ class Expr(object):
         return hash(str(self._e))
 
     def __round__(self, n=None):
-        # (an exact number rounds exactly, half to even, as SymPy's: round(Rational(1, 3), 4) is 0.3333 and
+        # (an exact number rounds half to even, as SymPy's: round(Rational(1, 3), 4) is 0.3333 and
         # round(Rational(5, 2)) is 2; a float as its float)
         if self._e.variables() or not self._e.is_numeric():
             raise TypeError("Cannot round symbolic expression")
         f = _frac(self._e)
         if f is None:
             return round(Float(float(self._e)), n)
-        if n is None:
-            return Integer(round(f))
-        return Float(float(round(f, n)), max(n, 0))
+        return _round_rational(f, n)
 
     def __float__(self):
         if not self._e.is_numeric():
