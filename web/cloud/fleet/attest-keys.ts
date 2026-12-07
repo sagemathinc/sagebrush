@@ -6,7 +6,7 @@
 // Rotation: (1) add the new kid here and deploy; (2) control switches to the new key; (3) after ATTEST_LIFE_S (10 min)
 // remove the old kid here. A compromised key: remove its kid at once, then re-key.
 //
-// Empty until control's key exists (gpu1 generates DEV's in its deploy and sends the public key and kid). With no key,
+// Empty until control's key exists (control's DEV deploy generates it; its public key and kid come here). With no key,
 // every attestation is refused "unknown kid" and approve keeps the hand-typed flow.
 export const CONTROL_ATTEST_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   "https://dev.sagebrush.space": Object.freeze({}),
