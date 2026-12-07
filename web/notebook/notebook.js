@@ -18,7 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
-import { PixelBudget, dataUrl, imageSize, pictureKey } from "../image-size.ts";
+import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
@@ -2214,9 +2214,11 @@ export function createNotebook(root, opts = {}) {
     const files = dt ? [...dt.files] : [];
     if (!files.length) return;
     if (!(e.type === "paste" && dt.getData("text/plain"))) { e.preventDefault(); e.stopPropagation(); }
-    void addImages(cell, files);
+    // (a paste's screen scale, read when it is made: a screenshot has that many pixels per CSS pixel; a dropped file
+    //  isn't a screenshot of this screen and keeps its pixel size)
+    void addImages(cell, files, e.type === "paste" ? (window.devicePixelRatio || 1) : 1);
   }
-  async function addImages(cell, files) {
+  async function addImages(cell, files, scale = 1) {
     if (files.length > IMAGES_AT_ONCE) return images.say(IMAGE_COPY.tooMany);
     const lines = [];
     // (the cell pasted into still shown, still Markdown: another document loaded takes it out of the page)
@@ -2235,26 +2237,25 @@ export function createNotebook(root, opts = {}) {
       const name = r.path.slice(r.path.lastIndexOf("/") + 1);
       imageUrls.put(r.path, u);
       cell.attachments = { ...(cell.attachments ?? {}), [name]: { [FILE_KEY]: r.path } };
-      lines.push(await imageLine(name, u));
+      lines.push(imageLine(name, r.path, u, scale));
     }
     // (the cell may have gone, or stopped being Markdown, while the images were saved: the files stay, nothing is
     //  written into another cell)
     if (!lines.length || !still()) return;
     insertMd(cell, lines.join("\n\n"));
   }
-  // The Markdown for a pasted image: Jupyter's `![image](attachment:<name>)`, or on a HiDPI screen (devicePixelRatio
-  // above 1, when the paste is made) `<img src="attachment:<name>" alt="image" width="<w>">`, w its pixel width over
-  // that ratio, so it shows at the size it was copied at on any screen (a screenshot on a 2x screen has twice the
-  // pixels of what was seen). Jupyter takes that form too; an image that doesn't decode keeps the plain form.
-  async function imageLine(name, bytes) {
-    const dpr = window.devicePixelRatio || 1;
-    if (dpr > 1 && typeof createImageBitmap === "function") {
-      try {
-        const bm = await createImageBitmap(new Blob([bytes]));
-        const w = Math.max(1, Math.round(bm.width / dpr));
-        bm.close();
-        return `<img src="attachment:${name}" alt="image" width="${w}">`;
-      } catch { /* (not decodable here: the plain form) */ }
+  // The Markdown for a pasted image: Jupyter's `![image](attachment:<name>)`, or for a paste made on a HiDPI screen
+  // (scale, its devicePixelRatio when pasted, above 1) `<img src="attachment:<name>" alt="image" width="<w>">`, w its
+  // pixel width over that scale, so a screenshot shows at the size it was copied at on any screen (on a 2x screen it
+  // has twice the pixels of what was seen). Jupyter takes that form too. The width is read from the file's header,
+  // never decoded (so the decode limits hold and pastes keep their order); a header that can't be read keeps the
+  // plain form.
+  function imageLine(name, path, bytes, scale) {
+    if (scale > 1) {
+      const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+      const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
+      const size = type ? imageSizeOf(type, bytes) : null;
+      if (size && size.w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(size.w / scale))}">`;
     }
     return `![image](attachment:${name})`;
   }

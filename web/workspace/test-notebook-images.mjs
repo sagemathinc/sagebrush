@@ -258,6 +258,25 @@ try {
   await P.until(`!!${cell2Js}.md.querySelector('img[src^="blob:"]')`, 10000).catch(() => {});
   const s2 = await P.ev(`(() => { const i = ${cell2Js}.md.querySelector("img"); return i ? i.decode().then(() => ({ shown: i.getBoundingClientRect().width, natural: [i.naturalWidth, i.naturalHeight] }), () => null) : null; })()`);
   ok(s2?.shown === 3 && J(s2.natural) === J([6, 4]), "N2b: …shown 3 CSS pixels wide (the size copied), decoding as the 6x4 image pasted", { s2 });
+  // (a drop at ratio 2 keeps the plain form: a dropped file is not a screenshot of this screen)
+  const at2d = await P.ev(`(() => { const c = ${NB}.addCell("Dropped:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2d, `[[${PNG2X_JS}, "file.png", "image/png"]]`, { drop: true });
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2d}].ta.value)`, 10000).catch(() => {});
+  const t2d = await P.ev(`${NB}.cells()[${at2d}].ta.value`);
+  ok(/^Dropped:\n\n!\[image\]\(attachment:[0-9a-f]{24}\.png\)$/.test(t2d), "N2b: a drop at devicePixelRatio 2 keeps the plain form (its pixel size)", { t2d });
+  // (the ratio is the one when pasted: changed to 1 at once after the paste, the width is still 6 / 2)
+  const at2s = await P.ev(`(() => { const c = ${NB}.addCell("Switched:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${PNG2X_JS}], "s.png", { type: "image/png" })); const el = ${NB}.cells()[${at2s}].el.querySelector("textarea") ?? ${NB}.cells()[${at2s}].el; el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); Object.defineProperty(window, "devicePixelRatio", { value: 1, configurable: true }); return true; })()`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2s}].ta.value)`, 10000).catch(() => {});
+  const t2s = await P.ev(`${NB}.cells()[${at2s}].ta.value`);
+  ok(/width="3">$/.test(t2s), "N2b: the ratio is read when the paste is made (2), not after the save (1)", { t2s });
+  // (a 9000-pixel-wide PNG pasted at ratio 2: its width read from the header, never decoded: width 4500)
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  const at2w = await P.ev(`(() => { const c = ${NB}.addCell("Wide:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2w, `[[Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAIygAAAACCAIAAAC61eC8AAAAVklEQVR4nO3OMQkAAAgAMKMYxWhGt4KfCIMFWHQlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMALcT4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFga1mGJlEkvntEAAAAASUVORK5CYII="), (c) => c.charCodeAt(0)), "wide.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2w}].ta.value)`, 10000).catch(() => {});
+  const t2w = await P.ev(`${NB}.cells()[${at2w}].ta.value`);
+  ok(/width="4500">$/.test(t2w), "N2b: a 9000-pixel-wide paste at ratio 2: width 4500 from its header, not decoded", { t2w });
   await P.ev(`(delete window.devicePixelRatio, true)`);
 
   ok(P.errors.length === 0, "no page errors", P.errors);
