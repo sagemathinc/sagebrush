@@ -15,7 +15,7 @@
 // read means a read; then, with nothing unsaved and no host change since the last read, a silent reload (the
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
-import { fromFile } from "../notebook/ipynb.js";
+import { fromFile, toIpynb } from "../notebook/ipynb.js";
 
 /** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
 export const MAX_NOTEBOOK_BYTES = 50 * 1024 * 1024;
@@ -24,6 +24,8 @@ export const CHECK_VISIBLE_MS = 10_000;
 export const CHECK_HIDDEN_MS = 60_000;
 /** The longest wait between checks after transport errors (ms): 1, 2, 4 ... s, then this. */
 export const BACKOFF_MAX_MS = 30_000;
+/** At most one write per file in this long (ms): the notebook asks 500 ms after each change; the store coalesces. */
+export const MIN_WRITE_GAP_MS = 5_000;
 
 const versionKey = (v) => (v && !v.missing ? `${v.size}:${v.mtime_ns}:${v.ino}` : null);
 const decode = (bytes) => (typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
@@ -47,6 +49,9 @@ export class CocalcProjectStore {
     this.listeners = new Set(); this.stateListeners = new Set();
     this.timer = null; this.backoff = 0; this.paused = false; this.closed = false; this.checking = null;
     this.offs = [];
+    // (the save path: the newest document asked for and its generation, the write on the wire, its waiters)
+    this.diskSha = null; this.pending = null; this.inflight = null; this.waiters = []; this.lastWrite = -Infinity;
+    this.writeTimer = null; this.writeBackoff = 0; this.lastError = null; this.lastFail = 0;
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -63,7 +68,7 @@ export class CocalcProjectStore {
       const text = decode(r.bytes);
       let doc;
       try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, `it can't be read as a notebook (${e?.message ?? e}): open it in CoCalc`); }
-      this.diskText = text; this.diskKey = versionKey(r.version); this.readPlacement = this.placement();
+      this.diskText = text; this.diskKey = versionKey(r.version); this.diskSha = r.sha256 ?? null; this.readPlacement = this.placement();
       this.hostChanged = false;
       this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
       this.start();
@@ -73,10 +78,166 @@ export class CocalcProjectStore {
     }
   }
 
-  /** M1 never writes: the notebook keeps every edit in the page, and says it isn't saved. */
-  save() {
-    return Promise.reject(Object.assign(new Error("not saved: Sagebrush can't save to CoCalc projects yet (read-only for now)"), { refused: true }));
+  /**
+   * Save `doc` (annex §1.5): resolves "saved" once a write holding it (or a later document) lands, or `{conflict,
+   * policy: "ask"}` when the file changed on disk first (the page then asks: Overwrite / Reload / Cancel, S3).  Nothing
+   * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
+   */
+  save(doc) {
+    if (this.state === "refused" || this.state === "readOnly") return Promise.reject(Object.assign(new Error(this.state === "readOnly" ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
+    // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2)
+    if (this.editGen <= this.savedGen && !this.pending && !this.inflight) return Promise.resolve("saved");
+    return new Promise((resolve, reject) => {
+      this.pending = { doc, gen: this.editGen };
+      this.waiters.push({ resolve, reject, gen: this.editGen });
+      this.pump();
+    });
   }
+
+  /** Whether anything here isn't in the project yet (for sign-out and the indicator). */
+  unsynced() { return this.hasUnsaved() || this.inflight !== null || this.pending !== null; }
+
+  /** Write what's pending at once (sign-out, a hidden page): resolves when nothing is unsynced, rejects with the
+   *  store's error ({code}) otherwise. */
+  async push() {
+    if (this.pending) { this.env.clearTimeout(this.writeTimer); this.writeTimer = null; this.lastWrite = -Infinity; }
+    const p = this.pending || this.inflight ? new Promise((resolve, reject) => this.waiters.push({ resolve, reject, gen: this.editGen })) : null;
+    if (p) { this.pump(true); const r = await p; if (r && typeof r === "object" && r.conflict) throw Object.assign(new Error("the file changed on disk"), { code: "CONFLICT" }); }
+    if (this.unsynced()) throw this.lastError ?? Object.assign(new Error("not saved yet"), { code: "UNSYNCED" });
+  }
+
+  // (sends the pending document when it may: one write on the wire, at most one per MIN_WRITE_GAP_MS)
+  pump(now = false) {
+    if (!this.pending || this.inflight || this.closed || this.paused) return;
+    if (this.state === "diskChanged" || this.state === "missing" || this.state === "held") return; // (the page decides first: S3, F16)
+    // (a retry after an error waits its backoff; an ordinary save, the gap since the last write)
+    const wait = now ? 0 : this.writeBackoff ? this.writeBackoff - (this.env.now() - this.lastFail) : this.lastWrite + MIN_WRITE_GAP_MS - this.env.now();
+    if (wait > 0) {
+      if (!this.writeTimer) this.writeTimer = this.env.setTimeout(() => { this.writeTimer = null; this.pump(); }, wait);
+      return;
+    }
+    const { doc, text: queued, gen } = this.pending;
+    this.pending = null;
+    const text = queued ?? toIpynb(doc);
+    if (text === this.diskText) { this.landed(gen, "saved"); return; } // (nothing to send: this text is the file)
+    this.write(text, gen);
+  }
+
+  async write(text, gen) {
+    this.inflight = { text, gen };
+    this.lastWrite = this.env.now();
+    this.setState("saving");
+    if (this.verifyBeforeRetry || this.hostChanged) {
+      // (after a transport error or a host change, re-read first: annex §1.8, D3)
+      let r;
+      try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen); }
+      if (this.closed) return;
+      const disk = decode(r.bytes);
+      this.verifyBeforeRetry = false;
+      if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; return this.landed(gen, "saved"); }
+      if (disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen); }
+      this.hostChanged = false;
+    }
+    let reply;
+    try {
+      reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
+    } catch (e) {
+      this.inflight = null;
+      return this.writeFailed(e, text, gen);
+    }
+    this.inflight = null;
+    if (this.closed) return;
+    this.writeBackoff = 0; this.lastError = null;
+    this.diskText = text; this.diskSha = reply.sha256; this.diskKey = versionKey(reply.version); this.readPlacement = this.placement();
+    this.hostChanged = false;
+    this.landed(gen, "saved");
+    this.checkSoon(0); // (a check right after our own push: plan §2.6)
+  }
+
+  // (a write that didn't land: annex §1.5's table)
+  async writeFailed(e, text, gen) {
+    if (this.closed) return;
+    const code = e?.code;
+    this.lastError = e;
+    this.lastFail = this.env.now();
+    if (code === "CONFLICT" || code === "NOT_FOUND") {
+      // (re-read: an earlier attempt may have landed with its reply lost; else the file changed or is gone)
+      let r;
+      try { r = await this.files.read(this.path); } catch (e2) {
+        if (e2?.code === "NOT_FOUND") { this.requeue(text, gen); return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
+        this.requeue(text, gen); this.writeBackoff = Math.min(this.writeBackoff ? this.writeBackoff * 2 : 1000, BACKOFF_MAX_MS); return this.pump();
+      }
+      const disk = decode(r.bytes);
+      if (disk === text) {
+        this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.lastError = null;
+        return this.landed(gen, "saved");
+      }
+      this.requeue(text, gen);
+      let doc = null;
+      try { doc = fromFile(this.name, disk); } catch {}
+      this.setState("diskChanged", "This file changed on disk since you opened it.", { text: disk, key: versionKey(r.version), sha256: r.sha256, doc });
+      return this.resolveWaiters({ conflict: doc, policy: "ask" });
+    }
+    this.requeue(text, gen);
+    if (code === "AUTH_LAPSED") { this.paused = true; this.setState("paused"); return; }
+    if (code === "RATE_LIMITED" || code === "PROJECT_MOVING") this.writeBackoff = e.retryMs > 0 ? e.retryMs : 5000;
+    else if (code === "DISK_FULL") { this.setState("dirty", "The project's disk is full: free space in CoCalc. Your changes are kept here."); return this.rejectWaiters(e); }
+    else if (code === "ARCHIVED") { this.setState("refused", "This project is archived. Open it in CoCalc to restore it; your changes are kept here."); return this.rejectWaiters(e); }
+    else {
+      // (offline, a timeout, not resident: back off, and re-read before writing again)
+      if (code === "PROJECT_NOT_RESIDENT") this.hostChanged = true;
+      this.writeBackoff = Math.min(this.writeBackoff ? this.writeBackoff * 2 : 1000, BACKOFF_MAX_MS);
+      this.setState("offline", "Not saved: reconnecting");
+      this.verifyBeforeRetry = true;
+    }
+    this.pump();
+  }
+
+  // ---- the page's answers to "diskChanged" (S3's dialog; annex §1.7)
+
+  /** Overwrite: write `doc` over the disk version just read (a CAS against it, so a third change asks again).  The
+   *  kept document is a new unsaved generation, so it's written even from a clean tab (Codex CX14-06). */
+  overwrite(doc) {
+    const d = this.diskSeen();
+    if (!d) return Promise.reject(new Error("nothing to overwrite"));
+    this.adopt(d);
+    this.editGen++;
+    this.setState("dirty");
+    const p = this.save(doc);
+    this.pump(true);
+    return p;
+  }
+  /** Reload: the disk version replaces what's here (the page applies the returned document as a replace). */
+  reload() {
+    const d = this.diskSeen();
+    if (!d) return null;
+    this.adopt(d);
+    this.pending = null; this.savedGen = this.editGen;
+    this.resolveWaiters("saved");
+    this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
+    return d.doc;
+  }
+  /** Cancel: keep editing, with saving held for this file until Overwrite, Reload or Save as copy. */
+  hold() { this.setState("held", "Not saving: this file changed on disk. Choose Overwrite, Reload or Save as copy."); }
+  diskSeen() { return this.lastDisk ?? null; }
+  adopt(d) { this.diskText = d.text; this.diskSha = d.sha256 ?? null; this.diskKey = d.key; this.readPlacement = this.placement(); this.hostChanged = false; this.lastDisk = null; }
+
+  // (the unsent document goes back as pending, unless a newer one was asked for meanwhile)
+  requeue(text, gen) {
+    if (!this.pending) this.pending = { text, gen };
+  }
+
+  // (the write holding generation `gen` landed: waiters up to it resolve; the state follows)
+  landed(gen, result) {
+    this.savedGen = Math.max(this.savedGen, gen);
+    const done = this.waiters.filter((w) => w.gen <= gen);
+    this.waiters = this.waiters.filter((w) => w.gen > gen);
+    for (const w of done) w.resolve(result);
+    this.restoreState();
+    if (this.pending) this.pump();
+  }
+  resolveWaiters(result) { const ws = this.waiters; this.waiters = []; for (const w of ws) w.resolve(result); }
+  rejectWaiters(e) { const ws = this.waiters; this.waiters = []; for (const w of ws) w.reject(e); }
 
   /** `cb(doc)` with each document the store reloads silently (the notebook applies it with applyRemote). */
   subscribe(cb) {
@@ -115,7 +276,7 @@ export class CocalcProjectStore {
     const s = this.session;
     if (s?.on) {
       this.offs.push(s.on("authLapse", () => { this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
-      this.offs.push(s.on("reconnected", () => { this.paused = false; this.restoreState(); this.checkSoon(0); }));
+      this.offs.push(s.on("reconnected", () => { this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
       this.offs.push(s.on("placementChanged", () => { this.hostChanged = true; this.checkSoon(0); }));
     }
     this.schedule();
@@ -159,27 +320,36 @@ export class CocalcProjectStore {
     try { r = await this.files.read(this.path); } catch (e) { return this.stale() ? undefined : this.failed(e); }
     if (this.stale()) return;
     this.backoff = 0;
-    return this.changed(decode(r.bytes), versionKey(r.version));
+    return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */
-  changed(text, key) {
+  changed(text, key, sha256 = null) {
     if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); return; } // (a touch, or our own echo)
+    if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
+    // (already asking, or held by Cancel: the newest disk version is kept for the dialog; the state stays)
+    if (this.state === "held" || this.state === "diskChanged") {
+      let d = null;
+      try { d = fromFile(this.name, text); } catch {}
+      this.lastDisk = { text, key, sha256, doc: d };
+      if (this.state === "diskChanged") this.setState("diskChanged", "This file changed on disk again.", this.lastDisk);
+      return;
+    }
     let doc;
     try { doc = fromFile(this.name, text); } catch (e) {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
-      return this.setState("diskChanged", "The file on disk can't be read as a notebook (changed in another program?).", { text, key, doc: null });
+      return this.setState("diskChanged", "The file on disk can't be read as a notebook (changed in another program?).", { text, key, sha256, doc: null });
     }
     const hostChanged = this.hostChanged || (this.readPlacement !== null && this.placement() !== this.readPlacement);
     if (!this.hasUnsaved() && !hostChanged) {
-      this.diskText = text; this.diskKey = key; this.readPlacement = this.placement();
+      this.diskText = text; this.diskKey = key; this.diskSha = sha256; this.readPlacement = this.placement();
       for (const cb of [...this.listeners]) cb(doc);
       this.restoreState("Reloaded: changed outside Sagebrush");
       return;
     }
     this.setState("diskChanged", hostChanged
       ? "The file in the project isn't the version you last read here (the project was moved or restored)."
-      : "This file changed on disk since you opened it.", { text, key, doc });
+      : "This file changed on disk since you opened it.", { text, key, sha256, doc });
   }
 
   stale() { return this.closed || this.paused; }
@@ -197,12 +367,13 @@ export class CocalcProjectStore {
   }
 
   restoreState(notice) {
-    if (this.state === "diskChanged" || this.state === "refused") return;
+    if (this.state === "diskChanged" || this.state === "refused" || this.state === "held") return;
     this.setState(this.session?.caps?.write === false ? "readOnly" : this.hasUnsaved() ? "dirty" : "clean", notice ?? null);
   }
 
   setState(state, problem = null, disk) {
     this.state = state; this.problem = problem;
+    if (disk) this.lastDisk = disk;
     for (const cb of [...this.stateListeners]) cb({ state, problem, ...(disk ? { disk } : {}) });
   }
 
@@ -219,6 +390,7 @@ export class CocalcProjectStore {
 /** The page's own timers and visibility. */
 function browserEnv() {
   return {
+    now: () => Date.now(),
     setTimeout: (f, ms) => setTimeout(f, ms),
     clearTimeout: (t) => clearTimeout(t),
     hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",

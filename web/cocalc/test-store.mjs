@@ -1,11 +1,13 @@
 // ci: web-runner order=470 runner=bun
-// web/cocalc/store.js (S1, M1: open and the change check) against a fake file-sync client and fake timers: each case
+// web/cocalc/store.js (S1: open, the change check, and the save path) against a fake file-sync client and fake timers: each case
 // is a row of the document-layer annex's test matrix (S-xx), so a store that reloads over unsaved work, polls at the
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
-import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES } from "./store.js";
+import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
 let checks = 0;
+// (a real-time watchdog: the fake clock never moves on its own, so an awaited save that never settles would hang)
+setTimeout(() => { console.log(`TIMEOUT after ${checks} checks`); process.exit(1); }, 30_000).unref?.();
 const fails = [];
 const ok = (cond, what) => {
   checks++;
@@ -16,7 +18,8 @@ const nb = (src) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {
 
 // (a project of one file: its text, its version, and a log of calls; errors to throw next, by call)
 function project(text, { size } = {}) {
-  const p = { text, ver: 1, missing: false, size, calls: [], fail: {} };
+  const p = { text, ver: 1, missing: false, size, calls: [], fail: {}, writes: [] };
+  const sha = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return "s" + h; };
   const version = () => ({ size: p.size ?? p.text.length, mtime_ns: String(p.ver * 1000), ino: 7 });
   p.files = {
     versions: async (paths) => {
@@ -27,9 +30,16 @@ function project(text, { size } = {}) {
     read: async () => {
       p.calls.push("read");
       if (p.fail.read?.length) throw p.fail.read.shift();
-      return { bytes: new TextEncoder().encode(p.text), version: version(), sha256: "x" };
+      if (p.missing) throw Object.assign(new Error("gone"), { code: "NOT_FOUND" });
+      return { bytes: new TextEncoder().encode(p.text), version: version(), sha256: sha(p.text) };
     },
-    writeIfUnchanged: async () => { p.calls.push("write"); throw new Error("M1 must not write"); },
+    writeIfUnchanged: async (path, bytes, baseSha) => {
+      p.calls.push("write");
+      if (p.fail.write?.length) { const f = p.fail.write.shift(); if (f.land) { p.text = new TextDecoder().decode(bytes); p.ver++; } throw f.err; }
+      if (baseSha !== sha(p.text)) throw Object.assign(new Error("conflict"), { code: "CONFLICT", version: version() });
+      p.text = new TextDecoder().decode(bytes); p.ver++; p.writes.push(p.text);
+      return { version: version(), sha256: sha(p.text) };
+    },
     create: async () => { p.calls.push("create"); throw new Error("M1 must not create"); },
   };
   p.edit = (t) => { p.text = t; p.ver++; };
@@ -41,6 +51,7 @@ function project(text, { size } = {}) {
 function clock() {
   const c = { now: 0, timers: [], hidden: false, vis: new Set(), seq: 0 };
   c.env = {
+    now: () => c.now,
     setTimeout: (f, ms) => { const t = { f, at: c.now + ms, id: ++c.seq }; c.timers.push(t); return t; },
     clearTimeout: (t) => { c.timers = c.timers.filter((x) => x !== t); },
     hidden: () => c.hidden,
@@ -286,12 +297,181 @@ for (const ev of ["close", "authLapse"]) {
   ok(t.last().state === "paused", "auth lapse with a read out: the state stays paused");
   t.store.close();
 }
-// M1 never writes
+// ---- the save path (M2; annex §1.5, §1.7)
+const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: src }] });
+// S-02 / D2: a save with nothing edited sends nothing
 {
   const t = await open();
+  ok((await t.store.save(docOf("x = 1"))) === "saved" && t.p.count("write") === 0, "S-02: nothing edited: nothing written");
+  t.store.close();
+}
+// S-01: an edit is written; the store is clean; the next check doesn't call it a change
+{
+  const t = await open();
+  t.store.markEdited();
+  const r = await t.store.save(docOf("x = 2"));
+  ok(r === "saved" && t.p.count("write") === 1 && /x = 2/.test(t.p.text) && t.last().state === "clean", "S-01: an edit is written, state clean");
+  await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.docs.length === 0 && t.last().state === "clean", "S-01: our own write isn't seen as an outside change");
+  ok(!t.store.unsynced(), "S-01: nothing unsynced");
+  t.store.close();
+}
+// S-03: saves within 5 s coalesce into one write of the newest document
+{
+  const t = await open();
+  t.store.markEdited(); await t.store.save(docOf("a"));
+  t.store.markEdited(); const p2 = t.store.save(docOf("b"));
+  t.store.markEdited(); const p3 = t.store.save(docOf("c"));
+  await t.c.advance(4999);
+  ok(t.p.count("write") === 1, "S-03: no second write within 5 s");
+  ok(t.store.unsynced(), "S-03: unsynced while a save waits");
+  await t.c.advance(1);
+  ok(t.p.count("write") === 2 && /"c"/.test(t.p.text) && (await p2) === "saved" && (await p3) === "saved", "S-03: one write of the newest document; both waiters resolve");
+  t.store.close();
+}
+// S-05: the file changed on disk first: CONFLICT, re-read, the dialog's answer, no further write
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited();
+  const r = await t.store.save(docOf("mine"));
+  ok(r && r.policy === "ask" && r.conflict?.cells[0].code === "theirs", "S-05: resolves {conflict, policy: ask} with the disk document");
+  ok(t.last().state === "diskChanged" && t.p.count("write") === 1 && /theirs/.test(t.p.text), "S-05: state diskChanged; the file untouched");
+  await t.c.advance(MIN_GAP * 3);
+  ok(t.p.count("write") === 1, "S-05: nothing more written until the page decides");
+  // S-11: Overwrite: a CAS against the disk just read
+  const o = await t.store.overwrite(docOf("mine"));
+  ok(o === "saved" && /mine/.test(t.p.text) && t.last().state === "clean", "S-11: Overwrite writes over the disk version just read");
+  t.store.close();
+}
+// S-25 / CX14-06: after a host change a clean tab asks; Keep mine (Overwrite) really writes
+{
+  const t = await open();
+  t.s.rev = "r2"; t.s.emit("placementChanged");
+  t.p.edit(nb("restored-older"));
+  await t.c.advance(0);
+  ok(t.last().state === "diskChanged", "S-25: clean tab after a host change: asked");
+  const o = await t.store.overwrite(docOf("x = 1"));
+  ok(o === "saved" && t.p.count("write") === 1 && /x = 1/.test(t.p.text), "CX14-06: Keep mine from a clean tab writes the kept version");
+  t.store.close();
+}
+// S-12: Overwrite raced by a third write: asks again
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited();
+  await t.store.save(docOf("mine"));
+  t.p.edit(nb("third"));
+  const o = await t.store.overwrite(docOf("mine"));
+  ok(o?.policy === "ask" && o.conflict.cells[0].code === "third" && /third/.test(t.p.text), "S-12: a third write before Overwrite: asked again, nothing lost");
+  t.store.close();
+}
+// S-13: Reload: the disk document, the store clean, nothing written
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited();
+  await t.store.save(docOf("mine"));
+  const d = t.store.reload();
+  ok(d?.cells[0].code === "theirs" && t.last().state === "clean" && !t.store.unsynced() && t.p.count("write") === 1, "S-13: Reload gives the disk document; clean; nothing written");
+  t.store.close();
+}
+// S-14: Cancel holds saving
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited();
+  await t.store.save(docOf("mine"));
+  t.store.hold();
+  t.store.markEdited(); t.store.save(docOf("mine2"));
+  await t.c.advance(MIN_GAP * 3);
+  ok(t.last().state === "held" && t.p.count("write") === 1, "S-14: held: no writes while editing on");
+  t.store.close();
+}
+// S-06 / F2: the write lands but its reply is lost: the retry re-reads, finds it there, and doesn't write again
+{
+  const t = await open();
+  t.p.fail.write = [{ land: true, err: Object.assign(new Error("timeout"), { code: "OFFLINE" }) }];
+  t.store.markEdited();
+  const p = t.store.save(docOf("landed"));
+  await t.c.settle();
+  ok(t.last().state === "offline", "S-06: a lost reply: offline");
+  await t.c.advance(1000);
+  ok((await p) === "saved" && t.p.count("write") === 1 && t.last().state === "clean", "S-06: the retry re-reads, finds it landed, writes nothing more");
+  t.store.close();
+}
+// S-08: a check that sees our write before its reply isn't a change
+{
+  const t = await open();
+  let release; const gate = new Promise((r) => (release = r));
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { const r = await w(...a); await gate; return r; };
+  t.store.markEdited();
+  const p = t.store.save(docOf("echo"));
+  await t.c.settle();
+  await t.store.check();
+  ok(t.last().state === "saving" && t.docs.length === 0, "S-08: our write seen before its reply: not a change");
+  release(); await p;
+  ok(t.last().state === "clean", "S-08: then clean");
+  t.store.close();
+}
+// AUTH_LAPSED during a write: paused, the edit kept; on reconnect it's written
+{
+  const t = await open();
+  t.p.fail.write = [{ err: Object.assign(new Error("auth"), { code: "AUTH_LAPSED" }) }];
+  t.store.markEdited();
+  const p = t.store.save(docOf("later"));
+  await t.c.settle();
+  ok(t.last().state === "paused" && t.store.unsynced(), "auth lapse mid-write: paused, still unsynced");
+  t.s.emit("reconnected");
+  await t.c.advance(0);
+  ok((await p) === "saved" && /later/.test(t.p.text), "reconnected: the kept edit is written");
+  t.store.close();
+}
+// S-27: RATE_LIMITED on a write waits retryMs
+{
+  const t = await open();
+  t.p.fail.write = [{ err: Object.assign(new Error("429"), { code: "RATE_LIMITED", retryMs: 8000 }) }];
+  t.store.markEdited();
+  const p = t.store.save(docOf("rl"));
+  await t.c.settle(); // (the refusal arrives at time 0)
+  await t.c.advance(7999);
+  ok(t.p.count("write") === 1, "write 429: no retry before retryMs");
+  await t.c.advance(1);
+  ok((await p) === "saved" && t.p.count("write") === 2, "write 429: retried at retryMs");
+  t.store.close();
+}
+// S-28: disk full: the waiter is told; the edit stays unsynced
+{
+  const t = await open();
+  t.p.fail.write = [{ err: Object.assign(new Error("full"), { code: "DISK_FULL" }) }];
+  t.store.markEdited();
+  let code = null;
+  try { await t.store.save(docOf("big")); } catch (e) { code = e.code; }
+  ok(code === "DISK_FULL" && t.store.unsynced() && /disk is full/.test(t.last().problem), "S-28: disk full: rejected, edit kept");
+  t.store.close();
+}
+// push(): resolves once written; rejects with CONFLICT when the file changed
+{
+  const t = await open();
+  t.store.markEdited(); await t.store.save(docOf("p1"));
+  t.store.markEdited(); t.store.save(docOf("p2"));
+  await t.store.push();
+  ok(/p2/.test(t.p.text) && !t.store.unsynced(), "push(): writes at once, inside the 5 s gap");
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); t.store.save(docOf("p3"));
+  let code = null;
+  try { await t.store.push(); } catch (e) { code = e.code; }
+  ok(code === "CONFLICT" && t.last().state === "diskChanged", "push(): CONFLICT rejects, the dialog's state set");
+  t.store.close();
+}
+// read-only: save refused, nothing written
+{
+  const t = await open(nb("ro"), { write: false });
   let refused = false;
-  try { await t.store.save({ name: "lab1", mode: "python", cells: [] }); } catch (e) { refused = !!e.refused; }
-  ok(refused && t.p.count("write") === 0 && t.p.count("create") === 0, "M1: save is refused, and nothing is written");
+  t.store.markEdited();
+  try { await t.store.save(docOf("no")); } catch (e) { refused = !!e.refused; }
+  ok(refused && t.p.count("write") === 0, "read-only: save refused, nothing written");
   t.store.close();
 }
 
