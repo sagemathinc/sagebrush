@@ -3015,6 +3015,32 @@ def _enclosing_unset(name):
                      % (name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name))
 
 
+def _short_self(make):
+    """A func< > whose body has $$: made given a cell, which then holds the function itself ($$ reads it)."""
+    cell = [None]
+    cell[0] = make(cell)
+    return cell[0]
+
+
+# a call's parameters evaluated before its arguments (Parser.args): _kwc(f, "P", v, ...)(x, ...) evaluates f, then
+# them, in order, then the arguments; the first of a name given twice is kept.  _call and _refcall see f itself
+class _KwBound:
+    __slots__ = ("f", "kw")
+
+    def __init__(self, f, kw):
+        self.f, self.kw = f, kw
+
+    def __call__(self, *args):
+        return self.f(*args, **self.kw)
+
+
+def _kwc(f, *flat):
+    d = {}
+    for i in range(0, len(flat), 2):
+        d.setdefault(flat[i], flat[i + 1])
+    return _KwBound(f, d)
+
+
 def _not_supported(what, pos=None):
     """Something the translator parses but Sagebrush doesn't do yet."""
     raise MagmaError("%s is not supported yet" % what, None, True, pos)
@@ -4013,7 +4039,14 @@ def _is_curve(x):
     return isinstance(x, _smod.EllipticCurve_rational_field) or getattr(type(x), "_lazy_magma_type", None) in ("CrvEll", "CrvPln")
 
 
+def _resolved(x):
+    """A forward's cell, once its definition filled it, stands for that function (G := F; after F is defined, G is F)."""
+    c = x.cell if isinstance(x, _CellCall) else x
+    return c.value if isinstance(c, _Cell) and c.value is not None else x
+
+
 def _eq(a, b, pos=None, op="eq"):
+    a, b = _resolved(a), _resolved(b)
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_equal(a, b, pos)
     if _cyc_elt(a) or _cyc_elt(b):
@@ -5861,9 +5894,9 @@ def _tuple_str(v, indent, col, tail, cont=None):
 
 
 def _extra(v):
-    """Continuation indent of a wrapped value: polynomials (and tuples
-    holding one) indent 4 more, as Magma's polynomial printer does."""
-    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MFunRatElt)):
+    """Continuation indent of a wrapped value: polynomials and permutations
+    (and tuples holding one) indent 4 more, as Magma's printers do."""
+    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MFunRatElt, _MPerm)):
         return 4
     if isinstance(v, MTuple):
         return max([_extra(x) for x in v] + [0])
@@ -7519,6 +7552,8 @@ _REFCALL = [None]
 def _refcall(f, refs, *args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
     reference."""
+    if isinstance(f, _KwBound):
+        f, kw = f.f, {**f.kw, **kw}
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
     try:
@@ -9071,8 +9106,8 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
-    "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
+    "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split())
 _CALLPOS = []
 
@@ -9086,6 +9121,8 @@ def _call(pos, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
+    if isinstance(f, _KwBound):
+        f, kw = f.f, {**f.kw, **kw}
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
@@ -10726,6 +10763,10 @@ def _index_of(name, s, x):
 
 
 def Index(s, x):
+    # (of two permutation groups: the subgroup's index, lib/_magma_groups.py)
+    pg = (_MSymGroup, _MDihedralGroup)
+    if (isinstance(s, pg) or _is_perm_group(s)) and (isinstance(x, pg) or _is_perm_group(x)):
+        return _groups().index(s, x)
     return _index_of("Index", s, x)
 
 
@@ -14088,6 +14129,12 @@ def _orbit(G, x):
 def _stabilizer(G, x):
     """The stabilizer of a point (its generators Sagebrush's own)."""
     return _groups().stabilizer(G, x)
+
+
+@_signature("Stabiliser", "GrpPerm", "RngIntElt", ret="GrpPerm")
+def _stabiliser(G, x):
+    """Stabilizer's other spelling, as Magma has both."""
+    return _groups().stabilizer(G, x, "Stabiliser")
 
 
 @_signature("IsTransitive", "GrpPerm", ret="BoolElt")

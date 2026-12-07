@@ -6836,6 +6836,20 @@ newBuiltinModule("_numpy", (m) => {
     for (let i = 1, p = a.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return false;
     return true;
   });
+  // (lib/scipy's integrators: what a right-hand side returned, when it is exactly a float64 ndarray of the state's n
+  // values or a 0-d one, as the list of Python floats asarray, the broadcast of a 0-d one (odeint: its reshape, n = 1)
+  // and tolist give; anything else null, for the general path's conversions and errors)
+  fn("rhs_floats", (r: any, n: any, odeint: any) => {
+    if (!(r instanceof NDArray) || Obj.typeOf(r) !== A || r.dt !== D.float64 || typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) return null;
+    const vec = r.shape.length === 1 && r.shape[0] === n;
+    if (!vec && (r.shape.length !== 0 || (odeint === true && n !== 1))) return null;
+    // (a list whose elements stay boxed: filled with null first, so that V8 never keeps it as an array of doubles,
+    // which may canonicalize a NaN's payload as it stores it)
+    const out = new Array(n).fill(null);
+    const s = vec ? r.strides[0] : 0;
+    for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset + i * s);
+    return out;
+  });
   // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp
   // float64 and fp of a real dtype, both 1-d of one length n >= 1; lo and hi left and right, real or None).  xp and fp
   // read in place through their strides (every real dtype's data holds its values as numbers), never copied, so that

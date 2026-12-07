@@ -244,8 +244,8 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * nested call is told apart. */
 export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
-  "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
-  "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
+  "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
+  "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
   "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
@@ -426,7 +426,6 @@ class Parser {
       // ($1 where an operand starts: 3 $ 4 is bad syntax, as Magma says)
       const operandBefore = k > from && (["num", "real", "id", "str"].includes(T[k - 1].t) || ")]}".includes(T[k - 1].v));
       if (a.v === "$" && b.t === "num" && !operandBefore) return found("$1 (the values printed last)");
-      if (a.v === "$$" && T.slice(from, k).some((x) => x.v === "func")) return found("$$ in func< >");
       if (a.t === "id" && b.v === "<" && c.v === "[") return found(`${a.v}<[...]> (generator names in a sequence)`);
       if (a.v === "for" && b.t === "id" && c.v === ",") return found("for x, y in S (several loop variables)");
       if (a.v === "load" && a.t === "id" && k === from) return found("load (Magma's library files)");
@@ -742,6 +741,9 @@ class Parser {
   // - a nested rule's or function's own reads don't count in the
   //   enclosing order, but its snapshot of a name imports it ("s").
   private capturing = 0;
+  // each func< > being parsed: the name its $$ is bound to, and the depth of named functions it is in ($$ in a
+  // function nested in it is that function's own)
+  private shortSelf: { name: string; fns: number; used: boolean }[] = [];
   // comprehension sets being parsed: their reads are recorded (uses) outside functions too, so that a read of the
   // clause's own loop variable is found by the bindings, as in functions (comprehension)
   private compRead = 0;
@@ -1342,11 +1344,21 @@ class Parser {
   // ---- functions
   params(close: string): { py: string[]; refs: string[]; opts: string[]; optNames: string[]; names: string[] } {
     const py: string[] = [], refs: string[] = [], opts: string[] = [], optNames: string[] = [], names: string[] = [];
+    // (a name given twice: Magma's error at the second, never a definition Python can't compile)
+    const seen = new Set<string>();
+    let magmaName = ""; // (the name as written, the frames' (the last fresh() read))
+    const fresh = () => {
+      const t = this.peek();
+      magmaName = this.ident();
+      const name = pyName(magmaName);
+      if (seen.has(name)) this.reject(t, `Illegal redeclaration of variable '${t.v}'`);
+      seen.add(name);
+      return name;
+    };
     if (!this.at(close) && !this.at(":")) {
       do {
         const ref = this.eat("~");
-        const magmaName = this.ident();
-        const name = pyName(magmaName);
+        const name = fresh();
         names.push((ref ? "~" : "") + magmaName + (name === magmaName ? "" : "=" + name));
         // typed parameters: x :: RngIntElt (a Sagebrush extension: Magma 2.18-5 takes them only in an intrinsic's
         // signature), written as one token or as two :s
@@ -1358,7 +1370,7 @@ class Parser {
     }
     if (this.eat(":")) {
       do {
-        const name = pyName(this.ident());
+        const name = fresh();
         this.expect(":=");
         optNames.push(name);
         opts.push(`${name}=${this.expr()}`);
@@ -1746,8 +1758,9 @@ class Parser {
     return b;
   }
 
-  args(close: string): { code: string; refs: Target[]; refPos: number[] } {
+  args(close: string): { code: string; refs: Target[]; refPos: number[]; kwc?: string } {
     const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [];
+    const kw: [string, string][] = [];
     if (!this.at(close) && !this.at(":")) {
       do {
         if (this.eat("~")) {
@@ -1762,9 +1775,18 @@ class Parser {
     if (this.eat(":")) {
       do {
         const name = pyName(this.ident());
-        if (this.eat(":=")) opts.push(`${name}=${this.expr()}`);
-        else opts.push(`${name}=True`);
+        const v = this.eat(":=") ? this.expr() : "True";
+        opts.push(`${name}=${v}`);
+        kw.push([name, v]);
       } while (this.eat(","));
+    }
+    // (Magma evaluates a call's parameters before its arguments, and of a parameter given twice keeps the first:
+    // where the order could show (a literal can't do anything, a name's read can fail) or a name is repeated, the
+    // callee is bound to them first, _m._kwc(f, "P", v, ...), and called with the arguments: no deeper, no new scope)
+    const literal = (x: string) => /^(?:-?\d+|True|False|None|"[^"\\]*")$/.test(x);
+    const repeated = new Set(kw.map(([k]) => k)).size < kw.length;
+    if (repeated || (kw.some(([, v]) => !literal(v)) && pos.some((x) => !literal(x)))) {
+      return { code: pos.join(", "), refs, refPos, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", ") };
     }
     return { code: [...pos, ...opts].join(", "), refs, refPos };
   }
@@ -1799,6 +1821,7 @@ class Parser {
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
+        if (a.kwc) e = `_m._kwc(${e}, ${a.kwc})`;
         if (a.refs.length) e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code})`;
         else {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
@@ -1889,6 +1912,12 @@ class Parser {
     if (this.eat("true")) return "True";
     if (this.eat("false")) return "False";
     if (this.eat("$$")) {
+      // (in a func< >, the func< > itself)
+      const sf = this.shortSelf[this.shortSelf.length - 1];
+      if (sf && sf.fns === this.fns.length) {
+        sf.used = true;
+        return `${sf.name}[0]`;
+      }
       const fn = this.fns[this.fns.length - 1];
       if (!fn) this.fail("$$ outside a function");
       return fn.name;
@@ -1943,12 +1972,15 @@ class Parser {
         this.capturing++;
         this.bindings.push(new Map([...p.py, ...p.optNames].map((v) => [v, "var"])));
         const b0 = this.uses.length;
+        const self = { name: this.fresh("_msf"), fns: this.fns.length, used: false };
+        this.shortSelf.push(self);
         let body: string;
         try {
           body = this.expr();
         } finally {
           this.capturing--;
           this.bindings.pop();
+          this.shortSelf.pop();
         }
         const b1 = this.uses.length;
         const free = this.classify(b0, b1, [...p.py, ...p.optNames], "fn");
@@ -1959,7 +1991,10 @@ class Parser {
         if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
-        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${bodyAt.line}, ${bodyAt.col}, ${JSON.stringify(p.optNames.join(","))})`;
+        const lam = `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${bodyAt.line}, ${bodyAt.col}, ${JSON.stringify(p.optNames.join(","))})`;
+        // ($$ in it: the function made given a cell, which then holds the function itself, _m._short_self; a call
+        // through $$ is a call of the function, with its frame)
+        return self.used ? `_m._short_self(lambda ${self.name}: ${lam})` : lam;
       }
       this.fail("proc<...> is not supported yet");
     }

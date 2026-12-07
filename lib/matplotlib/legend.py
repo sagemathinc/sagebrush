@@ -61,6 +61,10 @@ class Legend:
         """Take the legend off its Axes (get_legend() is None after).  As matplotlib's, this clears the Axes'
         legend, even if another has replaced this one since."""
         self._ax.__dict__.pop("_legend_obj", None)
+        # (a figure's legend (Figure.legend): out of fig.legends too, as matplotlib's)
+        fig = self._ax.__dict__.get("_legend_figure")
+        if fig is not None:
+            fig.legends[:] = [g for g in fig.legends if g is not self]
 
     @property
     def legend_handles(self):

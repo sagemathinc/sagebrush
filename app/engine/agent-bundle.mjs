@@ -18,8 +18,8 @@ import { execFileSync } from "node:child_process";
 
 // a reviewed release: its SHA-256 is the one web/agents/test-agents-site.mjs's RELEASE_SHA256 has for it
 export const AGENT = {
-  version: "0.8.16",
-  sha256: "6a5bf14a119388d7806dcbc63891b6974ef786e1eded429cd65d6d176f727613",
+  version: "0.8.18",
+  sha256: "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
 };
 export const agentUrl = (version) => `https://agents.sagebrush.cloud/agents/sagebrush-agent-${version}.tgz`;
 

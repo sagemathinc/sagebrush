@@ -497,6 +497,15 @@ class DataFrame(object):
     def copy(self, deep=True):
         return DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
 
+    def assign(self, **kwargs):
+        """A new frame with each keyword set as a column, in order, a callable
+        called with the frame so far (so it sees the earlier ones); ported
+        from pandas 3.1.0's DataFrame.assign, BSD 3-Clause."""
+        data = self.copy()
+        for k, v in kwargs.items():
+            data[k] = v(data) if callable(v) else v
+        return data
+
     def head(self, n=5):
         return self._pd_take_rows(_head_positions(len(self), n))
 
