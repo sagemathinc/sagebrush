@@ -107,6 +107,8 @@ def _hist_edges(edgecolor, kw):
     so the dataset's style (the first) is every bin's"""
     kw = dict(kw)
     ec = edgecolor if edgecolor is not None else kw.pop("ec", None)
+    if hasattr(ec, "tolist") and getattr(ec, "ndim", 0) >= 1:  # (a NumPy array: its rows or names, as a list's)
+        ec = ec.tolist()
     if ec is not None and _color_list(ec):
         ec = ec[0]
     for k in ("linewidth", "lw"):
@@ -2322,6 +2324,8 @@ class Axes:
         if lws and len(lws) != 1 and sized and len(lws) != len(sized[0][1]):
             raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
                              "'%s' with shape (%d,) and 'linewidth' with shape (%d,)." % (sized[0][0], len(sized[0][1]), len(lws)))
+        if lws == []:  # (an empty list with one bar broadcasts it away, as bar's)
+            rects = []
         col = self._color(color, True)
         p = Rects(rects, color=col if alpha is None else _opaque(col), label=label, alpha=alpha, legend_role="container",
                   **_bar_edges(edgecolor, kw, alpha))
