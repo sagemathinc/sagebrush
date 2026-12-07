@@ -45,8 +45,8 @@ export interface ProjectPortOptions {
   /** how many writes are pending (not in the project yet), each time that changes: the page asks before it is left
    * while any are */
   pending?: (n: number) => void;
-  /** writes still pending when a wait for them ended (a cell's end, the session's): the service asked to pause; their
-   * pushes go on.  Python paths */
+  /** writes the service asked to pause: at a push's first pause, and those still pending when a wait for them ended
+   * (a cell's end, the session's); their pushes go on.  Python paths */
   waiting?: (paths: string[]) => void;
   /** whether the operation being served was given up (a Stop): asked again just before each change it would make, after
    * every lookup it waited on, so a stopped one changes nothing (default: never) */
@@ -310,7 +310,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // or exclusive create.  Later writes to the same file stay pending, on the pushed SHA-256.
   function push(pp: string): Promise<string | null> {
     const run = (pushing.get(pp) ?? Promise.resolve()).then(async (): Promise<string | null> => {
-      // (the service asking for a pause (RATE_LIMITED): the same push again after it, the write kept pending meanwhile)
+      // (the service asking for a pause (RATE_LIMITED): the same push again after it, the write kept pending meanwhile;
+      // the first pause said, so the page can say the file is still being saved)
+      let told = false;
       for (;;) {
         const w = pending.get(pp);
         if (!w) return null;
@@ -326,6 +328,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
           if (slotted) giveSlot();
         }
         if (failureCode(err) !== "RATE_LIMITED") return pushLost(pp, w, err);
+        if (!told) {
+          told = true;
+          o.waiting?.([w.p]);
+        }
         const ms = Math.min(5000, Math.max(50, Number((err as { retryMs?: unknown })?.retryMs) || 500));
         await new Promise((res) => setTimeout(res, ms));
       }
