@@ -20,8 +20,7 @@ test("update_traces: what plotly takes but Sagebrush's plotly doesn't draw is re
   const out = py(`
 import plotly.express as px
 for kw in [dict(text="a"), dict(marker_line_width=1), {"error_x.width": 2}, dict(error_x_width=2), dict(line_colorscale="Viridis"),
-           dict(marker_size=[1, 2, 3]), dict(marker_color=["red"] * 3), dict(marker_symbol=("x", "x", "x")), dict(hovertemplate=["a"]),
-           dict(line_color=5), dict(marker_color=0.5), dict(x=None)]:
+           dict(marker_size=[1, 2, 3]), dict(marker_symbol=("x", "x", "x")), dict(hovertemplate=["a"]), dict(x=None)]:
     f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
     try:
         f.update_traces(**kw)
@@ -33,16 +32,13 @@ print("text" in t, t["text"], "marker_line_width" in t, t["marker_line_width"], 
 `);
   assert.equal(out, [
     "update_traces: scatter3d.text is not in Sagebrush's plotly",
-    "update_traces: scatter3d.marker.line is not in Sagebrush's plotly",
-    "update_traces: scatter3d.error_x is not in Sagebrush's plotly",
-    "update_traces: scatter3d.error_x is not in Sagebrush's plotly",
+    "update_traces: scatter3d.marker.line.width is not in Sagebrush's plotly",
+    "update_traces: scatter3d.error_x.width is not in Sagebrush's plotly",
+    "update_traces: scatter3d.error_x.width is not in Sagebrush's plotly",
     "update_traces: scatter3d.line.colorscale is not in Sagebrush's plotly",
     "update_traces: a per-point scatter3d.marker.size (a list or array) is not in Sagebrush's plotly",
-    "update_traces: a per-point scatter3d.marker.color (a list or array) is not in Sagebrush's plotly",
     "update_traces: a per-point scatter3d.marker.symbol (a list or array) is not in Sagebrush's plotly",
     "update_traces: a per-point scatter3d.hovertemplate (a list or array) is not in Sagebrush's plotly",
-    "update_traces: a number as scatter3d.line.color (a color through scatter3d.line.colorscale) is not in Sagebrush's plotly",
-    "update_traces: a number as scatter3d.marker.color (a color through scatter3d.marker.colorscale) is not in Sagebrush's plotly",
     "update_traces: removing a trace's x is not in Sagebrush's plotly",
     "True None True None False",
     "",
@@ -59,6 +55,9 @@ f.update_traces(mode="markers", marker_size=3, marker_color="green")
 print([(type(p).__name__, p.options) for p in f._scene()._primitives])
 f.update_traces(visible="legendonly")
 print(f._scene()._primitives)
+g = px.line_3d(dict(x=[0, 1, 2, 3], y=[0, 1, 2, 3], z=[0, 1, 2, 3], c=list("aabb")), x="x", y="y", z="z", color="c")
+g.update_traces(selector=0, visible=False)
+print([p.options.get("legend_label") or type(p).__name__ for p in g._scene()._primitives], [p.string for p in g._scene()._primitives if type(p).__name__ == "Text3"])
 `);
   const blue = "(0.38823529411764707, 0.43137254901960786, 0.9803921568627451)";
   assert.equal(out, [
@@ -66,6 +65,8 @@ print(f._scene()._primitives)
     `[('Lines', {'color': ${blue}, 'thickness': 5, 'legend_label': None}), ('Points3', {'color': ${blue}, 'size': 8})]`,
     "[('Points3', {'color': (0, 0.5, 0), 'size': 3})]",
     "[]",
+    // (a hidden trace has no label: only b's)
+    "['b', 'Text3'] ['b']",
     "",
   ].join("\n"));
 });

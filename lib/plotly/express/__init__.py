@@ -13,23 +13,22 @@ __all__ = ["line_3d", "Figure"]
 # Plotly's line width in CSS pixels.
 _WIDTH = 2.0
 
-# plotly 7.1.0's property names of a scatter3d trace, its line and its marker (valid in plotly; those without a
-# validator below are not drawn by Sagebrush's plotly, and setting one raises NotImplementedError)
-_SCATTER3D_NAMES = frozenset([
-    "connectgaps", "customdata", "error_x", "error_y", "error_z", "hoverinfo", "hoverlabel", "hovertemplate",
-    "hovertemplatefallback", "hovertext", "ids", "legend", "legendgroup", "legendgrouptitle", "legendrank",
-    "legendwidth", "line", "marker", "meta", "mode", "name", "opacity", "projection", "scene", "showlegend",
-    "surfaceaxis", "surfacecolor", "text", "textfont", "textposition", "texttemplate", "texttemplatefallback",
-    "type", "uid", "uirevision", "visible", "x", "xcalendar", "xhoverformat", "y", "ycalendar", "yhoverformat",
-    "z", "zcalendar", "zhoverformat"])
-_LINE_NAMES = frozenset([
-    "autocolorscale", "cauto", "cmax", "cmid", "cmin", "color", "coloraxis", "colorbar", "colorscale", "dash",
-    "reversescale", "showscale", "width"])
-_MARKER_NAMES = frozenset([
-    "autocolorscale", "cauto", "cmax", "cmid", "cmin", "color", "coloraxis", "colorbar", "colorscale", "line",
-    "opacity", "reversescale", "showscale", "size", "sizemin", "sizemode", "sizeref", "symbol"])
+# plotly 7.1.0's property names of a scatter3d trace, nested (_scatter3d_names.TREE): valid in plotly; those without
+# a validator below are not drawn by Sagebrush's plotly, and setting one raises NotImplementedError
+from plotly._scatter3d_names import TREE as _TREE
+
+
+def _underscore_names(tree, out):
+    for k, v in tree.items():
+        if "_" in k:
+            out.add(k)
+        if isinstance(v, dict):
+            _underscore_names(v, out)
+    return out
+
+
 # (plotly's property names that hold an underscore, kept whole in a key path)
-_UNDERSCORE_NAMES = ("error_x", "error_y", "error_z")
+_UNDERSCORE_NAMES = tuple(sorted(_underscore_names(_TREE, set()), key=len, reverse=True))
 
 
 def _bad_property(cls_path, valid, name):
@@ -79,7 +78,7 @@ class _Props:
 
 
 class _Line(_Props):
-    _path, _parent, _names = "scatter3d.Line", "scatter3d.line", _LINE_NAMES
+    _path, _parent, _names = "scatter3d.Line", "scatter3d.line", frozenset(_TREE["line"])
     _validators = {"color": _v.Color("color", "scatter3d.line", "scatter3d.line.colorscale", array_ok=True),
                    "width": _v.Number("width", "scatter3d.line", min=0),
                    "dash": _v.Enumerated("dash", "scatter3d.line",
@@ -87,7 +86,7 @@ class _Line(_Props):
 
 
 class _Marker(_Props):
-    _path, _parent, _names = "scatter3d.Marker", "scatter3d.marker", _MARKER_NAMES
+    _path, _parent, _names = "scatter3d.Marker", "scatter3d.marker", frozenset(_TREE["marker"])
     _validators = {"size": _v.Number("size", "scatter3d.marker", min=0, array_ok=True),
                    "color": _v.Color("color", "scatter3d.marker", "scatter3d.marker.colorscale", array_ok=True),
                    "symbol": _v.Enumerated("symbol", "scatter3d.marker",
@@ -124,26 +123,56 @@ def _key_path(key):
     return parts
 
 
+def _class_path(parts):
+    """plotly's class of the compound at parts (a path from the trace): Scatter3d, scatter3d.Marker,
+    scatter3d.marker.Line"""
+    if not parts:
+        return "Scatter3d"
+    return ".".join(["scatter3d"] + parts[:-1] + ["".join(w[:1].upper() + w[1:] for w in parts[-1].split("_"))])
+
+
 def _resolve(obj, key):
-    """(the object holding key's last property, that property's name), checking each name as plotly does: a
-    name plotly hasn't raises its ValueError, one Sagebrush's plotly doesn't draw NotImplementedError."""
+    """(the object holding key's last property or None where Sagebrush's plotly has none, that property's
+    name, its node in _TREE, the path's names), checking each name against plotly's tree as plotly does: a name
+    plotly hasn't raises its ValueError.  obj is the trace, its line or its marker."""
     parts = _key_path(key) if isinstance(key, str) else [key]
+    if isinstance(obj, _Trace):
+        node, prefix = _TREE, []
+    else:
+        node, prefix = _TREE[obj._parent.split(".")[1]], [obj._parent.split(".")[1]]
     for i, name in enumerate(parts):
-        names = _SCATTER3D_NAMES if isinstance(obj, _Trace) else obj._names
-        if not isinstance(name, str) or name not in names:
-            raise _bad_property("Scatter3d" if isinstance(obj, _Trace) else obj._path, names, name)
+        if not isinstance(name, str) or name not in node:
+            raise _bad_property(_class_path(prefix + parts[:i]), list(node), name)
+        child = node[name]
         if i == len(parts) - 1:
-            return obj, name
-        if isinstance(obj, _Trace) and name in _COMPOUNDS:
-            obj = getattr(obj, name)
-        elif name in names and (name in _TRACE_VALIDATORS or isinstance(obj, _Props) and name in obj._validators):
+            return obj, name, child, prefix + parts
+        if not isinstance(child, dict):
             raise ValueError("Invalid property path %r: the %r property of %s does not support subscripting"
-                             % (key, name, "scatter3d" if isinstance(obj, _Trace) else obj._parent))
-        else:
-            raise NotImplementedError("update_traces: scatter3d.%s is not in Sagebrush's plotly" % ".".join(parts[:i + 1]))
+                             % (key, name, ".".join(["scatter3d"] + prefix + parts[:i])))
+        # (into the line or the marker; any other compound is one Sagebrush's plotly doesn't draw: none)
+        obj = getattr(obj, name) if isinstance(obj, _Trace) and name in _COMPOUNDS else None
+        node = child
 
 
-def _set(obj, name, value, overwrite):
+def _check_names(value, node, path):
+    """A dict for a compound Sagebrush's plotly doesn't draw: its names checked against plotly's, nested, so an
+    invalid one is plotly's ValueError before the refusal."""
+    if isinstance(value, dict) and isinstance(node, dict):
+        for k, v in value.items():
+            for part_path in [_key_path(k) if isinstance(k, str) else [k]]:
+                n = node
+                for i, part in enumerate(part_path):
+                    if not isinstance(n, dict) or not isinstance(part, str) or part not in n:
+                        raise _bad_property(_class_path(path + part_path[:i]), list(n) if isinstance(n, dict) else [], part)
+                    n = n[part]
+                _check_names(v, n, path + part_path)
+
+
+def _set(obj, name, value, overwrite, path, node=None):
+    if obj is None or (isinstance(obj, _Props) and name not in obj._validators) or \
+            (isinstance(obj, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS and name != "type"):
+        _check_names(value, node, path)
+        raise NotImplementedError("update_traces: scatter3d.%s is not in Sagebrush's plotly" % ".".join(path))
     if isinstance(obj, _Trace) and name in _COMPOUNDS:
         cls, validator = _COMPOUNDS[name]
         if isinstance(value, dict) and not overwrite:
@@ -154,27 +183,31 @@ def _set(obj, name, value, overwrite):
             validator.raise_invalid_val(value)
     elif isinstance(obj, _Trace):
         if name == "type":
-            raise ValueError("    The 'type' property of scatter3d is read-only")
-        if name not in _TRACE_VALIDATORS:
-            raise NotImplementedError("update_traces: scatter3d.%s is not in Sagebrush's plotly" % name)
+            if value != "scatter3d":
+                raise ValueError("    The 'type' property of scatter3d is read-only")
+            return  # (its own type again: nothing changes, as plotly's)
         value = _TRACE_VALIDATORS[name].validate_coerce(value)
         if name in ("x", "y", "z"):
             if value is None:
                 raise NotImplementedError("update_traces: removing a trace's %s is not in Sagebrush's plotly" % name)
-            value = tuple(value) if isinstance(value, (list, tuple)) else value
+            # (the trace's own copy: the caller's array changed later doesn't move its points)
+            value = value.copy() if hasattr(value, "dtype") and hasattr(value, "copy") else tuple(value)
         setattr(obj, name, value)
     else:
         setattr(obj, name, value)
 
 
 def _update(obj, values, overwrite=False):
-    """plotly's BaseFigure._perform_update: every key checked first, then each set in order (a dict into a
-    line or marker merged, unless overwrite)."""
+    """plotly's BaseFigure._perform_update: every key checked first, then each set in order, found again as it is
+    set (a line replaced by an earlier key takes a later line_width), a dict merged into a line or marker unless
+    overwrite."""
     if values is None:
         return
-    targets = [_resolve(obj, key) for key in values]
-    for (holder, name), key in zip(targets, values):
-        _set(holder, name, values[key], overwrite)
+    for key in values:
+        _resolve(obj, key)
+    for key in values:
+        holder, name, node, path = _resolve(obj, key)
+        _set(holder, name, values[key], overwrite, path, node)
 
 
 class _Trace:
@@ -209,24 +242,24 @@ class _Trace:
         _update(self, kwargs, overwrite)
         return self
 
+    @property
+    def scene(self):
+        return "scene"
+
     def __contains__(self, key):
         try:
             _resolve(self, key)
         except ValueError:
             return False
-        except NotImplementedError:
-            pass
         return True
 
     def __getitem__(self, key):
-        try:
-            holder, name = _resolve(self, key)
-        except NotImplementedError:
-            return None  # (a valid property Sagebrush's plotly never sets)
-        if isinstance(holder, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS \
-                and name not in ("type", "scene"):
-            return None
-        return "scene" if name == "scene" else getattr(holder, name)
+        holder, name, node, _ = _resolve(self, key)
+        if holder is None or (isinstance(holder, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS
+                              and name not in ("type", "scene")) or (isinstance(holder, _Props) and name not in holder._validators):
+            # (a valid property Sagebrush's plotly never sets: an empty compound, or None, as plotly's unset ones)
+            return {} if isinstance(node, dict) else None
+        return getattr(holder, name)
 
     def __repr__(self):
         return "Scatter3d(name=%r, %d points)" % (self.name, len(self.x))
@@ -303,11 +336,12 @@ class Figure:
                                _json_column(values) if hasattr(values, "dtype") else coords(values))
             x, y, z = encoded
             trace = dict(type=t.type, x=x, y=y, z=z, scene="scene",
-                         line=t.line.to_plotly_json(), marker=t.marker.to_plotly_json())
+                         line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
+                         marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
             for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
                         "connectgaps"):
                 if getattr(t, key) is not None:
-                    trace[key] = getattr(t, key)
+                    trace[key] = _json_value(getattr(t, key))
             data.append(trace)
         scene = {key: dict(title=dict(text=text)) for key, text in
                  zip(("xaxis", "yaxis", "zaxis"), self._axis_titles)}
@@ -366,7 +400,8 @@ class Figure:
         lo = [min(p[k] for p in every) for k in range(3)]
         hi = [max(p[k] for p in every) for k in range(3)]
         span = [(b - a) or 1.0 for a, b in zip(lo, hi)]
-        named = [t for t in self.data if t.name]
+        # (a trace hidden, visible=False, or left out of the legend, showlegend=False, has no label, as Plotly's legend)
+        named = [t for t in self.data if t.name and t.visible is not False and t.showlegend is not False]
         if len(self.data) > 1 and named:
             for i, t in enumerate(named):
                 prims.append(Text3(t.name, (lo[0], hi[1], hi[2] - i * 0.08 * span[2]),
@@ -413,13 +448,28 @@ class _Legend:
         self.title = _Title(title)
 
 
+def _json_value(v):
+    """A property's value as plotly's JSON writes it: a NumPy scalar or a Decimal as the number, a non-finite
+    number as null."""
+    import math
+    if hasattr(v, "item") and hasattr(v, "dtype") and not getattr(v, "shape", ()):
+        v = v.item()
+    elif hasattr(v, "dtype"):
+        return _json_column(v)  # (a number per point: a typed array, as plotly's JSON)
+    if type(v).__name__ == "Decimal":
+        v = float(v)
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    return v
+
+
 def _selector_matches(trace, selector):
     """plotly's BaseFigure._selector_matches, for a scatter3d trace."""
     if isinstance(selector, str):
         selector = dict(type=selector)
     if isinstance(selector, (dict, _Trace)):
         keys = list(selector) if isinstance(selector, dict) else \
-            [k for k in _SCATTER3D_NAMES if selector[k] is not None]
+            [k for k in _TREE if selector[k] not in (None, {})]
         for k in keys:
             if k not in trace:
                 return False

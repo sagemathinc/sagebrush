@@ -1,7 +1,8 @@
 """The property validators update_traces needs, ported from plotly 7.1.0's _plotly_utils/basevalidators.py and
 _plotly_utils/utils.py (MIT; Copyright (c) 2016-2026 Plotly Technologies Inc.): the same checks and messages, for
-the scalar values Sagebrush's scatter3d traces draw. A per-point array (marker sizes, colors or symbols, ...) or a
-number taken through a colorscale is valid in plotly but not drawn here, so it raises NotImplementedError."""
+the values Sagebrush's scatter3d traces draw. A per-point array of sizes, symbols or hover templates is valid in
+plotly but not drawn here, so it raises NotImplementedError; colors, a number (through the colorscale) or a list
+of colors too, are passed on to Plotly.js as plotly passes them."""
 
 import numbers
 import re
@@ -65,6 +66,13 @@ class _Validator:
 
 {desc}""".format(name=self.plotly_name, pname=self.parent_name, typ=type_str(v), v=repr(v),
                  desc=self.description()))
+
+    def raise_invalid_elements(self, invalid_els):
+        raise ValueError("""
+    Invalid element(s) received for the '{name}' property of {pname}
+        Invalid elements include: {invalid}
+
+{desc}""".format(name=self.plotly_name, pname=self.parent_name, invalid=invalid_els[:10], desc=self.description()))
 
     def refuse_array(self, v):
         if self.array_ok and _is_array(v):
@@ -151,7 +159,8 @@ class Enumerated(_Validator):
         self.refuse_array(v)
         if not any(v == e for e in self.values):
             self.raise_invalid_val(v)
-        return v
+        # (a NumPy bool is the bool it equals, as plotly's JSON writes it)
+        return bool(v) if type(v).__name__ == "bool_" else v
 
 
 class Flaglist(_Validator):
@@ -240,16 +249,33 @@ class Color(_Validator):
         return bool(cls.re_hex.fullmatch(s) or cls.re_rgb_etc.fullmatch(s) or cls.re_ddk.fullmatch(s)
                     or s in cls.named_colors)
 
+    def scalar(self, v):
+        """v validated as one color, or None"""
+        if isinstance(v, numbers.Number) and self.colorscale_path:
+            return v.item() if hasattr(v, "item") else v
+        if isinstance(v, str) and self.is_color(v):
+            return v
+        return None
+
     def validate_coerce(self, v):
         if v is None:
             return v
-        self.refuse_array(v)
-        if isinstance(v, numbers.Number) and self.colorscale_path:
-            raise NotImplementedError("update_traces: a number as %s.%s (a color through %s) is not in Sagebrush's "
-                                      "plotly" % (self.parent_name, self.plotly_name, self.colorscale_path))
-        if isinstance(v, str) and self.is_color(v):
-            return v
-        self.raise_invalid_val(v)
+        if self.array_ok and _is_array(v):
+            # (a color per point, or a number per point through the colorscale: a list, as plotly's JSON has it)
+            items = v.tolist() if hasattr(v, "tolist") else list(v)
+            if _is_homogeneous_array(v) and self.colorscale_path and all(
+                    isinstance(e, numbers.Number) and not isinstance(e, bool) for e in items):
+                # (an array of numbers kept as the trace's own array: plotly's JSON writes it typed)
+                return v.copy() if hasattr(v, "dtype") and hasattr(v, "copy") else items
+            checked = [self.scalar(e) for e in items]
+            bad = [e for e, c in zip(items, checked) if c is None]
+            if bad:
+                self.raise_invalid_elements(bad)
+            return checked
+        c = self.scalar(v)
+        if c is None:
+            self.raise_invalid_val(v)
+        return c
 
 
 class DataArray(_Validator):

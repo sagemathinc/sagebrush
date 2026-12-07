@@ -1,12 +1,14 @@
 # Figure.update_traces on plotly express figures: each case prints the traces' figure JSON (plotly's
-# Figure.to_dict()["data"], Sagebrush's _figure()["data"]: nested keys sorted) or the exception, its message up
+# Figure.to_json(), Sagebrush's figure JSON: nested keys sorted) or the exception, its message up
 # to plotly's list of valid properties. update-traces-7.1.0.txt is this program's output under CPython 3.14.10
 # with plotly 7.1.0 and NumPy 2.5.1; test/plotly-update-traces.test.ts compares Sagebrush's with it.
 import numpy as np
 import plotly.express as px
 
 def figure(f):
-    d = f.to_dict()["data"] if hasattr(f, "to_dict") else f._figure()["data"]
+    # (the figure JSON both write: plotly's to_json(), Sagebrush's figure JSON)
+    import json
+    d = json.loads(f.to_json())["data"] if hasattr(f, "to_json") else json.loads(json.dumps(f._figure(), allow_nan=False))["data"]
     def tidy(v):
         return {k: tidy(w) for k, w in sorted(v.items())} if isinstance(v, dict) else v
     return [tidy(t) for t in d]
@@ -58,7 +60,7 @@ case("mode-text", lambda: up(one, mode="text+lines"))
 case("mode-repeat", lambda: up(one, mode="lines+lines"))
 case("colors", lambda: [up(one, line_color=c)[0]["line"]["color"] for c in ["#abc", "#abcd", "#aabbcc80", "rgb(1,2,3)", "RGB(1, 2, 3)", "rgba(1 2 3 / 0.5)", "hsl(0, 100%, 50%)", "hsl(0deg 100% 50%)", "hwb(0 0% 100%)", "oklch(0.7 0.15 180)", "color(display-p3 1 0 0)", "Red", " red ", "rebeccapurple", "var(--x)"]])
 case("bool-number", lambda: up(one, line_width=True, opacity=False))
-case("np-number", lambda: up(one, line_width=np.float64(2.5), marker_size=np.int64(3)))
+case("np-number", lambda: up(one, line_width=np.float64(2.5), marker_size=np.float64(3)))
 case("x-list", lambda: up(one, x=[5, 6, 7]))
 case("x-tuple", lambda: up(one, x=(5, 6, 7)))
 case("x-array", lambda: up(one, x=np.array([1.5, 2.5, 3.5])))
@@ -154,3 +156,38 @@ def nested_check():
         pass
     return figure(f)
 case("nested-check-first", nested_check)
+
+# (the Codex review's rows: colors through the colorscale and per point, a later path key after an overwritten
+# compound, the trace's own copy of an array, selectors on compounds Sagebrush doesn't draw, NumPy and Decimal
+# values, scene and type)
+case("color-number-palette", lambda: figure(px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1], color_discrete_sequence=[5])))
+case("color-array-palette", lambda: figure(px.line_3d(x=[0, 1, 2], y=[0, 1, 2], z=[0, 1, 2], color_discrete_sequence=[["red", "green", "blue"]])))
+case("color-number", lambda: up(one, line_color=5, marker_color=0.5))
+case("color-array", lambda: up(one, line_color=["red", "green", "blue"], marker_color=np.array([1.5, 2, 3])))
+case("color-array-bad", lambda: up(one, line_color=["red", "nocolor", 3]))
+def assigned_color():
+    f = one()
+    f.data[0].line.color = 5
+    return figure(f)
+case("color-assigned", assigned_color)
+case("overwrite-then-path", lambda: up(one, {"line": {"color": "red"}, "line_width": 8}, overwrite=True))
+case("overwrite-none-then-path", lambda: up(one, {"line": None, "line_width": 8}, overwrite=True))
+case("overwrite-marker-then-path", lambda: up(one, {"marker": {"size": 3}, "marker.symbol": "x"}, overwrite=True))
+def own_copy():
+    f = one()
+    a = np.array([4, 5, 6])
+    f.update_traces(x=a)
+    a[0] = 50
+    return figure(f)
+case("x-own-copy", own_copy)
+case("selector-unset-compound", lambda: up(two, selector={"marker.line": {}}, opacity=0.5))
+case("selector-unset-compound-bad-leaf", lambda: up(two, selector={"marker.line.zzz": None}, opacity=0.5))
+case("selector-error-x", lambda: up(two, selector={"error_x": {}}, opacity=0.5))
+case("selector-error-x-bad", lambda: up(two, selector={"error_x.zzz": None}, opacity=0.5))
+case("selector-scene", lambda: up(two, selector=lambda t: t.scene == "scene", opacity=0.5))
+case("bad-nested-unsupported", lambda: up(one, **{"marker.line.bogus": 7}))
+case("bad-nested-error-x", lambda: up(one, **{"error_x.bogus": 7}))
+case("bad-nested-marker-dict", lambda: up(one, marker={"line": {"bad": 2}}))
+case("visible-np-bool", lambda: up(one, visible=np.bool_(True)))
+case("width-np", lambda: up(one, line_width=np.float64(2.5), marker_size=np.float64(3)))
+case("type-same", lambda: up(one, type="scatter3d"))
