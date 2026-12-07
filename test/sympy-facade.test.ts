@@ -143,6 +143,7 @@ print(symbols("x"), symbols("x,"), symbols("x y"), symbols("x, y,z"), symbols(["
 print(symbols("b a b"), symbols("x:3"), symbols("x1:4"), symbols("a:d"), symbols("alpha beta"), symbols("x", seq=True))
 print(symbols("x:0"), symbols("x3:3"), symbols("d:a"), symbols("x:0 y"), symbols("y x:0"), symbols("x:1"), symbols("a:a"), symbols("x:0,"))
 print(symbols("x:0, y"), symbols("y, x:0"), symbols("x,", seq=False), symbols("x:3", seq=False), symbols("z:B"), symbols("A:z"), symbols("x(1:3)y"), symbols("u:2, v:0"))
+print(symbols("x:1", seq=False), symbols("a:a", seq=False), symbols("x:0", seq=False), symbols("x:0, y", seq=False), symbols("y", seq=True))
 b1, a, b2 = symbols("b a b")
 print(b1 == b2, b1 == a)
 for bad in ("", "x,,y", ",x", "x:"):
@@ -163,6 +164,7 @@ print((t + Rational(1, 2))**2, Rational(1, 3)*t)
     "(b, a, b) (x0, x1, x2) (x1, x2, x3) (a, b, c, d) (alpha, beta) (x,)",
     "() () () y y (x0,) (a,) ()",
     "y y x (x0, x1, x2) (z, A, B) () (x1y, x2y) (u0, u1)",
+    "(x0,) (a,) () y (y,)",
     "True False",
     "ValueError no symbols given",
     "ValueError missing symbol between commas",
