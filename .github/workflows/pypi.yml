@@ -9,12 +9,17 @@ name: pypi
 # each starts with scripts/release-versions.mjs and the full-CI check, so a tag
 # whose versions disagree, or whose commit's full CI isn't green, publishes
 # nothing.  It's a preflight, not atomicity: once those pass, a later failure
-# in one workflow can leave the others published.
+# in one workflow can leave the others published.  A nightly run on master
+# builds and tests too, so a regression in the floor (Python 3.10 and 3.11,
+# which pull requests and master pushes never run) shows before a tag, not at
+# it (v0.10.5 and v0.10.6 failed there); like a manual run, it publishes nothing.
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+  schedule:
+    - cron: "23 9 * * *"
 
 permissions:
   actions: read # verify the tagged commit's full CI before publishing
