@@ -66,10 +66,11 @@ export class CocalcProjectStore {
     //  and reconnect never end it; only Overwrite, Reload or Save as copy do; and whether the file as last known is a
     //  write of ours, so a save of any other document is sent even when no edit was counted since)
     this.asking = null; this.askProblem = null; this.wrote = false;
-    // (placement changes seen so far: a read or a write reply that began before one confirms nothing.  moveFrom: the
-    //  revision before a move whose new revision isn't seen yet (the event can come first): until it is, nothing is
-    //  confirmed, and the drafts are told of the move only with its new revision; lastRev, the revision last settled)
-    this.moves = 0; this.moveFrom = null; this.lastRev = null;
+    // (placement changes seen so far: a read or a write reply that began before one confirms nothing.  pendingMoves:
+    //  move events whose new revision isn't seen yet (an event can come first, and a second move can follow before the
+    //  first's revision is read on): each new revision seen settles one; until all are, nothing is confirmed, and the
+    //  drafts are told of the moves only with the last revision; lastRev, the revision last seen)
+    this.moves = 0; this.pendingMoves = 0; this.lastRev = null;
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -161,7 +162,7 @@ export class CocalcProjectStore {
     if (!this.drafts) return;
     try {
       this.settleMove();
-      const current = () => (this.moveFrom === null ? this.placement() : null);
+      const current = () => (this.pendingMoves === 0 ? this.placement() : null);
       const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
@@ -243,13 +244,14 @@ export class CocalcProjectStore {
     this.checkSoon(0); // (a check right after our own push: plan §2.6)
   }
 
-  // (a move whose new revision is now seen: settled, and the drafts told, with that revision)
+  // (a new revision seen settles one pending move; the last one settled tells the drafts, with that revision)
   settleMove() {
-    if (this.moveFrom !== null && this.placement() !== this.moveFrom) {
-      this.moveFrom = null;
-      this.drafts?.placementChanged(this.placement()).catch(() => {});
+    const rev = this.placement();
+    if (this.pendingMoves > 0 && rev !== this.lastRev) {
+      this.pendingMoves--;
+      if (this.pendingMoves === 0) this.drafts?.placementChanged(rev).catch(() => {});
     }
-    if (this.moveFrom === null) this.lastRev = this.placement();
+    this.lastRev = rev;
   }
 
   // (whether the project's placement changed since `at` / `moves` were taken)
@@ -441,7 +443,7 @@ export class CocalcProjectStore {
     if (s?.on) {
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
-      this.offs.push(s.on("placementChanged", () => { this.moves++; this.hostChanged = true; this.moveFrom ??= this.lastRev ?? this.placement(); this.settleMove(); this.checkSoon(0); }));
+      this.offs.push(s.on("placementChanged", () => { this.moves++; this.hostChanged = true; this.pendingMoves++; this.lastRev ??= this.placement(); this.settleMove(); this.checkSoon(0); }));
     }
     this.schedule();
   }

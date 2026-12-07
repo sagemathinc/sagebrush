@@ -1062,5 +1062,20 @@ for (const eventFirst of [false, true]) {
   t.store.close();
 }
 
+// a review on an earlier head: two moves in a row, the second's event before any read on the first's revision: a match
+// on that revision confirms nothing; the backup on the last revision lacks it: offered
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  t.s.emit("placementChanged"); t.s.rev = "r2"; t.s.emit("placementChanged");
+  t.p.touch(); await t.store.check(); await t.c.settle();         // (r2 still serves mine; the second move pending)
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "two moves: a match on the first's revision, the second pending, keeps the copy");
+  t.s.rev = "r3"; t.p.edit(nb("older backup")); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.at(-1)?.recovery.some((o) => o.entry.doc.cells[0].code === "mine"), "two moves: on the last revision, the backup lacks it: offered");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
