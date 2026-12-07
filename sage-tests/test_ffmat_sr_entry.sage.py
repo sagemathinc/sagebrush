@@ -43,4 +43,21 @@ try:
     print(k(Expression()))
 except Exception as e:
     print(type(e).__name__)
+# ... and so does a wrapper reporting its wrapped value's class, with or without passing the rest through (Codex, #5351)
+class Expression:
+    def __init__(self, value):
+        self.value = value
+    @property
+    def __class__(self):
+        return type(self.value)
+    def __getattr__(self, name):
+        return getattr(self.value, name)
+    def _integer_(self, ring):
+        return ring(_sage_const_4 )
+    def __int__(self):
+        return int(_sage_const_4 )
+v = Expression(SR(QQ(_sage_const_1 )/_sage_const_5 ))
+print(GF(_sage_const_7 )(v), Integers(_sage_const_12 )(v))
+del Expression.__getattr__
+print(GF(_sage_const_7 )(v), Integers(_sage_const_12 )(v))
 
