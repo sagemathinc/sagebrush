@@ -2249,7 +2249,9 @@ export function createNotebook(root, opts = {}) {
   // pixel width over that scale, so a screenshot shows at the size it was copied at on any screen (on a 2x screen it
   // has twice the pixels of what was seen). Jupyter takes that form too. The width is read from the file's header,
   // never decoded (so the decode limits hold and pastes keep their order); a header that can't be read keeps the
-  // plain form.
+  // plain form. (The pasted bytes don't say which screen they were captured on: a 1x screenshot pasted on a 2x screen
+  // shows at half its size, inherent to this rule, as the coordinator ruled; a PNG's pHYs density, which could tell,
+  // rarely survives the clipboard.)
   function imageLine(name, path, bytes, scale) {
     if (scale > 1) {
       const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
