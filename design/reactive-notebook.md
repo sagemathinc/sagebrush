@@ -695,8 +695,8 @@ Both reviewers focused on *when* code runs. Fixed:
 - In the default analysis, reads from module-level functions of a name the
   cell defines later are references (marimo's capture rule drops them; a
   function can be called before the definition). Strict mode is still
-  exactly marimo. On marimo's oracle, 23 cells gain such references, all of
-  names the cell defines.
+  exactly marimo. On marimo's oracle, 23 cells gained such references, all of
+  names the cell defines (25 since the December 7 audit below).
 - A lazy-only definition (`:=` in an unconsumed generator) does not hide
   the cell's later reads.
 - The fuzzer now also checks that a cell raising in plain Python raises
@@ -840,3 +840,38 @@ setter, and comprehension setters that read the name in each iteration.
 With it, 6748f98 fails 5 of the first cases, and the fix passes 3,000 random
 notebooks (102,980 outputs compared). The review's 15 cases are in
 test/fuzz-cases-6748f98.json.
+
+**Audit B1299, Python items 7-19 (December 7).** A Codex audit compared each
+cell's reads, definitions and unbindings with CPython 3.14's `symtable` and
+with runs of the cells. Each missed read would let the notebook run a cell
+before the cell that defines the name, or not rerun it when that name changes.
+Fixed in the default analysis (strict mode is still exactly marimo):
+- *Evaluation order.* `x += e` reads x before evaluating e. A definition's
+  decorators come first, then its positional defaults, then its keyword-only
+  ones. A dict display goes key by key, each key before its value, and a dict
+  comprehension evaluates its key before its value. A match pattern reads what
+  it reads before its capture binds, and a mapping pattern reads its keys
+  before its rest binds.
+- *Scopes.*
+  - A `global x` declaration reads nothing.
+  - Parameter annotations never see the parameters.
+  - A class body's own name, read before the class binds it, is the
+    module's, never an enclosing function's.
+  - A method's `_` is the output history, not its class's `_`.
+  - A `:=` in a comprehension inside a default binds in the scope that
+    evaluates the default. At the top level it also clears an import of
+    the same name.
+- *Maybe-bound names.* A module's or a class's name bound in a branch that may
+  not run (`if`, a loop's body and target, a `match` case, a `try` body or
+  handler, the operands after the first of `and`/`or`, the arms of
+  `a if c else b`) leaves the previous value readable. A later read is then a
+  reference too, unless the name is bound on every path that goes on (both
+  arms of an `if`, a `try` body and each handler, every case of a `match` that
+  ends in a case that always matches); a path ending in `raise`, `return`,
+  `break` or `continue` does not count. Within the branch, a read after the
+  binding is the branch's own. `del x` of a maybe-bound x stays the cell's
+  own.
+- *Exceptions.* A handler's type is read before its name is bound. In a class
+  body, the class's name after its handler may be the module's again. A
+  function that declares `global x` and binds x in a handler unbinds the
+  module's x.

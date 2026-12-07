@@ -71,7 +71,7 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
     assert.deepEqual(extra.filter((r) => !a.defs.has(r)), [], c.code);
     if (extra.length) n++;
   }
-  assert.equal(n, 23);
+  assert.equal(n, 25);
   assert.equal(bare, 22);
   assert.equal(unevaluated, 2);
   // a class's names are not seen from the bodies inside it; defaults and the
@@ -188,3 +188,57 @@ test("a cell's outputs: the output names it reads without binding them (_, __, _
   assert.ok(!a.refs.has("_") && !a.refs.has("__"));
 });
 
+
+test("ours: the reads, definitions and unbindings CPython's evaluation order and scopes give (audit B1299, 7-19)", () => {
+  // (each as CPython 3.14's symtable and a run of the cell give them: a read missed would let the notebook run the
+  // cell before the one that defines the name, or not rerun it when that changes)
+  const a = (code: string) => {
+    const r = analyzeCell(code, "c");
+    const s = (x?: Set<string> | Map<string, string>) => [...(x ?? [])].map((v) => (Array.isArray(v) ? v.join(":") : v)).sort().join(",");
+    return `D=${s(r.defs)} R=${s(r.refs)} unbinds=${s(r.unbinds)} imports=${s(r.imports)} outputs=${s(r.outputs)}`;
+  };
+  const cases: [string, string][] = [
+    // 7: a declaration reads nothing; the augmented assignment after it reads the module's x when f is called
+    ["def f():\n    global x\n    x += 1\nf()", "D=f,x R=x unbinds= imports= outputs="],
+    ["global x", "D= R= unbinds= imports= outputs="],
+    // 8: the target is read before the value is evaluated
+    ["x += (x := 1)", "D=x R=x unbinds= imports= outputs="],
+    // 9: decorators, then the positional defaults, then the keyword-only ones
+    ["def f(a=x, *, b=(x:=1)): pass", "D=f,x R=x unbinds= imports= outputs="],
+    ["@d\ndef f(a=(d := lambda f: f)): pass", "D=d,f R=d unbinds= imports= outputs="],
+    // 10: a display's key, then its value; a comprehension's key before its value
+    ["d = {0: x, (x := 1): 2}", "D=d,x R=x unbinds= imports= outputs="],
+    ["d = {x: (x := i) for i in [1]}", "D=d,x R=x unbinds= imports= outputs="],
+    // 11: the pattern reads before its capture binds
+    ["match 7:\n    case x.real as x: pass", "D=x R=x unbinds= imports= outputs="],
+    ["match {}:\n    case {r.k: 1, **r}: pass", "D=r R=r unbinds= imports= outputs="],
+    // 12: a comprehension in a default binds in the scope evaluating it
+    ["def f(a=[(x := i) for i in [1]]): pass", "D=f,x R= unbinds= imports= outputs="],
+    // 13: a binding that may not run leaves the previous value readable; one on every path that goes on does not
+    ["if b: x = 1\ny = x", "D=x,y R=b,x unbinds= imports= outputs="],
+    ["for i in []: x = 1\ny = x", "D=i,x,y R=x unbinds= imports= outputs="],
+    ["match 1:\n    case 2: x = 1\ny = x", "D=x,y R=x unbinds= imports= outputs="],
+    ["b and (x := 1)\ny = x", "D=x,y R=b,x unbinds= imports= outputs="],
+    ["if c:\n    x = 1\nelse:\n    x = 2\ny = x", "D=x,y R=c unbinds= imports= outputs="],
+    ["if c:\n    k = 1\nelse:\n    raise ValueError\nz = k", "D=k,z R=ValueError,c unbinds= imports= outputs="],
+    ["try:\n    import numpy as np\nexcept ImportError:\n    np = None\nz = np", "D=np,z R=ImportError unbinds= imports= outputs="],
+    ["match v:\n    case 1:\n        x = 1\n    case _:\n        x = 2\ny = x", "D=x,y R=v unbinds= imports= outputs="],
+    ["for i in range(3):\n    x = i\n    y = x", "D=i,x,y R=range unbinds= imports= outputs="],
+    ["def f():\n    if c:\n        x = 1\n    return x", "D=f R=c unbinds= imports= outputs="],
+    ["x = 1\nif False:\n    x = 2\ndel x", "D=x R= unbinds= imports= outputs="],
+    // 14: a class body's own name read before it binds it is the module's, not the enclosing function's
+    ["def f():\n    x = 0\n    class C:\n        y = x\n        x = 1\n    return C.y\ny = f()", "D=f,y R=x unbinds= imports= outputs="],
+    // 15: an annotation never sees the parameters
+    ["def f(x: x): pass\ny = f.__annotations__", "D=f,y R=x unbinds= imports= outputs="],
+    // 16: the handler's type is read before its name is bound; a function's `global` handler name unbinds it
+    ["try: raise ValueError()\nexcept E as E: pass", "D= R=E,ValueError unbinds=E imports= outputs="],
+    ["def g():\n    global x\n    try: raise ValueError()\n    except ValueError as x: pass\ng()", "D=g R=ValueError unbinds=x imports= outputs="],
+    // 17: a class's x unbound by its handler: a later read may be the module's
+    ["class C:\n    x = 0\n    try: raise ValueError()\n    except ValueError as x: pass\n    y = x", "D=C R=ValueError,x unbinds= imports= outputs="],
+    // 18: an import rebound by a comprehension's `:=` is no longer the import
+    ["import math as x\n[(x := i) for i in [1]]", "D=x R= unbinds= imports= outputs="],
+    // 19: a method's `_` is the output history, not the class's `_`
+    ["class C:\n    _ = 1\n    def f(self): return _\ny = C().f()", "D=C,y R= unbinds= imports= outputs=_"],
+  ];
+  assert.deepEqual(cases.map(([c]) => a(c)), cases.map(([, want]) => want));
+});
