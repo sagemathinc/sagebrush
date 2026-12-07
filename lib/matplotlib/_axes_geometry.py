@@ -141,6 +141,35 @@ def _colorbar_split(pb, g, grid):
     return Bbox([[pb.x0 * xs + tx, pb.y0 * ys + ty], [pb.x1 * xs + tx, pb.y1 * ys + ty]]), pbcb
 
 
+def extend_ends(ax, extend, vertical):
+    """(lower, upper): whether a colorbar's extension is at its axes' start (bottom or left) and end, as matplotlib's
+    _extend_lower/_extend_upper: an inverted long axis has its 'max' extension at the start"""
+    # (its view's direction from the limits set (a colorbar's always are; inverting swaps them), or the invert flag:
+    # not its panel, which asks this box for its tick space)
+    a = "y" if vertical else "x"
+    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
+    inverted = lo > hi if lo is not None and hi is not None else bool(ax._opts.get(a + "invert"))
+    first, last = ("max", "min") if inverted else ("min", "max")
+    return extend in ("both", first), extend in ("both", last)
+
+
+def extend_box(ax, pb, extend, vertical):
+    """(box, n): a colorbar's box shortened along its length by n = 1 + 0.05 for each extension, the start one's room
+    before it, as matplotlib's _ColorbarAxesLocator (none: the box as it is, its view not read)"""
+    if extend in (None, "neither"):
+        return pb, 1
+    lower, upper = extend_ends(ax, extend, vertical)
+    n = 1 + 0.05 * (lower + upper)
+    if n == 1:
+        return pb, n
+    off = 0.05 * lower / n
+    if vertical:
+        y0 = pb.y0 + off * pb.height
+        return Bbox([[pb.x0, y0], [pb.x1, y0 + pb.height / n]]), n
+    x0 = pb.x0 + off * pb.width
+    return Bbox([[x0, pb.y0], [x0 + pb.width / n, pb.y1]]), n
+
+
 def root(ax):
     # (a twin's (twinx) place its host's, as matplotlib's twinned Axes)
     while "_twin_host" in ax.__dict__:
@@ -173,19 +202,14 @@ def position(ax, original=False):
         box_aspect = g["aspect"] if g["location"] in ("left", "right") else 1 / g["aspect"]
         # (its extensions, extend=: the box shorter along its length by 1 + 0.05 for each, the lower one's room
         # below or left of it, and its box aspect with it, as matplotlib's _ColorbarAxesLocator)
-        lower, upper = (g.get("extend") in ("both", "min")), (g.get("extend") in ("both", "max"))
-        n = 1 + 0.05 * (lower + upper)
-        if n > 1:
-            off = 0.05 * lower / n
-            if g["location"] in ("left", "right"):
-                y0 = pb.y0 + off * pb.height
-                pb = Bbox([[pb.x0, y0], [pb.x1, y0 + pb.height / n]])
-                box_aspect = box_aspect / n
-            else:
-                x0 = pb.x0 + off * pb.width
-                pb = Bbox([[x0, pb.y0], [x0 + pb.width / n, pb.y1]])
-                box_aspect = box_aspect * n
+        vertical = g["location"] in ("left", "right")
+        pb, n = extend_box(ax, pb, g.get("extend"), vertical)
+        box_aspect = box_aspect / n if vertical else box_aspect * n
         return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), g["anchor"], pb)
+    if getattr(ax, "_cb_extend", None):
+        # (an explicit cax's extensions: its box shortened alike, its aspect its own)
+        extend, vertical = ax._cb_extend
+        return extend_box(ax, pb, extend, vertical)[0]
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
         return pb
