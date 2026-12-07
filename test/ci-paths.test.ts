@@ -567,6 +567,7 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/cloud/share/server.ts", "web/cloud/share/migrations/0009_remotes.sql", "web/cloud/remote/relay.ts",
     "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts", "web/cloud/portable/cli.ts", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "web/cloud/ci-portable.sh",
     "web/cloud/keys/allow.ts", "web/cloud/fleet/person.ts", "web/cocalc/store.js",
+    "web/cocalc-entry-worker/worker.mjs", "web/cocalc-entry.mts", "web/test-cocalc-entry-page.mjs", "web/test-cocalc-blobs.mjs",
     "web/workspace/agent-chat/mirror-format.ts",
     "web/workspace/export/run.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/workspace/migrate.ts", "web/board/export.ts",
     "web/latex/save.ts", "scripts/check-export-size.mjs",
@@ -1147,7 +1148,7 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(files, "full-ci", { CI_PR_LIGHT: "true" }).full, "true");
   // (a full-tier path keeps the full tier under light, as the label does: one row per path family, Dec 7 2026, #5838)
   for (const f of ["web/sync/sync-client.ts", "web/journal/journal.ts", "web/notebook/merge3.ts", "web/share/dialog.ts", "web/csp.ts", "web/safe-html.ts",
-    "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts", "web/cocalc/drafts.js",
+    "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts", "web/cocalc/drafts.js", "web/cocalc-entry-worker/wrangler.jsonc",
     "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts"]) {
     const o = classify([f], "", { CI_PR_LIGHT: "true" });
     assert.deepEqual([o.pr_light, o.full], ["false", "true"], f);
@@ -1156,7 +1157,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (and beside other files too; a path outside every family stays light)
   assert.equal(classify(["src/compile.ts", "web/cloud/fleet/attest-keys.ts"], "", { CI_PR_LIGHT: "true" }).full, "true");
   assert.equal(classify(["web/cloud/fleetwood.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
-  assert.equal(classify(["web/cocalc-notes.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
+  for (const f of ["web/cocalc-notes.ts", "web/cocalc-entry.ts", "web/cocalc-entry-workers/a.mjs", "web/test-cocalc.mjs"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   // (the LaTeX group's inputs are full-tier paths for its size caps only: light keeps web-artifacts for them, #1702)
   assert.deepEqual([classify(["web/latex/split.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, classify(["web/latex/split.ts"], "", { CI_PR_LIGHT: "true" }).latex_budget], ["true", "true"]);
   assert.equal(classify(files, "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).full, "true");
