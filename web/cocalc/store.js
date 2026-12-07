@@ -166,6 +166,7 @@ export class CocalcProjectStore {
   }
 
   async write(text, gen) {
+    const epoch = this.epoch;
     this.inflight = { text, gen };
     this.lastWrite = this.env.now();
     this.setState("saving");
@@ -185,6 +186,8 @@ export class CocalcProjectStore {
       reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
     } catch (e) {
       this.inflight = null;
+      // (a lapse error from before a reconnect doesn't pause the store again; the edit is retried, re-reading first)
+      if (e?.code === "AUTH_LAPSED" && epoch !== this.epoch && !this.paused) { this.requeue(text, gen); this.verifyBeforeRetry = true; return this.pump(true); }
       return this.writeFailed(e, text, gen);
     }
     this.inflight = null;
@@ -358,6 +361,8 @@ export class CocalcProjectStore {
     // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
     if (this.stale(epoch)) return;
     if (!v || v.missing) { this.backoff = 0; return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
+    // (already asking about this very version, or held on it: nothing new to read (tests6's review))
+    if ((this.state === "diskChanged" || this.state === "held") && versionKey(v) === this.lastDisk?.key) return;
     if (versionKey(v) === this.diskKey) {
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       if (this.state === "missing") this.restoreState();
@@ -373,7 +378,8 @@ export class CocalcProjectStore {
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */
   changed(text, key, sha256 = null) {
-    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); return; } // (a touch, or our own echo)
+    // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: tests6 P3)
+    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
     // (already asking, or held by Cancel: the newest disk version is kept for the dialog; the state stays)
     if (this.state === "held" || this.state === "diskChanged") {

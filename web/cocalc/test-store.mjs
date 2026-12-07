@@ -562,5 +562,49 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   t.store.close();
 }
 
+// tests6 P1: while asking about a disk version, later checks of that same version don't read the file again
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited();
+  await t.store.save(docOf("mine"));
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads && t.last().state === "diskChanged", "P1: no re-read of a version already being asked about");
+  t.p.edit(nb("theirs again"));
+  await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.p.count("read") === reads + 1 && /again/.test(t.last().problem), "P1: a newer disk version is read, and the dialog is told");
+  t.store.close();
+}
+// a lapse error from a write sent before a reconnect doesn't pause the store again
+{
+  const t = await open();
+  let release; const gate = new Promise((r) => (release = r));
+  const w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await gate; throw Object.assign(new Error("lapsed"), { code: "AUTH_LAPSED" }); } return w(...a); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("across"));
+  await t.c.settle();
+  t.s.emit("authLapse"); t.s.emit("reconnected");
+  await t.c.settle();
+  release();
+  await t.c.advance(0);
+  ok((await p) === "saved" && t.last().state !== "paused" && /across/.test(t.p.text), "a stale AUTH_LAPSED after reconnect: not paused again; the edit lands");
+  t.store.close();
+}
+
+// tests6 P3: a host change ends once the new host serves the file as last known; later changes reload silently again
+{
+  const t = await open();
+  t.s.rev = "r2"; t.s.emit("placementChanged");
+  t.p.touch();                                  // (same text, new version: the new host has our file)
+  await t.c.advance(0);
+  t.p.edit(nb("x = 7"));
+  await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.docs.at(-1)?.cells[0].code === "x = 7" && t.last().state === "clean", "P3: after the new host confirms our file, an outside change reloads silently again");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
