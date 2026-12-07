@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // lib/sympy: a subset of SymPy's interface over the symbolic engine.  The
 // expected lines are SymPy 1.14's own output for the same programs
@@ -27,6 +30,182 @@ print(m, round(m, 4), float(m) > 0)
     "$\\displaystyle \\frac{1.25 X^{3.2}}{X^{3.2} + 18.7675692809599}$",
     "3*X",
     "0.419365758682269 0.4194 True",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
+  const out = py(`
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+F = Matrix([X*Y, X + Y])
+G = Matrix([[X, Y], [Y, X]])
+for f, a in [(F, np.empty((0, 1), dtype=object)), (F, np.array([], dtype=object)), (F, [[X, Y]]), (F, ((X, Y),)), (F, np.array([[X, Y]], dtype=object)),
+             (F, np.array([X, Y], dtype=object)), (F, [[X, Y], [Y, X]]), (F, np.array([[X, Y], [Y, X]], dtype=object)), (G, [[X, Y], [X]]),
+             (F, [[X, Y], [X]]), (F, iter([X, Y])), (F, {X: 1, Y: 2}), (F, [X, Y]), (F, Matrix([[X], [Y]])), (F, []), (Matrix([]), [X]),
+             (F, np.zeros((1, 1, 2), dtype=object))]:
+    try:
+        print(f.jacobian(a))
+    except Exception as e:
+        print(type(e).__name__, str(e).strip())
+`);
+  assert.equal(out, [
+    "Matrix(2, 0, [])",
+    "Matrix(2, 0, [])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "ValueError mismatched dimensions",
+    "ValueError mismatched dimensions",
+    "TypeError Data type not understood; expecting list of lists or lists of values.",
+    "TypeError Data type not understood; expecting list of lists or lists of values.",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "TypeError X must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
+    "NotImplementedError SymPy supports just 1D and 2D matrices",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: Matrix data is any indexable sequence but a string or a dict (range, deque, array, bytes), as SymPy 1.14's", () => {
+  const out = py(`
+import collections, array
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+class S:
+    def __getitem__(s, i):
+        if i < 2:
+            return i
+        raise IndexError
+    def __len__(s):
+        return 2
+for a in [range(3), range(0), collections.deque([1, 2]), array.array("i", [1, 2]), S(), {1, 2}, b"ab", "ab", iter([1]), {1: 2},
+          (x for x in [1]), [range(2), range(2)], [np.array([1, 2]), np.array([3, 4])], [(X, Y)], [[X], Y]]:
+    try:
+        print(type(a).__name__, Matrix(a).shape)
+    except Exception as e:
+        print(type(a).__name__, type(e).__name__, str(e).strip())
+print(Matrix([X*Y, X]).jacobian(range(0)) if False else Matrix([X*Y, X]).jacobian(collections.deque([X, Y])))
+`);
+  assert.equal(out, [
+    "range (3, 1)",
+    "range (0, 0)",
+    "deque (2, 1)",
+    "array (2, 1)",
+    "S (2, 1)",
+    "set TypeError Data type not understood; expecting list of lists or lists of values.",
+    "bytes (2, 1)",
+    "str TypeError Data type not understood; expecting list of lists or lists of values.",
+    "list_iterator TypeError Data type not understood; expecting list of lists or lists of values.",
+    "dict TypeError Data type not understood; expecting list of lists or lists of values.",
+    "generator TypeError Data type not understood; expecting list of lists or lists of values.",
+    "list (2, 2)",
+    "list (2, 2)",
+    "list (1, 2)",
+    "list ValueError expecting list of lists",
+    "Matrix([[Y, X], [1, 0]])",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a NumPy array's entries reach Matrix as its own elements (float32 refused, a bool no number), and an empty receiver's Jacobian keeps its columns", () => {
+  const out = py(`
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+F = Matrix([X*Y, X + Y])
+print(Matrix(np.empty((0, 1), dtype=object)).jacobian([X, Y]).shape, Matrix(np.empty((1, 0), dtype=object)).jacobian([X, Y]).shape, F.jacobian(np.empty((0, 1), dtype=object)).shape)
+print(Matrix(np.array([1.5, 2], dtype=np.float64)).tolist(), Matrix(np.array([[1, 2], [3, 4]], dtype=np.int64)).tolist())
+from sympy import Symbol
+class TypedSymbol(Symbol):
+    ndim, shape, dtype = 0, (), np.dtype(object)
+    def item(self):
+        return self
+x = TypedSymbol("x")
+class ndarray(Symbol):
+    __module__ = None
+w = ndarray("w")
+class ModuleName(str):
+    def __str__(self):
+        return self.lower()
+class ndarray2(Symbol):
+    __module__ = ModuleName("NumPy")
+ndarray2.__name__ = "ndarray"
+u = ndarray2("u")
+print(Matrix([u]), Matrix([u*Y]).jacobian([u]))
+class LocalType(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            raise RuntimeError("module metadata unavailable")
+        return super().__getattribute__(name)
+class LocalSymbol(Symbol, metaclass=LocalType):
+    pass
+ls = LocalSymbol("ls")
+print(Matrix([ls]), Matrix([ls*Y]).jacobian([ls]))
+print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
+for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
+          lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
+          lambda: Matrix([[np.array(True, dtype=object), np.array(False, dtype=object)]])):
+    try:
+        f()
+    except (NotImplementedError, TypeError) as e:
+        print(type(e).__name__)  # (SymPy: a float32 Float; True and False; entries kept whole, deprecated; a float32; 0-d object arrays kept whole)
+`);
+  assert.equal(out, [
+    "(0, 2) (0, 2) (2, 0)",
+    "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
+    "Matrix([[u]]) Matrix([[Y]])",
+    "Matrix([[ls]]) Matrix([[Y]])",
+    "Matrix([[3], [4]]) [[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
+    "NotImplementedError",
+    "TypeError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a Matrix in a script named numpy.py: the facade never imports numpy for plain entries", () => {
+  // (a check for NumPy arrays among the entries that imported numpy loaded the script itself as numpy)
+  const dir = mkdtempSync(join(tmpdir(), "sympy-numpy-name-"));
+  try {
+    writeFileSync(join(dir, "numpy.py"), 'from sympy import Matrix\nif __name__ == "__main__":\n    print(Matrix([[1, 2], [3, 4]]))\n');
+    const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "numpy.py"], { cwd: dir, encoding: "utf8" });
+    assert.equal(out, "Matrix([[1, 2], [3, 4]])\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sympy: jacobian's arguments checked as SymPy 1.14's: each a row or a column, an empty one refused", () => {
+  const out = py(`
+from sympy import Matrix
+from sympy.abc import X, Y
+print(Matrix([X]).jacobian([X]).shape, Matrix([X*Y, X]).jacobian(Matrix([[X, Y]])).shape, Matrix([[X, Y]]).jacobian((X,)).shape)
+for f, a in ((Matrix([X]), []), (Matrix([X]), ()), (Matrix([X]), Matrix([])), (Matrix([X]), Matrix([[X, Y], [X, Y]])),
+             (Matrix([]), [X]), (Matrix([[X, Y], [Y, X]]), [X])):
+    try:
+        f.jacobian(a)
+    except TypeError as e:
+        print("TypeError", e)
+`);
+  assert.equal(out, [
+    "(1, 1) (2, 2) (2, 1)",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
     "",
   ].join("\n"));
 });
