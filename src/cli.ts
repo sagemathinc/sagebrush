@@ -21,6 +21,7 @@ import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage,
 import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, looksLikeMagma } from "./matlab";
 import { needsMore, completeIn, helpSyntax, ipythonSyntax } from "./interactive";
+import { matlabPromptTab } from "./matlab-complete";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-syntax";
 import { getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
@@ -434,7 +435,13 @@ function moduleNames(): string[] {
 }
 
 function completer(main: any, mode: string) {
-  return (line: string): [string[], string] => completeIn(mode, main, line, moduleNames);
+  return (line: string): [string[], string] => promptComplete(mode, main, line);
+}
+
+/** Tab at the terminal prompt: in MATLAB, inside a literal, a tab (src/matlab-complete.ts matlabPromptTab); else the
+ * session's completions (src/interactive.ts completeIn) */
+function promptComplete(mode: string, main: any, line: string): [string[], string] {
+  return (mode === "matlab" && matlabPromptTab(line)) || completeIn(mode, main, line, moduleNames);
 }
 
 function historyFile(): string | null {
@@ -864,7 +871,7 @@ function promptBack(main: any, quiet: boolean, mode: ReplMode = "python"): Promi
       if (typeof m.complete === "string") {
         let r: [string[], string] = [[], m.complete];
         try {
-          r = completeIn(mode, main, m.complete, moduleNames);
+          r = promptComplete(mode, main, m.complete);
         } catch {}
         return port.postMessage({ complete: r });
       }
