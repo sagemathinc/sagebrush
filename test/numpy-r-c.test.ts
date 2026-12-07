@@ -62,7 +62,7 @@ test("np.r_ and np.c_ as NumPy's: slices as ranges (a complex step a point count
 });
 
 test("np.r_'s 'r' and 'c' directives and a string expression, which make an np.matrix in NumPy, raise NotImplementedError rather than return something else", () => {
-  const out = run("import numpy as np\nfor e in [\"np.r_['r', 1:3, 5]\", \"np.r_['c', 1:3]\", \"np.r_['a']\", \"np.r_[2j:4j:3j]\", \"np.c_[[0, 1]:[2, 3]:3j]\", \"np.r_[1j:3j]\"]:\n    try:\n        print(e, eval(e))\n    except Exception as ex:\n        print(e, type(ex).__name__)");
+  const out = run("import numpy as np\nfor e in [\"np.r_['r', 1:3, 5]\", \"np.r_['c', 1:3]\", \"np.r_['a']\", \"np.r_[2j:4j:3j]\", \"np.c_[[0, 1]:[2, 3]:3j]\", \"np.r_[1j:3j]\", \"np.r_[np.array(0j, dtype=np.complex64):np.array(5j, dtype=np.complex64):4j]\", \"np.c_[np.array(0j, dtype=np.complex64):np.array(5j, dtype=np.complex64):4j]\", \"np.r_[np.array(1j):np.array(3j)]\"]:\n    try:\n        print(e, eval(e))\n    except Exception as ex:\n        print(e, type(ex).__name__)");
   assert.equal(out,
     "np.r_['r', 1:3, 5] NotImplementedError\n" +
     "np.r_['c', 1:3] NotImplementedError\n" +
@@ -70,7 +70,11 @@ test("np.r_'s 'r' and 'c' directives and a string expression, which make an np.m
     // (complex or array endpoints of a slice: refused by name, not yet in Sagebrush)
     "np.r_[2j:4j:3j] NotImplementedError\n" +
     "np.c_[[0, 1]:[2, 3]:3j] NotImplementedError\n" +
-    "np.r_[1j:3j] NotImplementedError\n");
+    "np.r_[1j:3j] NotImplementedError\n" +
+    // (0-d complex arrays as endpoints are complex endpoints too)
+    "np.r_[np.array(0j, dtype=np.complex64):np.array(5j, dtype=np.complex64):4j] NotImplementedError\n" +
+    "np.c_[np.array(0j, dtype=np.complex64):np.array(5j, dtype=np.complex64):4j] NotImplementedError\n" +
+    "np.r_[np.array(1j):np.array(3j)] NotImplementedError\n");
 });
 
 test("a complex-step slice's points are in NumPy's linspace dtype: float32 endpoints give float32 points (NumPy 2.5.1's lines)", () => {
