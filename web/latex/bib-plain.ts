@@ -83,8 +83,8 @@ function nameWords(s: string): NameWord[] {
 
 const specialLetters = /^(?:i|j|oe|OE|ae|AE|aa|AA|o|O|l|L|ss)$/;
 
-// A TeX accent group counts as one character for ties. For von detection an ordinary braced
-// group's letters are protected, while a leading TeX accent or special letter can supply case.
+// For ties (SPEC.md §3.4, name-forms), an ordinary brace counts toward the length
+// and a TeX accent group counts as one character. Only the latter can supply von case.
 function nameWord(text: string, separator: string): NameWord {
   let depth = 0, width = 0, special = false;
   let firstLetter = "";
@@ -97,9 +97,10 @@ function nameWord(text: string, separator: string): NameWord {
         const command = /^[A-Za-z]+/.exec(text.slice(i + 2));
         if (!firstLetter && command && specialLetters.test(command[0])) firstLetter = command[0][0];
         i += command ? 1 + command[0].length : 2;
-      }
+      } else if (!special) width++;
       depth++;
     } else if (c === "}") {
+      if (!special) width++;
       depth = Math.max(0, depth - 1);
       if (!depth) special = false;
     } else {
@@ -113,26 +114,31 @@ function nameWord(text: string, separator: string): NameWord {
   return { text, after, lower: /[a-z]/.test(firstLetter), width };
 }
 
-// SPEC.md §3.4, names-and-fields: the lowercase words determine the von part.
+// SPEC.md §3.4, names-and-fields and name-forms: lowercase words determine the von part.
 // With commas the first part is explicit, and the remaining leading words belong to von or last.
 function splitName(name: string): NameWords {
-  const [head, middle, tail] = atTopLevel(name, /,/);
+  const parts = atTopLevel(name, /,/);
+  // A trailing comma is a BibTeX diagnostic. Its .bbl uses the remaining name parts.
+  while (parts.length > 1 && /^[\s~-]*$/.test(parts.at(-1)!)) parts.pop();
+  const [head, middle] = parts;
   const words = nameWords(head);
-  // A hyphenated name stays together at the boundaries between parts.
-  const groups: { start: number; end: number }[] = [];
-  for (let start = 0, end = 1; end <= words.length; end++) {
-    if (words[end - 1].after === "-" && end < words.length) continue;
-    groups.push({ start, end });
-    start = end;
+  let firstLower = -1, lastLower = -1;
+  for (let i = 0; i < words.length - 1; i++) {
+    if (!words[i].lower) continue;
+    if (firstLower < 0) firstLower = i;
+    lastLower = i;
   }
-  const eligible = groups.slice(0, -1).filter(({ start }) => words[start].lower);
-  const vonStart = middle === undefined ? eligible[0]?.start ?? groups.at(-1)?.start ?? 0 : 0;
-  const vonEnd = eligible.at(-1)?.end ?? vonStart;
+  // Without a von word, the final hyphenated group stays together as the surname.
+  let lastStart = Math.max(0, words.length - 1);
+  while (lastStart > 0 && words[lastStart - 1].after === "-") lastStart--;
+  const vonStart = middle === undefined ? (firstLower < 0 ? lastStart : firstLower) : 0;
+  const vonEnd = lastLower < 0 ? vonStart : lastLower + 1;
+  const hasSuffix = parts.length > 2;
   return {
-    first: middle === undefined ? words.slice(0, vonStart) : nameWords(tail ?? middle),
+    first: middle === undefined ? words.slice(0, vonStart) : nameWords(hasSuffix ? parts.slice(2).join(" ") : middle),
     von: words.slice(vonStart, vonEnd),
     last: words.slice(vonEnd),
-    jr: tail === undefined ? [] : nameWords(middle),
+    jr: hasSuffix ? nameWords(middle) : [],
   };
 }
 
@@ -145,12 +151,13 @@ export function nameParts(name: string): Name {
   return { first: looseWords(first), von: looseWords(von), last: looseWords(last), jr: looseWords(jr) };
 }
 
-function tiedWords(words: NameWord[]): string {
+function tiedWords(words: NameWord[], suffix = false): string {
   let width = 0;
   return words.map((word, i) => {
     if (i === words.length - 1) return word.text;
     width += word.width;
-    const tie = word.after === " " && (width < 3 || i === words.length - 2);
+    // The Jr part ties its final pair without the initial short-word tie (name-forms).
+    const tie = word.after === " " && ((!suffix && width < 3) || i === words.length - 2);
     width++;
     return word.text + (tie ? "~" : word.after);
   }).join("");
@@ -159,15 +166,16 @@ function tiedWords(words: NameWord[]): string {
 function displayName({ first, von, last, jr }: NameWords): string {
   const join = (part: NameWord[], rest: string) => {
     if (!part.length) return rest;
-    const end = part[part.length - 1];
+    // Recompute the separator across name parts, even at an input hyphen or tie (name-forms).
     const width = part.reduce((n, word) => n + word.width + 1, -1);
-    const separator = end.after === " " && width < 3 ? "~" : end.after;
+    const separator = width < 3 ? "~" : " ";
     return tiedWords(part) + (rest ? separator + rest : "");
   };
-  return join(first, join(von, tiedWords(last))) + (jr.length ? ", " + tiedWords(jr) : "");
+  return join(first, join(von, tiedWords(last))) + (jr.length ? ", " + tiedWords(jr, true) : "");
 }
 
-const names = (s: string) => atTopLevel(s, /(?<=\s)and(?=\s)/).filter(Boolean);
+// A tie beside "and" keeps it within one name, where it can form the von part (name-forms).
+const names = (s: string) => s ? atTopLevel(s, /(?<=\s)and(?=\s)/) : [];
 
 function displayNames(list: string[]): string {
   return list.map((name, i) => {
@@ -222,9 +230,28 @@ function changeCase(s: string, mode: "preview" | "sentence" | "lower"): string {
 // SPEC.md §3.4: alphabetical name (von, last, first, suffix), year, then title. Drop title
 // articles, ignore punctuation, and read TeX accents as letters. Equal keys retain citation order.
 function sortText(s: string): string {
-  const accents = s.replace(/\{\\([A-Za-z]+|[^A-Za-z{}])\s*/g, (_, command: string) =>
-    specialLetters.test(command) ? command : "");
-  const text = asciiLower(accents.replace(/[~-]/g, " ").replace(/[^A-Za-z0-9\s\u0080-\u{10FFFF}]/gu, ""));
+  // In a top-level TeX special-character group, retain letters and digits, expand
+  // special letters, and drop other commands and spacing (sort-accents).
+  let depth = 0, special = false;
+  const parts: string[] = [];
+  const tokens = /\\[A-Za-z]+|[{}]|[A-Za-z0-9\u0080-\u{10FFFF}]+|([\t\n\r\f\v ~-])/gu;
+  for (const match of s.matchAll(tokens)) {
+    const [token, separator] = match;
+    if (token === "{") {
+      if (!depth) special = s[match.index + 1] === "\\";
+      depth++;
+    } else if (token === "}") {
+      if (depth) depth--;
+      if (!depth) special = false;
+    } else if (token.startsWith("\\")) {
+      const command = token.slice(1);
+      if (!special) parts.push(command);
+      else if (specialLetters.test(command)) parts.push(command === "AA" || command === "aa" ? "a" : command);
+    } else if (!special || !separator) {
+      parts.push(token === "~" || token === "-" ? " " : token);
+    }
+  }
+  const text = asciiLower(parts.join(""));
   // BibTeX compares UTF-8 bytes, including when a key ends within a multibyte character.
   if (/^[\x00-\x7F]*$/.test(text)) return text;
   return Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join("");
@@ -241,11 +268,15 @@ function sortNames(s: string): string {
 type Field = (name: string) => string;
 
 function sortAuthor(type: string, f: Field): string {
-  const org = () => f("organization").replace(/^The /, "");
-  if (type === "proceedings") return f("editor") ? sortNames(f("editor")) : sortText(f("key") || org());
+  // Manuals and proceedings use the organization ahead of the key (sort-organization).
+  const orgOrKey = () => {
+    const org = f("organization");
+    return org ? org.replace(/^The /, "") : f("key");
+  };
+  if (type === "proceedings") return f("editor") ? sortNames(f("editor")) : sortText(orgOrKey());
   if (f("author")) return sortNames(f("author"));
   if ((type === "book" || type === "inbook") && f("editor")) return sortNames(f("editor"));
-  return sortText(f("key") || (type === "manual" ? org() : ""));
+  return sortText(type === "manual" ? orgOrKey() : f("key"));
 }
 
 const em = (s: string) => s ? `{\\em ${s}}` : "";
@@ -363,10 +394,12 @@ function crossrefText(type: string, f: Field, cite: string): string {
     return prefixed("In ", label) + " " + cite;
   }
   const book = type === "book" || type === "inbook";
-  const credited = f("editor") && (!book || f("editor") !== f("author")) ? shortNames(f("editor")) : "";
+  // An identical author/editor field falls back to the key or title (crossref-editor-author).
+  const credited = f("editor") !== f("author") ? shortNames(f("editor")) : "";
   const label = credited || f("key") || italics(f(book ? "series" : "booktitle"));
   if (book && f("volume")) return tieShort("Volume", f("volume")) + " of " + label + " " + cite;
-  return prefixed("In ", label) + " " + cite;
+  // Book cross-references keep "In" even when there is no label (crossref-etal).
+  return (book || label ? "In " : "") + label + " " + cite;
 }
 
 // SPEC.md §§3.1, 3.4, all-types: assemble the fields in the order and blocks for each type.
