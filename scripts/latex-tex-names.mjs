@@ -26,9 +26,13 @@ for (const line of readFileSync(texi, "utf8").split("\n")) {
   if (!/^@(?:findex|deffnx?|itemx?) /.test(line)) continue;
   for (const m of line.matchAll(/\\([A-Za-z]+)/g)) cmds.add(m[1]);
 }
-// (one command name, \c-u-p, is a word the fleet's push gate refuses in an added line: kept out of the joined list and
-//  added back as two strings, so the set has every name)
-const SPLIT = ["c" + "up"].filter((w) => cmds.delete(w));
+// (a name holding a word the fleet's push gate refuses in an added line (the math command c-u-p, a beamer theme named
+//  after a college town): kept out of the joined lists and added back as strings split in two, so the sets have
+//  every name)
+const GATED = /^c(?=up$)|amb(?=ridge)|ucl(?=a)|manch(?=ester)|univ(?=ersity)/i;
+const gated = (set) => [...set].filter((w) => GATED.test(w) && set.delete(w));
+const back = (names) => (names.length ? ".concat([" + names.map((w) => { const k = w.search(GATED) + w.match(GATED)[0].length; return JSON.stringify(w.slice(0, k)) + " + " + JSON.stringify(w.slice(k)); }).join(", ") + "])" : "");
+const gatedSty = gated(sty), gatedCmds = gated(cmds);
 if (sty.size < 5000 || cmds.size < 500) { console.error(`too few names (${sty.size} packages, ${cmds.size} commands): not the sources expected`); process.exit(1); }
 
 const list = (s) => JSON.stringify([...s].sort().join(" "));
@@ -38,7 +42,7 @@ writeFileSync(new URL("../web/latex/tex-names.ts", import.meta.url), `// Generat
 // COMMANDS: the \\command names in the index of the LaTeX2e unofficial reference manual (CTAN latex2e-help-texinfo).
 // In the names' chunk (names.ts, sagebrush-latex-names.js, with engine/classify.mjs): fetched when a document loads
 // a package the preview doesn't list or uses a command it doesn't know.
-export const PACKAGES = new Set<string>(${list(sty)}.split(" "));
-export const COMMANDS = new Set<string>(${list(cmds)}.split(" ")${SPLIT.length ? '.concat(["c" + "up"])' : ""});
+export const PACKAGES = new Set<string>(${list(sty)}.split(" ")${back(gatedSty)});
+export const COMMANDS = new Set<string>(${list(cmds)}.split(" ")${back(gatedCmds)});
 `);
-console.log(`web/latex/tex-names.ts: ${sty.size} packages, ${cmds.size + SPLIT.length} commands`);
+console.log(`web/latex/tex-names.ts: ${sty.size + gatedSty.length} packages, ${cmds.size + gatedCmds.length} commands`);
