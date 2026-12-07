@@ -160,12 +160,20 @@ def _func(f, label, line, names, body_line, body_col, opts):
         try:
             return f(*args, **kw)
         except Exception as e:
-            if not isinstance(e, _UserError):
-                label_, line_, lines, _ = call._mframe
-                _frame_put(e, label_, line_, lines, [(m, v) for (m, _, _), v in zip(params, args)],
-                           (body_line, body_col))
+            _func_frame(call, e, args)
             raise
+    # (what _call needs to call the lambda itself, its frame put by _call's handler: a call through _call, as $$'s,
+    # adds no frame of the wrapper's to the stack, so recursion goes as deep as before frames)
+    call._mfunc = (f, n, keys, params, (body_line, body_col))
     return _fninfo(call, label, line, names, False)
+
+
+def _func_frame(call, e, args):
+    """e leaving a call of the func< > call (_func's wrapper) with arguments args: its frame (_frame_put)."""
+    if not isinstance(e, _UserError):
+        _, _, _, params, at = call._mfunc
+        label, line, lines, _ = call._mframe
+        _frame_put(e, label, line, lines, [(m, v) for (m, _, _), v in zip(params, args)], at)
 
 
 def _frames(e):
@@ -9131,6 +9139,15 @@ def _call(pos, f, *args, **kw):
         raise MagmaError("Attempting to call something that is not callable", None, True, pos)
     _CALLPOS.append((pos, getattr(f, "__name__", None)))
     try:
+        inner = f.__dict__.get("_mfunc") if type(f) is _FUNCTION else None
+        if inner is not None and len(args) == inner[1] and inner[2].issuperset(kw):
+            # (a func< >: its lambda called here and its frame put by this handler, not its wrapper's (_func), so a
+            # recursion through $$ takes no more stack than before frames)
+            try:
+                return inner[0](*args, **kw)
+            except Exception as e:
+                _func_frame(f, e, args)
+                raise
         return f(*args, **kw)
     except MagmaError as e:
         if isinstance(f, (_MCoercionMap, _MInclusion)):
@@ -9144,6 +9161,9 @@ def _call(pos, f, *args, **kw):
 # (what Magma can call: functions, Python's and builtins, bound methods, classes (intrinsics made as classes),
 # forward cells, maps, and cycles and their products; a tuple <a, b> isn't one)
 _CALLABLE_TYPES = (type(lambda: 0), type(len), type(_Cell("f").get), type, _Cell, _CellCall, MMap, _MCycle, _MCycles)
+
+
+_FUNCTION = type(lambda: 0)
 
 
 def _magma_callable(f):

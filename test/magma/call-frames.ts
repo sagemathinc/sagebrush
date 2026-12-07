@@ -63,3 +63,14 @@ test("a function's frames cost it no nesting: 88 ifs inside a function, or 86 in
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a func< > recursing through $$ goes as deep as before frames: 600 calls print 7 (Codex on #5585)", () => {
+  // (its calls through _m._call run its lambda there, its frame put by _call's handler: no wrapper frame per level)
+  const { spawnSync } = require("node:child_process");
+  const src = "f := func< n | n eq 0 select 7 else $$(n-1) >;\nprint f(600);\ng := func< n | n eq 0 select 1 div 0 else $$(n-1) >;\ng(2);\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^7\n/);
+  // (its frames as before: one per call, outermost first, the error said in its body)
+  assert.match(r.stdout, /g\(\n {4}n: 2\n\)\ng\(\n {4}n: 1\n\)\ng\(\n {4}n: 0\n\)\n>> g := func< n \| n eq 0 select 1 div 0 else \$\$\(n-1\) >;\n/);
+});
