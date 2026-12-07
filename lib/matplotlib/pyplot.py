@@ -4296,6 +4296,7 @@ class Figure:
                               ("left", "bottom", "right", "top", "wspace", "hspace")}
         self._suptitle = None
         self._grid = (1, 1)
+        self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -4365,6 +4366,25 @@ class Figure:
         if ca is not None and ca[1] == len(self.axes) and ca[0] in self.axes:
             return ca[0]
         return self.axes[-1] if self.axes else self.add_subplot()
+
+    def legend(self, *args, **kw):
+        """A legend of the whole figure, as matplotlib's Figure.legend: the labelled artists of all its Axes (in
+        fig.axes order), or legend(labels), legend(handles, labels), with Axes.legend's options; loc and
+        bbox_to_anchor in figure fractions, borderaxespad from the figure's edges.  Each call adds one (fig.legends),
+        drawn over the Axes.  Returns the Legend."""
+        if len(args) > 2:
+            raise TypeError("legend() takes 0-2 positional arguments but %d were given" % len(args))
+        if kw.get("loc") in ("best", 0) and not isinstance(kw.get("loc"), bool):
+            raise ValueError("Automatic legend placement (loc='best') not implemented for figure legend")
+        # (an Axes of its own over the whole figure, never in fig.axes: its legend() gathers every Axes' artists)
+        over = Axes(self, (0, 0, 1, 1))
+        over.__dict__["_legend_handles"] = lambda: [h for ax in self.axes for h in ax._legend_handles()]
+        over.__dict__["_legend_figure"] = self  # (Legend.remove takes it out of fig.legends)
+        if kw.get("borderaxespad") is None:
+            kw["borderaxespad"] = 0.5  # (matplotlib's legend.borderaxespad, from the figure's edges)
+        leg = over.legend(*args, **kw)
+        self.legends.append(leg)
+        return leg
 
     def suptitle(self, s, **kw):
         self._suptitle = str(s)
@@ -4491,6 +4511,17 @@ class Figure:
                     p.options.pop("exact", None)
                 panels[i] = (p, rect)
         self._align_margins(panels)
+        # (the figure's legends (legend()), each over the whole figure, its box the figure's, drawn last: nothing of
+        # its Axes but the legend)
+        for leg in self.legends:
+            over = getattr(leg, "_ax", None)
+            if over is None or over.get_legend() is not leg or not leg.get_visible():
+                continue
+            p = over._panel()
+            # (the legend alone: none of an Axes' background or grid, which rcParams would give its overlay)
+            p.options.pop("facecolor", None)
+            p.options.update(exact=True, axes=False, overlay=True, grid=False)
+            panels.append((p, (0, 0, 1, 1)))
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
 
     def _align_margins(self, panels):
@@ -4693,6 +4724,7 @@ class Figure:
         self.axes = []
         self._ca = None
         self._gci = None
+        self.legends = []
 
     clf = clear
 
@@ -5194,6 +5226,11 @@ def _flush_figures():
 
 def suptitle(s, **kw):
     gcf().suptitle(s)
+
+
+def figlegend(*args, **kwargs):
+    """A legend of the current figure (Figure.legend), as matplotlib's."""
+    return gcf().legend(*args, **kwargs)
 
 
 def subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
