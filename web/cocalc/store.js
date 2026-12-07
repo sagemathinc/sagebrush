@@ -77,6 +77,9 @@ export class CocalcProjectStore {
     this.confirmAt = null;
     // (the page's answers so far (Overwrite, Reload): a write whose outcome arrives after one decides nothing)
     this.answers = 0;
+    // (writes of ours landed so far: a read during which one landed is older than what we know, even if the text is
+    //  the same again)
+    this.landedSeq = 0;
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -164,15 +167,17 @@ export class CocalcProjectStore {
   //  are offered; on open, other tabs' unsaved drafts too.  A read without a checksum confirms nothing (every copy is
   //  offered); nor does one when, as each copy is decided (drafts.js), a move is unsettled or the revision isn't the
   //  read's any more: a Codex review)
-  async observed(sha, opening = false, at = this.placement()) {
+  // (`epoch`: the one its read began in; a lapse, reconnect or close since means it confirms nothing and offers nothing)
+  async observed(sha, opening = false, at = this.placement(), epoch = this.epoch) {
     // (a write of ours pending or on the wire: the file may be ours already, or about to be; a read now confirms nothing
     //  and offers no copy this tab is replacing: a tests review)
     if (!this.drafts || (!opening && (this.inflight || this.pending))) return;
     try {
       this.settleMove();
-      const current = () => (this.pendingMoves === 0 && !this.paused ? this.placement() : null);
+      const current = () => (this.pendingMoves === 0 && !this.stale(epoch) ? this.placement() : null);
       const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
+      if (this.stale(epoch)) return;
       if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
     } catch {}
   }
@@ -208,7 +213,7 @@ export class CocalcProjectStore {
   }
 
   async write(text, gen) {
-    const epoch = this.epoch;
+    const epoch = this.epoch, answers = this.answers;
     this.inflight = { text, gen };
     this.lastWrite = this.env.now();
     this.setState("saving");
@@ -216,16 +221,16 @@ export class CocalcProjectStore {
       // (after a transport error or a host change, re-read first: annex §1.8, D3)
       const at = this.placement(), moves = this.moves;
       let r;
-      try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen); }
+      try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers); }
       if (this.closed) return;
       this.observed(r.sha256, false, at);
       if (this.movedSince(at, moves)) { this.inflight = null; return this.notVerified(text, gen); }
       const disk = decode(r.bytes);
       this.verifyBeforeRetry = false;
       if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; this.wrote = true; return this.landed(gen, "saved"); }
-      if (disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen); }
+      if (disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen, answers); }
       // (never a compare-and-swap against no checksum: fail closed, keep the edit, and try again later)
-      if (!r.sha256) { this.inflight = null; return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen); }
+      if (!r.sha256) { this.inflight = null; return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen, answers); }
       this.diskSha = r.sha256;
       this.hostChanged = false;
     }
@@ -237,7 +242,7 @@ export class CocalcProjectStore {
       this.inflight = null;
       // (a lapse error from before a reconnect doesn't pause the store again; the edit is retried, re-reading first)
       if (e?.code === "AUTH_LAPSED" && epoch !== this.epoch && !this.paused) { this.requeue(text, gen); this.verifyBeforeRetry = true; return this.pump(true); }
-      return this.writeFailed(e, text, gen);
+      return this.writeFailed(e, text, gen, answers);
     }
     this.inflight = null;
     if (this.closed) return;
@@ -277,9 +282,12 @@ export class CocalcProjectStore {
   }
 
   // (a write that didn't land: annex §1.5's table)
-  async writeFailed(e, text, gen) {
+  // (`answers`: the page's answers when the write began; one given since (Reload discarded this edit, or Overwrite sent
+  //  a newer one) means this outcome decides nothing: a Codex review)
+  async writeFailed(e, text, gen, answers = this.answers) {
     if (this.closed) return;
-    const code = e?.code, answers = this.answers;
+    if (this.answers !== answers) { this.inflight = null; return this.pump(); }
+    const code = e?.code;
     this.lastError = e;
     this.lastFail = this.env.now();
     this.serverWait = code === "RATE_LIMITED" || code === "PROJECT_MOVING";
@@ -408,6 +416,7 @@ export class CocalcProjectStore {
 
   // (the write holding generation `gen` landed: waiters up to it resolve; the state follows)
   landed(gen, result) {
+    this.landedSeq++;
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
     if (this.drafts && this.savedGen >= this.editGen && this.lastDoc) {
@@ -516,15 +525,15 @@ export class CocalcProjectStore {
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       return;
     }
-    const at = this.placement(), base = this.diskText;
+    const at = this.placement(), seq = this.landedSeq;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
     this.backoff = 0;
     // (a write of ours landed while this read was out: what it read is older than what we know; the next check reads
     //  again: a Codex review)
-    if (this.diskText !== base) return;
-    this.observed(r.sha256, false, at);
+    if (this.landedSeq !== seq) return;
+    this.observed(r.sha256, false, at, epoch);
     return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
 
@@ -533,17 +542,20 @@ export class CocalcProjectStore {
   //  (kept due, and tried again, after a failure (with the check's backoff), a move while it was out, or a write of ours
   //  landing meanwhile: a Codex review)
   async confirmRead(epoch) {
-    const at = this.placement(), moves = this.moves, base = this.diskText;
+    const at = this.placement(), moves = this.moves, seq = this.landedSeq;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
     this.backoff = 0;
-    if (this.diskText !== base || this.movedSince(at, moves) || this.pendingMoves > 0) return;
+    if (this.landedSeq !== seq || this.movedSince(at, moves) || this.pendingMoves > 0) return;
     const text = decode(r.bytes);
     // (a file changed between the version check and this read is handled as any change, at once (no wait between))
-    if (text !== this.diskText) { this.observed(r.sha256, false, at); return this.changed(text, versionKey(r.version), r.sha256); }
+    if (text !== this.diskText) { this.observed(r.sha256, false, at, epoch); return this.changed(text, versionKey(r.version), r.sha256); }
+    const due = this.confirmAt;
     this.confirmAt = null;
-    await this.observed(r.sha256, false, at);
+    await this.observed(r.sha256, false, at, epoch);
+    // (a lapse or reconnect while it was decided: it decided nothing, so the confirmation stays due)
+    if (this.stale(epoch) && this.confirmAt === null) this.confirmAt = due;
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */

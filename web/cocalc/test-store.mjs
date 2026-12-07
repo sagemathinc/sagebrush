@@ -1355,5 +1355,82 @@ for (const poll of ["confirm", "change"]) {
   t.store.close();
 }
 
+// ---- the Codex review's round 2
+// D1: Reload while the write's own reply is held; the reply and its re-read come after: the restored file is never overwritten
+{
+  const t = await open();
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await g.gate; } return w(...a); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("discarded")); p.catch(() => {}); await t.c.settle();
+  t.p.edit(nb("restored")); await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged", "D1: asked about the restored file while the write is out");
+  t.store.reload();
+  t.p.missing = true;                                   // (renamed away: the reply's re-read finds nothing)
+  g.release(); await t.c.settle();
+  t.p.missing = false; await t.store.check(); await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(/restored/.test(t.p.text) && t.p.writes.length === 0 && t.store.state === "clean", "D1: the discarded edit is never written");
+  t.store.close();
+}
+// D2: a confirming read that captured an outside edit, overtaken by two saves that end on the same text: still dropped
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  const mine = t.p.text;
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => {
+    if (!hold) return r(path);
+    hold = false; t.p.text = nb("outside"); const x = await r(path); t.p.text = mine; await g.gate; return x;
+  };
+  const chk = t.store.check(); await t.c.settle();
+  t.store.markEdited(); await t.store.save(docOf("second")); await t.c.settle();
+  t.store.markEdited(); const p2 = t.store.save(docOf("mine")); await t.c.advance(MIN_GAP); await p2; await t.c.settle();
+  g.release(); await chk; await t.c.settle();
+  ok(t.docs.length === 0 && t.p.text === mine && t.store.state === "clean", "D2: the overtaken read reloads nothing, though the text is the same again");
+  t.store.close();
+}
+// D3 (and its backlog items): a confirmation decided across a lapse and reconnect confirms nothing, offers nothing while
+// paused, and stays due
+for (const outside of [true, false]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("authLapse");
+  const offers = t.offers.length;
+  if (outside) { t.p.edit(nb("outside")); t.s.emit("reconnected"); }
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.length === offers, `D3 (${outside ? "reconnected, file changed" : "still paused"}): the old decision deletes nothing and offers nothing`);
+  if (!outside) t.s.emit("reconnected");
+  await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle(); await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  let code = null;
+  try { await t.store.clearOrigin(); } catch (e) { code = e.code; }
+  if (outside) ok(t.docs.at(-1)?.cells[0].code === "outside" && t.offers.at(-1)?.recovery.length === 1 && code === "UNCONFIRMED_RECOVERY", "D3: the fresh poll loads the outside edit and offers the kept copy; sign-out refuses");
+  else ok(!(await kv.get(t.drafts.recoveryKey)) && code === null, "D3: after reconnect, a fresh confirming read confirms it; sign-out clears");
+  t.store.close();
+}
+
+// D1 (an OFFLINE reply): Reload while the write is out, then the write fails offline: the discarded edit isn't retried
+{
+  const t = await open();
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await g.gate; throw Object.assign(new Error("off"), { code: "OFFLINE" }); } return w(...a); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("discarded")); p.catch(() => {}); await t.c.settle();
+  t.p.edit(nb("restored")); await t.store.check(); await t.c.settle();
+  t.store.reload();
+  g.release(); await t.c.settle(); await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(/restored/.test(t.p.text) && t.p.writes.length === 0 && !t.store.unsynced(), "D1: an offline reply after Reload retries nothing");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
