@@ -20,7 +20,8 @@ export const RELEASE_TARBALL = /^agents\/sagebrush-agent-(\d+\.\d+\.\d+)\.tgz$/;
 
 // Before anything is written (releases: { sha256: version -> reviewed SHA-256, retired: versions not required }): each
 // tarball in the build is a reviewed release with its reviewed bytes, and each reviewed release not retired is in the
-// build or already on the host with those bytes (its signed preview-sha256).
+// build or already on the host with those bytes: its signed preview-sha256, or, for an object stored without one (put
+// there by hand), the SHA-256 of its bytes; a digest that is there and differs is a refusal, never read past.
 export async function checkReleases(client, name, files, previous, { sha256, retired }, signal) {
   const wrong = [...files].filter(([path, file]) => { const v = RELEASE_TARBALL.exec(path)?.[1]; return v !== undefined && sha256.get(v) !== file.sha256; }).map(([path]) => path).sort();
   if (wrong.length) throw new Error(`Preview agents: not the reviewed sagebrush-agent release (web/agents/release-sha256.json): ${wrong.join(', ')}`);
@@ -28,7 +29,10 @@ export async function checkReleases(client, name, files, previous, { sha256, ret
   const wanted = [...sha256].filter(([v]) => !retired.has(v) && !files.has(`agents/sagebrush-agent-${v}.tgz`));
   await pool(wanted, async ([v, want], check) => {
     const key = `${name}/agents/sagebrush-agent-${v}.tgz`;
-    if (!previous.has(key) || await client.storedSha256(key, check) !== want) absent.add(v);
+    if (!previous.has(key)) { absent.add(v); return; }
+    const stored = await client.storedSha256(key, check);
+    if (stored === want) return;
+    if (stored !== null || await client.contentSha256(key, check) !== want) absent.add(v);
   }, signal);
   if (absent.size) throw new Error(`Preview agents: reviewed sagebrush-agent releases neither in this build nor on the host with their reviewed bytes: ${[...sha256.keys()].filter((v) => absent.has(v)).join(', ')} (put their tarballs in web/agents)`);
 }

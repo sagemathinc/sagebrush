@@ -505,13 +505,14 @@ test('skip compares current signed object metadata, size and type; missing/legac
 // publish of agents refuses unless every reviewed release not retired is in the build or on the host, with its bytes.
 const tgz = (v) => `agents/sagebrush-agent-${v}.tgz`;
 const releaseFile = (text) => ({ bytes: Buffer.from(text), type: 'application/gzip', sha256: createHash('sha256').update(text).digest('hex') });
-const fakeHost = (keys, stored = {}) => {
+const fakeHost = (keys, stored = {}, content = {}) => {
   const ops = [];
   return {
     ops,
     async list() { return keys; },
     async matches() { return false; },
     async storedSha256(key) { ops.push('head:' + key); return stored[key] ?? null; },
+    async contentSha256(key) { ops.push('get:' + key); return content[key] ?? 'f'.repeat(64); },
     async put(key) { ops.push('put:' + key); },
     async delete(key) { ops.push('delete:' + key); },
   };
@@ -551,6 +552,20 @@ test("the agents publish: every reviewed release in the build or on the host wit
     const host = fakeHost(keys, stored);
     await assert.rejects(run(files, host), re, what);
     assert.ok(!host.ops.some((o) => o.startsWith('put:') || o.startsWith('delete:')), `${what}: nothing written (${host.ops})`);
+  }
+  // (a release put on the host by hand, with no signed digest: its bytes read and hashed; the reviewed bytes pass, other
+  //  bytes refuse; a signed digest that differs refuses without reading the bytes)
+  {
+    const key = `agents/${tgz('0.2.0')}`;
+    const host = fakeHost([key], {}, { [key]: b.sha256 });
+    await run([page, [tgz('0.3.0'), c]], host);
+    assert.ok(host.ops.includes('get:' + key) && host.ops.includes('put:agents/index.html'), `unsigned, reviewed bytes: published (${host.ops})`);
+    const other = fakeHost([key], {}, { [key]: a.sha256 });
+    await assert.rejects(run([page, [tgz('0.3.0'), c]], other), /: 0\.2\.0 /);
+    assert.ok(!other.ops.some((o) => o.startsWith('put:')), 'unsigned, other bytes: nothing written');
+    const signed = fakeHost([key], { [key]: a.sha256 }, { [key]: b.sha256 });
+    await assert.rejects(run([page, [tgz('0.3.0'), c]], signed), /: 0\.2\.0 /);
+    assert.ok(!signed.ops.some((o) => o.startsWith('get:') || o.startsWith('put:')), `a signed digest that differs: refused, its bytes never read (${signed.ops})`);
   }
   // (another host's publish has no release check)
   await upload(fakeHost([]), 'latex', { files: new Map([page]) }, new AbortController().signal);
@@ -622,6 +637,23 @@ test('the publisher checks the agents host\'s releases, and only that host\'s', 
   const src = (await import('node:fs')).readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
   assert.match(src, /const releases = name === 'agents' \? agentsReleases\(join\(root, 'web\/agents\/release-sha256\.json'\)\) : undefined;/);
   assert.match(src, /await upload\(client, name, output, remoteSignal, releases\);/);
+});
+
+test("contentSha256: an object's SHA-256 from its bytes, at most 16 MiB, a refusal never read as a digest", async () => {
+  const original = globalThis.fetch;
+  const client = new R2({ accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) }, 'agents', undefined, { attemptMs: 2000, backoffMs: [1, 1] });
+  let body = Buffer.from('tarball bytes'), status = 200;
+  globalThis.fetch = async (_url, options) => { assert.equal(options.method, 'GET'); return new Response(status === 200 ? body : null, { status }); };
+  try {
+    assert.equal(await client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), createHash('sha256').update(body).digest('hex'));
+    body = Buffer.alloc(MAX_FILE_BYTES + 1);
+    await assert.rejects(client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), /exceeds 16 MiB/);
+    status = 404;
+    await assert.rejects(client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), /HTTP 404/);
+    status = 403;
+    await assert.rejects(client.contentSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), /HTTP 403/);
+    await assert.rejects(client.contentSha256('other/x.tgz'), /outside/);
+  } finally { globalThis.fetch = original; }
 });
 
 test("storedSha256: the object's signed digest, or null when absent or unsigned", async () => {

@@ -2,7 +2,7 @@
 // Never uses AWS/Cloudflare environment credentials or follows redirects.
 import { createHash, createHmac } from 'node:crypto';
 import { NAME } from '../../web/preview/worker.mjs';
-import { MAX_OBJECTS } from './prepare.mjs';
+import { MAX_OBJECTS, MAX_FILE_BYTES } from './prepare.mjs';
 import { RELEASE_TARBALL } from './upload.mjs';
 export const MAX_PREVIOUS_OBJECTS = 2 * MAX_OBJECTS;
 // (the release tarballs a host keeps for good, scripts/preview/upload.mjs: counted apart, so the ones kept never use up
@@ -163,6 +163,25 @@ export class R2 {
     const value = response.status === 200 ? response.headers.get('x-amz-meta-preview-sha256') : null;
     await response.body?.cancel();
     return value;
+  }
+  // (an object's SHA-256 from its bytes, read whole (at most a preview file's 16 MiB), for an object stored without the
+  //  publisher's signed digest, as one put there by hand is; the read and its body tried again together, as a listing's)
+  async contentSha256(key, check) {
+    return this.retrying('GET', key, async () => {
+      const response = await this.once('GET', key, {}, Buffer.alloc(0), undefined, undefined, false);
+      const reader = response.body.getReader();
+      const hash = createHash('sha256');
+      let size = 0;
+      while (true) {
+        let part;
+        try { part = await reader.read(); } catch { throw again('R2 object read failed or timed out'); }
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > MAX_FILE_BYTES) { await reader.cancel(); throw new Error('R2 object exceeds 16 MiB'); }
+        hash.update(part.value);
+      }
+      return hash.digest('hex');
+    }, check);
   }
   async delete(key) {
     const response = await this.request('DELETE', key);
