@@ -267,7 +267,7 @@
       }
     ],
     "differs": [
-      "Rectilinear and 3-D Axes: projection='3d' makes mpl_toolkits.mplot3d's Axes3D, which draws plot_surface and plot_wireframe (its other plotting methods raise NotImplementedError); 'polar' and the map projections raise NotImplementedError.",
+      "Rectilinear and 3-D Axes: projection='3d' makes mpl_toolkits.mplot3d's Axes3D, which draws plot_surface and plot_wireframe and their legend (its other plotting methods raise NotImplementedError); 'polar' and the map projections raise NotImplementedError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",

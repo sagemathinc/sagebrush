@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// Axes3D.legend (#4308, from the course-notebook nightly): a 3-D Axes' legend, as matplotlib's. The expected lines
+// of the first test are what CPython 3.14.10's Matplotlib 3.11.1 (NumPy 2.5.1) prints for the same program.
+const run = (program: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", program], { encoding: "utf8" });
+
+test("a 3-D Axes' legend(): its labelled surfaces (a patch of the first face's color, shaded) and wireframes (a line), unlabelled ones left out, title, fontsize, explicit handles, as matplotlib's", () => {
+  const out = run("import numpy as np\nimport matplotlib.pyplot as plt\nX, Y = np.meshgrid([0, 1, 2], [0, 1, 2]); Z = X + Y\nax = plt.figure().add_subplot(projection='3d')\nax.plot_surface(*np.meshgrid([0, 1], [0, 1]), np.array([[0, 1], [1, 2]]), label='s0')\nL = ax.legend()\nprint([t.get_text() for t in L.get_texts()], ax.get_legend() is L)\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(X, Y, Z, label='s')\nw = ax.plot_wireframe(X, Y, Z + 3, label='w', color='red', linewidth=2)\nc = ax.plot_surface(X, Y, Z + 6, cmap='viridis', label='c')\nax.plot_surface(X, Y, Z - 3)\nL = ax.legend(title='T', fontsize=8)\nprint([t.get_text() for t in L.get_texts()], L.get_title().get_text(), [t.get_fontsize() for t in L.get_texts()])\nfor h in L.legend_handles:\n    print(type(h).__name__, [round(float(v), 4) for v in h.get_facecolor()] if type(h).__name__ == 'Rectangle' else (h.get_color(), h.get_linewidth()))\nL = ax.legend([w, s], ['W', 'S']); print([t.get_text() for t in L.get_texts()], [type(h).__name__ for h in L.legend_handles])\n");
+  assert.equal(out, "['s0'] True\n['s', 'w', 'c'] T [8.0, 8.0, 8.0]\nRectangle [0.12, 0.4605, 0.6966, 1.0]\nLine2D (array([1., 0., 0., 1.]), 2.0)\nRectangle [0.1276, 0.5669, 0.5506, 1.0]\n['W', 'S'] ['Line2D', 'Rectangle']\n");
+});
+
+test("a 3-D Axes' legend is placed in the Axes' box (matplotlib's ax.bbox), not the square the box is drawn in: loc and bbox_to_anchor as matplotlib's", () => {
+  const out = run([
+    "import re, numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1, 2], [0, 1, 2])",
+    "def box(**kw):",
+    "    ax = plt.figure().add_subplot(projection='3d'); ax.plot_surface(X, Y, X + Y, label='s'); ax.legend(**kw)",
+    "    m = re.search(r'class=\"sb-legend\"><rect x=\"([-0-9.]+)\" y=\"([-0-9.]+)\" width=\"([0-9.]+)\" height=\"([0-9.]+)\"', ax.figure._svg())",
+    "    plt.close('all'); x, y, w, h = map(float, m.groups()); return x, y, x + w, y + h",
+    "x0, y0, x1, y1 = box(); print(round(x1, 2), round(y0, 2))",
+    "x0, y0, x1, y1 = box(loc='lower left'); print(round(x0, 2), round(y1, 2))",
+    "x0, y0, x1, y1 = box(loc='center left', bbox_to_anchor=(1.0, 0.5)); print(round(x0, 2), round((y0 + y1) / 2, 2))",
+    "x0, y0, x1, y1 = box(loc='upper left', bbox_to_anchor=(0.1, 0.2, 0.5, 0.5)); print(round(x0, 2), round(y0, 2))",
+  ].join("\n"));
+  // (matplotlib 3.11.1's legend boxes, from the figure's top left: the default ('best', upper right for surfaces) its
+  // right edge at 569.06 and top at 64.54; lower left at 86.94, 420.26; center left anchored at (1, 0.5) its left edge
+  // at 582.94 and middle at 242.4; upper left in the box (0.1, 0.2, 0.5, 0.5) at 136.54, 175.42. The width is
+  // Sagebrush's text measure)
+  assert.equal(out, "569.06 64.54\n86.94 420.26\n582.94 242.4\n136.54 175.42\n");
+});

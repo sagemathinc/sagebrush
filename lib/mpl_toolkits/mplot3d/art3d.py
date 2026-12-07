@@ -40,6 +40,13 @@ def _array(rows):
     return np.array([list(r) for r in rows], dtype=float).reshape(len(rows), 4)
 
 
+def _legend_css(rgba):
+    """an RGBA tuple as a CSS color (a legend's swatch)"""
+    r, g, b, a = rgba
+    rgb = "#%02x%02x%02x" % tuple(int(round(v * 255)) for v in (r, g, b))
+    return rgb if a >= 1 else "rgba(%d, %d, %d, %s)" % (round(r * 255), round(g * 255), round(b * 255), round(a, 4))
+
+
 def _lw_px(v):
     from matplotlib.pyplot import PT
     return float(v) * PT
@@ -216,6 +223,15 @@ class Poly3DCollection(ScalarMappable):
     def get_label(self):
         return self._label
 
+    @property
+    def _prim(self):
+        """what a legend draws for it, as Matplotlib's handler of a PolyCollection: a patch of its first face color
+        (shaded, as drawn), no edge"""
+        from _graphics import Polygon
+        fc = self.get_facecolor()
+        face = tuple(float(v) for v in fc[0]) if len(fc) else (0.0, 0.0, 0.0, 0.0)
+        return Polygon([], [], color=_legend_css(face), face_given=face, edge_given=(0.0, 0.0, 0.0, 0.0), label=self._label)
+
     def set_zsort(self, zsort):
         self._zsort = _ZSORT[zsort]
 
@@ -318,6 +334,19 @@ class Line3DCollection:
         return _array(self._colors)
 
     get_colors = get_edgecolor = get_edgecolors = get_color
+
+    @property
+    def _prim(self):
+        """what a legend draws for it, as Matplotlib's handler of a LineCollection: a line of its first color and
+        width"""
+        from _graphics import Line
+        import numpy as np
+        c = tuple(float(v) for v in self._colors[0]) if self._colors else (0.0, 0.0, 0.0, 1.0)
+        lw = float(self._lws[0]) if self._lws else 1.0
+        line = Line([], [], color=_legend_css(c), thickness=_lw_px(lw), label=self._label)
+        # (its color and width as its legend handle, a Line2D, reads them back: an RGBA array and points)
+        line._style_spec = {"color": np.array(c), "linewidth": lw}
+        return line
 
     def set_color(self, c):
         self._colors = _rgba_rows(c)
