@@ -14,14 +14,20 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
-// a reviewed release: its SHA-256 is the one web/agents/test-agents-site.mjs's RELEASE_SHA256 has for it
+// a reviewed release: its SHA-256 is the one web/agents/release-sha256.json has for it
 export const AGENT = {
-  version: "0.8.16",
-  sha256: "6a5bf14a119388d7806dcbc63891b6974ef786e1eded429cd65d6d176f727613",
+  version: "0.8.18",
+  sha256: "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
 };
-export const agentUrl = (version) => `https://agents.sagebrush.cloud/agents/sagebrush-agent-${version}.tgz`;
+// (from sagebrush-releases, a bucket with no expiry, where scripts/agent-releases.mjs keeps every reviewed release: the
+//  agents host's copies sit in the preview bucket, whose 14-day lifecycle expired the pinned 0.8.16 on Dec 7 2026)
+export const agentUrl = (version) => `https://get.sagebrush.space/agent/sagebrush-agent-${version}.tgz`;
+// (the release's tarball as committed for the engine's remote-agent tests: used before any download, so the app's build
+//  doesn't depend on the agents host still serving it; checked against AGENT.sha256 like a download)
+export const agentFixture = (version) => fileURLToPath(new URL(`../../engine/py/fixtures/sagebrush-agent-${version}.tgz`, import.meta.url));
 
 // the shrinkwrap's optional packages: the Claude Code binaries, and nothing else, all left out
 export const CLAUDE_PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-arm64-musl", "linux-x64", "linux-x64-musl", "win32-arm64", "win32-x64"];
@@ -82,7 +88,7 @@ export function manifestBytes({ agent, node, root }) {
 }
 
 /**
- * Put the agent into `<tauri>/agent/`: the tarball (from `cache`, else downloaded, checked against AGENT.sha256 before
+ * Put the agent into `<tauri>/agent/`: the tarball (from `cache`, else the committed fixture, else downloaded, each checked against AGENT.sha256 before
  * it is unpacked), its dependencies installed with the pinned Node's own npm (`nodeBin`, `npmCli`) from the
  * shrinkwrap, no optional packages, no scripts, no bin links; then the modes, then MANIFEST.json. Returns the
  * manifest's SHA-256.
@@ -95,7 +101,10 @@ export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
   if (!existsSync(archive) || sha256(readFileSync(archive)) !== AGENT.sha256) {
     rmSync(archive, { force: true });
     const part = archive + ".part";
-    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
+    const fixture = agentFixture(AGENT.version);
+    if (existsSync(fixture)) cpSync(fixture, part);
+    // (https only, also on a redirect: the SHA-256 check below is what makes the bytes safe, this keeps the transfer private)
+    else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
     const got = sha256(readFileSync(part));
     if (got !== AGENT.sha256) {
       rmSync(part, { force: true });

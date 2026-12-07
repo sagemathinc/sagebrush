@@ -1,8 +1,16 @@
 {
- "src/live-data.ts ::  :: export const LIVE_ERRORS = [\"no_key\", \"not_in_catalog\", \"rate_limited\", \"unavailable\", \"timeout\", \"interrupted\"] as const; #0": {
+ "src/live-data.ts ::  :: export const LIVE_ERRORS = [\"no_key\", \"not_in_catalog\", \"rate_limited\", \"unavailable\", \"timeout\", \"interrupted\", \"not_found\"] as const; #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
+ },
+ "src/live-data.ts :: checkAnswer :: if (Object.keys(ok).length !== 1 || typeof t !== \"string\" || t.length > SEABORN_MAX_BYTES || datasetText(new TextEncoder().encode(t)) === null) return { error: \"unavailable\" }; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "seaborn.dataset's answer bound (4 MB of text, so its JSON fits the bridge's buffer): an oversized or malformed file becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
  },
  "src/live-data.ts :: checkAnswer :: if (dates.length !== values.length || dates.length > LIVE_MAX_POINTS) return { error: \"unavailable\" }; #0": {
   "class": "1",
@@ -11,6 +19,22 @@
   },
   "owner": "python (@sagebrush-python)",
   "reason": "the live-data bridge's answer bounds (points and bytes): protect the worker from an oversized relay answer, which becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
+ },
+ "src/live-data.ts :: checkAnswer :: if (new TextEncoder().encode(JSON.stringify({ ok: { text: t } })).length > LIVE_MAX_BYTES) return { error: \"unavailable\" }; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "seaborn.dataset's bounds (the 4 MB file, the bridge's 8 MB answer buffer its JSON must fit, the deadline): an oversized or late answer becomes the 'unavailable' or 'timeout' error; a protocol bound, not a cap on the user's computation"
+ },
+ "src/live-data.ts :: datasetText :: if (bytes.length > SEABORN_MAX_BYTES) return null; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "seaborn.dataset's answer bound (4 MB of text, so its JSON fits the bridge's buffer): an oversized or malformed file becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
  },
  "src/live-data.ts :: isError :: export const LIVE_MAX_BYTES = 8 << 20; #0": {
   "class": "1",
@@ -27,5 +51,13 @@
   },
   "owner": "python (@sagebrush-python)",
   "reason": "the live-data bridge's answer bounds (points and bytes): protect the worker from an oversized relay answer, which becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
+ },
+ "src/live-data.ts :: isError :: export const SEABORN_MAX_BYTES = 4 << 20; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "seaborn.dataset's answer bound (4 MB of text, so its JSON fits the bridge's buffer): an oversized or malformed file becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
  }
 }

@@ -245,6 +245,51 @@ try {
   const shown13 = await decoded(P, "#cells .cell img");
   const ex13 = JSON.parse(await P.ev(`${T}.exportIpynb()`));
   ok(shown13.filter((w) => w > 0).length >= 2 && J(ex13.cells[0].attachments) === J(src.cells[0].attachments), "N13: …opened, the copy shows them, and its export has the same attachments, byte for byte", { shown13, att: ex13.cells[0].attachments });
+  // ---- N2b (last, so the extra cell and file change no other case): a paste on a HiDPI screen (devicePixelRatio 2, a 6x4 PNG): its width over the ratio recorded
+  const PNG2X_JS = `Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAOklEQVR4nBXKQQ0AMAwDscApiIAonMApiIA4WNOeliwkRqyIOPEtM2ZNzBksFCZsSLjws8qULSlX6APR0CSRaRi1VgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))`;
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  const at2 = await P.ev(`(() => { const c = ${NB}.addCell("Retina:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  const cell2Js = `${NB}.cells()[${at2}]`;
+  await give(at2, `[[${PNG2X_JS}, "hi.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${cell2Js}.ta.value)`, 10000).catch(() => {});
+  const t2 = await P.ev(`${cell2Js}.ta.value`);
+  ok(/^Retina:\n\n<img src="attachment:[0-9a-f]{24}\.png" alt="image" width="3">$/.test(t2), "N2b: a paste at devicePixelRatio 2: the cell records the image's width over the ratio, 6 / 2 = 3", { t2 });
+  await P.ev(`(${NB}.run(${cell2Js}), true)`).catch(() => {});
+  await P.until(`!!${cell2Js}.md.querySelector('img[src^="blob:"]')`, 10000).catch(() => {});
+  const s2 = await P.ev(`(() => { const i = ${cell2Js}.md.querySelector("img"); return i ? i.decode().then(() => ({ shown: i.getBoundingClientRect().width, natural: [i.naturalWidth, i.naturalHeight] }), () => null) : null; })()`);
+  ok(s2?.shown === 3 && J(s2.natural) === J([6, 4]), "N2b: …shown 3 CSS pixels wide (the size copied), decoding as the 6x4 image pasted", { s2 });
+  // (a drop at ratio 2 keeps the plain form: a dropped file is not a screenshot of this screen)
+  const at2d = await P.ev(`(() => { const c = ${NB}.addCell("Dropped:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2d, `[[${PNG2X_JS}, "file.png", "image/png"]]`, { drop: true });
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2d}].ta.value)`, 10000).catch(() => {});
+  const t2d = await P.ev(`${NB}.cells()[${at2d}].ta.value`);
+  ok(/^Dropped:\n\n!\[image\]\(attachment:[0-9a-f]{24}\.png\)$/.test(t2d), "N2b: a drop at devicePixelRatio 2 keeps the plain form (its pixel size)", { t2d });
+  // (the ratio is the one when pasted: changed to 1 at once after the paste, the width is still 6 / 2)
+  const at2s = await P.ev(`(() => { const c = ${NB}.addCell("Switched:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${PNG2X_JS}], "s.png", { type: "image/png" })); const el = ${NB}.cells()[${at2s}].el.querySelector("textarea") ?? ${NB}.cells()[${at2s}].el; el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); Object.defineProperty(window, "devicePixelRatio", { value: 1, configurable: true }); return true; })()`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2s}].ta.value)`, 10000).catch(() => {});
+  const t2s = await P.ev(`${NB}.cells()[${at2s}].ta.value`);
+  ok(/width="3">$/.test(t2s), "N2b: the ratio is read when the paste is made (2), not after the save (1)", { t2s });
+  // (a 9000-pixel-wide PNG pasted at ratio 2: its width read from the header, never decoded: width 4500)
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  const at2w = await P.ev(`(() => { const c = ${NB}.addCell("Wide:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2w, `[[Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAIygAAAACCAIAAAC61eC8AAAAVklEQVR4nO3OMQkAAAgAMKMYxWhGt4KfCIMFWHQlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMALcT4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFga1mGJlEkvntEAAAAASUVORK5CYII="), (c) => c.charCodeAt(0)), "wide.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2w}].ta.value)`, 10000).catch(() => {});
+  const t2w = await P.ev(`${NB}.cells()[${at2w}].ta.value`);
+  ok(/width="4500">$/.test(t2w), "N2b: a 9000-pixel-wide paste at ratio 2: width 4500 from its header, not decoded", { t2w });
+  // (a 240x80 JPEG with EXIF orientation 6, shown a quarter turn round as 80x240, pasted at ratio 2: width 80 / 2 = 40;
+  //  the same with a fill byte (FF) before its APP1 marker, then before its APP0 one, as JPEG allows)
+  const TURNED_JPG = `Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCABQAPADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooorlPrQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q=="), (c) => c.charCodeAt(0))`;
+  const padded = (k) => `((b) => Uint8Array.from([...b.slice(0, ${k}), 0xff, ...b.slice(${k})]))(${TURNED_JPG})`;
+  for (const [label, bytes] of [["Turned:", TURNED_JPG], ["Padded APP1:", padded(20)], ["Padded APP0:", padded(2)]]) {
+    const at2j = await P.ev(`(() => { const c = ${NB}.addCell(${J(label)}, null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+    await give(at2j, `[[${bytes}, "turned.jpg", "image/jpeg"]]`);
+    await P.until(`/attachment:/.test(${NB}.cells()[${at2j}].ta.value)`, 10000).catch(() => {});
+    const t2j = await P.ev(`${NB}.cells()[${at2j}].ta.value`);
+    ok(/width="40">$/.test(t2j), `N2b: ${label} a JPEG turned by its EXIF orientation: the width as shown (80) over the ratio, 40`, { t2j });
+  }
+  await P.ev(`(delete window.devicePixelRatio, true)`);
+
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

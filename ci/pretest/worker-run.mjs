@@ -30,8 +30,23 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const ERRORS = ["bad_args", "env", "fetch", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
+export const ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
 export const MAX_RESULT = 1024 * 1024;
+// (a failed run's `detail`: the last line of its failing step's message, PR-controlled text (file and ref names come
+//  from the PR), so redacted and bounded here and again by the controller, kept in result.json and runs.jsonl only,
+//  never posted: sec2's D2, Dec 7)
+export const DETAIL_MAX = 2048;
+export function redact(text, max = DETAIL_MAX) {
+  let s = typeof text === "string" ? text : "";
+  s = s.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+  s = s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
+    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d))=\S*/gi, "$1=[redacted]")
+    .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*\S+(\s+\S+)?/gi, "$1: [redacted]")
+    .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
+  const b = Buffer.from(s, "utf8");
+  return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s;
+}
 export const ENV_FILE = "/opt/pretest/env.json";
 
 // The image's toolchain environment: an object of strings (PATH, RUSTUP_HOME, CARGO_HOME, ...), or none
@@ -94,50 +109,52 @@ export function writeResult(out, result) {
 }
 
 export function run(a, log = (s) => process.stderr.write(s + "\n")) {
-  const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, jobs: [], started_ms: Date.now(), finished_ms: null };
+  const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, detail: null, jobs: [], started_ms: Date.now(), finished_ms: null };
   const done = (error) => ((result.error = error), (result.finished_ms = Date.now()), result);
+  // (a step that failed: its message logged, and its last line, redacted, kept as the result's detail)
+  const fail = (error, message) => (log(message), (result.detail = redact(message) || null), done(error));
   try {
     ENV = { ...process.env, ...imageEnv(a.env), ...(a.tmp ? { TMPDIR: a.tmp } : {}) };
   } catch (e) {
-    return log(e.message), done("env");
+    return fail("env", e.message);
   }
   // 1. both commits, anonymously (the head by its sha: the controller chose it)
   const f = git(a.dir, ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", a.repo, a.master, a.head]);
-  if (f.status !== 0) return log(`fetch failed: ${f.stderr.trim()}`), done("fetch");
+  if (f.status !== 0) return fail("fetch", `fetch failed: ${f.stderr.trim()}`);
   // 2. M's tree, as the controller computed it
   const m = git(a.dir, ["merge-tree", "--write-tree", "--no-messages", a.master, a.head]);
   if (m.status === 1) return done("conflict");
   const tree = m.stdout.split("\n")[0].trim();
-  if (m.status !== 0 || !SHA.test(tree)) return log(`merge-tree failed: ${m.stderr.trim()}`), done("fetch");
+  if (m.status !== 0 || !SHA.test(tree)) return fail("merge", `merge-tree failed: ${m.stderr.trim()}`);
   result.tree = tree;
-  if (tree !== a.tree) return log(`M's tree is ${tree}, the controller's is ${a.tree}`), done("tree_mismatch");
+  if (tree !== a.tree) return fail("tree_mismatch", `M's tree is ${tree}, the controller's is ${a.tree}`);
   // 3. M as a commit (its parents master and head, as a merge group's), checked out over the warm clone: ignored
   // caches (node_modules, target, wasm) stay, anything else untracked goes
   const c = git(a.dir, ["-c", "user.name=pretest", "-c", "user.email=pretest@invalid", "commit-tree", tree, "-p", a.master, "-p", a.head, "-m", "pretest"], {
     env: { ...ENV, ...GIT_ENV, GIT_AUTHOR_DATE: "@0 +0000", GIT_COMMITTER_DATE: "@0 +0000" },
   });
   const commit = c.stdout.trim();
-  if (c.status !== 0 || !SHA.test(commit)) return log(`commit-tree failed: ${c.stderr.trim()}`), done("checkout");
+  if (c.status !== 0 || !SHA.test(commit)) return fail("checkout", `commit-tree failed: ${c.stderr.trim()}`);
   result.commit = commit;
   const co = git(a.dir, ["checkout", "--quiet", "--force", "--detach", commit]);
   const cl = co.status === 0 ? git(a.dir, ["clean", "-ffdq"]) : co;
-  if (cl.status !== 0) return log(`checkout failed: ${cl.stderr.trim()}`), done("checkout");
+  if (cl.status !== 0) return fail("checkout", `checkout failed: ${cl.stderr.trim()}`);
   if (a.ciLocal) {
-    try { copyFileSync(a.ciLocal, join(a.dir, "scripts", "ci-local.py")); } catch { return log(`no ${a.ciLocal}`), done("checkout"); }
+    try { copyFileSync(a.ciLocal, join(a.dir, "scripts", "ci-local.py")); } catch { return fail("checkout", `no ${a.ciLocal}`); }
   }
   // 4. M's own pins and plan, then M's own ci-local.py over this shard's jobs (a PR that changes ci.yml or
   // ci-local.py is tested with its own)
   // (--wasm-dir: the modules the run built once from M's own engine source, laid in instead of the pinned ones, so
   //  every job tests M's engine, as CI's do when its wasm-modules job builds them)
   if (a.wasmDir) {
-    try { layModules(a.wasmDir, join(a.dir, "wasm")); } catch (e) { return log(`the built modules: ${e.message}`), done("wasm_fetch"); }
+    try { layModules(a.wasmDir, join(a.dir, "wasm")); } catch (e) { return fail("wasm_fetch", `the built modules: ${e.message}`); }
   } else {
     const wf = spawnSync("node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
-    if (wf.status !== 0) return log(`wasm-fetch exited ${wf.status ?? wf.signal}`), done("wasm_fetch");
+    if (wf.status !== 0) return fail("wasm_fetch", `wasm-fetch exited ${wf.status ?? wf.signal}`);
   }
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
   let have;
-  try { have = new Set(JSON.parse(pl.stdout).jobs.map((j) => j.name)); } catch { return log(`ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`), done("no_plan"); }
+  try { have = new Set(JSON.parse(pl.stdout).jobs.map((j) => j.name)); } catch { return fail("no_plan", `ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`); }
   const jobs = a.jobs.filter((j) => have.has(j));
   result.absent = a.jobs.filter((j) => !have.has(j));
   if (!jobs.length) return (result.failed = false), done(null);

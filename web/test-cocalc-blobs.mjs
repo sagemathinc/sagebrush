@@ -1,0 +1,81 @@
+// ci: checks.3 order=156 runner=bun
+// A CoCalc notebook's pasted pictures (plan v3.24 §7, sagebrush#4192): `/blobs/<name>?uuid=<uuid>` in a Markdown cell,
+// as Markdown or as HTML. On the per-project entry inside cocalc.ai (cocalcBlobs: CoCalc's origin), shown from
+// CoCalc's site with no credentials (crossorigin="anonymous") and no referrer, at once (not a "load picture" button:
+// it's the course's own picture); on any other page, a placeholder naming CoCalc, nothing fetched. Only that exact
+// form is one: another path, a malformed uuid or more parameters are ordinary addresses, which a relative picture
+// never is (not shown). And the notebook passes its host's cocalcBlobs to both of a Markdown cell's renders.
+//   bun web/test-cocalc-blobs.mjs
+import { readFileSync } from "node:fs";
+import { cocalcBlobUrl, safeHtml } from "./safe-html.ts";
+import { render } from "./markdown.ts";
+
+let n = 0;
+const fails = [];
+const ok = (c, what) => { n++; if (!c) { fails.push(what); console.log("FAIL " + what); } else console.log("ok   " + what); };
+const U = "0f8a2c3e-1b2d-4e5f-8a9b-0c1d2e3f4a5b";
+const CC = "https://cocalc.ai";
+const entry = { cocalcBlobs: CC, remote: "click" };
+const imgs = (html) => [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+
+// on the entry
+{
+  const h = render(`![the plot](/blobs/paste-0.5.png?uuid=${U})`, entry);
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/paste-0.5.png?uuid=${U}"`), "Markdown: shown from CoCalc's site");
+  ok(/crossorigin="anonymous"/.test(h) && /referrerpolicy="no-referrer"/.test(h) && /alt="the plot"/.test(h), "…without credentials or a referrer, its alt text kept");
+  ok(!/remote-picture/.test(h), "…at once, not behind a load-picture button (remote: click)");
+}
+{
+  const h = safeHtml(`<img src="/blobs/a.png?uuid=${U}" width="300" alt='a "q"' onerror="alert(1)">`, entry);
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/a.png?uuid=${U}"`) && /width="300"/.test(h), "HTML <img>: shown from CoCalc's site, its width kept");
+  ok(!/onerror/i.test(h) && /alt="a &quot;q&quot;"/.test(h) && (h.match(/ alt=/g) ?? []).length === 1, "…no handler, the alt text escaped, once");
+}
+for (const [what, h] of [["HTML &#47;", safeHtml(`<img src="&#47;blobs&#47;a.png?uuid=${U}" alt="plot">`, entry)], ["HTML &sol;", safeHtml(`<img src="&sol;blobs&sol;a.png?uuid=${U}" alt="plot">`, entry)], ["Markdown &#47;", render(`![plot](&#47;blobs&#47;a.png?uuid=${U})`, entry)], ["Markdown &sol;", render(`![plot](&sol;blobs&sol;a.png?uuid=${U})`, entry)]])
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/a.png?uuid=${U}"`), `an entity-written address (${what}) is seen as what it is: the picture`);
+for (const [what, h] of [["HTML &sol;", safeHtml(`<img src="&sol;blobs&sol;a.png?uuid=${U}" alt="plot">`, {})], ["Markdown &#47;", render(`![plot](&#47;blobs&#47;a.png?uuid=${U})`, {})]])
+  ok(imgs(h).length === 0 && /class="cocalc-blob"/.test(h), `…and off the entry (${what}): the placeholder`);
+ok(cocalcBlobUrl(`/blobs/a.png?uuid=${U}`, CC) === `${CC}/blobs/a.png?uuid=${U}`, "the uuid as written (lower case)");
+ok(render(`![t](/blobs/a.png?uuid=${U} "a title")`, entry).includes('title="a title"'), "a Markdown title kept");
+
+// elsewhere: a placeholder, nothing fetched
+for (const [what, o] of [["no cocalcBlobs", { remote: "click" }], ["cocalcBlobs null", { cocalcBlobs: null }], ["an http: origin", { cocalcBlobs: "http://cocalc.ai" }], ["a javascript: origin", { cocalcBlobs: "javascript:alert(1)//" }], ["an origin with a path", { cocalcBlobs: "https://cocalc.ai/x" }]]) {
+  const h = render(`![p](/blobs/a.png?uuid=${U})`, o) + safeHtml(`<img src="/blobs/a.png?uuid=${U}" alt="p">`, o);
+  ok(imgs(h).length === 0 && (h.match(/class="cocalc-blob"/g) ?? []).length === 2 && !/blobs\//.test(h.replace(/title="[^"]*"/g, "")), `${what}: a placeholder, no picture, no address`);
+}
+
+// the placeholder's alt text is the notebook's (remote) text: escaped, never markup (TESTS review at e415c7b6)
+for (const [what, h] of [["HTML", safeHtml(`<img src="/blobs/a.png?uuid=${U}" alt="&lt;img src=x onerror=alert(1)&gt;">`, {})], ["Markdown", render(`![<img src=x onerror=alert(1)>](/blobs/a.png?uuid=${U})`, {})]])
+  ok(!/<img/i.test(h) && !/onerror/i.test(h.replace(/&lt;[^]*?&gt;/g, "")) && h.includes("[picture in CoCalc: &lt;img src=x onerror=alert(1)&gt;]"), `${what}: markup in the alt text is the placeholder's text, escaped, not markup: ${h}`);
+
+// not one of CoCalc's pictures: ordinary handling (a relative picture is never shown)
+for (const src of [`/BLOBS/a.png?uuid=${U}`, `/blobs/a.png?UUID=${U}`, `/blobs/a.png?uuid=${U.toUpperCase()}`, `/blobs/..?uuid=${U}`, `/blobs/.?uuid=${U}`, `/blobs/...?uuid=${U}`, `/blobs/../x.png?uuid=${U}`, `/blobs/a/b.png?uuid=${U}`, "/blobs/a.png?uuid=not-a-uuid", `/blobs/a.png?uuid=${U}&x=1`, `/blobs/a.png?x=1&uuid=${U}`, `/blobs/a.png#uuid=${U}`, `//evil.example/blobs/a.png?uuid=${U}`, `https://evil.example/blobs/a.png?uuid=${U}`]) {
+  const h = render(`![q](${src})`, entry) + safeHtml(`<img src="${src}" alt="q">`, entry);
+  ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: ${src}`);
+}
+
+// read as the browser reads an attribute value (the HTML spec's decoding), and nothing more: the final review's rows
+{
+  const h = safeHtml('<a href="/report?year=2026&period=monthly">report</a>', entry);
+  ok(h.includes('href="/report?year=2026&amp;period=monthly"'), `a link's &period without a semicolon, before =: left as written (as master): ${h}`);
+  ok(render('[r](/report?year=2026&period=monthly)', entry).includes("year=2026&amp;period=monthly"), "…and in a Markdown link");
+}
+for (const [what, h] of [["Markdown", render(`![plot](/blobs&sol1.png?uuid=${U})`, entry)], ["HTML", safeHtml(`<img src="/blobs&sol1.png?uuid=${U}" alt="plot">`, entry)]])
+  ok(imgs(h).length === 0 && !h.includes(CC) && !/class="cocalc-blob"/.test(h), `${what} /blobs&sol1.png (no semicolon, before a digit): not decoded, not CoCalc's form, no picture (as master)`);
+for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.png?uuid=${U})`, entry)], ["HTML", safeHtml(`<img src="/blobs/my&UnderBar;plot.png?uuid=${U}" alt="plot">`, entry)]])
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/my_plot.png?uuid=${U}"`), `${what} &UnderBar; in the name: read as the browser does, the picture my_plot.png`);
+for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.png?uuid=${U})`, {})], ["HTML", safeHtml(`<img src="/blobs/my&UnderBar;plot.png?uuid=${U}" alt="plot">`, {})]])
+  ok(imgs(h).length === 0 && /class="cocalc-blob"/.test(h), `…and off the entry (${what}): the placeholder`);
+// (the decoder the check uses is the spec's, from the entities package; the sanitizer's own decoding is master's, its
+//  names in safe-markup.ts, the rules safe-html.ts shares with the LaTeX preview's last pass)
+{
+  const src = readFileSync(new URL("./safe-html.ts", import.meta.url), "utf8"), markup = readFileSync(new URL("./safe-markup.ts", import.meta.url), "utf8");
+  ok(/import \{ decodeHTMLAttribute \} from "entities\/decode";/.test(src) && /decodeEntities[^\n]*from "\.\/safe-markup"/.test(src) && /colon: ":" \};/.test(markup), "web/safe-html.ts reads sources with entities' decodeHTMLAttribute; its own decoder's names as before (in safe-markup.ts)");
+}
+// the notebook passes its host's cocalcBlobs to a Markdown cell's renders
+{
+  const src = readFileSync(new URL("./notebook/notebook.js", import.meta.url), "utf8");
+  ok(/const cocalcBlobs = typeof opts\.cocalcBlobs === "string" \? opts\.cocalcBlobs : null;/.test(src), "web/notebook/notebook.js takes cocalcBlobs from its host's options, a string or nothing");
+  ok((src.match(/remote: remotePictures\(\), cocalcBlobs, myst:/g) ?? []).length === 2, "…and both of a Markdown cell's renders pass it");
+}
+console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);
+process.exit(fails.length ? 1 : 0);

@@ -1116,7 +1116,7 @@ test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-a
   assert.equal(classify(["web/latex/split.ts"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).latex_budget, "false");
 });
 
-test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only checks' and the size gate's inputs and the modules' build", () => {
+test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups and engine-cpython", () => {
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"];
   const off = classify(files);
   const on = classify(files, "", { CI_PR_LIGHT: "true" });
@@ -1124,13 +1124,40 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(off.pr_light, "false");
   // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
+  // engine-cpython stay, exactly as an ordinary pull request selects them)
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "engine_cpython"];
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
+  for (const k of affected) assert.equal(on[k], off[k], k);
+  assert.notEqual(on.examples_ids, "[]");
+  assert.notEqual(on.web_groups, "[]");
+  // (#5267's case: an engine/py/ test alone keeps engine-cpython; #5449's: a src/ change alone keeps its examples)
+  assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "true");
+  // (engine-clippy has its own flag: engine-cpython's selection off light, never under light)
+  assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).engine_clippy, "false");
+  assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, classify(["engine/py/test_remote_fd.py"]).engine_cpython);
+  assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, "true");
+  assert.notEqual(classify(["src/rename.ts"], "", { CI_PR_LIGHT: "true" }).examples_ids, "[]");
+  assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "false");
   // (off: unset, "false", "1" or "TRUE" are no switch)
   for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(classify(files, "", { CI_PR_LIGHT: v }), off, String(v));
   // (a full-ci label, a queue group or a push ignores it)
   assert.equal(classify(files, "full-ci", { CI_PR_LIGHT: "true" }).full, "true");
+  // (a full-tier path keeps the full tier under light, as the label does: one row per path family, Dec 7 2026, #5838)
+  for (const f of ["web/sync/sync-client.ts", "web/journal/journal.ts", "web/notebook/merge3.ts", "web/share/dialog.ts", "web/csp.ts", "web/safe-html.ts",
+    "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts",
+    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full], ["false", "true"], f);
+    assert.deepEqual(o, classify([f]), `${f}: as without light`);
+  }
+  // (and beside other files too; a path outside every family stays light)
+  assert.equal(classify(["src/compile.ts", "web/cloud/fleet/attest-keys.ts"], "", { CI_PR_LIGHT: "true" }).full, "true");
+  assert.equal(classify(["web/cloud/fleetwood.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
+  // (the LaTeX group's inputs are full-tier paths for its size caps only: light keeps web-artifacts for them, #1702)
+  assert.deepEqual([classify(["web/latex/split.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, classify(["web/latex/split.ts"], "", { CI_PR_LIGHT: "true" }).latex_budget], ["true", "true"]);
   assert.equal(classify(files, "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).full, "true");
   // (a docs-only change runs no checks either way)
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);

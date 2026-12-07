@@ -806,6 +806,7 @@ if (!pairLink() && !location.search && !location.hash) { const h = takeHandoff(l
 import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
 import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
+import { projectFiles, attachProjectFiles } from "./project/notebook-files.ts";
 import { createNotebook, esc } from "./notebook/notebook.js";
 import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
@@ -817,6 +818,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
+import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
@@ -1126,6 +1128,16 @@ function makeKernel(owner) {
     const now = perms.writeTrees(owner), c = ceilings.get(g) ?? [];
     return stateOf(now) !== "off" && c.some((t) => coversW(t, path)) && now.some((t) => coversW(t, path));
   };
+  // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
+  const projectAt = new Map(); // worker -> its channel
+  // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
+  const pendingAt = new Map();
+  const askProject = (ev) => { ev.preventDefault(); ev.returnValue = ""; };
+  const projectPending = (w, n) => {
+    if (n > 0) pendingAt.set(w, n);
+    else pendingAt.delete(w);
+    (pendingAt.size ? addEventListener : removeEventListener)("beforeunload", askProject);
+  };
   const k = new WorkerKernel({
     createWorker: () => {
       const name = j?.workerName() ?? "";
@@ -1177,9 +1189,11 @@ function makeKernel(owner) {
       // files beside it (Nov 4 ruling); read at each start, so a rename or a move takes effect at the next one. A
       // notebook kept only in this browser, as a link (?open=) opens one, is in no folder: it starts at the top of the
       // files, where the link's files are put, as a notebook saved there does)
+      let folder = "/";
       if (!LOCAL && owner !== null) {
         const at = ws ? await ws.pathOf("notebook", owner).catch(() => undefined) : undefined;
-        w.postMessage({ startDir: at ? at.slice(0, at.lastIndexOf("/")) || "/" : "/" });
+        folder = at ? at.slice(0, at.lastIndexOf("/")) || "/" : "/";
+        w.postMessage({ startDir: folder });
       }
       // the notebook's optional package set, before any code (plan-modular-packages-r4 §4.4; the kernel holds
       // every run until this is done): its pin, or the latest unpinned, pinned at its first use (onMessage's
@@ -1189,6 +1203,27 @@ function makeKernel(owner) {
       if (S && replayed === undefined && owner !== null && current.id === owner && nb.meta.pkgset === undefined) unpinned.set(w, S);
       if (S) w.postMessage({ pkgset: S });
       j?.pkgsetSent(S);
+      // (inside a cocalc.ai project: the worker's files are the project's, answered live on its file channel, the
+      // notebook's folder the only one it writes in, as the person allows; none are sent.  An earlier worker's channel
+      // pushes what it has pending and closes)
+      // (only where the worker can wait on its answers: a page that is cross-origin isolated, with shared memory; elsewhere
+      // the notebook's files are its workspace's, as without a project)
+      const pf = !LOCAL && owner !== null && globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer === "function" ? projectFiles() : null;
+      if (pf) {
+        for (const [ow, a] of projectAt) if (ow !== w) { projectAt.delete(ow); void a.close(); }
+        const name = (p) => p.slice(p.lastIndexOf("/") + 1);
+        projectAt.set(w, attachProjectFiles(w, {
+          files: pf, gen: gens.get(w), folder,
+          allowed: (p) => (admit(w, p) ? true : "this notebook isn't allowed to change this file: allow its folder in File > Permissions…, then run the cell again"),
+          wrote: (p) => { if (owner === current.id) savedEl.textContent = `wrote ${name(p)} to the project`; },
+          failed: (p, why) => { if (owner === current.id) savedEl.textContent = `${name(p)} wasn't saved to the project: ${why}`; },
+          // (writes not in the project yet: the browser asks before the page is left while there are any; one the project
+          // asked to wait for past a cell's end is said, and its push goes on)
+          pending: (n) => projectPending(w, n),
+          waiting: (ps) => { if (owner === current.id) savedEl.textContent = `still saving ${ps.map(name).join(", ")} to the project: it asked to wait`; },
+        }));
+        return;
+      }
       const old = await j?.replayFiles();
       if (old) return w.postMessage({ files: old });
       if (diskFiles.length) w.postMessage({ files: diskFiles });
@@ -1196,6 +1231,12 @@ function makeKernel(owner) {
       await j?.filesSent([...diskFiles, ...(sent ?? [])]);
     },
     onMessage: (m, sender) => {
+      // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
+      // dropped)
+      if (m.fileReq !== undefined) {
+        projectAt.get(sender)?.take(m);
+        return true;
+      }
       // (the first use of the set this worker was given unpinned: pinned now, that same set, and durable before its
       // run ends; from another worker, or naming any other set, it pins nothing: the interpreter can only ask for
       // the set this page chose for it)
@@ -1273,6 +1314,9 @@ function makeKernel(owner) {
   k.on("status", (text) => { if (k === kernel) statusEl.textContent = text; });
   // (a Stop, by any route (WorkerKernel.interrupt): this document's open prompt closes unanswered: PROMPT934-3)
   k.on("interrupt", () => { if (owner !== null && fbReq?.doc === owner) filesBar(false); });
+  // (… and a project file request it stopped changes nothing in the project; a cell's start sees the project as it is)
+  k.on("interrupt", () => { for (const a of projectAt.values()) a.stop(); });
+  k.on("execute", () => { for (const a of projectAt.values()) a.fresh(); });
   // (a waiting change retired by the kernel (its run's Stop or end, a new interpreter): its prompt closes, unanswered)
   k.on("ask-retired", (key) => { if (fbReq?.ask?.key === key) filesBar(false); });
   // (background loading, web/preload.ts: a Run starts no further prefetch; one in flight finishes)
