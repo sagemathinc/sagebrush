@@ -511,16 +511,21 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
 // ---- drafts and recovery copies through the store (annex §1.11)
 function memKv(failPut = false) {
   const m = new Map();
-  return { m, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); }, keys: async (pre) => [...m.keys()].filter((k) => k.startsWith(pre)) };
+  // (update: one step, as IndexedDB's one transaction; onKeys: a hook that can hold a listing, for interleavings)
+  const kv = { m, onKeys: null, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
+    keys: async (pre) => { const ks = [...m.keys()].filter((k) => k.startsWith(pre)); if (kv.onKeys) await kv.onKeys(pre); return ks; },
+    update: async (k, f) => { const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
+  return kv;
 }
-async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
+async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false } = {}) {
   const p = project(text), c = clock(), s = session();
+  if (noSha) { const r = p.files.read; p.files.read = async (path) => { const x = await r(path); delete x.sha256; return x; }; }
   const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab, now: () => c.now });
   const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts });
-  const offers = [], states = [];
-  store.onOffer((o) => offers.push(o)); store.onState((x) => states.push(x));
+  const offers = [], states = [], docs = [];
+  store.onOffer((o) => offers.push(o)); store.onState((x) => states.push(x)); store.subscribe((d) => docs.push(d));
   await store.load(); await c.settle();
-  return { p, c, s, store, drafts, offers, states, kv };
+  return { p, c, s, store, drafts, offers, states, docs, kv, last: () => states.at(-1) };
 }
 {
   const kv = memKv();
@@ -529,8 +534,8 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   const pr = t.store.save(docOf("draft me"));
   await t.c.settle();
   await pr; await t.c.settle();
-  const e = await kv.get(t.drafts.key);
-  ok(e?.kind === "recovery" && e.doc.cells[0].code === "draft me", "a save keeps a draft, then a recovery copy once it lands");
+  const e = await kv.get(t.drafts.recoveryKey);
+  ok(e?.kind === "recovery" && e.doc.cells[0].code === "draft me" && !(await kv.get(t.drafts.key)), "a save keeps a draft, then a recovery copy once it lands (the draft dropped)");
   let code = null;
   try { await t.store.clearOrigin(); } catch (err) { code = err.code; }
   ok(code === "UNCONFIRMED_RECOVERY" && kv.m.size === 1, "clearOrigin refuses while a recovery copy isn't confirmed; nothing cleared");
@@ -550,7 +555,7 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   const ghost = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "ghost", now: () => 0 });
   await ghost.saved(docOf("ghost"), "sha-gone", "r1");
   const t = await openWithDrafts(kv, "me");
-  ok(t.offers.length === 1 && t.offers[0].drafts.length === 1 && t.offers[0].recovery.length === 1, "on open: the crashed tab's draft and the copy the file lacks are offered");
+  ok(t.offers.length === 1 && t.offers[0].drafts.length === 1 && t.offers[0].recovery.length === 2, "on open: the crashed tab's draft, its own earlier copy and the copy the file lacks are offered");
   t.store.close();
 }
 // a plan review finding: a draft that can't be kept is said, persistently
@@ -640,10 +645,10 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   const kv = memKv();
   const t = await openWithDrafts(kv);
   t.store.markEdited(); await t.store.save(docOf("saved here")); await t.c.settle();
-  const before = await kv.get(t.drafts.key);
+  const before = await kv.get(t.drafts.recoveryKey);
   t.c.now += 25 * 3600 * 1000;
   t.s.rev = "r2"; t.s.emit("placementChanged"); await t.c.settle();
-  const e = await kv.get(t.drafts.key);
+  const e = await kv.get(t.drafts.recoveryKey);
   ok(before?.kind === "recovery" && e?.placementChangedAt === t.c.now && e?.lastPlacement === "r2", "R: placementChanged reaches the drafts (the change and the new placement recorded)");
   ok(!t.drafts.confirmed({ ...e, confirmations: [{ placement: "r1", at: t.c.now + 1 }] }, "r1"), "R: a match on the old placement after the change doesn't confirm it");
   t.store.close();
@@ -661,6 +666,256 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   fresh.markEdited(); fresh.save(docOf("no sha")); await t.c.settle();
   ok(!bases.includes(null) && !bases.includes(undefined) && fresh.unsynced(), "S2: no checksum: nothing sent with a null base; the edit stays unsynced");
   fresh.close(); t.store.close();
+}
+
+// ---- a Codex review's round 1 (each case below failed before its fix)
+const H = 3600 * 1000;
+const gated = () => { let release; const gate = new Promise((r) => (release = r)); return { gate, release }; };
+const pending = async (c, p) => Promise.race([p, c.settle().then(() => "pending")]);
+// 1: edits made while a write is out, saved one after another as the notebook does: the newest reaches the file
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await g.gate; } return w(...a); };
+  t.store.markEdited();
+  const p1 = t.store.save(docOf("one")); await t.c.settle();
+  t.store.markEdited(); t.store.markEdited();         // (two more edits while the first write is out)
+  g.release(); await p1;
+  const p2 = t.store.save(docOf("two")); await t.c.advance(MIN_GAP); await p2;
+  const p3 = t.store.save(docOf("three"));
+  ok(t.store.unsynced(), "1: a document other than the one written is unsynced, though no edit was counted since");
+  await t.c.advance(MIN_GAP); await p3; await t.c.settle();
+  ok(/three/.test(t.p.text) && !t.store.unsynced() && (await kv.get(t.drafts.recoveryKey))?.doc.cells[0].code === "three", "1: the newest document is written, and is the recovery copy");
+  t.store.close();
+}
+// 2: a new draft after a save keeps the unconfirmed recovery copy
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("saved")); await t.c.settle();
+  t.store.markEdited(); t.store.save(docOf("next")); await t.c.settle();
+  ok((await kv.get(t.drafts.recoveryKey))?.doc.cells[0].code === "saved" && (await kv.get(t.drafts.key))?.doc.cells[0].code === "next", "2: the recovery copy and the new draft are both kept");
+  t.store.close();
+}
+// 3: a matching read started on the old placement, answered after a move to an older backup, confirms nothing
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => { const x = await r(path); if (hold) { hold = false; await g.gate; } return x; };
+  t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged"); t.p.edit(nb("older backup")); await t.c.settle();
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "3: the recovery copy survives a delayed read from the old placement");
+  ok(t.offers.at(-1)?.recovery.some((o) => o.entry.doc.cells[0].code === "mine"), "3: and it's offered");
+  t.store.close();
+}
+// 4: confirmation by another tab while this tab keeps a new draft (and the save fails): the draft survives
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("a")); await t.c.settle();
+  t.c.now += 25 * H;
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t2", now: () => t.c.now });
+  const g = gated();
+  kv.onKeys = async () => { kv.onKeys = null; await g.gate; };
+  const conf = other.observedRead((await kv.get(t.drafts.recoveryKey)).savedSha, "r1"); await t.c.settle();
+  t.p.fail.write = [{ err: Object.assign(new Error("full"), { code: "DISK_FULL" }) }];
+  t.store.markEdited(); t.store.save(docOf("b")).catch(() => {}); await t.c.advance(MIN_GAP);
+  g.release(); await conf; await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)) && (await kv.get(t.drafts.key))?.doc.cells[0].code === "b", "4: the confirmed copy goes; the newer unsaved draft stays");
+  t.store.close();
+}
+// 5: sign-out while another tab keeps a draft between the check and the clearing: refused, the draft kept
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t2", now: () => t.c.now });
+  await other.writeDraft(docOf("old"), "x", 1);
+  t.c.now += 31 * 24 * H;                              // (expired: it doesn't block sign-out)
+  let calls = 0;
+  kv.onKeys = async () => { if (++calls === 2) { kv.onKeys = null; await other.writeDraft(docOf("fresh"), "x", 2); } };
+  let code = null;
+  try { await t.store.clearOrigin(); } catch (e) { code = e.code; }
+  ok(code === "UNCONFIRMED_RECOVERY" && (await kv.get(other.key))?.doc.cells[0].code === "fresh", "5: a draft kept during sign-out survives it, and sign-out is refused");
+  t.store.close();
+}
+// 6: a write's reply after the project moved to an older backup: not taken as saved; asked, the local version kept
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { const x = await w(...a); await g.gate; return x; };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged"); t.p.edit(nb("older backup"));
+  g.release(); await t.c.advance(0);
+  ok(t.last().state === "diskChanged" && t.docs.length === 0 && t.store.unsynced(), "6: asked, nothing reloaded, still unsynced");
+  ok(!(await kv.get(t.drafts.recoveryKey)) && (await kv.get(t.drafts.key))?.doc.cells[0].code === "mine", "6: no recovery copy credited to the new placement; the draft kept");
+  ok((await p)?.policy === "ask", "6: the save is answered with the question");
+  t.store.close();
+}
+// 7 (and the write pump's stop while asking): a reconnect never ends Cancel, nor a question not yet answered
+for (const cancel of [true, false]) {
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); await t.store.save(docOf("mine"));
+  if (cancel) t.store.hold();
+  t.p.edit(nb("x = 1"));                               // (another editor restores the original bytes)
+  t.s.emit("authLapse"); t.s.emit("reconnected");
+  ok(t.store.state === (cancel ? "held" : "diskChanged"), `7: at the reconnect itself, ${cancel ? "held" : "asking"} again (not dirty)`);
+  await t.c.advance(MIN_GAP * 3);
+  ok(t.last().state === (cancel ? "held" : "diskChanged") && t.p.count("write") === 1, `7: after a reconnect, still ${cancel ? "held" : "asking"}; nothing written`);
+  t.store.close();
+}
+// 8: a conflict found by polling: a save is answered at once, every later edit is drafted, push() rejects
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited();
+  t.p.edit(nb("theirs")); await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.last().state === "diskChanged", "8: polling found the conflict");
+  const r = await pending(t.c, t.store.save(docOf("a")));
+  ok(r?.policy === "ask", "8: a save is answered with the question, not left pending");
+  t.store.hold();
+  t.store.markEdited(); await pending(t.c, t.store.save(docOf("b")));
+  t.store.markEdited(); await pending(t.c, t.store.save(docOf("c"))); await t.c.settle();
+  let code = null;
+  try { await pending(t.c, t.store.push()); } catch (e) { code = e.code; }
+  ok(code === "CONFLICT" && (await kv.get(t.drafts.key))?.doc.cells[0].code === "c", "8: push() rejects with CONFLICT; the newest edit is the draft");
+  t.store.close();
+}
+// 9: held, the disk becomes invalid JSON: Reload has nothing to apply; back to its original bytes: Reload gives those
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); await t.store.save(docOf("mine"));
+  t.store.hold();
+  t.p.edit("{not json"); await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.last().state === "held" && t.last().disk?.doc === null, "9: held: the newest disk version is told, not a notebook");
+  ok(t.store.reload() === null && t.store.unsynced() && t.store.state === "held", "9: Reload of a non-notebook: nothing, still unsynced and held");
+  t.p.edit(nb("x = 1")); await t.c.advance(CHECK_VISIBLE_MS);
+  const d = t.store.reload();
+  ok(d?.cells[0].code === "x = 1" && t.store.state === "clean", "9: the disk back to its original bytes: Reload gives those, not the older conflicting version");
+  t.store.close();
+}
+// 10: Reload discards this tab's draft: not offered, and sign-out isn't blocked by it
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  ok((await kv.get(t.drafts.key))?.kind === "draft", "10: a draft of the conflicting edit");
+  t.store.reload(); await t.c.settle();
+  let err = null;
+  try { await t.store.clearOrigin(); } catch (e) { err = e; }
+  ok(!(await kv.get(t.drafts.key)) && err === null, "10: Reload drops it; sign-out clears");
+  t.store.close();
+}
+// 11: offers on a read without a checksum (open), and on a conflict's re-read
+{
+  const kv = memKv();
+  const dead = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "dead", now: () => 0 });
+  await dead.writeDraft(docOf("crashed"), "x", 2);
+  const t = await openWithDrafts(kv, "me", nb("x = 1"), { noSha: true });
+  ok(t.offers.length === 1 && t.offers[0].drafts.length === 1, "11: a file read without a checksum: the crashed tab's draft is offered");
+  t.store.close();
+  const kv2 = memKv();
+  const ghost = new Drafts({ kv: kv2, project: "p1", path: "hw/lab1.ipynb", tab: "ghost", now: () => 0 });
+  await ghost.saved(docOf("ghost"), "sha-gone", "r1");
+  const u = await openWithDrafts(kv2, "me");
+  const n = u.offers.length;
+  u.p.edit(nb("theirs"));
+  u.store.markEdited(); await u.store.save(docOf("mine")); await u.c.settle();
+  ok(u.offers.length === n + 1 && u.offers.at(-1).recovery.length === 1, "11: a conflict's re-read offers the copy the file lacks");
+  u.store.close();
+}
+// 12: the storage warning stays beside a conflict's message
+{
+  const t = await openWithDrafts(memKv(true));
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); await t.store.save(docOf("no room")); await t.c.settle();
+  t.store.hold();
+  ok(/can't be kept in this browser/.test(t.last().problem) && /Not saving/.test(t.last().problem), "12: held, and the storage warning still said");
+  t.store.close();
+}
+// 13: push() waits the service's retry delay
+{
+  const t = await open();
+  t.p.fail.write = [{ err: Object.assign(new Error("429"), { code: "RATE_LIMITED", retryMs: 8000 }) }];
+  t.store.markEdited();
+  const p = t.store.save(docOf("rl")); await t.c.settle();
+  const pp = t.store.push(); await t.c.settle();
+  ok(t.p.count("write") === 1, "13: push() sends nothing before retryMs");
+  await t.c.advance(7999);
+  ok(t.p.count("write") === 1, "13: still nothing at 7999 ms");
+  await t.c.advance(1); await pp;
+  ok((await p) === "saved" && t.p.count("write") === 2, "13: written at retryMs");
+  t.store.close();
+}
+// 14: a conflict's re-read delayed while the file returns to its original bytes and a newer edit is saved
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  const g = gated(), r = t.p.files.read;
+  let hold = false;
+  t.p.files.read = async (path) => { if (hold) { hold = false; await g.gate; } return r(path); };
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { try { return await w(...a); } catch (e) { hold = true; throw e; } };
+  t.store.markEdited();
+  const pa = t.store.save(docOf("A")); await t.c.settle();
+  t.p.edit(nb("x = 1"));
+  t.store.markEdited();
+  const pb = t.store.save(docOf("B")); await t.c.advance(MIN_GAP);
+  ok(t.p.count("write") === 1, "14: no newer write while the conflict's re-read is out");
+  g.release(); await t.c.settle(); await t.c.advance(MIN_GAP);
+  ok((await pa) === "saved" && (await pb) === "saved" && /"B"/.test(t.p.text) && t.store.state === "clean", "14: the file back as it was: the newer edit is written, no stale question");
+  t.store.close();
+}
+// 15: a failed Overwrite: the question stands, with its disk version
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); await t.store.save(docOf("mine"));
+  t.p.fail.write = [{ err: Object.assign(new Error("full"), { code: "DISK_FULL" }) }];
+  let code = null;
+  try { await t.store.overwrite(docOf("mine")); } catch (e) { code = e.code; }
+  ok(code === "DISK_FULL" && t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs" && t.store.unsynced(), "15: Overwrite failed: still asking, the disk version kept for Reload");
+  t.store.close();
+}
+// a review's test gap: the checksum a verification read brings back is the one the write is made against
+{
+  const t = await open();
+  const r = t.p.files.read;
+  let strip = true;
+  t.p.files.read = async (path) => { const x = await r(path); if (strip) delete x.sha256; return x; };
+  const fresh = new CocalcProjectStore({ files: t.p.files, session: t.s, path: "hw/lab1.ipynb", env: t.c.env });
+  await fresh.load();
+  const bases = [];
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (path, bytes, base) => { bases.push(base); return w(path, bytes, base); };
+  fresh.markEdited(); const p = fresh.save(docOf("sha back")); await t.c.settle();
+  strip = false;
+  await t.c.advance(1000);
+  ok((await p) === "saved" && bases.length === 1 && bases[0] && /sha back/.test(t.p.text), "the write after a verification read uses the checksum it returned");
+  fresh.close(); t.store.close();
+}
+// a review's test gap: a retry after a transport error re-reads, and a file changed meanwhile asks instead of writing
+{
+  const t = await open();
+  t.p.fail.write = [{ err: Object.assign(new Error("off"), { code: "OFFLINE" }) }];
+  t.store.markEdited();
+  const p = t.store.save(docOf("retry")); await t.c.settle();
+  t.p.edit(nb("theirs"));
+  await t.c.advance(1000);
+  ok((await p)?.policy === "ask" && t.p.count("write") === 1 && /theirs/.test(t.p.text), "a retry finds the file changed: asked, nothing written over it");
+  t.store.close();
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

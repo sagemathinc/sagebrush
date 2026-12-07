@@ -17,10 +17,10 @@ const MESSAGES = {
 
 /**
  * @param o.store the CocalcProjectStore; o.notebook {snapshot(), applyRemote(doc, keepLocal)}; o.root the element the
- * dialog goes in; o.doc the document (for createElement); o.onCopy(path) when a copy was made
+ * dialog goes in; o.doc the document (for createElement); o.onCopy(path) when a copy was made; o.onClose() once closed
  * @returns {close()} (it also closes itself once answered)
  */
-export function diskChangedDialog({ store, notebook, root, doc = globalThis.document, onCopy = () => {} }) {
+export function diskChangedDialog({ store, notebook, root, doc = globalThis.document, onCopy = () => {}, onClose = () => {} }) {
   const box = doc.createElement("div");
   box.className = "sb-disk-changed";
   box.setAttribute?.("role", "alertdialog");
@@ -48,15 +48,18 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
     buttons.append(b);
     return b;
   };
-  const close = () => { off(); box.remove(); };
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; off(); box.remove(); onClose(); };
   button("Overwrite", async () => {
+    // (a failed write leaves the question, and the dialog, with every choice: the button's catch says why)
     const r = await store.overwrite(notebook.snapshot());
     if (r && typeof r === "object" && r.policy === "ask") return say(); // (changed again: the dialog stays)
     close();
   });
   const reload = button("Reload (discard my changes)", async () => {
     const d = store.reload();
-    if (d) notebook.applyRemote(d, false);
+    if (!d) return say(); // (the disk isn't a notebook (any more): nothing reloaded, the dialog stays)
+    notebook.applyRemote(d, false);
     close();
   });
   button("Cancel", async () => { store.hold(); say(); });
@@ -66,9 +69,11 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
     onCopy(path);
   });
 
+  // (answered elsewhere (another dialog, a page action): closed; not while one of its own choices is under way, as
+  //  Overwrite passes through "dirty" and "saving" and may come back to the question)
   const off = store.onState(({ state }) => {
     if (state === "diskChanged" || state === "held") say();
-    else if (state === "clean" || state === "dirty" || state === "saving") close();
+    else if (!busy && (state === "clean" || state === "dirty" || state === "saving")) close();
   });
   say();
   root.append(box);
@@ -81,10 +86,8 @@ export function watchDiskChanged(o) {
   let open = null;
   const off = o.store.onState(({ state }) => {
     if (state !== "diskChanged" || open) return;
-    open = diskChangedDialog(o);
-    const close = open.close;
-    open.close = () => { close(); open = null; };
-    const offClose = o.store.onState(({ state: s }) => { if (s === "clean" || s === "dirty" || s === "saving") { open = null; offClose(); } });
+    // (however it closes (answered, Save as copy, closed by the page), the next change on disk opens one again)
+    open = diskChangedDialog({ ...o, onClose: () => { open = null; o.onClose?.(); } });
   });
   return () => { off(); open?.close(); };
 }

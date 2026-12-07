@@ -28,14 +28,14 @@ const click = async (root, label) => { const b = buttons(root).find((x) => x.tex
 
 const nb = (src) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "c1", cell_type: "code", source: src, metadata: {}, outputs: [], execution_count: null }] }, null, 1);
 function setup() {
-  let text = nb("x = 1"), ver = 1;
+  let text = nb("x = 1"), ver = 1, failWrite = null;
   const created = new Map();
   const sha = (s) => "h" + s.length + ":" + s.slice(-12);
   const version = () => ({ size: text.length, mtime_ns: String(ver), ino: 1 });
   const files = {
     versions: async (ps) => ps.map((path) => ({ path, ...version() })),
     read: async () => ({ bytes: new TextEncoder().encode(text), version: version(), sha256: sha(text) }),
-    writeIfUnchanged: async (p, b, base) => { if (base !== sha(text)) throw Object.assign(new Error("c"), { code: "CONFLICT" }); text = new TextDecoder().decode(b); ver++; return { version: version(), sha256: sha(text) }; },
+    writeIfUnchanged: async (p, b, base) => { if (failWrite) { const e = failWrite; failWrite = null; throw e; } if (base !== sha(text)) throw Object.assign(new Error("c"), { code: "CONFLICT" }); text = new TextDecoder().decode(b); ver++; return { version: version(), sha256: sha(text) }; },
     create: async (p, b) => { if (created.has(p)) throw Object.assign(new Error("e"), { code: "EEXIST" }); created.set(p, new TextDecoder().decode(b)); return { version: { size: 1, mtime_ns: "1", ino: 2 }, sha256: "x" }; },
   };
   const env = { now: () => 0, setTimeout: () => ({}), clearTimeout: () => {}, hidden: () => false, onVisibility: () => () => {} };
@@ -45,7 +45,7 @@ function setup() {
   const notebook = { snapshot: () => current, applyRemote: (d, keep) => { applied.push({ d, keep }); current = d; } };
   const doc = fakeDoc();
   const root = doc.createElement("div");
-  return { files, store, notebook, root, doc, applied, created, get text() { return text; }, set text(v) { text = v; ver++; } };
+  return { files, store, notebook, root, doc, applied, created, get text() { return text; }, set text(v) { text = v; ver++; }, set failWrite(e) { failWrite = e; } };
 }
 async function conflicted(t) {
   await t.store.load();
@@ -103,6 +103,39 @@ async function conflicted(t) {
   await t.store.save(t.notebook.snapshot());
   const r = buttons(t.root).find((b) => b.textContent.startsWith("Reload"));
   ok(r?.disabled === true && /can't be read as a notebook/.test(all(t.root).map((e) => e.textContent).join(" ")), "S-17: not a notebook: Reload disabled, said so");
+}
+
+// a Codex review, 15: a failed Overwrite keeps the dialog, with every choice, and says why
+{
+  const t = setup(); await conflicted(t);
+  t.failWrite = Object.assign(new Error("disk full"), { code: "DISK_FULL" });
+  await click(t.root, "Overwrite");
+  const r = buttons(t.root).find((b) => b.textContent.startsWith("Reload"));
+  ok(t.root.children.length === 1 && r && !r.disabled && buttons(t.root).length === 4 && /disk full/.test(all(t.root).map((e) => e.textContent).join(" ")), "15: Overwrite failed: the dialog stays, Reload enabled, the failure said");
+  await click(t.root, "Reload");
+  ok(t.applied.at(-1)?.d.cells[0].code === "theirs" && t.root.children.length === 0, "15: and Reload still gives the disk version");
+}
+// a Codex review, 9: held, the disk becomes invalid JSON: Reload is disabled, and does nothing if pressed
+{
+  const t = setup(); await conflicted(t);
+  await click(t.root, "Cancel");
+  t.text = "{broken";
+  await t.store.check();
+  const r = buttons(t.root).find((b) => b.textContent.startsWith("Reload"));
+  ok(r?.disabled === true, "9: held, the disk not a notebook: Reload disabled");
+  await click(t.root, "Reload");
+  ok(t.applied.length === 0 && t.root.children.length === 1 && t.store.state === "held", "9: Reload pressed anyway: nothing applied, the dialog stays");
+}
+// a review's backlog item: after Save as copy (no onCopy), a later change on disk opens the dialog again
+{
+  const t = setup(); await t.store.load();
+  watchDiskChanged({ store: t.store, notebook: t.notebook, root: t.root, doc: t.doc });
+  t.text = nb("theirs"); t.store.markEdited(); await t.store.save(t.notebook.snapshot());
+  await click(t.root, "Save as copy");
+  ok(t.root.children.length === 0, "Save as copy closes the dialog");
+  t.text = nb("theirs again");
+  await t.store.check();
+  ok(t.root.children.length === 1, "a later change on disk opens it again");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);
