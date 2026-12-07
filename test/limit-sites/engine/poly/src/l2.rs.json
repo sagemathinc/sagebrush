@@ -274,7 +274,7 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: feed :: if k == u64::MAX || abits <= FEED_MIN_BITS.max(2 * k) { #0": {
+ "engine/poly/src/l2.rs :: feed :: if k == u64::MAX || abits <= feed_min_bits(d).max(2 * k) { #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "whether gradual feeding runs (a speed choice from the input's shape and fixed constants); refuses nothing"
