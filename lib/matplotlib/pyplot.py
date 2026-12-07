@@ -5729,8 +5729,12 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax = Axes(fig, (fx, fy, fw * g["fraction"], fh))
             cax._cb_exact = cax._cb_left = True
         else:
-            parent._rect = (fx, fy, fw * 0.82, fh)
-            cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
+            # (right of the Axes, as matplotlib's make_axes: the Axes' width less the colorbar's fraction and pad, the
+            # colorbar drawn where its geometry puts it)
+            room = fw * (g["fraction"] + g["pad"])
+            parent._rect = (fx, fy, fw - room, fh)
+            cax = Axes(fig, (fx + fw - fw * g["fraction"], fy, fw * g["fraction"], fh))
+            cax._cb_exact = True
         # (a horizontal one's panel exactly its box, as a 3-D Axes' colorbar's)
         cax._opts["exact"] = parent._opts.get("exact", False) or getattr(cax, "_cb_exact", False)
         if getattr(parent, "name", None) == "3d":
@@ -5738,7 +5742,7 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
-        if g["location"] in ("bottom", "top", "left") and getattr(parent, "name", None) != "3d":
+        if getattr(parent, "name", None) != "3d":
             # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
             # its _draw_rect)
             parent._cb_box = True
