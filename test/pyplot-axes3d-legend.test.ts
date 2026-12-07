@@ -33,3 +33,8 @@ test("a 3-D Axes' legend is placed in the Axes' box as matplotlib draws it (ax.b
   // the default at 569.06, 136.62; in figsize=(8, 3) at 518.56, 42.94. The width is Sagebrush's text measure)
   assert.equal(out, "505.86 64.54\n150.14 420.26\n519.74 242.4\n187.1 175.42\n569.06 136.62\n518.56 42.94\n");
 });
+
+test("a 3-D legend's handles as matplotlib's: a surface's given edge color and width, a wireframe's color, width and dashes, and no label of their own (Codex on #5635)", () => {
+  const out = run("import numpy as np\nimport matplotlib.pyplot as plt\nX, Y = np.meshgrid([0, 1, 2], [0, 1, 2]); Z = X + Y\nr = lambda a: [round(float(v), 4) for v in np.asarray(a).ravel()]\nax = plt.figure().add_subplot(projection='3d')\nax.plot_surface(X, Y, Z, label='d')\nax.plot_surface(X, Y, Z + 2, shade=False, color='blue', edgecolor='red', linewidth=3, label='e')\nax.plot_surface(X, Y, Z + 4, cmap='viridis', edgecolor='k', label='c')\nax.plot_wireframe(X, Y, Z + 6, color='red', linestyle='--', linewidth=2, label='w')\nax.plot_wireframe(X, Y, Z + 8, linestyle=':', label='w2')\nL = ax.legend()\nfor h in L.legend_handles:\n    if type(h).__name__ == 'Rectangle':\n        print('R', r(h.get_facecolor()), r(h.get_edgecolor()), h.get_linewidth(), repr(h.get_label()))\n    else:\n        print('L', r(np.asarray(h.get_color(), dtype=float) if not isinstance(h.get_color(), str) else [0]), h.get_linewidth(), h.get_linestyle(), repr(h.get_label()))\n");
+  assert.equal(out, "R [0.12, 0.4605, 0.6966, 1.0] [0.0, 0.0, 0.0, 0.0] 1.0 ''\nR [0.0, 0.0, 1.0, 1.0] [1.0, 0.0, 0.0, 1.0] 3.0 ''\nR [0.1276, 0.5669, 0.5506, 1.0] [0.0, 0.0, 0.0, 1.0] 1.0 ''\nL [1.0, 0.0, 0.0, 1.0] 2.0 -- ''\nL [0.1216, 0.4667, 0.7059, 1.0] 1.5 -- ''\n");
+});

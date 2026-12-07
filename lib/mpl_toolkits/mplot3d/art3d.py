@@ -226,11 +226,16 @@ class Poly3DCollection(ScalarMappable):
     @property
     def _prim(self):
         """what a legend draws for it, as Matplotlib's handler of a PolyCollection: a patch of its first face color
-        (shaded, as drawn), no edge"""
+        (shaded, as drawn), its first edge color given (none for 'face' or none given) and its width; the handle's
+        own label empty, as Matplotlib's (entry_label: the text a legend of explicit handles gives it)"""
         from _graphics import Polygon
         fc = self.get_facecolor()
         face = tuple(float(v) for v in fc[0]) if len(fc) else (0.0, 0.0, 0.0, 0.0)
-        return Polygon([], [], color=_legend_css(face), face_given=face, edge_given=(0.0, 0.0, 0.0, 0.0), label=self._label)
+        edge = tuple(float(v) for v in self._ec[0]) if self._ec != "face" and self._ec else (0.0, 0.0, 0.0, 0.0)
+        lw = float(self._lws[0]) if self._lws else 1.0
+        return Polygon([], [], color=_legend_css(face), face_given=face, edge_given=edge,
+                       edgecolor=_legend_css(edge) if edge[3] > 0 else None, linewidth=lw, thickness=_lw_px(lw),
+                       label_given="", entry_label=self._label)
 
     def set_zsort(self, zsort):
         self._zsort = _ZSORT[zsort]
@@ -343,9 +348,13 @@ class Line3DCollection:
         import numpy as np
         c = tuple(float(v) for v in self._colors[0]) if self._colors else (0.0, 0.0, 0.0, 1.0)
         lw = float(self._lws[0]) if self._lws else 1.0
-        line = Line([], [], color=_legend_css(c), thickness=_lw_px(lw), label=self._label)
-        # (its color and width as its legend handle, a Line2D, reads them back: an RGBA array and points)
-        line._style_spec = {"color": np.array(c), "linewidth": lw}
+        ls = self._ls[0] if self._ls else "-"
+        solid = ls in (None, "-", "solid")
+        line = Line([], [], color=_legend_css(c), thickness=_lw_px(lw), linestyle="-" if solid else ls,
+                    label_given="", entry_label=self._label)
+        # (its color, width and style as its legend handle, a Line2D, reads them back: an RGBA array, points, and
+        # '--' for any dashes, as Matplotlib's handler gives its line dashes; drawn in its own style)
+        line._style_spec = {"color": np.array(c), "linewidth": lw, "linestyle": "-" if solid else "--"}
         return line
 
     def set_color(self, c):
