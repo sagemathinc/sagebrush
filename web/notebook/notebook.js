@@ -2257,9 +2257,36 @@ export function createNotebook(root, opts = {}) {
       const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
       const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
       const size = type ? imageSizeOf(type, bytes) : null;
-      if (size && size.w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(size.w / scale))}">`;
+      // (a JPEG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored height)
+      const w = size && type === "image/jpeg" && jpegTurned(bytes) ? size.h : size?.w;
+      if (w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(w / scale))}">`;
     }
     return `![image](attachment:${name})`;
+  }
+  // Whether a JPEG's EXIF orientation (APP1 "Exif", tag 0x0112) turns it a quarter turn (values 5 to 8), as browsers
+  // draw it; false for none or anything that can't be read.
+  function jpegTurned(b) {
+    if (b[0] !== 0xff || b[1] !== 0xd8) return false;
+    for (let i = 2; i + 4 < b.length; ) {
+      if (b[i] !== 0xff) return false;
+      const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+      if (m === 0xda || m === 0xd9) return false;
+      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") {
+        const t = i + 10, le = b[t] === 0x49;
+        const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+        const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
+        const ifd = u32(4);
+        if (t + ifd + 2 > b.length) return false;
+        for (let k = 0, n = u16(ifd); k < n; k++) {
+          const e = ifd + 2 + k * 12;
+          if (t + e + 10 > b.length) return false;
+          if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 5 && v <= 8; }
+        }
+        return false;
+      }
+      i += 2 + len;
+    }
+    return false;
   }
   // Markdown put into a cell as the person would type it: at the caret of the block or editor being written in, else
   // after the cell's text (kept as it is, every space of it), then drawn; an input event, so it is saved and recorded.
