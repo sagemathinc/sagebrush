@@ -70,7 +70,8 @@ export function attachProjectFiles(
     trash: guard((...a: Parameters<FileSync["trash"]>) => f.trash(...a)),
     ...(f.mkdir ? { mkdir: guard((...a: Parameters<NonNullable<FileSync["mkdir"]>>) => f.mkdir!(...a)) } : {}),
   };
-  const port = projectPort(files, { writable: o.folder, allowed: o.allowed, wrote: o.wrote, failed: o.failed });
+  // (… nor any change here for its push: the port asks again just before each, after every lookup it waited on)
+  const port = projectPort(files, { writable: o.folder, allowed: o.allowed, wrote: o.wrote, failed: o.failed, cancelled: stopped });
   const h = fileHandler(port);
   const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
   w.postMessage({ projectFiles: true });

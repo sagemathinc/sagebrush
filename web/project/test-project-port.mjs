@@ -385,5 +385,25 @@ function session(opts = {}) {
   await a.close();
 }
 
+// A truncating open stopped while it looked the file up: the file keeps its content
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/item.txt", "keep this");
+  let release;
+  const held = new Promise((r) => (release = r));
+  const read = fs.read.bind(fs);
+  fs.read = async (p) => { await held; return read(p); };
+  const answers = [];
+  const a = attachProjectFiles({ postMessage: (m) => answers.push(m) }, { files: fs, gen: 1, folder: "/course/hw1" });
+  a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/item.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
+  await new Promise((r) => setTimeout(r, 10));
+  a.stop();
+  release();
+  for (let i = 0; i < 50 && !answers.some((m) => m.fileAns === 1); i++) await new Promise((r) => setTimeout(r, 10));
+  await a.close();
+  ok(answers.some((m) => m.fileAns === 1) && dec(fs.get("/course/hw1/item.txt")) === "keep this" && !fs.calls.writeIfUnchanged,
+    `a truncating open stopped while it looked the file up: the file keeps its content (${JSON.stringify(dec(fs.get("/course/hw1/item.txt")))})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
