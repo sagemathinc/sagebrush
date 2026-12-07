@@ -515,7 +515,8 @@ function session(opts = {}) {
 // A pause longer than the wait: the write stays pending (readable) and is saved once the pause ends; a removal meanwhile
 // is refused (EBUSY), nothing lost
 {
-  const t = session({ pushMs: 5, waitMs: 200 });
+  const waits = [], counts = [];
+  const t = session({ pushMs: 5, waitMs: 200, waiting: (ps) => waits.push(ps), pending: (n) => counts.push(n) });
   t.fs.addFolder("/course/hw1");
   const until = Date.now() + 700, create = t.fs.create.bind(t.fs);
   t.fs.create = async (p, b) => { if (Date.now() < until) throw { code: "RATE_LIMITED", retryMs: 50 }; return create(p, b); };
@@ -524,10 +525,11 @@ function session(opts = {}) {
   await t.port.settle();
   const waited = Date.now() - t0;
   ok(waited < 500 && t.port.pendingCount() === 1 && (await t.readAll("/course/hw1/result.txt")) === "saved", `a pause longer than the wait: settle returns (${waited} ms), the write still pending and readable`);
+  ok(JSON.stringify(waits) === JSON.stringify([["/course/hw1/result.txt"]]) && counts.at(-1) === 1, `…and said: still pending (${JSON.stringify(waits)}), the pending count ${counts.at(-1)}`);
   const rm = await t.req("remove", { path: "/course/hw1/result.txt", folder: false, recursive: false });
   ok(rm.error === "EBUSY" && t.port.pendingCount() === 1, `…a removal meanwhile: EBUSY, the write kept (${rm.error})`);
   await new Promise((res) => setTimeout(res, 900));
-  ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0, "…saved once the pause ends, nothing reported lost");
+  ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0 && counts.at(-1) === 0, "…saved once the pause ends, nothing reported lost, the pending count back to 0");
 }
 
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)

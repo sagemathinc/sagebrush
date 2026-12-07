@@ -42,6 +42,12 @@ export interface ProjectPortOptions {
   /** how long a cell's end, the session's end, or a removal or rename waits for pushes the service asked to pause, in
    * ms (default 60 s): past it the write stays pending and its push goes on; a removal or rename is refused (EBUSY) */
   waitMs?: number;
+  /** how many writes are pending (not in the project yet), each time that changes: the page asks before it is left
+   * while any are */
+  pending?: (n: number) => void;
+  /** writes still pending when a wait for them ended (a cell's end, the session's): the service asked to pause; their
+   * pushes go on.  Python paths */
+  waiting?: (paths: string[]) => void;
   /** whether the operation being served was given up (a Stop): asked again just before each change it would make, after
    * every lookup it waited on, so a stopped one changes nothing (default: never) */
   cancelled?: () => boolean;
@@ -335,6 +341,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     listings.delete(parentOf(pp));
     if (pending.get(pp) === w) {
       pending.delete(pp);
+      o.pending?.(pending.size);
       // (the revision Python holds is the pushed version's now)
       revs.get(pp)!.set(r.version, w.rev);
       shas.set(`${pp}\0${w.rev}`, r.sha256);
@@ -346,7 +353,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   }
   // (a push the project refused for good: Python's write is lost, said in the status line)
   function pushLost(pp: string, w: Pending, e: unknown): string {
-    if (pending.get(pp) === w) pending.delete(pp);
+    if (pending.get(pp) === w) {
+      pending.delete(pp);
+      o.pending?.(pending.size);
+    }
     // (Python's file wasn't saved: its handles reach no other)
     ids.delete(pp);
     listings.delete(parentOf(pp));
@@ -372,7 +382,11 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       failed = await settleUnder(pp);
       for (const [k, t] of [...pushing]) if (within(k, pp)) await t;
     })();
-    return (await within_(all, waitMs)) ? failed : "EBUSY";
+    if (await within_(all, waitMs)) return failed;
+    // (still pending: said, so the page can say so and ask before it is left)
+    const still = [...pending.entries()].filter(([k]) => within(k, pp)).map(([, w]) => w.p);
+    if (still.length) o.waiting?.(still);
+    return "EBUSY";
   }
   // (a change that needs p's pending writes in the project first: none saved, nothing changed)
   // (`mark`: pushes finished when the change began, so a push of p in flight then, which fails at any point after, counts)
@@ -459,6 +473,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const next: Pending = { p, bytes: b, base: baseSha, rev, timer: null };
       next.timer = setTimeout(() => void push(pp), pushMs);
       pending.set(pp, next);
+      o.pending?.(pending.size);
       if (!w) listings.delete(parentOf(pp));
       return { fid: fidOf(pp, "file"), rev };
     },
