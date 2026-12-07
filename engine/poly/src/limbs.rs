@@ -130,6 +130,9 @@ impl WRow {
         if w2 <= self.w {
             return;
         }
+        // (sign extension keeps every entry, so its size too: taken before
+        // the limbs move, read anew if the width was written from outside)
+        let bits = self.max_bits();
         let n = self.len();
         let mut v = vec![0u64; w2 * n];
         for e in 0..n {
@@ -142,6 +145,7 @@ impl WRow {
         }
         self.w = w2;
         self.v = v;
+        self.bits = bits;
         self.bits_w = w2;
     }
 
@@ -160,6 +164,8 @@ impl WRow {
         for e in 0..n {
             v[e * w2..(e + 1) * w2].copy_from_slice(&self.v[e * self.w..e * self.w + w2]);
         }
+        // (the truncated limbs read anew: rare, and right even past the fit)
+        self.bits = v.chunks_exact(w2).map(entry_bits).max().unwrap_or(0);
         self.w = w2;
         self.v = v;
         self.bits_w = w2;
@@ -414,6 +420,17 @@ mod tests {
         assert_eq!(r.max_bits(), 1);
         r.w = 2;
         assert_eq!(r.to_big(), vec![BigInt::from(1u8) << 64usize]);
+        assert_eq!(r.max_bits(), 65);
+        assert_eq!(r.max_bits(), scan(&r));
+        // then widened: the size is the entries', not the one kept at width 1
+        r.widen(3);
+        assert_eq!(r.to_big(), vec![BigInt::from(1u8) << 64usize]);
+        assert_eq!(r.max_bits(), 65);
+        assert_eq!(r.max_bits(), scan(&r));
+        // and narrowed after another outside write: the limbs left, read anew
+        let mut r = WRow::from_i64(&[0, 1, 0, 0], 1);
+        r.w = 4;
+        r.narrow(2);
         assert_eq!(r.max_bits(), 65);
         assert_eq!(r.max_bits(), scan(&r));
     }
