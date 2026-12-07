@@ -391,13 +391,17 @@ class Parser {
    * reached, so the Python stays shallow however long the chain.  An operand that binds names (a quantifier's
    * witnesses, :=) keeps the nested form, as a lambda would make them its own: decided from the parse, the
    * quantifiers with witnesses recorded since the chain's first operand began (w0, witnessDepths) at this scope
-   * depth, never from the code's text (a ":=" in a string literal binds nothing).  At most MAX_OPS operators. */
-  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[], w0: number, depth = 0): string {
+   * depth, never from the code's text (a ":=" in a string literal binds nothing).  One exception keeps the form
+   * the code's text gave before (a ":=" in it, a string's too): a chain with a call among its operands, whose
+   * flat form would cost the call two Python frames (_chain's and the operand's lambda), so a recursion through
+   * it goes no less deep than before (callsParsed).  At most MAX_OPS operators. */
+  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[], mark: ChainMark, depth = 0): string {
     if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
     // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr; one step stays nested, as
     // flat it is no shallower and its lambda costs a recursive function's stack)
-    const binds = this.witnessDepths.slice(w0).some((d) => d === this.capturing);
-    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || binds) {
+    const binds = this.witnessDepths.slice(mark.w).some((d) => d === this.capturing);
+    const callsText = this.callsParsed > mark.c && (first.includes(":=") || steps.some((s) => s.r.includes(":=")));
+    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || binds || callsText) {
       return steps.reduce((l, s) => s.nest(l), first);
     }
     return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
@@ -742,6 +746,12 @@ class Parser {
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
+  // the calls parsed so far (a call's "(", an application's @): Parser.chain
+  private callsParsed = 0;
+  /** where a chain's operands begin: the witnesses and calls parsed so far */
+  chainMark(): ChainMark {
+    return { w: this.witnessDepths.length, c: this.callsParsed };
+  }
   private ruleDepth = 0; // map rules being parsed (capturing counts functions too)
   private uses: { name: string; bound: boolean; kind: "r" | "a" | "s" | "w" | "p" | "l" | "d"; tok?: Tok; done?: boolean; res?: string; post?: string }[] = [];
   private assigned: string[] = [];
@@ -1493,7 +1503,7 @@ class Parser {
   }
 
   orExpr(): string {
-    const w0 = this.witnessDepths.length;
+    const w0 = this.chainMark();
     const first = this.andExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.at("or") || this.at("xor")) {
@@ -1505,7 +1515,7 @@ class Parser {
   }
 
   andExpr(): string {
-    const w0 = this.witnessDepths.length;
+    const w0 = this.chainMark();
     const first = this.notExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.eat("and")) {
@@ -1539,7 +1549,7 @@ class Parser {
   // (cat binds tighter than * / div mod, + - and the set operators, looser than ^ and the unary operators, as Magma 2.18-5
   // reads it: 2/1 cat [1] is 2/(1 cat [1]), (1/2) + 2 cat [1] is (1/2) + (2 cat [1]))
   catExpr(): string {
-    const w0 = this.witnessDepths.length;
+    const w0 = this.chainMark();
     const first = this.unary();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.at("cat")) {
@@ -1561,7 +1571,7 @@ class Parser {
     const ops = ["join", "diff", "sdiff", "meet"];
     const level = (k: number): string => {
       if (k === ops.length) return this.addExpr();
-      const w0 = this.witnessDepths.length;
+      const w0 = this.chainMark();
       const first = level(k + 1);
       const steps: Parameters<Parser["chain"]>[1] = [];
       let d = 0;
@@ -1581,7 +1591,7 @@ class Parser {
   // Python gives a meaning ("ab" * 3, [1] + [2], true + 1) with Magma's
   // error at the operator
   addExpr(): string {
-    const w0 = this.witnessDepths.length;
+    const w0 = this.chainMark();
     const first = this.mulExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.at("+") || this.at("-")) {
@@ -1594,7 +1604,7 @@ class Parser {
   }
 
   mulExpr(): string {
-    const i0 = this.i, w0 = this.witnessDepths.length;
+    const i0 = this.i, w0 = this.chainMark();
     const first = this.catExpr();
     const i1 = this.i;
     const steps: Parameters<Parser["chain"]>[1] = [];
@@ -1740,6 +1750,7 @@ class Parser {
       }
       if (this.at("(")) {
         const lp = this.next();
+        this.callsParsed++;
         const a = this.args(")");
         this.expect(")");
         if (a.refs.length) {
@@ -1807,6 +1818,7 @@ class Parser {
     }
     if (this.at("@")) {
       const op = this.next();
+      this.callsParsed++;
       return `_m._apply(${this.deeper(() => this.tightOperand(true))}, ${e}, (${op.line}, ${op.col}))`;
     }
     if (this.at("@@")) {
@@ -2366,6 +2378,11 @@ const MAX_CHAIN = 40;
 
 /** A step of an assignment target: x`f (code: the field name's Python) or x[i]. */
 type PathEl = { kind: "attr"; code: string; line: number; col: number } | { kind: "idx"; code: string; tok: Tok; multi?: boolean };
+
+interface ChainMark {
+  w: number;
+  c: number;
+}
 
 interface Target {
   kind: "name" | "path" | "gens";

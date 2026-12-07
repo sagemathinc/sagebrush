@@ -409,6 +409,11 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   const hom = py("G := PermutationGroup<2 | (1,2)>;\nprint (true select 1 else hom< (exists(w){i : i in [1] | true} select G else G) -> G | [G.1] >)" + " + 0".repeat(52) + ";");
   assert.ok(!hom.includes(TOO_DEEP), hom);
   assert.match(hom, /_m\._chain\(/);
+  // (a chain with a call among its operands keeps the form the code's text gave before, nested with ":=" in it, so
+  // a recursion through it goes as deep as before: magma-tests/test_chain_recursive_walrus)
+  const rec = py('function f(n)\n    return n eq 0 select "" else ("a:=" cat $$(n-1)' + ' cat ""'.repeat(32) + ");\nend function;\nprint #f(300);");
+  assert.doesNotMatch(rec, /_m\._chain/);
+  assert.match(py("x := " + Array(35).fill("Abs(1)").join(" + ") + ";"), /_m\._chain\(/);
   // a nested chain counts against the Python's bound as brackets do: 32 operators in 14 parentheses or 74 ifs, one
   // more refused; 33 operators, flat, in 45 parentheses or 89 ifs
   const fate = (s: string) => { const p = py(s); return p.includes(TOO_DEEP) ? "deep" : "py"; };
