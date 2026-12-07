@@ -134,6 +134,9 @@ const anyRequest = async (headers = {}) => (await dispatch(mf, `${SITE}/api/flee
   // (no request of A's in between: the person's read is the first fleet request, and it already sees A revoked)
   ok((await personRead(F, A)) === 404, "L-3: the person's read of the overdue host: not served");
   ok((await revokedOf(A.host)) === 1 && (await revokedOf(C.host)) === 0, "L-3: A revoked; C, seen within 24 h, live");
+  const list = await (await dispatch(mf, `${SITE}/api/fleet/v1/hosts`, { headers: { "x-test-account": F.account } })).json();
+  const by = Object.fromEntries(list.hosts.map((h) => [h.host, h]));
+  ok(by[A.host]?.revoked === true && by[A.host].self_revocation === null && by[C.host]?.revoked === false, "L-3: the person's host list shows A revoked (not by its own stop), C live", list);
   const exp = (await S.livenessRow(db, A.host)).expired_ms;
   ok(Number.isSafeInteger(exp) && exp > NOW, "L-3: expired_ms records when", exp);
   const r = await publish(A);
