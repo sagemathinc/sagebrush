@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers } from "../src/rename";
 import { analyzeCell } from "../src/dataflow";
+import { spawnSync } from "node:child_process";
 
 // src/rename.ts: renaming a global in cells, for the fix of multiple definitions.
 
@@ -523,4 +524,21 @@ test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the
   assert.equal(run(["x=1", "x=2", "def f():\n    [x for x in [0]]\n    return eval('x')\nprint(f(), x)"]), null);
   // 11: a `global` list: the whole name, not the start of x\u203fz
   assert.equal(run(["x=1", "x=2\ndef f():\n    global x\u203fz, x\n    x=3\nf()", "print(x)"])?.c1, `x${P}2=2\ndef f():\n    global x\u203fz, x${P}2\n    x${P}2=3\nf()`);
+});
+
+test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() cell before the second definition reads, one after it defines)", () => {
+  const run = (cells: string[]) => {
+    const doc = { format: "sagebrush-board", version: 1, title: "T", mode: "sage", nodes: cells.map((code, i) => ({ id: "c" + i, x: 0, y: i * 300, w: 300, text: "", code })) };
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "board", "run", "-", "--json", "--timeout", "30"], { encoding: "utf8", input: JSON.stringify(doc), timeout: 300_000 });
+    const rep = JSON.parse(r.stdout);
+    return cells.map((_, i) => { const it = rep.items.find((x: any) => x.id === "c" + i); return it?.error ? "ERROR " + it.error : (it?.stdout ?? "").trim(); });
+  };
+  // (the page's Sage test: R.<x>, x = var('x'), then var('x') alone after both)
+  assert.deepEqual(run(["R.<x> = QQ[]", "print((x^2 - 1).factor())", "x = var('x')\nprint(solve(x^2 == 4, x))", "print(diff(sin(x), x))", "var('x')\nprint(integrate(x, x))", "print((x^3).diff(x))"]),
+    ["", "(x - 1) * (x + 1)", "[x == -2, x == 2]", "cos(x)", "1/2*x^2", "3*x^2"]);
+  // (the museum-tour orders: f(x) = ... above or between the two R.<x>)
+  assert.deepEqual(run(["R.<x> = QQ[]\nprint(x^2)", "f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^3)"]), ["x^2", "29", "x^3"]);
+  assert.deepEqual(run(["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"]), ["29", "x^2", "x^3"]);
+  // (Codex on #5599: an ordinary u, a var('u') cell, an `except ... as u` that does not run, then u: Sage prints u)
+  assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });
