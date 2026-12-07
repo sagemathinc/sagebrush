@@ -18,6 +18,10 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODE = shutil.which("node")
 PY = os.path.join(HERE, "python")
+# (the source tree is used only when it holds a built native module, a local in-place build; otherwise both this test
+#  and the kernel child import the installed package, as CI's engine-cpython job installs the wheel it built: a source
+#  tree with no _native fails at import, the child before it can answer the hello)
+SOURCE_BUILT = any(n.startswith("_native") and n.endswith(".so") for n in os.listdir(os.path.join(PY, "sagebrush")))
 
 
 def b64u(b):
@@ -55,7 +59,9 @@ class Kernel:
 
     def __init__(self, *extra, cwd=None):
         self.host, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
-        env = {**os.environ, "PYTHONPATH": PY + os.pathsep + os.environ.get("PYTHONPATH", "")}
+        env = {**os.environ}
+        if SOURCE_BUILT:
+            env["PYTHONPATH"] = PY + os.pathsep + os.environ.get("PYTHONPATH", "")
         self.p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.fd", "--gateway-fd", str(child.fileno()), *extra],
                                   pass_fds=[child.fileno()], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.PIPE, start_new_session=True, cwd=cwd)
@@ -142,7 +148,8 @@ def need_node():
     if NODE is None:
         print("  (no node: the page's key needs WebCrypto) SKIPPED")
         return False
-    sys.path.insert(0, PY)
+    if SOURCE_BUILT:
+        sys.path.insert(0, PY)
     return True
 
 
@@ -286,7 +293,8 @@ def test_framing_strict():
             assert k.closed_with() == close, raw
         finally:
             k.end()
-    sys.path.insert(0, PY)
+    if SOURCE_BUILT:
+        sys.path.insert(0, PY)
     from sagebrush.remote.pair import PAIR_LIMITS
     k = Kernel()
     try:
@@ -326,7 +334,8 @@ def test_deep_nesting_closes_and_exits():
 
 def test_reader_failure_never_hangs():
     """Any exception escaping the reader (here, the gateway's frame handler failing) closes 1011 and exits."""
-    sys.path.insert(0, PY)
+    if SOURCE_BUILT:
+        sys.path.insert(0, PY)
     import asyncio as _a
     from sagebrush.remote import fd as F
 
@@ -375,7 +384,7 @@ def test_host_end_and_stop():
 def test_arguments():
     """--pages (the shared session's multiplexing) is refused, as src/gateway-fd.ts refuses it; so are an fd below 3
     and one that isn't a connected Unix socket."""
-    env = {**os.environ, "PYTHONPATH": PY}
+    env = {**os.environ, **({"PYTHONPATH": PY} if SOURCE_BUILT else {})}
     for args, words in [(["--gateway-fd", "3", "--pages"], "unknown argument --pages"), (["--gateway-fd", "2"], "3 or above")]:
         r = subprocess.run([sys.executable, "-m", "sagebrush.remote.fd", *args], env=env, capture_output=True, text=True, timeout=60)
         assert r.returncode != 0 and words in r.stderr, (args, r.returncode, r.stderr)
