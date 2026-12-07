@@ -294,6 +294,62 @@ function session(opts = {}) {
   ok(after === before + 1, `a file added elsewhere is listed once the listings are read again (${before} -> ${after})`);
 }
 
+// A folder put in the file's place just after the fresh look, before the removal reaches the service: the removal's
+// version condition refuses it (the service checks it with the move); a file changed there, its rename likewise
+{
+  const r = session({ listMs: 0 });
+  r.fs.put("/course/hw1/item", "x");
+  const trash = r.fs.trash.bind(r.fs), rename = r.fs.rename.bind(r.fs);
+  r.fs.trash = async (p, opts) => { r.fs.files.delete("/course/hw1/item"); r.fs.put("/course/hw1/item/main.ipynb", "{}"); return trash(p, opts); };
+  const x = await r.req("remove", { path: "/course/hw1/item", folder: false, recursive: false });
+  ok(x.error === "EACCES" && r.fs.get("/course/hw1/item/main.ipynb") !== undefined && !r.fs.trashed.includes("/course/hw1/item"),
+    `a folder put in the file's place after the look: EACCES, the folder and its notebook kept (${x.error})`);
+  r.fs.put("/course/hw1/f.txt", "one");
+  r.fs.rename = async (a, b, opts) => { r.fs.put("/course/hw1/f.txt", "two"); return rename(a, b, opts); };
+  const y = await r.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" });
+  ok(y.error === "ECONFLICT" && dec(r.fs.get("/course/hw1/f.txt")) === "two" && r.fs.get("/course/hw1/g.txt") === undefined, `a file changed after the look: its rename ECONFLICT, nothing moved (${y.error})`);
+}
+// A listing asked before the listings are read again (a cell's start) isn't kept when it is answered after
+{
+  const l = session();
+  l.fs.addFolder("/course/hw1");
+  const list = l.fs.list.bind(l.fs);
+  let release;
+  const held = new Promise((res) => (release = res));
+  // (the folder's own listing held after its snapshot, as a slow reply)
+  l.fs.list = async (d) => { const out = await list(d); if (d === "course/hw1") await held; return out; };
+  const first = l.req("list", { path: "/course/hw1" });
+  await new Promise((res) => setTimeout(res, 10));
+  l.port.invalidate();
+  l.fs.put("/course/hw1/late2.txt", "l");
+  release();
+  await first;
+  l.fs.list = list;
+  const names = await l.req("list", { path: "/course/hw1" });
+  ok(names.includes("late2.txt"), `a listing answered after the listings were read again isn't kept: the next sees late2.txt (${names})`);
+}
+// A removal while the file's own save is in flight, which then fails: refused, the project's file kept
+{
+  const b = session({ pushMs: 5 });
+  b.fs.put("/course/hw1/item.txt", "orig");
+  await b.readAll("/course/hw1/item.txt");
+  const o = await b.req("openw", { path: "/course/hw1/item.txt", create: false, trunc: false, excl: false });
+  const wiu = b.fs.writeIfUnchanged.bind(b.fs);
+  let release;
+  const held = new Promise((res) => (release = res));
+  let started = false;
+  b.fs.writeIfUnchanged = async (...a) => { started = true; await held; return wiu(...a); };
+  await b.req("write", { path: "/course/hw1/item.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+  for (let i = 0; i < 100 && !started; i++) await new Promise((res) => setTimeout(res, 5));
+  b.fs.put("/course/hw1/item.txt", "theirs");
+  const rm = b.req("remove", { path: "/course/hw1/item.txt", folder: false, recursive: false });
+  await new Promise((res) => setTimeout(res, 10));
+  release();
+  const x = await rm;
+  ok(started && x.error === "ECONFLICT" && dec(b.fs.get("/course/hw1/item.txt")) === "theirs" && !b.fs.trashed.includes("/course/hw1/item.txt"),
+    `a removal while the file's save was in flight and failed: ECONFLICT, theirs kept (${x.error})`);
+}
+
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
   const fs = new FakeFileSync();
