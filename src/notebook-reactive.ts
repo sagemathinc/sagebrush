@@ -616,6 +616,9 @@ export class Reactive {
         continue;
       }
       const a = await this.host.analyze(code);
+      // (a cell whose code changed, on a run or a load: whether it shows a value is unknown again until it runs, and the
+      // output names' order waits for it, #5587)
+      if (prev && prev.code !== code) this.graph.forgetRan(id);
       this.registered.set(id, Object.freeze("error" in a ? { source, code, version, error: frozenError(a.error) } : { source, code, version, analysis: analysisView(a) }));
     }
     this.graph.set(cells.filter((c) => this.registered.has(c.id)).map((c) => this.graphCell(c.id)));
@@ -761,8 +764,6 @@ export class Reactive {
     }
     this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);
-    // (a changed cell's showing a value is unknown again until it runs: the output names' order waits for it, #5587)
-    for (const id of changed) this.graph.forgetRan(id);
     await this.registerAll(sources, cells.filter((c) => present.has(c.id)), eff, versions);
     // (and again once registered: what runs is what the person ran)
     if (this.consent !== undefined) this.host.consent?.("registered", this.consent);
