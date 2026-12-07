@@ -394,7 +394,8 @@ export class Machine extends CoreMachine {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
         const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
-        if (r.key) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
+        // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
+        if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
       }
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);

@@ -88,7 +88,7 @@ export function mountEditor(root: HTMLElement, opts: { text: string; onChange?(t
         let k: Known;
         try {
           const b = await ri.read(p);
-          k = b === null ? { absent: true } : admitInput(b, kept, [...inputs.known.values()].filter((x) => "text" in x).length);
+          k = b === null ? { absent: true } : admitInput(b, kept, [...inputs.known.values()].filter((x) => "text" in x).length, undefined, p);
           if (b && "text" in k) kept += b.length;
         } catch (e) { k = { why: String((e as Error)?.message ?? e).slice(0, 200) }; }
         if (gone) return;

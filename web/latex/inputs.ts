@@ -10,7 +10,9 @@ import { openBytes, EDIT_MAX } from "./save";
 export const INPUT_BOUNDS = { files: 64, perFile: EDIT_MAX, total: 16 * 2 ** 20 };
 
 /** What the host knows of a candidate path: its text, why it isn't read (refused, too large, not text), or absent. */
-export type Known = { text: string } | { why: string } | { absent: true };
+// (exists: a package's .sty beside the .tex, asked for only to know it is there (engine/demo-machine.mjs): never read
+//  as text, and outside the bounds on included files)
+export type Known = { text: string } | { why: string } | { absent: true } | { exists: true };
 
 /** The engine's inputs, for the .tex at `docPath`, from what the host has read (`known`, by workspace path):
  * `files` (key -> text: the read ones), `resolve(name)` (the key, or why there is none) and `wanted(names)` (the
@@ -38,7 +40,7 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
       if (p === docPath) return { key: "main.tex" };
       const k = known.get(p);
       if (k === undefined) return { why: "not read yet" };
-      if ("text" in k) return { key: p };
+      if ("text" in k || "exists" in k) return { key: p };
       if ("why" in k) return { why: k.why };
     }
     return { why: notFoundWhy(docPath, c.searched, [], relativeToFile, name) };
@@ -108,7 +110,8 @@ export function citesWanted(c: Cited | undefined): Cited | undefined {
   return c?.over ? { all: true, keys: c.keys } : c;
 }
 
-export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS): Known {
+export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS, path = ""): Known {
+  if (/\.sty$/i.test(path)) return { exists: true };
   if (count >= b.files) return { why: "too many included files (" + b.files + ")" };
   if (bytes.length > b.perFile || kept + bytes.length > b.total) return { why: "too large" };
   const o = openBytes(bytes);

@@ -202,7 +202,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       else if (!inRoot(real)) k = { why: "a link to outside the folder the command runs in" };
       else if (!statSync(real).isFile()) k = { absent: true };
       else if (statSync(real).size > INPUT_BOUNDS.perFile) k = { why: "too large" };
-      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, [...known.values()].filter((x) => "text" in x).length); if ("text" in k) inputBytes += b.length; }
+      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, [...known.values()].filter((x) => "text" in x).length, undefined, w); if ("text" in k) inputBytes += b.length; }
       known.set(w, k);
     }
   }

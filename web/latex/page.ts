@@ -701,7 +701,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
           else if (!now || now.fid !== e.fid || r.entry.fid !== e.fid || now.updated !== e.updated) k = { why: "changed while it was read" };
           else {
             const count = [...inputs.known.values()].filter((x) => "text" in x).length;
-            k = admitInput(r.content, inputBytes, count);
+            k = admitInput(r.content, inputBytes, count, undefined, p);
             if ("text" in k) inputBytes += r.content.length;
           }
         }

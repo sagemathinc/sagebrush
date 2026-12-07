@@ -15,8 +15,8 @@ function near(a, b) {
   return d[n][m] <= most;
 }
 
-// (the preamble's own commands: a near miss of one of these is a misspelling, whatever the document loads; any other
-//  command's near miss may be a package's or the document's (\newcommandx is xargs', \gate quantikz's, \Title a
+// (the preamble's own commands: a near miss of one of these is a misspelling, whatever published packages the
+//  document loads (not its own code: below); any other command's near miss may be a package's or the document's (\newcommandx is xargs', \gate quantikz's, \Title a
 //  conference class's), so it is said only when nothing unlisted is loaded)
 const CORE = new Set(["documentclass", "usepackage", "RequirePackage"]);
 
@@ -30,11 +30,14 @@ export function classify(problems, names) {
   // (any package the preview doesn't draw, said, harmless, beside the .tex or not looked for yet, or a class other than
   //  the standard ones, may define a command near one of LaTeX's)
   const others = problems.some((p) => p.kind === "package" || p.kind === "quietpackage");
+  // (the document's own code loaded (a style beside it, a class other than the standard ones): it may define even a
+  //  name one letter from \usepackage (\usepackages), so then no near miss is said at all)
+  const own = problems.some((p) => p.own);
   return problems.map((p) => {
     if (p.kind === "package") return { ...p, kind: names.PACKAGES.has(p.name) ? "unsupported" : "nopkg" };
     if ((p.kind === "command" || p.kind === "precommand") && p.name.length >= 4 && /^[A-Za-z]+$/.test(p.name) && !names.COMMANDS.has(p.name)) {
       const miss = (c) => near(p.name, c) && p.name.toLowerCase() !== c.toLowerCase();   // (\Title is no misspelt \title)
-      for (const c of CORE) if (miss(c)) return { ...p, kind: "undefined", near: c };
+      if (!own) for (const c of CORE) if (miss(c)) return { ...p, kind: "undefined", near: c };
       if (!others) for (const c of names.COMMANDS) if (miss(c)) return { ...p, kind: "undefined", near: c };
     }
     // (a preamble command not misspelt, and a harmless package: nothing is said, as before)

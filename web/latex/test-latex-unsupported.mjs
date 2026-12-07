@@ -13,6 +13,7 @@ import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
 import { place } from "./diags.ts";
 import { checkResult } from "./check.ts";
+import { admitInput } from "./inputs.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let checks = 0;
@@ -116,6 +117,24 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     "R1 7: \\usepackage and its name on two lines; the command, not its \\verb or commented text; an \\input file's problem not marked here", pl.map((p) => [p.line, text.slice(p.from, p.to)]));
   const r10 = render(doc("\\usepackage{tcolorbox}\n", "\\begin{tcolorbox}Boxed content.\\end{tcolorbox}"));
   check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (tcolorbox) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
+}
+
+// ---- the Codex review's final round (f2de21f0): each as pdfLaTeX has it
+{
+  // (a class beside the document defining \usepackages: no near miss of \usepackage is said)
+  const src = "\\documentclass{localclass}\n\\begin{document}\n\\usepackages{A}\n\\end{document}\n";
+  const resolve = (n) => (n === "localclass.cls" ? { key: "/p/localclass.cls" } : { why: "not found in this file's folder" });
+  const r = new Engine({}).update(src, { inputs: { files: new Map([["/p/localclass.cls", "\\LoadClass{article}\\newcommand{\\usepackages}[1]{#1}"]]), resolve, jobname: "main" } });
+  const k = kinds(classify(r.problems, NAMES));
+  check(!k.some((x) => x.startsWith("undefined")), "F 1: with the document's own class, even a near miss of \\usepackage is no error", k);
+  const r2 = new Engine({}).update(doc("\\usepackage{mine}\n", "\\uspackage"), { inputs: { files: new Map(), resolve: (n) => (n === "mine.sty" ? { why: "too large" } : { why: "not found in this file's folder" }), jobname: "main" } });
+  const k2 = kinds(classify(r2.problems, NAMES));
+  check(!k2.some((x) => x.startsWith("nopkg") || x.startsWith("undefined")), "F 1: a style beside the document, even one too large to read, is its own: not missing, and its names may be anything", k2);
+}
+{
+  // (a package's .sty is only looked for: outside the 64 included files, never read as text)
+  const k = admitInput(new Uint8Array(10), 0, 64, undefined, "/p/mine.sty"), k2 = admitInput(new Uint8Array(10), 0, 64, undefined, "/p/part.tex");
+  check("exists" in k && "why" in k2, "F 2: a package's .sty past 64 included files is still found, and takes none of them", [k, k2]);
 }
 
 // ---- without the names (the chunk didn't come): a package said as unsupported, commands as before
