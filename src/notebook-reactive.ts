@@ -708,6 +708,8 @@ export class Reactive {
     const definersBefore = new Map([...this.graph.definers].map(([n, ds]) => [n, ds.length]));
     // (where each reader's `_`, `__`, `___` come from: a deleted or moved cell that showed a value moves them)
     const providersBefore = this.graph.outputProviders();
+    // (each name's updaters in page order: a move that changes it reruns the family, in its new order)
+    const updatersBefore = new Map([...this.graph.updatersOf].map(([n, us]) => [n, us.join()]));
     // children of the cells whose registration changes, before it does
     const oldChildren = new Set<string>();
     const forgetNow = new Set<string>();
@@ -800,6 +802,7 @@ export class Reactive {
     const initialForget = forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null;
     if (initialForget && !this.host.executeWave) await this.host.forget(initialForget.names, initialForget.cells);
 
+    for (const [n, us] of this.graph.updatersOf) if ((updatersBefore.get(n) ?? us.join()) !== us.join()) oldMutations.add(n);
     const noLongerErrors = [...errorsBefore].filter((id) => !errors.has(id) && inGraph.has(id));
     const transitioned = [...errors.keys()].filter((id) => !errorsBefore.has(id) && before.has(id));
     // (a cell now with an error is out of the computation: what it changed
