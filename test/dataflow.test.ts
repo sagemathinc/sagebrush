@@ -110,6 +110,22 @@ test("marimo's documented examples", () => {
   assert.throws(() => analyzeCell("from m import *"), ImportStarError);
 });
 
+test("Sage var() and f(t) = ...: an assigned var() defines its names; a read before the injection stays a read (audit B1299)", () => {
+  const sa = (code: string) => {
+    const r = analyzeCell(code, "c", { mode: "sage" });
+    return { defs: [...r.defs].sort(), refs: [...r.refs].sort() };
+  };
+  // (an assignment of var()'s value defines the variable too, as running it does)
+  assert.deepEqual(sa('a = var("u")'), { defs: ["a", "u"], refs: ["var"] });
+  // (f(t) = t^2 is preparsed to __tmp__ = var("t"); f = ...: t is defined, and not a reference)
+  assert.deepEqual(sa("f(t) = t^2").defs, ["__tmp__", "f", "t"]);
+  assert.ok(!sa("f(t) = t^2").refs.includes("t"));
+  // (a read before the cell's own var() is the earlier provider's: a reference)
+  assert.deepEqual(sa('a = u\nvar("u")'), { defs: ["a", "u"], refs: ["u", "var"] });
+  // (a read after it is the cell's own)
+  assert.deepEqual(sa('var("u")\na = u'), { defs: ["a", "u"], refs: ["var"] });
+});
+
 test("Sage var(): names of any script define; a private one with keywords is the cell's own", () => {
   assert.ok(analyzeCell("var('α')", "c", { mode: "sage" }).defs.has("α"));
   assert.ok(analyzeCell("var('α β', domain='real')", "c", { mode: "sage" }).defs.has("β"));
