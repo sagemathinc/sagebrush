@@ -404,7 +404,8 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   // nor does a witness inside a function the operand makes, which binds there: the flat form)
   assert.match(py('x := "a:=b"' + ' cat "c"'.repeat(34) + ";"), /_m\._chain\("a:=b", _m\._cat, lambda: "c"/);
   assert.match(py('x := "c"' + ' cat "c"'.repeat(20) + ' cat "x := y"' + ' cat "c"'.repeat(13) + ";"), /_m\._chain\("c", [^]*lambda: "x := y"/);
-  assert.match(py("x := " + terms(34) + " + (func< | exists(t){t : t in [1, 2] | t gt 1} select 1 else 0 >)();"), /_m\._chain\(1, _m\._add/);
+  // (the function not called: a call among the operands keeps the form the code's text gave, below)
+  assert.match(py("x := " + terms(34) + " + #[func< | exists(t){t : t in [1, 2] | t gt 1} select 1 else 0 >];"), /_m\._chain\(1, _m\._add/);
   // (a witness the parser met in a constructor it then parsed another way, hom< >, binds nothing: the sum stays flat)
   const hom = py("G := PermutationGroup<2 | (1,2)>;\nprint (true select 1 else hom< (exists(w){i : i in [1] | true} select G else G) -> G | [G.1] >)" + " + 0".repeat(52) + ";");
   assert.ok(!hom.includes(TOO_DEEP), hom);
