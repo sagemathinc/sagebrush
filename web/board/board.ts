@@ -12,7 +12,7 @@
 
 import { InkCapture, inkHit, inkOutline, inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
-import { ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, type AskAnswer, type DocAsk } from "./doc";
+import { ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, isRound, roundPad, type AskAnswer, type DocAsk } from "./doc";
 import { answerProblem, scaleRange, ASK_LIMITS } from "./ask";
 import { INK, readPalette, type Palette } from "./palette";
 
@@ -1994,7 +1994,8 @@ export class Board {
 
 // An element's position and size, and its color.
 // (numbers, and a color checked when the document was read: doc.ts cleanDoc; checked again, as items also come from elsewhere)
-const placement = (it: Item) => `left:${+it.x}px;top:${+it.y}px;width:${+it.w}px;height:${+it.h}px;` + (it.color && it.kind !== "group" && /^[#\w(),.%\s-]+$/.test(it.color) ? `--c:${it.color};` : "");
+// (a stadium or circle: its sides padded as its height needs, doc.ts's roundPad)
+const placement = (it: Item) => `left:${+it.x}px;top:${+it.y}px;width:${+it.w}px;height:${+it.h}px;` + (it.kind === "note" && isRound(it.shape) ? `padding-left:${roundPad(+it.h)}px;padding-right:${roundPad(+it.h)}px;` : "") + (it.color && it.kind !== "group" && /^[#\w(),.%\s-]+$/.test(it.color) ? `--c:${it.color};` : "");
 // (a note that is only a picture: shown as the picture alone; as doc.ts's onlyImage)
 const onlyImage = (it: Content) => !!it.image && !it.title && !it.text && it.code === undefined && !it.detail && !it.ref;
 // What an element shows (kept when this is unchanged).

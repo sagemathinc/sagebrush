@@ -18,7 +18,8 @@
 
 import { closeSync, openSync, readSync } from "fs";
 import { basename } from "path";
-import { cleanDoc, formatError, isBoard, oneEmoji, VERSION, type DocAsk } from "../web/board/doc";
+import { cleanDoc, formatError, isBoard, isRound, layout, oneEmoji, pageView, roundFits, VERSION, type DocAsk, type MeasuredNote } from "../web/board/doc";
+import { measure } from "../web/board/svg";
 import { cleanPreview } from "../web/board/preview";
 import { askProblems } from "../web/board/ask";
 import { BOARD_SCHEMA } from "../web/board/format-schema";
@@ -133,6 +134,7 @@ export function checkText(text: string): { problems: Problem[]; doc: any } {
         if (!isObj(n)) return;
         if (n.id != null) {
           const id = String(n.id);
+          if (n.kind !== "group" && isRound(n.shape)) rounds.set(id, p);
           if (ids.has(id)) err(step(p, "id"), `the id ${show(id)} is on this page twice (also ${ids.get(id)}): an edge or a step names one item`);
           else ids.set(id, p);
         }
@@ -154,7 +156,19 @@ export function checkText(text: string): { problems: Problem[]; doc: any } {
       });
     };
     const asks: [DocAsk, string][] = [];
+    const rounds = new Map<string, string>();
     walk(page.nodes, step(path, "nodes"));
+    // (a stadium or circle whose text its round ends cut, at the size it is given: the board sizes one of no given
+    //  size to fit; laid out with the SVG export's measure, as `board render` draws it)
+    if (rounds.size) {
+      let items: ReturnType<typeof layout>["items"] = [];
+      try { items = layout(pageView(cleanDoc(d), index), measure, { deferRoutes: true }).items; } catch { /* the problems above say why */ }
+      for (const it of items) {
+        const p = rounds.get(it.id);
+        if (p && it.kind === "note" && isRound(it.shape) && !roundFits({ ...it, img: it.image } as MeasuredNote, it.w, it.h, measure))
+          warn(p, `this ${it.shape}'s text doesn't fit within its round ends at ${Math.round(it.w)} × ${Math.round(it.h)}, so lines are cut: leave out \`w\` and \`h\` and the board sizes it to fit, or make it wider`);
+      }
+    }
     // (where a checked answer sends the reader: an item of its page)
     for (const [q, p] of asks) for (const k of ["right", "wrong"] as const) {
       const to = q.next?.[k];

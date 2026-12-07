@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { layout, pageView, straight } from "../web/board/doc";
+import { layout, pageView, roundFits, roundPad, straight } from "../web/board/doc";
 
 // The board's layouts (web/board/doc.ts arrange).
 const box = (id: string, h: number) => ({ id, text: id, w: 200, h });
@@ -98,4 +98,27 @@ test("spring on a page of several: laid out with the board's seed, as the browse
   // (and a spring group on that page alike)
   const grouped = { seed, pages: [{ id: "p1", nodes: [{ id: "g", kind: "group", layout: "spring", children: nodes }], edges }, { id: "p2", nodes: [box("z", 80)] }] };
   assert.deepEqual(xy(pageView(grouped as any, 0)), xy({ seed, nodes: [{ id: "g", kind: "group", layout: "spring", children: nodes }], edges }));
+});
+
+test("a stadium or circle of no given size: widened and padded until its text is within its round ends; a short one as before", () => {
+  // (a stand-in for the renderer's measure: 8 px a character at 18 px of side padding, 20 px a line, 18 px of padding and borders)
+  const measure = (n: any, w: number) => 20 * Math.ceil((n.text ?? "").length / Math.max(1, Math.floor((w - 38) / 8))) + 18;
+  const text = "x".repeat(400);
+  const { items } = layout({ nodes: [
+    { id: "long", text, shape: "stadium" }, { id: "round", text, shape: "circle" }, { id: "short", text: "short", shape: "stadium" },
+    { id: "rect", text }, { id: "given", text, shape: "stadium", w: 260, h: 260 }, { id: "wide", text, shape: "stadium", w: 300 },
+  ] } as any, measure);
+  const it = (id: string) => at(items, id);
+  for (const id of ["long", "round"]) {
+    assert.ok(it(id).w > 260 && it(id).h <= it(id).w, `${id}: wider than 260 and no taller than wide`);
+    assert.ok(roundFits({ text } as any, it(id).w, it(id).h, measure), `${id}: its text within its ends`);
+    assert.ok(roundPad(it(id).h) > 18, `${id}: padded more than 18 px at ${it(id).h} px tall`);
+  }
+  assert.deepEqual([it("short").w, it("short").h], [260, 60], "a one-line stadium: as before");
+  assert.deepEqual([it("rect").w, it("rect").h], [260, measure({ text }, 260) + 2], "a rectangle: as before");
+  assert.deepEqual([it("given").w, it("given").h], [260, 260], "a size given: kept");
+  assert.ok(!roundFits({ text } as any, 260, 260, measure), "…its text cut (board check's warning)");
+  assert.equal(it("wide").w, 300, "a width given: kept, its height grown with its padding");
+  // (the padding: board.css's 18 px up to 92 px tall; the text box's corners on the ends above)
+  assert.deepEqual([60, 92, 93, 200, 400].map(roundPad), [18, 18, 19, 58, 140]);
 });

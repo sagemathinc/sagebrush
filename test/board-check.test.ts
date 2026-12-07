@@ -339,3 +339,14 @@ test("an item printing more than its output budget: cut, said once, and the run 
   assert.match(loud.stderr, /\[output cut: past 4 MB for this item; the rest was not kept\]/);
   assert.equal(j.items.find((i: any) => i.id === "after").stdout, "still here\n");
 });
+
+test("a stadium or circle whose round ends cut its text at the size it is given: a warning at the note; sized by the board, none", () => {
+  const text = "William asks, a test or a user finds a bug, or an agent sees a gap. It lands on the coordinator's board (one row per big project) or goes straight to the owning agent.";
+  const doc = { format: "sagebrush-board", version: 1, nodes: [
+    { id: "free", title: "1. Idea", text, shape: "stadium" },
+    { id: "g", kind: "group", children: [{ id: "given", title: "1. Idea", text, shape: "circle", w: 260, h: 260 }] },
+    { id: "short", text: "Short", shape: "stadium", w: 120, h: 60 },
+    { id: "box", text, w: 260, h: 260 },
+  ] };
+  assert.deepEqual(lines(JSON.stringify(doc)), ["warning nodes[1].children[0]: this circle's text doesn't fit within its round ends at 260 × 260, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider"]);
+});

@@ -22,7 +22,7 @@
 // colors.  Typeset math is the renderer's own paths, which it has checked.
 
 import { Lexer, type Token, type Tokens } from "marked";
-import { cleanDoc, layout, lookOf, pageView, refLabel, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
+import { cleanDoc, isRound, layout, lookOf, pageView, refLabel, roundFits, roundPad, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
 import { backShapes, edgeLabelBox, xmlEscape } from "./print";
 import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
@@ -479,13 +479,14 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
   const walk = (ns: readonly any[] | undefined) => { for (const n of ns ?? []) { if (n?.kind === "group") walk(n.children); else if (n?.preview && n.code !== undefined) previews.set(n.id, n.preview); } };
   walk(v.nodes);
   notes.forEach((it, k) => {
-    const fill = esc(it.color ?? "#fff"), sp = sidePad(it.shape), centered = !!it.shape;
+    const fill = esc(it.color ?? "#fff"), round = it.kind === "note" && isRound(it.shape), sp = round ? roundPad(it.h) : sidePad(it.shape), centered = !!it.shape;
     const preview = it.code !== undefined ? previews.get(it.id) : undefined;
     const c = content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, ref: it.ref, img: it.image, preview }, it.w - 2 * sp - 2);
     if (it.code !== undefined && !preview) left.add(previews.size ? "code's outputs (of the items with no stored preview)" : "code's outputs");
     clips.push(`<clipPath id="c${k}"><rect x="${n1(it.x)}" y="${n1(it.y)}" width="${n1(it.w)}" height="${n1(it.h)}" rx="8"/></clipPath>`);
     const h = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
-    if (h + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) > it.w - 2 * sp - 2 + 0.5)) overflow.push(it.id);
+    // (a stadium's or circle's text also cut by its ends: too tall for its width, or for the padding its height gives)
+    if (h + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) > it.w - 2 * sp - 2 + 0.5) || (round && !roundFits({ ...it, img: it.image } as MeasuredNote, it.w, it.h, measure))) overflow.push(it.id);
     let ty = it.y + PAD_Y + 1 + (it.shape === "cylinder" ? 10 : 0);
     if (centered) ty = Math.max(ty, it.y + (it.h - h) / 2);
     let body = "";
