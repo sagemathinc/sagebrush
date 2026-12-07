@@ -262,6 +262,21 @@ export class CocalcProjectStore {
     this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
     return d.doc;
   }
+  /** Save as copy: `doc` goes into a new file beside this one, `<name> (my copy <yyyy-mm-dd hhmm>).ipynb`, by an
+   *  exclusive create (an existing file is never replaced; a taken name gets " 2", " 3" ...).  Resolves the new path;
+   *  the page then opens it (the original file is left as it is on disk). */
+  async saveAsCopy(doc, date = new Date(this.env.now())) {
+    const dir = this.path.includes("/") ? this.path.slice(0, this.path.lastIndexOf("/") + 1) : "";
+    const base = this.name.replace(/\.ipynb$/i, "");
+    const p2 = (n) => String(n).padStart(2, "0");
+    const stamp = `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())} ${p2(date.getHours())}${p2(date.getMinutes())}`;
+    const bytes = new TextEncoder().encode(toIpynb(doc));
+    for (let i = 1; i <= 20; i++) {
+      const path = `${dir}${base} (my copy ${stamp}${i > 1 ? ` ${i}` : ""}).ipynb`;
+      try { await this.files.create(path, bytes); return path; } catch (e) { if (e?.code !== "EEXIST") throw e; }
+    }
+    throw Object.assign(new Error("no free name for the copy"), { code: "EEXIST" });
+  }
   /** Cancel: keep editing, with saving held for this file until Overwrite, Reload or Save as copy. */
   hold() { this.setState("held", "Not saving: this file changed on disk. Choose Overwrite, Reload or Save as copy."); }
   diskSeen() { return this.lastDisk ?? null; }
