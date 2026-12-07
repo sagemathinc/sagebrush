@@ -1853,33 +1853,352 @@ def _categories(values):
     return _level_order(present)
 
 
+def _list_length(levels, values, name):
+    """values (a list for the levels) fitted to the levels, as seaborn's _check_list_length: cycled, or cut, warned"""
+    import warnings
+    if len(levels) > len(values):
+        warnings.warn("\nThe %s list has fewer values (%d) than needed (%d) and will cycle, which may produce an "
+                      "uninterpretable plot." % (name, len(values), len(levels)), UserWarning, stacklevel=4)
+        # (cycled, as seaborn's itertools.cycle: none of none)
+        values = [values[i % len(values)] for i in range(len(levels))] if values else []
+    elif len(values) > len(levels):
+        warnings.warn("The %s list has more values (%d) than needed (%d), which may not be intended."
+                      % (name, len(values), len(levels)), UserWarning, stacklevel=4)
+        values = values[:len(levels)]
+    return list(values)
+
+
+def _cat_levels(values, order=None):
+    """seaborn's categorical_order of a variable's values: the order given, else as they first appear, sorted when
+    they are all numbers (bools too, as pandas counts them)"""
+    if order is not None:
+        return list(order)
+    out = []
+    for v in values:
+        if not _missing_value(v) and v not in out:
+            out.append(v)
+    if out and all(_is_number(v) or isinstance(v, bool) for v in out):
+        out.sort()
+    return out
+
+
+def _size_mapping(values, sizes=None, order=None, norm=None, categorical=False):
+    """(levels, {level: area}, numeric, area of a value, the norm of a numeric one) for a size variable, as seaborn's SizeMapping for scatter
+    plots: numbers (unless sizes is a list or a dict) linearly through size_norm (a Normalize or (vmin, vmax); unset
+    bounds from the levels, clipped) onto the sizes tuple's range of areas, rcParams' lines.markersize squared times
+    0.5 to 2 by default; other levels in order, evenly spaced from the largest area down, or the sizes given per
+    level."""
+    from matplotlib.colors import Normalize
+    present = [v for v in values if not _missing_value(v)]
+    default = tuple(float(v) * plt.rcParams["lines.markersize"] ** 2 for v in (0.5, 2))
+    if norm is not None:
+        numeric = True
+    elif isinstance(sizes, (dict, list)):
+        numeric = False
+    else:
+        # (a pandas categorical, or values all 0 and 1 (bools too: seaborn's "boolean" variable), are categorical)
+        numeric = not categorical and bool(present) and all(_is_number(v) and not isinstance(v, bool) for v in present) \
+            and not all(v in (0, 1) for v in present)
+    if numeric:
+        if isinstance(sizes, dict):
+            levels = sorted(sizes)
+            lo, hi = min(sizes.values()), max(sizes.values())
+        else:
+            levels = sorted(_builtins.set(present))
+            if isinstance(sizes, tuple):
+                if len(sizes) != 2:
+                    raise ValueError("A `sizes` tuple must have only 2 values")
+                lo, hi = sizes
+            elif sizes is not None:
+                raise ValueError("Value for `sizes` not understood: %s" % (sizes,))
+            else:
+                lo, hi = default
+        if norm is None:
+            norm = Normalize()
+        elif isinstance(norm, tuple):
+            norm = Normalize(*norm)
+        elif not (hasattr(norm, "autoscale_None") and callable(norm)):
+            raise ValueError("Value for size `norm` parameter not understood: %s" % (norm,))
+        else:
+            import copy
+            norm = copy.copy(norm)
+        norm.clip = True
+        if not norm.scaled():
+            norm(np.asarray(levels, dtype=float))
+
+        def scaled(v):
+            return float(norm(v))
+        look = dict(sizes) if isinstance(sizes, dict) else {v: lo + scaled(v) * (hi - lo) for v in levels}
+
+        def area(v):
+            return look[v] if v in look else lo + scaled(v) * (hi - lo)
+        return levels, look, True, area, norm
+    levels = _cat_levels(present, order)
+    if isinstance(sizes, dict):
+        missing = _builtins.set(levels) - _builtins.set(sizes)
+        if missing:
+            raise ValueError("Missing sizes for the following levels: %s" % (missing,))
+        look = dict(sizes)
+    elif isinstance(sizes, list):
+        look = dict(zip(levels, _list_length(levels, sizes, "sizes")))
+    else:
+        if isinstance(sizes, tuple):
+            if len(sizes) != 2:
+                raise ValueError("A `sizes` tuple must have only 2 values")
+        elif sizes is not None:
+            raise ValueError("Value for `sizes` not understood: %s" % (sizes,))
+        else:
+            sizes = default
+        ramp = np.linspace(sizes[0], sizes[1], len(levels)).tolist()[::-1]
+        look = dict(zip(levels, ramp))
+    return levels, look, False, lambda v: look[v], None
+
+
+def _cat_order(data, key):
+    """the levels' order of a variable that has one: a pandas categorical's categories (all of them, as seaborn's
+    categorical_order), else load_dataset's ordered levels; None for another"""
+    known = _known_order(data, key)
+    if known is not None:
+        return known
+    v = _column(data, key) if key is not None else None
+    cat = getattr(v, "cat", None) if v is not None and str(getattr(v, "dtype", "")) == "category" else None
+    return list(cat.categories) if cat is not None else None
+
+
+def _is_categorical(data, key):
+    """whether a variable is a pandas categorical"""
+    v = _column(data, key) if key is not None else None
+    return v is not None and str(getattr(v, "dtype", "")) == "category"
+
+
+def _on_axes(ax, handles, texts):
+    """The legend's entries as seaborn adds them (ax.add_artist): artists of the Axes with no data, each its label,
+    drawing nothing and scaling nothing, which a legend of the Axes then gathers with the others"""
+    for h, t in zip(handles, texts):
+        prim = h._prim
+        prim.options["label"] = prim.options["label_given"] = str(t)
+        prim._legend_artist = True  # (a legend's entry, not data: what reads the plot's points passes it by)
+        ax._prims.append(prim)
+
+
+def _hue_legend_entries(hs, levels, look, numeric, hue_color, legend):
+    """[(text, color), ...] of a hue variable's legend: each level, or for a numeric hue's "brief" legend (as "auto"
+    makes it for more than six levels) MaxNLocator's ticks over the levels' range, seaborn's rule"""
+    if numeric and (legend == "brief" or (legend in (True, "auto") and len(levels) > 6)):
+        integer = all(isinstance(hs[i], (int, np.integer)) and not isinstance(hs[i], bool) for i in range(len(hs)))
+        ticks, texts = _brief_levels(levels, integer)
+        return list(zip(texts, [hue_color(v) for v in ticks]))
+    return [(str(v), look[v]) for v in levels]
+
+
+def _relational_legend(ax, legend, hue, size, style, default_color, alpha, area, marker, edge, lw, label, s_list):
+    """seaborn's legend of a scatter plot with size or style variables (VectorPlotter.add_legend_data): the hue's,
+    the size's and the style's entries in that order, one entry per variable and label (a hue and a style of one
+    variable share theirs: its color and its marker); titled with the variable's name when there is one variable,
+    else each variable's entries under a row of its name; an entry's color its hue's, else the plot's color when
+    there is no hue, else dark gray (".2"), its area its size's, else `area` (s as given, else the default), its
+    marker its style's, else the plot's, edges as the points'.  label: whether label= was given (None too), which
+    seaborn's legend markers take twice"""
+    from matplotlib.colors import to_hex
+    from matplotlib.pyplot import _unfilled
+    from _graphics import Points
+    if label:
+        raise TypeError("seaborn.utils._scatter_legend_artist() got multiple values for keyword argument 'label'")
+    if s_list:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    (hn, hue_entries), (sn, ss, size_map), (stn, style_map) = hue, size, style
+    names = _builtins.set(n for n, m in ((hn, hue_entries), (sn, size_map), (stn, style_map))
+                          if m is not None and n is not None)
+    title = names.pop() if len(names) == 1 else ""
+    keys, attrs = [], {}
+
+    def update(key, text, **kw):
+        if key in attrs:
+            attrs[key][1].update(kw)
+        else:
+            keys.append(key)
+            attrs[key] = [text, kw]
+
+    def head(name):
+        # (a row of the variable's name, with no marker, when the legend has no one title)
+        if not title and name is not None:
+            update((name, None), name, title=True)
+    if hue_entries is not None:
+        head(hn)
+        for t, c in hue_entries:
+            update((hn, t), t, color=c)
+    if size_map is not None:
+        levels, look, numeric, area_of, snorm = size_map
+        head(sn)
+        if numeric and (legend == "brief" or (legend in (True, "auto") and len(levels) > 6)):
+            integer = all(isinstance(v, (int, np.integer)) and not isinstance(v, bool) for v in ss
+                          if not _missing_value(v))
+            if type(snorm).__name__ == "LogNorm" and min(levels) > 0:
+                # (a log norm's brief legend: the decades within the levels' range, seaborn's LogLocator ticks)
+                lo, hi = min(levels), max(levels)
+                k0, k1 = _math.floor(_math.log10(lo) + 1e-12), _math.ceil(_math.log10(hi) - 1e-12)
+                ticks = [10.0 ** k for k in range(k0, k1 + 1) if lo <= 10.0 ** k <= hi]
+                texts = ["%g" % t for t in ticks]
+            else:
+                ticks, texts = _brief_levels(levels, integer)
+        else:
+            ticks, texts = levels, [str(v) for v in levels]
+        for v, t in zip(ticks, texts):
+            update((sn, t), t, s=area_of(v))
+    if style_map is not None:
+        head(stn)
+        for v in style_map[0]:
+            update((stn, str(v)), str(v), marker=style_map[1][v])
+    neutral = default_color if default_color is not None else ".2"
+    handles, texts = [], []
+    for key in keys:
+        text, kw = attrs[key]
+        if kw.get("title"):
+            prim = Points([], [], legend_r=0)
+        else:
+            spec = kw.get("color", neutral)
+            r = _math.sqrt(kw.get("s", area)) * (100 / 72) / 2
+            m = kw.get("marker", marker or "o")
+
+            def hexa(c):
+                # (alpha= replaces a color's own alpha, as matplotlib's; a color with its alpha below 1 keeps it)
+                c = tuple(c[:3]) + (alpha,) if alpha is not None else tuple(c)
+                return to_hex(c, keep_alpha=True) if len(c) == 4 and c[3] < 1 else to_hex(c)
+            none = isinstance(spec, str) and spec.lower() == "none"
+            face = "none" if none else hexa(_rgb(spec))
+            # (the marker's edge: edgecolor= as given, 'face' the face's color, as matplotlib's Line2D marker; a
+            # line-art marker drawn in it, its face color otherwise)
+            if isinstance(edge, str) and edge == "face":
+                rim = face
+            elif edge is None or (isinstance(edge, str) and edge.lower() == "none"):
+                rim = None
+            else:
+                rim = hexa(_rgb(edge))
+            if _unfilled(m):
+                face, rim = (rim if rim not in (None, "none") else face), None
+            prim = Points([], [], marker=m, size=r, legend_r=r, color=face, edgecolor=rim, linewidth=lw)
+        handles.append(_Handle(prim))
+        texts.append(text)
+    if handles:
+        # (the entries artists of the Axes, as seaborn adds them; the legend of every labelled artist, an earlier
+        # plot's and these, as seaborn's ax.legend(title=...); at rcParams' legend.loc, "best")
+        _on_axes(ax, handles, texts)
+        ax.legend(loc=plt.rcParams["legend.loc"], **({"title": title} if title else {}))
+
+
+def _unique_markers(n):
+    """seaborn's style markers for n levels (utils.unique_markers): its nine, then regular polygons and stars of more
+    and more sides"""
+    out = ["o", "X", (4, 0, 45), "P", (4, 0, 0), (4, 1, 0), "^", (4, 1, 45), "v"]
+    s = 5
+    while len(out) < n:
+        a = 360 / (s + 1) / 2
+        out.extend([(s + 1, 1, a), (s + 1, 0, a), (s, 1, 0), (s, 0, 0)])
+        s += 1
+    return out[:n]
+
+
+def _style_mapping(values, markers=True, order=None):
+    """(levels, {level: marker}) for a style variable, as seaborn's StyleMapping for scatter plots: its levels in
+    order, each a marker of seaborn's (markers=True), of a list in that order, or of a dict; filled and line art
+    markers not mixed"""
+    from matplotlib.pyplot import _unfilled
+    levels = _cat_levels([v for v in values if not _missing_value(v)], order)
+    if markers is True:
+        look = dict(zip(levels, _unique_markers(len(levels))))
+    elif isinstance(markers, dict):
+        missing = _builtins.set(levels) - _builtins.set(markers)
+        if missing:
+            raise ValueError("These `markers` levels are missing values: %s" % (missing,))
+        look = dict(markers)
+    elif isinstance(markers, (list, tuple, str)):
+        given = _list_length(levels, list(markers), "markers")
+        if not given:
+            raise KeyError("marker")  # (none to cycle, as seaborn's lookup finds none)
+        look = dict(zip(levels, given))
+    elif markers:
+        raise ValueError("This `markers` argument was not understood: %s" % (markers,))
+    else:
+        raise _unsupported("scatterplot(style=..., markers=False)")
+    for v in levels:
+        _check_marker(look[v])
+    filled = [not _unfilled(look[v]) for v in levels]
+    if any(filled) and not all(filled):
+        raise ValueError("Filled and line art markers cannot be mixed")
+    return levels, look
+
+
+_MARKER_NAMES = frozenset(["", " ", "*", "+", ",", ".", "1", "2", "3", "4", "8", "<", ">", "D", "H", "None", "P", "X",
+                           "^", "_", "d", "h", "none", "o", "p", "s", "v", "x", "|"])
+
+
+def _check_marker(m):
+    """a marker matplotlib's MarkerStyle takes (a name, a code 0 to 11, a mathtext string, a (sides, style, angle)
+    tuple, or vertices), else its ValueError"""
+    if isinstance(m, str) and (m in _MARKER_NAMES or (len(m) > 1 and m.startswith("$") and m.endswith("$"))):
+        return
+    if isinstance(m, int) and not isinstance(m, bool) and 0 <= m <= 11:
+        return
+    if isinstance(m, tuple) and len(m) in (2, 3) and all(_is_number(e) for e in m) and m[1] in (0, 1, 2):
+        return
+    if isinstance(m, (list, tuple)) and len(m) > 0 and all(isinstance(v, (list, tuple)) and len(v) == 2 for v in m):
+        return
+    raise ValueError("Unrecognized marker style %r" % (m,))
+
+
 def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, palette=None, hue_order=None,
                 hue_norm=None, sizes=None, size_order=None, size_norm=None, markers=True, style_order=None,
                 legend="auto", ax=None, **kwargs):
     """y against x as points, as seaborn's scatterplot: one color per hue level (the color cycle, or a palette), or,
-    for a numeric hue, a color along seaborn's cubehelix colormap; white edges on filled markers; strings on an axis
-    as categories, at 0, 1, ... in the order they come. Returns the Axes."""
-    if size is not None or style is not None:
-        raise _unsupported("scatterplot's size and style")
+    for a numeric hue, a color along seaborn's cubehelix colormap; a marker area per size level (sizes, size_norm)
+    and a marker per style level (markers); white edges on filled markers; strings on an axis as categories, at 0,
+    1, ... in the order they come. Returns the Axes."""
     ax = _ax(ax)
-    if hue is not None and not isinstance(hue, str) and hasattr(hue, "__len__") and len(hue) == 0:
-        hue = None  # (an empty vector: no hue, as seaborn leaves it out)
-    (xs, ys, hs), (xn, yn, hn) = _variables(data, x=x, y=y, hue=hue)
+    empty = lambda v: v is not None and not isinstance(v, str) and hasattr(v, "__len__") and len(v) == 0
+    # (an empty vector: the variable left out, as seaborn leaves it)
+    hue, size, style = (None if empty(v) else v for v in (hue, size, style))
+    (xs, ys, hs, ss, sts), (xn, yn, hn, sn, stn) = _variables(data, x=x, y=y, hue=hue, size=size, style=style)
     if xs is None and ys is None:
         raise _unsupported("scatterplot(data) without x= and y=")
     if xs is None:
         xs = list(range(len(ys)))
     if ys is None:
         ys = list(range(len(xs)))
-    _same_length(xs, ys, hs)
+    _same_length(xs, ys, hs, ss, sts)
     xcat, ycat = _categories(xs), _categories(ys)
+    # (a row missing any variable it has is not drawn, as seaborn drops it)
     rows = [i for i in range(len(xs)) if not _missing_value(xs[i]) and not _missing_value(ys[i])
-            and (hs is None or not _missing_value(hs[i]))]
+            and all(v is None or not _missing_value(v[i]) for v in (hs, ss, sts))]
+    if not rows:
+        # (nothing to draw: seaborn draws nothing, no labels or legend either. With no data at all the Axes are as
+        # they were; with data all missing, seaborn's default color was asked of a scatter of NaN first, which took
+        # the cycle's color and left the Axes autoscaled to nothing, as matplotlib's: -0.055 to 0.055)
+        if len(xs):
+            if hs is None and kwargs.get("color") is None and kwargs.get("c") is None:
+                ax._color(None, True)
+            for a in ("x", "y"):
+                ax._opts[a + "autoscale_empty"] = True
+        return ax
+    if ss is not None and any(_missing_value(v) for v in ss) and all(
+            _is_number(v) and not isinstance(v, bool) for v in ss if not _missing_value(v)):
+        # (a numeric size with missing values is pandas' float column: its levels 1.0, 3.0, as seaborn's legend)
+        ss = [v if _missing_value(v) else float(v) for v in ss]
     px = [xcat.index(xs[i]) if xcat else float(xs[i]) for i in rows]
     py = [ycat.index(ys[i]) if ycat else float(ys[i]) for i in rows]
     kw = dict(kwargs)
     s = kw.pop("s", None)
     s_list = s is not None and not isinstance(s, str) and hasattr(s, "__len__")
+    # (a legend entry's area where no size level gives one: s as given, else matplotlib's default marker's)
+    entry_area = float(s) if s is not None and not s_list else plt.rcParams["lines.markersize"] ** 2
+    size_cats = _cat_order(data, size) if size_order is None else None
+    size_map = _size_mapping(ss, sizes, size_order if size_order is not None else size_cats, size_norm,
+                             categorical=size_cats is not None and _is_categorical(data, size)) \
+        if ss is not None else None
+    style_map = _style_mapping(sts, markers, style_order if style_order is not None else _cat_order(data, style)) \
+        if sts is not None else None
+    if size_map is not None:
+        # (each point's area its size level's, as seaborn sets the collection's sizes, whatever s was)
+        s, s_list = [size_map[3](ss[i]) for i in rows], True
     if s_list:
         area = float(np.percentile(np.asarray(s, dtype=float), 10)) if len(s) else 0.0
     else:
@@ -1889,12 +2208,15 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
         # (seaborn's: 0.08 times the root of the markers' area, of their 10th percentile for sizes given per point)
         lw = 0.08 * _math.sqrt(area)
     marker = kw.pop("marker", None)
+    if marker is None and style_map is not None:
+        marker = style_map[1][style_map[0][0]]  # (the first style level's, as seaborn's representative marker)
     # (white edges only on a filled marker, as seaborn's, which takes the marker as "o" when not given (the points
     # are drawn with rcParams["scatter.marker"]): a marker of lines takes its face color, matplotlib's own default,
     # with no warning; an edge color given is passed on as given)
     from matplotlib.pyplot import _unfilled
     ec = kw.pop("edgecolor", kw.pop("edgecolors", kw.pop("ec", None if _unfilled(marker or "o") else "w")))
     alpha = kw.pop("alpha", None)
+    label_given = "label" in kw
     label = kw.pop("label", None)
     color = kw.pop("color", None)
     c = kw.pop("c", None)
@@ -1904,6 +2226,7 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
         raise _unsupported("scatterplot(%s=...)" % sorted(kw)[0])
     sz = list(s) if s_list else area
     from matplotlib.colors import to_hex
+    col = None
 
     def hexa(col):
         # (a color with its alpha when it has one below 1, as a dict palette's RGBA colors keep theirs)
@@ -1917,13 +2240,27 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
         # alpha= replaces that color's alpha as any other's, as matplotlib's, so then it is black)
         left_out = "none" if alpha is None else "#000000"
         cols = [hexa(look[key(hs[i])]) if key(hs[i]) in look else left_out for i in rows]
-        ax.scatter(px, py, s=sz, c=cols, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
+        drawn = ax.scatter(px, py, s=sz, c=cols, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
     elif c is not None and color is None:
         # (colors or values per point, passed to matplotlib as seaborn passes them)
-        ax.scatter(px, py, s=sz, c=c, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
+        drawn = ax.scatter(px, py, s=sz, c=c, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
     else:
         col = _rgb(color) if color is not None else _rgb(ax._color(None, True))
-        ax.scatter(px, py, s=sz, color=col, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
+        drawn = ax.scatter(px, py, s=sz, color=col, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw,
+                           label=label)
+    if style_map is not None:
+        # (each point's marker its style level's, as seaborn sets the collection's paths; of the points drawn: a
+        # point whose c= value isn't a number is masked, not drawn, its marker with it)
+        marks = [style_map[1][sts[i]] for i in rows]
+        if c is not None and color is None and hs is None and not isinstance(c, str) and len(c) == len(rows) \
+                and len(drawn._prim.xs) < len(rows):
+            try:
+                ok = [_math.isfinite(float(v)) for v in c]
+            except (TypeError, ValueError):
+                ok = None
+            if ok is not None and sum(ok) == len(drawn._prim.xs):
+                marks = [m for m, keep in zip(marks, ok) if keep]
+        drawn._prim.options["markers"] = marks
     for cats, ticks in ((xcat, ax.set_xticks), (ycat, ax.set_yticks)):
         if cats:
             ticks(list(range(len(cats))), [str(v) for v in cats])
@@ -1933,15 +2270,26 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
         ax.set_ylabel(yn)
     if legend and isinstance(legend, str) and legend not in ("auto", "brief", "full"):
         raise ValueError("`legend` must be 'auto', 'brief', 'full', or a boolean.")
+    if legend and (size_map is not None or style_map is not None):
+        hue_entries = None
+        if look is not None:
+            hue_entries = _hue_legend_entries(hs, levels, look, numeric, hue_color, legend)
+        default_color = None if look is not None else (color if color is not None else col)
+        if c is not None and not isinstance(c, str):
+            # (seaborn's legend markers take c= as their color, which a sequence isn't: matplotlib's error)
+            raise ValueError("%r is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 "
+                             "float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; "
+                             "string reprs of 0-1 floats for grayscale values; 'C0', 'C1', ... strings for colors of "
+                             "the color cycle; and pairs combining one of the above with an alpha value"
+                             % (c.tolist() if hasattr(c, "tolist") else c,))
+        _relational_legend(ax, legend, (hn, hue_entries), (sn, ss, size_map), (stn, style_map), default_color, alpha,
+                           entry_area, marker, ec, lw, label_given, s_list and size_map is None)
+        return ax
     if look is not None and legend:
         # (an entry per level, titled with the hue variable's name; a numeric hue's "brief" legend, as "auto" makes
         # it for more than six levels, MaxNLocator's ticks over the levels' range instead, seaborn's rule)
-        if numeric and (legend == "brief" or (legend in (True, "auto") and len(levels) > 6)):
-            integer = all(isinstance(hs[i], (int, np.integer)) and not isinstance(hs[i], bool) for i in range(len(hs)))
-            entries, texts = _brief_levels(levels, integer)
-            colors = [hue_color(v) for v in entries]
-        else:
-            texts, colors = [str(v) for v in levels], [look[v] for v in levels]
+        entries = _hue_legend_entries(hs, levels, look, numeric, hue_color, legend)
+        texts, colors = [t for t, _ in entries], [c for _, c in entries]
         # (one entry per label, where it first comes, in the color of the last with it, as seaborn's legend data
         # keyed by the label: an integer variable's truncated ticks repeat, as may a level hue_order lists twice)
         by_label = {}
@@ -1950,7 +2298,7 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
         texts, colors = list(by_label), list(by_label.values())
         if texts:
             # (seaborn's legend markers take the plot's keywords: a label among them, or sizes per point, raise there)
-            if label is not None:
+            if label_given:
                 raise TypeError("seaborn.utils._scatter_legend_artist() got multiple values for keyword argument "
                                 "'label'")
             if s_list:
@@ -1962,7 +2310,9 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
                                       color=hexa(tuple(col[:3]) + (alpha,) if alpha is not None else col),
                                       edgecolor=to_hex(_rgb(ec)) if ec not in (None, "none", "face") else None))
                        for col in colors]
-            ax.legend(handles, texts, **({"title": hn} if hn else {}))
+            # (artists of the Axes, as seaborn's, and the legend of every labelled artist, an earlier one's too)
+            _on_axes(ax, handles, texts)
+            ax.legend(loc=plt.rcParams["legend.loc"], **({"title": hn} if hn else {}))
     return ax
 
 

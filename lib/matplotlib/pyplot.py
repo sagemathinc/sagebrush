@@ -1337,9 +1337,9 @@ def _unfilled(marker):
         return not (marker in _FILLED or (len(marker) > 1 and marker.startswith("$") and marker.endswith("$")))
     if isinstance(marker, int):
         return True
-    if isinstance(marker, tuple) and len(marker) >= 2:
+    if isinstance(marker, tuple) and len(marker) >= 2 and not isinstance(marker[0], (list, tuple)):
         return marker[1] == 2
-    return False
+    return False  # (a marker of vertices, as matplotlib's path markers: filled)
 
 
 def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False):

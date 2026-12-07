@@ -50,6 +50,28 @@ def legend(ax):
     return {"title": lg.get_title().get_text(), "texts": [t.get_text() for t in lg.get_texts()]}
 def scat(ax):
     return {"coll": [coll(c) for c in ax.collections], "frame": frame(ax), "legend": legend(ax)}
+def _mname(path):
+    # (which of seaborn's style markers a point's path is: its outline as MarkerStyle makes it)
+    for m in ["o", "X", (4, 0, 45), "P", (4, 0, 0), (4, 1, 0), "^", (4, 1, 45), "v"]:
+        ms = matplotlib.markers.MarkerStyle(m)
+        q = ms.get_path().transformed(ms.get_transform())
+        if q.vertices.shape == path.vertices.shape and np.allclose(q.vertices, path.vertices):
+            return str(m)
+    return "?"
+def styled(ax):
+    # (a scatter plot with size and style: its points, each one's marker, and its legend's entries: a variable's row
+    # of its name (no marker), else the entry's marker, size and color, its alpha the marker's own if it has one)
+    c = ax.collections[0]
+    paths, n = c.get_paths(), len(c.get_offsets())
+    marks = [_mname(q) for q in paths] if len(paths) > 1 else [_mname(paths[0])] * n
+    lg = ax.get_legend()
+    hs = None if lg is None else [{"title": True} if h.get_markersize() == 0 else
+                                  {"marker": str(h.get_marker()), "ms": float(h.get_markersize()),
+                                   "color": [float(v) for v in matplotlib.colors.to_rgba(h.get_markerfacecolor())][:3]
+                                   + [float(h.get_alpha()) if h.get_alpha() is not None else
+                                      float(matplotlib.colors.to_rgba(h.get_markerfacecolor())[3])]}
+                                  for h in lg.legend_handles]
+    return {"coll": coll(c), "marks": marks, "frame": frame(ax), "legend": legend(ax), "handles": hs}
 def legface(ax):
     # (each legend marker's face color, its alpha the marker's own if it has one, as drawn)
     out = []
@@ -119,7 +141,8 @@ def _rgba(c):
         return [r / 255, g / 255, b / 255, a]
     return [float(v) for v in matplotlib.colors.to_rgba(c)]
 def _kind(ax, k):
-    return [p for p in ax._prims if type(p).__name__ == k]
+    # (the plot's own primitives, not seaborn's legend entries, which matplotlib keeps out of ax.collections)
+    return [p for p in ax._prims if type(p).__name__ == k and not p.__dict__.get("_legend_artist")]
 def coll(p):
     o = p.options
     cols = o.get("colors") or [o.get("color")]
@@ -187,6 +210,15 @@ def band(ax):
     return {"band": out, "line": [[float(v) for v in p.ys] for p in _kind(ax, "Line")]}
 def scat(ax):
     return {"coll": [coll(p) for p in _kind(ax, "Points")], "frame": frame(ax), "legend": legend(ax)}
+def styled(ax):
+    p = _kind(ax, "Points")[0]
+    o = p.options
+    marks = [str(m) for m in o["markers"]] if o.get("markers") else [str(o.get("marker", "o"))] * len(p.xs)
+    lg = ax.get_legend()
+    hs = None if lg is None else [{"title": True} if not h._prim.options.get("legend_r") else
+                                  {"marker": str(h._prim.options.get("marker", "o")), "ms": 2 * h._prim.options["legend_r"] / PT,
+                                   "color": _rgba(h._prim.options["color"])} for h in lg.legend_handles]
+    return {"coll": coll(p), "marks": marks, "frame": frame(ax), "legend": legend(ax), "handles": hs}
 def legface(ax):
     return [_rgba(h._prim.options["color"]) for h in ax.get_legend().legend_handles]
 '''
@@ -454,5 +486,73 @@ out["leg"] = {"face": legface(ax)}
 ax = sns.scatterplot(x=[1, 2], y=[1, 2], hue=["a", "b"], label="data", legend=False)
 ax.legend()
 out = legend(ax)
+'''),
+    ('scatter-size-num', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", size="size")
+out = styled(ax)
+'''),
+    ('scatter-size-cont-brief', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", size="bill", sizes=(10, 200))
+out = styled(ax)
+'''),
+    ('scatter-size-cat', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", size="day", size_order=["Sun", "Sat", "Fri", "Thu"])
+out = styled(ax)
+'''),
+    ('scatter-size-list-dict', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", size="sex", sizes={"M": 100, "F": 20})
+out = styled(ax)
+'''),
+    ('scatter-size-norm', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", size="size", size_norm=(2, 3))
+out = styled(ax)
+'''),
+    ('scatter-style', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", style="day")
+out = styled(ax)
+'''),
+    ('scatter-hue-style-same', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="sex", style="sex")
+out = styled(ax)
+'''),
+    ('scatter-hue-size-style', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="sex", size="size", style="day")
+out = styled(ax)
+'''),
+    ('scatter-style-markers-order', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", style="sex", markers=["v", "^"], style_order=["F", "M"], color="g")
+out = styled(ax)
+'''),
+    ('scatter-hue-style-size-alpha', r'''
+ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="day", style="sex", size="tip", alpha=0.5, legend="full")
+out = styled(ax)
+'''),
+    ('scatter-size-binary-bool', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], size=[True, False, True], style=[True, False, False])
+out = styled(ax)
+'''),
+    ('scatter-size-zero-one', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], size=[1, 0, 1])
+out = styled(ax)
+'''),
+    ('scatter-size-categorical-dtype', r'''
+d = pd.DataFrame({"x": [0.0, 1.0, 2.0], "y": [0.0, 1.0, 2.0],
+                  "k": pd.Categorical([3, 1, 2], categories=[3, 2, 1, 4], ordered=True),
+                  "t": pd.Categorical(["a", "b", "a"], categories=["c", "b", "a"])})
+ax = sns.scatterplot(data=d, x="x", y="y", size="k", style="t")
+out = styled(ax)
+'''),
+    ('scatter-size-lognorm', r'''
+ax = sns.scatterplot(x=list(range(7)), y=list(range(7)), size=[1, 2, 10, 50, 100, 200, 1000],
+                     size_norm=matplotlib.colors.LogNorm())
+out = styled(ax)
+'''),
+    ('scatter-size-missing-float', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], size=[1, None, 3])
+out = styled(ax)
+'''),
+    ('scatter-style-masked-c', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], style=["a", "b", "c"], c=[float("nan"), 1.0, 2.0], legend=False)
+out = {"marks": styled(ax)["marks"][1:] if len(styled(ax)["marks"]) == 3 else styled(ax)["marks"]}
 '''),
 ]

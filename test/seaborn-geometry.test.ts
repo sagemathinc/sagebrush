@@ -154,3 +154,55 @@ for a in [("husl", 5), ("light:b", 3), ("dark:r", 3), ("mako_r", 3), ("vlag", 3)
     "",
   ].join("\n"));
 });
+
+test("scatterplot as seaborn 0.13.2 where Codex's round 1 probed: missing and empty data, markers and colors refused, a legend of every labelled artist", () => {
+  // (the expected text is what CPython 3.14.10 prints with seaborn 0.13.2, pandas 3.1.1 and matplotlib 3.11.1)
+  const out = run(`import warnings
+import matplotlib.pyplot as plt
+import seaborn as sns
+def texts(ax):
+    lg = ax.get_legend()
+    return None if lg is None else [t.get_text() for t in lg.get_texts()]
+def go(tag, **kw):
+    plt.close("all")
+    fig, ax = plt.subplots()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            sns.scatterplot(ax=ax, **kw)
+            print(tag, "ok", texts(ax), ax.get_xlim() == (0.0, 1.0))
+        except Exception as e:
+            print(tag, type(e).__name__, str(e)[:120])
+        for x in w:
+            print("   warn", type(x.message).__name__, str(x.message).strip()[:100])
+X = dict(x=[0, 1], y=[0, 1])
+go("style all missing", style=[None, None], **X)
+go("x all missing", x=[None, None], y=[0, 1], style=["a", "b"])
+go("size empty", size=[], **X)
+go("style empty", style=[], **X)
+go("marker q", style=["a", "b"], markers=["q", "x"], **X)
+go("markers empty", style=["a", "b"], markers=[], **X)
+go("c list", style=["a", "b"], c=["red", "green"], **X)
+go("label None", size=[1, 2], label=None, **X)
+plt.close("all"); fig, ax = plt.subplots(); ax.plot([0, 1], [1, 0], label="prior"); sns.scatterplot(style=["a", "b"], ax=ax, **X); print("prior", texts(ax))
+plt.close("all"); fig, ax = plt.subplots(); sns.scatterplot(style=["a", "b"], ax=ax, **X); ax.legend(loc="lower left"); print("relegend", texts(ax))
+plt.close("all"); fig, ax = plt.subplots(); sns.scatterplot(style=["a", "b"], ax=ax, **X); sns.scatterplot(style=["c", "d"], ax=ax, x=[2, 3], y=[2, 3]); print("twice", texts(ax))
+plt.close("all"); fig, ax = plt.subplots(); sns.scatterplot(style=["_a", "b"], ax=ax, **X); print("underscore", texts(ax))
+plt.close("all"); fig, ax = plt.subplots(); ax.plot([0, 1], [1, 0], label="prior"); sns.scatterplot(hue=["a", "b"], ax=ax, **X); print("prior hue", texts(ax))
+`);
+  assert.equal(out, `style all missing ok None False
+x all missing ok None False
+size empty ok None False
+style empty ok None False
+marker q ValueError Unrecognized marker style 'q'
+markers empty KeyError 'marker'
+   warn UserWarning The markers list has fewer values (0) than needed (2) and will cycle, which may produce an uninterpr
+c list ValueError ['red', 'green'] is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrg
+label None TypeError seaborn.utils._scatter_legend_artist() got multiple values for keyword argument 'label'
+prior ['prior', 'a', 'b']
+relegend ['a', 'b']
+twice ['a', 'b', 'c', 'd']
+underscore ['b']
+prior hue ['prior', 'a', 'b']
+`);
+});
