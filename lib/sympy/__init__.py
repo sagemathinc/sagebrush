@@ -391,15 +391,18 @@ class Expr(object):
         f = _frac(self._e) if self._e.is_numeric() else None
         if f is not None:
             return _round_rational(f, n)
-        # (a constant such as sqrt(2)/2: rounded from its float value, refused where that value can't decide)
-        try:
-            v = float(self._e)
-        except (TypeError, ValueError):
-            raise TypeError("Cannot round symbolic expression")
+        # (a constant such as sqrt(2)/2: rounded from its value at 400 bits, which must agree with the value at
+        # 200 bits to 30 digits, as SymPy evaluates it to the digits it needs: (sqrt(2) - 141421356/10**8)*10**8
+        # cancels nine digits, which a float value would get wrong; refused where they don't agree)
         from fractions import Fraction
-        if v != v or v in (float("inf"), float("-inf")):
-            raise TypeError("Cannot round %s" % self)
-        return _round_rational(Fraction(v), n, approx=self)
+        try:
+            lo, hi = (Fraction(str(self._e.n(prec=p))) for p in (200, 400))
+        except (TypeError, ValueError, ArithmeticError):
+            raise TypeError("Cannot round symbolic expression")
+        if hi == 0 or abs(lo - hi) * 10 ** 30 > abs(hi):
+            raise NotImplementedError("round of %s, whose value 400 bits don't settle, is not part of Sagebrush's "
+                                      "sympy, which covers %s" % (self, _COVERED))
+        return _round_rational(hi, _ndigits(n), approx=self)
 
     def __float__(self):
         if not self._e.is_numeric():
@@ -998,6 +1001,11 @@ def diff(f, *symbols):
     if not sum(n for _, n in spec):
         # (order 0 leaves f itself, as SymPy's: diff(X, (X, 0)) is the symbol X, diff(Float(0.0), (X, 0)) 0.0)
         return sympify(f)
+    for v, k in spec:
+        if k and not v._e.is_symbol():
+            # (only a symbol is a variable of differentiation, as SymPy's, checked before any derivative is taken;
+            # an order 0 is skipped, as there: diff(X**2, X, (X + 1, 0)) is 2*X)
+            raise ValueError("\nCan't calculate derivative wrt %s." % v)
     # (one derivative at a time, stopping at a constant: diff(X**4, (X, 2**32)) is 0 at once, as SymPy's)
     for v, n in spec:
         for _ in range(n):

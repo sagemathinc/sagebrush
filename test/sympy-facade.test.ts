@@ -89,17 +89,20 @@ print(round(third, Integer(2)), round(Integer(17)), type(round(Integer(17))).__n
 print(round(root, 4), round(root*10), round((Integer(3)/7)**(Integer(1)/3), 6), round(root/10**6, 9))
 print(diff(3, (X, 2**32)), diff(X**4, (X, 2**32)), diff(X**4, Y, (X, 10**9)), diff(X**4, X, 0), diff(3, (X, 0)), diff(Float(3.5), (X, 0)))
 print(diff(Float(0.0), (X, 0)), diff(X, (X, 0)) is X, diff(X**4, (X, Integer(2))), diff(X**4*Y, X, Y, (X, 2)), diff(True, X))
+r2 = Integer(2)**(Integer(1)/2)
+print(round((r2 - Integer(141421356)/10**8)*10**8, 8), round((r2 - Integer(1414213562373095)/10**15)*10**15, 4), diff(X**2, (X + 1, 0)), diff(X**2, X, (X + 1, 0)))
 for f in (lambda: round(third, True), lambda: round(third, 2.0), lambda: diff(X**4, (X, 2), 0), lambda: diff(X**4*Y, X, 2, 2),
-          lambda: diff(X**4, 2), lambda: diff(X**4, (X, -1)), lambda: diff(X**4, X, -1), lambda: diff(X**4, (X, True))):
+          lambda: diff(X**4, 2), lambda: diff(X**4, (X, -1)), lambda: diff(X**4, X, -1), lambda: diff(X**4, (X, True)),
+          lambda: diff(X, X, Y + 1), lambda: diff(3, X + 1)):
     try:
         f()
     except (ValueError, TypeError) as e:
-        print(type(e).__name__, e)
-for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0))):
+        print(type(e).__name__, str(e).strip())
+for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0)), lambda: round(root/10**325, 325)):
     try:
         f()
     except NotImplementedError as e:
-        # (SymPy: 1.e-325, which a float can't hold, and an unevaluated Derivative)
+        # (SymPy: 1.e-325, which a float can't hold, an unevaluated Derivative, and 1.e-325 again)
         print(str(e).split(" is not part")[0].split(" digits ")[-1])
 `);
   assert.equal(out, [
@@ -107,6 +110,7 @@ for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0))):
     "0.7071 7 0.753947 7.07e-7",
     "0 0 0 X**4 3 3.50000000000000",
     "0.0 True 12*X**2 24*X 0",
+    "0.23730950 0.0488 X**2 2*X",
     "ValueError True is not an integer",
     "ValueError 2.0 is not an integer",
     "TypeError tuple (X, 2) followed by number 0",
@@ -115,8 +119,11 @@ for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0))):
     "ValueError order of differentiation must be nonnegative",
     "ValueError order of differentiation must be nonnegative",
     "TypeError BooleanAtom not allowed in this context.",
+    "ValueError Can't calculate derivative wrt Y + 1.",
+    "ValueError Can't calculate derivative wrt X + 1.",
     "(a number beyond a float's range)",
     "a derivative of order 2.0 (SymPy's unevaluated Derivative)",
+    "(a number beyond a float's range)",
     "",
   ].join("\n"));
 });
