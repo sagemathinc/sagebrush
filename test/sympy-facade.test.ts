@@ -234,6 +234,9 @@ for r, n in (((h + X/10**16).subs(X, 1), None), ((h + X/10**20).subs(X, 1), None
     "round of 57500000000000001/100000000000000000 to 2 digits",
     "round of 1000000000000001/2 to 0 digits",
     "round of 1000000000000000/3 to 2 digits",
+    "",
+  ].join("\n"));
+});
 
 test("sympy: symbols() with commas, spaces, ranges and seq, and exact Rational numbers, as SymPy 1.14", () => {
   const out = py(`
