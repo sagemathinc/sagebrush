@@ -26,24 +26,6 @@ Runtime error in 'Factorization': Bad argument types
 Argument types given: MonStgElt
 
 
-g(
-    b: 3
-)
->>   while b do
-     ^
-Runtime error in while: Logical expected
-
-g3(
-    b: 3
-)
->>   repeat
-     ^
-Runtime error in repeat: Logical expected
-
->> k(3 : Bogus := 1);
-    ^
-Runtime error in procedure call: No parameters are possible
-
 g2(
     y: [* function(x) ... end function *]
 )

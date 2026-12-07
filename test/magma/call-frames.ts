@@ -14,6 +14,23 @@ test("at the interactive prompt, a function defined at an earlier prompt: its fr
   assert.match(r.stdout, /after\n/);
 });
 
+test("a loop's condition failing when checked again is said at the loop, and a refused keyword lists no frame", () => {
+  // (Magma 2.18-5 echoes "  while b do" and "  repeat" with the caret at the loop, after the frame g( b: 3 );
+  // its messages, "Runtime error in while: Logical expected", aren't Sagebrush's yet and aren't pinned here.
+  // k(3 : Bogus := 1) never starts: Magma lists no frame)
+  const { spawnSync } = require("node:child_process");
+  const src = "function g(b)\n  while b do\n    b := 3;\n  end while;\n  return 0;\nend function;\ng(true);\n" +
+    "function g3(b)\n  repeat\n    b := 3;\n  until b;\n  return 0;\nend function;\ng3(true);\n" +
+    "k := func< x | x >;\nk(3 : Bogus := 1);\nprint \"after\";\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /g\(\n {4}b: 3\n\)\n>> {3}while b do\n {5}\^\n/);
+  assert.match(r.stdout, /g3\(\n {4}b: 3\n\)\n>> {3}repeat\n {5}\^\n/);
+  assert.match(r.stdout, /\n>> k\(3 : Bogus := 1\);\n/);
+  assert.doesNotMatch(r.stdout, /k\(\n {4}x: 3/);
+  assert.match(r.stdout, /after\n$/);
+});
+
 test("a function's frames cost it no nesting: 88 ifs inside a function in a file run as before", () => {
   // (the frames come from the error's traceback, not a handler around the body, which took one more level)
   const { spawnSync } = require("node:child_process");

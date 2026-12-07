@@ -5528,12 +5528,22 @@ def _nested(v, f, *args):
         _print_depth[0], _print_at[0] = d, at
 
 
+def _user_fn(v):
+    return callable(v) and getattr(v, "_mparams", None) is not None
+
+
+def _fn_text(f):
+    """One of the program's own functions, as Magma prints one, anywhere: function(x, y) ... end function (_fninfo)."""
+    kind = "procedure" if f._mproc else "function"
+    return "%s(%s) ... end %s" % (kind, ", ".join(f._mparams), kind)
+
+
 def _container(v):
     return isinstance(v, (MTuple, MSeq, MSet, MRec)) or type(v).__name__ == "MList"
 
 
 def _atomic(v):
-    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v):
+    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v):
         return True
     if isinstance(v, _MNFElt) and v.parent()._quadratic:
         # (a quadratic field's, as Magma prints them: [ 1, K.1 ]; another
@@ -5581,6 +5591,8 @@ def _inline1(v, in_tuple):
         return "None"
     if _is_ff(v):
         return _ff_str(v)
+    if _user_fn(v):
+        return _fn_text(v)
     return repr(v)
 
 
@@ -5653,10 +5665,8 @@ def _str(v, indent=0, col=None, tail=""):
 
 def _str1(v, indent, col, tail):
     col = indent if col is None else col
-    if callable(v) and getattr(v, "_mparams", None) is not None:
-        # one of the program's own functions, as Magma prints one: function(x, y) ... end function (_fninfo)
-        kind = "procedure" if v._mproc else "function"
-        return "%s(%s) ... end %s" % (kind, ", ".join(v._mparams), kind), False
+    if _user_fn(v):
+        return _fn_text(v), False
     if callable(v) and getattr(v, "__wrapped__", None) is not None and globals().get(getattr(v, "__name__", None)) is v:
         # an intrinsic, as Magma prints one: its signatures, each with
         # Sagebrush's summary (not a Python function's repr)
