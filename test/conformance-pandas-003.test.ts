@@ -94,7 +94,8 @@ test("qcut harness: capability exemptions never hide available wrong values",()=
 });
 
 test("qcut integer payloads: one-unit changes survive JSON transport",()=>{
-  const input=read("cases.json"),g=read("golden.json"),k=read("KNOWN.json");
+  // KNOWN without its case exemptions: the one-unit change must surface as a mismatch even while PD310Q-036 is a KNOWN row
+  const input=read("cases.json"),g=read("golden.json"),k={...read("KNOWN.json"),cases:{}};
   let changed=0;
   const rounded=structuredClone(g);
   function mutate(x:any) {

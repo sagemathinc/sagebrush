@@ -55,6 +55,68 @@ ok(step("a").length === 1 && step("b").length === 1, "one test step per part");
 const a = lines("a"), b = lines("b");
 ok(a.length >= 15 && b.length >= 15 && a.every((l) => !b.includes(l)), `each part runs its own tests, none in both (${a.length} and ${b.length})`);
 ok(new Set(a).size === a.length && new Set(b).size === b.length, "no test runs twice within a part");
+
+// #4116: deletion escaped the old minimum-count check. Preserve the intended
+// invocations (including flags/env and their part), not a scan of test helpers.
+// Spec: https://github.com/sagemathinc/sagebrush/pull/4095#issuecomment-7441352214
+const expectedPython = {
+  a: [
+    "python3 engine/py/test_audit.py",
+    "python3 engine/py/test_certify.py",
+    "python3 engine/py/test_bench.py",
+    "python3 engine/py/test_mcp.py",
+    "python3 engine/py/test_runs.py",
+    "python3 engine/py/test_runs_sweep.py",
+    "python3 engine/py/test_workspace_tools.py",
+    "python3 engine/py/test_latex_comments.py",
+    "python3 engine/py/test_matrix_checks.py",
+    "python3 engine/py/test_sage_colors.py",
+    "python3 engine/py/test_pairing.py",
+    "python3 engine/py/test_chat.py",
+    "python3 engine/py/test_sage_names.py",
+    "python3 engine/py/test_limits.py",
+    "python3 engine/py/test_engine_errors.py",
+    "python3 engine/py/test_series_ops.py",
+    "python3 engine/py/test_poly_mul.py",
+    "python3 engine/py/test_modular_forms.py",
+    "python3 engine/py/test_cusp_hecke.py",
+  ],
+  b: [
+    "python3 engine/py/test_factor_callback.py",
+    "python3 engine/py/test_memguard.py",
+    "python3 engine/py/test_capacity.py",
+    "python3 engine/py/test_session_ctrl.py",
+    "python3 engine/py/test_ctrlc_cleanup.py",
+    "python3 engine/py/test_python_floor.py --wheel",
+    "python3 engine/py/test_progress.py",
+    "python3 engine/py/test_kedlaya.py",
+    "BENCH_CI=1 python3 bench/core/test_expected_inputs.py",
+    "python3 bench/core/test_runner.py",
+    "python3 bench/core/test_shard.py",
+    "python3 engine/py/test_ffmat_echelon.py",
+    "python3 engine/py/test_ech_bin.py",
+    "python3 engine/py/test_mul_bin.py",
+    "python3 test/ff_poly_bin.py",
+    "python3 sage-tests/run_cpython.py -v",
+  ],
+};
+function checkPythonPart(actual, part) {
+  assert.deepEqual(actual.toSorted(), expectedPython[part].toSorted(),
+    `engine-cpython part ${part}: complete intended invocations`);
+}
+for (const [part, actual] of [["a", a], ["b", b]]) {
+  checkPythonPart(actual, part);
+  n++;
+  // Deleting any required invocation must fail the same validator the workflow
+  // uses. Keep a valid reordered positive: this pins membership, not ordering.
+  checkPythonPart(expectedPython[part].toReversed(), part);
+  n++;
+  for (const row of expectedPython[part]) {
+    assert.throws(() => checkPythonPart(actual.filter((line) => line !== row), part),
+      /complete intended invocations/, `part ${part}: refuses deletion of ${row}`);
+    n++;
+  }
+}
 ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step("b").includes(s) || !/python3 (engine\/py|bench|sage-tests|test)\//.test(s.run)), "no test runs outside the two parts' steps");
 
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part

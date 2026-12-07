@@ -34,8 +34,8 @@ const ymd = (s) => new Date(s * 1000).toISOString().slice(0, 10);
 // ---- the sources a run builds, copied so a control can change them
 // (I, J: core's web/share/identity, which cloud/share/server.ts imports for WorkOS sessions and sealed refresh tokens)
 // (Z, U, T, W: core's web/cloud/mirror (the agent chat log mirror), which cloud/share/server.ts imports for the purge, and its format)
-// (G: the grants routes (sagebrush#2345), which cloud/share/server.ts imports)
-const FILES = { G: "cloud/share/grants.ts", A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts", Z: "cloud/mirror/server.ts", U: "cloud/mirror/crypto.ts", T: "cloud/mirror/account.ts", W: "workspace/agent-chat/mirror-format.ts" };
+// (G, C: the grant and class routes (sagebrush#2345, #4142), which cloud/share/server.ts imports)
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts", Z: "cloud/mirror/server.ts", U: "cloud/mirror/crypto.ts", T: "cloud/mirror/account.ts", W: "workspace/agent-chat/mirror-format.ts" };
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
 // (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
 // route table they read)
@@ -56,8 +56,10 @@ function build(subs = []) {
   return { dir, script };
 }
 
-// ---- the fake cocalc.ai: sign-in tokens (by code) and the admin check (as told)
-const fake = { codes: new Map(), adminAnswer: null };
+// ---- the fake cocalc.ai: sign-in tokens (by code)
+const fake = { codes: new Map() };
+// (the admin page's admins: ADMIN_ACCOUNTS, this one account)
+const ADMIN = "ad000000-0000-4000-8000-0000000000a1";
 async function cocalc(req) {
   const u = new URL(req.url);
   if (u.pathname === "/api/v2/auth/oauth/token") {
@@ -65,7 +67,6 @@ async function cocalc(req) {
     const a = fake.codes.get(f.get("code"));
     return a ? Response.json({ account_id: a, email: `${a.slice(0, 8)}@example.com`, email_verified: true, name: "T" }) : Response.json({ error: "invalid_grant" }, { status: 400 });
   }
-  if (u.pathname === "/api/v2/sagebrush/admin") return Response.json(fake.adminAnswer ?? { admin: false });
   if (u.pathname === "/api/v2/sagebrush/limits") return Response.json({ error: "no_account" }, { status: 404 });
   return new Response("not found", { status: 404 });
 }
@@ -75,7 +76,7 @@ async function start(script, dir) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
       ratelimits: { ACTIVE_LIMIT: { namespace_id: "9001", simple: { limit: 10, period: 60 } } },
-      bindings: { COCALC_ORIGIN: COCALC, COCALC_CLIENT_SECRET: SECRET, SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE }, outboundService: cocalc }],
+      bindings: { COCALC_ORIGIN: COCALC, COCALC_CLIENT_SECRET: SECRET, SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE, ADMIN_ACCOUNTS: ADMIN }, outboundService: cocalc }],
   }));
   const db = await mf.getD1Database("SHARE_DB");
   // (the share database's migrations in order, core's and web/cloud/share's merged, with this run's copy of 0008)
@@ -348,15 +349,14 @@ async function cases() {
   await viewCases(T0);
 }
 
-// ---- T-V1 and T-V.country: the admin view, as an admin with a fresh grant (r1h's handoff, seeded)
+// ---- T-V1 and T-V.country: the admin view, as ADMIN_ACCOUNTS' admin with a fresh session
 async function asAdmin(T0) {
-  const a = randomUUID(); const s = await devSession(a);
-  // (the grant on the pinned admin clock; the session is created on the share server's real clock, so its creation is
-  // pinned too, a minute before T0, inside the admin page's 12-hour freshness)
-  const now = T0, F = now - 60, exp = now + 540;
-  await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(now - 60, s.hash).run();
-  await R.db.prepare("INSERT INTO admin_grants (session, account_id, grant_id, factor_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(s.hash, a, b64url(randomBytes(12)), F, exp).run();
-  fake.adminAnswer = { admin: true, two_factor: true, factor_verified_at: F, expires_at: exp };
+  const s = await devSession(ADMIN);
+  // (made the real sign-in's kind, 'legacy' with AUTH_PROVIDER unset: /admin never takes DEV's test sign-in)
+  await R.db.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(s.hash).run();
+  // (the session is created on the share server's real clock, so its creation is pinned to a minute before T0, inside
+  // the admin page's 12-hour freshness on its pinned clock)
+  await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(T0 - 60, s.hash).run();
   return s;
 }
 const view = (s, q) => site("/admin/activity" + q, { cookie: s.cookie });
@@ -400,7 +400,7 @@ async function viewCases(T0) {
     c("T-V1.audit", atRender?.view === "activity" && atRender.rows === before + 1 && r?.detail === "from=2026-10-19&to=2026-10-31&by=day&yoy=0", `at render ${J(atRender)} (before ${before}); ${J(r)}`); }
   // T-V1.auth: a non-admin is refused
   { const n = await devSession(randomUUID()); await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(T0 - 60, n.hash).run();
-    fake.adminAnswer = { admin: false }; const r = await view(n, "?by=day");
+    const r = await view(n, "?by=day");
     c("T-V1.auth", r.status === 403 && !/Activity by/.test(r.text), `${r.status}`); await asAdmin(T0); }
   // T-V.country.cells / .derived / .range: a cell under 5 shows "<5", its number absent from that cell, and so does its share
   { const s2 = await asAdmin(T0);
@@ -425,7 +425,7 @@ const A1_GUARD = "WHERE a.account_id = ?1 AND a.deleting IS NULL AND (a.last_act
 // has the same statement)
 const A4_NEW = "only while no account row exists yet)\n      db.prepare(\"INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 ";
 const A1_EXISTS = "\n  AND EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?4)`;";
-const S_AUDIT_TRY = `  try {\n    viewId = Number((await db.prepare(SQL.AUDIT).bind(t, who.id, v.view, target, detail, held.factor_at, held.expires_at).first<{ id: number }>())!.id);\n  } catch {\n    return refuse(503, "the view couldn't be recorded, so nothing is shown");\n  }\n`;
+const S_AUDIT_TRY = `  try {\n    viewId = Number((await db.prepare(SQL.AUDIT).bind(t, who.id, v.view, target, detail, null, null).first<{ id: number }>())!.id);\n  } catch {\n    return refuse(503, "the view couldn't be recorded, so nothing is shown");\n  }\n`;
 const CONTROLS = [
   // (the pinned clock off by one second: the cases that compare exact seconds (the review's pinned-clock assertion's control))
   ["K-CLOCK", [["E", "{ const s = Number(t); setAdminClock(() => s); setTouchClock(() => s * 1000); }", "{ const s = Number(t) + 1; setAdminClock(() => s); setTouchClock(() => s * 1000); }"]], ["T-CLOCK.pinned", "T-B6", "T-A1"]],

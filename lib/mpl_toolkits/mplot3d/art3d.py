@@ -9,6 +9,11 @@ import math
 
 from matplotlib.cm import ScalarMappable
 from mpl_toolkits.mplot3d import _proj
+try:
+    from _not_yet import hint as _hint
+except ImportError:  # (this file under CPython, loaded by path: no hook, the plain AttributeError)
+    def _hint(what, *submodules):
+        return None
 
 _ZSORT = {"average": lambda zs: sum(zs) / len(zs), "min": min, "max": max}
 
@@ -66,6 +71,7 @@ class Poly3DCollection(ScalarMappable):
     average, the min or the max of their vertices'), as Matplotlib's.  Colors as Matplotlib keeps them: faces in one
     color or one per face (shaded by the light with shade=True), mapped through a colormap once an array is set; no
     edges unless given (edgecolors= are shaded with the faces, edgecolor= is not), a list of other length cycled."""
+    __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Poly3DCollection")
 
     def __init__(self, verts, *, zsort="average", shade=False, lightsource=None, facecolors=None, facecolor=None,
                  edgecolors=None, edgecolor=None, linewidths=None, linewidth=None, lw=None, alpha=None, cmap=None,
@@ -273,6 +279,7 @@ class Poly3DCollection(ScalarMappable):
 class Line3DCollection:
     """Lines in 3-D (each a list of (x, y, z)), as Matplotlib's: colors, widths and styles each one or several,
     cycled over the lines; with axlim_clip, the points outside the limits left out."""
+    __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Line3DCollection")
 
     def __init__(self, lines, *, colors=None, color=None, linewidths=None, linewidth=None, lw=None, linestyles=None,
                  linestyle=None, ls=None, alpha=None, label=None, axlim_clip=False, **kw):
@@ -383,3 +390,9 @@ class Line3DCollection:
     def _describe(self):
         what = "wireframe of %d lines" % len(self._lines)
         return what + (' "%s"' % self._label if self._label and not self._label.startswith("_") else "")
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

@@ -14,6 +14,12 @@ routines, n-dimensional interpolation, PPoly.roots and solve) raises
 NotImplementedError, never a plausible answer.  (Under CPython, use SciPy
 itself.)
 """
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
+from bisect import bisect_left as _bisect_left, bisect_right as _bisect_right
 import numpy as np
 
 __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator",
@@ -40,7 +46,8 @@ def _unsupported(what):
 def __getattr__(name):
     if name in _NOT_YET:
         raise _unsupported(name)
-    raise AttributeError("module 'scipy.interpolate' has no attribute %r" % name)
+    msg = "module 'scipy.interpolate' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
 
 
 def __dir__():
@@ -145,6 +152,53 @@ def _do_extrapolate(fill_value):
     return isinstance(fill_value, str) and fill_value == 'extrapolate'
 
 
+def _ascending_f64(x, y, axis):
+    """Whether interp1d's mergesort of x would leave it as it is: a 1-D float64 x in ascending order (equal values
+    keep their places in a stable sort; a NaN fails the comparison), with a numeric y and an in-range int axis
+    (anything else takes the sort, its gathers and their errors)."""
+    if not (type(x) is np.ndarray and type(y) is np.ndarray and type(axis) is int):
+        return False
+    if x.ndim != 1 or x.dtype != _F64 or y.dtype.kind not in 'biufc' or not -y.ndim <= axis < y.ndim:
+        return False
+    if y.shape[axis] != x.shape[0]:
+        return False
+    return x.shape[0] < 2 or bool((x[1:] >= x[:-1]).all())
+
+
+_F64 = np.dtype(np.float64)
+_FAST_X_MAX = 16  # (x_new arrays of up to this many points take interp1d's point-by-point path)
+
+
+def _fast_points(x):
+    """x_new as a list of Python floats and its shape, when it is a float, a float64 scalar or array of at most
+    _FAST_X_MAX points (or a list of as many floats), exactly what _prepare_x makes of it; else None."""
+    tx = type(x)
+    if tx is float or tx is np.float64:
+        return [float(x)], ()
+    if tx is np.ndarray:
+        if x.dtype != _F64 or x.ndim > 1 or (x.ndim == 1 and not 0 < x.shape[0] <= _FAST_X_MAX):
+            return None
+        return ([float(x)], ()) if x.ndim == 0 else (x.tolist(), x.shape)
+    if tx is list and 0 < len(x) <= _FAST_X_MAX:
+        for v in x:
+            if type(v) is not float:
+                return None
+        return x, (len(x),)
+    return None
+
+
+def _fill_row(fill, ncols, dtype):
+    """A fill value (below or above) as the row interp1d's masked assignment writes, when that is a plain copy (the
+    fill already of the result's dtype, of 1 or ncols entries); else None."""
+    if type(fill) is not np.ndarray or fill.dtype != dtype or fill.ndim != 1:
+        return None
+    if fill.shape[0] == ncols:
+        return fill.tolist()
+    if fill.shape[0] == 1:
+        return fill.tolist() * ncols
+    return None
+
+
 class interp1d(_Interpolator1D):
     """Interpolate a 1-D function (legacy): kind 'linear', 'nearest',
     'nearest-up', 'previous' or 'next'."""
@@ -166,9 +220,17 @@ class interp1d(_Interpolator1D):
         x = np.array(x, copy=True) if copy else np.asarray(x)
         y = np.array(y, copy=True) if copy else np.asarray(y)
         if not assume_sorted:
-            ind = np.argsort(x, kind="mergesort")
-            x = x[ind]
-            y = np.take(y, ind, axis=axis)
+            if _ascending_f64(x, y, axis):
+                # (already ascending: the stable sort's permutation is the identity and its gathers fresh C-order
+                # copies, as np.array(copy=True) has just made; a solver's history, rebuilt every step, skips the sort)
+                if not (copy and x.flags.c_contiguous and y.flags.c_contiguous and x.flags.writeable
+                        and y.flags.writeable):
+                    x = x.copy()
+                    y = y.copy()
+            else:
+                ind = np.argsort(x, kind="mergesort")
+                x = x[ind]
+                y = np.take(y, ind, axis=axis)
         if x.ndim != 1:
             raise ValueError("the x array must have exactly one dimension.")
         if y.ndim == 0:
@@ -258,6 +320,131 @@ class interp1d(_Interpolator1D):
             raise ValueError("Cannot extrapolate and raise "
                              "at the same time.")
         self.bounds_error = False
+
+    def __call__(self, x):
+        # (a few float points, as a delay-equation solver asks for, point by point: the same searches (np.searchsorted
+        # and np.interp bisect the floats of x) and float operations as below on each, without the array round
+        # trips; whatever else, the general path)
+        # (only for data of at most _FAST_X_MAX columns, checked first, so that wider data pays nothing for it)
+        # (interp1d itself only, checked before any attribute is read: a subclass may set them up lazily)
+        pts = None
+        if type(self) is interp1d:
+            _y = self._y
+            if type(_y) is np.ndarray and _y.ndim == 2 and _y.shape[1] <= _FAST_X_MAX:
+                pts = _fast_points(x)
+        if pts is not None:
+            y = self._evaluate_points(pts[0])
+            if y is not None:
+                return self._finish_y(y, pts[1])
+        return _Interpolator1D.__call__(self, x)
+
+    def _evaluate_points(self, vs):
+        """_evaluate at the Python floats vs, for float64 x and data, or None where that would not be exactly what
+        _evaluate gives (other dtypes, a zero-width interval, a bounds error, a fill to convert)."""
+        x = self.x
+        if type(x) is not np.ndarray or x.dtype != _F64 or x.ndim != 1 or x.shape[0] < 2:
+            return None
+        # (bounds_error a bool, whose truth _check_bounds reads at every call; anything else the general path's)
+        if not self._extrapolate and type(self.bounds_error) is not bool:
+            return None
+        n = x.shape[0]
+        call = self._call
+        if call is interp1d._call_linear_np:
+            # (np.interp's own steps for each point: its NaN, ends, bisection, exact knots and _interp_part)
+            y = self.y
+            if type(y) is not np.ndarray or y.dtype != _F64 or y.shape != x.shape:
+                return None
+            ncols, dtype = 1, _F64
+            x0, x1 = float(x[0]), float(x[n - 1])
+            rows = []
+            for v in vs:
+                if v != v:
+                    r = np.nan
+                elif v < x0:
+                    r = float(y[0])
+                elif v > x1:
+                    r = float(y[n - 1])
+                else:
+                    j = _bisect_right(x, v) - 1
+                    if j >= n - 1 or v == float(x[j]):
+                        r = float(y[j])
+                    else:
+                        xa, xb, ya, yb = float(x[j]), float(x[j + 1]), float(y[j]), float(y[j + 1])
+                        dx = xb - xa
+                        if dx == 0:
+                            r = np._interp_part(v, xa, xb, ya, yb)
+                        else:
+                            # (_interp_part's float64 steps, the same in Python floats, which never warn)
+                            slope = (yb - ya) / dx
+                            r = slope * (v - xa) + ya
+                            if r != r:
+                                # (a NaN on the way, with its sign bit: _interp_part's own float64 arithmetic)
+                                r = np._interp_part(v, xa, xb, ya, yb)
+                rows.append([r])
+        else:
+            _y = self._y
+            if type(_y) is not np.ndarray or _y.ndim != 2 or _y.shape[0] != n:
+                return None
+            dtype = _y.dtype
+            ncols = _y.shape[1]
+            # (float64 data only, and a few columns: a wide row is the array kernels' to make faster)
+            if dtype != _F64 or ncols > _FAST_X_MAX:
+                return None
+            rows = []
+            if call is interp1d._call_linear:
+                # (_call_linear's interval, clipped to the inner ones, and its two weights, in its order)
+                if dtype != _F64:
+                    return None
+                for v in vs:
+                    hi = min(max(_bisect_left(x, v), 1), n - 1)
+                    lo = hi - 1
+                    x_lo, x_hi = float(x[lo]), float(x[hi])
+                    dx = x_hi - x_lo
+                    if dx == 0:
+                        return None
+                    a = (v - x_lo) / dx
+                    b = (x_hi - v) / dx
+                    row = [a * p + b * q for p, q in zip(_y[hi].tolist(), _y[lo].tolist())]
+                    for r in row:
+                        if r != r:
+                            return None  # (a NaN: the array kernels' to make, sign bit and all)
+                    rows.append(row)
+            elif call is interp1d._call_nearest or call is interp1d._call_previousnext:
+                if call is interp1d._call_nearest:
+                    bds, shift, i_lo, i_hi = self.x_bds, 0, 0, n - 1
+                else:
+                    ind = self._ind
+                    bds, shift, i_lo, i_hi = self._x_shift, ind - 1, 1 - ind, n - ind
+                if type(bds) is not np.ndarray or bds.dtype != _F64 or bds.ndim != 1:
+                    return None
+                search = _bisect_left if self._side == "left" else _bisect_right
+                for v in vs:
+                    i = min(max(search(bds, v), i_lo), i_hi) + shift
+                    rows.append(_y[i].tolist())
+            else:
+                return None
+        if not self._extrapolate:
+            # (_check_bounds: a bounds error is the general path's to raise; then the fills, below before above,
+            # which _evaluate assigns even where no point is out of range: a fill to convert (its warnings) or to
+            # broadcast is the general path's too)
+            x0, x1 = float(x[0]), float(x[n - 1])
+            below = [v < x0 for v in vs]
+            above = [v > x1 for v in vs]
+            if (True in below or True in above) and self.bounds_error:
+                return None
+            fill_below = _fill_row(self._fill_value_below, ncols, dtype)
+            fill_above = _fill_row(self._fill_value_above, ncols, dtype)
+            if fill_below is None or fill_above is None:
+                return None
+            for k in range(len(vs)):
+                if above[k]:
+                    rows[k] = fill_above
+                elif below[k]:
+                    rows[k] = fill_below
+        y_new = np.array(rows, dtype=dtype).reshape((len(vs), ncols))
+        if call is interp1d._call_linear_np:
+            y_new = y_new.reshape((len(vs),))
+        return y_new
 
     def _call_linear_np(self, x_new):
         return np.interp(x_new, self.x, self.y)
@@ -921,3 +1108,9 @@ class CubicSpline(CubicHermiteSpline):
                     y = y.astype(complex)
                 validated_bc.append((deriv_order, deriv_value))
         return validated_bc, y
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

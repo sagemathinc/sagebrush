@@ -14,6 +14,16 @@ from matplotlib.pyplot import Axes, PT
 from _graphics import Primitive, Text, mpl_ticks, _mpl_labels, _mpl_nonsingular, _fmt
 from mpl_toolkits.mplot3d import _proj
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection
+try:
+    from matplotlib import _names
+except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
+    class _names:
+        AXES = ()
+try:
+    from _not_yet import hint_known as _hint_known
+except ImportError:  # (this file under CPython, loaded by path: no hook, the plain AttributeError)
+    def _hint_known(what, label, names):
+        return None
 
 _AXES = "xyz"
 # (the 2-D view a 3-D Axes projects into, Axes3D.set_top_view's: -0.95 / dist to 0.9 / dist)
@@ -70,6 +80,9 @@ class Axes3D(Axes):
     """A 3-D Axes, as Matplotlib 3.11.1's: limits autoscaled with a 5% margin on x and y and none on z, then
     1/48 more on each side; the view from elev 30, azim -60, roll 0 (view_init)."""
     name = "3d"
+    # (a missing public attribute: those of lib/matplotlib/_names.py with the wording the 2-D Axes' had before, as
+    # this class inherited it; another named as Axes3D's)
+    __sagebrush_missing__ = _hint_known("mpl_toolkits.mplot3d.axes3d.Axes3D", "matplotlib's Axes", _names.AXES)
 
     def __init__(self, fig, rect, elev=30, azim=-60, roll=0):
         super().__init__(fig, rect)
@@ -515,6 +528,11 @@ class Axes3D(Axes):
             if vmin is not None or vmax is not None:
                 polyc.set_clim(vmin, vmax)
             if norm is not None:
+                # (a scale's name, norm="log": its norm, made after the limits set above, so of none, as
+                # matplotlib's set_norm makes it)
+                if isinstance(norm, str):
+                    from matplotlib.pyplot import _norm_for
+                    norm = _norm_for(norm, None, None)
                 polyc.norm = norm
                 polyc.set_array(polyc._A)
         else:
@@ -752,3 +770,9 @@ class Axes3D(Axes):
 def _flat(v):
     import numpy as np
     return [float(t) for t in np.asarray(v, dtype=float).ravel().tolist()]
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

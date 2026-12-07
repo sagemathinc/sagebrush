@@ -6,6 +6,7 @@ multimodular and p-adic, certified; sagebrush.nf for the lattice algorithms).
 Dense; entries are Python ints or Sage Rationals."""
 
 import cmath as _cmath
+import math as _math
 import sys as _sys
 from fractions import Fraction as _F
 
@@ -4927,6 +4928,44 @@ class ComplexNumber(complex):
         NotImplementedError: 2.00000000000000 + 1.23516411460312e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles)
     """
 
+    def __format__(self, spec):
+        # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
+        return str(self) if not spec else complex.__format__(self, spec)
+
+    def prec(self):
+        """The precision, in bits: 53, as for every element of CC.
+
+        EXAMPLES::
+
+            sage: CC(1, 2).prec(), ComplexNumber(0, '2').prec()
+            (53, 53)
+        """
+        return 53
+
+    def norm(self):
+        """The norm, real^2 + imag^2, as Sage's: three roundings to 53 bits (each square, then their sum), in RR,
+        which reaches past the doubles' range, so the norm of a large or small CC number is not rounded to infinity
+        or 0.
+
+        EXAMPLES::
+
+            sage: CC(3, 4).norm(), CC(1e154, 1e153).norm(), CC(0.1, 0.2).norm()
+            (25.0000000000000, 1.01000000000000e308, 0.0500000000000000)
+            sage: CC(10^200).norm(), CC(1/10^200).norm(), CC(1e-160).norm()
+            (1.00000000000000e400, 1.00000000000000e-400, 1.00000000000000e-320)
+        """
+        z = complex(self)
+        a, b = z.real, z.imag
+        if not (_math.isfinite(a) and _math.isfinite(b)):
+            return _sa().RealNumber(a * a + b * b)  # (+infinity or NaN)
+        aa, bb = a * a, b * b
+        if all(t == 0 if x == 0 else _MIN_NORMAL <= t < float("inf") for x, t in ((a, aa), (b, bb))) and aa + bb < float("inf"):
+            # (normal doubles: IEEE round-to-nearest is exactly the three roundings)
+            return _sa().RealNumber(aa + bb)
+        RR, QQ = _sa().RR, _sa().QQ
+        sq = lambda x: RR(QQ(_F(x).numerator) ** 2 / QQ(_F(x).denominator) ** 2).exact_rational()
+        return RR(sq(a) + sq(b))
+
     def _latex_(self):
         """As Sage's latex() of an element of CC: i for I, an exponent as a power of ten, an infinity \\infty.
 
@@ -5622,10 +5661,15 @@ class ComplexField_:
 CC = ComplexField_()
 
 
+_MIN_NORMAL = 2.2250738585072014e-308
+
+
 def _beyond_doubles(x):
     """Whether x (a string, a real or complex number of more range than a
-    double, a rational) has a finite nonzero part that is infinite or 0 as
-    a double."""
+    double, a rational) has a finite nonzero part that is infinite or 0 as a
+    double, or, written in a string (an imaginary literal's part), subnormal
+    and not exactly a double (a subnormal keeps fewer than 53 bits:
+    CC('1e-320') was 9.99988867182683e-321; 2^-1074 is exact)."""
     if type(x) in (int, bool, float, complex) or x is None:
         return False  # (RR's numbers past the doubles are float subclasses)
     if isinstance(x, str):
@@ -5633,7 +5677,8 @@ def _beyond_doubles(x):
         # one that is finite and nonzero exactly but 0 or infinite as a double)
         import re
         for t in re.findall(r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", x):
-            if re.search(r"[1-9]", re.split(r"[eE]", t)[0]) and float(t) in (0.0, float("inf")):
+            if re.search(r"[1-9]", re.split(r"[eE]", t)[0]) and (float(t) in (0.0, float("inf")) or (
+                    float(t) < _MIN_NORMAL and _F(t) != _F(float(t)))):
                 return True
         return False
     if type(x).__name__.startswith("Complex") and callable(getattr(x, "real", None)):
@@ -5645,6 +5690,9 @@ def _beyond_doubles(x):
     except (TypeError, ValueError):
         return False
     if f != 0 and f == f and abs(f) != float("inf"):
+        # (a number already in the double range, a subnormal included, as on
+        # master: CC(5e-324, 1).log() is Sage's; a subnormal literal in a
+        # string is checked above)
         return False
     try:
         r = _sa().RR(x)

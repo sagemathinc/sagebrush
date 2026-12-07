@@ -100,6 +100,53 @@ export function fv(x: any): number | undefined {
 // or floats: a huge int only overflows when it meets a float, not when the
 // other operand is an object whose reflected method should run.
 const isNumLike = (x: any) => typeof x === "number" || typeof x === "bigint" || typeof x === "boolean" || x instanceof FloatBox;
+// np.float64's arithmetic and comparisons with a float64, a Python float or a Python int of at most 2**53 in
+// magnitude: an IEEE double operation, the same bits as lib/numpy's own fast methods give (#4191), without the
+// dunder dispatch. A non-finite result (an overflow, inf - inf, a NaN operand) takes the ufunc's path, as before. lib/numpy registers the class, its np.True_ and np.False_, once its methods are final; the
+// path stays off if the class is changed afterwards (its version) or for a subclass (another constructor).
+let f64Cls: any = null;
+let f64Ctor: any = null;
+let f64Ver = -1;
+let f64True: any = null;
+let f64False: any = null;
+export function registerFloat64Fast(cls: any, t: any, f: any): void {
+  f64Cls = cls;
+  f64Ctor = cls.$ctor;
+  f64Ver = cls.$ver;
+  f64True = t;
+  f64False = f;
+}
+// x's double if it is an operand of the fast path, else undefined
+function f64Arg(x: any, self: boolean): number | undefined {
+  if (typeof x === "number") return isInt(x) && !self && (x > 9007199254740992 || x < -9007199254740992) ? undefined : x;
+  if (x instanceof FloatBox) return x.nanBits === undefined ? x.v : undefined;
+  if (x !== null && typeof x === "object" && x.constructor === f64Ctor && f64Ctor !== undefined) {
+    const v = x.$v;
+    return typeof v === "number" ? v : v instanceof FloatBox && v.nanBits === undefined ? v.v : undefined;
+  }
+  return undefined;
+}
+// The two doubles when a or b is an np.float64 (the other one too, or a Python float or small int), else undefined
+function f64Pair(a: any, b: any): [number, number] | undefined {
+  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  const aSelf = a !== null && typeof a === "object" && a.constructor === f64Ctor;
+  const bSelf = b !== null && typeof b === "object" && b.constructor === f64Ctor;
+  if (!aSelf && !bSelf) return undefined;
+  const x = f64Arg(a, aSelf), y = f64Arg(b, bSelf);
+  return x === undefined || y === undefined ? undefined : [x, y];
+}
+// x's double if it is an exact np.float64 (the registered class, unchanged) or a Python float, else undefined
+export function f64Scalar(x: any): number | undefined {
+  if (typeof x === "number") return isInt(x) ? undefined : x;
+  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  if (x instanceof FloatBox) return x.nanBits === undefined ? x.v : undefined;
+  return x !== null && typeof x === "object" && x.constructor === f64Ctor ? f64Arg(x, true) : undefined;
+}
+export function f64Make(r: number): any {
+  const o = new f64Ctor();
+  o.$v = mkfloat(r);
+  return o;
+}
 function fv2(a: any, b: any): [number | undefined, number | undefined] {
   if (!isNumLike(a) || !isNumLike(b)) return [undefined, undefined];
   return [fv(a), fv(b)];
@@ -499,6 +546,11 @@ function overrides(x: any, name: string): boolean {
   return lookupType(typeOf(x), name) !== lookupType(base, name);
 }
 function addSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    const r = p[0] + p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) + big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x + y);
@@ -529,6 +581,11 @@ export function sub(a: any, b: any): any {
   return subSlow(a, b);
 }
 function subSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    const r = p[0] - p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) - big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x - y);
@@ -561,6 +618,11 @@ function repeatCount(n: any): Count | undefined {
   return exactCount(typeof n === "boolean" ? +n : n);
 }
 function mulSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    const r = p[0] * p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) * big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x * y);
@@ -611,6 +673,11 @@ export function truediv(a: any, b: any): any {
   return truedivSlow(a, b);
 }
 function truedivSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined && p[1] !== 0) {
+    const r = p[0] / p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) === 0n) raise(T.ZeroDivisionError, "division by zero");
     return mkfloat(intTrueDiv(big(a), big(b)));
@@ -846,6 +913,16 @@ export function pow(a: any, b: any, m?: any): any {
   return powSlow(a, b);
 }
 function powSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    // (glibc's pow, as NumPy's scalar power calls it; a zero base to a negative power, a non-finite or subnormal
+    // result, the ufunc's)
+    const [x, y] = p;
+    // (only where the result can't be a NaN, whose sign glibc's pow may leave to the JIT: no NaN operand, no negative
+    // base to a non-integer power)
+    const r = Number.isNaN(x) || Number.isNaN(y) || (x < 0 && !Number.isInteger(y)) ? NaN : glibcPow(x, y);
+    if (Number.isFinite(r) && !(x === 0 && y < 0) && (r === 0 ? x === 0 || y === 0 : Math.abs(r) >= 2 ** -1022)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
     if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
@@ -1145,6 +1222,10 @@ export function neg(a: any): any {
   if (typeof a === "bigint") return normBig(-a);
   if (typeof a === "boolean") return a ? -1 : 0;
   if (a instanceof FloatBox) return a.nanBits === undefined ? mkfloat(-a.v) : floatFromBits(a.nanBits ^ FLOAT_SIGN);
+  if (f64Cls !== null && a !== null && typeof a === "object" && a.constructor === f64Ctor && f64Cls.$ver === f64Ver) {
+    const v = f64Arg(a, true);
+    if (v !== undefined && !Number.isNaN(v)) return f64Make(-v);
+  }
   return unaryDunder(a, "__neg__", "-");
 }
 export function pos(a: any): any {
@@ -1292,16 +1373,28 @@ export function dictEquals(a: PyDict, b: PyDict): boolean {
 }
 
 export function lt(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a < b : richCompare(a, b, "__lt__");
+  if (typeof a === "number" && typeof b === "number") return a < b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] < p[1] ? f64True : f64False;
+  return richCompare(a, b, "__lt__");
 }
 export function le(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a <= b : richCompare(a, b, "__le__");
+  if (typeof a === "number" && typeof b === "number") return a <= b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] <= p[1] ? f64True : f64False;
+  return richCompare(a, b, "__le__");
 }
 export function gt(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a > b : richCompare(a, b, "__gt__");
+  if (typeof a === "number" && typeof b === "number") return a > b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] > p[1] ? f64True : f64False;
+  return richCompare(a, b, "__gt__");
 }
 export function ge(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a >= b : richCompare(a, b, "__ge__");
+  if (typeof a === "number" && typeof b === "number") return a >= b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] >= p[1] ? f64True : f64False;
+  return richCompare(a, b, "__ge__");
 }
 export function eq(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a === b;
