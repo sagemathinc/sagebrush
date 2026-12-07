@@ -12,8 +12,9 @@
 //   wasm-pins, macOS, Windows) don't move; no other workflow names the variable;
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -247,7 +248,35 @@ for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surfa
   for (const j of jobs) {
     assert.ok([].concat(ci.jobs[j].needs).includes(guard), `${j} needs ${guard}`);
     assert.match(String(ci.jobs[j].if), new RegExp(`needs\\.${guard}\\.outputs\\.newest == 'true'`), `${j} runs only when ${guard} says newest`);
-    assert.ok(ci.jobs[j].concurrency?.group, `${j}: a shared job group (what the guard protects)`);
+    // (#5763 round 2: the job's group is its run's own, never cancelling: no other run's job can cancel or replace it)
+    assert.equal(String(ci.jobs[j].concurrency?.group), `${j}-\${{ github.run_id }}`, `${j}: its run's own group`);
+    assert.equal(String(ci.jobs[j].concurrency?.["cancel-in-progress"]), "false", `${j}: never cancelling`);
+  }
+  // (the guard's script, run against a fake gh: newest only when the head reads as another commit; a failed or odd
+  // lookup, as a 503, is newest (publish, as master did); a non-push event is newest)
+  {
+    const script = g.steps.at(-1).run;
+    const d = mkdtempSync(join(tmpdir(), "newest-guard-"));
+    try {
+      mkdirSync(join(d, "bin"));
+      for (const [what, ghScript, event, want] of [
+        ["the head is this commit", `echo ${"a".repeat(40)}`, "push", "newest=true"],
+        ["the head is another commit", `echo ${"b".repeat(40)}`, "push", "newest=false"],
+        ["a 503 on the lookup", "echo 'HTTP 503: Service Unavailable' >&2; exit 1", "push", "newest=true"],
+        ["an odd answer", "echo null", "push", "newest=true"],
+        ["a dispatch", "exit 1", "workflow_dispatch", "newest=true"],
+      ]) {
+        writeFileSync(join(d, "bin/gh"), `#!/bin/bash\n${ghScript}\n`, { mode: 0o755 });
+        const out = join(d, "out");
+        writeFileSync(out, "");
+        const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, EVENT: event, GITHUB_SHA: "a".repeat(40), GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: out } });
+        assert.equal(r.status, 0, `${guard}, ${what}: ${r.stderr}`);
+        assert.equal(readFileSync(out, "utf8").trim(), want, `${guard}, ${what}`);
+        n++;
+      }
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   }
   n += 4;
 }

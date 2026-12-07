@@ -2064,9 +2064,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
-          [[ "$now" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::master's head reads as '$now'"; exit 1; }
-          if [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          # (a lookup that fails or reads oddly: newest, as master ran before the guards; the bot branches' writes are
+          # leased anyway, scripts/master-newest.mjs)
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
+          if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
+          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
           else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
 
   # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
@@ -2080,8 +2082,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: wasm-publish
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
     concurrency:
-      group: wasm-publish
+      group: wasm-publish-${{ github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -2122,9 +2126,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
-          [[ "$now" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::master's head reads as '$now'"; exit 1; }
-          if [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          # (a lookup that fails or reads oddly: newest, as master ran before the guards; the bot branches' writes are
+          # leased anyway, scripts/master-newest.mjs)
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
+          if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
+          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
           else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
 
   # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
@@ -2143,8 +2149,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: wasm-pins
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
     concurrency:
-      group: wasm-pins
+      group: wasm-pins-${{ github.run_id }}
       cancel-in-progress: false
     # (the workflow's read-only token: the only write is the App's, below)
     steps:
@@ -2189,9 +2197,11 @@ jobs:
     if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.newest-publish.result == 'success' && needs.newest-publish.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
     concurrency:
-      group: core-api-surface
-      cancel-in-progress: true
+      group: core-api-surface-${{ github.run_id }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -2241,9 +2251,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
-          [[ "$now" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::master's head reads as '$now'"; exit 1; }
-          if [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          # (a lookup that fails or reads oddly: newest, as master ran before the guards; the bot branches' writes are
+          # leased anyway, scripts/master-newest.mjs)
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
+          if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
+          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
           else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
 
   core-api-stamp:
@@ -2252,9 +2264,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: wasm-pins
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
     concurrency:
-      group: core-api-stamp
-      cancel-in-progress: true
+      group: core-api-stamp-${{ github.run_id }}
+      cancel-in-progress: false
     # (the workflow's read-only token: the only write is the App's, below, to core-api/auto and its pull request)
     steps:
       - id: app

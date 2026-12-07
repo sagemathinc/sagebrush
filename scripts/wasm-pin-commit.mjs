@@ -32,6 +32,7 @@
 // master pins again.  wasm-publish published these modules first (the job needs it), so the pin never names
 // unpublished bytes.
 import { execFileSync } from "node:child_process";
+import { leasedPush, masterHead, remoteHead } from "./master-newest.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readArtifact } from "./wasm-artifact.mjs";
@@ -48,13 +49,18 @@ export const STALE_HEAD = /expected head oid does not match/i;
 export const ENQUEUE_TRIES = 6, ENQUEUE_WAIT_MS = 5000;
 
 // Returns { action: "queued" | "current" | "waiting", lines }; throws on any refusal.  (`git`, `gh`: the runners, a test's stand-ins)
-export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(root), gh = realGh, sleep = sleepMs } = {}) {
+export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, sleep = sleepMs } = {}) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`wasm-pin-commit: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || git(["rev-parse", "HEAD"]) !== sha) throw new Error(`wasm-pin-commit: the checkout isn't this run's commit ${sha}`);
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`wasm-pin-commit: GITHUB_REPOSITORY isn't owner/name (${repo})`);
   if (git(["status", "--porcelain", "--untracked-files=no"])) throw new Error("wasm-pin-commit: the checkout has uncommitted changes");
+  // (still master's head? An older run, its commit no longer the head, touches nothing: the newer run's job does it.
+  // The branch head read now is the lease its push holds (scripts/master-newest.mjs, #5763))
+  const stillHead = () => { const h = master(repo); return h === null ? null : h === sha; };
+  if (stillHead() === false) return { action: "superseded", lines: [`${sha.slice(0, 12)} is no longer master's head: the newer push's run writes ${PIN_BRANCH}, superseded`] };
+  const lease = remoteHead(git, PIN_BRANCH);
   const { manifest } = readArtifact(dir, { env });
   const source = sourceOf(root);
   if (!source) throw new Error("wasm-pin-commit: this commit's source can't be read");
@@ -145,6 +151,7 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     const q = pinsOnly && baseSame ? queueState(pr) : null;
     if (q?.inQueue && q.state !== "UNMERGEABLE") return { action: "waiting", lines: [`pull request #${pr.number}'s older pin (${head.slice(0, 12)}) is in the merge queue: left to land; the run after it lands pins this source`] };
     // (an older pin: out of the queue first; already in a group, the force-update below drops it)
+    if (stillHead() === false) return { action: "superseded", lines: [...lines, `${sha.slice(0, 12)} is no longer master's head: the newer push's run replaces the pull request, superseded`] };
     try {
       gh(["api", "graphql", "-f", "query=mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }", "-f", `id=${pr.node_id}`]);
       lines.push(`dequeued #${pr.number}'s older pin`);
@@ -158,7 +165,7 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
     }
   }
   // the branch: this pin commit, read back
-  git(["push", "-q", "--force", "origin", `${pin}:refs/heads/${PIN_BRANCH}`]);
+  if (leasedPush({ git, branch: PIN_BRANCH, commit: pin, lease, stillHead }) === "superseded") return { action: "superseded", lines: [...lines, `${PIN_BRANCH} moved and ${sha.slice(0, 12)} is no longer master's head: the newer run's write stays, superseded`] };
   const remote = git(["ls-remote", "origin", `refs/heads/${PIN_BRANCH}`]).split(/\s/)[0];
   if (remote !== pin) throw new Error(`wasm-pin-commit: ${PIN_BRANCH} reads ${remote || "nothing"} after the push, not the pin commit ${pin}`);
   const body = `${title}\n\nThe wasm-pins job's pin: exactly wasm/pins.json, recording source ${source} and this run's published build (design/wasm-artifacts.md section 13). The merge queue's run builds the modules again and checks them against these pins.`;
