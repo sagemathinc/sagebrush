@@ -188,7 +188,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
       }
       const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
       if (f) { fence = [f[1][0], f[1].length]; pos = next; continue; }
-      // (a blockquote: its lines without their "> ", scanned as the renderer draws them, in order)
+      // (a blockquote: its lines without their "> ", every level at once (nested quotes are read in the same order, and
+      // a cell of thousands of ">" never recurses per level), scanned as the renderer draws them)
       if (/^ {0,3}>/.test(line)) {
         let end = next;
         while (end < text.length) {
@@ -196,7 +197,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
           if (!/^ {0,3}>/.test(l2)) break;
           end = nl2 < 0 ? text.length : nl2 + 1;
         }
-        scan(text.slice(pos, end).split("\n").map((l) => l.replace(/^ {0,3}> ?/, "")).join("\n"), cell, depth);
+        scan(text.slice(pos, end).split("\n").map((l) => l.replace(/^(?: {0,3}> ?)+/, "")).join("\n"), cell, depth);
         pos = end;
         continue;
       }
