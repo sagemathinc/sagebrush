@@ -43,6 +43,10 @@ for (const [what, o] of [["no cocalcBlobs", { remote: "click" }], ["cocalcBlobs 
   ok(imgs(h).length === 0 && (h.match(/class="cocalc-blob"/g) ?? []).length === 2 && !/blobs\//.test(h.replace(/title="[^"]*"/g, "")), `${what}: a placeholder, no picture, no address`);
 }
 
+// the placeholder's alt text is the notebook's (remote) text: escaped, never markup (TESTS review at e415c7b6)
+for (const [what, h] of [["HTML", safeHtml(`<img src="/blobs/a.png?uuid=${U}" alt="&lt;img src=x onerror=alert(1)&gt;">`, {})], ["Markdown", render(`![<img src=x onerror=alert(1)>](/blobs/a.png?uuid=${U})`, {})]])
+  ok(!/<img/i.test(h) && !/onerror/i.test(h.replace(/&lt;[^]*?&gt;/g, "")) && h.includes("[picture in CoCalc: &lt;img src=x onerror=alert(1)&gt;]"), `${what}: markup in the alt text is the placeholder's text, escaped, not markup: ${h}`);
+
 // not one of CoCalc's pictures: ordinary handling (a relative picture is never shown)
 for (const src of [`/BLOBS/a.png?uuid=${U}`, `/blobs/a.png?UUID=${U}`, `/blobs/a.png?uuid=${U.toUpperCase()}`, `/blobs/..?uuid=${U}`, `/blobs/.?uuid=${U}`, `/blobs/...?uuid=${U}`, `/blobs/../x.png?uuid=${U}`, `/blobs/a/b.png?uuid=${U}`, "/blobs/a.png?uuid=not-a-uuid", `/blobs/a.png?uuid=${U}&x=1`, `/blobs/a.png?x=1&uuid=${U}`, `/blobs/a.png#uuid=${U}`, `//evil.example/blobs/a.png?uuid=${U}`, `https://evil.example/blobs/a.png?uuid=${U}`]) {
   const h = render(`![q](${src})`, entry) + safeHtml(`<img src="${src}" alt="q">`, entry);
