@@ -249,3 +249,29 @@ test("Sage var(): an assigned private var() binds the cell's own name too (Codex
   assert.deepEqual(st.targets.map((t: any) => t.id), ["a", "_cell_abc_u"]);
   assert.equal(st.value.func.attr, "var");
 });
+
+// ---- Codex's final round on #5436
+test("Sage var(): a reader takes the nearest definition above it, ordinary or var(): no false cycle, the rebinding kept (Codex #5436 final 1, 6)", () => {
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  const a = g(["var('u')", "v = u", "a = var('u'); print(v)"]);
+  assert.deepEqual([...a.errors.keys()], []);
+  assert.deepEqual([...a.parents("c1")], ["c0"]);
+  const b = g(["u = 7", "a = var('u')", "print(u)"]);
+  assert.deepEqual([...b.errors.keys()], []);
+  assert.ok(b.parents("c2").has("c1"), JSON.stringify([...b.parents("c2")]));
+});
+
+test("Sage var(): var is shadowed only from the statement that binds it on, in the analysis and the private rewrite (Codex #5436 final 2, 3)", () => {
+  assert.ok(analyzeCell("var('u'); var = str.upper", "c", { mode: "sage" }).defs.has("u"));
+  assert.ok(!analyzeCell("var = str.upper\na = var('u')", "c", { mode: "sage" }).defs.has("u"));
+  const tree: any = parse("var = str.upper\na = var('_u')", "exec");
+  mangleLocals(tree, "abc", { sage: true });
+  assert.equal(tree.body[1].value.func._type, "Name");
+});
+
+test("Sage var(): an annotated private var() keeps its annotation (Codex #5436 final 5)", () => {
+  const tree: any = parse("a: str = var('_u')", "exec");
+  mangleLocals(tree, "abc", { sage: true });
+  assert.ok(tree.body.some((st: any) => st._type === "AnnAssign" && st.target.id === "a" && st.annotation.id === "str"), JSON.stringify(tree.body.map((s: any) => s._type)));
+  assert.ok(tree.body.some((st: any) => st._type === "Assign" && st.targets.some((t: any) => t.id === "_cell_abc_u")));
+});

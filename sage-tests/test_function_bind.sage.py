@@ -10,4 +10,13 @@ b, c = function('bar baz')
 print(b(_sage_const_1 ), bar(_sage_const_1 ), baz(_sage_const_1 ))
 function('qux')
 print(qux(_sage_const_3 ))
+# the library's own function() calls bind nothing in the notebook (Codex, #5436 final)
+t, s = var('t s')
+print(laplace(t, t, s))
+r = laplace(function('foo2')(t), t, s)
+print(laplace(t, t, s))
+foo3 = function('foo3')
+marker = foo3
+op = foo3(t).operator()
+print(foo3 is marker)
 
