@@ -514,6 +514,9 @@ test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the
   // 7: a capture spelled as a new name after NFKC
   assert.equal(run(["x=1", "x=2", "def f(n):\n    match n:\n        case \uff58\u02b92: return x\nprint(f(9), x)"]), null);
   assert.equal(run(["x=1", "x=2", "def f(\uff58\u02b92): return x\nprint(f(9), x)  # x\u02b920"]), null);
+  // (round 2, 12: a name another cell already wrote is the notebook's, never one the renamer makes: its fullwidth
+  // spelling in this cell is that name, not a refusal)
+  assert.equal(run(["x=1", "x=2", "x\u02b92=3", "ax\u02b92=4\ndef f(\uff58\u02b92): return x\nprint(f(9), x, ax\u02b92)"])?.c3, "ax\u02b92=4\ndef f(\uff58\u02b92): return x\u02b93\nprint(f(9), x\u02b93, ax\u02b92)");
   // 9: eval of bytes; a comprehension's variable is not the function's
   assert.equal(run(["x=1", "x=2", "print(eval(b'x'), x)"]), null);
   assert.equal(run(["x=1", "x=2", "def f():\n    [x for x in [0]]\n    return eval('x')\nprint(f(), x)"]), null);
