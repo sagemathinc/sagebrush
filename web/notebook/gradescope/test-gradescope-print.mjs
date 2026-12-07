@@ -385,6 +385,25 @@ try {
   ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
 
+  // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
+  {
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);
+    await load(notebook({}));
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4`, 20000);
+    await click("Save outline");
+    ok(await until(`/Not saved: the write timed out/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "a save that times out in one notebook says so");
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; const b = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => b, configurable: true }); nb.saved = () => Promise.resolve(); return 1; })()`);
+    await load(notebook(outline([1, 3, 1])));
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000);
+    const tb = await ev(`document.querySelector("dialog.gs-tpl").innerText`);
+    ok(!/Not saved/.test(tb) && /Saved in this notebook/.test(tb), `...and another notebook shown next in the page has its own saved status, not that failure: ${tb.replace(/\s+/g, " ").slice(0, 160)}`);
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
+  }
+
   // nothing to lay out
   await load({ mode: "python", cells: [md("m", "# Notes"), { id: "c", code: "1", outputs: [] }] });
   await open();
