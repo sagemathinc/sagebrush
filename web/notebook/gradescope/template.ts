@@ -19,11 +19,21 @@ dialog.gs-tpl { width: min(720px, 95vw); max-height: 92vh; }
 .gs-tpl label.paper { display: flex; gap: 8px; align-items: center; }
 `;
 let styled = false;
-// (per document, a Save or Remove outline still being written and why the last one wasn't: a dialog opened again in the
-// meantime says "Saving…" or "Not saved", not "Saved".  Keyed by the document's store, which each notebook shown in the
-// page has its own of, so another notebook's template never shows this one's failure; by the notebook without one)
-const writing = new WeakMap<object, Promise<void>>();
-const failed = new WeakMap<object, string>();
+// (per notebook, a Save or Remove outline still being written and why the last one wasn't, each with the document it was
+// for: a dialog opened again on that document says "Saving…" or "Not saved", not "Saved"; another document shown in the
+// page meanwhile has its own status, and the first's comes back with it)
+const writings = new WeakMap<object, Map<unknown, Promise<void>>>();
+const faileds = new WeakMap<object, Map<unknown, string>>();
+const per = <V>(m: WeakMap<object, Map<unknown, V>>, nb: object): Map<unknown, V> => {
+  let x = m.get(nb);
+  if (!x) m.set(nb, (x = new Map()));
+  return x;
+};
+// (the document shown, as the notebook's store names it: its id, the same each time it is opened; else the store itself)
+const docOf = (nb: { store?: unknown }): unknown => {
+  const s = nb.store as { id?: unknown } | null | undefined;
+  return s && typeof s.id === "string" ? `id:${s.id}` : (s ?? nb);
+};
 const same = (a: Outline | null, b: Outline | null) => (a && b ? outlineHash(a) === outlineHash(b) && JSON.stringify(a.exercises.map((e) => e.title)) === JSON.stringify(b.exercises.map((e) => e.title)) : a === b);
 
 export async function openTemplate(host: Host): Promise<void> {
@@ -41,7 +51,11 @@ export async function openTemplate(host: Host): Promise<void> {
   dlg.showModal();
 
   const nb = host.nb;
-  const docKey = (): object => nb.store ?? nb;
+  // (this dialog's document, taken as it opens: what it shows about writes stays this document's, whatever the page
+  // shows by the time the exercises are measured)
+  const mine = docOf(nb);
+  const writing = per(writings, nb), failed = per(faileds, nb);
+  const failedHere = () => failed.get(mine) ?? null;
   const doc = () => nb.snapshot();
   const savedNow = () => { const o = readOutline(doc().metadata); return o && !("error" in o) ? o : null; };
   let saved = savedNow();
@@ -59,9 +73,9 @@ export async function openTemplate(host: Host): Promise<void> {
   const advice = el("p", { className: "note", textContent: "Each exercise gets the pages the handout takes, plus one for the answer. Give an exercise whose answer prints long output or a figure two more." });
   const note = el("p", { className: "note" });
   // (why the last Save or Remove outline didn't save, shown in place of the saved note)
-  let problem: string | null = failed.get(docKey()) ?? null;
+  let problem: string | null = failedHere();
   // (a write under way when the dialog opens, taken now: it may settle while the exercises are measured)
-  const pending = writing.get(docKey());
+  const pending = writing.get(mine);
   let busy = !!pending;
   const saveBtn = el("button", { type: "button", className: "primary", textContent: "Save outline" });
   const removeBtn = el("button", { type: "button", textContent: "Remove outline" });
@@ -168,30 +182,33 @@ export async function openTemplate(host: Host): Promise<void> {
       draw();
       return false;
     }
-    // (the document this save is for, taken now: a write that settles after another notebook is shown stays its own)
-    const key = docKey();
-    failed.delete(key);
+    failed.delete(mine);
     nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
     const w = (async () => {
       try {
         await nb.saved?.();
       } catch (e) {
-        failed.set(key, `Not saved: ${(e as Error)?.message ?? e}`);
+        // (the notebook says whose failure it is: one of a notebook left behind (left) is this save's only once this
+        // document has been left; any other is the document shown as it settles, this one's only if it still is)
+        const shownNow = docOf(nb), why = `Not saved: ${(e as Error)?.message ?? e}`;
+        if ((e as { left?: unknown })?.left) {
+          if (shownNow !== mine) failed.set(mine, why);
+        } else failed.set(shownNow, why);
       }
     })();
-    writing.set(key, w);
-    void w.then(() => { if (writing.get(key) === w) writing.delete(key); });
-    await follow(w, key);
-    return !failed.has(key);
+    writing.set(mine, w);
+    void w.then(() => { if (writing.get(mine) === w) writing.delete(mine); });
+    await follow(w);
+    return failedHere() === null;
   };
   // (a write under way: Saving… and the buttons held until it settles, then Saved or why not)
-  async function follow(w: Promise<void>, key: object = docKey()) {
+  async function follow(w: Promise<void>) {
     busy = true;
     draw();
     await w;
     busy = false;
     saved = savedNow();
-    problem = failed.get(key) ?? null;
+    problem = failedHere();
     draw();
   }
   saveBtn.addEventListener("click", async () => {

@@ -404,6 +404,62 @@ try {
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
   }
 
+  // documents named by their store's id (a new store object each time one is opened): a failure the notebook says is
+  // a notebook left behind's is never the shown one's; the document left gets it, and has it again when opened again
+  {
+    const noteT = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
+    const show = (id) => ev(`(() => { const nb = sagebrush.notebook; const s = { readOnly: false, id: ${JSON.stringify(id)} }; Object.defineProperty(nb, "store", { get: () => s, configurable: true }); return 1; })()`);
+    const settled = `document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring|Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`;
+    const leftError = `Object.assign(new Error("Homework A, a notebook you left: the write timed out"), { left: {} })`;
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; return 1; })()`);
+    // (A's write still under way as B is shown; it fails once A has been left)
+    await show("doc-a");
+    await load(notebook({}));
+    await openT();
+    await until(settled, 20000);
+    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await click("Save outline");
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    await show("doc-b");
+    await load(notebook(outline([1, 3, 1])));
+    await ev(`(window.__gsFailA(${leftError}), 1)`);
+    // (B's own save: the notebook's saved() still rejects naming A, left; B's write is not that failure)
+    await ev(`(() => { sagebrush.notebook.saved = () => Promise.reject(${leftError}); return 1; })()`);
+    await openT();
+    await until(settled, 20000);
+    let t = await noteT();
+    ok(!/Not saved/.test(t) && /Saved in this notebook/.test(t), `the document shown next doesn't take the failure of the one left: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
+    await click("Save outline");
+    await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000);
+    t = await noteT();
+    ok(!/Not saved/.test(t) && /Saved in this notebook/.test(t), `...nor does its own save, when the notebook names the one left: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    // (A opened again, through a new store object with the same id: its failure comes back with it)
+    await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+    await show("doc-a");
+    await load(notebook({}));
+    await openT();
+    await until(settled, 20000);
+    ok(/Not saved: Homework A, a notebook you left: the write timed out/.test(await noteT()), "...and the document left, opened again, still says its save failed, not \"Saved\"");
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    // (a template opened on A while A's write is under way, B shown before it has measured: it says A's write, which
+    // fails as A is left)
+    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await openT();
+    await until(settled, 20000);
+    await click("Save outline");
+    await ev(`(async () => {
+      const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
+      m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0", print: () => Promise.resolve() });
+      const nb = sagebrush.notebook; const s = { readOnly: false, id: "doc-b" }; Object.defineProperty(nb, "store", { get: () => s, configurable: true });
+      window.__gsFailA(${leftError});
+      return 1;
+    })()`);
+    ok(await until(settled, 20000) && /Not saved: Homework A, a notebook you left/.test(await noteT()), `...and a template opened on it that measures after the page shows another says its write failed: ${(await noteT()).replace(/\s+/g, " ").slice(0, 160)}`);
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
+  }
+
   // nothing to lay out
   await load({ mode: "python", cells: [md("m", "# Notes"), { id: "c", code: "1", outputs: [] }] });
   await open();
