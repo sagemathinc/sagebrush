@@ -239,6 +239,27 @@ test("ours: the reads, definitions and unbindings CPython's evaluation order and
     ["import math as x\n[(x := i) for i in [1]]", "D=x R= unbinds= imports= outputs="],
     // 19: a method's `_` is the output history, not the class's `_`
     ["class C:\n    _ = 1\n    def f(self): return _\ny = C().f()", "D=C,y R= unbinds= imports= outputs=_"],
+    // (review of fe2069cf: what CPython reads, and what it does not)
+    ["def f():\n    x = 1\n    def g():\n        global x\n        return x\n    return g()\nprint(f())", "D=f R=print,x unbinds= imports= outputs="],
+    ["def f(a=[(x := i) for i in items]): pass\nprint(x)", "D=f,x R=items,print,x unbinds= imports= outputs="],
+    ["class C:\n    if flag:\n        x = 1\n        result = x", "D=C R=flag unbinds= imports= outputs="],
+    ["class C:\n    if flag and (x := 1): result = x", "D=C R=flag unbinds= imports= outputs="],
+    ["class C:\n    x = 1\n    try: raise TypeError\n    except ValueError as x: pass\n    except TypeError: result = x", "D=C R=TypeError,ValueError unbinds= imports= outputs="],
+    ["class C:\n    x = 1\n    try: raise TypeError\n    except TypeError as x: raise\n    result = x", "D=C R=TypeError unbinds= imports= outputs="],
+    ["class C:\n    match 7:\n        case 0 | _: x = 1\n    result = x", "D=C R= unbinds= imports= outputs="],
+    ["class C:\n    for i in []: pass\n    else: x = 1\n    result = x", "D=C R= unbinds= imports= outputs="],
+    ["class C:\n    if c: x = 1\n    else:\n        if d: raise A\n        else: raise B\n    result = x", "D=C R=A,B,c,d unbinds= imports= outputs="],
+    ["class C:\n    match 7:\n        case x if False: pass\n        case _: result = x", "D=C R= unbinds= imports= outputs="],
+    ["from __future__ import annotations\ndef f(x: x): pass", "D=annotations,f R= unbinds= imports=annotations:__future__:annotations outputs="],
+    ["class C:\n    def f(self, x: x): pass\n    x = int", "D=C R=int unbinds= imports= outputs="],
+    ["def f(a=(x := 1)) -> x: pass", "D=f,x R= unbinds= imports= outputs="],
+    ["def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass", "D=cleanup R=ValueError unbinds= imports= outputs="],
+    ["class C[_T]:\n    def f(self): return _T", "D=C R= unbinds= imports= outputs="],
+    ["match (2, 7):\n    case (x, x.real): y = x\n    case _: y = -1", "D=x,y R=x unbinds= imports= outputs="],
+    ["if flag:\n    def x(): return 1\ny = x()", "D=x,y R=flag,x unbinds= imports= outputs="],
+    ["class C:\n    if flag:\n        x = 1\n        del x\n    else: x = 2\n    result = x", "D=C R=flag,x unbinds= imports= outputs="],
+    ["a[i] += (i := 1)", "D=i R=a,i unbinds= imports= outputs="],
+    ["def f():\n    x = 1\n    class C:\n        x += 1\n    return C.x\ny = f()", "D=f,y R=x unbinds= imports= outputs="],
   ];
   assert.deepEqual(cases.map(([c]) => a(c)), cases.map(([, want]) => want));
 });

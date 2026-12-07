@@ -875,3 +875,24 @@ Fixed in the default analysis (strict mode is still exactly marimo):
   body, the class's name after its handler may be the module's again. A
   function that declares `global x` and binds x in a handler unbinds the
   module's x.
+
+The review of that change refined it. In each case below, CPython reads only what this says:
+- A function that declares `global x` reads the module's x, whatever an enclosing function binds.
+- Captures bind once the whole pattern matches, after the reads it makes. A pattern that always matches binds even
+  when its guard fails.
+- A comprehension's `:=` binds the name only maybe, but surely for the rest of the comprehension.
+- A body under `if a and (x := …):` sees x bound.
+- A conditional `def` is a maybe-binding, and so is a class's `global x` under an if.
+- A branch's `del x` takes x out of that branch.
+- An or-pattern with a `_` alternative always matches.
+- A loop's `else` with no `break` in the loop's body always runs.
+- An arm that raises through a nested `if` does not go on.
+- A class's `except … as x` clears x only once all handlers are done, and not when the handler re-raises.
+- Under `from __future__ import annotations`, parameter annotations read nothing.
+- A method's annotation sees the names its class binds.
+- The return annotation comes after the defaults.
+- A subscript target of `+=` is evaluated before the value.
+- A function's `global` handler name unbinds the module's name only when the cell calls that function at its top
+  level.
+- Strict mode is untouched.
+
