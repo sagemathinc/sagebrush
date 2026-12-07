@@ -173,8 +173,9 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   }
   n += 7;
 }
-// ---- PR CI light (CI_PR_LIGHT, the checked-in switch .github/pr-ci-light): a pull request runs only checks, the size gate
-// with its size-base, and the modules' build when it needs one; queue groups, pushes and a full-ci label are untouched
+// ---- PR CI light (CI_PR_LIGHT, the checked-in switch .github/pr-ci-light): a pull request runs checks, the size gate
+// with its size-base, the modules' build when it needs one, and its affected examples, web-browser and engine-cpython
+// jobs; queue groups, pushes and a full-ci label are untouched
 {
   const pr = (files, env = {}) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge", ...env });
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
@@ -188,9 +189,14 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     const checks = [off.node, off.web, off.size_inputs].includes("true");
     // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
     // census job, in seconds with no build, the same way: @sagebrush, Dec 3 2026)
+    // (and, since batch merging, Dec 7 2026, with no merge_group run behind it: the examples and web-browser jobs the
+    // pull request selects without light, and engine-cpython on its own paths; never engine-clippy)
+    const offRun = runSet(off, PR);
+    const affected = [...["examples", "examples-census", "web-browser"].filter((j) => offRun.has(j)), ...(on.engine_cpython === "true" ? ["engine-cpython"] : [])];
     const want = [...(checks ? LIGHT : ["changes", "ci", "records", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
-      "node-tests", "census"].sort();
-    assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs only checks, the size gate, the modules' build and the node suites`);
+      "node-tests", "census", ...affected].sort();
+    assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs checks, the size gate, the modules' build, the node suites and the affected examples, web-browser and engine-cpython jobs`);
+    assert.ok(!runSet(on, PR).has("engine-clippy"), `${files.join()}: light never runs engine-clippy`);
     assert.ok(runSet(off, PR).size > want.length, `${files.join()}: off, the full PR set`);
     // (the switch off, unset or anything but "true": exactly the outputs of no switch)
     for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(pr(files, { CI_PR_LIGHT: v }), { ...off }, `${files.join()}: CI_PR_LIGHT=${JSON.stringify(v)}`);
@@ -208,7 +214,10 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.ok(runSet(on, PR).has("web-artifacts"), `${files.join()}: light keeps web-artifacts`);
     assert.ok(runSet(off, PR).has("web-artifacts"), `${files.join()}: not light, the full tier runs it as before`);
     const base = pr(files.filter((f) => f === "src/compile.ts").length ? ["src/compile.ts"] : ["design/x.md"], { CI_PR_LIGHT: "true" });
-    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j)), [], `${files.join()}: nothing else beyond the light set`);
+    // (beyond it, only the affected examples, web-browser and engine-cpython jobs light keeps since batch merging, the
+    // ones the change selects without light)
+    const kept = (j) => ["examples", "examples-census", "web-browser", "engine-cpython"].includes(j) && runSet(off, PR).has(j);
+    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
     n += 4;
   }
   // (and a change outside them doesn't: the light set as before)
