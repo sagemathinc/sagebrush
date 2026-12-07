@@ -2,7 +2,8 @@
 // page token's only subject.  These seven calls are all there is: no general file API, no watchers.  The page's
 // session (which holds the token) provides a client of this shape; FakeFileSync is an in-memory one for tests.
 //
-// Paths are the project's, absolute from its home folder ("/data/x.csv").  A version is opaque: it changes whenever the
+// Paths are the project's, relative to its home folder, "/"-separated, with no leading "/" ("data/x.csv"; "" is the
+// top, for list).  A version is opaque: it changes whenever the
 // file does.  The service writes only by compare-and-swap on the content's SHA-256 (writeIfUnchanged) or by exclusive
 // create, and deletes by moving into Trash.
 
@@ -38,7 +39,8 @@ export interface FileSync {
   rename(from: string, to: string): Promise<void>;
   /** a move into the project's Sagebrush Trash */
   trash(path: string): Promise<{ trashedAs: string }>;
-  /** a new folder (asked of the service; until it is there, Python's mkdir is refused) */
+  /** a new folder, its parents too; one that is there is fine (asked of the service; until it is there, Python's
+   * mkdir is refused) */
   mkdir?(path: string): Promise<void>;
 }
 
@@ -63,9 +65,12 @@ export async function sha256Of(b: Uint8Array): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", b as BufferSource));
 }
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
-const norm = (p: string) => {
-  if (!p.startsWith("/")) throw new FileSyncError("EINVAL", `${p}: not an absolute path`);
-  return p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p;
+// (a project-relative path as this service keeps it, absolute; "" is the top.  The tests' own helpers (put, addFolder,
+// get) take either form)
+const norm = (p: string, tests = false) => {
+  if (tests && p.startsWith("/")) p = p.slice(1);
+  if (typeof p !== "string" || p.startsWith("/") || p.endsWith("/") || p.split("/").some((s) => s === "." || s === "..") || (p !== "" && p.split("/").some((s) => s === ""))) throw new FileSyncError("BAD_PATH", `${p}: not a project path`);
+  return "/" + p;
 };
 
 /**
@@ -97,7 +102,7 @@ export class FakeFileSync implements FileSync {
   }
   /** (tests) a file put as if by someone else: a new version */
   put(path: string, content: Uint8Array | string) {
-    const p = norm(path);
+    const p = norm(path, true);
     this.ensureParents(p);
     const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
     const old = this.files.get(p);
@@ -105,13 +110,13 @@ export class FakeFileSync implements FileSync {
   }
   /** (tests) an empty folder, as if made elsewhere (the service's own mkdir is `withMkdir`'s) */
   addFolder(path: string) {
-    const p = norm(path);
+    const p = norm(path, true);
     this.ensureParents(p + "/x");
     this.dirs.add(p);
   }
   /** (tests) a file's bytes now, or undefined */
   get(path: string): Uint8Array | undefined {
-    return this.files.get(norm(path))?.bytes;
+    return this.files.get(norm(path, true))?.bytes;
   }
 
   async list(dir: string): Promise<ListEntry[]> {
@@ -177,7 +182,7 @@ export class FakeFileSync implements FileSync {
   async trash(path: string): Promise<{ trashedAs: string }> {
     this.count("trash");
     const p = norm(path);
-    const trashedAs = `/.local/share/sagebrush/trash${p}`;
+    const trashedAs = `.local/share/sagebrush/trash${p}`;
     if (this.files.delete(p)) {
       this.trashed.push(p);
       return { trashedAs };
@@ -189,13 +194,13 @@ export class FakeFileSync implements FileSync {
     this.trashed.push(p);
     return { trashedAs };
   }
-  /** (tests) the service with mkdir (asked of the facade): a new folder, only if nothing is there; its parent must be */
+  /** (tests) the service with mkdir (asked of the facade): recursive; a folder that is there is fine */
   withMkdir(): this {
     (this as FileSync).mkdir = async (path: string) => {
       this.count("mkdir");
       const p = norm(path);
-      if (this.files.has(p) || this.isDir(p)) throw new FileSyncError("EEXIST", `${p}: already exists`);
-      if (!this.isDir(parentOf(p))) throw new FileSyncError("NOT_FOUND", `${parentOf(p)}: no such folder`);
+      if (this.files.has(p)) throw new FileSyncError("EEXIST", `${p}: a file`);
+      this.ensureParents(p + "/x");
       this.dirs.add(p);
     };
     return this;

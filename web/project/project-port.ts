@@ -26,6 +26,9 @@ export interface ProjectPortOptions {
   root?: string;
   /** the Python path below which Python may write: the notebook's folder */
   writable: string;
+  /** the person's permission for this notebook to change `path` (File > Permissions): true, or why not in words;
+   * asked at every change, after the folder's own rule (default: allowed) */
+  allowed?: (path: string) => true | string;
   bounds?: Partial<ProjectBounds>;
   /** how long a folder's listing is reused before it is asked again, in ms (default 2 s) */
   listMs?: number;
@@ -76,6 +79,7 @@ export function canonPath(p: unknown): string {
 const ERRNO: Record<string, [string, string]> = {
   NOT_FOUND: ["ENOENT", "No such file or directory"],
   EEXIST: ["EEXIST", "File exists"],
+  BAD_PATH: ["EINVAL", "a path the project's files don't accept"],
   CONFLICT: ["ECONFLICT", "changed elsewhere"],
   TOO_LARGE: ["EFBIG", "too large for the project's files"],
   DISK_FULL: ["ENOSPC", "the project's disk is full"],
@@ -92,7 +96,19 @@ type Entry = { kind: "file" | "folder"; fid: string; rev: number; size: number; 
 /**
  * The port for one notebook session onto `client`'s project.  `close()` ends it: every later operation is EBADF.
  */
-export function projectPort(client: FileSync, o: ProjectPortOptions) {
+export function projectPort(service: FileSync, o: ProjectPortOptions) {
+  // (the service's paths are project-relative, with no leading "/", and "" its top; this port's are absolute: one
+  // boundary, here)
+  const rel = (pp: string) => pp.slice(1);
+  const client = {
+    list: (d: string) => service.list(rel(d)),
+    read: (p: string) => service.read(rel(p)),
+    writeIfUnchanged: (p: string, b: Uint8Array, sha: string) => service.writeIfUnchanged(rel(p), b, sha),
+    create: (p: string, b: Uint8Array) => service.create(rel(p), b),
+    rename: (a: string, b: string) => service.rename(rel(a), rel(b)),
+    trash: (p: string) => service.trash(rel(p)),
+    mkdir: (p: string) => service.mkdir!(rel(p)),
+  };
   const root = canonPath(o.root ?? "/");
   const writable = canonPath(o.writable);
   const bounds: ProjectBounds = { ...PROJECT_BOUNDS, ...o.bounds };
@@ -168,6 +184,8 @@ export function projectPort(client: FileSync, o: ProjectPortOptions) {
     if (!within(p, writable)) throw refuse("EACCES", p, "Python writes to the project only in the notebook's folder");
     if (p.split("/").some((s) => s.startsWith("."))) throw refuse("EACCES", p, "a hidden path: Python doesn't change those in the project");
     if (p.endsWith(".ipynb")) throw refuse("EACCES", p, "a notebook: edit it in its editor");
+    const may = o.allowed ? o.allowed(p) : true;
+    if (may !== true) throw refuse("EACCES", p, may);
   }
 
   // One queue: each operation's turn, its value or its refusal answered as the shell's are
@@ -288,7 +306,7 @@ export function projectPort(client: FileSync, o: ProjectPortOptions) {
       const e = await stat(p);
       if (e && (!recursive || e.kind !== "folder")) throw refuse("EEXIST", p);
       if (e) return;
-      if (!client.mkdir) throw refuse("EROFS", p, "making folders in the project isn't supported yet: write into an existing folder");
+      if (!service.mkdir) throw refuse("EROFS", p, "making folders in the project isn't supported yet: write into an existing folder");
       // (one folder at a time, its parents first: the service makes no parent folders)
       const missing: string[] = [];
       for (let q = p; q !== "/" && !(await stat(q)); q = parentOf(q)) missing.unshift(q);
