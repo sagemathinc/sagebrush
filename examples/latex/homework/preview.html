@@ -75,8 +75,9 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .page .p { margin: 0; text-indent: 1.5em; text-align: justify; hyphens: auto; }
 .tex-page .page .p.ni, .tex-page .page .ni { text-indent: 0; }
 .tex-page .page .ch { display: block; }
-.page.tex-preview { position: relative; contain: paint; }
-html.tex-print .page.tex-preview { contain: none; }
+.page.tex-preview { position: relative; contain: paint; overflow-x: auto; }
+html.tex-print .page.tex-preview { contain: none; overflow: visible; }
+@media print { .page.tex-preview { contain: none; overflow: visible; } }
 .tex-page .page .ch + .ch > .p { margin-top: .35em; }
 .tex-page .page h1, .tex-page .page h2, .tex-page .page h3, .tex-page .page h4 { font-weight: 700; line-height: 1.2; margin: 1.4em 0 .6em; }
 .tex-page .page h1.chapter { font-size: 1.9em; margin-top: 2.2em; }

@@ -291,6 +291,24 @@ try {
       return { found: true, hit, contain };
     })()`);
     check(cover.found && cover.hit.every((h) => !h) && /paint/.test(cover.contain), "the preview paints only inside itself: a screen-sized absolute box in it covers neither the source nor the page's corner", cover);
+    // (and what is wider than the page is still reached: the page scrolls across inside its clip, Codex's R0 r2 HOLD at
+    //  4548a0ba: a SageTeX number cut off on a phone, as clipped content can't scroll its ancestor)
+    const wide = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview");
+      if (!pv) return { found: false };
+      // (a block of its own, not a piece: a .pc's content-visibility clips what overflows it, master's as well; a
+      //  standalone preview's blocks have no such wrapper, and it is the page's own clip that is checked here)
+      const pc = document.createElement("div");
+      pc.innerHTML = '<p style="white-space:nowrap">' + "7".repeat(400) + '<span id="sb-wide-end">END</span></p>';
+      pv.appendChild(pc);
+      const end = document.getElementById("sb-wide-end");
+      end.scrollIntoView({ block: "nearest", inline: "end" });
+      const e = end.getBoundingClientRect(), v = pv.getBoundingClientRect();
+      const out = { found: true, reached: e.right <= v.right + 1 && e.left >= v.left - 1 && e.right <= innerWidth + 1, overflowX: getComputedStyle(pv).overflowX, e: [Math.round(e.left), Math.round(e.right)], v: [Math.round(v.left), Math.round(v.right)] };
+      pv.scrollLeft = 0; pc.remove();
+      return out;
+    })()`);
+    check(wide.found && wide.reached, "…and what is wider than the page is still reached: scrolled into view inside the page's clip", wide);
   }
   // ---- William's B1 and B2: from a LaTeX file, New offers a LaTeX document, an example and the notebooks; another .tex
   // from the files beside the page opens in place (no reload: the notebook never shows), its URL pushed; Back returns
