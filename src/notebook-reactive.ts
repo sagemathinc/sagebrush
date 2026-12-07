@@ -1022,10 +1022,9 @@ export class Reactive {
     }
     if (forgetLater.length) await this.host.forget(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
-    const follow = this.followUps(followUp, outFollow, followAgain, stale);
-    if (follow.size && !stopped) {
+    const more = this.followUps(followUp, outFollow, followAgain, stale);
+    if (more.length && !stopped) {
       // (the first round: every reader; later ones: only cells not yet run in the action, so it ends: followUps)
-      const more = [...this.graph.closure(follow)].filter((id) => !this.errors.has(id));
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1147,9 +1146,8 @@ export class Reactive {
       if (!r.ok) failed.push(id);
     }
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
-    const follow = this.followUps(followUp, outFollow, followAgain, stale);
-    if (follow.size && !stopped) {
-      const more = [...this.graph.closure(follow)].filter((id) => !this.errors.has(id));
+    const more = this.followUps(followUp, outFollow, followAgain, stale);
+    if (more.length && !stopped) {
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1208,15 +1206,22 @@ export class Reactive {
   // would be a loop (a writer and a reader, a value that moves its own output name): those are left stale, never
   // current with what moved.  Each round runs cells not run before it, so the rounds end.
   private actionRan = new Set<string>();
-  private followUps(files: Set<string>, outs: Set<string>, followAgain: boolean, stale: Set<string>): Set<string> {
-    const all = new Set([...files, ...outs]);
-    if (!followAgain) return all;
-    const run = new Set<string>();
-    for (const id of all) {
-      if (!this.actionRan.has(id)) run.add(id);
-      else if (!this.errors.has(id)) { stale.add(id); this.markStale(id, "ancestor"); }
+  // Returns the cells to run: the readers and what depends on them (in a later round, none that already ran: those,
+  // a reader's or a dependency's, are left stale, and so is everything that depends on them and doesn't run now, so
+  // that nothing reading an old value looks current).
+  private followUps(files: Set<string>, outs: Set<string>, followAgain: boolean, stale: Set<string>): string[] {
+    const all = [...new Set([...files, ...outs])];
+    const left = followAgain ? all.filter((id) => this.actionRan.has(id)) : [];
+    let more = [...this.graph.closure(followAgain ? all.filter((id) => !this.actionRan.has(id)) : all)].filter((id) => !this.errors.has(id));
+    if (followAgain) {
+      for (const id of more) if (this.actionRan.has(id)) left.push(id);
+      more = more.filter((id) => !this.actionRan.has(id));
     }
-    return run;
+    if (left.length) {
+      const run = new Set(more);
+      for (const id of this.graph.closure(left)) if (!run.has(id) && !this.errors.has(id)) { stale.add(id); this.markStale(id, "ancestor"); }
+    }
+    return more;
   }
 
   // Whether the cell showed a value this time (a kernel that doesn't say: one that completed may have), in the graph's
