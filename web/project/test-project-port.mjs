@@ -494,6 +494,42 @@ function session(opts = {}) {
   ok(r.fs.get("/course/hw1/late.txt") && dec(r.fs.get("/course/hw1/late.txt")) === "kept" && !r.failed.length, "a pause of 1.5 s (about 30 retries): the write is saved once it ends");
 }
 
+// Two other files' uploads held: a file's own removal and rename don't wait on them (its push goes first)
+{
+  const h = session({ pushMs: 5 });
+  h.fs.addFolder("/course/hw1");
+  const create = h.fs.create.bind(h.fs);
+  let held = 0;
+  h.fs.create = (p, b) => (/\/u\d\.txt$/.test(p) ? (held++, new Promise(() => {})) : create(p, b));
+  await h.writeAll("/course/hw1/u1.txt", "1");
+  await h.writeAll("/course/hw1/u2.txt", "2");
+  for (let i = 0; i < 100 && held < 2; i++) await new Promise((res) => setTimeout(res, 5));
+  await h.writeAll("/course/hw1/a.txt", "payload");
+  await h.writeAll("/course/hw1/b.txt", "payload");
+  await new Promise((res) => setTimeout(res, 20));
+  const soon = (pr) => Promise.race([pr, new Promise((res) => setTimeout(() => res("waited"), 1000))]);
+  const rm = await soon(h.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false }));
+  const mv = await soon(h.req("rename", { from: "/course/hw1/b.txt", to: "/course/hw1/c.txt" }));
+  ok(held === 2 && rm === true && mv === true && dec(h.fs.get("/course/hw1/c.txt")) === "payload", `two other uploads held: a removal and a rename of a file just written go on (${rm}, ${mv})`);
+}
+// A pause longer than the wait: the write stays pending (readable) and is saved once the pause ends; a removal meanwhile
+// is refused (EBUSY), nothing lost
+{
+  const t = session({ pushMs: 5, waitMs: 200 });
+  t.fs.addFolder("/course/hw1");
+  const until = Date.now() + 700, create = t.fs.create.bind(t.fs);
+  t.fs.create = async (p, b) => { if (Date.now() < until) throw { code: "RATE_LIMITED", retryMs: 50 }; return create(p, b); };
+  await t.writeAll("/course/hw1/result.txt", "saved");
+  const t0 = Date.now();
+  await t.port.settle();
+  const waited = Date.now() - t0;
+  ok(waited < 500 && t.port.pendingCount() === 1 && (await t.readAll("/course/hw1/result.txt")) === "saved", `a pause longer than the wait: settle returns (${waited} ms), the write still pending and readable`);
+  const rm = await t.req("remove", { path: "/course/hw1/result.txt", folder: false, recursive: false });
+  ok(rm.error === "EBUSY" && t.port.pendingCount() === 1, `…a removal meanwhile: EBUSY, the write kept (${rm.error})`);
+  await new Promise((res) => setTimeout(res, 900));
+  ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0, "…saved once the pause ends, nothing reported lost");
+}
+
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
   const fs = new FakeFileSync();
