@@ -37,6 +37,9 @@ from sagebrush.remote.pair import PAIR_LIMITS, RealTimers, b64url, page_key_erro
 from sagebrush.remote.relay import close_other_fds, take_relay_fd
 
 GATE_DRAIN_S = 2.0
+# (a lone surrogate, which the gateway's ensure_ascii=False JSON can carry from a kernel's output, as its \\uXXXX
+#  escape: the line stays valid JSON and valid UTF-8 for a strict reader, as JavaScript's JSON.stringify writes it)
+_LONE = re.compile(r"[\ud800-\udfff]")
 READ_CHUNK = 64 * 1024
 
 
@@ -61,7 +64,7 @@ class FdConn:
     def _write(self, line, kind):
         if self.closed:
             return False
-        data = line.encode("utf-8", "surrogatepass") + b"\n"
+        data = _LONE.sub(lambda m: "\\u%04x" % ord(m.group()), line).encode("utf-8") + b"\n"
         if self._buffered() + len(data) <= (self.caps["data"] if kind == "data" else self.caps["total"]):
             self.transport.write(data)
             return True

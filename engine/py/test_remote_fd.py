@@ -258,3 +258,40 @@ def test_arguments():
         assert r.returncode != 0 and words in r.stderr, (args, r.returncode, r.stderr)
     r = subprocess.run([sys.executable, "-m", "sagebrush.remote.fd", "--gateway-fd", "77"], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 2 and "fd 77 isn't open" in r.stderr, r.stderr
+
+
+def test_lone_surrogate_output_stays_valid_utf8():
+    """A kernel's output holding a lone surrogate goes out escaped (\\udxxx inside the JSON string), so every line is
+    valid UTF-8 for a strict host, as src/gateway-fd.ts's JSON.stringify writes it."""
+    if not need_node():
+        return
+    sg, k = Signer(), Kernel()
+    try:
+        k.send(hello(sg))
+        r = k.recv()["result"]
+        page = Page(k, sg, r["token"], r["nonce"])
+        page.answer(page.request("g.bind", {}, {}))
+        payload = {"code": "print('a\\ud800b')", "mode": "python"}
+        page.answer(page.request("g.run", {"b": "b1"}, {"request": "r1", "epoch": 1, "payload": payload}))
+        raw = []
+        orig = k.recv
+
+        def recv():
+            while b"\n" not in k.buf:
+                chunk = k.host.recv(65536)
+                if not chunk:
+                    raise EOFError
+                k.buf += chunk
+            line, k.buf = k.buf.split(b"\n", 1)
+            raw.append(line)
+            return json.loads(line)
+        k.recv = recv
+        ev = page.events(page.request("g.events", {"b": "b1", "r": "r1", "after": 0}))
+        k.recv = orig
+        for line in raw:
+            line.decode("utf-8")  # (strict: raises on a lone surrogate's bytes)
+        text = "".join(e.get("text", "") for e in ev if e["type"] == "stream")
+        assert text == "a\ud800b\n", repr(text)
+    finally:
+        k.end()
+        sg.close()
