@@ -7495,7 +7495,9 @@ def _assign_gen_names(R, names, pos=None):
     if t == type(R).__name__ and isinstance(R, (type(lambda: 0), type(len))):
         # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own; another
         # value without a Magma type, a rational function over Q, keeps the refusal below)
-        t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") else "UserProgram"
+        # (_m._func's wrapper of a func< > is defined here but is the program's: _fninfo marks it with _mparams)
+        t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") and getattr(R, "_mparams", None) is None \
+            else "UserProgram"
     head = t.split("[")[0]
     if (head.endswith("Elt") and head not in _NAMES_TAKEN) or head in _NOT_NAMEABLE:
         raise MagmaError("Bad argument types\nArgument types given: %s ~, SeqEnum[MonStgElt]" % t, "'AssignNames'",
