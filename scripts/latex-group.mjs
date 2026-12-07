@@ -17,6 +17,7 @@ export const LATEX_LAZY = {
   BEAMER: "dist/sagebrush-latex-beamer.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
+  NAMES: "dist/sagebrush-latex-names.js",
   RUN: "dist/sagebrush-latex-run.js",
   INTERACT: "dist/sagebrush-latex-interact.js",
   VIEW: "dist/sagebrush-latex-view.js",
@@ -203,7 +204,11 @@ export const LATEX_LAZY = {
 // (323,236 raw / 110,196 gzip: Dec 4 2026, acmart's and IEEEtran's title block with no date, as their \maketitle:
 //  323,172 / 110,132 measured on the shipped build of its merge with master after #2308, with bun 1.4.4 and node
 //  24.21.0 (+73 / +28 over master's 323,099 / 110,104), + 64)
-export const LATEX_CAPS = { raw: 323236, gzip: 110196 };
+// (329,453 raw / 112,605 gzip: Dec 7 2026, how unsupported things fail (William): packages the preview draws and the
+//  harmless ones listed, said once at their \\usepackage; an environment it doesn't draw a placeholder naming its package;
+//  the source's own marks and gutter (diags.ts): 329,389 / 112,541 measured on the shipped build, with bun 1.4.4 and
+//  node 24.21.0 (+6,206 / +2,414 over master's 323,183 / 110,127), + 64; the names themselves a lazy chunk of their own)
+export const LATEX_CAPS = { raw: 329453, gzip: 112605 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -329,7 +334,9 @@ export const LATEX_LAZY_CAPS = {
   //  17,954 / 7,482 measured over master 0f42e0b8 with it, + 64)
   // (18,228 / 7,640: Dec 4 2026, both messages, "cites" and "lengthexpr": 18,164 / 7,576 measured on the merge with
   //  master 20fa7425, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18228, gzip: 7640 },
+  // (18,548 / 7,739: Dec 7 2026, check's messages for a missing or unsupported package and an undefined control
+  //  sequence (diags.ts): 18,484 / 7,675 measured, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18548, gzip: 7739 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
@@ -356,6 +363,10 @@ export const LATEX_LAZY_CAPS = {
   //  listed and unclosed fields read in one pass, + 64)
   // (12,712 / 4,670: Dec 3 2026, 12,648 / 4,606 measured with \nocite{*} where it comes, + 64)
   BIB: { label: "the LaTeX .bib chunk", raw: 12712, gzip: 4670 },
+  // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
+  //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
+  //  with engine/classify.mjs. 97,052 / 36,100: Dec 7 2026, 96,988 / 36,036 measured, + 64)
+  NAMES: { label: "the LaTeX names chunk", raw: 97052, gzip: 36100 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master

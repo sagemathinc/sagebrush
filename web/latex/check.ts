@@ -31,11 +31,14 @@ export function lineOf(text: string, at: number): number | null {
 }
 
 import { staleWhy, BLOCKED } from "./engine/sagetex.mjs";
+import { SOURCE_MESSAGES, SOURCE_ERRORS } from "./diags";
 
 const MESSAGES: Record<string, (name: string) => string> = {
   command: (n) => `\\${n} is not supported by the preview (it shows as a grey \\${n} chip)`,
   environment: (n) => `the ${n} environment is not supported by the preview (its content is shown in a plain box)`,
   "not-rendered": (n) => `${n} is not drawn by the preview (a placeholder is shown instead)`,
+  // (packages and misspelt commands: the source's own marks too, diags.ts)
+  ...SOURCE_MESSAGES,
   // (Codex W01: results whose run imported a file of the .tex's folder since changed or gone: not used)
   stale: (n) => `the SageTeX results beside the .tex aren't used: ${staleWhy(n)}; \`sagebrush latex run\` runs the code again`,
   math: (n) => `KaTeX can't typeset this math: ${n}`,
@@ -50,7 +53,7 @@ const MESSAGES: Record<string, (name: string) => string> = {
   own: (n) => (n === "magma" ? "This document defines its own \\magma, so Sagebrush's \\magma{} is off here." : `This document defines its own ${n} environment, so Sagebrush's ${n} is off here.`),
   sbonly: (n) => (n === "magma" ? "Sagebrush only: real LaTeX reports \\magma as an undefined control sequence (no package defines it)." : `Sagebrush only: real LaTeX reports environment ${n} as undefined (no package defines it).`),
 };
-const ERRORS = new Set(["math", "runaway", "redefined", "image", "expansion", "input"]);
+const ERRORS = new Set(["math", "runaway", "redefined", "image", "expansion", "input", ...SOURCE_ERRORS]);
 
 /** The first line naming an image (a missing one has no position of its own). */
 function lineFind(text: string, name: string): number | null {

@@ -47,6 +47,12 @@ body.sbft .tex-page:not(.tex-embed) .tex-home { display: inline; }
 .tex-page .tex-ed.nowrap .tex-src, .tex-page .tex-ed.nowrap .tex-hl { white-space: pre; overflow-wrap: normal; }
 .tex-page .tex-src { border: 0; outline: 0; resize: none; background: transparent; color: transparent; caret-color: #1d2330; z-index: 1; }
 .tex-page .tex-hl { color: #1d2330; pointer-events: none; overflow: hidden; }
+.tex-page .tex-hl .diag-err { color: #b3261e; text-decoration: underline wavy #b3261e; text-decoration-skip-ink: none; }
+.tex-page .tex-hl .diag-warn { color: #8a5a00; text-decoration: underline wavy #c78a00; text-decoration-skip-ink: none; }
+.tex-page .tex-gut { position: absolute; left: 0; top: 0; width: 12px; height: 0; z-index: 2; pointer-events: none; }
+.tex-page .tex-gut .diag-mark { position: absolute; left: 1px; width: 10px; text-align: center; font: 9px/1.9 system-ui, sans-serif; pointer-events: auto; cursor: help; }
+.tex-page .tex-gut .diag-err { color: #b3261e; }
+.tex-page .tex-gut .diag-warn { color: #c78a00; }
 .tex-page .c-cmd { color: #2a4d9b; } .tex-page .c-cmt { color: #7a7a72; font-style: italic; } .tex-page .c-math { color: #8a3b12; } .tex-page .c-brace { color: #6b6b6b; } .tex-page .c-verb { color: #2b6b38; }
 .tex-page .tex-gone { margin: 40px auto; max-width: 40em; font-size: 15px; }
 .tex-page .tex-conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; background: #fde7e3; border-bottom: 1px solid #e0a89c; font-size: 13px; }

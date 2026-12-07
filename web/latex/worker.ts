@@ -12,6 +12,7 @@ import { setKatex, installBeamer } from "./engine/render.mjs";
 import { boundRender, tooLargeProblem } from "./split";
 import { WRAPPER_VERSION, itemKey } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
+import { needsNames, unclassified } from "./engine/packages.mjs";
 
 
 let eng: any = null;
@@ -26,6 +27,10 @@ const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
 //  makes the .bbl from it; a failed fetch leaves the placeholder, as with no .bib)
 const loadBib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-bib.js", self.location.href).href).then((m: any) => m.bblFor));
+// (the names of TeX Live's packages and LaTeX's commands, tex-names.ts: a chunk of its own, fetched when a render has a
+//  package the preview doesn't list or a command it doesn't know, and classify.mjs that uses them (names.ts); a failed
+//  fetch says the package as unsupported and the command as before)
+const loadNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-names.js", self.location.href).href));
 const loadPythontex = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-pythontex.js", self.location.href).href).then(installPythontex));
 
 self.onmessage = async (e: MessageEvent) => {
@@ -58,6 +63,7 @@ self.onmessage = async (e: MessageEvent) => {
     // (each piece with its UTF-8 size, b: the page's patch budget charges the same measure as split.ts; a chunk shown
     //  as a placeholder: latex_check's warning at its place, check.ts; past RENDER_BOUNDS, the document up to there and
     //  a note where it stops, said to latex_check too)
+    if (needsNames(r.problems || [])) { const nm: any = await loadNames().catch(() => null); r.problems = nm ? nm.classify(r.problems, nm) : unclassified(r.problems); }
     const tooLarge: { kind: string; name: string; at: number }[] = [];
     const { items, groups, pos, cut } = boundRender(r.chunks, r.chunkPos, text, (g, why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g])));
     if (cut) tooLarge.push({ kind: "toolong", name: "the rest of the document", at: cut.at });

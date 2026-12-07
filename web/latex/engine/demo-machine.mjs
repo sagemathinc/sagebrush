@@ -383,6 +383,8 @@ export class Machine extends CoreMachine {
     P.prim("usepackage", function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.ts)
+      this.mark({ k: "pkg", names: names.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 64) });
       this.pushArg(names);
       coreUse.call(this, t);
     });

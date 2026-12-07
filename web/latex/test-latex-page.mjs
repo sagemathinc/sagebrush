@@ -2754,6 +2754,32 @@ try {
   const a2 = await until(`!!document.querySelector(".tex-preview .mathopen") && document.querySelector(".tex-preview").textContent.includes("After words here.")`, 20000);
   check(a2 && await ev(`[...document.querySelectorAll(".tex-preview .katex")].every((k) => !k.textContent.includes("After")) && document.querySelector(".tex-preview h2")?.textContent.includes("Later") && (() => { const d = [...document.querySelectorAll(".tex-preview .dmath")].pop(); return !!d && !!d.querySelector(".katex") && d.textContent.includes("y=1"); })()`), "A2: $$ not closed: a note, the text after the blank line not math, the section and a later display after it rendered", await ev(`(document.querySelector(".tex-preview") ?? document.body).textContent.slice(0, 300)`));
 
+  // the source's own diagnostics (William, Dec 7: "show the error about no package in the code part of the doc; not the
+  // rendered version"): a package TeX Live doesn't have and a misspelt \usepackage marked as errors in the source, a
+  // package the preview doesn't support as a warning, each name coloured and a gutter marker at its line whose tooltip
+  // is the message; the preview has none of them, and psmatrix in \[...\] is a placeholder there, not red source;
+  // an edit clears the marks until the next reply
+  const fdg = await mk("/t/diags.tex", enc("\\documentclass{article}\n\\usepackage{pst-node}\n\\uspackage{auto-pst-pdf}\n\\usepackage{amsmath,fubar}\n\\begin{document}\n\\[ \\begin{psmatrix} A & B \\end{psmatrix} \\]\nText.\n\\end{document}\n"));
+  await open(fdg);
+  const dg = await until(`document.querySelectorAll(".tex-gut .diag-mark").length === 3`, 20000);
+  const dgr = dg && await ev(`(() => {
+    const marks = [...document.querySelectorAll(".tex-gut .diag-mark")].map((m) => [m.className, m.title, m.getBoundingClientRect().top]);
+    const lines = [...document.querySelectorAll(".tex-hl .hl-line")];
+    const spans = [...document.querySelectorAll(".tex-hl .diag-err, .tex-hl .diag-warn")].map((x) => [x.className, x.textContent, lines.indexOf(x.closest(".hl-line"))]);
+    const tops = [1, 2, 3].map((k) => lines[k].getBoundingClientRect().top);
+    const pv = document.querySelector(".tex-preview");
+    return { marks, spans, tops, ph: pv.querySelector(".placeholder")?.textContent ?? null, red: !!pv.querySelector(".katex-error"), said: /not supported|not found|Undefined/.test(pv.textContent) };
+  })()`);
+  check(dgr && dgr.spans.length === 3 && JSON.stringify(dgr.spans.map((x) => x.slice(1))) === JSON.stringify([["pst-node", 1], ["\\uspackage", 2], ["fubar", 3]])
+    && dgr.spans[0][0] === "diag-warn" && dgr.spans[1][0] === "diag-err" && dgr.spans[2][0] === "diag-err"
+    && dgr.marks.length === 3 && /not supported in the preview yet/.test(dgr.marks[0][1]) && /Undefined control sequence \\uspackage/.test(dgr.marks[1][1]) && /File .fubar\.sty' not found/.test(dgr.marks[2][1])
+    && dgr.marks.every((m, k) => Math.abs(m[2] - dgr.tops[k]) < 4),
+    "the source's own diagnostics: a missing package and a misspelt \\usepackage as errors, an unsupported package as a warning, coloured in the source with a gutter marker at each line whose tooltip says it", dgr);
+  check(dgr && dgr.ph === "[psmatrix (pst-node): not drawn by the preview]" && !dgr.red && !dgr.said, "the preview stays clean: no diagnostic in it, and psmatrix in \\[...\\] a placeholder naming its package, not KaTeX's red source", dgr);
+  await typeInto(await ev(`document.querySelector(".tex-src").value.replace("uspackage", "usepackage")`));
+  const dg2 = await until(`document.querySelectorAll(".tex-gut .diag-mark").length === 3 && [...document.querySelectorAll(".tex-gut .diag-mark")].some((m) => /auto-pst-pdf/.test(m.title))`, 20000);
+  check(dg2 && await ev(`!document.querySelector(".tex-hl .diag-err")?.textContent.includes("uspackage")`), "the misspelling fixed: its mark gone, auto-pst-pdf now said as unsupported at that line");
+
   // TikZ in the browser (tikz.mjs): the picture's box is its span's, in the page's pt; every path lies in it (the box is
   // TeX's, with half the line and the tips); a node's text (KaTeX's) is where its box is; the text after it starts below
   // it; each arrow's marker exists, its id once

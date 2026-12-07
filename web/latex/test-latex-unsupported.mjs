@@ -1,0 +1,93 @@
+// ci: web-browser/board-unit.2 order=128 runner=bun
+// Packages and misspelt commands in the LaTeX preview (William, Dec 7 2026): a package TeX Live doesn't have is LaTeX's
+// "File `x.sty' not found"; a real one the preview doesn't support is said once, at its \usepackage; the harmless ones
+// (encodings, fonts, layout) are silent; a misspelt command is "Undefined control sequence"; an environment the preview
+// doesn't draw (psmatrix, tikzcd), in \[...\] too, is a placeholder naming its package. engine/packages.mjs, classify.mjs, render.mjs,
+// tex-names.ts (the names, scripts/latex-tex-names.mjs) and diags.ts (where the source marks them).
+//   bun web/latex/test-latex-unsupported.mjs
+import katex from "katex";
+import { Engine } from "./engine/pipeline.mjs";
+import { setKatex } from "./engine/render.mjs";
+import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
+import { classify } from "./engine/classify.mjs";
+import * as NAMES from "./tex-names.ts";
+import { place } from "./diags.ts";
+import { checkResult } from "./check.ts";
+
+setKatex(katex.renderToString, katex.__renderToHTMLTree);
+let checks = 0;
+const fails = [];
+const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + " " + JSON.stringify(detail).slice(0, 600)); };
+const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n";
+const render = (src) => { const r = new Engine({}).update(src, {}); return { r, html: r.chunks.join(""), problems: classify(r.problems, NAMES) }; };
+const kinds = (ps) => ps.map((p) => p.kind + ":" + p.name);
+
+// ---- the names: real, and the lists in them
+check(NAMES.PACKAGES.has("pst-node") && NAMES.PACKAGES.has("tikz-cd") && NAMES.PACKAGES.has("amsmath") && !NAMES.PACKAGES.has("fubar"), "the package names: TeX Live's", NAMES.PACKAGES.size);
+check(NAMES.COMMANDS.has("usepackage") && NAMES.COMMANDS.has("section") && !NAMES.COMMANDS.has("uspackage"), "the command names");
+{
+  // (sagetex: Sage's own, not in TeX Live)
+  const bad = [...SUPPORTED, ...HARMLESS, ...Object.values(ENV_PACKAGE)].filter((p) => !NAMES.PACKAGES.has(p) && p !== "sagetex");
+  check(bad.length === 0, "every listed package is a real one (a misspelt entry would hide nothing and say nothing)", bad);
+  const both = [...SUPPORTED].filter((p) => HARMLESS.has(p));
+  check(both.length === 0, "no package is both supported and harmless", both);
+}
+
+// ---- William's repro (tex.stackexchange 218320 and \usepackage{fubar})
+{
+  const pre = "\\usepackage{pst-node}\n\\uspackage{auto-pst-pdf}\n\\usepackage{tikz-cd}\n\\usepackage{fubar}\n\\usepackage[margin=1in]{geometry}\n\\usepackage{amsmath, amssymb}\n";
+  const { r, html, problems } = render(doc(pre, "\\[ \\psset{arrows=->}\\begin{psmatrix} A & B\\\\ C & D \\ncline{1,1}{1,2} \\end{psmatrix} \\]\n\\[\\begin{tikzcd} A \\arrow{r} & B \\end{tikzcd}\\]\nText."));
+  check(needsNames(r.problems), "a render with packages to classify asks for the names");
+  check(JSON.stringify(kinds(problems)) === JSON.stringify(["unsupported:pst-node", "undefined:uspackage", "unsupported:tikz-cd", "nopkg:fubar", "not-rendered:psmatrix (pst-node)", "not-rendered:tikzcd (tikz-cd)"]),
+    "each package said once (pst-node and tikz-cd unsupported, fubar not found), geometry and amsmath silent, \\uspackage undefined, psmatrix and tikzcd placeholders", kinds(problems));
+  check(html.includes("[psmatrix (pst-node): not drawn by the preview]") && html.includes("[tikzcd (tikz-cd): not drawn by the preview]") && !html.includes("katex-error") && !html.includes("psset"),
+    "in \\[...\\], a placeholder naming the environment and its package, not KaTeX's red source", html.slice(0, 400));
+  const res = checkResult("cd.tex", doc(pre, "x"), { outcome: "ok", beamer: false, problems: problems.filter((p) => !p.kind.startsWith("not-")), frames: [], sage: [] }, []);
+  check(JSON.stringify(res.problems.map((p) => [p.line, p.severity, p.message])) === JSON.stringify([
+    [2, "warning", "package pst-node is not supported in the preview yet"], [3, "error", "Undefined control sequence \\uspackage"],
+    [4, "warning", "package tikz-cd is not supported in the preview yet"], [5, "error", "LaTeX Error: File `fubar.sty' not found."]]),
+    "check's lines, severities and LaTeX's wording", res.problems);
+}
+
+// ---- top level, inline, and a package said once however often it is loaded
+{
+  const { html, problems } = render(doc("\\usepackage{pst-node}\n\\usepackage{pst-node}\n\\RequirePackage{pst-node}\n", "\\begin{tikzcd} A \\end{tikzcd}\nand $\\begin{psmatrix} A \\end{psmatrix}$ inline."));
+  check(kinds(problems).filter((k) => k.startsWith("unsupported")).length === 1, "a package loaded twice is said once", kinds(problems));
+  check(/<div class="placeholder"[^>]*>\[tikzcd \(tikz-cd\): not drawn by the preview\]<\/div>/.test(html) && /<span class="placeholder"[^>]*>\[psmatrix \(pst-node\)/.test(html), "a block placeholder at the top level, an inline one in $...$", html.slice(0, 500));
+}
+
+// ---- misspellings: a near miss of a core command always; of another documented one only when no package the preview
+//      doesn't draw is loaded (harmless ones included: fancyhdr's \lhead)
+{
+  const p1 = render(doc("\\usepackage{amsmath}\n", "\\textbg{a} \\sectoin{b} \\raggedbotom \\notacommandatall"));
+  check(JSON.stringify(kinds(p1.problems)) === JSON.stringify(["undefined:textbg", "undefined:sectoin", "undefined:raggedbotom", "command:notacommandatall"]),
+    "near misses of LaTeX's commands are undefined; a name near none stays the preview's own 'not supported'", kinds(p1.problems));
+  const p2 = render(doc("\\usepackage{pst-node}\n", "\\raggedbotom \\ncline{1,1}{1,2} \\textbg{a}"));
+  check(JSON.stringify(kinds(p2.problems)) === JSON.stringify(["unsupported:pst-node", "command:raggedbotom", "command:ncline", "undefined:textbg"]),
+    "with a package the preview doesn't draw, only a core command's near miss is undefined (pst-node's \\ncline is no misspelt \\cline)", kinds(p2.problems));
+  const p3 = render(doc("\\usepackage{fancyhdr}\n\\lhead{a}\n", "\\raggedbotom \\State"));
+  check(JSON.stringify(kinds(p3.problems)) === JSON.stringify(["command:raggedbotom", "command:State"]), "a harmless package may define it too; \\State is no misspelt \\date", kinds(p3.problems));
+  const p4 = render(doc("\\usepackage{amsmath}\n\\newcommand{\\textbg}{X}\n", "\\textbg"));
+  check(!kinds(p4.problems).some((k) => k.includes("textbg")), "a command the document defines is never undefined", kinds(p4.problems));
+  const p5 = render(doc("\\hypersetupp{x}\n\\geometry{margin=1in}\n", "x"));
+  check(JSON.stringify(kinds(p5.problems)) === JSON.stringify([]), "in the preamble, a command the preview doesn't know and nobody misspelt says nothing", kinds(p5.problems));
+}
+
+// ---- without the names (the chunk didn't come): a package said as unsupported, commands as before
+{
+  const r = new Engine({}).update(doc("\\usepackage{fubar}\n\\uspackage{x}\n", "\\textbg{a}"), {});
+  const k = kinds(unclassified(r.problems));
+  check(JSON.stringify(k) === JSON.stringify(["unsupported:fubar", "command:textbg"]), "without the names: unsupported, and commands left as they were", k);
+}
+
+// ---- where the source marks them (diags.ts): the name in its braces, the misspelt command
+{
+  const text = "\\documentclass{article}\n\\usepackage[opt]{ amsmath,  fubar ,pst-node}\n  \\uspackage{x}\n";
+  const at1 = text.indexOf("\\usepackage"), at2 = text.indexOf("  \\uspackage");
+  const pl = place(text, [{ kind: "nopkg", name: "fubar", at: at1 }, { kind: "unsupported", name: "pst-node", at: at1 }, { kind: "undefined", name: "uspackage", at: at2 }, { kind: "math", name: "x", at: 0 }]);
+  check(JSON.stringify(pl.map((p) => [text.slice(p.from, p.to), p.line, p.severity])) === JSON.stringify([["fubar", 1, "error"], ["pst-node", 1, "warning"], ["\\uspackage", 2, "error"]]),
+    "each mark on its name, in an option'd, spaced list, and on the command", pl);
+}
+
+console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
+process.exit(fails.length ? 1 : 0);

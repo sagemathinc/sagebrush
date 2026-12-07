@@ -25,6 +25,8 @@ import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageByt
 import { engineInputs, admitInput, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
 import { bblFor } from "../web/latex/bib";
 import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } from "../web/latex/check";
+import { classify } from "../web/latex/engine/classify.mjs";
+import * as TEX_NAMES from "../web/latex/tex-names";
 import { applyStep } from "../web/latex/overlay";
 import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
@@ -254,7 +256,9 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   const pieces = (r.chunks as string[]).map((c, g) => splitChunk(c, (why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g]))).join(""));
   // (results not used, a helper they imported having changed since: said, the items shown as not run)
   const stale = saved.stale === null ? [] : [{ kind: "stale", name: saved.stale, at: -1 }];
-  const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: r.problems.concat(tooLarge, stale), frames: r.frames,
+  // (packages and commands made exact with TeX Live's and LaTeX's names, as the editor's worker does: classify.mjs)
+  const problems = classify(r.problems, TEX_NAMES);
+  const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: problems.concat(tooLarge, stale), frames: r.frames,
     sage: (r.sageItems as any[]).map((it, k) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(states[k] ? { s: states[k].s, msg: states[k].msg } : {}) })) }, imgReport, doc ?? undefined);
   return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer) };
 }
