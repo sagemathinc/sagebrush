@@ -107,36 +107,14 @@ for (const status of [204, 205, 304]) {
   }
 }
 
-// ---- redirects: followed here one hop at a time, so a cookie on any hop of a user-content host is seen
+// ---- redirects: one dispatchFetch, init as given (Miniflare follows or not, as asked); a manual redirect is checked
 {
-  const routed = (table) => {
-    const m = { calls: [], dispatchFetch: async (url, init) => { const u = String(url instanceof Request ? url.url : url); m.calls.push({ url: u, method: init?.method ?? "GET", body: init?.body, redirect: init?.redirect }); const f = table[u]; return f ? f() : new Response("none", { status: 404 }); } };
-    return m;
-  };
-  const to = (location, status = 302, cookie) => () => new Response(null, { status, headers: { location, ...(cookie ? { "set-cookie": "s=1" } : {}) } });
-  const fine = () => new Response("dest");
-  let m = routed({ "https://files.test/a": to("https://files.test/b", 302, true), "https://files.test/b": fine });
-  let got = await dispatch(m, "https://files.test/a").catch((e) => e);
-  ok(got instanceof Error && /files\.test/.test(got.message), "a files 302 that sets a cookie before a clean destination: throws");
-  m = routed({ "https://sagebrush.test/x": to("https://files.test/b", 303), "https://files.test/b": () => new Response("x", { headers: { "set-cookie": "s=1" } }) });
-  got = await dispatch(m, "https://sagebrush.test/x").catch((e) => e);
-  ok(got instanceof Error, "the site redirecting to a files answer that sets one: throws");
-  m = routed({ "https://sagebrush.test/x": to("/y", 303), "https://sagebrush.test/y": fine });
-  got = await dispatch(m, "https://sagebrush.test/x", { method: "POST", body: "b", headers: { "content-type": "text/plain", cookie: "c=1" } });
-  ok((await got.text()) === "dest" && m.calls.length === 2 && m.calls[1].method === "GET" && m.calls[1].body === undefined && m.calls.every((c) => c.redirect === "manual"), "a 303 after a POST: followed as a GET with no body, a relative location resolved", m.calls);
-  m = routed({ "https://sagebrush.test/x": to("https://sagebrush.test/y", 307), "https://sagebrush.test/y": fine });
-  await dispatch(m, "https://sagebrush.test/x", { method: "POST", body: "b" });
-  ok(m.calls[1].method === "POST" && m.calls[1].body === "b", "a 307: the method and body kept", m.calls);
-  m = routed({ "https://sagebrush.test/x": to("https://sagebrush.test/y", 302), "https://sagebrush.test/y": fine });
-  got = await dispatch(m, "https://sagebrush.test/x", { redirect: "manual" });
-  ok(got.status === 302 && m.calls.length === 1, "redirect: manual is passed on as given: the 302 itself");
-  m = routed({ "https://files.test/a": to("https://files.test/b", 302, true) });
-  ok((await dispatch(m, "https://files.test/a", { redirect: "manual" }).catch((e) => e)) instanceof Error, "…and a files 302 that sets a cookie still throws");
-  m = routed({ "https://sagebrush.test/loop": to("https://sagebrush.test/loop") });
-  got = await dispatch(m, "https://sagebrush.test/loop").catch((e) => e);
-  ok(got instanceof Error && /more than 20 redirects/.test(got.message) && m.calls.length === 21, "a redirect loop: refused after 20", m.calls.length);
-  m = routed({ "https://files.test/a": to("https://files.test/b", 302, true), "https://files.test/b": fine });
-  ok((await dispatch(m, new Request("https://files.test/a")).catch((e) => e)) instanceof Error, "a Request argument: its hops checked too");
+  const calls = [];
+  const m = { dispatchFetch: async (url, init) => (calls.push(init), new Response(null, { status: 302, headers: { location: "https://files.test/b", "set-cookie": "s=1" } })) };
+  ok((await dispatch(m, "https://files.test/a", { redirect: "manual" }).catch((e) => e)) instanceof Error, "a files 302 that sets a cookie (redirect: manual): throws");
+  const init = { method: "POST", body: "b" };
+  await dispatch({ dispatchFetch: async (url, i) => (calls.push(i), new Response("x")) }, "https://sagebrush.test/x", init);
+  ok(calls.length === 2 && calls[1] === init, "one call, its init passed on as given (no redirect handling of its own)");
 }
 
 console.log(`${count - failures}/${count} passed`);

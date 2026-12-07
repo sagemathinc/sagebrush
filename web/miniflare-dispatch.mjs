@@ -15,47 +15,18 @@
 //
 // And a user-content host never sets a cookie (sec2 U1, C3): an answer from files., run., render. or a project page
 // p-<26 base32> (web/cocalc-entry-worker) that carries a Set-Cookie throws, so every Worker test that reads one of
-// them checks it.  (tightfiles. and openfiles. are test-sync's other files Workers.)  Redirects are followed here, one
-// hop at a time, as fetch's "follow" would (303, and 301/302 after a POST, become a GET without a body), so a cookie
-// on any hop is seen; a caller's "manual" or "error" is passed on as given.
+// them checks it.  (tightfiles. and openfiles. are test-sync's other files Workers.)  The answer checked is the one
+// Miniflare gives back for the URL asked: with redirect "manual" (as the tests that look at a redirect ask) that is
+// the redirect itself; a redirect Miniflare follows isn't seen hop by hop here (following them here instead changed
+// how requests travel: Codex, #5695's final round).
 
 export const CONTENT_HOST = /^(?:files|tightfiles|openfiles|run|render|p-[a-z2-7]{26})\./i;
-const REDIRECT = new Set([301, 302, 303, 307, 308]);
-
-const noCookie = (url, r) => {
-  const host = new URL(url).hostname;
-  if (CONTENT_HOST.test(host) && r.headers.has("set-cookie")) throw new Error(`a user-content host set a cookie: ${host} (sec2 U1)`);
-};
 
 /** `m.dispatchFetch(url, init)`, its body already read into a new Response. */
 export async function dispatch(m, url, init) {
-  const mode = init?.redirect ?? (url instanceof Request ? url.redirect : "follow");
-  let r;
-  if (mode !== "follow") {
-    r = await m.dispatchFetch(url, init);
-    noCookie(url instanceof Request ? url.url : url, r);
-  } else {
-    let at = url instanceof Request ? url.url : String(url), next = { ...init, redirect: "manual" }, req = url instanceof Request ? url : null;
-    for (let hop = 0; ; hop++) {
-      r = await m.dispatchFetch(req ?? at, next);
-      noCookie(at, r);
-      const location = r.headers.get("location");
-      if (!REDIRECT.has(r.status) || location === null) break;
-      if (hop === 20) throw new Error(`more than 20 redirects from ${url instanceof Request ? url.url : url}`);
-      const method = (next.method ?? req?.method ?? "GET").toUpperCase();
-      const body = next.body ?? null;
-      if ((r.status === 307 || r.status === 308) && req && req.body !== null) throw new Error("dispatch: can't re-send a Request's body on a 307/308");
-      if ((r.status === 307 || r.status === 308) && body !== null && !(typeof body === "string" || body instanceof ArrayBuffer || ArrayBuffer.isView(body) || body instanceof URLSearchParams)) throw new Error("dispatch: can't re-send a stream body on a 307/308");
-      const toGet = r.status === 303 ? method !== "HEAD" : (r.status === 301 || r.status === 302) && method === "POST";
-      const headers = new Headers(next.headers ?? req?.headers);
-      if (toGet) for (const h of ["content-type", "content-length", "content-encoding", "content-language", "content-location"]) headers.delete(h);
-      next = { ...next, method: toGet ? "GET" : method, body: toGet ? undefined : body, headers, redirect: "manual" };
-      if (req && !toGet) next.body = undefined;
-      req = null;
-      await r.arrayBuffer().catch(() => {});
-      at = new URL(location, at).href;
-    }
-  }
+  const r = await m.dispatchFetch(url, init);
+  const host = new URL(typeof url === "string" || url instanceof URL ? url : url.url).hostname;
+  if (CONTENT_HOST.test(host) && r.headers.has("set-cookie")) throw new Error(`a user-content host set a cookie: ${host} (sec2 U1)`);
   if (r.status < 200 || r.status === 204 || r.status === 205 || r.status === 304) return r;
   const body = await r.arrayBuffer();
   return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
