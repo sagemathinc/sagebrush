@@ -225,7 +225,10 @@ function cellYaml(lines) {
     while (i < L.length && L[i].indent === indent && item(L[i].text)) out.push(optionValue(L[i++].text.slice(1)));
     return out;
   };
-  return plain(L.length ? map(Math.min(...L.map((l) => l.indent)), 0) : {});
+  // (a loop, not a spread: a block may have any number of lines)
+  let at = Infinity;
+  for (const l of L) at = Math.min(at, l.indent);
+  return plain(L.length ? map(at, 0) : {});
 }
 
 /** The body (the text after the front matter) the cells came from, with the seps

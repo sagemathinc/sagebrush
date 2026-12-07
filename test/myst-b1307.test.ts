@@ -330,3 +330,10 @@ test("B1307 Codex (#5473) backlog: a label in two chapters is said so whatever t
   const html = render(text, { myst: hook(buildIndex([{ id: "c", text }], 0), "c", undefined, book) });
   assert.equal(html.match(/label in two chapters/g)?.length, 2, html);
 });
+
+test("B1307 review: a code cell's metadata block of 200000 lines opens (no spread of its lines)", async () => {
+  const { fromMyst } = await load();
+  const block = Array.from({ length: 200000 }, (_, i) => `k${i}: ${i}`).join("\n");
+  const doc = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\n" + block + "\n---\nx\n```\n", newId);
+  assert.equal(doc.cells[0].metadata.k199999, 199999);
+});
