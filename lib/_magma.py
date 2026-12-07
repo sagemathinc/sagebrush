@@ -5711,9 +5711,9 @@ def _tuple_str(v, indent, col, tail, cont=None):
 
 
 def _extra(v):
-    """Continuation indent of a wrapped value: polynomials (and tuples
-    holding one) indent 4 more, as Magma's polynomial printer does."""
-    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MFunRatElt)):
+    """Continuation indent of a wrapped value: polynomials and permutations
+    (and tuples holding one) indent 4 more, as Magma's printers do."""
+    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MFunRatElt, _MPerm)):
         return 4
     if isinstance(v, MTuple):
         return max([_extra(x) for x in v] + [0])
@@ -8919,8 +8919,8 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
-    "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
+    "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split())
 _CALLPOS = []
 
@@ -10574,6 +10574,10 @@ def _index_of(name, s, x):
 
 
 def Index(s, x):
+    # (of two permutation groups: the subgroup's index, lib/_magma_groups.py)
+    pg = (_MSymGroup, _MDihedralGroup)
+    if (isinstance(s, pg) or _is_perm_group(s)) and (isinstance(x, pg) or _is_perm_group(x)):
+        return _groups().index(s, x)
     return _index_of("Index", s, x)
 
 
@@ -13936,6 +13940,12 @@ def _orbit(G, x):
 def _stabilizer(G, x):
     """The stabilizer of a point (its generators Sagebrush's own)."""
     return _groups().stabilizer(G, x)
+
+
+@_signature("Stabiliser", "GrpPerm", "RngIntElt", ret="GrpPerm")
+def _stabiliser(G, x):
+    """Stabilizer's other spelling, as Magma has both."""
+    return _groups().stabilizer(G, x, "Stabiliser")
 
 
 @_signature("IsTransitive", "GrpPerm", ret="BoolElt")
