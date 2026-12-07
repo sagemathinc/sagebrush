@@ -297,13 +297,39 @@ def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
     if e.is_numeric():
-        v = e.pyobject()
+        try:
+            v = e.pyobject()
+        except TypeError:
+            v = None
         if isinstance(v, int):
             return Integer(v)
         name = type(v).__name__
         if name in ("RealNumber", "RealNumberMP", "RealDoubleElement") or isinstance(v, float):
             return Integer(0) if float(v) == 0 else Float(float(v))
+        if name.startswith("Complex") or (v is None and not e.imag_part().is_zero()):
+            raise _complex_refused(e)
+    elif _has_complex(e):
+        raise _complex_refused(e)
     return Expr(e)
+
+
+def _complex_refused(e):
+    # (a complex number, (X**0.5).subs(X, -4): SymPy's 2.0*I, and this subset has no I)
+    return NotImplementedError("a complex number (in %s; SymPy's I) is not part of Sagebrush's sympy, which covers %s"
+                               % (e, _COVERED))
+
+
+def _has_complex(e):
+    """Whether a number in engine expression e is complex (a float one, or an
+    exact one such as 2*I), anywhere in it."""
+    if e.is_numeric():
+        try:
+            return type(e.pyobject()).__name__.startswith("Complex")
+        except TypeError:
+            return not e.imag_part().is_zero()
+    if e.operator() is None:
+        return False
+    return any(_has_complex(o) for o in e.operands())
 
 
 def sympify(x):

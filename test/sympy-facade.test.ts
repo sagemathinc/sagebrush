@@ -193,6 +193,29 @@ for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2
   ].join("\n"));
 });
 
+test("sympy: a complex result (SymPy's I) is refused by name, wherever it appears, never left to fail when printed", () => {
+  const out = py(`
+from sympy import Rational, Integer
+from sympy.abc import X, Y
+print((X**Rational(1, 3)).subs(X, -8), (X**1.5).subs(X, 4), Integer(2)**Rational(1, 2), (X**0.5 + Y).subs(X, 4), (X**2).subs(X, -4))
+for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4), lambda: (X**1.5).subs(X, -1), lambda: (X**0.5 + Y).subs(X, -4),
+          lambda: (Y*X**Rational(1, 2)).subs(X, -4)):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" (in")[0])  # (SymPy: 2.0*I, 2*I, -1.0*I, Y + 2.0*I, 2*I*Y)
+`);
+  assert.equal(out, [
+    "2*(-1)**(1/3) 8.00000000000000 sqrt(2) Y + 2.0 16",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "",
+  ].join("\n"));
+});
+
 test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
   // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
   // 5000-entry lists would be 25 million entries, refused before they are built)
