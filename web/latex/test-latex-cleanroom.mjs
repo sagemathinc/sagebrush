@@ -4,7 +4,7 @@
 // test-latex-cleanroom-bib.mjs.
 //   bun web/latex/test-latex-cleanroom.mjs [--report]     (--report: each failing case's detail)
 import { readFileSync } from "node:fs";
-import { evalMath, renderTikz, splitOptions } from "./engine/tikz.mjs";
+import { evalMath, renderTikz, splitOptions, TIKZ_LIMITS } from "./engine/tikz.mjs";
 import * as TP from "./engine/tikz-plot.mjs";
 const { expandForeach, plotHandler, plotSamples } = TP;
 
@@ -55,6 +55,29 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
       [["M", 20.0005, 9.0926], ["L", 30.0028, 1.4115]]],
     ["signed sample exponent before radians", String.raw`\draw plot[samples at={2^-2,2^-1}] ({(\x)*10pt},{(\x r^2/100)*10pt});`,
       [["M", 2.5015, 2.0428], ["L", 5.0031, 6.7283]]],
+    // TeX Live 2025 probes following fn-at-radians-neg-div: a signed operand can include a product,
+    // another signed operand or r, and ends at the argument separator. A plus after / keeps its usual grouping.
+    ["negative divisor includes a product", String.raw`\draw plot[samples at={0.25,0.5}] ({\x*10pt},{(3/-\x*2)*1pt});`,
+      [["M", 2.5015, -6.0029], ["L", 5.0031, -3.0034]]],
+    ["nested negative divisors", String.raw`\draw plot[samples at={0.25,0.5}] ({\x*10pt},{(3/-\x/-2)*1pt});`,
+      [["M", 2.5015, 23.9998], ["L", 5.0031, 11.998]]],
+    ["negative factor with radians and power", String.raw`\draw plot[samples at={0.25,0.5}] ({\x*10pt},{(3*-\x r^2)*1pt});`,
+      [["M", 2.5015, -10.7433], ["L", 5.0031, -42.9731]]],
+    ["negative exponent with radians", String.raw`\draw plot[samples at={0.25,0.5}] ({\x*10pt},{(sin(\x r^-0.0005 r))*10pt});`,
+      [["M", 2.5015, 8.6299], ["L", 5.0031, 8.524]]],
+    ["negative divisor ends at a function comma", String.raw`\draw plot[samples at={0.25,0.5}] ({\x*10pt},{(min(3/-\x r,1)+2)*1pt});`,
+      [["M", 2.5015, 1.7919], ["L", 5.0031, 1.8977]]],
+    ["positive divisor with radians", String.raw`\draw plot[samples at={0.25,0.5}] ({\x*10pt},{(sin(\x r/+0.5 r))*10pt});`,
+      [["M", 2.5015, -3.6504], ["L", 5.0031, 6.7949]]],
+    // TeX Live 2025 probes following cycle-relrel-then-rel: the path reference before the plot applies
+    // to all its relative coordinates, and the final input point sets the reference for the continuation.
+    ["relative two-point cycle continuation", String.raw`\draw plot[smooth cycle] coordinates {(8pt,5pt) ++(3pt,2pt)} -- ++(4pt,9pt);`,
+      [["M", 2.9995, 1.9997], ["L", 7.0027, 11.002]]],
+    ["smooth plot with several relative coordinates", String.raw`\draw (40pt,30pt) -- plot[smooth] coordinates {++(8pt,5pt) +(3pt,2pt) ++(7pt,4pt)} -- ++(4pt,9pt);`,
+      [["M", 40.001, 29.9988], ["L", 48.0036, 34.9979], ["C", 48.0036, 34.9979, 43.1416, 32.1396, 43.0005, 31.9985],
+        ["C", 42.8633, 31.8612, 47.0038, 33.9981, 47.0038, 33.9981], ["L", 51.003, 43.0005]]],
+    ["shifted sharp plot with relative continuation", String.raw`\draw (40pt,30pt) plot[sharp plot,xshift=6pt,yshift=7pt] coordinates {(8pt,5pt) (13pt,11pt) +(7pt,4pt)} -- ++(4pt,9pt);`,
+      [["M", 14.0016, 11.998], ["L", 19.0007, 18.0008], ["L", 53.0027, 41.0008], ["L", 51.003, 43.0005]]],
   ];
   const paths = (source) => segsOf(renderTikz("\\fill (0,0) rectangle (1pt,1pt);\n" + source, {}, { problem() {}, colors: {}, idn: 0 }));
   for (const [id, source, want, tail] of probes) {
@@ -65,6 +88,11 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     } catch (e) { err = e.why ?? e.message; }
     check(got && same(got, [want]), "tikz " + id, { source, got, err, want });
   }
+
+  const nested = "1/-".repeat(TIKZ_LIMITS.EXPR_DEPTH + 1) + "1";
+  let why = null;
+  try { paths(`\\draw plot[samples at={1,2}] (\\x,{${nested}});`); } catch (e) { why = e.why; }
+  check(why === "an expression nested over " + TIKZ_LIMITS.EXPR_DEPTH + " deep", "tikz signed operand nesting limit", { why });
 
   const source = "\\draw[" + Array(30000).fill("smooth").join(",") + "] plot coordinates {(0,0) (1,1) (2,0)};";
   const start = performance.now();

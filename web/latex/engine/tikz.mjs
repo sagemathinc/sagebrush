@@ -615,28 +615,27 @@ class Picture {
       if (isWord(toks, k, "coordinates")) {
         k += 11;
         if (toks[k]?.t !== "g") fail("plot coordinates without its {...}");
-        // (+(a,b) relative to the reference point, ++(a,b) moving it, as on a path)
-        let pref = ref, mode = 0;
+        // (cycle-rel-last-then-rel and cycle-relrel-then-rel: both + and ++ use the reference
+        //  from before the plot, or the origin when the plot starts the path)
+        const plotRef = ref ?? [0, 0];
+        let relative = false;
         for (const t of this.lex(toks[k].v)) {
-          if (t.t === "ch" && t.v === "+") { mode = Math.min(2, mode + 1); continue; }
+          if (t.t === "ch" && t.v === "+") { relative = true; continue; }
           if (t.t !== "c") { if (!(t.t === "ch" && /\s/.test(t.v))) fail("plot coordinates with something not a point: " + JSON.stringify(srcOf([t]))); continue; }
-          let p;
-          if (mode) { if (!pref) fail("a relative point with nothing before it"); const v = this.pointOf(t.v, ps, { rel: true }); p = [pref[0] + v[0], pref[1] + v[1]]; }
-          else p = this.pointOf(t.v, ps);
-          if (mode !== 1) pref = p;
-          mode = 0; pts.push(at(p));
+          const p = this.pointOf(t.v, ps, { rel: relative });
+          pts.push(at(relative ? [plotRef[0] + p[0], plotRef[1] + p[1]] : p));
+          relative = false;
         }
         k++;
       } else if (toks[k]?.t === "c") {
         // (the variable's values: tikz-plot.mjs's plotSamples, from the domain, samples and samples at given)
         const v = ps.plotVar ?? "x", text = toks[k].v, re = new RegExp("\\\\" + v + "(?![A-Za-z])", "g");
-        const radians = /(?:^|[^A-Za-z])r(?![A-Za-z])/.test(text);
         const xs = plotSamples(keys,
           { num: (t) => evalMath(t).v, fail, expand: (list) => expandList(list, TIKZ_LIMITS.ITEMS, "a plot") });
         // (fn-at-sum-square and fn-at-neg-square: the sample is written in as text before applying operators)
         for (const x of xs) {
           const expr = text.replace(re, () => x);
-          pts.push(at(this.pointOf(radians ? plotRadians(expr) : expr, ps)));
+          pts.push(at(this.pointOf(plotMath(expr), ps)));
         }
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
@@ -664,7 +663,9 @@ class Picture {
           if (k < toks.length) move(start);
         }
       }
-      ref = cycle ? lastPoint : cur;
+      // (smooth-rel-last-then-rel: the final input point supplies the next relative offset,
+      //  in the enclosing path's coordinates before applying the plot's local transform)
+      ref = lastPoint;
       return k;
     };
     while (i < toks.length) {
@@ -1275,18 +1276,22 @@ function outside(text, spans) {
 function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
   return expandForeach(splitOptions(text).map(unbrace), { num: (t) => evalMath(t).v, fail, limit, what });
 }
-/** In the fn-at-sum-radians* cases, r ends the base of a following power. Convert the resulting term
- *  to degrees, keeping earlier addends outside it. A product before r belongs to that base too. */
-function plotRadians(text) {
+/** Rewrite sampled expressions for evalMath. In fn-at-sum-radians*, r ends the base of a following
+ *  power and converts the resulting term to degrees. A product before r belongs to that base too. */
+function plotMath(text) {
+  if (!/(?:^|[^A-Za-z])r(?![A-Za-z])|[*/^]\s*(?:\+\s*)*-/.test(text)) return text;
   const parents = [], edits = new Map(), suffixes = new Set();
-  const newTerm = (start) => ({ start, base: start, radians: 0 });
-  let term = newTerm(0), needsValue = true;
+  const newTerm = (start, outer = null) => ({ start, base: start, radians: 0, outer });
+  let term = newTerm(0), needsValue = true, afterProduct = false;
   const insert = (at, s) => edits.set(at, (edits.get(at) ?? "") + s);
   const finish = (end) => {
-    if (term.radians) {
-      insert(term.start, "deg(");
-      insert(term.base, "(deg(".repeat(term.radians - 1) + "(");
-      insert(end, ")");
+    for (let t = term; t; t = t.outer) {
+      if (t.radians) {
+        insert(t.start, "deg(");
+        insert(t.base, "(deg(".repeat(t.radians - 1) + "(");
+        insert(end, ")");
+      }
+      if (t.outer) insert(end, ")");
     }
   };
   // A group or function argument has its own terms. Keep signs after an operator and in a number's exponent.
@@ -1299,19 +1304,29 @@ function plotRadians(text) {
       parents.push(term);
       term = newTerm(index + 1);
       needsValue = true;
+      afterProduct = false;
     } else if (token === ")" || token === "}") {
       finish(index);
       term = parents.pop() ?? newTerm(index + 1);
       needsValue = false;
+      afterProduct = false;
     } else if (/^[,:?<>=&|]$/.test(token) || (!needsValue && (token === "+" || token === "-"))) {
       finish(index);
       term = newTerm(index + 1);
       needsValue = true;
+      afterProduct = false;
     } else {
+      // A minus after *, / or ^ starts an operand that runs to the end of this term.
+      // fn-at-radians-neg-div: the denominator's r converts that operand on its own.
+      if (afterProduct && token === "-") {
+        insert(index, "(");
+        term = newTerm(index, term);
+      }
       if (!term.radians && (token === "+" || token === "-")) {
         term.start = index;
         term.base = index + 1;
       }
+      afterProduct = /^[*/^]$/.test(token) || (afterProduct && token === "+");
       needsValue = /^[+*/^!-]$/.test(token);
     }
   }

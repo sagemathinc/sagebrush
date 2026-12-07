@@ -73,6 +73,8 @@ export function plotSamples(keys, h) {
 /**
  * The curve through `points` for a smooth plot: each { c1, c2, to } is a cubic Bézier. The caller starts an open
  * curve at points[0], or a cycle with at least three points at points[1], and closes the path when close is true.
+ * As in cycle-rel-last-then-rel, the last plot coordinate supplies the reference for a subsequent relative
+ * path coordinate even when the curve ends at its second point.
  * @param {[number, number][]} points  at least 1
  * @param {number} tension  plotHandler's
  * @param {boolean} closed  smooth cycle
