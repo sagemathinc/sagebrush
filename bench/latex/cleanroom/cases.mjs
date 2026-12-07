@@ -193,6 +193,14 @@ const G_NAME_AND_WRAP_BOUNDARIES = String.raw`
 @misc{breaks, author = {Long Word}, title = {Wrap}, note = {b ${"x".repeat(67)}}}
 @misc{long-word, author = {Long Word}, title = {Wrap}, note = {b ${"x".repeat(78)} tail}}
 `;
+const G_WRAP_FIRST_WORD = String.raw`
+@misc{w0, key = {w0}, note = {b xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+@misc{w1, key = {w1}, note = {ab xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+@misc{w2, key = {w2}, note = {abc xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+@misc{w3, key = {w3}, note = {abcd xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+@misc{w4, key = {w4}, note = {b xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+@misc{w5, key = {w5}, note = {a b xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+`;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },
   { id: "all-types-cited-order", bib: ALL_TYPES, cite: ["unpub", "art", "proc", "book", "misc"] },
@@ -212,6 +220,7 @@ export const BIB = [
   { id: "crossref-label-boundaries", bib: G_CROSSREF_LABEL_BOUNDARIES, cite: ["*"] },
   { id: "sort-special-groups", bib: G_SORT_SPECIAL_GROUPS, cite: ["*"] },
   { id: "name-and-wrap-boundaries", bib: G_NAME_AND_WRAP_BOUNDARIES, cite: ["*"] },
+  { id: "wrap-first-word", bib: G_WRAP_FIRST_WORD, cite: ["*"] },
 ];
 
 // ---- \the of a dimension: TeX's own printing of a value in pt, for values given exactly in scaled points (sp, 2^-16 pt),

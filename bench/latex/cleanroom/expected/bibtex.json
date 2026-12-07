@@ -140,5 +140,11 @@
    "*"
   ],
   "warnings": []
+ },
+ "wrap-first-word": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
  }
 }
