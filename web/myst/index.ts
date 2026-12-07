@@ -39,6 +39,18 @@ export const css = `
 .sbnb :is(.mdout, .mb) .myst-toc ol { margin: .2em 0 .6em; } .sbnb :is(.mdout, .mb) .myst-toc-part { margin: .6em 0 0; font-weight: 600; }
 `;
 
+/** A heading's text as a reader sees it: its closing #s (a space before them) dropped, a literal # kept ("C#"), its
+ * Markdown (emphasis, code, links) read as text. */
+export function headingText(s: string): string {
+  return s.replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim()
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(`+)([^`]*?)\1/g, "$2")
+    .replace(/(\*{1,3}|_{1,3})(\S(?:[^]*?\S)?)\1/g, "$2")
+    .trim();
+}
+// a label as Sphinx keeps it: lower case, its spaces one (docutils' fully_normalize_name)
+const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
+
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // sphinx-proof's kinds: the word shown
@@ -200,14 +212,15 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         pos = end;
         continue;
       }
-      const t = /^\(([^()\s]+)\)=[ \t]*$/.exec(line);
+      const t = /^ {0,3}\(([^()\s]+)\)=[ \t]*$/.exec(line);
       if (t) {
         const o: Occurrence = { name: "target" };
         ts.push(o);
         // (what it names: the heading after it, else the label)
         const rest = text.slice(next).replace(/^\s*\n/, "");
         const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
-        label(t[1], "target", h ? h[1].replace(/[ \t]+#*[ \t]*$/, "").trim() : t[1], cell, o);
+        // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
+        label(fold(t[1]), "target", h ? headingText(h[1]) : t[1], cell, o);
       }
       pos = next;
     }
@@ -251,9 +264,9 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
           {
             name: "mystTarget",
             level: "block",
-            start: (src: string) => { const i = src.search(/^\([^()\s]+\)=[ \t]*$/m); return i < 0 ? undefined : i; },
+            start: (src: string) => { const i = src.search(/^ {0,3}\([^()\s]+\)=[ \t]*$/m); return i < 0 ? undefined : i; },
             tokenizer(src: string) {
-              const m = /^\(([^()\s]+)\)=[ \t]*(?:\n|$)/.exec(src);
+              const m = /^ {0,3}\(([^()\s]+)\)=[ \t]*(?:\n|$)/.exec(src);
               return m ? { type: "mystTarget", raw: m[0], label: m[1] } : undefined;
             },
             renderer: () => {
@@ -290,7 +303,8 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
     if (name === "prf:ref" || name === "ref" || name === "numref" || name === "eq") {
       const m = /^([\s\S]*?)\s*<([^<>]+)>$/.exec(text);
       const lab = (m ? m[2] : text).trim(), shown = m ? m[1].trim() : "";
-      const e = idx?.labels.get(lab);
+      // (a target's label is case-folded: a reference finds it in any case)
+      const e = idx?.labels.get(lab) ?? idx?.labels.get(fold(lab));
       // ({numref} to a table or figure: its number in Sphinx's words, or in the text's own, %s or {number} for it,
       // {name} for its caption)
       const numbered = (x: { kind: string; display: string; number?: string } | undefined) => {
@@ -302,7 +316,7 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
       if (!e) {
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
         // the page's book capability; a label two chapters define: the first's, said)
-        const be = book?.labels.get(lab);
+        const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
         if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(lab) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
@@ -497,10 +511,10 @@ export function attach(nb: Notebook) {
     if (!a || !nb.root.contains(a)) return;
     e.preventDefault();
     const lab = a.dataset.mystRef ?? "";
-    const ent = idx?.labels.get(lab);
+    const ent = idx?.labels.get(lab) ?? idx?.labels.get(fold(lab));
     if (ent) { reveal(nb.cells().find((c) => c.id === ent.cell), ent.anchor); return; }
-    const be = book?.labels.get(lab);
-    if (be && book) open(a, book.chapters[be.chapter], lab);
+    const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
+    if (be && book) open(a, book.chapters[be.chapter], book.labels.has(lab) ? lab : fold(lab));
   });
   return {
     hookFor(cell: Cell, editing: boolean, chapter: number) {

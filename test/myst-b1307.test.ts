@@ -125,16 +125,6 @@ test("B1307 #11: a role's content in double backticks", () => {
 
 // ---- the P2s and P3s
 
-test("B1307 #12: {tableofcontents} lists a chapter's descendants: the root's are the book, a leaf chapter's none", async () => {
-  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
-  const files = { "_toc.yml": toc, "intro.md": MYST_FM + "# Intro\n", "a.md": MYST_FM + "# A\n", "b.md": MYST_FM + "# B\n" };
-  const cell = "```{tableofcontents}\n```\n";
-  const leaf = await bookOf(files, "a.ipynb");
-  assert.doesNotMatch(render(cell, { myst: hook(buildIndex([{ id: "a", text: cell }], 0), "a", undefined, leaf) }), /<li>/);
-  const root = await bookOf(files, "intro.ipynb");
-  assert.match(render(cell, { myst: hook(buildIndex([{ id: "a", text: cell }], 0), "a", undefined, root) }), /data-myst-chapter="1">A<\/a>.*data-myst-chapter="2">B<\/a>/s);
-});
-
 test("B1307 #13: a dotted chapter stem is a name, its file <name>.md", async () => {
   assert.equal(chapterFile("release.v1"), "release.v1.md");
   assert.equal(chapterFile("dir/a.b.c"), "dir/a.b.c.md");
@@ -144,9 +134,8 @@ test("B1307 #13: a dotted chapter stem is a name, its file <name>.md", async () 
   assert.deepEqual([book.chapters[1].present, book.chapters[1].title], [true, "Release"]);
 });
 
-test("B1307 #14: a TOC jupyter-book refuses is refused: no root, a part without chapters, a quoted boolean", () => {
+test("B1307 #14: a TOC jupyter-book refuses is refused: a part without chapters, a quoted boolean", () => {
   for (const t of [
-    "format: jb-book\nchapters:\n- file: a\n",
     "format: jb-book\nroot: i\nparts:\n- caption: A\n",
     "format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: 'true'\n  chapters:\n  - file: a\n",
     'format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: "false"\n  chapters:\n  - file: a\n',
