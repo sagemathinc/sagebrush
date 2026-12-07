@@ -35,3 +35,23 @@ q 1 ('x',)
 set
 ('m',) x
 False 2
+TypeError Cannot create a consistent method resolution order (MRO)
+(<class '__main__.MA'>,) (<class '__main__.MX'>, <class '__main__.MA'>, <class 'object'>) (<class '__main__.MY'>, <class '__main__.MB'>, <class '__main__.MX'>, <class '__main__.MA'>, <class 'object'>) [<class '__main__.MX'>] [<class '__main__.MY'>] False
+'del never_bound_1' NameError 'never_bound_1' name 'never_bound_1' is not defined
+'del never_bound_2' NameError 'never_bound_2' name 'never_bound_2' is not defined
+'del never_bound_3' NameError 'never_bound_3' name 'never_bound_3' is not defined
+'print(never_bound_4)' NameError 'never_bound_4' name 'never_bound_4' is not defined
+'class K:\n    del never_bound_5' NameError 'never_bound_5' name 'never_bound_5' is not defined
+'class K:\n    v = never_bound_6' NameError 'never_bound_6' name 'never_bound_6' is not defined
+'def f():\n    global never_bound_7\n    del never_bound_7\nf()' NameError 'never_bound_7' name 'never_bound_7' is not defined
+module del 'never_bound_8'
+class del 'never_bound_9'
+global del 'never_bound_10'
+NameError() got an unexpected keyword argument 'nm'
+NameError() got an unexpected keyword argument 'nam'. Did you mean 'name'?
+NameError() got an unexpected keyword argument 'naem'
+NameError() got an unexpected keyword argument 'NAME'
+AttributeError() got an unexpected keyword argument 'ob'. Did you mean 'obj'?
+AttributeError() got an unexpected keyword argument 'o'
+AttributeError() got an unexpected keyword argument 'objct'
+AttributeError() got an unexpected keyword argument 'nme'. Did you mean 'name'?
