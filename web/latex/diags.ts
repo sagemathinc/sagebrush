@@ -24,16 +24,27 @@ const KINDS = new Set(Object.keys(SOURCE_MESSAGES));
  * paragraph) within the next 4 KiB; not found, not shown. */
 export function place(text: string, diags: Diag[]): Placed[] {
   const out: Placed[] = [];
+  // (a match inside a comment or a \verb on its line is text, not the command: \verb|\sectoin| before \sectoin{...})
+  const literal = (at: number) => {
+    const pre = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
+    if (/(^|[^\\])(\\\\)*%/.test(pre)) return true;
+    const v = /\\verb\*?([^A-Za-z\s*])/g;
+    for (let m; (m = v.exec(pre));) if (pre.indexOf(m[1], m.index + m[0].length) < 0) return true; else v.lastIndex = pre.indexOf(m[1], m.index + m[0].length) + 1;
+    return false;
+  };
   for (const d of diags) {
-    if (!KINDS.has(d.kind) || !(d.at >= 0)) continue;
-    const win = text.slice(d.at, d.at + 4096);
+    // (a problem of an \input file is that file's: not marked in this one)
+    if (!KINDS.has(d.kind) || !(d.at >= 0) || (d as any).file) continue;
+    // (from two lines before the problem's offset: \usepackage and its {name} may be on lines of their own)
+    const start = Math.max(0, text.lastIndexOf("\n", text.lastIndexOf("\n", d.at - 1) - 1) + 1), win = text.slice(start, d.at + 4096);
     let i = -1, len = 0;
     if (d.kind === "undefined") {
-      const re = new RegExp("\\\\" + d.name + "(?![A-Za-z@])");
-      const m = re.exec(win); if (m) { i = m.index; len = m[0].length; }
+      const re = new RegExp("\\\\" + d.name + "(?![A-Za-z@])", "g");
+      for (let m; (m = re.exec(win));) if (!literal(start + m.index)) { i = m.index; len = m[0].length; break; }
     } else {
       const re = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g;
       for (let m; (m = re.exec(win)) && i < 0;) {
+        if (literal(start + m.index)) continue;
         const names = m[1], k = names.split(",").findIndex((x) => x.trim() === d.name);
         if (k < 0) continue;
         let o = m.index + m[0].length - 1 - names.length;
@@ -43,7 +54,7 @@ export function place(text: string, diags: Diag[]): Placed[] {
       }
     }
     if (i < 0) continue;
-    const from = d.at + i, line = text.slice(0, from).split("\n").length - 1;
+    const from = start + i, line = text.slice(0, from).split("\n").length - 1;
     out.push({ ...d, from, to: from + len, line, message: SOURCE_MESSAGES[d.kind](d.name), severity: SOURCE_ERRORS.has(d.kind) ? "error" : "warning" });
   }
   return out;

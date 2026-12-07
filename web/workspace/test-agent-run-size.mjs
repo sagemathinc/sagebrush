@@ -113,10 +113,11 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  on the shipped build over master 0f42e0b8 (+612 / +271 over master's 161,715 / 58,892), + 64)
 // (162,601 / 59,321: Dec 4 2026, the .bib read above on the merge with master 20fa7425, after the length registers:
 //  162,537 / 59,257 measured on its shipped build (+661 / +289 over master's 161,876 / 58,968), + 64)
-// (166,471 / 60,730: Dec 7 2026, how unsupported things fail (William): the source's own marks and gutter for a missing
+// (166,861 / 60,876: Dec 7 2026, how unsupported things fail (William): the source's own marks and gutter for a missing
 //  or unsupported package and an undefined control sequence in the page module (diags.ts, the editor), their messages
-//  in the tools chunk: 166,407 / 60,666 measured on the shipped build of its merge with master 9e09a708, + 64)
-const AGG_RAW = 166471, AGG_GZIP = 60730;
+//  in the tools chunk: 166,797 / 60,812 measured on the shipped build of its merge with master 9e09a708, with its review's
+//  fixes, + 64)
+const AGG_RAW = 166861, AGG_GZIP = 60876;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

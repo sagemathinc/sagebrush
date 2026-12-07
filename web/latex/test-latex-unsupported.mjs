@@ -98,6 +98,26 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(!kinds(q3.problems).some((x) => x.startsWith("undefined")), "with xargs and quantikz loaded, \\newcommandx and \\gate are theirs", kinds(q3.problems));
 }
 
+// ---- the Codex review's round 1 (cedfa16c): each as pdfLaTeX has it
+{
+  const k1 = kinds(render(doc("\\newcommand{\\loadme}{amsmath}\n\\usepackage{\\loadme}\n", "x")).problems);
+  check(!k1.some((x) => x.includes("loadme")), "R1 1: a package named by a macro is the macro's, not said", k1);
+  const r3 = render(doc("\\newenvironment{psmatrix}{Before: }{ :after}\n\\newenvironment{tikzcd}{}{}\n", "\\begin{psmatrix}Content\\end{psmatrix}\n\\[a+\\begin{tikzcd}b\\end{tikzcd}+c\\]"));
+  check(r3.html.includes("Before: Content :after") && !r3.html.includes("placeholder") && !kinds(r3.problems).some((x) => x.startsWith("not-rendered")), "R1 3: the document's own psmatrix and tikzcd are its own, never a placeholder", kinds(r3.problems));
+  const r4 = render(doc("\\usepackage{amsmath}\n\\DeclareMathOperator{\\unused}{\\begin{tikzcd}x\\end{tikzcd}}\n", "\\[x+1\\]"));
+  check(!r4.html.includes("placeholder") && r4.html.includes("katex"), "R1 4: an unused declaration's environment never replaces the next formula", r4.html.slice(0, 300));
+  const r5 = render(doc("\\pretolerance=100\n".repeat(500) + "\\geometry{x}\n".repeat(300), "\\newcommand{\\foo}{A}\\newcommand{\\foo}{B}"));
+  check(kinds(r5.problems).includes("redefined:foo"), "R1 5: a long preamble never takes the body's problems", kinds(r5.problems).slice(-3));
+  const k6 = kinds(render(doc("\\RequirePackage{fubar}\n\\RequirePackage{pst-node}\n", "x")).problems);
+  check(JSON.stringify(k6) === JSON.stringify(["nopkg:fubar", "unsupported:pst-node"]), "R1 6: \\RequirePackage is said as \\usepackage is", k6);
+  const text = "\\documentclass{article}\n\\usepackage\n  {fubar}\n\\begin{document}\n\\verb|\\sectoin| % \\sectoin\nthen \\sectoin{Actual}\n\\end{document}\n";
+  const pl = place(text, [{ kind: "nopkg", name: "fubar", at: text.indexOf("  {fubar}") }, { kind: "undefined", name: "sectoin", at: text.indexOf("\\verb") }, { kind: "undefined", name: "sectoin", at: 0, file: "/sec.tex" }]);
+  check(JSON.stringify(pl.map((p) => [p.line, text.slice(p.from, p.to)])) === JSON.stringify([[2, "fubar"], [5, "\\sectoin"]]),
+    "R1 7: \\usepackage and its name on two lines; the command, not its \\verb or commented text; an \\input file's problem not marked here", pl.map((p) => [p.line, text.slice(p.from, p.to)]));
+  const r10 = render(doc("\\usepackage{tcolorbox}\n", "\\begin{tcolorbox}Boxed content.\\end{tcolorbox}"));
+  check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (tcolorbox) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
+}
+
 // ---- without the names (the chunk didn't come): a package said as unsupported, commands as before
 {
   const r = new Engine({}).update(doc("\\usepackage{fubar}\n\\uspackage{x}\n", "\\textbg{a}"), {});

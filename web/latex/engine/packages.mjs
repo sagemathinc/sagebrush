@@ -40,10 +40,10 @@ export const HARMLESS = new Set([
 ]);
 // (LaTeX's standard classes and the ones the preview draws: any other may define commands of its own)
 export const STANDARD_CLASSES = new Set(["article", "report", "book", "letter", "minimal", "proc", "slides", "amsart", "amsbook", "amsproc", "beamer"]);
-// (an environment the preview doesn't draw, and the package it comes from: its placeholder names both)
+// (a drawing environment the preview doesn't draw, and the package it comes from: its placeholder names both. Not a box
+//  of text (tcolorbox, mdframed, algorithmic): its content is shown in a plain box, as before)
 export const ENV_PACKAGE = {
-  tikzcd: "tikz-cd", psmatrix: "pst-node", pspicture: "pstricks", axis: "pgfplots", circuitikz: "circuitikz",
-  forest: "forest", chemfig: "chemfig", xy: "xy", tcolorbox: "tcolorbox", mdframed: "mdframed", algorithmic: "algorithmic",
+  tikzcd: "tikz-cd", psmatrix: "pst-node", pspicture: "pstricks", axis: "pgfplots", circuitikz: "circuitikz", forest: "forest", xy: "xy",
 };
 
 /** The packages a \usepackage line names that the preview neither draws nor ignores: a "package" problem each. */

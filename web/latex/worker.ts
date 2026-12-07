@@ -71,7 +71,7 @@ self.onmessage = async (e: MessageEvent) => {
     if (needsNames(r.problems || [])) {
       if (names) r.problems = names.classify(r.problems, names);
       else { later = r.problems; r.problems = unclassified(r.problems); }
-    }
+    } else r.problems = unclassified(r.problems || []);   // (a harmless package's note, for the names only: never said)
     const tooLarge: { kind: string; name: string; at: number }[] = [];
     const { items, groups, pos, cut } = boundRender(r.chunks, r.chunkPos, text, (g, why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g])));
     if (cut) tooLarge.push({ kind: "toolong", name: "the rest of the document", at: cut.at });

@@ -380,14 +380,16 @@ export class Machine extends CoreMachine {
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
-    // \usepackage: natbib's options marked (how its citations look: numbers, sort, compress), then the core's
-    P.prim("usepackage", function (t) {
+    // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
+    //  the core's
+    const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
-      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. A
-      //  package beside the .tex (a conference's style file) is the document's own: asked of the host as an \input's
-      //  file is, and said only once the host has looked and it isn't there; "local" while it is, "pending" until then)
-      const list = names.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 64), where = {};
+      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
+      //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
+      //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
+      //  and it isn't there; "local" while it is, "pending" until then)
+      const list = names.split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {};
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -396,8 +398,10 @@ export class Machine extends CoreMachine {
       }
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
-      coreUse.call(this, t);
-    });
+      core.call(this, t);
+    };
+    P.prim("usepackage", usePkg(coreUse));
+    P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {
       const key = this.readArgString();

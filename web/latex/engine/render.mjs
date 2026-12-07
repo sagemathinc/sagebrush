@@ -442,7 +442,7 @@ class Renderer {
     this.metaSage = { title: [], author: [], date: [], institute: [], thanks: [] }; this.sageField = null;
     this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {};
     this.boxes = new Map(); this.boxUsed = 0;   // (saved boxes: \sbox, \savebox, lrbox; shown by \usebox, BOX_MAX for the copies)
-    this.pkgSaid = new Set();
+    this.pkgSaid = new Set(); this.pre = [];
     this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
     this.idn = 0; this.lists = []; this.unitlength = 1; // pt
     this.secnumdepth = 3;
@@ -456,7 +456,7 @@ class Renderer {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
     // (in the preamble, a command the preview doesn't know draws nothing and isn't said, unless check finds it misspelt:
     //  packages.ts classify, "Undefined control sequence")
-    if (this.inPreamble) { if (this.problems.length < 500) this.problems.push({ kind: "precommand", name, ...this.where() }); return; }
+    if (this.inPreamble) { this.prePush({ kind: "precommand", name, ...this.where() }); return; }
     this.stats.unknownCommands++; this.unknown.set(name, (this.unknown.get(name) || 0) + 1);
     this.problem("command", name);
     flow.html('<span class="unk" title="not supported in this prototype">\\' + esc(name) + "</span>", st);
@@ -464,6 +464,9 @@ class Renderer {
 
   // (where a problem is: the main file's offset, and, inside an \input file, that file and its line)
   where() { return this.lastFile ? { at: this.lastPos, file: this.lastFile.file, fline: this.lastFile.line } : { at: this.lastPos }; }
+  // (what only check's names can make exact: preamble commands and packages, apart, so that a long preamble never
+  //  takes the body's 500 problems; at most 200)
+  prePush(p) { if (this.pre.length < 200) this.pre.push(p); }
   problem(kind, name) { if (!this.inPreamble && this.problems.length < 500) this.problems.push({ kind, name: String(name), ...this.where() }); }
 
   // ---- argument readers over a sibling list
@@ -542,9 +545,10 @@ class Renderer {
         case "g": s += "{" + this.mathStr(n.kids, row) + "}"; break;
         case "e": {
           if (KATEX_ENVS.has(n.env)) { s += "\\begin{" + n.env + "}" + this.mathStr(n.kids, row) + "\\end{" + n.env + "}"; break; }
-          // (an environment from a package the preview doesn't draw, psmatrix's or tikzcd's: the whole formula becomes its
-          //  placeholder, math() below)
-          if (Object.hasOwn(ENV_PACKAGE, n.env)) { this.mathEnvUnsupported ??= n.env; break; }
+          // (an environment from a package the preview doesn't draw, psmatrix's or tikzcd's (not one the document defines
+          //  under that name): a mark in the formula's source, so that the formula it is in becomes its placeholder,
+          //  math() below, and no other)
+          if (!n.user && Object.hasOwn(ENV_PACKAGE, n.env)) { s += "\ue000" + n.env + "\ue001"; break; }
           let kids = n.kids;
           if (n.env === "minipage") { let j = -1; for (let q = 0; q < 3; q++) [, j] = this.opt(kids, j); [, j] = this.arg(kids, j); kids = kids.slice(j + 1); }
           s += "\\text{" + this.mathStr(kids, row).replace(/\\par\b/g, " ") + "}"; break;
@@ -583,7 +587,8 @@ class Renderer {
     if (after) return this.math(src, display) + after;
     // (an environment KaTeX doesn't have, psmatrix's or tikzcd's in \[...\]: a placeholder naming it and its package,
     //  and check's problem, not KaTeX's red source)
-    if (this.mathEnvUnsupported) { const env = this.mathEnvUnsupported; this.mathEnvUnsupported = null; return this.envPlaceholder(env, display); }
+    const ue = src.includes("\ue000") ? /\ue000([^\ue001]*)\ue001/.exec(src) : null;
+    if (ue) return this.envPlaceholder(ue[1], display);
     const h = texMath(src, display, this.macros, this.macroSig, this.stats);
     if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
@@ -657,11 +662,11 @@ class Renderer {
         //  made exact by check (packages.ts classify): not found, or not supported yet)
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
         //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
-        case "pkg": for (const name of n.names) if ((needsSaying(name) || HARMLESS.has(name)) && this.problems.length < 500 && !this.pkgSaid.has(name)) {
-          this.pkgSaid.add(name); this.problems.push({ kind: needsSaying(name) && !Object.hasOwn(n.where, name) ? "package" : "quietpackage", name, ...this.where() });
+        case "pkg": for (const name of n.names) if ((needsSaying(name) || HARMLESS.has(name)) && !this.pkgSaid.has(name)) {
+          this.pkgSaid.add(name); this.prePush({ kind: needsSaying(name) && !Object.hasOwn(n.where, name) ? "package" : "quietpackage", name, ...this.where() });
         } break;
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
-        case "cls": if (!STANDARD_CLASSES.has(n.cls) && this.problems.length < 500) this.problems.push({ kind: "quietpackage", name: n.cls + ".cls", ...this.where() });
+        case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", ...this.where() });
           this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls); break;
         default: break;
       }
@@ -901,7 +906,8 @@ class Renderer {
         }
         return;
       }
-      case "tikzcd": case "axis": case "pspicture": case "psmatrix": flow.block(this.envPlaceholder(env, true)); return;
+      // (the document's own environment under one of these names: its own, as any)
+      case "tikzcd": case "axis": case "pspicture": case "psmatrix": if (n.user) this.walk(n.kids, c2, flow); else flow.block(this.envPlaceholder(env, true)); return;
       // (beamer: its blocks, and each frame a slide; in another class, unknown environments as before)
       case "block": case "alertblock": case "exampleblock":
         if (this.cls === "beamer" && beamer) return this.bblock(n, c2, flow);
@@ -911,6 +917,8 @@ class Renderer {
       // falls through
       default:
         if (n.user) { this.walk(n.kids, c2, flow); return; }
+        // (another environment from a package the preview doesn't draw: circuitikz, forest, xy)
+        if (Object.hasOwn(ENV_PACKAGE, env)) { flow.block(this.envPlaceholder(env, true)); return; }
         if (!Object.hasOwn(SIZES, env)) { this.unknown.set("env:" + env, (this.unknown.get("env:" + env) || 0) + 1); this.problem("environment", env); }
         else c2.st.size = SIZES[env];
         { const b = flow.open("div", ' class="env-unknown" title="' + esc(env) + '"'); this.walk(n.kids, c2, flow); flow.close(b); }
@@ -1853,5 +1861,5 @@ export function render(events, intern, opts) {
   const chunks = R.run(events, intern);
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

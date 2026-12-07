@@ -207,11 +207,11 @@ export const LATEX_LAZY = {
 // (326,312 raw / 111,555 gzip: Dec 7 2026, TikZ's plots, \foreach ranges and \the of a dimension rewritten clean-room
 //  from TeX Live's output (bench/latex/cleanroom): 326,248 / 111,491 measured on its shipped build, with bun 1.4.4 and
 //  node 24.21.0 (+3,065 / +1,364 over master 1cee5119's 323,183 / 110,127), + 64)
-// (333,407 raw / 114,283 gzip: Dec 7 2026, how unsupported things fail (William): packages the preview draws and the
+// (333,901 raw / 114,511 gzip: Dec 7 2026, how unsupported things fail (William): packages the preview draws and the
 //  harmless ones listed, said once at their \\usepackage; an environment it doesn't draw a placeholder naming its package;
-//  the source's own marks and gutter (diags.ts): 333,343 / 114,219 measured on the shipped build of its merge with master 9e09a708, with bun 1.4.4 and
-//  node 24.21.0 (+7,044 / +2,693 over master's 326,299 / 111,526), + 64; the names themselves a lazy chunk of their own)
-export const LATEX_CAPS = { raw: 333407, gzip: 114283 };
+//  the source's own marks and gutter (diags.ts): 333,837 / 114,447 measured on the shipped build of its merge with master 9e09a708, with its review's fixes, with bun 1.4.4 and
+//  node 24.21.0 (+7,538 / +2,921 over master's 326,299 / 111,526), + 64; the names themselves a lazy chunk of their own)
+export const LATEX_CAPS = { raw: 333901, gzip: 114511 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
