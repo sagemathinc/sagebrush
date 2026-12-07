@@ -1,5 +1,5 @@
 // A notebook's Python onto a cocalc.ai project's files (the Jan 4 plan, section 3, S10): the port the file channel's
-// handler (fileHandler, web/shell/term-bridge.ts) serves the worker's mediated file system with, over the project's
+// handler (fileHandler, web/shell/file-channel.ts) serves the worker's mediated file system with, over the project's
 // file-sync service (web/project/file-sync.ts).  So Python sees the project's folder recursively and lazily: a file's
 // bytes are fetched on its first open or import, through the page (the worker never holds the token).
 //
@@ -15,8 +15,8 @@
 //   push that lands is reported (`wrote`), for the status line.  So a file written in many small pieces is sent once.
 // - Delete is a move into the project's Sagebrush Trash.  Folders can't be made through the service yet: mkdir of a
 //   missing folder is EROFS (a write into an existing folder is fine).
-import { FileSyncError, type FileSync, type ListEntry } from "./file-sync";
-import type { FilePort } from "../shell/term-bridge";
+import { failureCode, type FileSync, type ListEntry } from "./file-sync";
+import type { FilePort } from "../shell/file-channel";
 
 export const PROJECT_BOUNDS = { fileBytes: 64 * 2 ** 20, sessionBytes: 256 * 2 ** 20, entries: 10_000 } as const;
 export type ProjectBounds = { fileBytes: number; sessionBytes: number; entries: number };
@@ -72,26 +72,20 @@ export function canonPath(p: unknown): string {
   return "/" + out.join("/");
 }
 
-// The service's refusals, as the worker's errnos (web/shims/fs.ts MED_ERRNO)
-function errnoOf(e: FileSyncError): string {
-  switch (e.code) {
-    case "ENOENT":
-    case "EEXIST":
-    case "EISDIR":
-    case "ENOTDIR":
-    case "EINVAL":
-    case "EACCES":
-      return e.code;
-    case "CONFLICT":
-    case "ETAG_MISMATCH":
-      return "ECONFLICT";
-    case "RATE":
-    case "PROJECT_MOVING":
-      return "EBUSY";
-    default:
-      return "EIO";
-  }
-}
+// The session's errors, as the worker's errnos (web/shims/fs.ts MED_ERRNO), with words for those that aren't a file's
+const ERRNO: Record<string, [string, string]> = {
+  NOT_FOUND: ["ENOENT", "No such file or directory"],
+  EEXIST: ["EEXIST", "File exists"],
+  CONFLICT: ["ECONFLICT", "changed elsewhere"],
+  TOO_LARGE: ["EFBIG", "too large for the project's files"],
+  DISK_FULL: ["ENOSPC", "the project's disk is full"],
+  RATE_LIMITED: ["EBUSY", "the project's files are busy: try again in a moment"],
+  PROJECT_MOVING: ["EBUSY", "the project is moving to another server: try again in a moment"],
+  PROJECT_NOT_RESIDENT: ["EIO", "the project isn't running: start it in cocalc.ai"],
+  ARCHIVED: ["EIO", "the project is archived: restore it in cocalc.ai"],
+  OFFLINE: ["EIO", "offline: the project's files can't be reached"],
+  AUTH_LAPSED: ["EIO", "signed out of cocalc.ai: sign in again"],
+};
 
 type Entry = { kind: "file" | "folder"; fid: string; rev: number; size: number; updated: number };
 
@@ -157,7 +151,7 @@ export function projectPort(client: FileSync, o: ProjectPortOptions) {
     try {
       entries = await listing(parentOf(pp));
     } catch (e) {
-      if (e instanceof FileSyncError && (e.code === "ENOENT" || e.code === "ENOTDIR")) return undefined;
+      if (failureCode(e) === "NOT_FOUND") return undefined;
       throw e;
     }
     const x = entries.find((e) => e.name === name);
@@ -186,7 +180,8 @@ export function projectPort(client: FileSync, o: ProjectPortOptions) {
       } catch (e) {
         if (e instanceof ProjectRefusal) return { err: { code: e.code, message: e.message } };
         if (e instanceof Over) return { err: { code: "EFBIG", message: `${p}: more than ${e.key === "write_bytes" ? MB(bounds.fileBytes) : MB(bounds.sessionBytes)} written` } };
-        if (e instanceof FileSyncError) return { err: { code: errnoOf(e), message: `${p}: ${e.message}` } };
+        const known = ERRNO[failureCode(e) ?? ""];
+        if (known) return { err: { code: known[0], message: `${p}: ${known[1]}` } };
         return { err: { code: "EIO", message: `${p}: the project's files didn't answer (${String((e as Error)?.message ?? e).slice(0, 120)})` } };
       }
     });
@@ -216,9 +211,10 @@ export function projectPort(client: FileSync, o: ProjectPortOptions) {
       } catch (e) {
         if (pending.get(pp) === w) pending.delete(pp);
         listings.delete(parentOf(pp));
-        const why = e instanceof FileSyncError && (e.code === "CONFLICT" || e.code === "ETAG_MISMATCH" || e.code === "EEXIST")
+        const code = failureCode(e);
+        const why = code === "CONFLICT" || code === "EEXIST"
           ? "it changed in the project since Python read it, so Python's version wasn't saved"
-          : `the project didn't take it (${String((e as Error)?.message ?? e).slice(0, 120)})`;
+          : `the project didn't take it (${ERRNO[code ?? ""]?.[1] ?? String((e as any)?.message ?? e).slice(0, 120)})`;
         o.failed?.(w.p, why);
       }
     });
@@ -292,7 +288,17 @@ export function projectPort(client: FileSync, o: ProjectPortOptions) {
       const e = await stat(p);
       if (e && (!recursive || e.kind !== "folder")) throw refuse("EEXIST", p);
       if (e) return;
-      throw refuse("EROFS", p, "making folders in the project isn't supported yet: write into an existing folder");
+      if (!client.mkdir) throw refuse("EROFS", p, "making folders in the project isn't supported yet: write into an existing folder");
+      // (one folder at a time, its parents first: the service makes no parent folders)
+      const missing: string[] = [];
+      for (let q = p; q !== "/" && !(await stat(q)); q = parentOf(q)) missing.unshift(q);
+      if (missing.length > 1 && !recursive) throw refuse("ENOENT", parentOf(p));
+      for (const q of missing) {
+        mutating(q);
+        await client.mkdir(proj(q));
+        forget(proj(q));
+      }
+      used.ops++;
     },
     async rm(p: string, _recursive: boolean, _empty = false) {
       mutating(p);

@@ -24,26 +24,32 @@ export interface Written {
   version: string;
   sha256: string;
 }
-/** A file's cheap version (stat only, no hashing), or null for a path that is missing. */
-export type Stamp = { path: string; size: number; mtime_ns: number; ino: number } | null;
+/** A file's cheap version (stat only, no hashing), or that it is missing. */
+export type Stamp = { path: string; size: number; mtime_ns: number; ino: number } | { path: string; missing: true };
 
 export interface FileSync {
   list(dir: string): Promise<ListEntry[]>;
   versions(paths: string[]): Promise<Stamp[]>;
   read(path: string): Promise<ReadResult>;
-  /** the file's new content, only if its content is still `baseSha`'s; else a FileSyncError CONFLICT */
+  /** the file's new content, only if its content is still `baseSha`'s; else CONFLICT (never retried by the client) */
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<Written>;
-  /** a new file, only if nothing is at `path`; else a FileSyncError EEXIST */
+  /** a new file, only if nothing is at `path` (no parent folders made); else EEXIST */
   create(path: string, bytes: Uint8Array): Promise<Written>;
   rename(from: string, to: string): Promise<void>;
   /** a move into the project's Sagebrush Trash */
-  trash(path: string): Promise<void>;
+  trash(path: string): Promise<{ trashedAs: string }>;
+  /** a new folder (asked of the service; until it is there, Python's mkdir is refused) */
+  mkdir?(path: string): Promise<void>;
 }
 
-/** The service's refusals, by code: ENOENT, EEXIST, CONFLICT (a compare-and-swap lost: the file changed or is missing),
- * EISDIR, ENOTDIR, PROJECT_NOT_RESIDENT, PROJECT_MOVING, RATE (429, with retryMs), and the like. */
+/** The session's errors are plain objects with a code (the client throws them as they are, so they are matched by
+ * `code`, never by class): OFFLINE, AUTH_LAPSED, PROJECT_MOVING (retryMs), PROJECT_NOT_RESIDENT, ARCHIVED,
+ * RATE_LIMITED (retryMs), DISK_FULL, NOT_FOUND, EEXIST, CONFLICT (with the current version), TOO_LARGE. */
+export type FileSyncFailure = { code: string; message?: string; retryMs?: number; version?: string };
+export const failureCode = (e: unknown): string | null => (e && typeof e === "object" && typeof (e as any).code === "string" ? (e as any).code : null);
+/** One of those errors, as the in-memory service throws them. */
 export class FileSyncError extends Error {
-  constructor(readonly code: string, message: string, readonly retryMs?: number) {
+  constructor(readonly code: string, message: string, readonly version?: string) {
     super(message);
   }
 }
@@ -85,7 +91,7 @@ export class FakeFileSync implements FileSync {
   }
   private ensureParents(p: string) {
     for (let d = parentOf(p); d !== "/"; d = parentOf(d)) {
-      if (this.files.has(d)) throw new FileSyncError("ENOTDIR", `${d}: not a folder`);
+      if (this.files.has(d)) throw new FileSyncError("NOT_FOUND", `${d}: not a folder`);
       this.dirs.add(d);
     }
   }
@@ -97,8 +103,8 @@ export class FakeFileSync implements FileSync {
     const old = this.files.get(p);
     this.files.set(p, { bytes, n: ++this.n, ino: old?.ino ?? ++this.ino });
   }
-  /** (tests) an empty folder */
-  mkdir(path: string) {
+  /** (tests) an empty folder, as if made elsewhere (the service's own mkdir is `withMkdir`'s) */
+  addFolder(path: string) {
     const p = norm(path);
     this.ensureParents(p + "/x");
     this.dirs.add(p);
@@ -111,8 +117,8 @@ export class FakeFileSync implements FileSync {
   async list(dir: string): Promise<ListEntry[]> {
     this.count("list");
     const d = norm(dir);
-    if (this.files.has(d)) throw new FileSyncError("ENOTDIR", `${d}: not a folder`);
-    if (!this.isDir(d)) throw new FileSyncError("ENOENT", `${d}: no such folder`);
+    if (this.files.has(d)) throw new FileSyncError("NOT_FOUND", `${d}: not a folder`);
+    if (!this.isDir(d)) throw new FileSyncError("NOT_FOUND", `${d}: no such folder`);
     const pre = d === "/" ? "/" : d + "/";
     const out = new Map<string, ListEntry>();
     for (const [k, f] of this.files) {
@@ -132,21 +138,21 @@ export class FakeFileSync implements FileSync {
     if (paths.length > MAX_VERSIONS) throw new FileSyncError("EINVAL", `at most ${MAX_VERSIONS} paths`);
     return paths.map((path) => {
       const f = this.files.get(norm(path));
-      return f ? { path, size: f.bytes.length, mtime_ns: f.n, ino: f.ino } : null;
+      return f ? { path, size: f.bytes.length, mtime_ns: f.n, ino: f.ino } : { path, missing: true as const };
     });
   }
   async read(path: string): Promise<ReadResult> {
     this.count("read");
     const p = norm(path);
     const f = this.files.get(p);
-    if (!f) throw new FileSyncError(this.isDir(p) ? "EISDIR" : "ENOENT", `${p}: ${this.isDir(p) ? "a folder" : "no such file"}`);
+    if (!f) throw new FileSyncError("NOT_FOUND", `${p}: ${this.isDir(p) ? "a folder, not a file" : "no such file"}`);
     return { bytes: f.bytes.slice(), version: `v${f.n}`, sha256: await sha256Of(f.bytes) };
   }
   async writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<Written> {
     this.count("writeIfUnchanged");
     const p = norm(path);
     const f = this.files.get(p);
-    if (!f || (await sha256Of(f.bytes)) !== baseSha) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`);
+    if (!f || (await sha256Of(f.bytes)) !== baseSha) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, f ? `v${f.n}` : undefined);
     this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: f.ino });
     return { version: `v${this.n}`, sha256: await sha256Of(bytes) };
   }
@@ -154,7 +160,7 @@ export class FakeFileSync implements FileSync {
     this.count("create");
     const p = norm(path);
     if (this.files.has(p) || this.isDir(p)) throw new FileSyncError("EEXIST", `${p}: already exists`);
-    this.ensureParents(p);
+    if (!this.isDir(parentOf(p))) throw new FileSyncError("NOT_FOUND", `${parentOf(p)}: no such folder (no parent folders are made)`);
     this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: ++this.ino });
     return { version: `v${this.n}`, sha256: await sha256Of(bytes) };
   }
@@ -162,23 +168,36 @@ export class FakeFileSync implements FileSync {
     this.count("rename");
     const a = norm(from), b = norm(to);
     const f = this.files.get(a);
-    if (!f) throw new FileSyncError(this.isDir(a) ? "EISDIR" : "ENOENT", `${a}: ${this.isDir(a) ? "folders are not renamed here" : "no such file"}`);
+    if (!f) throw new FileSyncError("NOT_FOUND", `${a}: ${this.isDir(a) ? "folders are not renamed here" : "no such file"}`);
     if (this.files.has(b) || this.isDir(b)) throw new FileSyncError("EEXIST", `${b}: already exists`);
-    this.ensureParents(b);
+    if (!this.isDir(parentOf(b))) throw new FileSyncError("NOT_FOUND", `${parentOf(b)}: no such folder`);
     this.files.delete(a);
     this.files.set(b, { ...f, n: ++this.n });
   }
-  async trash(path: string): Promise<void> {
+  async trash(path: string): Promise<{ trashedAs: string }> {
     this.count("trash");
     const p = norm(path);
+    const trashedAs = `/.local/share/sagebrush/trash${p}`;
     if (this.files.delete(p)) {
       this.trashed.push(p);
-      return;
+      return { trashedAs };
     }
-    if (!this.isDir(p)) throw new FileSyncError("ENOENT", `${p}: no such file`);
+    if (!this.isDir(p)) throw new FileSyncError("NOT_FOUND", `${p}: no such file`);
     const pre = p + "/";
     for (const k of [...this.files.keys()]) if (k.startsWith(pre)) this.files.delete(k);
     for (const k of [...this.dirs]) if (k === p || k.startsWith(pre)) this.dirs.delete(k);
     this.trashed.push(p);
+    return { trashedAs };
+  }
+  /** (tests) the service with mkdir (asked of the facade): a new folder, only if nothing is there; its parent must be */
+  withMkdir(): this {
+    (this as FileSync).mkdir = async (path: string) => {
+      this.count("mkdir");
+      const p = norm(path);
+      if (this.files.has(p) || this.isDir(p)) throw new FileSyncError("EEXIST", `${p}: already exists`);
+      if (!this.isDir(parentOf(p))) throw new FileSyncError("NOT_FOUND", `${parentOf(p)}: no such folder`);
+      this.dirs.add(p);
+    };
+    return this;
   }
 }

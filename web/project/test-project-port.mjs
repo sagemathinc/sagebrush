@@ -1,11 +1,11 @@
 // ci: web-runner order=161 runner=bun
 // A notebook's Python onto a cocalc.ai project's files (web/project/project-port.ts), without a page: the file channel's
-// handler (web/shell/term-bridge.ts fileHandler) served by the project's port, over an in-memory file-sync service.
+// handler (web/shell/file-channel.ts fileHandler) served by the project's port, over an in-memory file-sync service.
 // Lazy, recursive reads; the bounds; local-first writes pushed once by compare-and-swap; the notebook's folder only.
 //   bun web/project/test-project-port.mjs
 import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
-import { fileHandler } from "../shell/term-bridge.ts";
+import { fileHandler } from "../shell/file-channel.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -99,7 +99,7 @@ function session(opts = {}) {
 // ---- writes: local first, pushed once, by exclusive create or compare-and-swap
 {
   const s = session();
-  s.fs.mkdir("/course/hw1");
+  s.fs.addFolder("/course/hw1");
   const w = await s.writeAll("/course/hw1/out.csv", "a,b\n1,2\n3,4\n");
   ok(!w.error, "a new file written in pieces");
   ok((await s.readAll("/course/hw1/out.csv")) === "a,b\n1,2\n3,4\n", "Python reads back what it wrote before any push");
@@ -115,7 +115,7 @@ function session(opts = {}) {
   ok(dec(s.fs.get("/course/hw1/out.csv")) === "x\n" && s.fs.calls.writeIfUnchanged === 1, "a rewrite: one compare-and-swap");
   // the push starts on its own after the idle time
   const t = session({ pushMs: 20 });
-  t.fs.mkdir("/course/hw1");
+  t.fs.addFolder("/course/hw1");
   await t.writeAll("/course/hw1/late.txt", "later");
   await new Promise((r) => setTimeout(r, 80));
   ok(dec(t.fs.get("/course/hw1/late.txt") ?? new Uint8Array()) === "later", "a write is pushed after its idle time, without a settle");
@@ -135,7 +135,7 @@ function session(opts = {}) {
   ok((await s.readAll("/course/hw1/notes.txt")) === "someone else's", "Python's next read sees the project's file");
   // exclusive create against a file made meanwhile
   const c = session();
-  c.fs.mkdir("/course/hw1");
+  c.fs.addFolder("/course/hw1");
   await c.writeAll("/course/hw1/new.txt", "mine");
   c.fs.put("/course/hw1/new.txt", "theirs");
   await c.port.settle();
@@ -165,6 +165,25 @@ function session(opts = {}) {
   ok((await s.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false })) === true && s.fs.trashed.includes("/course/hw1/a.txt"), "a removal is a move into Trash");
   ok((await s.req("mkdir", { path: "/course/hw1/new", recursive: false })).error === "EROFS", "a new folder: EROFS (the service has no mkdir yet)");
   ok((await s.req("mkdir", { path: "/course/hw1", recursive: true })) === true, "makedirs of a folder that is there: fine");
+  // with the service's mkdir (asked of the facade): parents first, one at a time; only in the notebook's folder
+  const m = session();
+  m.fs.withMkdir();
+  m.fs.addFolder("/course/hw1");
+  ok((await m.req("mkdir", { path: "/course/hw1/a/b", recursive: false })).error === "ENOENT", "mkdir without its parent: ENOENT");
+  ok((await m.req("mkdir", { path: "/course/hw1/a/b", recursive: true })) === true && m.fs.calls.mkdir === 2, "makedirs: each missing folder made, parents first");
+  ok(JSON.stringify(await m.req("list", { path: "/course/hw1/a" })) === JSON.stringify(["b"]), "the new folders are listed");
+  ok((await m.writeAll("/course/hw1/a/b/out.txt", "deep")).rev !== undefined, "a file written into a new folder");
+  await m.port.settle();
+  ok(new TextDecoder().decode(m.fs.get("/course/hw1/a/b/out.txt")) === "deep", "and pushed into it");
+  ok((await m.req("mkdir", { path: "/course/x", recursive: true })).error === "EACCES", "a folder outside the notebook's: EACCES");
+  // the session's errors, as errnos with words
+  const e = session();
+  e.fs.read = async () => { throw { code: "PROJECT_NOT_RESIDENT", message: "x" }; };
+  e.fs.put("/course/hw1/a.txt", "a");
+  const r = await e.readAll("/course/hw1/a.txt");
+  ok(r.error === "EIO" && /isn't running/.test(r.message), `a session error, thrown as a plain object: EIO with words (${r.message})`);
+  e.fs.list = async () => { throw { code: "RATE_LIMITED", retryMs: 500 }; };
+  ok((await e.req("list", { path: "/course" })).error === "EBUSY", "RATE_LIMITED: EBUSY");
   await s.writeAll("/course/hw1/last.txt", "last");
   await s.port.close();
   ok(dec(s.fs.get("/course/hw1/last.txt")) === "last", "the session's end pushes what is pending");
