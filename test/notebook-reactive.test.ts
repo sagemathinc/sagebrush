@@ -894,3 +894,23 @@ test("output names: a cell held by a cycle error no longer provides _ (B1301 #4)
   assert.doesNotMatch(nb.r.graph.outputProviders().get("c2") ?? "", /_=c0/);
   assert.ok(nb.log.includes("c2"), JSON.stringify(nb.log));
 });
+
+test("a reader whose other input is a stale manual cell waits for it: kept, and stale (B1301 #2)", async () => {
+  const nb = notebook(["x = 1", "y = x", "z = 10", "print(y + z)"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.set(0, "x = 2");
+  await nb.r.run(["c0"]);
+  assert.ok(nb.r.stale.has("c1") && nb.r.stale.has("c3"));
+  nb.log.length = 0;
+  nb.set(2, "z = 20");
+  await nb.r.run(["c2"]);
+  // (y is x's old value's: the reader doesn't run with it, and stays stale until y runs)
+  assert.deepEqual(nb.log.filter((e) => !e.startsWith("forget:")), ["c2"]);
+  assert.ok(nb.r.stale.has("c3"));
+  nb.log.length = 0;
+  await nb.r.run(["c1"]);
+  assert.deepEqual(nb.log.filter((e) => !e.startsWith("forget:")), ["c1", "c3"]);
+  assert.ok(!nb.r.stale.has("c3"));
+});
