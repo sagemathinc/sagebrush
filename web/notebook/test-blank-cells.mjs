@@ -27,7 +27,6 @@ try {
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
     // (the reactive notebook's analyzer, src/dataflow.ts, in the page: web/analyze-worker.ts's answer)
     `export { analyzeCell } from ${J(join(web, "../src/dataflow.ts"))};`,
-    `export { analysisToWire } from ${J(join(web, "../src/analysis-wire.ts"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(String(b.logs));
