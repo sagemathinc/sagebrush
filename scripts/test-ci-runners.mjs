@@ -12,8 +12,9 @@
 //   wasm-pins, macOS, Windows) don't move; no other workflow names the variable;
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -226,13 +227,59 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu
 // (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
 // keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
 const Q7_HOSTED = ["checks", "export-controls", "lookalike-controls", "web-browser"];
+const NEWEST = ["newest-publish", "newest-pins", "newest-stamp"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && spec.jobs.length === Object.keys(ci.jobs).length - 11 - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 11 - NEWEST.length - Q7_HOSTED.length);
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
+// (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
+// secret) and runs only when it says newest; a non-push event is always newest)
+for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surface"]], ["newest-pins", ["wasm-pins"]], ["newest-stamp", ["core-api-stamp"]]]) {
+  const g = ci.jobs[guard];
+  assert.equal(g["runs-on"], "ubuntu-24.04", `${guard}: GitHub's runner`);
+  assert.equal(g.permissions, undefined, `${guard}: no token override (the workflow's contents: read)`);
+  assert.deepEqual(ci.permissions, { contents: "read" });
+  assert.ok(!/secrets\./.test(JSON.stringify(g)) && !g.environment, `${guard}: no secret, no environment`);
+  assert.match(g.steps.at(-1).run, /if \[ "\$EVENT" != push \]; then echo "newest=true"/);
+  assert.match(g.steps.at(-1).run, /if \[ "\$now" = "\$GITHUB_SHA" \]; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);
+  for (const j of jobs) {
+    assert.ok([].concat(ci.jobs[j].needs).includes(guard), `${j} needs ${guard}`);
+    assert.match(String(ci.jobs[j].if), new RegExp(`needs\\.${guard}\\.outputs\\.newest == 'true'`), `${j} runs only when ${guard} says newest`);
+    // (#5763 round 2: the job's group is its run's own, never cancelling: no other run's job can cancel or replace it)
+    assert.equal(String(ci.jobs[j].concurrency?.group), `${j}-\${{ github.run_id }}`, `${j}: its run's own group`);
+    assert.equal(String(ci.jobs[j].concurrency?.["cancel-in-progress"]), "false", `${j}: never cancelling`);
+  }
+  // (the guard's script, run against a fake gh: newest only when the head reads as another commit; a failed or odd
+  // lookup, as a 503, is newest (publish, as master did); a non-push event is newest)
+  {
+    const script = g.steps.at(-1).run;
+    const d = mkdtempSync(join(tmpdir(), "newest-guard-"));
+    try {
+      mkdirSync(join(d, "bin"));
+      for (const [what, ghScript, event, want] of [
+        ["the head is this commit", `echo ${"a".repeat(40)}`, "push", "newest=true"],
+        ["the head is another commit", `echo ${"b".repeat(40)}`, "push", "newest=false"],
+        ["a 503 on the lookup", "echo 'HTTP 503: Service Unavailable' >&2; exit 1", "push", "newest=true"],
+        ["an odd answer", "echo null", "push", "newest=true"],
+        ["a dispatch", "exit 1", "workflow_dispatch", "newest=true"],
+      ]) {
+        writeFileSync(join(d, "bin/gh"), `#!/bin/bash\n${ghScript}\n`, { mode: 0o755 });
+        const out = join(d, "out");
+        writeFileSync(out, "");
+        const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, EVENT: event, GITHUB_SHA: "a".repeat(40), GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: out } });
+        assert.equal(r.status, 0, `${guard}, ${what}: ${r.stderr}`);
+        assert.equal(readFileSync(out, "utf8").trim(), want, `${guard}, ${what}`);
+        n++;
+      }
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+  n += 4;
+}
 // (nightly-red writes an issue: GitHub's runner, never the pool)
 assert.equal(ci.jobs["nightly-red"]["runs-on"], "ubuntu-24.04");
 n += 11 + Q7_HOSTED.length;
@@ -287,7 +334,7 @@ const G = { ci: String(ci.concurrency.group), app: String(app.concurrency.group)
 const GROUP_EVENTS = [
   [{ event_name: "pull_request", ref: "refs/pull/7/merge", pr: 7 }, { ci: "ci-7-pr", app: "app-7" }],
   [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-7-abc" }, { ci: "ci-refs/heads/gh-readonly-queue/master/pr-7-abc-merge_group", app: "app-refs/heads/gh-readonly-queue/master/pr-7-abc" }],
-  [{ event_name: "push", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-push", app: "app-refs/heads/master" }],
+  [{ event_name: "push", ref: "refs/heads/master", run_id: 4343 }, { ci: "ci-master-push-4343", app: "app-refs/heads/master" }],
   [{ event_name: "push", ref: "refs/heads/feature" }, { ci: "ci-refs/heads/feature-push", app: "app-refs/heads/feature" }],
   [{ event_name: "push", ref: "refs/tags/app-v0.9.0" }, { ci: "ci-refs/tags/app-v0.9.0-push", app: "app-refs/tags/app-v0.9.0" }],
   [{ event_name: "schedule", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-schedule", app: "app-refs/heads/master" }],
@@ -298,9 +345,10 @@ for (const [ctx, want] of GROUP_EVENTS) {
   for (const w of ["ci", "app"]) {
     assert.equal(group(G[w], ctx), want[w], `${w}: the group of ${JSON.stringify(ctx)}`);
     // (only a track push's group depends on its run; only a dispatch's on its commit, in ci.yml)
-    const track = ctx.event_name === "push" && ctx.ref.startsWith("refs/heads/track/");
+    // (and in ci.yml a master push's: under batch merging every batch's run must finish, Dec 7)
+    const track = ctx.event_name === "push" && (ctx.ref.startsWith("refs/heads/track/") || (w === "ci" && ctx.ref === "refs/heads/master"));
     const other = group(G[w], { ...ctx, run_id: 9999, sha: "b".repeat(40) });
-    if (track) assert.notEqual(other, want[w], `${w}: two track pushes never share a group`);
+    if (track) assert.notEqual(other, want[w], `${w}: two track (or ci.yml master) pushes never share a group`);
     else assert.equal(other === want[w], !(w === "ci" && ctx.event_name === "workflow_dispatch"), `${w}: ${ctx.event_name} groups as before`);
     n += 2;
   }
@@ -316,6 +364,16 @@ for (const w of ["ci", "app"]) {
     }
   }
   assert.ok(group(G[w], { event_name: "push", ref: "refs/heads/track/r" }).startsWith(`${w}-track-push-`));
+  // (no other event, nor a branch named like it, joins a master push's group in ci.yml)
+  if (w === "ci") {
+    const mp = group(G.ci, { event_name: "push", ref: "refs/heads/master", run_id: 1 });
+    assert.equal(mp, "ci-master-push-1");
+    for (const event_name of ["workflow_dispatch", "push", "schedule", "merge_group"]) for (const ref of ["refs/heads/master-push-1", "refs/heads/track/master-push-1", "refs/heads/master"]) {
+      if (event_name === "push" && ref === "refs/heads/master") continue;
+      assert.notEqual(group(G.ci, { event_name, ref, run_id: 1 }), mp, `ci: ${event_name} on ${ref} never joins a master push's group`);
+      n++;
+    }
+  }
   n += 2;
 }
 // (cancel-in-progress is unchanged: never on master or a track)
