@@ -5420,6 +5420,13 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._cb_exact = True
             if g["location"] == "top":
                 cax._opts["xaxis_side"] = "top"
+        elif g["location"] == "left":
+            # (left of the Axes, as matplotlib's make_axes: the Axes' width less the colorbar's fraction and pad, the
+            # colorbar drawn where its geometry puts it, its ticks and label on its left)
+            room = fw * (g["fraction"] + g["pad"])
+            parent._rect = (fx + room, fy, fw - room, fh)
+            cax = Axes(fig, (fx, fy, fw * g["fraction"], fh))
+            cax._cb_exact = cax._cb_left = True
         else:
             parent._rect = (fx, fy, fw * 0.82, fh)
             cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
@@ -5430,13 +5437,15 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
-        if g["location"] in ("bottom", "top") and getattr(parent, "name", None) != "3d":
+        if g["location"] in ("bottom", "top", "left") and getattr(parent, "name", None) != "3d":
             # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
             # its _draw_rect)
             parent._cb_box = True
         fig.axes.append(cax)
     orientation = kw.get("orientation") or ("horizontal" if kw.get("location") in ("bottom", "top") else "vertical")
     cb = Colorbar(mappable, cax, orientation, plain=kw.get("boundaries") is not None or kw.get("values") is not None)
+    if getattr(cax, "_cb_left", False):
+        cax._opts["yaxis_side"] = "left"
     # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
