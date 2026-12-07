@@ -12,7 +12,7 @@
 import { fileHandler } from "../shell/file-channel";
 import { writeAnswer, RELAY_STATUS } from "../file-relay";
 import { projectPort } from "./project-port";
-import type { FileSync } from "./file-sync";
+import { FileSyncError, type FileSync } from "./file-sync";
 
 /** The page session's file-sync client, when this page runs inside a cocalc.ai project; else null. */
 export function projectFiles(): FileSync | null {
@@ -27,6 +27,10 @@ export interface ProjectAttach {
   settle(): Promise<void>;
   /** the worker's end: what is pending pushed, the channel closed */
   close(): Promise<void>;
+  /** a Stop: a request that came before it changes nothing in the project from now on (no trash, rename or folder) */
+  stop(): void;
+  /** a cell's start: what the project has now is seen (the listings read again) */
+  fresh(): void;
 }
 
 /**
@@ -46,7 +50,27 @@ export function attachProjectFiles(
     failed?: (path: string, why: string) => void;
   },
 ): ProjectAttach {
-  const port = projectPort(o.files, { writable: o.folder, allowed: o.allowed, wrote: o.wrote, failed: o.failed });
+  // (each request's Stop count when it came, while it is served: a change the project would make for one that came before
+  // the last Stop is refused (the worker raised KeyboardInterrupt and gave the request up); a pending write pushed
+  // meanwhile was accepted before, and goes)
+  let stops = 0;
+  const inFlight = new Map<number, number>();
+  let reqN = 0;
+  const stopped = () => [...inFlight.values()].some((at) => at < stops);
+  const guard = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> =>
+    stopped() ? Promise.reject(new FileSyncError("CANCELLED", "stopped")) : f(...a);
+  const f = o.files;
+  const files: FileSync = {
+    list: (...a) => f.list(...a),
+    versions: (...a) => f.versions(...a),
+    read: (...a) => f.read(...a),
+    writeIfUnchanged: (...a) => f.writeIfUnchanged(...a),
+    create: (...a) => f.create(...a),
+    rename: guard((...a: Parameters<FileSync["rename"]>) => f.rename(...a)),
+    trash: guard((...a: Parameters<FileSync["trash"]>) => f.trash(...a)),
+    ...(f.mkdir ? { mkdir: guard((...a: Parameters<NonNullable<FileSync["mkdir"]>>) => f.mkdir!(...a)) } : {}),
+  };
+  const port = projectPort(files, { writable: o.folder, allowed: o.allowed, wrote: o.wrote, failed: o.failed });
   const h = fileHandler(port);
   const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
   w.postMessage({ projectFiles: true });
@@ -54,11 +78,15 @@ export function attachProjectFiles(
   // request's buffer (a plain worker's), or posted back by its id to the runner's frame, which holds the buffer
   async function serve(m: any) {
     let status: number, bytes: Uint8Array;
+    const id = ++reqN;
+    inFlight.set(id, stops);
     try {
       const q = m.fileReq;
       let r: any = await h.handler({ op: q?.op, args: q?.args, ...(typeof q?.length === "number" ? { length: q.length } : {}) });
       if ("admit" in r) {
         if (!(m.body instanceof Uint8Array)) throw new Error("a write without its body");
+        // (a write stopped before its body is admitted: not written)
+        if (stopped()) throw new Error("stopped");
         r = await r.admit(m.body);
       }
       if ("error" in r) [status, bytes] = [RELAY_STATUS.ERROR, enc(r.error)];
@@ -67,6 +95,8 @@ export function attachProjectFiles(
     } catch {
       // (a request not in its exact shape: refused, never served)
       [status, bytes] = [RELAY_STATUS.ERROR, enc({ code: "EINVAL", message: "a malformed file request" })];
+    } finally {
+      inFlight.delete(id);
     }
     if (m.buffer instanceof SharedArrayBuffer) writeAnswer(m.buffer, status, bytes);
     else if (Number.isSafeInteger(m.fileId)) w.postMessage({ fileAns: m.fileId, status, bytes });
@@ -79,5 +109,9 @@ export function attachProjectFiles(
     },
     settle: () => port.settle(),
     close: () => port.close(),
+    stop() {
+      stops++;
+    },
+    fresh: () => port.invalidate(),
   };
 }

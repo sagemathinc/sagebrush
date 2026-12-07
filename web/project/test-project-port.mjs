@@ -6,6 +6,7 @@
 import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
 import { fileHandler } from "../shell/file-channel.ts";
+import { attachProjectFiles } from "./notebook-files.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -291,6 +292,29 @@ function session(opts = {}) {
   s6.port.invalidate();
   const after = (await s6.req("list", { path: "/course/hw1" })).length;
   ok(after === before + 1, `a file added elsewhere is listed once the listings are read again (${before} -> ${after})`);
+}
+
+// A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/item", "x");
+  let release;
+  const held = new Promise((r) => (release = r));
+  const list = fs.list.bind(fs);
+  fs.list = async (d) => { await held; return list(d); };
+  const answers = [];
+  const w = { postMessage: (m) => answers.push(m) };
+  const a = attachProjectFiles(w, { files: fs, gen: 1, folder: "/course/hw1" });
+  a.take({ fileReq: { op: "remove", args: { path: "/course/hw1/item", folder: false, recursive: false } }, body: null, fileId: 1 });
+  a.stop();
+  release();
+  for (let i = 0; i < 50 && !answers.some((m) => m.fileAns === 1); i++) await new Promise((r) => setTimeout(r, 10));
+  ok(answers.some((m) => m.fileAns === 1) && !fs.calls.trash && fs.get("/course/hw1/item") !== undefined, `a removal stopped while it looked the file up: no Trash call, the file kept (${fs.calls.trash ?? 0} calls)`);
+  // (a request after the Stop goes on as usual)
+  a.take({ fileReq: { op: "remove", args: { path: "/course/hw1/item", folder: false, recursive: false } }, body: null, fileId: 2 });
+  for (let i = 0; i < 50 && !answers.some((m) => m.fileAns === 2); i++) await new Promise((r) => setTimeout(r, 10));
+  ok(fs.calls.trash === 1 && fs.get("/course/hw1/item") === undefined, "…a removal asked after the Stop: done");
+  await a.close();
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");

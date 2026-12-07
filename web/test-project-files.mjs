@@ -153,6 +153,22 @@ try {
   check(outside === "PermissionError" && (await projText("/course/shared/x.txt")) === null, `a write outside the notebook's folder: PermissionError, nothing written (${outside})`);
   check(notebook === "PermissionError", `the notebook itself isn't written from Python (${notebook})`);
   check(makedirs === "PermissionError", `os.makedirs: PermissionError while the service can't make folders: ${makedirs}`);
+
+  // ---- a file added in the project between runs: the next run lists it at once (a cell's start reads the listings again)
+  await ev(`(() => { window.__proj.set("course/hw1/late.txt", { bytes: new TextEncoder().encode("l"), n: 9999 }); return 1; })()`);
+  const third = out((await runAll())[0]);
+  check((third.split("|")[4] ?? "").split(",").includes("late.txt"), `a file added in the project since the last run is listed by the next (${third.split("|")[4]})`);
+
+  // ---- a page that isn't cross-origin isolated (no shared memory for the worker to wait on): the notebook's files are its
+  // workspace's, as without a project, and nothing is asked of the project
+  await go(base);
+  await ev(`${W}.create("/course/hw1/browser.txt", { content: ${enc("from the workspace")} }).then(() => 1)`);
+  const ref2 = await make("/course/hw1/plain.ipynb", nb("print('AT:' + open('browser.txt').read())", "print('AT:x')"));
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(globalThis, 'crossOriginIsolated', { value: false });" });
+  await go(base + "?nb=" + encodeURIComponent(ref2));
+  const plain = out((await runAll())[0]);
+  check(plain === "from the workspace", `not isolated: the workspace's file reads, as without a project (${plain})`);
+  check((await ev("window.__projCalls.read ?? 0")) === 0 && (await ev("window.__projCalls.list ?? 0")) === 0, "…and nothing is asked of the project");
 } catch (e) {
   check(false, "the test threw: " + (e?.stack ?? e));
 } finally {

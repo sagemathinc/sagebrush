@@ -1197,7 +1197,9 @@ function makeKernel(owner) {
       // (inside a cocalc.ai project: the worker's files are the project's, answered live on its file channel, the
       // notebook's folder the only one it writes in, as the person allows; none are sent.  An earlier worker's channel
       // pushes what it has pending and closes)
-      const pf = !LOCAL && owner !== null ? projectFiles() : null;
+      // (only where the worker can wait on its answers: a page that is cross-origin isolated, with shared memory; elsewhere
+      // the notebook's files are its workspace's, as without a project)
+      const pf = !LOCAL && owner !== null && globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer === "function" ? projectFiles() : null;
       if (pf) {
         for (const [ow, a] of projectAt) if (ow !== w) { projectAt.delete(ow); void a.close(); }
         const name = (p) => p.slice(p.lastIndexOf("/") + 1);
@@ -1299,6 +1301,9 @@ function makeKernel(owner) {
   k.on("status", (text) => { if (k === kernel) statusEl.textContent = text; });
   // (a Stop, by any route (WorkerKernel.interrupt): this document's open prompt closes unanswered: PROMPT934-3)
   k.on("interrupt", () => { if (owner !== null && fbReq?.doc === owner) filesBar(false); });
+  // (… and a project file request it stopped changes nothing in the project; a cell's start sees the project as it is)
+  k.on("interrupt", () => { for (const a of projectAt.values()) a.stop(); });
+  k.on("execute", () => { for (const a of projectAt.values()) a.fresh(); });
   // (a waiting change retired by the kernel (its run's Stop or end, a new interpreter): its prompt closes, unanswered)
   k.on("ask-retired", (key) => { if (fbReq?.ask?.key === key) filesBar(false); });
   // (background loading, web/preload.ts: a Run starts no further prefetch; one in flight finishes)
