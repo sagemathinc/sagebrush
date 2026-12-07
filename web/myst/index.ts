@@ -237,7 +237,9 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         continue;
       }
       if (HTML_RAW.test(line) || HTML_COMMENT.test(line) || HTML_BLOCK.test(line) || (blank && HTML_ALONE.test(line))) {
-        const end = HTML_RAW.test(line) ? /<\/(?:script|pre|style|textarea)>/i : HTML_COMMENT.test(line) ? /-->/ : /^$/;
+        // (a raw tag's block ends at its own closing tag, as the renderer (Marked) has it: </pre> inside a script doesn't)
+        const tag = HTML_RAW.test(line) ? /<(\w+)/.exec(line)![1].toLowerCase() : "";
+        const end = tag ? new RegExp(`</${tag}>`, "i") : HTML_COMMENT.test(line) ? /-->/ : /^$/;
         // (one that closes on its own first line ends there)
         if (end.source === "^$" || !end.test(line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) html = end;
         pos = next;

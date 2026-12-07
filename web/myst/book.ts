@@ -46,7 +46,8 @@ export type BookResult = { book: Book } | { refused: "unsupported" | "large"; wh
 
 // YAML 1.1's booleans (PyYAML's, as jupyter-book reads its TOC), and the plain scalars that aren't text
 const YAML_BOOL = new Map<string, boolean>([..."true True TRUE yes Yes YES on On ON".split(" ").map((w) => [w, true] as [string, boolean]), ..."false False FALSE no No NO off Off OFF".split(" ").map((w) => [w, false] as [string, boolean])]);
-const YAML_NOT_TEXT = /^(?:[-+]?(?:0|[1-9][0-9_]*|0[0-7_]+|0x[0-9a-fA-F_]+|0b[01_]+)|[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|null|Null|NULL|~)$/;
+// (a float has a digit: "." alone is text; sexagesimal numbers (1:20) and dates (2026-12-07) are YAML 1.1's too)
+const YAML_NOT_TEXT = /^(?:[-+]?(?:0|[1-9][0-9_]*|0[0-7_]+|0x[0-9a-fA-F_]+|0b[01_]+)|[-+]?(?=\.?[0-9])(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?|[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:(?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?(?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|null|Null|NULL|~)$/;
 
 type Line = { indent: number; dash: number; key: string; value: string | null; quoted: boolean; n: number };
 

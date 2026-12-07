@@ -212,7 +212,11 @@ function yamlScalar(v) {
 // a code cell's "---" block, as PyYAML reads it: maps by indentation, block lists ("- item"), scalars and flow lists
 // as optionValue reads them; nested at most 32 levels (deeper: null), so a block of any depth never recurses deeper
 function cellYaml(lines) {
-  const L = lines.filter((l) => l.trim() && !/^\s*#/.test(l)).map((l) => ({ indent: l.length - l.trimStart().length, text: l.trim() }));
+  const raw = lines;
+  const L = [];
+  lines.forEach((l, row) => { if (l.trim() && !/^\s*#/.test(l)) L.push({ indent: l.length - l.trimStart().length, text: l.trim(), row }); });
+  // (r: the raw line a block scalar reads next, set from the parsed line it follows)
+  let r = 0;
   const item = (t) => t === "-" || t.startsWith("- ");
   let i = 0;
   const map = (indent, depth) => {
@@ -222,12 +226,39 @@ function cellYaml(lines) {
       const m = /^([A-Za-z0-9_.-]+):(?:[ \t]+(.*))?$/.exec(L[i].text);
       i++;
       if (!m) continue;
-      if (m[2] !== undefined && m[2].trim()) { obj[m[1]] = optionValue(m[2]); continue; }
+      // (a comment after the key: no value on its line)
+      const v = m[2] === undefined || /^#/.test(m[2].trim()) ? "" : m[2].trim();
+      // (a block scalar: | literal, > folded, with its chomping: the lines below it, more indented)
+      const bs = /^([|>])([+-]?)[1-9]?[+-]?(?:\s+#.*)?$/.exec(v);
+      if (bs) { r = L[i - 1].row + 1; obj[m[1]] = blockScalar(indent, bs[1], /[+-]/.exec(v.slice(1))?.[0] ?? ""); continue; }
+      if (v) { obj[m[1]] = optionValue(v); continue; }
       const nx = L[i];
       if (nx && (nx.indent > indent || (nx.indent === indent && item(nx.text)))) obj[m[1]] = depth < 32 ? (item(nx.text) ? list(nx.indent) : map(nx.indent, depth + 1)) : null;
       else obj[m[1]] = null;
     }
     return obj;
+  };
+  // (a block scalar's text: the raw lines below the key (blank ones too) more indented than it, their common indent
+  // dropped; folded: lines joined by spaces, a blank line a line end; chomping: clip one final line end, - none, + all)
+  const blockScalar = (indent, style, chomp) => {
+    const out = [];
+    let at = -1;
+    while (r < raw.length) {
+      const l = raw[r];
+      const n = l.length - l.trimStart().length;
+      if (l.trim() && n <= indent) break;
+      if (l.trim() && at < 0) at = n;
+      out.push(l.trim() ? l.slice(at) : "");
+      r++;
+    }
+    // (the parsed lines it took are passed over)
+    while (i < L.length && L[i].row < r) i++;
+    let end = out.length;
+    while (end > 0 && out[end - 1] === "") end--;
+    const body = out.slice(0, end), tail = out.length - end;
+    let text = style === "|" ? body.join("\n") : body.reduce((acc, l, k) => (k === 0 ? l : l === "" ? acc + "\n" : body[k - 1] === "" ? acc + l : acc + " " + l), "");
+    if (body.length && chomp !== "-") text += "\n" + (chomp === "+" ? "\n".repeat(tail) : "");
+    return text;
   };
   const list = (indent) => {
     const out = [];
