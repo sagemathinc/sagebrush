@@ -193,6 +193,36 @@ for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2
   ].join("\n"));
 });
 
+test("sympy: a product's sum factors in SymPy's order ((X - 1)*(X + 2)), and a lone sum numerator unparenthesized in LaTeX's \\frac, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Float
+from sympy.abc import X, Y
+for e in ((X+2)*(X-1), (X+Y)*(X-Y), 3*(X+2)*(X-1), (X+2)**2*(X-1), (X-1)*X*(Y+1), (2*X+1)*(X-3), (X**2+1)*(X+1), Y*(X+1), (X+2)*(X-1)/3, (2-X)*(X+2)):
+    print(e)
+for e in ((X + 1)/(Y - 5), 2*(X + 1)/Y, (X + 1)**2/(Y + 1), (X - 1)*(X + 2)/(Y + 3)):
+    print(e._repr_latex_())
+print(Float(1e-5))
+`);
+  assert.equal(out, [
+    "(X - 1)*(X + 2)",
+    "(X - Y)*(X + Y)",
+    "(X - 1)*(3*X + 6)",
+    "(X - 1)*(X + 2)**2",
+    "X*(X - 1)*(Y + 1)",
+    "(X - 3)*(2*X + 1)",
+    "(X + 1)*(X**2 + 1)",
+    "Y*(X + 1)",
+    "(X - 1)*(X + 2)/3",
+    "(2 - X)*(X + 2)",
+    "$\\displaystyle \\frac{X + 1}{Y - 5}$",
+    "$\\displaystyle \\frac{2 X + 2}{Y}$",
+    "$\\displaystyle \\frac{\\left(X + 1\\right)^{2}}{Y + 1}$",
+    "$\\displaystyle \\frac{\\left(X - 1\\right) \\left(X + 2\\right)}{Y + 3}$",
+    "1.00000000000000e-5",
+    "",
+  ].join("\n"));
+});
+
 test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
   // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
   // 5000-entry lists would be 25 million entries, refused before they are built)

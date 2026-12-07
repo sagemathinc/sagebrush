@@ -1198,7 +1198,42 @@ def _gen_key(g):
         if b.is_symbol() and x.is_numeric():
             v = _num(x)
             return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
-    return (2, str(g), 0.0, 0)
+    k = _expr_sort_key(g)
+    # (a sum or a power of one by SymPy's sort key, as its Mul orders them: (X - 1)*(X + 2), as -1 < 2)
+    return (2, k) if k is not None else (3, str(g))
+
+
+def _expr_sort_key(e):
+    """SymPy's default_sort_key of e, as _sort_key's, for sums too (their
+    terms in SymPy's order, as as_ordered_terms gives them) and products and
+    number powers of them; None for anything else."""
+    k = _sort_key(e)
+    if k is not None:
+        return k
+    coeff, expr = 1, e
+    if _kind(e) == "mul":
+        factors = [f for f in e.operands() if _kind(f) != "num"]
+        c = _mul_coeff(e)
+        if c is not None:
+            coeff = _sort_key(c)[3]
+        if len(factors) > 1:
+            ks = [_expr_sort_key(f) for f in factors]
+            if None in ks:
+                return None
+            return ((3, 0, "Mul"), (len(ks), tuple(sorted(ks))), _ONE_KEY, coeff)
+        expr = factors[0]
+    x = _ONE_KEY
+    if _kind(expr) == "pow":
+        expr, ex = expr.operands()
+        if _kind(ex) != "num":
+            return None
+        x = _sort_key(ex)
+    if _kind(expr) != "add":
+        return None
+    ks = [_expr_sort_key(t) for t in _ordered_terms(expr)]
+    if None in ks:
+        return None
+    return ((3, 1, "Add"), (len(ks), tuple(ks)), x, coeff)
 
 
 def _monomial(t):
@@ -1422,6 +1457,10 @@ class _Printer(object):
         if cd != 1:
             dens.insert(0, str(cd))
         if self.latex:
+            if dens and len(num) == 1 and _is_one(num[0][1]) and _is_one(cn):
+                # (a lone numerator needs no parentheses in \\frac, as SymPy's: \\frac{X + 1}{Y - 5}, as its
+                # denominator)
+                nums = [self.expr(num[0][0])]
             parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
             n = " ".join(parts) if parts else "1"
             s = "\\frac{%s}{%s}" % (n, " ".join(dens)) if dens else n
