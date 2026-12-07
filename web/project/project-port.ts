@@ -39,6 +39,9 @@ export interface ProjectPortOptions {
   failed?: (path: string, why: string) => void;
   /** how long after a file's last write its push starts, in ms (default 1 s) */
   pushMs?: number;
+  /** whether the operation being served was given up (a Stop): asked again just before each change it would make, after
+   * every lookup it waited on, so a stopped one changes nothing (default: never) */
+  cancelled?: () => boolean;
   /** (tests) the clock */
   now?: () => number;
 }
@@ -359,6 +362,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
         }
         baseSha = sha;
       }
+      if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
       const grow = b.length - (w?.bytes.length ?? 0);
       if (used.written_bytes + Math.max(0, grow) > bounds.sessionBytes) throw new Over("written_bytes");
       used.ops++;
@@ -391,6 +395,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       if (missing.length > 1 && !recursive) throw refuse("ENOENT", parentOf(p));
       for (const q of missing) {
         mutating(q);
+        if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
         await client.mkdir(proj(q));
         forget(proj(q));
       }
@@ -400,6 +405,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       mutating(p);
       await barrier(p, "removed");
       const e = await noFolder(p, "removed");
+      if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
       await ifStill(p, "removed", e, (v) => client.trash(proj(p), v));
       used.ops++;
       forget(proj(p));
@@ -412,6 +418,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       await barrier(a, "moved");
       await barrier(b, "moved");
       const e = await noFolder(a, "moved");
+      if (o.cancelled?.()) throw refuse("EIO", a, "stopped");
       await ifStill(a, "moved", e, (v) => client.rename(proj(a), proj(b), v));
       used.ops++;
       forget(proj(a));
