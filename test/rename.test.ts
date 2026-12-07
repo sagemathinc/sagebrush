@@ -445,4 +445,7 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.equal(r("x=2", "if True: var('x')\nprint(x)", "sage"), null);
   assert.equal(r("var: object = len\nx=var('x')", "print(x)", "sage"), null);
   assert.deepEqual(r("x=2\ndef f():\n    global a\u203fx, x\n    x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f():\n    global a\u203fx, x${P}2\n    x${P}2=3\nf()`);
+  // (TESTS review: a string spelling a new name only after NFKC, in eval; globals reached through a module's __dict__)
+  assert.equal(r("x=2", "try: print(eval('ｘʹ2'))\nexcept NameError: print('none')"), null);
+  assert.equal(r("x=2", "print(__import__('__main__').__dict__['x'], x)"), null);
 });
