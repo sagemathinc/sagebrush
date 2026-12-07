@@ -24,6 +24,7 @@ import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
+import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
@@ -1484,7 +1485,7 @@ export function createNotebook(root, opts = {}) {
             analyses.set(key, opts.analyzer.analyze(code, mode).then((a) => {
               // (the analyzer failed, not the code: not kept, so that the next run asks again)
               if (a.error?.kind === "analyzer") analyses.delete(key);
-              return a.error ? a : { defs: new Set(a.defs), refs: new Set(a.refs), deleted: new Set(a.deleted), mutations: new Set(a.mutations ?? []), imports: new Map(a.imports ?? []), outputs: new Set(a.outputs ?? []) };
+              return a.error ? a : analysisFromWire(a);
             }));
           }
           return analyses.get(key);
