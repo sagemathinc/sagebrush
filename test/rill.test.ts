@@ -3036,6 +3036,45 @@ print(json.dumps({"two": [two, n_two], "err": err, "after_err": len(shown), "non
   assert.match(got.shown[1], /^Plot: 5 points, line through 2 points/);
 });
 
+// (#5308 review) a console keeps its page from one input to the next, as R's does: a later input's points() draws on
+// it and shows it again; and a plot() whose type or style check fails has already started its page, as R's (R 4.5.3:
+// tryCatch(plot(1:5, type = "q"), ...) then points() draws on page 2), a bare one: no axes, box or labels drawn
+test("A5: a console keeps its page between inputs; a plot() failing in plot.xy leaves its new, bare page current", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures(console=True)
+a = _rill.run_cell("plot(1:3)")
+b = _rill.run_cell('points(1, 2, col = "red")')
+c = _rill.run_cell("lines(1:3)")
+d = _rill.run_cell("x <- 1")
+console = [a, b, c, d, [f.text for f in shown]]
+shown.clear()
+out, err = [], []
+st = _rill.run('plot(1:3); tryCatch(plot(1:5, type = "q"), error = function(e) points(1, 2, col = "red"))', out.append, err.append)
+svg2 = shown[1]._repr_mimebundle_()["image/svg+xml"] if len(shown) > 1 else ""
+recover = [st, "".join(err), [f.text for f in shown], ">1<" in svg2 or ">2<" in svg2]
+print(json.dumps({"console": console, "recover": recover}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [a, b, c, d, texts] = got.console;
+  assert.deepEqual([a, b, c, d], [0, 0, 0, 0], "overlays at later inputs draw on the kept page");
+  assert.equal(texts.length, 3, "shown after each input that changed the page, not after one that didn't");
+  assert.match(texts[1], /^Plot: 3 points, 1 point;/);
+  assert.match(texts[2], /^Plot: 3 points, 1 point, line through 3 points;/);
+  const [st, err, rtexts, ticks2] = got.recover;
+  assert.equal(st, 0, err);
+  assert.equal(rtexts.length, 2, "two pages, as R's two PDF pages");
+  assert.match(rtexts[0], /^Plot: 3 points;/);
+  assert.match(rtexts[1], /^Plot: 1 point;/, "the red point on page 2");
+  assert.equal(ticks2, false, "page 2 is bare: plot.xy failed before its axes were drawn");
+});
+
 test("#3840: sagebrush --figures DIR keeps an R program's figures as SVG files, as Python's (-c, a .R file, stdin)", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-figures-"));
   try {

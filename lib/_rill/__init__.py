@@ -106,8 +106,10 @@ _FAILED = [False]
 # stderr: host_shows_errors)
 _ERROR = [None]
 _HOST_SHOWS_ERRORS = [False]
-# (whether the host shows figures: host_shows_figures)
+# (whether the host shows figures, and whether as a console, its page kept from one input to the next:
+# host_shows_figures)
 _HOST_SHOWS_FIGURES = [False]
+_HOST_CONSOLE = [False]
 
 
 def run_cell(src):
@@ -127,8 +129,9 @@ def run_cell(src):
         status = 1
     finally:
         if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_page", None) is not None:
-            from .graphics import end_cell
-            end_cell(sess)
+            from .graphics import end_cell, show_figure
+            # (a console keeps its page, as R's does: a later input's points() draws on it, and shows it again)
+            (show_figure if _HOST_CONSOLE[0] else end_cell)(sess)
     _FAILED[0] = status != 0
     return status
 
@@ -151,11 +154,14 @@ def host_shows_errors():
     _HOST_SHOWS_ERRORS[0] = True
 
 
-def host_shows_figures():
+def host_shows_figures(console=False):
     """The host shows figures (the R notebook, the Jupyter kernel and the command line): the plot a cell draws is
     shown once, at the end of that cell (a program's, run: at its end), and a page a new plot() replaces when it is
-    replaced.  Without this, graphics draw nothing and print nothing."""
+    replaced.  A console (the command line's prompt) keeps its page from one input to the next, as R's console
+    does, showing it at the end of each input that changed it; a notebook's cell ends its page (as IRkernel's).
+    Without this, graphics draw nothing and print nothing."""
     _HOST_SHOWS_FIGURES[0] = True
+    _HOST_CONSOLE[0] = bool(console)
 
 
 def cell_error():
