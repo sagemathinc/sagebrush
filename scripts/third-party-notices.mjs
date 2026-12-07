@@ -51,8 +51,6 @@ const PARTS = {
   matplotlib: () => section("matplotlib"),
   seaborn: () => section("seaborn"),
   plotly: () => plotlyNotice(root),
-  // (lib/plotly's update_traces and validators, ported from plotly.py)
-  plotlypy: () => section("plotly.py"),
   dragon4: () => section("Dragon4"),
   dejavu: () => section("DejaVu Sans"),
   arm: () => section("Arm Optimized Routines"),
@@ -80,7 +78,7 @@ const PACKAGES = [
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "plotlypy", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();
