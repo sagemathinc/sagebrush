@@ -23,4 +23,11 @@ for v in (SR(_sage_const_2 ), SR(pi), SR(x)):
         print(k(v))
     except Exception as e:
         print(type(e).__name__)
+# a user's own class named Expression converts as any integer-like object (the symbolic branch is Sagebrush's Expression only)
+class Expression:
+    def _integer_(self, ring):
+        return ring(_sage_const_4 )
+    def __int__(self):
+        return int(_sage_const_4 )
+print(GF(_sage_const_7 )(Expression()), Integers(_sage_const_12 )(Expression()))
 
