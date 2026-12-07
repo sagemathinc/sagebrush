@@ -475,3 +475,11 @@ test("B1303 re-land: a name already written as the renamer would write a new one
   const b = ["x = 1", "x = 2", "print(ｘʹ2)"];
   assert.equal(renameRedefinitions(cellsOf(b), "x", taken(b), "python", "ʹ"), null);
 });
+
+test("B1303 re-land: a fullwidth spelling of a new name refuses even when the code has a longer token containing it (no silent alias)", () => {
+  const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i); return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+  const taken = (codes: string[]) => new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_ʹ]*/gu)].map((m) => m[0])));
+  // (one cell: the fullwidth spelling, and a longer plain token holding "x\u02b92" as a substring)
+  const c = ["x = 1", "x = 2", "a" + "x\u02b92 = 3\nprint(\uff58\u02b92)"];
+  assert.equal(renameRedefinitions(cellsOf(c), "x", taken(c), "python", "ʹ"), null);
+});
