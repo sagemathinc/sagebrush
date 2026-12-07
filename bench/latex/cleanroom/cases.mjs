@@ -24,6 +24,17 @@ for (const [name, pts] of Object.entries(PTS)) {
 // (a path continued by a smooth plot, and a plot continued after it)
 PLOTS.push({ id: "path-then-smooth", body: "\\draw (0,0) -- (1,0) plot[smooth] coordinates {(2,1) (3,0) (4,1)};" });
 PLOTS.push({ id: "smooth-then-path", body: "\\draw plot[smooth] coordinates {(0,0) (1,1) (2,0)} -- (3,1);" });
+// (after a closed smooth plot: where a relative or absolute continuation starts, and a two-point cycle's)
+PLOTS.push({ id: "cycle-then-rel", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) (10pt,10pt) (20pt,0pt)} -- ++(10pt,0pt);" });
+PLOTS.push({ id: "cycle-then-abs", body: "\\draw plot[smooth cycle] coordinates {(0,0) (1,1) (2,0)} -- (3,1);" });
+PLOTS.push({ id: "cycle2-then-line", body: "\\draw plot[smooth cycle] coordinates {(1,1) (2,2)} -- (3,3);" });
+PLOTS.push({ id: "line-cycle2-line", body: "\\draw (0,0) -- (0,1) -- plot[smooth cycle] coordinates {(1,1) (2,2)} -- (3,3);" });
+PLOTS.push({ id: "line-cycle-line", body: "\\draw (0,0) -- (0,1) -- plot[smooth cycle] coordinates {(1,1) (2,2) (3,1)} -- ++(1,0);" });
+// (after a closed smooth plot whose last point is relative: where the continuation starts)
+PLOTS.push({ id: "cycle-rel-last-then-rel", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) (10pt,10pt) +(10pt,10pt)} -- ++(5pt,2pt);" });
+PLOTS.push({ id: "cycle-rel-last-then-abs", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) (10pt,10pt) +(10pt,10pt)} -- (30pt,5pt);" });
+PLOTS.push({ id: "cycle-relrel-then-rel", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) ++(10pt,10pt) ++(10pt,-5pt)} -- ++(5pt,2pt);" });
+PLOTS.push({ id: "smooth-rel-last-then-rel", body: "\\draw plot[smooth] coordinates {(0pt,0pt) (10pt,10pt) +(10pt,10pt)} -- ++(5pt,2pt);" });
 // (sampled functions: domain, samples, variable, samples at, and the defaults)
 const FN = [
   ["x2-d02-s5", "plot[smooth, domain=0:2, samples=5] (\\x,{\\x*\\x})"],
@@ -40,6 +51,38 @@ const FN = [
   ["lines-default", "plot (\\x,{\\x/5})"],
   ["tension1-fn", "plot[smooth, tension=1, domain=0:2, samples=5] (\\x,{\\x*\\x})"],
   ["scope-samples", "[domain=0:1, samples=3] plot[smooth] (\\x,{\\x})"],
+  // (domains a sample count doesn't divide evenly in binary: how many points TeX Live draws, and where the last is)
+  ["nd-01-s7", "plot[domain=0:1, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-01-s10", "plot[domain=0:1, samples=10] (\\x,{\\x*\\x/4})"],
+  ["nd-01-s25", "plot[domain=0:1, samples=25] (\\x,{\\x*\\x/4})"],
+  ["nd-010-s7", "plot[domain=0:10, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-010-s10", "plot[domain=0:10, samples=10] (\\x,{\\x*\\x/4})"],
+  ["nd-0314-s4", "plot[domain=0:3.14, samples=4] (\\x,{\\x*\\x/4})"],
+  ["nd-0314-s9", "plot[domain=0:3.14, samples=9] (\\x,{\\x*\\x/4})"],
+  ["nd-0314-s13", "plot[domain=0:3.14, samples=13] (\\x,{\\x*\\x/4})"],
+  ["nd-pm314-s7", "plot[domain=-3.14:3.14, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-pm314-s25", "plot[domain=-3.14:3.14, samples=25] (\\x,{\\x*\\x/4})"],
+  ["nd-007-s3", "plot[domain=0:0.7, samples=3] (\\x,{\\x*\\x/4})"],
+  ["nd-007-s25", "plot[domain=0:0.7, samples=25] (\\x,{\\x*\\x/4})"],
+  ["nd-123-s7", "plot[domain=1:2.3, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-m103-s7", "plot[domain=-1:0.3, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-m103-s9", "plot[domain=-1:0.3, samples=9] (\\x,{\\x*\\x/4})"],
+  ["nd-0471-s6", "plot[domain=0:4.71, samples=6] (\\x,{\\x*\\x/4})"],
+  ["nd-0628-s4", "plot[domain=0:6.28, samples=4] (\\x,{\\x*\\x/4})"],
+  ["nd-0628-s7", "plot[domain=0:6.28, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-10-s7", "plot[domain=1:0, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-cos-0628-s9", "plot[smooth, domain=0:6.28, samples=9] (\\x,{cos(\\x r)})"],
+  ["nd-smooth-01-s7", "plot[smooth, domain=0:1, samples=7] (\\x,{\\x*\\x})"],
+  // (a sample's value in an expression: as a value, so "\\x r" and "\\x^2" bind to all of it)
+  ["at-sum-radians", "plot[samples at={1+1,1+2}] (\\x,{sin(\\x r)})"],
+  ["at-sum-radians-sq", "plot[samples at={1+1,1+2}] (\\x,{\\x r^2/100})"],
+  ["at-sum-square", "plot[samples at={1+1,0-2}] (\\x,{\\x^2/4})"],
+  ["at-neg-square", "plot[samples at={-1,-2}] (\\x,{\\x^2/4})"],
+  // (a unary minus right after an operator, in an expression under "r")
+  ["at-radians-neg-div", "plot[samples at={1,2}] (\\x,{sin(\\x r/-\\x r)})"],
+  ["at-radians-neg-mul", "plot[samples at={1,2}] (\\x,{sin(\\x r*-\\x r)/10})"],
+  ["at-neg-div", "plot[samples at={1,2}] (\\x,{\\x/-\\x})"],
+  ["at-neg-pow", "plot[samples at={1,2}] (\\x,{2^-\\x})"],
 ];
 for (const [id, p] of FN) PLOTS.push({ id: "fn-" + id, body: id === "scope-samples" ? `\\draw${p};` : `\\draw ${p};` });
 
@@ -54,6 +97,8 @@ export const FOREACH = [
   ["letters-down", "e,...,a"], ["plain-list", "1,2,4,8"], ["empty", ""], ["spaces", " 1 , 3 , ... , 9 "],
   ["unit-like", "0cm,1cm,...,3cm"], ["two-ranges", "1,...,3,10,...,12"], ["exp-step", "1,2,...,1"],
   ["frac-third", "0,0.333,...,1"], ["large-n", "1,...,40"],
+  ["two-ranges-b", "1,...,3,5,...,8"], ["two-ranges-c", "2,4,...,8,9,...,11"],
+  ["word-then-range", "intro,1,...,3"], ["word-then-range-2", "a1,2,...,5"],
 ];
 
 // ---- BibTeX's plain style: groups, each a .bib and the keys cited, in order ("*": all)

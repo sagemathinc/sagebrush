@@ -513,7 +513,7 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
 function memKv(failPut = false) {
   const m = new Map();
   // (update: one step, as IndexedDB's one transaction; onKeys: a hook that can hold a listing, for interleavings)
-  const kv = { m, onKeys: null, beforeUpdate: null, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
+  const kv = { m, onKeys: null, beforeUpdate: null, onPut: null, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (kv.onPut) await kv.onPut(k); if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
     keys: async (pre) => { const ks = [...m.keys()].filter((k) => k.startsWith(pre)); if (kv.onKeys) await kv.onKeys(pre); return ks; },
     update: async (k, f) => { if (kv.beforeUpdate) await kv.beforeUpdate(k); const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
   return kv;
@@ -1074,6 +1074,361 @@ for (const eventFirst of [false, true]) {
   ok(!!(await kv.get(t.drafts.recoveryKey)), "two moves: a match on the first's revision, the second pending, keeps the copy");
   t.s.rev = "r3"; t.p.edit(nb("older backup")); await t.store.check(); await t.c.settle();
   ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.at(-1)?.recovery.some((o) => o.entry.doc.cells[0].code === "mine"), "two moves: on the last revision, the backup lacks it: offered");
+  t.store.close();
+}
+
+// ---- M2 follow-ups
+// a file left unchanged: one read once the copy is 24 h old confirms it, so sign-out can clear the origin
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads && !!(await kv.get(t.drafts.recoveryKey)), "unchanged file: no reads before the copy is 24 h old");
+  t.c.now += 24 * H; await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(t.p.count("read") === reads + 1 && !(await kv.get(t.drafts.recoveryKey)), "unchanged file: one read after 24 h confirms the copy");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  let err = null;
+  try { await t.store.clearOrigin(); } catch (e) { err = e; }
+  ok(t.p.count("read") === reads + 1 && err === null, "and no more reads; sign-out clears");
+  t.store.close();
+}
+// a move after 24 h: the confirming read waits for it to settle, then confirms on the new revision
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  t.s.emit("placementChanged");                        // (the event first: the revision still r1)
+  await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "move unsettled: nothing confirmed");
+  t.s.rev = "r2"; await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "settled on r2, which has the file: a later read confirms it");
+  t.store.close();
+}
+// a stale NOT_FOUND from a conflict's re-read doesn't override a question a newer poll asked
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  const g = gated(), r = t.p.files.read;
+  let hold = false;
+  t.p.files.read = async (path) => { if (hold) { hold = false; await g.gate; throw Object.assign(new Error("gone"), { code: "NOT_FOUND" }); } return r(path); };
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { try { return await w(...a); } catch (e) { hold = true; throw e; } };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  t.p.edit(nb("restored")); await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && (await pending(t.c, p))?.policy === "ask", "a newer poll asks about the restored file");
+  g.release(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "restored" && t.store.unsynced(), "the stale NOT_FOUND changes nothing: still asking about the restored file");
+  t.store.close();
+}
+// the file deleted, then back: the kept edit is written again
+{
+  const t = await open();
+  t.p.missing = true;
+  t.store.markEdited();
+  await t.store.save(docOf("kept")).catch(() => {});
+  ok(t.store.state === "missing" && t.store.unsynced(), "deleted: the edit kept");
+  t.p.missing = false; t.p.ver = 1;                     // (the same file back, its version as read)
+  await t.store.check(); await t.c.advance(MIN_GAP * 2);
+  ok(/kept/.test(t.p.text) && !t.store.unsynced() && t.store.state === "clean", "back: the kept edit is written");
+  t.store.close();
+}
+
+// a tests review, H1: a check whose version answer is held while this tab saves: no offer of the copy being replaced
+for (const poll of ["confirm", "change"]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const gv = gated(), v = t.p.files.versions;
+  let holdV = true;
+  t.p.files.versions = async (ps) => { const x = await v(ps); if (holdV) { holdV = false; await gv.gate; } return x; };
+  const gw = gated(), w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { const x = await w(...a); await gw.gate; return x; };
+  if (poll === "change") t.p.touch();                   // (the held answer shows a new version: the ordinary read path)
+  const chk = t.store.check(); await t.c.settle();
+  t.store.markEdited(); const p = t.store.save(docOf("second")); await t.c.advance(MIN_GAP); await t.c.settle();
+  const offers = t.offers.length;
+  gv.release(); await chk; await t.c.settle();
+  ok(t.offers.length === offers, `H1 (${poll}): a read while this tab's write is out offers nothing`);
+  gw.release(); await p; await t.c.settle();
+  ok(/second/.test(t.p.text) && (await kv.get(t.drafts.recoveryKey))?.doc.cells[0].code === "second", `H1 (${poll}): the save lands; the copy is the new one`);
+  t.store.close();
+}
+// a tests review: the confirming read finds the file changed between the version check and the read: handled as a change
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const r = t.p.files.read;
+  t.p.files.read = async (path) => { t.p.text = nb("outside"); return r(path); };   // (changed just before the read)
+  await t.store.check(); await t.c.settle();
+  ok(t.docs.at(-1)?.cells[0].code === "outside", "a change seen by the confirming read reloads it (nothing unsaved)");
+  t.store.close();
+}
+// a tests review: no confirming read while asking
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.store.markEdited(); t.p.edit(nb("theirs")); await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.store.state === "diskChanged", "asking");
+  t.c.now += 25 * H;
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(t.p.count("read") === reads, "no confirming read while asking");
+  t.store.close();
+}
+// a tests review: a confirming read answered after a sign-in lapse decides nothing
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  t.p.files.read = async (path) => { const x = await r(path); await g.gate; return x; };
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("authLapse");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a confirming read answered after a lapse confirms nothing");
+  t.store.close();
+}
+// a tests review: a conflict re-read's NOT_FOUND from before a move decides nothing (re-read on the new placement)
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  const g = gated(), r = t.p.files.read;
+  let hold = false;
+  t.p.files.read = async (path) => { if (hold) { hold = false; await g.gate; throw Object.assign(new Error("gone"), { code: "NOT_FOUND" }); } return r(path); };
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { try { return await w(...a); } catch (e) { hold = true; throw e; } };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged");
+  g.release(); await t.c.settle(); await t.c.advance(0);
+  ok(t.store.state !== "missing" && t.store.unsynced() && (await pending(t.c, p))?.policy === "ask", "a pre-move NOT_FOUND isn't taken as gone: re-read on the new placement, asked");
+  t.store.close();
+}
+
+// ---- the Codex review of the follow-ups (each failed before its fix)
+// C1: a re-read's NOT_FOUND answered after Reload resurrects nothing: the restored file is never overwritten
+{
+  const t = await open();
+  t.p.missing = true;
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => { if (hold) { hold = false; await g.gate; throw Object.assign(new Error("gone"), { code: "NOT_FOUND" }); } return r(path); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); p.catch(() => {}); await t.c.settle();
+  t.p.missing = false; t.p.edit(nb("restored")); await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged", "C1: the restored file asks");
+  t.store.reload();
+  g.release(); await t.c.settle(); await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(/restored/.test(t.p.text) && t.p.writes.length === 0 && !t.store.unsynced(), "C1: after Reload, the late NOT_FOUND writes nothing over the restored file");
+  t.store.close();
+}
+// C2: a confirming read overtaken by this tab's save neither reloads the old text nor offers the new copy; a later one confirms it
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => { const x = await r(path); if (hold) { hold = false; await g.gate; } return x; };
+  const chk = t.store.check(); await t.c.settle();
+  t.store.markEdited(); await t.store.save(docOf("second")); await t.c.settle();
+  const offers = t.offers.length;
+  g.release(); await chk; await t.c.settle();
+  ok(t.docs.length === 0 && t.offers.length === offers && /second/.test(t.p.text), "C2: the overtaken read reloads nothing and offers nothing");
+  t.c.now += 25 * H; await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  let err = null;
+  try { await t.store.clearOrigin(); } catch (e) { err = e; }
+  ok(!(await kv.get(t.drafts.recoveryKey)) && err === null, "C2: a later confirming read confirms the new copy; sign-out clears");
+  t.store.close();
+}
+// C3: a confirming read whose storage step is held across a sign-in lapse confirms nothing
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("authLapse");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.store.state === "paused", "C3: a lapse during the confirmation keeps the copy; still paused");
+  t.store.close();
+}
+// C4: an unchanged poll after the revision advanced, before its event: the event still settles; a later match confirms
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.s.rev = "r2"; await t.store.check(); await t.c.settle();   // (unchanged poll on r2, no event yet)
+  t.s.emit("placementChanged"); await t.c.settle();
+  t.c.now += 25 * H; t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "C4: the event after an unchanged poll settles; a match after 24 h confirms");
+  t.store.close();
+}
+// C5: a move while the confirming read is out: tried again on the settled placement, which confirms
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => { const x = await r(path); if (hold) { hold = false; await g.gate; } return x; };
+  const chk = t.store.check(); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "C5: the old-placement read confirms nothing");
+  await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle(); await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "C5: a fresh confirming read on r2 confirms it");
+  t.store.close();
+}
+// C6: browser storage slow to keep the copy: its time is the save's, so a poll 24 h after the save confirms it
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  const g = gated();
+  kv.onPut = async (k) => { if (k === t.drafts.key) { kv.onPut = null; await g.gate; } };   // (the draft write ahead of the copy is slow)
+  t.store.markEdited();
+  await t.store.save(docOf("mine"));
+  const landedAt = t.c.now;
+  t.c.now += 10_000; g.release(); await t.c.settle();     // (the copy is kept 10 s after the save landed)
+  ok((await kv.get(t.drafts.recoveryKey))?.savedAt === landedAt, "C6: the copy's time is the save's");
+  t.c.now = landedAt + 24 * H + 1; await t.store.check(); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "C6: the first eligible poll confirms it");
+  t.store.close();
+}
+// C7: confirming reads that fail back off 1, 2, 4 s
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const off = () => Object.assign(new Error("off"), { code: "OFFLINE" });
+  t.p.fail.read = [off(), off(), off()];
+  const seen = [];
+  for (let i = 0; i < 3; i++) { await t.store.check(); await t.c.settle(); seen.push(t.store.backoff); }
+  ok(seen.join(",") === "1000,2000,4000", `C7: backoff 1, 2, 4 s (got ${seen.join(",")})`);
+  t.store.close();
+}
+
+// C2 (the ordinary check, the review's backlog item): a change-check read overtaken by this tab's save reloads nothing
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => { const x = await r(path); if (hold) { hold = false; await g.gate; } return x; };
+  t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.store.markEdited(); await t.store.save(docOf("second")); await t.c.settle();
+  const offers = t.offers.length;
+  g.release(); await chk; await t.c.settle();
+  ok(t.docs.length === 0 && t.offers.length === offers && t.store.state === "clean" && /second/.test(t.p.text), "C2: an overtaken change-check read reloads nothing, offers nothing");
+  t.store.close();
+}
+
+// a confirming read that finds an outside edit, answered after a sign-in lapse: nothing reloaded, still paused
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  t.p.files.read = async (path) => { t.p.text = nb("outside"); const x = await r(path); await g.gate; return x; };
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("authLapse");
+  g.release(); await chk; await t.c.settle();
+  ok(t.docs.length === 0 && t.store.state === "paused", "a confirming read answered after a lapse reloads nothing; still paused");
+  t.store.close();
+}
+
+// ---- the Codex review's round 2
+// D1: Reload while the write's own reply is held; the reply and its re-read come after: the restored file is never overwritten
+{
+  const t = await open();
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await g.gate; } return w(...a); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("discarded")); p.catch(() => {}); await t.c.settle();
+  t.p.edit(nb("restored")); await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged", "D1: asked about the restored file while the write is out");
+  t.store.reload();
+  t.p.missing = true;                                   // (renamed away: the reply's re-read finds nothing)
+  g.release(); await t.c.settle();
+  t.p.missing = false; await t.store.check(); await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(/restored/.test(t.p.text) && t.p.writes.length === 0 && t.store.state === "clean", "D1: the discarded edit is never written");
+  t.store.close();
+}
+// D2: a confirming read that captured an outside edit, overtaken by two saves that end on the same text: still dropped
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  const mine = t.p.text;
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => {
+    if (!hold) return r(path);
+    hold = false; t.p.text = nb("outside"); const x = await r(path); t.p.text = mine; await g.gate; return x;
+  };
+  const chk = t.store.check(); await t.c.settle();
+  t.store.markEdited(); await t.store.save(docOf("second")); await t.c.settle();
+  t.store.markEdited(); const p2 = t.store.save(docOf("mine")); await t.c.advance(MIN_GAP); await p2; await t.c.settle();
+  g.release(); await chk; await t.c.settle();
+  ok(t.docs.length === 0 && t.p.text === mine && t.store.state === "clean", "D2: the overtaken read reloads nothing, though the text is the same again");
+  t.store.close();
+}
+// D3 (and its backlog items): a confirmation decided across a lapse and reconnect confirms nothing, offers nothing while
+// paused, and stays due
+for (const outside of [true, false]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("authLapse");
+  const offers = t.offers.length;
+  if (outside) { t.p.edit(nb("outside")); t.s.emit("reconnected"); }
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.length === offers, `D3 (${outside ? "reconnected, file changed" : "still paused"}): the old decision deletes nothing and offers nothing`);
+  if (!outside) t.s.emit("reconnected");
+  await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle(); await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  let code = null;
+  try { await t.store.clearOrigin(); } catch (e) { code = e.code; }
+  if (outside) ok(t.docs.at(-1)?.cells[0].code === "outside" && t.offers.at(-1)?.recovery.length === 1 && code === "UNCONFIRMED_RECOVERY", "D3: the fresh poll loads the outside edit and offers the kept copy; sign-out refuses");
+  else ok(!(await kv.get(t.drafts.recoveryKey)) && code === null, "D3: after reconnect, a fresh confirming read confirms it; sign-out clears");
+  t.store.close();
+}
+
+// D1 (an OFFLINE reply): Reload while the write is out, then the write fails offline: the discarded edit isn't retried
+{
+  const t = await open();
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await g.gate; throw Object.assign(new Error("off"), { code: "OFFLINE" }); } return w(...a); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("discarded")); p.catch(() => {}); await t.c.settle();
+  t.p.edit(nb("restored")); await t.store.check(); await t.c.settle();
+  t.store.reload();
+  g.release(); await t.c.settle(); await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(/restored/.test(t.p.text) && t.p.writes.length === 0 && !t.store.unsynced(), "D1: an offline reply after Reload retries nothing");
   t.store.close();
 }
 

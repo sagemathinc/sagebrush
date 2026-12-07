@@ -1120,3 +1120,20 @@ test("page-order scoping, Sage, through the page's analysis wire: an ordinary u,
   assert.deepEqual(rep.errors, {});
   assert.deepEqual(ran, ["c0", "c1", "c2", "c3"]);
 });
+
+test("output names: a cell edited to show a value is waited for again by a reader below, even when it waits on a cell further down (#5587, forgetRan)", async () => {
+  // (c0 reads r from c2, below the reader c1: after both edits c0 waits for c2, while c1 is ready at once. c0 ran before,
+  // as a cell showing nothing; edited to show its value, it is unknown again, and c1, which reads `_`, waits for it)
+  const nb = notebook(["q = r", "y = _", "r = 1"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.set(0, "q = r\nq");
+  nb.set(2, "r = 2");
+  nb.log.length = 0;
+  await nb.r.run(["c0", "c1", "c2"]);
+  const log = nb.log.filter((e) => !e.startsWith("forget:"));
+  // (c1 runs once, after c0: not first, reading the `_` c0 no longer leaves, and then again in a follow-up)
+  assert.deepEqual(log, ["c2", "c0", "c1"]);
+  assert.ok(!nb.r.stale.has("c1"), JSON.stringify([...nb.r.stale]));
+});

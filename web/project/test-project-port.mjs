@@ -6,6 +6,7 @@
 import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
 import { fileHandler } from "../shell/file-channel.ts";
+import { attachProjectFiles } from "./notebook-files.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -529,6 +530,62 @@ function session(opts = {}) {
   ok(rm.error === "EBUSY" && t.port.pendingCount() === 1, `…a removal meanwhile: EBUSY, the write kept (${rm.error})`);
   await new Promise((res) => setTimeout(res, 900));
   ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0 && counts.at(-1) === 0, "…saved once the pause ends, nothing reported lost, the pending count back to 0");
+}
+
+// A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/item", "x");
+  let release;
+  const held = new Promise((r) => (release = r));
+  const list = fs.list.bind(fs);
+  fs.list = async (d) => { await held; return list(d); };
+  const answers = [];
+  const w = { postMessage: (m) => answers.push(m) };
+  const a = attachProjectFiles(w, { files: fs, gen: 1, folder: "/course/hw1" });
+  a.take({ fileReq: { op: "remove", args: { path: "/course/hw1/item", folder: false, recursive: false } }, body: null, fileId: 1 });
+  a.stop();
+  release();
+  for (let i = 0; i < 50 && !answers.some((m) => m.fileAns === 1); i++) await new Promise((r) => setTimeout(r, 10));
+  ok(answers.some((m) => m.fileAns === 1) && !fs.calls.trash && fs.get("/course/hw1/item") !== undefined, `a removal stopped while it looked the file up: no Trash call, the file kept (${fs.calls.trash ?? 0} calls)`);
+  // (a request after the Stop goes on as usual)
+  a.take({ fileReq: { op: "remove", args: { path: "/course/hw1/item", folder: false, recursive: false } }, body: null, fileId: 2 });
+  for (let i = 0; i < 50 && !answers.some((m) => m.fileAns === 2); i++) await new Promise((r) => setTimeout(r, 10));
+  ok(fs.calls.trash === 1 && fs.get("/course/hw1/item") === undefined, "…a removal asked after the Stop: done");
+  await a.close();
+}
+
+// A truncating open stopped while it looked the file up: the file keeps its content
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/item.txt", "keep this");
+  let release;
+  const held = new Promise((r) => (release = r));
+  const read = fs.read.bind(fs);
+  fs.read = async (p) => { await held; return read(p); };
+  const answers = [];
+  const a = attachProjectFiles({ postMessage: (m) => answers.push(m) }, { files: fs, gen: 1, folder: "/course/hw1" });
+  a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/item.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
+  await new Promise((r) => setTimeout(r, 10));
+  a.stop();
+  release();
+  for (let i = 0; i < 50 && !answers.some((m) => m.fileAns === 1); i++) await new Promise((r) => setTimeout(r, 10));
+  await a.close();
+  ok(answers.some((m) => m.fileAns === 1) && dec(fs.get("/course/hw1/item.txt")) === "keep this" && !fs.calls.writeIfUnchanged,
+    `a truncating open stopped while it looked the file up: the file keeps its content (${JSON.stringify(dec(fs.get("/course/hw1/item.txt")))})`);
+}
+
+// A notebook's channel passes on what is pending and what is still saving past a cell's end (the page asks before it is
+// left, and says so)
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  fs.create = async () => { throw { code: "RATE_LIMITED", retryMs: 50 }; };
+  const counts = [], waits = [];
+  const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", pending: (n) => counts.push(n), waiting: (ps) => waits.push(ps) });
+  a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/x.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
+  for (let i = 0; i < 50 && !counts.length; i++) await new Promise((r) => setTimeout(r, 10));
+  ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
