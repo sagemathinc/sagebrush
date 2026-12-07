@@ -3872,6 +3872,11 @@ def _struct_eq(a, b, op, pos):
     raise _bad_types(op, (a, b), pos)
 
 
+def _is_curve(x):
+    """An elliptic curve over the rationals, or a curve ChangeRing made over a finite field (lib/_magma_classes.py)."""
+    return isinstance(x, _smod.EllipticCurve_rational_field) or getattr(type(x), "_lazy_magma_type", None) in ("CrvEll", "CrvPln")
+
+
 def _eq(a, b, pos=None, op="eq"):
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_equal(a, b, pos)
@@ -3879,6 +3884,9 @@ def _eq(a, b, pos=None, op="eq"):
         _cyc_check(op, a, b, pos)
     if isinstance(a, _MModSpace) or isinstance(b, _MModSpace):
         raise MagmaError("comparison of a module of matrices is not supported yet", "'%s'" % op, True, pos)
+    if _is_curve(a) and _is_curve(b) and type(a) is not type(b):
+        # (curves over two fields, or of two kinds: never equal, as Magma's, which says false, not an error)
+        return False
     pg = (_MSymGroup, _MDihedralGroup)
     if isinstance(a, pg) and isinstance(b, pg):
         # (permutation groups: of two degrees Magma's error; DihedralGroup(3)
@@ -10221,6 +10229,8 @@ def Order(x):
         return x._order()
     if isinstance(x, (_MSymGroup, _MDihedralGroup)) or _is_perm_group(x):
         return x._magma_card()  # (a group's order, #G)
+    if getattr(type(x), "_lazy_magma_type", None) == "CrvEll":
+        return x._magma_card()  # (an elliptic curve over GF(q): its order, #E)
     raise MagmaError("Order of this argument is not supported yet", "'Order'")
 
 
