@@ -344,14 +344,16 @@ test("a stadium or circle whose round ends cut its text at the size it is given:
   const text = "William asks, a test or a user finds a bug, or an agent sees a gap. It lands on the coordinator's board (one row per big project) or goes straight to the owning agent.";
   const doc = { format: "sagebrush-board", version: 1, nodes: [
     { id: "free", title: "1. Idea", text, shape: "stadium" },
-    { id: "g", kind: "group", children: [{ id: "given", title: "1. Idea", text, shape: "circle", w: 260, h: 260 }] },
+    { id: "g", kind: "group", children: [{ id: "given", title: "1. Idea", text: text + " " + text, shape: "circle", w: 260, h: 260 }] },
     { id: "short", text: "Short", shape: "stadium", w: 120, h: 60 },
     { id: "narrow", text, shape: "stadium", w: 200 },
+    { id: "tall", text: "Hi", shape: "stadium", w: 120, h: 200 },
     { id: "box", text, w: 260, h: 260 },
   ] };
-  // (and one given a width only, too narrow: as tall as at 18 px of padding, as before, not padded taller and taller)
+  // (and one given a width only, too narrow: as tall as at 18 px of padding, as before, not padded taller and taller;
+  //  a short text in a note taller than wide, centered between its round top and bottom, fits)
   assert.deepEqual(lines(JSON.stringify(doc)), [
-    "warning nodes[1].children[0]: this circle's text doesn't fit within its round ends at 260 × 260, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider",
-    "warning nodes[3]: this stadium's text doesn't fit within its round ends at 200 × 203, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider",
+    "warning nodes[1].children[0]: this circle's text doesn't fit within it at 260 × 260, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider",
+    "warning nodes[3]: this stadium's text doesn't fit within it at 200 × 203, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider",
   ]);
 });

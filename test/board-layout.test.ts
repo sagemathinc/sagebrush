@@ -103,28 +103,35 @@ test("spring on a page of several: laid out with the board's seed, as the browse
 test("a stadium or circle of no given size: widened and padded until its text is within its round ends; a short one as before", () => {
   // (a stand-in for the renderer's measure: 8 px a character at 18 px of side padding, 20 px a line, 18 px of padding and borders)
   const measure = (n: any, w: number) => 20 * Math.ceil((n.text ?? "").length / Math.max(1, Math.floor((w - 38) / 8))) + 18;
+  // (the text's height in a note w wide at side padding p)
+  const textAt = (text: string, w: number, p: number) => measure({ text }, w - 2 * (p - 18)) - 18;
   const text = "x".repeat(400);
   const { items } = layout({ nodes: [
     { id: "long", text, shape: "stadium" }, { id: "round", text, shape: "circle" }, { id: "short", text: "short", shape: "stadium" },
     { id: "rect", text }, { id: "given", text, shape: "stadium", w: 260, h: 260 }, { id: "wide", text, shape: "stadium", w: 300 }, { id: "narrow", text, shape: "stadium", w: 200 },
-  ] } as any, measure);
+    { id: "pic", shape: "stadium", image: "p" },
+  ], images: { p: { w: 200, h: 120 } } } as any, measure);
   const it = (id: string) => at(items, id);
   for (const id of ["long", "round"]) {
     assert.ok(it(id).w > 260 && it(id).h <= it(id).w, `${id}: wider than 260 and no taller than wide`);
-    assert.ok(roundFits({ text } as any, it(id).w, it(id).h, measure), `${id}: its text within its ends`);
-    assert.ok(roundPad(it(id).w, it(id).h) > 18, `${id}: padded more than 18 px at ${it(id).h} px tall`);
+    assert.equal(it(id).pad, roundPad(it(id).h), `${id}: padded as its height needs`);
+    assert.ok(it(id).pad > 18, `${id}: more than 18 px at ${it(id).h} px tall`);
+    assert.ok(roundFits(it(id).w, it(id).h, it(id).pad, textAt(text, it(id).w, it(id).pad)), `${id}: its text within its ends`);
   }
-  assert.deepEqual([it("short").w, it("short").h], [260, 60], "a one-line stadium: as before");
-  assert.deepEqual([it("rect").w, it("rect").h], [260, measure({ text }, 260) + 2], "a rectangle: as before");
-  assert.deepEqual([it("given").w, it("given").h], [260, 260], "a size given: kept");
-  assert.ok(!roundFits({ text } as any, 260, 260, measure), "…its text cut (board check's warning)");
+  assert.deepEqual([it("short").w, it("short").h, it("short").pad], [260, 60, undefined], "a one-line stadium: as before");
+  assert.deepEqual([it("rect").w, it("rect").h, it("rect").pad], [260, measure({ text }, 260) + 2, undefined], "a rectangle: as before");
+  assert.deepEqual([it("given").w, it("given").h, it("given").pad], [260, 260, undefined], "a size given: kept, at 18 px");
+  assert.ok(!roundFits(260, 260, 18, textAt(text, 260, 18)), "…its text cut (board check's warning)");
   assert.equal(it("wide").w, 300, "a width given: kept");
-  // (a width given, too narrow for the text to fit within round ends: as tall as on a rectangle, at 18 px, not
-  //  padded taller and taller (once 200 × 3086); its text cut, board check's warning)
-  assert.deepEqual([it("narrow").w, it("narrow").h], [200, measure({ text }, 200) + 2], "a narrow width given: the height at 18 px");
-  assert.ok(!roundFits({ text } as any, 200, it("narrow").h, measure));
-  assert.equal(roundPad(200, it("narrow").h), 18, "…and drawn at 18 px");
-  // (the padding: board.css's 18 px up to 92 px tall; the text box's corners on the ends above; 18 taller than wide)
-  assert.deepEqual([60, 92, 93, 200, 400].map((h) => roundPad(400, h)), [18, 18, 19, 58, 140]);
-  assert.deepEqual([roundPad(200, 400), roundPad(200, 3000)], [18, 18]);
+  // (a width given, too narrow for the text to fit within round ends: as tall as at 18 px, as on master, and drawn at
+  //  18 px (not padded taller and taller, once 200 × 3086; not padded more at master's height, cutting lines))
+  assert.deepEqual([it("narrow").w, it("narrow").h, it("narrow").pad], [200, measure({ text }, 200) + 2, undefined], "a narrow width given: as on master");
+  assert.ok(!roundFits(200, it("narrow").h, 18, textAt(text, 200, 18)), "…its text cut by its round top and bottom (board check's warning)");
+  // (a picture alone: as on master, its own shape, no padding)
+  assert.deepEqual([it("pic").w, it("pic").h, it("pic").pad], [200, 120, undefined], "a picture alone: as on master");
+  // (the padding: board.css's 18 px up to 92 px tall; the text box's corners on the ends above)
+  assert.deepEqual([60, 92, 93, 200, 400].map(roundPad), [18, 18, 19, 58, 140]);
+  // (a short text, centered, fits where its box would not: one line in a 120 × 200 or a 180 × 38 note)
+  assert.ok(roundFits(120, 200, 18, 20) && roundFits(180, 38, 18, 20));
+  assert.ok(!roundFits(120, 200, 18, 182), "…a box-high text in the 120 × 200 one is cut by its round top and bottom");
 });
