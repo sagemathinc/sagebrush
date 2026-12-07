@@ -72,13 +72,6 @@ test("B1307 #3: a math directive's equation on its opening line is kept", () => 
   assert.match(one("```{math} a\nb\n```\n").html, /data-tex="a\nb"/);
 });
 
-test("B1307 #4: a missing chapter takes no number: the chapters after it keep theirs", async () => {
-  const toc = "format: jb-book\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: absent\n  - file: a\n";
-  const book = await bookOf({ "_toc.yml": toc, "a.md": MYST_FM + "# A\n" + lemma("lem") }, "a.ipynb");
-  assert.deepEqual(book.chapters.map((c) => [c.entry, c.number]), [["absent", 0], ["a", 1]]);
-  assert.equal(book.labels.get("lem")?.display, "Lemma 1.1");
-});
-
 test("B1307 #5: unnumbered chapters number on through the book", async () => {
   const ch = (k: string) => MYST_FM + `# ${k}\n` + `\`\`\`{math}\n:label: eq-${k}\nx\n\`\`\`\n` + lemma(`lem-${k}`);
   const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";

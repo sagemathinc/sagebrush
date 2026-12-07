@@ -64,20 +64,22 @@ const ALIGN = new Map([["left", "left"], ["center", "center"], ["right", "right"
 
 export type Directive = { raw: string; name: string; arg: string; opts: Map<string, string>; body: string };
 
-const OPEN = /^( {0,3})(`{3,}|:{3,})\{([A-Za-z][\w:.-]*)\}[ \t]*([^\n]*)(?:\n|$)/;
+const OPEN = /^( {0,3})(`{3,}|~{3,}|:{3,})\{([A-Za-z][\w:.-]*)\}[ \t]*([^\n]*)(?:\n|$)/;
+// an option's value: a quoted YAML scalar's text without its quotes (MyST reads options as YAML)
+const unquote = (v: string) => { const q = /^"([^"\\]*)"$|^'((?:[^']|'')*)'$/.exec(v); return q ? q[1] ?? q[2].replace(/''/g, "'") : v; };
 
-/** A directive at the start of `src` (a backtick or colon fence with a {name}), or null.  Shared by the
+/** A directive at the start of `src` (a backtick, tilde or colon fence with a {name}), or null.  Shared by the
  * renderer's tokenizer and the index, so both see the same directives. */
 export function matchDirective(src: string): Directive | null {
   const m = OPEN.exec(src);
   if (!m) return null;
   const ch = m[2][0], n = m[2].length, name = m[3], arg = m[4].trim();
   let pos = m[0].length, end = src.length, bodyEnd = src.length, depth = 0;
-  const closeTicks = new RegExp(`^ {0,3}\`{${n},}[ \\t]*$`);
+  const closeTicks = new RegExp(`^ {0,3}${ch === "~" ? "~" : "\`"}{${n},}[ \\t]*$`);
   while (pos < src.length) {
     const nl = src.indexOf("\n", pos), line = src.slice(pos, nl < 0 ? src.length : nl);
     let close = false;
-    if (ch === "`") close = closeTicks.test(line);
+    if (ch !== ":") close = closeTicks.test(line);
     else {
       const c = /^ {0,3}(:{3,})(\{)?/.exec(line);
       if (c && c[2] && c[1].length === n) depth++;
@@ -97,14 +99,14 @@ export function matchDirective(src: string): Directive | null {
     if (close) {
       for (const l of body.slice(body.indexOf("\n") + 1, close.index).split("\n")) {
         const o = /^([\w-]+):[ \t]*(.*)$/.exec(l.trim());
-        if (o) opts.set(o[1], o[2].trim());
+        if (o) opts.set(o[1], unquote(o[2].trim()));
       }
       body = body.slice(close.index + close[0].length);
     }
   } else {
     let o: RegExpExecArray | null;
     while ((o = /^[ \t]*:([\w-]+):[ \t]*([^\n]*)(?:\n|$)/.exec(body))) {
-      opts.set(o[1], o[2].trim());
+      opts.set(o[1], unquote(o[2].trim()));
       body = body.slice(o[0].length);
     }
   }
@@ -113,7 +115,7 @@ export function matchDirective(src: string): Directive | null {
 
 // ---------------------------------------------------------------- the index
 
-export type Entry = { kind: string; display: string; cell: string; anchor: number };
+export type Entry = { kind: string; display: string; cell: string; anchor: number; number?: string };
 export type Occurrence = { name: string; number?: string; anchor?: number; dup?: string };
 export type MystIndex = {
   chapter: number;
@@ -122,23 +124,32 @@ export type MystIndex = {
   directives: Map<string, Occurrence[]>;
   targets: Map<string, Occurrence[]>;
   texts: Map<string, string>;
+  // each kind's count at the end (an unnumbered chapter's: the next such chapter's start, web/myst/book.ts)
+  counts: Map<string, number>;
 };
 
 const num = (chapter: number, n: number) => (chapter > 0 ? `${chapter}.${n}` : `${n}`);
 const KNOWN = (name: string) => has(PRF, name) || has(ADMON, name) || ["prf:proof", "math", "table", "figure", "tableofcontents"].includes(name);
+// {numref}'s words for a table's and a figure's number (Sphinx's numfig_format)
+const NUMREF: Record<string, string> = { table: "Table %s", figure: "Fig. %s" };
+// a math directive's TeX: its argument (the opening line's equation) and its body, as MyST joins them
+const texOf = (d: Directive) => [d.arg, d.body.trim()].filter(Boolean).join("\n");
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
- * directive's number and anchor, each (label)= target's anchor. */
-export function buildIndex(cells: { id: string; text: string }[], chapter: number): MystIndex {
-  const idx: MystIndex = { chapter, labels: new Map(), directives: new Map(), targets: new Map(), texts: new Map() };
-  const counts = new Map<string, number>();
+ * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
+ * (an unnumbered chapter's: the book numbers those on through the chapters, as jupyter-book does). */
+export function buildIndex(cells: { id: string; text: string }[], chapter: number, start?: Iterable<readonly [string, number]>): MystIndex {
+  const counts = new Map<string, number>(start ?? []);
+  const idx: MystIndex = { chapter, labels: new Map(), directives: new Map(), targets: new Map(), texts: new Map(), counts };
   let anchors = 0;
   const label = (lab: string | undefined, kind: string, display: string, cell: string, o: Occurrence) => {
     if (!lab) return;
     if (idx.labels.has(lab)) { o.dup = lab; return; }
     o.anchor = ++anchors;
-    idx.labels.set(lab, { kind, display, cell, anchor: o.anchor });
+    // (the number apart from the display only for what {numref} reads it from: a table, a figure)
+    idx.labels.set(lab, { kind, display, cell, anchor: o.anchor, ...(o.number && has(NUMREF, kind) ? { number: o.number } : {}) });
   };
+  const bump = (kind: string) => { const c = (counts.get(kind) ?? 0) + 1; counts.set(kind, c); return num(chapter, c); };
   const scan = (text: string, cell: string, depth: number) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
     let pos = 0, fence: [string, number] | null = null;
@@ -159,20 +170,17 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
           const lab = d.opts.get("label") ?? d.opts.get("name");
           const nonumber = d.opts.has("nonumber");
           if (has(PRF, d.name)) {
-            if (!nonumber) {
-              const c = (counts.get(d.name) ?? 0) + 1;
-              counts.set(d.name, c);
-              o.number = num(chapter, c);
-            }
+            if (!nonumber) o.number = bump(d.name);
             label(lab, d.name, o.number ? `${PRF[d.name]} ${o.number}` : PRF[d.name], cell, o);
           } else if (d.name === "math") {
-            if (lab && !nonumber) {
-              const c = (counts.get("math") ?? 0) + 1;
-              counts.set("math", c);
-              o.number = num(chapter, c);
-            }
+            if (lab && !nonumber) o.number = bump("math");
             label(lab, "math", o.number ? `(${o.number})` : lab ?? "", cell, o);
-          } else if (d.name === "table" || d.name === "figure") label(lab, d.name, d.arg || lab || "", cell, o);
+          } else if (d.name === "table" || d.name === "figure") {
+            // (numbered as Sphinx's numfig numbers them: a table with its title, a figure with its caption)
+            const caption = d.name === "table" ? d.arg : d.body.trim();
+            if (caption) o.number = bump(d.name);
+            label(lab, d.name, (d.name === "table" ? d.arg : caption.split("\n")[0]) || lab || "", cell, o);
+          } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
           if (d.name !== "math") scan(d.body, cell, depth + 1);
         }
         pos += d.raw.length || next - pos;
@@ -180,6 +188,18 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
       }
       const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
       if (f) { fence = [f[1][0], f[1].length]; pos = next; continue; }
+      // (a blockquote: its lines without their "> ", scanned as the renderer draws them, in order)
+      if (/^ {0,3}>/.test(line)) {
+        let end = next;
+        while (end < text.length) {
+          const nl2 = text.indexOf("\n", end), l2 = text.slice(end, nl2 < 0 ? text.length : nl2);
+          if (!/^ {0,3}>/.test(l2)) break;
+          end = nl2 < 0 ? text.length : nl2 + 1;
+        }
+        scan(text.slice(pos, end).split("\n").map((l) => l.replace(/^ {0,3}> ?/, "")).join("\n"), cell, depth);
+        pos = end;
+        continue;
+      }
       const t = /^\(([^()\s]+)\)=[ \t]*$/.exec(line);
       if (t) {
         const o: Occurrence = { name: "target" };
@@ -221,7 +241,7 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
           {
             name: "mystDirective",
             level: "block",
-            start: (src: string) => { const i = src.search(/^ {0,3}(?:`{3,}|:{3,})\{/m); return i < 0 ? undefined : i; },
+            start: (src: string) => { const i = src.search(/^ {0,3}(?:`{3,}|~{3,}|:{3,})\{/m); return i < 0 ? undefined : i; },
             tokenizer(src: string) {
               const m = matchDirective(src);
               return m ? { type: "mystDirective", raw: m.raw, d: m } : undefined;
@@ -247,8 +267,12 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
             level: "inline",
             start: (src: string) => { const i = src.search(/\{[A-Za-z][\w:.-]*\}`/); return i < 0 ? undefined : i; },
             tokenizer(src: string) {
-              const m = /^\{([A-Za-z][\w:.-]*)\}`([^`\n]*)`/.exec(src);
-              return m ? { type: "mystRole", raw: m[0], role: m[1], text: m[2] } : undefined;
+              // (its content in a run of backticks closed by a run as long, as a code span's: one space each side of
+              // it dropped, so that it may start or end with a backtick)
+              const m = /^\{([A-Za-z][\w:.-]*)\}(`+)(?!`)([^\n]*?)(?<!`)\2(?!`)/.exec(src);
+              if (!m) return undefined;
+              const t = /^ [^\n]*[^ ] $/.test(m[3]) || (m[3].length > 2 && m[3].startsWith(" ") && m[3].endsWith(" ")) ? m[3].slice(1, -1) : m[3];
+              return { type: "mystRole", raw: m[0], role: m[1], text: t };
             },
             renderer: (tok: any) => role(tok.role, tok.text),
           },
@@ -267,15 +291,22 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
       const m = /^([\s\S]*?)\s*<([^<>]+)>$/.exec(text);
       const lab = (m ? m[2] : text).trim(), shown = m ? m[1].trim() : "";
       const e = idx?.labels.get(lab);
+      // ({numref} to a table or figure: its number in Sphinx's words, or in the text's own, %s or {number} for it,
+      // {name} for its caption)
+      const numbered = (x: { kind: string; display: string; number?: string } | undefined) => {
+        if (name !== "numref" || !x?.number || !has(NUMREF, x.kind)) return "";
+        const w = shown || NUMREF[x.kind];
+        return w.replace(/%s|\{number\}/g, x.number).replace(/\{name\}/g, x.display);
+      };
       // (not in this notebook: another chapter's, P2 links it; its own text as text, else its label said so, no dead link)
       if (!e) {
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
         // the page's book capability; a label two chapters define: the first's, said)
         const be = book?.labels.get(lab);
-        if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(shown || be.display)}</a>` + (book!.dups.has(lab) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
+        if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(lab) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
-      return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(shown || e!.display)}</a>`;
+      return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e!.display)}</a>`;
     }
     return `<code>${esc(text)}</code>`;
   }
@@ -287,7 +318,7 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
     const anchor = o?.anchor ? ` data-myst-anchor="${o.anchor}"` : "";
     const classes = new Set((x.opts.get("class") ?? "").split(/\s+/).filter((c) => CLASSES.has(c)));
     if (x.name === "math") {
-      const tex = x.body.trim();
+      const tex = texOf(x);
       const m = `<div class="math display" data-tex="${esc(tex)}">${esc(tex)}</div>`;
       return dup + (o?.number ? `<div class="myst-eq"${anchor}>${m}<span class="myst-eqno">(${esc(o.number)})</span></div>\n` : anchor ? `<div class="myst-eq"${anchor}>${m}</div>\n` : m + "\n");
     }
@@ -364,7 +395,7 @@ export function attach(nb: Notebook) {
     const own = document.querySelector("style[data-sbnb]");
     if (own) own.after(st); else document.head.prepend(st);
   }
-  let idx: MystIndex | null = null, key = "", chapterUsed = -1;
+  let idx: MystIndex | null = null, key = "", chapterUsed = -1, countsUsed = "[]";
   // the book: the promise of the document's capability it is for, its capability, the book, its build's stop
   let bookP: Promise<BookCap | null> | null = null, cap: BookCap | null = null, book: Book | null = null, stop: AbortController | null = null;
   let line: HTMLElement | null = null;
@@ -476,11 +507,14 @@ export function attach(nb: Notebook) {
       const p = nb.book?.() ?? null;
       if (p !== bookP) switchTo(p);
       // (in a book, its own chapter's number is the TOC's)
+      const counts = book && book.own >= 0 ? book.chapters[book.own].counts : undefined;
       if (book && book.own >= 0) chapter = book.chapters[book.own].number;
       const md = nb.cells().filter((c) => c.type === "markdown"), k = md.map((c) => c.id).join(",");
-      if (!idx || chapter !== chapterUsed || (!editing && (k !== key || idx.texts.get(cell.id) !== cell.ta.value))) {
+      const from = JSON.stringify(counts ?? []);
+      if (!idx || chapter !== chapterUsed || from !== countsUsed || (!editing && (k !== key || idx.texts.get(cell.id) !== cell.ta.value))) {
         const again = !!idx;
-        idx = buildIndex(md.map((c) => ({ id: c.id, text: c.ta.value })), chapter);
+        idx = buildIndex(md.map((c) => ({ id: c.id, text: c.ta.value })), chapter, counts);
+        countsUsed = from;
         key = k;
         chapterUsed = chapter;
         // (an edit can renumber what follows: the other cells shown are drawn again)

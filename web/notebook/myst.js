@@ -6,9 +6,9 @@
 // Which files are MyST (isMystHead, the 4 KiB rule) and the front matter's closed
 // grammar are in web/notebook/myst-head.ts, re-exported here.
 //
-// Cells (jupytext's MyST format): ```{code-cell} <lang> fences are code cells
-// (option lines ":key: value" or a "---" block at their start: the cell's
-// metadata), ```{raw-cell} raw cells, a "+++" line (with optional JSON: the
+// Cells (jupytext's MyST format): ```{code-cell} <lang> fences (or ~~~) are code
+// cells (option lines ":key: value" or a "---" block at their start: the cell's
+// metadata, its values YAML's: booleans, numbers, lists), ```{raw-cell} raw cells, a "+++" line (with optional JSON: the
 // next Markdown cell's metadata) starts a Markdown cell, and the text between
 // is Markdown.  A fence inside another (a directive's body) is not a boundary.
 // What lies between cells (marker lines, blank lines) is kept in
@@ -64,7 +64,7 @@ export function fromMyst(name, text, cellId) {
       if (ch === ":") { const o = OPEN.exec(line); if (o && (o[1][0] !== ":" || o[2].startsWith("{"))) fences.push([o[1][0], o[1].length]); }
       continue;
     }
-    const cc = /^(`{3,})\{(code-cell|raw-cell)\}(.*)$/.exec(line);
+    const cc = /^(`{3,}|~{3,})\{(code-cell|raw-cell)\}(.*)$/.exec(line);
     if (cc) {
       closeMd(at[i]);
       // its options: ":key: value" lines, or a "---" block, right after the fence line
@@ -73,7 +73,7 @@ export function fromMyst(name, text, cellId) {
       if (lines[j] === "---") {
         let k = j + 1;
         while (k < lines.length && lines[k] !== "---") k++;
-        if (k < lines.length) { Object.assign(meta, plain(closedYaml(lines.slice(j + 1, k).join("\n")))); j = k + 1; }
+        if (k < lines.length) { Object.assign(meta, cellYaml(lines.slice(j + 1, k))); j = k + 1; }
       } else {
         while (j < lines.length && /^:[A-Za-z0-9_.-]+:/.test(lines[j])) {
           const m = /^:([A-Za-z0-9_.-]+):[ \t]*(.*)$/.exec(lines[j]);
@@ -81,7 +81,7 @@ export function fromMyst(name, text, cellId) {
           j++;
         }
       }
-      const fence = cc[1], closeRe = new RegExp(`^${fence}\`*[ \\t]*$`);
+      const fence = cc[1], closeRe = new RegExp(`^${fence}${fence[0] === "~" ? "~" : "\`"}*[ \\t]*$`);
       let k = j;
       while (k < lines.length && !closeRe.test(lines[k])) k++;
       const c = cc[2] === "raw-cell" ? { type: "raw", code: "" } : { code: "" };
@@ -125,11 +125,33 @@ export function fromMyst(name, text, cellId) {
   return { name: name.replace(/\.[^.]*$/, ""), mode, cells: cells.length ? cells : [{ type: "markdown", code: "", id: cellId() }], metadata };
 }
 
-// a ":key: value" option's value: [a, b] a list of strings, else the text
+// a ":key: value" option's value, as YAML reads it (jupytext's options are YAML): true, false, null, a number, a
+// quoted string, [a, b] a list of those; else the text
 function optionValue(v) {
-  const m = /^\[(.*)\]$/.exec(v.trim());
-  if (!m) return v;
-  return m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  v = v.trim();
+  const m = /^\[(.*)\]$/.exec(v);
+  if (m) return m[1].split(",").map((s) => s.trim()).filter(Boolean).map(yamlScalar);
+  return yamlScalar(v);
+}
+function yamlScalar(v) {
+  const q = /^"((?:[^"\\]|\\.)*)"$|^'((?:[^']|'')*)'$/.exec(v);
+  if (q) return q[1] !== undefined ? q[1].replace(/\\(.)/g, "$1") : q[2].replace(/''/g, "'");
+  if (/^(?:true|True|TRUE)$/.test(v)) return true;
+  if (/^(?:false|False|FALSE)$/.test(v)) return false;
+  if (/^(?:null|Null|NULL|~)?$/.test(v)) return null;
+  if (/^[-+]?\d+$/.test(v)) return Number(v);
+  if (/^[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?$/.test(v)) return Number(v);
+  return v;
+}
+// a code cell's "---" block: its top-level "key: value" lines with YAML's values (optionValue); a key holding a map,
+// as closedYaml reads it (its values text)
+function cellYaml(lines) {
+  const out = plain(closedYaml(lines.join("\n")));
+  for (const l of lines) {
+    const m = /^([A-Za-z0-9_.-]+):[ \t]+(.*?)[ \t]*$/.exec(l);
+    if (m && !/^[&*!|>{]/.test(m[2])) out[m[1]] = optionValue(m[2].replace(/\s+#.*$/, ""));
+  }
+  return out;
 }
 
 /** The body (the text after the front matter) the cells came from, with the seps
