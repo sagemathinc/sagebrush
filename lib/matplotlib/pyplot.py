@@ -70,13 +70,17 @@ def to_color(c, default=None):
 
 
 def _bar_edges(edgecolor, kw, alpha):
-    """The edge options of bars (bar, barh), as matplotlib's: edgecolor= (or ec=), one for all the bars or a list of
-    one each, alpha= replacing an edge color's own, as a face color's; linewidth= (or lw=), one width or one each,
-    as _scalar_lw and _lw_each read it"""
+    """The edge options of bars (bar, barh, hist), as matplotlib's: edgecolor= (or ec=), one for all the bars or a
+    list of one each, alpha= replacing an edge color's own, as a face color's; linewidth= (or lw=), one width or one
+    each, as _scalar_lw and _lw_each read it, in points (SVG units times 100/72), rcParams["patch.linewidth"] if none
+    is given"""
     ec = edgecolor if edgecolor is not None else kw.get("ec")
     one = lambda c: _opaque(to_color(c)) if alpha is not None else to_color(c)
     lwv = kw.get("linewidth", kw.get("lw"))
-    out = {"linewidth": _scalar_lw(lwv), "linewidths": _lw_each(lwv)}
+    lw, lws = _scalar_lw(lwv), _lw_each(lwv)
+    if lw is None and lws is None:
+        lw = _patch_lw()
+    out = {"linewidth": None if lw is None else lw * PT, "linewidths": lws and [w * PT for w in lws]}
     if _color_list(ec):
         out["edgecolors"] = [one(c) for c in ec]
     else:
@@ -2337,7 +2341,8 @@ class Axes:
             if rects is None:
                 rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
             # (matplotlib's: the label on the first bar, and a BarContainer)
-            edge = _bar_edges(*_hist_edges(edgecolor, kw), alpha) if kw is not None else {"edgecolor": to_color(edgecolor)}
+            edge = (_bar_edges(*_hist_edges(edgecolor, kw), alpha) if kw is not None
+                    else {"edgecolor": to_color(edgecolor), "linewidth": _patch_lw() * PT})
             self._add(Rects(rects, color=col, alpha=alpha, label=label,
                             legend_role="both" if label is not None else "container", **edge))
         self._opts.setdefault("_bars", True)
