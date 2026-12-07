@@ -24,6 +24,9 @@ let styled = false;
 // page meanwhile has its own status, and the first's comes back with it)
 const writings = new WeakMap<object, Map<unknown, Promise<void>>>();
 const faileds = new WeakMap<object, Map<unknown, string>>();
+// (per notebook, the writes not yet known saved: each document's, with the store it was opened through, a new one each
+// time the page opens it)
+const outs = new WeakMap<object, Map<unknown, { doc: unknown; store: unknown }>>();
 const per = <V>(m: WeakMap<object, Map<unknown, V>>, nb: object): Map<unknown, V> => {
   let x = m.get(nb);
   if (!x) m.set(nb, (x = new Map()));
@@ -54,7 +57,8 @@ export async function openTemplate(host: Host): Promise<void> {
   // (this dialog's document, taken as it opens: what it shows about writes stays this document's, whatever the page
   // shows by the time the exercises are measured)
   const mine = docOf(nb);
-  const writing = per(writings, nb), failed = per(faileds, nb);
+  const writing = per(writings, nb), failed = per(faileds, nb), out = per(outs, nb);
+  const mineStore = nb.store;
   const failedHere = () => failed.get(mine) ?? null;
   const doc = () => nb.snapshot();
   const savedNow = () => { const o = readOutline(doc().metadata); return o && !("error" in o) ? o : null; };
@@ -184,16 +188,21 @@ export async function openTemplate(host: Host): Promise<void> {
     }
     failed.delete(mine);
     nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
+    const key = {};
+    out.set(key, { doc: mine, store: mineStore });
     const w = (async () => {
       try {
         await nb.saved?.();
+        // (the notebook saved: every document's writes, those of documents left too)
+        out.clear();
+        failed.clear();
       } catch (e) {
-        // (the notebook says whose failure it is: one of a notebook left behind (left) is this save's only once this
-        // document has been left; any other is the document shown as it settles, this one's only if it still is)
-        const shownNow = docOf(nb), why = `Not saved: ${(e as Error)?.message ?? e}`;
+        // (the notebook says whose failure it is: one of a notebook left behind (left) is that of the writes made
+        // through a store no longer shown, this document's opened before too; any other is the document shown)
+        const why = `Not saved: ${(e as Error)?.message ?? e}`;
         if ((e as { left?: unknown })?.left) {
-          if (shownNow !== mine) failed.set(mine, why);
-        } else failed.set(shownNow, why);
+          for (const o of out.values()) if (o.store !== nb.store) failed.set(o.doc, why);
+        } else failed.set(docOf(nb), why);
       }
     })();
     writing.set(mine, w);

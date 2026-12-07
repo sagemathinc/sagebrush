@@ -457,6 +457,32 @@ try {
     })()`);
     ok(await until(settled, 20000) && /Not saved: Homework A, a notebook you left/.test(await noteT()), `...and a template opened on it that measures after the page shows another says its write failed: ${(await noteT()).replace(/\s+/g, " ").slice(0, 160)}`);
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    // (A's write under way, B shown, then A opened again (a new store, the same id) before the write fails: the write
+    // was the A left behind's, and A's template says it failed)
+    await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+    await show("doc-a");
+    await load(notebook(outline([1, 3, 1])));
+    await openT();
+    await until(settled, 20000);
+    await click("Save outline");
+    await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000);
+    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailA = no; }); return 1; })()`);
+    await click("Remove outline");
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    await show("doc-b");
+    await load(notebook({}));
+    await show("doc-a");
+    await load(notebook(outline([1, 3, 1])));
+    await ev(`(window.__gsFailA(${leftError}), 1)`);
+    await openT();
+    await until(settled, 20000);
+    t = await noteT();
+    ok(/Not saved: Homework A, a notebook you left/.test(t) && !/Saved in this notebook/.test(t), `...and so does it opened again before a write made in it before fails: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
+    // (then a save that the notebook writes: Saved again)
+    await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+    await click("Save outline");
+    ok(await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "...until a save of it is written");
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
   }
 
