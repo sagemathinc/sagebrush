@@ -1065,11 +1065,29 @@ test("output names: an edited cell's showing a value is unknown again: a reader 
 });
 
 test("follow-ups: a family cell a later round drops is in the report's stale list (#5587 2)", async () => {
-  const nb = notebook(["ready = 1", "b = 0 # r:A # w2:B", "items = []", "items.append(1) # r:B", "j = ready + items[-1]"], [], false, true);
+  // (Codex's fixture: items = [ready] makes the definer c2 a cell the first round ran; the updater over the budget leaves
+  // c2, c3, c4 stale, every one of them in the report)
+  const nb = notebook(["ready = 1", "b = 0 # r:A # w2:B", "items = [ready]", "items.append(1) # 3000 ms # r:B", "j = items[-1]"], [], false, true);
   nb.r.budget = Infinity;
   await nb.r.load();
   await nb.r.runAll();
   nb.set(0, "ready = 2 # w:A");
-  const rep = await nb.r.run(["c0"]);
-  assert.ok(nb.r.stale.has("c4") && rep.stale.includes("c4"), JSON.stringify({ stale: [...nb.r.stale], rep: rep.stale }));
+  const rep = await nb.r.run(["c0"], { budget: 1000 });
+  assert.deepEqual(["c2", "c3", "c4"].filter((c) => !rep.stale.includes(c)), [], JSON.stringify({ stale: [...nb.r.stale], rep: rep.stale }));
+});
+
+test("output names: cells edited and then loaded (a board restoring its outputs) are unknown again too (#5587, Codex round 1)", async () => {
+  const nb = notebook(["7", "w = 1", "print(_)", "v = 2"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.set(1, "v");
+  nb.set(2, 'print("value", _)');
+  nb.set(3, "v = 3");
+  await nb.r.load({ fresh: new Set(["c0"]) });
+  nb.log.length = 0;
+  await nb.r.run(["c1", "c2", "c3"]);
+  const log = nb.log.filter((e) => !e.startsWith("forget:"));
+  assert.equal(log[log.length - 1], "c2", JSON.stringify(log));
+  assert.ok(!nb.r.stale.has("c2"), JSON.stringify([...nb.r.stale]));
 });
