@@ -579,12 +579,17 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 // suite is left to its merge_group run, which is the full tier and gates the merge.  Never a queue group, a push, the
 // schedule or a dispatch; and a pull request labelled full-ci still runs everything it selected.  (@sagebrush's go,
 // Nov 23 2026: 44 of 53 running jobs were pull requests', and the merge queue had none)
+// Since batch merging (Dec 6 2026) there is no merge_group run behind a pull request, so light keeps three of its
+// affected-only selections, the ones whose skips turned master red (the coordinator, Dec 7 2026): the examples its
+// changes select (#5449: a src/ change broke a board example), its web-browser groups, and engine-cpython when its
+// own paths changed (#5267: an engine/py/ test).  The rest stay off as before.
 const prLight = event === "pull_request" && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci");
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
-  Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
+  outputs.engine_cpython = matches(cpythonPaths);
+  Object.assign(outputs, { slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
 }
