@@ -510,6 +510,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // and its own names (_m, _L, temporaries) start with _, the cell's own)
   else if (opts.mode === "matlab") source = matlabToPython(source, "<cell>", { cell: true }).replace(/^import _matlab as _m\n_m\.begin\([^\n]*\)\n/, "");
   const tree = parse(source, "exec") as Node;
+  // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
+  const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
   if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"));
   const handlers = exceptNames(tree);
   const injected = opts.mode === "sage" ? sageInjected(tree) : [];
@@ -524,16 +526,29 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     if (!isLocal(n)) defs.add(n);
   }
   const refs = new Set([...v.refs.keys()].filter((n) => !injected.includes(n)));
+  const deleted = new Set([...v.refs].filter(([, rs]) => rs.some((r) => r.deleted)).map(([n]) => n));
   if (opts.mode === "matlab") {
+    // (the names the translation spells another way or passes as text: matlabNames, read before the visit)
+    const mn = mnames!;
+    for (const n of mn.keywordDefs) defs.add(n);
+    for (const n of [...refs]) if (n.startsWith(KW)) {
+      refs.delete(n);
+      refs.add(n.slice(KW.length));
+    }
+    for (const n of mn.refs) refs.add(n);
+    for (const n of mn.defs) defs.add(n);
+    for (const n of mn.cleared) deleted.add(n);
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
-    // the translation's own machinery reads globals(), locals(), BaseException)
+    // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
+    // cell reads only when it names it: then the translation looks it up by its text)
     defs.delete("ans");
-    for (const n of ["ans", "globals", "locals", "BaseException"]) refs.delete(n);
+    for (const n of ["ans", "globals", "locals"]) refs.delete(n);
+    if (!mn.texts.has("BaseException")) refs.delete("BaseException");
   }
   return {
     defs,
     refs,
-    deleted: new Set([...v.refs].filter(([, rs]) => rs.some((r) => r.deleted)).map(([n]) => n)),
+    deleted,
     mutations: new Set([...mutated(tree)].filter((n) => refs.has(n) && !defs.has(n))),
     imports: new Map([...v.imported].filter((e): e is [string, string] => e[1] !== null && defs.has(e[0]))),
     unbinds: new Set([...handlers].filter((n) => !defs.has(n) && !isLocal(n))),
@@ -541,6 +556,53 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     outputs: ipython ? new Set(OUTPUT_NAMES.filter((n) => v.outputReads.has(n))) : new Set<string>(),
   };
 }
+
+// (src/matlab.ts pyName: a MATLAB name that is a Python keyword is spelled _k_ and the name)
+const KW = "_k_";
+// MATLAB's names the translation passes as text, not as Python names (audit B1299): a function named by a handle
+// (_m.handle("f")) or called where it isn't a workspace name (_m.fn("f", ...)), read; a global variable, read
+// (_m.global_get("g")) or set (_m.global_set("g", ...)) anywhere, functions included, as every function and the
+// workspace that declare it share it; the variables `clear x y` names (_m.ws_call("clear", globals(), [...]),
+// deleted; and every string constant, for the names a read looks up by its text.
+function matlabNames(tree: Node): { refs: Set<string>; defs: Set<string>; cleared: Set<string>; texts: Set<string>; keywordDefs: Set<string> } {
+  const refs = new Set<string>(), defs = new Set<string>(), cleared = new Set<string>(), texts = new Set<string>();
+  // (a workspace variable named like a Python keyword, _k_lambda: assigned outside the cell's functions)
+  const keywordDefs = new Set<string>();
+  const ident = (v: any): v is string => typeof v === "string" && /^[A-Za-z]\w*$/.test(v);
+  const str = (n: any): string | undefined => (n && n._type === "Constant" && typeof n.value === "string" ? n.value : undefined);
+  const scan = (n: any, inFn = false): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((e) => scan(e, inFn));
+    if (n._type === "FunctionDef") inFn = true;
+    if (!inFn && n._type === "Name" && n.ctx?._type === "Store" && typeof n.id === "string" && n.id.startsWith(KW))
+      keywordDefs.add(n.id.slice(KW.length));
+    if (n._type === "Constant" && typeof n.value === "string") texts.add(n.value);
+    if (n._type === "Call" && n.func?._type === "Attribute" && n.func.value?._type === "Name" && n.func.value.id === "_m") {
+      const first = str(n.args?.[0]);
+      switch (n.func.attr) {
+        case "handle": case "fn": case "global_get":
+          if (ident(first)) refs.add(first);
+          break;
+        case "global_set":
+          if (ident(first)) defs.add(first);
+          break;
+        case "ws_call":
+          // (clear NAME ...: the named variables; its options (-all, all, functions, ...) clear no one name here)
+          if (first === "clear" && n.args?.[2]?._type === "List")
+            for (const e of n.args[2].elts) {
+              const t = e?._type === "Call" && e.func?._type === "Attribute" && e.func.attr === "Char" ? str(e.args?.[0]) : undefined;
+              if (ident(t) && !CLEAR_WORDS.has(t)) cleared.add(t);
+            }
+          break;
+      }
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inFn);
+  };
+  scan(tree);
+  return { refs, defs, cleared, texts, keywordDefs };
+}
+// (clear's keyword arguments: what they clear is not one variable of that name)
+const CLEAR_WORDS = new Set(["all", "functions", "global", "classes", "variables", "import", "mex", "java"]);
 
 // The names of `except E as x` handlers at a module's top level (through
 // compound statements, not into functions, classes, lambdas or comprehensions).
