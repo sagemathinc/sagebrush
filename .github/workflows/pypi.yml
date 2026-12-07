@@ -111,6 +111,18 @@ jobs:
         with:
           name: wheel-${{ matrix.os }}-${{ matrix.target }}
           path: engine/py/dist/*.whl
+      # (the Linux x86_64 wheel's sha256 as this build recorded it, for dev-asset below: the pin is copied from here,
+      #  never recomputed from wherever the file is uploaded)
+      - name: the x86_64 wheel's sha256, as built
+        if: matrix.os == 'ubuntu-latest' && matrix.target == 'x86_64'
+        shell: bash
+        run: cd engine/py/dist && sha256sum *.whl | tee ../wheel.sha256
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: matrix.os == 'ubuntu-latest' && matrix.target == 'x86_64'
+        with:
+          name: wheel-x86_64-sha256
+          path: engine/py/wheel.sha256
+          if-no-files-found: error
 
   # The floor, as a tested claim: the Linux x86_64 abi3 wheel built above, installed on
   # Python 3.10 (the oldest supported) and 3.11, with the Sage suites, and the worker's owning print()
@@ -208,3 +220,51 @@ jobs:
           ls dist
           ls dist | grep -vE '\.(whl|tar\.gz)$' && exit 1 || true
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  # A DEV wheel for the GPU machines' kernel image (the Open-in-Sagebrush plan): only a workflow_dispatch on master,
+  # never a tag, a pull request or a fork. The Linux x86_64 wheel built and tested above, checked against the sha256 the
+  # build recorded, attached to a new pre-release wheel-dev-<the commit's first 12>, which is never overwritten (a new
+  # build is a new tag) and never marked latest. It holds only contents: write, checks nothing out and runs no
+  # repository code, and never touches the pypi environment or OIDC. sagebrush-gpu pins {url, sha256} by pull request.
+  dev-asset:
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: [wheels, floor]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: wheel-ubuntu-latest-x86_64
+          path: wheel
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: wheel-x86_64-sha256
+          path: sum
+      - name: attach the wheel to wheel-dev-<sha12>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd wheel
+          shopt -s nullglob
+          wheels=(*.whl)
+          [ "${#wheels[@]}" -eq 1 ] || { echo "expected one wheel, found ${#wheels[@]}" >&2; exit 1; }
+          w="${wheels[0]}"
+          read -r want name < ../sum/wheel.sha256
+          [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "the build's sha256 isn't one" >&2; exit 1; }
+          [ "$name" = "$w" ] || { echo "the build recorded $name, the artifact holds $w" >&2; exit 1; }
+          got=$(sha256sum "$w" | cut -d' ' -f1)
+          [ "$got" = "$want" ] || { echo "artifact $w sha256 $got, the build recorded $want" >&2; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "not a commit sha: $SHA" >&2; exit 1; }
+          tag="wheel-dev-${SHA:0:12}"
+          # (never overwritten: an existing tag fails the job, and gh release create refuses one too)
+          if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then echo "$tag already exists; a new build needs a new commit" >&2; exit 1; fi
+          gh release create "$tag" -R "$REPO" --target "$SHA" --prerelease --latest=false \
+            --title "DEV wheel ${SHA:0:12} (not a release)" \
+            --notes "A development wheel of master at ${SHA}, for the GPU machines' kernel image (DEV only). Not a release: PyPI carries the releases. sha256 of ${w}: ${want} (as the build recorded it)." \
+            "$w"
+          echo "attached $w sha256=$want to $tag"
