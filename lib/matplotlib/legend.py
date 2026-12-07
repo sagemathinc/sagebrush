@@ -19,8 +19,9 @@ from matplotlib.text import Text
 class Legend:
     """The legend of an Axes."""
 
-    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None):
+    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None, frameon=None):
         self._ax = ax
+        self._frameon = frameon  # (its box drawn: None the default, rcParams' legend.frameon)
         self._fontsize = fontsize  # (the entries' size in points; None the default)
         self._entries = [list(e) for e in entries]
         self._title, self._visible = title, True
@@ -75,7 +76,7 @@ class Legend:
         # (the panel options the Axes draws this legend with)
         o = {"legend": self._visible, "legend_entries": [tuple(e) for e in self._entries]}
         for k, v in (("legend_title", self._title), ("legend_loc", self._loc), ("legend_anchor", self._anchor),
-                     ("legend_pad", self._pad), ("legend_fontsize", self._fontsize)):
+                     ("legend_pad", self._pad), ("legend_fontsize", self._fontsize), ("legend_frameon", self._frameon)):
             if v is not None:
                 o[k] = v
         return o

@@ -3815,6 +3815,10 @@ class Axes:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
+        # (frameon: whether the legend's box is drawn; None rcParams' legend.frameon, as matplotlib's)
+        frameon = kw.pop("frameon", None)
+        if frameon is None:
+            frameon = rcParams.get("legend.frameon", True)
         if prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
             # (font properties other than the size: refused, rather than drawn without them)
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
@@ -3856,7 +3860,7 @@ class Axes:
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad, size)
+                     None if anchor is None else tuple(anchor), pad, size, None if frameon else False)
         self.__dict__["_legend_obj"] = leg
         return leg
 
@@ -4238,7 +4242,22 @@ class _AxesArray:
 
     def __getitem__(self, i):
         if isinstance(i, tuple):
-            return self._rows[i[0]][i[1]]
+            if self._1d and len(i) > 1:
+                raise IndexError("too many indices for array: array is 1-dimensional, but %d were indexed" % len(i))
+            if len(i) == 1:
+                return self[i[0]]
+            if len(i) > 2:
+                raise IndexError("too many indices for array: array is 2-dimensional, but %d were indexed" % len(i))
+            r, c = i
+            if not isinstance(r, slice) and not isinstance(c, slice):
+                return self._rows[r][c]
+            # (a slice of rows or columns, as numpy's: a[:, 0] the first column, a[0, :] the first row, both sliced a
+            # grid)
+            rows = self._rows[r] if isinstance(r, slice) else [self._rows[r]]
+            picked = [row[c] for row in rows]
+            if isinstance(r, slice) and isinstance(c, slice):
+                return _AxesArray(picked, False, len(range(*c.indices(self._ncols))))
+            return _AxesArray([picked if isinstance(r, slice) else picked[0]], True)
         if self._1d:
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]

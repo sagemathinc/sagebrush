@@ -31,3 +31,26 @@ for g in [(1, 1), (3, 2), (1, 3)]:
     "(3, 2) (0, 2) (0, 2) (2, 2) (3, 2) (0, 2) (1, 2) 0 []\n" +
     "(1, 3) (0, 3) (0, 3) (1, 3) (1, 3) (0, 3) (0, 3) 0 []\n");
 });
+
+test("a grid's rows and columns by (row, col) indices with slices: a[:, 0] the first column, a[-1, :] the last row, as matplotlib's", () => {
+  // (a[:, 0] was the first row: FacetGrid's left column labelled every Axes)
+  const out = run(`
+import matplotlib.pyplot as plt
+for g in [(1, 2), (2, 3), (3, 1)]:
+    _, a = plt.subplots(*g, squeeze=False)
+    at = {id(a[i, j]): "%d%d" % (i, j) for i in range(g[0]) for j in range(g[1])}
+    name = lambda x: [at[id(v)] for v in x.flat]
+    print(g, a[:, 0].shape, name(a[:, 0]), a[0, :].shape, name(a[0, :]), a[-1, :].shape, name(a[-1, :]), a[:, -1].shape, name(a[:, -1]), a[:, 1:].shape, name(a[:, 1:]), a[::-1, :1].shape, name(a[::-1, :1]))
+_, b = plt.subplots(1, 3)
+for k in [(0, 0), (0,)]:
+    try:
+        print(type(b[k]).__name__)
+    except IndexError as e:
+        print("IndexError:", e)`);
+  assert.equal(out,
+    "(1, 2) (1,) ['00'] (2,) ['00', '01'] (2,) ['00', '01'] (1,) ['01'] (1, 1) ['01'] (1, 1) ['00']\n" +
+    "(2, 3) (2,) ['00', '10'] (3,) ['00', '01', '02'] (3,) ['10', '11', '12'] (2,) ['02', '12'] (2, 2) ['01', '02', '11', '12'] (2, 1) ['10', '00']\n" +
+    "(3, 1) (3,) ['00', '10', '20'] (1,) ['00'] (1,) ['20'] (3,) ['00', '10', '20'] (3, 0) [] (3, 1) ['20', '10', '00']\n" +
+    "IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed\n" +
+    "Axes\n");
+});
