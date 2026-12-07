@@ -53,6 +53,7 @@ const fs = {
     const out = [...tree].filter(([p]) => p.startsWith(pre) && p.length > pre.length && !p.slice(pre.length).includes("/"))
       .map(([p, v]) => ({ name: p.slice(pre.length), isDir: v === null, size: v?.length ?? 0, version: String(v?.length ?? 0) + ":" + p.length + ":" + (v ?? "").slice(0, 8) }));
     if (held) await held;
+    if (held && window.failHeld) throw Object.assign(new Error("offline"), { code: "OFFLINE" });
     return out;
   },
   read: async (p) => { calls.read.push(p); const v = tree.get(p); if (typeof v !== "string") throw new Error("not a file"); return { bytes: new TextEncoder().encode(v), version: "1", sha256: "00" }; },
@@ -416,6 +417,23 @@ try {
   await ev("files.list('/', { recursive: true })");
   check(await ev("files.poll()"), "after a one-off walk, the next check still reports the change");
   check(await until(() => ev("rows().includes('/gc/new.txt') && !rows().includes('/gc/old.txt')")), "…and the browser shows it: " + JSON.stringify(await ev("rows()")));
+  // (a refresh's read of a folder held while a newer check reads it, then failing offline: the folder's newer listing
+  // stands and the folders open inside it still show, through two checks)
+  await ev("(row('/deep').click(), 1)");
+  await until(() => ev("rows().includes('/deep/inner')"));
+  if (!(await ev("rows().includes('/deep/inner/z.txt')"))) await ev("(row('/deep/inner').click(), 1)");
+  await until(() => ev("rows().includes('/deep/inner/z.txt')"));
+  await ev("(window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'deep', window.failHeld = true, window.rpd = b.refresh(), 1)");
+  await until(() => ev("calls.list.filter((d) => d === 'deep').length > 0 && window.holdDir === 'deep'"));
+  await sleep(200);
+  await ev("(window.holdDir = null, 1)");
+  await ev("files.poll()");
+  await ev("(release(), 1)");
+  await ev("rpd.catch(() => {})");
+  await ev("(window.failHeld = false, 1)");
+  await ev("files.poll()");
+  await ev("files.poll()");
+  check((await ev("rows()")).includes("/deep/inner/z.txt"), "a held read failing after a newer one was kept: the folder and those open inside it still show, through two checks: " + JSON.stringify(await ev("rows()")));
   // (past the folder cap: a folder the listing doesn't reach shows nothing of what it held)
   const capped = await ev(`(async () => {
     const t2 = new Map([["f1", null], ["f2", null], ["target", null], ["target/old.txt", "o"]]);

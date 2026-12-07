@@ -131,7 +131,9 @@ export class ProjectFiles {
       let listed: Listed[];
       if (show) {
         this.shownFolders.add(w);
-        try { await this.fetch(w); } catch (e) { if (dir === folder) throw e; continue; }
+        // (a read that failed, when a newer read of the folder was kept meanwhile: the folder is readable, its record
+        //  stands, and the walk goes on through it)
+        try { await this.fetch(w); } catch (e) { const r = this.records.get(w); if (!r || r.sig === UNREAD) { if (dir === folder) throw e; continue; } }
         listed = this.records.get(w)?.shown ?? [];
       } else {
         try { listed = shownOf(await this.fs.list(w)); } catch (e) { if ((e as any)?.code === "NOT_FOUND") listed = []; else if (dir === folder) throw e; else continue; }
