@@ -1033,5 +1033,44 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.legend",
+    "kind": "method",
+    "signature": "(self, *args, **kw)",
+    "summary": "A legend of the whole figure: the labelled artists of all its Axes, or the labels or handles given; each call adds one to fig.legends.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, (a, b) = plt.subplots(1, 2)\na.plot([0, 1], label='a')\nb.plot([1, 0], label='b')\nleg = fig.legend(loc='upper right')\nprint([t.get_text() for t in leg.get_texts()], len(fig.legends))",
+        "expected": "?"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "Takes Axes.legend's options (loc, bbox_to_anchor, title, fontsize, prop's size, borderaxespad), loc and bbox_to_anchor in figure fractions; others raise NotImplementedError.",
+      "loc='best' raises ValueError, as Matplotlib's figure legend does."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.2"
+  },
+  {
+    "name": "matplotlib.pyplot.figlegend",
+    "kind": "function",
+    "signature": "(*args, **kwargs)",
+    "summary": "A legend of the current figure, Figure.legend.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 1], label='up')\nleg = plt.figlegend()\nprint([t.get_text() for t in leg.get_texts()])",
+        "expected": "?"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "As Figure.legend."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.2"
   }
 ]

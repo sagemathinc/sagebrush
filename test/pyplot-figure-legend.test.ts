@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// Figure.legend (#5594), a legend of the whole figure, as matplotlib's: the expected lines of the first test are what
+// CPython 3.14.10's Matplotlib 3.11.1 prints for the same program.
+const run = (program: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", program], { encoding: "utf8" });
+
+test("fig.legend(): every Axes' labelled artists, labels, handles, options; fig.legends, remove, figlegend, clear; loc='best' and three arguments refused as matplotlib's", () => {
+  const out = run("import matplotlib.pyplot as plt\ndef show(leg):\n    return [t.get_text() for t in leg.get_texts()]\nfig, (a, b) = plt.subplots(1, 2)\nla, = a.plot([0, 1], label=\"a\"); lb, = b.plot([1, 0], label=\"b\"); b.plot([0, 0], label=\"_hidden\"); b.plot([1, 1])\nleg = fig.legend()\nprint(type(leg).__name__, show(leg), len(fig.legends), fig.legends[0] is leg)\nprint(show(fig.legend([\"x\", \"y\"])), len(fig.legends))\nprint(show(fig.legend([lb, la], [\"B\", \"A\"])), show(fig.legend(handles=[la])), show(fig.legend(handles=[la], labels=[\"only\"])))\nprint(show(fig.legend(loc=\"lower left\", title=\"T\", fontsize=8)), fig.legends[-1].get_title().get_text(), [t.get_fontsize() for t in fig.legends[-1].get_texts()])\nprint(show(fig.legend(loc=\"center left\", bbox_to_anchor=(1.0, 0.5))))\nfor kw in ({\"loc\": \"best\"}, {\"loc\": 0}):\n    try:\n        fig.legend(**kw); print(\"ok\", kw)\n    except Exception as e:\n        print(type(e).__name__, e)\ntry:\n    fig.legend(1, 2, 3)\nexcept Exception as e:\n    print(type(e).__name__, e)\nn = len(fig.legends); leg.remove(); print(n, len(fig.legends), leg not in fig.legends)\nfig2, ax2 = plt.subplots(); ax2.plot([1, 2], label=\"p\")\nprint(show(plt.figlegend()), len(fig2.legends), len(fig.legends) == n - 1)\nfig2.clear(); print(len(fig2.legends))\n");
+  assert.equal(out, "Legend ['a', 'b'] 1 True\n['x', 'y'] 2\n['B', 'A'] ['a'] ['only']\n['a', 'b'] T [8.0, 8.0]\n['a', 'b']\nValueError Automatic legend placement (loc='best') not implemented for figure legend\nValueError Automatic legend placement (loc='best') not implemented for figure legend\nTypeError legend() takes 0-2 positional arguments but 3 were given\n7 6 True\n['p'] 1 True\n0\n");
+});
+
+test("a figure's legend is drawn over the plots at the figure's edges (matplotlib's borderaxespad), not as a plot of its own", () => {
+  const out = run([
+    "import re, matplotlib.pyplot as plt",
+    "fig, (a, b) = plt.subplots(1, 2)",
+    "a.plot([0, 1], label='a'); b.plot([1, 0], label='b')",
+    "def box(svg):",
+    "    m = re.search(r'class=\"sb-overlay\">.*?<g class=\"sb-legend\"><rect x=\"([-0-9.]+)\" y=\"([-0-9.]+)\" width=\"([0-9.]+)\" height=\"([0-9.]+)\"', svg)",
+    "    x, y, w, h = map(float, m.groups()); return round(x + w, 2), round(y, 2), round(x, 2), round(y + h, 2)",
+    "fig.legend(); s = fig._svg(); r, t, _, _ = box(s)",
+    "print(r, t, s.count('class=\"sb-panel\"'), s.count('class=\"sb-overlay\"'), 'Figure with 2 plots:' in s)",
+    "fig.legends[0].remove(); fig.legend(loc='lower left'); _, _, l, bot = box(fig._svg())",
+    "print(l, bot)",
+  ].join("\n"));
+  // (matplotlib 3.11.1 puts the default one's right edge at 633.06 and its top at 6.94 (0.5 of 10 points from the
+  // figure's edges), the lower left one's left at 6.94 and its bottom at 473.06; the width is Sagebrush's text measure)
+  assert.equal(out, "633.06 6.94 2 1 True\n6.94 473.06\n");
+});
