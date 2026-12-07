@@ -8,6 +8,9 @@
 // A data file opens its preview, with its earlier versions; a folder's ⋯
 // deletes older versions in it; the foot's meter opens the Storage panel
 // (preview.ts, step 2b).
+// On a CoCalc project's files (project-files.ts, Sagebrush in a cocalc.ai project, plan S7) the tree is the project's,
+// read folder by folder as they open; what only this browser's workspace has (sync, versions and the file preview,
+// the Storage panel, Open in 3D) isn't offered, nor, while the project's files are read-only here, any write.
 import { Workspace, WorkspaceError, LIMITS, type Entry, type TrashGate } from "./api";
 import { TRASH, freePath, join, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
 import { fileHead, openableAsFile } from "./upload";
@@ -19,6 +22,7 @@ import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere } from "./row-meta";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
 import { inApp as tauriApp } from "../tauri-ipc";
+import type { ProjectFiles } from "./project-files";
 // (a board copy's pictures not copied as files: kept in this browser, which the copy shows them from)
 import { keepHere } from "../board/images";
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -41,7 +45,10 @@ export const emptyTrashQuestion = (desktop: boolean) =>
     : "Delete everything in Trash for good? This can't be undone: their histories and old versions go too.";
 
 export type BrowserHost = {
-  ws: Workspace;
+  /** This browser's workspace, or a CoCalc project's files (project-files.ts). */
+  ws: Workspace | ProjectFiles;
+  /** The heading over the tree ("This browser" if none: a CoCalc project's page names the project). */
+  heading?: string;
   /** The document open in the page, if any: known by its id, wherever it is
    * moved to meanwhile (here, or in another tab). */
   current?: () => { kind: "notebook" | "board"; ref: string } | undefined;
@@ -311,6 +318,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const inApp = host.windows ?? ((globalThis as any).__SB_DESKTOP_APP__ === true && tauriApp());
   style();
   const w = host.ws;
+  // (a CoCalc project's files, known by their own mark (a test's stand-in for the workspace stays one); else this
+  //  browser's workspace, `ws`, null on a project's, where its own features aren't, and writes only once the project's
+  //  tree says they are)
+  const remote = (w as ProjectFiles).project === true ? (w as ProjectFiles) : null;
+  const ws = remote ? null : (w as Workspace);
+  const writable = remote ? remote.writable : true;
   let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;
   const open = new Set<string>(JSON.parse((() => { try { return localStorage.getItem(OPEN_KEY) ?? "[]"; } catch { return "[]"; } })()));
   const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open].slice(-500))); } catch {} };
@@ -325,6 +338,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   upBtn.setAttribute("aria-label", "Upload");
   moreBtn.setAttribute("aria-label", "More");
   head.append(newBtn, upBtn, moreBtn);
+  newBtn.hidden = upBtn.hidden = !writable;
   // (the page's side panel: the Files | Agents switch where its ✕ was; the corner toggle hides the panel, William Nov 12.
   // Only where the page gives a way to the agents page: none (the desktop app, which has no agents page yet, #1542),
   // no switch, as no Agents… below)
@@ -405,8 +419,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // a read is drawn only if no newer draw began meanwhile)
   let syncGen = 0, sideNb: { state: string; nb: Notebooks | undefined } | null = null;
   function showSync() {
-    if (NO_SYNC) { syncEl.hidden = true; return; }
-    const o = SyncOwner.of(w), v = o.view().s, gen = ++syncGen;
+    if (NO_SYNC || !ws) { syncEl.hidden = true; return; }
+    const o = SyncOwner.of(ws), v = o.view().s, gen = ++syncGen;
     const draw = (nb: Notebooks | undefined) => {
       syncEl.textContent = sidebarLine(v, Date.now(), nb);
       syncEl.title = sidebarTitle(v) ?? "Sync: opens the Storage panel";
@@ -423,11 +437,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (the rows drawn by the last render, and that render's icons: an older read never paints a newer render's rows)
   let drawnRows: { e: Entry; si: HTMLElement }[] = [], iconGen = 0;
   function paintIcons() {
-    if (!NO_SYNC) {
+    if (!NO_SYNC && ws) {
       const rows = drawnRows, gen = ++iconGen;
       const ids = rows.map((r) => r.e.ident).filter((x): x is string => !!x).slice(0, ROWICON.max);
       if (!rows.length) return;
-      rowIcons(w, ids, rows.map((r) => r.e.path)).then((ic) => {
+      rowIcons(ws, ids, rows.map((r) => r.e.path)).then((ic) => {
         if (gen !== iconGen) return;
         for (const { e, si } of rows) {
           const marks: string[] = [];
@@ -458,7 +472,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     return refreshing;
   }
   async function refreshOnce() {
-    try { entries = await w.list(trashView ? TRASH : "/", { recursive: true }); } catch (e) { fail(e); }
+    // (a project's tree: the folders open here only, each read as it opens: toggle)
+    const top = trashView ? TRASH : "/";
+    try { entries = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open })); } catch (e) { fail(e); }
     if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) here = await w.contentIds().catch(() => here);
     byParent = new Map();
     for (const e of entries) {
@@ -497,7 +513,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const ic = h("span", { className: "ic", innerHTML: iconOf(e) });
     const name = h("span", { className: "n", textContent: nameOf(e.path) });
     // (the name's hover: why it reads as it does, and its exact last-modified time: row-meta.ts)
-    name.title = fileRowTitle(e, here, fmtExact);
+    // (a time not known (a project's file the service gave none for): said so, never as 1970)
+    name.title = fileRowTitle(e, here, (t) => (t ? fmtExact(t) : "not known"));
     if (opts.dir) {
       const d = parentOf(e.path);
       name.classList.add("withdir");
@@ -519,6 +536,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.dataset.sel = "1";
       if (selected.has(e.path)) r.classList.add("picked");
       r.append(cb);
+    }
+    if (selectable && writable) {
       // (U4: a row dragged onto a folder moves there; a selected row carries the whole selection)
       r.draggable = true;
       r.addEventListener("dragstart", (ev) => {
@@ -530,7 +549,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.addEventListener("dragend", () => { dragging = null; tree.querySelectorAll(".drop").forEach((x) => x.classList.remove("drop")); });
     }
     // (its last-modified time, in the folder list: Recent's kind line shows it already)
-    const when = opts.recent ? null : h("span", { className: "t", textContent: e.kind === "folder" ? "" : fmtWhen(e.updated) });
+    const when = opts.recent ? null : h("span", { className: "t", textContent: e.kind === "folder" || !e.updated ? "" : fmtWhen(e.updated) });
     r.append(chev, ic, name, si, meta, ...(when ? [when] : []), more);
     if (!trashView) drawnRows.push({ e, si });
     r.onclick = (ev) => {
@@ -563,8 +582,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     r.onkeydown = (ev) => {
       if (ev.target !== r) return;
       if (ev.key === "Enter") r.click();
-      else if (ev.key === "F2" && !trashView) startRename(r, e);
-      else if (ev.key === "Delete" && !trashView) toTrash(e);
+      else if (ev.key === "F2" && !trashView && writable) startRename(r, e);
+      else if (ev.key === "Delete" && !trashView && writable) toTrash(e);
       else if (ev.key === " " && selectable) { ev.preventDefault(); pick1(e.path, !selected.has(e.path), ev.shiftKey); }
       else if (ev.key === "Escape" && selected.size) clearSel();
       else if (ev.key === "ArrowRight" && e.kind === "folder" && !open.has(e.path)) toggle(e.path);
@@ -577,7 +596,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     };
     r.oncontextmenu = (ev) => { ev.preventDefault(); rowMenu(r, e); };
     more.onclick = (ev) => { ev.stopPropagation(); rowMenu(more, e); };
-    if (e.kind === "folder" && !trashView) dropTarget(r, e.path);
+    if (e.kind === "folder" && !trashView && writable) dropTarget(r, e.path);
     return r;
   }
 
@@ -641,6 +660,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (open.has(p)) open.delete(p); else open.add(p);
     saveOpen();
     render();
+    // (a project's folder is read as it opens: drawn open at once, its entries once read)
+    if (!ws && open.has(p)) void refresh();
   }
 
   // (while a name is being typed in place, the tree isn't drawn again: a
@@ -667,7 +688,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       for (const e of top) if (!q || nameOf(e.path).toLowerCase().includes(q)) tree.append(row(e, 0));
     } else {
       if (!q) {
-        const recent = entries.filter((e) => e.kind !== "folder" && !e.missing).sort((a, b) => b.updated - a.updated).slice(0, recentCount());
+        const recent = entries.filter((e) => e.kind !== "folder" && !e.missing && e.updated).sort((a, b) => b.updated - a.updated).slice(0, recentCount());
         if (recent.length > 1) {
           const head = h("button", { className: "fgrp", textContent: "Recent", title: "How many recent files to show" });
           head.setAttribute("aria-haspopup", "menu");
@@ -678,7 +699,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
           for (const e of recent) names.set(nameOf(e.path), (names.get(nameOf(e.path)) ?? 0) + 1);
           for (const e of recent) tree.append(row(e, 0, { recent: true, dir: names.get(nameOf(e.path))! > 1 }));
         }
-        tree.append(h("div", { className: "fgrp", textContent: "This browser" }));
+        tree.append(h("div", { className: "fgrp", textContent: host.heading ?? "This browser" }));
       }
       const shown = q ? new Set(entries.filter((e) => nameOf(e.path).toLowerCase().includes(q)).flatMap((e) => ancestors(e.path).concat(e.path))) : null;
       let drawn = 0, more = 0;
@@ -695,7 +716,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       walk("/", 0);
       tree.append(frag);
       if (more) tree.append(h("div", { className: "fempty", textContent: `${more} more not shown${q ? ": search for more of the name" : ": close some folders, or search"}` }));
-      if (!entries.length) {
+      if (!entries.length && !writable) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
+      else if (!entries.length) {
         const empty = h("div", { className: "fempty", textContent: "Nothing here yet: New makes a notebook or a board, Upload (or a drop) brings files." });
         // (on a phone, where the panel's own buttons may be out of reach: a LaTeX document and the examples here too)
         if (host.newLatex) empty.append(" ", h("button", { textContent: "New " + fileLabel("newLatex"), onclick: () => host.newLatex!("/") }));
@@ -706,13 +728,14 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     foot.replaceChildren();
     const trashLink = h("button", { className: "ib", textContent: trashView ? "← All files" : "Trash", style: "font-size:12px" });
     trashLink.onclick = () => { trashView = !trashView; refresh(); };
-    foot.append(trashLink, syncEl, h("span", { className: "sp" }));
+    // (Trash, where things can go to it: a read-only project's has nothing to do there)
+    foot.append(...(writable ? [trashLink] : []), syncEl, h("span", { className: "sp" }));
     paintIcons();
     if (trashView && children(TRASH).length) {
       const empty = h("button", { className: "ib", textContent: "Empty Trash…", style: "font-size:12px;color:#b3261e" });
       empty.onclick = emptyAll;
       foot.append(empty);
-    } else foot.append(meterEl);
+    } else if (ws) foot.append(meterEl);
     // (B2: a selected row no longer drawn (its folder closed, a search, Trash shown, gone) leaves the selection)
     const drawn = new Set(selRows().map((r) => r.dataset.path!));
     for (const p of selected) if (!drawn.has(p)) selected.delete(p);
@@ -729,19 +752,22 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   meterEl.onclick = () => storage();
   let meterAt = 0;
   async function meter(force = true) {
+    if (!ws) return;
     if (!force && Date.now() - meterAt < 5000) return;
     meterAt = Date.now();
     const est = await estimate();
     meterEl.textContent = est ? `${fmtBytes(est.usage)} of ${fmtBytes(est.quota)}` : "Storage";
   }
-  const preview = (e: Entry) => openPreview(w, e, { say, fail }).then(() => meter());
+  // (a project's file: no preview here yet, its Download offered)
+  const preview = (e: Entry) => ws ? openPreview(ws, e, { say, fail }).then(() => meter()) : say(`"${nameOf(e.path)}" can't be shown here yet`, () => download(e), false, false, "Download");
   // (Show in folder: refused (not on disk yet, or the file manager didn't start) said, never thrown)
   const reveal = (p: string) => void Promise.resolve(host.reveal?.(p)).catch(fail);
-  const storage = (startExport = false) => openStorage(w, { say, fail, showTrash: () => { trashView = true; refresh(); }, emptyTrash: emptyAll, exportUrl: host.exportUrl, saveOpen: host.saveOpen, startExport, where: host.where?.(), reveal: host.reveal ? () => reveal("/") : undefined }).then(() => meter());
+  const storage = (startExport = false) => ws && openStorage(ws, { say, fail, showTrash: () => { trashView = true; refresh(); }, emptyTrash: emptyAll, exportUrl: host.exportUrl, saveOpen: host.saveOpen, startExport, where: host.where?.(), reveal: host.reveal ? () => reveal("/") : undefined }).then(() => meter());
   const ancestors = (p: string) => { const out: string[] = []; for (let a = parentOf(p); a !== "/"; a = parentOf(a)) out.push(a); return out; };
 
   async function rowMenu(at: HTMLElement, e: Entry) {
     if (trashView) {
+      if (!writable) return;
       popup(at, [
         ["Restore", () => w.restore(e.path).then((x) => say(`Restored to ${x.path}`)).catch(fail).then(refresh)],
         "-",
@@ -757,20 +783,20 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (e.kind === "notebook" || e.kind === "board") items.push(["Open", () => host.open(e, "here")], [inApp ? "Open in a new window" : "Open in a new tab", () => host.open(e, "tab")], "-");
     // (a file it recognises: opened as what it can be, a converted copy made beside it; the original stays; a .md
     //  by its first 4 KiB, read in at most 300 ms, else by its name: a Jupytext MyST one is a notebook)
-    const as = e.kind === "file" && host.openAs ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(w, e.path, LIMITS.maxBoardBytes) : null) : null;
+    const as = e.kind === "file" && host.openAs && ws ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(ws, e.path, LIMITS.maxBoardBytes) : null) : null;
     if (as) items.push([as === "notebook" ? "Open as a notebook" : "Open as a board", () => void Promise.resolve(host.openAs!(e, as)).then((m) => { if (m) say(m); }, fail)]);
-    if (e.kind === "file") items.push(["Preview and versions", () => preview(e)], "-");
-    if (e.kind === "folder") items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
-    items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
-    if (e.kind !== "folder") items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
+    if (e.kind === "file" && ws) items.push(["Preview and versions", () => preview(e)], "-");
+    if (e.kind === "folder" && writable) items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
+    if (writable) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
+    if (e.kind !== "folder" && writable) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
-    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && e.kind === "folder" && __SB_SPACE_HOSTS__.includes(location.hostname)) items.push(["Open in 3D", () => void openIn3D(w, e.path).catch(fail)]);
+    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && e.kind === "folder" && __SB_SPACE_HOSTS__.includes(location.hostname)) items.push(["Open in 3D", () => void openIn3D(ws, e.path).catch(fail)]);
     items.push(["Copy path name", () => navigator.clipboard?.writeText(e.path).then(() => say(`Copied path '${e.path}'`), () => say(e.path))]);
     if (host.reveal) items.push(["Show in folder", () => reveal(e.path)]);
     // (only a person deletes old versions, §2.5)
-    if (e.kind === "folder" && w.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(w, e.path, { say, fail }).then(meter)]);
-    items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
+    if (e.kind === "folder" && ws && ws.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(ws, e.path, { say, fail }).then(meter)]);
+    if (writable) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
     popup(at, items);
   }
 
@@ -1018,7 +1044,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       upload([...ev.dataTransfer.files], at(ev));
     });
   }
-  dropTarget(tree, (ev) => {
+  if (writable) dropTarget(tree, (ev) => {
     const r = (ev.target as Element | null)?.closest?.<HTMLElement>(".frow[data-path]");
     return r ? parentOf(r.dataset.path!) : "/";
   });
@@ -1076,7 +1102,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   }));
   upBtn.onclick = () => pick("/");
   // (Download everything: the Storage panel's export, offered here too, where a person looks for it)
-  moreBtn.onclick = () => popup(moreBtn, [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }], [sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }], ["Storage…", () => storage()], ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && __SB_SPACE_HOSTS__.includes(location.hostname) ? [["Open all files in 3D", () => void openIn3D(w, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
+  moreBtn.onclick = () => popup(moreBtn, [...(writable ? [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }] as [string, () => unknown]] : []), [sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }], ...(ws ? [["Storage…", () => storage()] as [string, () => unknown]] : []), ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && __SB_SPACE_HOSTS__.includes(location.hostname) ? [["Open all files in 3D", () => void openIn3D(ws, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
   // (the search drawn once typing pauses: LIMIT-0B0-2)
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   search.oninput = () => {
@@ -1100,14 +1126,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     ticking = refresh().finally(() => { ticking = null; });
     return true;
   };
-  const minute = setInterval(tick, 60_000);
+  // (a project's tree has its own change check, project-files.ts, its folders read again on a timer: no minute's too)
+  const minute = ws ? setInterval(tick, 60_000) : undefined;
   const shownAgain = () => { if (missed && shownNow()) tick(); };
   const seen = typeof ResizeObserver === "function" ? new ResizeObserver(shownAgain) : null;
   seen?.observe(root);
   document.addEventListener("visibilitychange", shownAgain);
   // (sync, step 5: the foot's line, from the page's sync owner; the rows' icons on its transitions too, at most every
   // ROWICON.minGapMs)
-  const owner = NO_SYNC ? null : SyncOwner.of(w);
+  const owner = NO_SYNC || !ws ? null : SyncOwner.of(ws);
   let iconTimer: ReturnType<typeof setTimeout> | null = null;
   const unowner = owner ? owner.onChange(() => {
     showSync();
