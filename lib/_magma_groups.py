@@ -381,12 +381,24 @@ def _engine_group(G, what, **extra):
     return _call([what], G.n, gens_of(G), **extra)[what]
 
 
-def stabilizer(G, x):
+def stabilizer(G, x, name="Stabilizer"):
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
-        raise MagmaError("Cannot compute stabilizer of this object", "'Stabilizer'", True, _m._call_pos("Stabilizer"))
+        raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _known(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
     return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
+
+
+def index(G, H):
+    """Index(G, H): #G / #H for H a subgroup of G, as Magma's; groups of two degrees, or H not in G, Magma's errors,
+    at the call."""
+    if G.n != H.n:
+        raise MagmaError("Could not find a covering group", "'Index'", True, _m._call_pos("Index"))
+    _known(G)
+    _known(H)
+    if not contains_all(G, H):
+        raise MagmaError("Argument is not a subgroup", "'Index'", True, _m._call_pos("Index"))
+    return order(G) // order(H)
 
 
 def derived_subgroup(G):
