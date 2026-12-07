@@ -18,3 +18,14 @@ test("a value with no Magma type in Sagebrush keeps its refusal, never AssignNam
   assert.match(r.stdout, /Argument types given: UserProgram ~, SeqEnum\[MonStgElt\]\n/);
   assert.match(r.stdout, /after\n$/);
 });
+
+test("a sequence holding one shared inner sequence many times is typed once for AssignNames' error, not once per hold", () => {
+  // (Codex on #5156: 4000 holds of a 600-string sequence; master reported its refusal and went on in about 3 s)
+  const { spawnSync } = require("node:child_process");
+  const src = 'S := ["item" : i in [1..600]];\nprint "before";\nA<x> := [S : j in [1..4000]];\nprint "after";\n';
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(30000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^before\n/);
+  assert.match(r.stdout, /Runtime error in 'AssignNames': Bad argument types\nArgument types given: SeqEnum\[SeqEnum\[MonStgElt\]\] ~, SeqEnum\[MonStgElt\]\n/);
+  assert.match(r.stdout, /after\n$/);
+});

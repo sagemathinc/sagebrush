@@ -6524,7 +6524,13 @@ def _elt_type(s):
     if u is _QQ:
         return "FldRatElt"
     types = []
+    seen = set()
     for y in _iter(s):
+        # (one element held many times, a shared inner sequence, is typed once: its type is the same each time)
+        if not isinstance(y, (int, str, float, bool)):
+            if id(y) in seen:
+                continue
+            seen.add(id(y))
         # (a category in a sequence is Cat, its own type Cat[RngIntElt]:
         # SeqEnum[Cat], as Magma's)
         t = "Cat" if isinstance(y, _Cat) else _ext_type(y)
