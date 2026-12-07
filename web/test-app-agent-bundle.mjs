@@ -5,13 +5,13 @@
 // app/engine/bundle.mjs, is checked by the app's own verify_bundle in its Rust tests.)
 //
 //   node web/test-app-agent-bundle.mjs
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { AGENT, CLAUDE_PLATFORMS, checkOptional, listFiles, manifestBytes, normalizeModes } from "../app/engine/agent-bundle.mjs";
+import { AGENT, CLAUDE_PLATFORMS, agentFixture, checkOptional, listFiles, manifestBytes, normalizeModes } from "../app/engine/agent-bundle.mjs";
 
 let fails = 0, n = 0;
 const ok = (cond, what) => { n++; if (!cond) { fails++; console.log(`FAIL: ${what}`); } };
@@ -82,6 +82,12 @@ throws(() => manifestBytes({ agent: AGENT, node: NODE, root: withManifest }), /a
 //  agents site's own test checks the pages against)
 const reviewed = JSON.parse(readFileSync(join(here, "agents", "release-sha256.json"), "utf8"))[AGENT.version];
 ok(reviewed === AGENT.sha256, `the pinned agent ${AGENT.version} is a reviewed release (${reviewed})`);
+// (and its tarball is committed, with those bytes: the app's build takes it from there, never needing the agents host,
+//  whose copies expired on Dec 7 2026)
+const fixture = agentFixture(AGENT.version);
+ok(existsSync(fixture) && createHash("sha256").update(readFileSync(fixture)).digest("hex") === AGENT.sha256, `the pinned agent's tarball is committed with its reviewed bytes (${fixture})`);
+const bundler = readFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs"), "utf8");
+ok(/const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
 
 rmSync(temp, { recursive: true, force: true });
 console.log(`${n - fails}/${n} passed`);
