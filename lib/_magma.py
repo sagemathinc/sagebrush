@@ -6458,12 +6458,23 @@ def _map_name(x):
     return named[id(x)]
 
 
+_TYPE_MEMO = []
+
+
 def _ext_type(x):
     """x's type as Magma's "Argument types given" shows it: a sequence or
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
     when empty), a polynomial with its coefficient ring."""
     if isinstance(x, (MSeq, MRange, MSet)):
-        return "%s[%s]" % (_type(x), _elt_type(x))
+        # (while one value is typed for a message, _TYPE_MEMO: a collection held many times, at any depth, is typed
+        # once, by its identity; the value keeps every one alive meanwhile)
+        memo = _TYPE_MEMO[-1] if _TYPE_MEMO else None
+        if memo is not None and id(x) in memo:
+            return memo[id(x)]
+        t = "%s[%s]" % (_type(x), _elt_type(x))
+        if memo is not None:
+            memo[id(x)] = t
+        return t
     if isinstance(x, _sp.Polynomial):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
     if isinstance(x, _MFFPoly):
@@ -7372,7 +7383,11 @@ def _assign_gen_names(R, names, pos=None):
     checks them before any is given, its error at the target's < (pos): a value that is no structure is Bad
     argument types; too many names for the structure, its count.  (A structure named one generator at a
     time is checked by _gen_name instead.)"""
-    t = _ext_type(R)
+    _TYPE_MEMO.append({})
+    try:
+        t = _ext_type(R)
+    finally:
+        _TYPE_MEMO.pop()
     if t == type(R).__name__ and isinstance(R, (type(lambda: 0), type(len))):
         # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own; another
         # value without a Magma type, a rational function over Q, keeps the refusal below)

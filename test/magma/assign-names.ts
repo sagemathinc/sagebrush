@@ -29,3 +29,13 @@ test("a sequence holding one shared inner sequence many times is typed once for 
   assert.match(r.stdout, /Runtime error in 'AssignNames': Bad argument types\nArgument types given: SeqEnum\[SeqEnum\[MonStgElt\]\] ~, SeqEnum\[MonStgElt\]\n/);
   assert.match(r.stdout, /after\n$/);
 });
+
+test("a shared inner sequence one level deeper, [[S] : ...], is typed once too: the AssignNames error comes as quickly as master's refusal", () => {
+  // (Codex on #5156: each element a new one-element sequence holding the shared S; master went on in about 5 s)
+  const { spawnSync } = require("node:child_process");
+  const src = 'S := ["item" : i in [1..600]];\nprint "before";\nA<x> := [[S] : j in [1..4000]];\nprint "after";\n';
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(30000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Runtime error in 'AssignNames': Bad argument types\nArgument types given: SeqEnum\[SeqEnum\[SeqEnum\[MonStgElt\]\]\] ~, SeqEnum\[MonStgElt\]\n/);
+  assert.match(r.stdout, /after\n$/);
+});
