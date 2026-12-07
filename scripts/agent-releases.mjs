@@ -8,13 +8,15 @@
 //     reviewed one, or the job fails (they rebuild byte-identical: checked Dec 7 2026).
 //   publish <dir>: (the publish job, the wasm-publish environment) every tarball checked against its reviewed SHA-256
 //     BEFORE any request; then every object read: one there with the reviewed bytes is kept, one there with other bytes
-//     refuses the whole run before any write (never overwritten); then the missing ones put, each read back and checked.
+//     refuses the whole run before any write (never overwritten); then the missing ones put only where still absent
+//     (If-None-Match: *: one another publisher put there meanwhile is kept, never replaced, and must be the reviewed
+//     bytes), each read back and checked.
 // Prints versions, keys and counts, never a credential.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeS3 } from "./engine-s3.mjs";
 import { agentsReleases } from "./preview/releases.mjs";
@@ -57,8 +59,8 @@ export function pack(out, releases = wanted()) {
     for (const v of releases.keys()) {
       const tree = join(work, `v${v}`);
       execFileSync("git", ["-C", join(work, "repo"), "worktree", "add", "--quiet", "--detach", tree, `refs/tags/v${v}`], { stdio: "inherit" });
-      execFileSync("npm", ["pack", "--ignore-scripts", "--silent", "--pack-destination", work], { cwd: tree, stdio: ["ignore", "ignore", "inherit"] });
-      renameSync(join(work, file(v)), join(out, file(v)));
+      // (packed straight into OUT: no rename, which fails across filesystems)
+      execFileSync("npm", ["pack", "--ignore-scripts", "--silent", "--pack-destination", resolve(out)], { cwd: tree, stdio: ["ignore", "ignore", "inherit"] });
     }
   } finally { rmSync(work, { recursive: true, force: true }); }
   readChecked(out, releases);
@@ -75,8 +77,9 @@ export async function publish({ dir, s3, releases = wanted(), log = console.log 
     else if (sha(g.body) !== h) throw new Error(`${key(v)} is in the bucket with OTHER bytes (sha256 ${sha(g.body).slice(0, 16)}...): refusing to write anything`);
   }
   for (const v of missing) {
-    const r = await s3.put(key(v), bytes.get(v), TYPE);
-    if (r.status !== 200) throw new Error(`PUT ${key(v)}: ${r.status}`);
+    const r = await s3.put(key(v), bytes.get(v), TYPE, { onlyIfAbsent: true });
+    // (412: another publisher put it there since the read; kept, and the read back below decides whether it is the release)
+    if (r.status !== 200 && r.status !== 412) throw new Error(`PUT ${key(v)}: ${r.status}`);
     const back = await s3.get(key(v));
     if (back.status !== 200 || sha(back.body) !== releases.get(v)) throw new Error(`${key(v)} didn't read back as its reviewed bytes (GET ${back.status})`);
   }

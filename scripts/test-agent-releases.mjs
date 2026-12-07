@@ -22,12 +22,20 @@ const releases = new Map(Object.entries(bytes).map(([v, b]) => [v, sha(b)]));
 const dirWith = (files) => { const d = mkdtempSync(join(tmpdir(), "agent-rel-")); for (const [f, b] of Object.entries(files)) writeFileSync(join(d, f), b); return d; };
 const good = () => dirWith(Object.fromEntries(Object.entries(bytes).map(([v, b]) => [file(v), b])));
 // (a bucket: key -> bytes; every call recorded)
-const bucket = (objects = {}, { putStatus = 200, corrupt = false } = {}) => {
+// (race: an object another publisher puts there between this run's read and its put; a put only-if-absent then finds
+//  it and answers 412, as R2 does for If-None-Match: *)
+const bucket = (objects = {}, { putStatus = 200, corrupt = false, race = {} } = {}) => {
   const ops = [];
   return {
     ops, objects,
     async get(k) { ops.push("get:" + k); return k in objects ? { status: 200, body: objects[k] } : { status: 404, body: null }; },
-    async put(k, b, type) { ops.push(`put:${k}:${type}`); if (putStatus === 200) objects[k] = corrupt ? Buffer.from("x") : b; return { status: putStatus }; },
+    async put(k, b, type, { onlyIfAbsent = false } = {}) {
+      ops.push(`put:${k}:${type}${onlyIfAbsent ? ":if-absent" : ""}`);
+      if (k in race) { objects[k] = race[k]; delete race[k]; }
+      if (onlyIfAbsent && k in objects) return { status: 412 };
+      if (putStatus === 200) objects[k] = corrupt ? Buffer.from("x") : b;
+      return { status: putStatus };
+    },
   };
 };
 const quiet = () => {};
@@ -45,7 +53,7 @@ const quiet = () => {};
   const d = good(), b = bucket();
   const r = await publish({ dir: d, s3: b, releases, log: quiet });
   ok(r.put.length === 3 && r.kept === 0 && Object.keys(bytes).every((v) => sha(b.objects[key(v)]) === releases.get(v)), "a fresh bucket: every release put with its reviewed bytes");
-  ok(b.ops.filter((o) => o.startsWith("put:")).every((o) => o.endsWith(":application/octet-stream")) && b.ops.filter((o) => o === "get:" + key("0.2.0")).length === 2, "…each put as application/octet-stream and read back");
+  ok(b.ops.filter((o) => o.startsWith("put:")).every((o) => o.endsWith(":application/octet-stream:if-absent")) && b.ops.filter((o) => o === "get:" + key("0.2.0")).length === 2, "…each put as application/octet-stream, only where still absent, and read back");
   // (run again: nothing written)
   const again = bucket({ ...b.objects });
   const r2 = await publish({ dir: d, s3: again, releases, log: quiet });
@@ -67,6 +75,17 @@ for (const [what, setup, re] of [
   if (/tarball|extra|link/.test(what)) ok(b.ops.length === 0, `${what}: checked before any request`);
   rmSync(d, { recursive: true, force: true });
 }
+// another publisher puts a release there between the read and the put: never replaced; its bytes decide
+{
+  const d = good();
+  const same = bucket({}, { race: { [key("0.2.0")]: bytes["0.2.0"] } });
+  const r = await publish({ dir: d, s3: same, releases, log: quiet });
+  ok(r.put.length === 3 && sha(same.objects[key("0.2.0")]) === releases.get("0.2.0"), "raced with the reviewed bytes: kept (412), the run succeeds");
+  const other = bucket({}, { race: { [key("0.2.0")]: Buffer.from("someone else's") } });
+  await rejects(publish({ dir: d, s3: other, releases, log: quiet }), /0\.2\.0\.tgz didn't read back as its reviewed bytes/, "raced with other bytes: the run fails");
+  ok(other.objects[key("0.2.0")].toString() === "someone else's", "…and those bytes were never replaced (the put only-if-absent got 412)");
+  rmSync(d, { recursive: true, force: true });
+}
 // a put that fails, or reads back other bytes
 {
   const d = good();
@@ -82,6 +101,12 @@ for (const [what, setup, re] of [
   await rejects(s3.get("engine/abc/manifest.json"), /refused object key/, "the client refuses an engine key");
   await rejects(s3.get("agent/../engine/x.tgz"), /refused object key/, "…and a dotted one");
   ok((await s3.get(key("0.8.18"))).status === 404 && calls === 1, "…and reads an agent release");
+  let seen;
+  const s3put = s3FromEnv(env, async (_u, init) => { seen = init; return new Response(null, { status: 412 }); });
+  const pr = await s3put.put(key("0.8.18"), Buffer.from("x"), TYPE, { onlyIfAbsent: true });
+  ok(pr.status === 412 && seen.method === "PUT" && seen.headers["if-none-match"] === "*" && /SignedHeaders=[^,]*if-none-match/.test(seen.headers.authorization), "a put only-if-absent sends If-None-Match: *, signed");
+  await s3put.put(key("0.8.18"), Buffer.from("x"), TYPE);
+  ok(!("if-none-match" in seen.headers), "…and a plain put none");
   for (const k of Object.keys(env)) { const e = { ...env }; delete e[k]; try { s3FromEnv(e); ok(false, `${k} missing`); } catch (err) { ok(/isn't set/.test(err.message), `${k} missing: refused`); } }
 }
 // the workflow
@@ -103,6 +128,11 @@ for (const [what, setup, re] of [
   const runs = [...publishJob.matchAll(/\n        run: (.*)/g)].map((m) => m[1]);
   ok(JSON.stringify(runs) === JSON.stringify(['node scripts/agent-releases.mjs publish "$RUNNER_TEMP/releases"']) && !/npm (ci|install)|pnpm|bun /.test(publishJob), `publish installs nothing and runs only the publisher: ${runs}`);
   ok([...build.matchAll(/\n        run: (.*)/g)].map((m) => m[1]).join() === 'node scripts/agent-releases.mjs pack "$RUNNER_TEMP/releases"', "build runs only the packer");
+  // (the artifact handed over where the publisher reads it, and the credential under the names the publisher reads)
+  ok(/name: agent-releases\n          path: \$\{\{ runner\.temp \}\}\/releases\n/.test(build) && /name: agent-releases\n          path: \$\{\{ runner\.temp \}\}\/releases\n/.test(publishJob) && runs[0].endsWith('"$RUNNER_TEMP/releases"'), "the artifact uploaded from, downloaded to, and published from the same directory");
+  ok(publishJob.includes("          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}\n          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}\n          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}\n"), "the credential under the names scripts/agent-releases.mjs reads");
+  const src = readFileSync(new URL("./agent-releases.mjs", import.meta.url), "utf8");
+  ok(!/renameSync/.test(src) && src.includes('"--pack-destination", resolve(out)'), "pack writes straight into its output directory (no rename across filesystems)");
   ok((wf.match(/persist-credentials: false/g) ?? []).length === 2 && (wf.match(/node-version: "24\.21\.0"/g) ?? []).length === 2, "checkouts keep no token; CI's pinned Node");
   ok([...wf.matchAll(/uses: ([^\s]+)/g)].every((m) => /@[0-9a-f]{40}$/.test(m[1])), "every action pinned by commit");
 }

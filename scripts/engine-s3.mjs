@@ -59,8 +59,9 @@ export function makeS3({ endpoint, bucket, accessKeyId, secretAccessKey, region 
       const r = await call("GET", key, null, {}, { "accept-encoding": "identity" });
       return { status: r.status, body: r.status === 200 ? Buffer.from(await r.arrayBuffer()) : null };
     },
-    async put(key, bytes, contentType) {
-      const r = await call("PUT", key, bytes, { "content-type": contentType });
+    // (onlyIfAbsent: If-None-Match: *, signed, so R2 writes only where no object is: 412 when one is)
+    async put(key, bytes, contentType, { onlyIfAbsent = false } = {}) {
+      const r = await call("PUT", key, bytes, { "content-type": contentType, ...(onlyIfAbsent ? { "if-none-match": "*" } : {}) });
       return { status: r.status };
     },
   };
