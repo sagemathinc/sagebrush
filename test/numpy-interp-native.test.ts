@@ -219,3 +219,32 @@ for args in [(0.5, [0.0, 1.0], [1.0, 2.0]), (0.5, np.array([0, 1]), np.array([1.
     "float64 -inf",
   ].join("\n"));
 });
+
+test("np.interp of one float takes _numpy.interp_float exactly where it may, and only there", () => {
+  // (each call's runtime calls recorded: a float x without left, right or period on float64 xp and real-float fp
+  // takes it and gets its value; a left, an int x, a list xp or a complex fp either do not call it or get None)
+  const out = run(`
+import numpy as np, _numpy
+orig = _numpy.interp_float
+seen = []
+def spy(*a):
+    r = orig(*a)
+    seen.append(r is not None)
+    return r
+_numpy.interp_float = spy
+xp = np.array([0.0, 1.0, 2.0]); fp = np.array([1.0, 2.0, 3.0])
+for args, kw in [((0.25, xp, fp), {}), ((0.25, xp, fp.astype(np.float32)), {}), ((0.25, xp, fp), {"left": 0.0}),
+                 ((1, xp, fp), {}), ((0.25, [0.0, 1.0], [1.0, 2.0]), {}), ((0.25, xp, fp.astype(complex)), {})]:
+    seen.clear()
+    r = np.interp(*args, **kw)
+    print(type(r).__name__, r, seen)
+`);
+  assert.equal(out, [
+    "float64 1.25 [True]",
+    "float64 1.25 [True]",
+    "float64 1.25 []",
+    "float64 2.0 []",
+    "float64 1.25 [False]",
+    "complex128 (1.25+0j) [False]",
+  ].join("\n"));
+});
