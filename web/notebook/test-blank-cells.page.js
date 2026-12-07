@@ -1,7 +1,7 @@
 // The page for test-blank-cells.mjs: cells, some blank, run through the real WorkerKernel (a stand-in worker that
 // answers each run with start and done, and records the code it was sent) in the real notebook component over the real
 // journal store.
-import { W, N, H, createNotebook, WorkerKernel, analyzeCell } from "./all.js";
+import { W, N, H, createNotebook, WorkerKernel, analyzeCell, analysisToWire } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,7 +52,7 @@ window.run = async () => {
   const nb1 = createNotebook(root1, { kernel: k1, reactive: true, analyzer: { analyze: async (code, mode) => {
     try {
       const a = analyzeCell(code, "c", { mode });
-      return { defs: [...a.defs], refs: [...a.refs], deleted: [...a.deleted], mutations: [...(a.mutations ?? [])], imports: [...(a.imports ?? [])], outputs: [...(a.outputs ?? [])], injects: [...(a.injects ?? [])] };
+      return analysisToWire(a);
     } catch (e) { return { error: { kind: "syntax", message: String(e?.message ?? e) } }; }
   } } });
   await nb1.attach(st1);

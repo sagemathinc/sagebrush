@@ -115,6 +115,11 @@ export interface CellAnalysis {
    */
   outputs?: Set<string>;
   /**
+   * whether it may show a value: its last top-level statement is an expression (ours: before a cell has run, the
+   * output names' readers run after the cells above that may show one; src/notebook-graph.ts)
+   */
+  mayShow?: boolean;
+  /**
    * the defs only Sage's var() or function() binds (ours): soft definitions, which yield to an ordinary definition in
    * another cell and never conflict with each other (src/notebook-graph.ts)
    */
@@ -567,6 +572,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     unbinds: new Set([...handlers].filter((n) => !defs.has(n) && !isLocal(n))),
     // (Python and Sage: the languages with IPython's output names; MATLAB's and Magma's translations have none)
     outputs: ipython ? new Set(OUTPUT_NAMES.filter((n) => v.outputReads.has(n))) : new Set<string>(),
+    mayShow: ipython && tree.body.length > 0 && tree.body[tree.body.length - 1]._type === "Expr",
     ...(injects.size ? { injects } : {}),
   };
 }

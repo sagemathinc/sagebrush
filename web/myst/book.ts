@@ -6,7 +6,7 @@
 // asks, one chapter at a time, and stops when the document it was built for isn't the open one any more.
 import { badChapterName, chapterFile } from "../workspace/book-names";
 import { isMystHead, frontMatter, lf, TEXT } from "../notebook/myst-head.js";
-import { buildIndex } from "./index";
+import { buildIndex, headingText } from "./index";
 
 /** The bounds (r3 §8.3): past any, the book isn't linked, and the notebook is drawn on its own. */
 export const BOUNDS = { toc: 64 * 1024, chapters: 200, chapter: 2 * 1024 * 1024, total: 32 * 1024 * 1024, labels: 20000, scalar: 255 };
@@ -44,7 +44,12 @@ export type BookResult = { book: Book } | { refused: "unsupported" | "large"; wh
 
 // ------------------------------------------------------------------ the TOC's closed grammar
 
-type Line = { indent: number; dash: number; key: string; value: string | null; n: number };
+// YAML 1.1's booleans (PyYAML's, as jupyter-book reads its TOC), and the plain scalars that aren't text
+const YAML_BOOL = new Map<string, boolean>([..."true True TRUE yes Yes YES on On ON".split(" ").map((w) => [w, true] as [string, boolean]), ..."false False FALSE no No NO off Off OFF".split(" ").map((w) => [w, false] as [string, boolean])]);
+// (a float has a digit: "." alone is text; sexagesimal numbers (1:20) and dates (2026-12-07) are YAML 1.1's too)
+const YAML_NOT_TEXT = /^(?:[-+]?(?:0|[1-9][0-9_]*|0[0-7_]+|0x[0-9a-fA-F_]+|0b[01_]+)|[-+]?(?=\.?[0-9])(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?|[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:(?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?(?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|null|Null|NULL|~)$/;
+
+type Line = { indent: number; dash: number; key: string; value: string | null; quoted: boolean; n: number };
 
 /** A _toc.yml's chapters, or why it isn't read (the whole TOC refused: no partial book). */
 export function parseToc(text: string): { toc: Toc } | { refused: string } {
@@ -57,15 +62,17 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
     const m = /^( *)(- +)?([A-Za-z_]+):(?: +(.*?))? *$/.exec(raw);
     if (!m) return { refused: `line ${n + 1}: not "key: value"` };
     let value: string | null = m[4] ?? null;
+    const quoted = value !== null && /^["']/.test(value);
     if (value !== null) {
       const v = scalar(value);
       if (v === null) return { refused: `line ${n + 1}: not a plain or quoted value` };
       value = v;
     }
-    lines.push({ indent: m[1].length, dash: m[2]?.length ?? 0, key: m[3], value, n: n + 1 });
+    lines.push({ indent: m[1].length, dash: m[2]?.length ?? 0, key: m[3], value, quoted, n: n + 1 });
   }
   let i = 0;
   const why = (l: Line | undefined, w: string) => (l ? `line ${l.n}: ${w}` : w);
+  // (jupyter-book refuses a jb-book without its root; read here, as nothing a valid book shows changes by it)
   const toc: Toc = { root: null, parts: [] };
   // a chapters list under a key at indent `key`: "- file: <name>" items, at one indent, at least the key's (YAML lets a
   // list sit at its key's own indent, as jupyter-book's TOCs do); each item that one key only
@@ -95,11 +102,15 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
         i++;
         if (keys.has(l.key)) return why(l, `"${l.key}" twice`);
         keys.add(l.key);
-        if (l.key === "caption") { if (l.value === null) return why(l, "a caption is text"); part.caption = l.value; }
-        else if (l.key === "numbered") { if (l.value !== "true" && l.value !== "false") return why(l, "numbered is true or false"); part.numbered = l.value === "true"; }
+        // (a caption is a YAML string: unquoted, a number, a boolean or null isn't one, which jupyter-book refuses)
+        if (l.key === "caption") { if (l.value === null || (!l.quoted && YAML_NOT_TEXT.test(l.value))) return why(l, "a caption is text"); part.caption = l.value; }
+        // (a YAML 1.1 boolean: true, yes, on in any of their cases; quoted, 'true' is a string, which jupyter-book refuses)
+        else if (l.key === "numbered") { const b = l.quoted ? undefined : YAML_BOOL.get(l.value ?? ""); if (b === undefined) return why(l, "numbered is true or false"); part.numbered = b; }
         else if (l.key === "chapters") { if (l.value !== null) return why(l, "chapters is a list"); const w = chapters(ci, part.chapters); if (w) return w; }
         else return why(l, `"${l.key}" isn't read`);
       }
+      // (jupyter-book: a part has its chapters)
+      if (!keys.has("chapters")) return why(lines[i - 1], "a part has chapters");
       toc.parts.push(part);
     }
     return null;
@@ -149,15 +160,15 @@ function scalar(v: string): string | null {
 
 // ------------------------------------------------------------------ the book
 
-// a chapter's title: its first "# " heading outside fenced blocks, as text
+// a chapter's title: its first "# " heading outside fenced blocks, as text (headingText)
 export function titleOf(body: string): string {
   let fence: string | null = null;
   for (const line of body.split("\n")) {
     const f = /^ {0,3}(`{3,}|~{3,}|:{3,})/.exec(line);
     if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !/\S/.test(line.slice(line.indexOf(f[1]) + f[1].length))) fence = null; continue; }
     if (f) { fence = f[1]; continue; }
-    const h = /^ {0,3}#[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
-    if (h) return h[1];
+    const h = /^ {0,3}#[ \t]+(.*)$/.exec(line);
+    if (h) return headingText(h[1]);
   }
   return "";
 }

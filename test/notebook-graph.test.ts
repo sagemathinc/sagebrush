@@ -220,3 +220,11 @@ test("output names, each of _, __ and ___: acquired, moved and lost as shown cel
   assert.deepEqual([...g.parents("c3")], ["c0"]);
   assert.equal(graphState(g), graphState(fullBuild(["1", "2", "3", "___"], ["c0", "c1", "c2"])));
 });
+
+test("output names: holds that close a circle with the edges: order() still gives every cell (#5587 3)", () => {
+  // (c1 reads _ and waits for c0, which may show a value; c3 reads _ and waits for c2; c0 reads c3's b, c2 reads c1's a)
+  const g = new NotebookGraph(["b", "a = _", "a", "b = _"].map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id) });
+  const order = g.order(g.ids);
+  assert.deepEqual([...order].sort(), ["c0", "c1", "c2", "c3"]);
+  assert.ok(order.indexOf("c1") < order.indexOf("c2") && order.indexOf("c3") < order.indexOf("c0"), JSON.stringify(order));
+});
