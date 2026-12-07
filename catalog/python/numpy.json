@@ -727,6 +727,48 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.r_",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Builds a 1-D array by indexing: slices become ranges (a complex step a point count), and arrays and scalars are joined along the first axis.",
+    "examples": [
+      {
+        "code": "np.r_[1:4, 7]",
+        "expected": "array([1, 2, 3, 7])\n"
+      },
+      {
+        "code": "np.r_[-1:1:5j]",
+        "expected": "array([-1. , -0.5,  0. ,  0.5,  1. ])\n"
+      },
+      {
+        "code": "np.r_['0,2', [1, 2], [3, 4]]",
+        "expected": "array([[1, 2],\n       [3, 4]])\n"
+      }
+    ],
+    "differs": [
+      "The 'r' and 'c' directives and a string expression make an np.matrix, which Sagebrush does not have: they raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.c_",
+    "kind": "constant",
+    "signature": "",
+    "summary": "Like numpy.r_, but 1-D items become columns and are joined along the last axis.",
+    "examples": [
+      {
+        "code": "np.c_[np.arange(3), np.arange(3)]",
+        "expected": "array([[0, 0],\n       [1, 1],\n       [2, 2]])\n"
+      }
+    ],
+    "differs": [
+      "The 'r' and 'c' directives and a string expression make an np.matrix, which Sagebrush does not have: they raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.stack",
     "kind": "function",
     "signature": "(arrays, axis=0)",

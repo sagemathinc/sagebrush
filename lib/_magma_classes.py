@@ -76,7 +76,10 @@ class _MPlaneCubic:
     """What ChangeRing makes of an elliptic curve over GF(q) whose
     reduction is singular (the model's discriminant is 0 there): as
     Magma's, a plane curve (CrvPln[FldFin]), the projective Weierstrass
-    cubic in $.1, $.2, $.3; # of it is Bad argument types, as in Magma."""
+    cubic in $.1, $.2, $.3; # of it is Bad argument types, as in Magma.
+    Each is a curve in a projective plane of its own, so two are equal only
+    when they are the same curve: two ChangeRings of one curve are two
+    (C eq D is false, #{C, D} is 2), as Magma's."""
 
     _lazy_magma_type = "CrvPln"
 
@@ -94,10 +97,10 @@ class _MPlaneCubic:
         return "Curve over %s defined by\n%s" % (_gf_name(self.F), _wrap(f, 0, 4))
 
     def __eq__(self, other):
-        return isinstance(other, _MPlaneCubic) and other.F is self.F and other.a == self.a
+        return other is self
 
     def __hash__(self):
-        return hash(("CrvPln", self.F.q, self.a))
+        return id(self)
 
     def _magma_card(self):
         raise _bad_types("#", (self,))

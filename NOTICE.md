@@ -185,7 +185,9 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
-`numpy/lib/_type_check_impl.py`), `lib/numpy/polynomial/` (NumPy's
+`numpy/lib/_type_check_impl.py`; `r_` and `c_`, NumPy's `AxisConcatenator`, from
+`numpy/lib/_index_tricks_impl.py`, their complex-step points as `linspace` computes them
+(`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
@@ -257,6 +259,19 @@ its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
 `trapezoid`, `cumulative_trapezoid` and `simpson`.
+
+`lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
+(`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
+`cfode`, `stoda`, `prja`, `solsy`, `intdy`, `ewset`, `vmnorm` and `fnorm`).
+Its `odeint` driver, infodict, messages and public wrapper follow SciPy's
+`scipy/integrate/_odepackmodule.c` and `_odepack_py.py`, preserving step
+sequences, evaluation counts and results. The pinned source commit is
+`e4e854eaa8f18d807cd3496028e257e36caa93cc`. The LU follows the documented
+partial-pivoting algorithm in an experimentally pinned arithmetic order;
+no OpenBLAS implementation was ported.
+Sagebrush retains critical-time bounds in both directions and allocates
+dense workspace only upon a switch to BDF; those established behaviors
+take precedence where SciPy's wrapper differs.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
@@ -373,6 +388,17 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+### ODEPACK (public domain)
+
+The LSODA solver that `lib/scipy/_lsoda.py` ports through SciPy is
+A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
+Livermore National Laboratory; the 12 November 2003 version at
+https://netlib.org/odepack/). Work performed under the auspices of the
+U.S. Department of Energy by the Lawrence Livermore National Laboratory
+under contract No. W-7405-Eng-48. LLNL states that ODEPACK's solvers
+"are in the public domain and are freely available"
+(https://computing.llnl.gov/projects/odepack).
 
 ### scikit-learn (BSD 3-Clause)
 
@@ -531,6 +557,45 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### SymPy (BSD 3-Clause)
+
+`lib/sympy`'s `symbols` splits its names as SymPy 1.14.0's `symbols` does, ported from `sympy/core/symbol.py`:
+commas, spaces, the escapes for literal characters, the ranges, and when a tuple is returned.
+
+`lib/sympy`'s `round` of an exact number follows SymPy 1.14.0's `Expr.round` (`sympy/core/expr.py`): the
+significant digits of its result and when it is a whole number's Float, as SymPy computes them.
+
+```
+Copyright (c) 2006-2023 SymPy Development Team
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  a. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  b. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  c. Neither the name of SymPy nor the names of its contributors
+     may be used to endorse or promote products derived from this software
+     without specific prior written permission.
+
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+```
+
 ### xsf (BSD 3-Clause, SciPy's special-function library)
 
 `lib/scipy/special.py` ports two functions of xsf
@@ -640,6 +705,8 @@ Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
 matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
 `lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
 `font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
+`lib/matplotlib/__init__.py`'s `_v_fontsize` is `validate_fontsize` from matplotlib 3.11.1's
+`lib/matplotlib/rcsetup.py`.
 
 `lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
 four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its
@@ -705,6 +772,42 @@ products or services of Licensee, or any third party.
 8. By copying, installing or otherwise using matplotlib ,
 Licensee agrees to be bound by the terms and conditions of this License
 Agreement.
+```
+
+### plotly.py 7.1.0 (MIT)
+
+`lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
+`BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
+`BasePlotlyType.update` and `_vals_equal` (`plotly/basedatatypes.py`): the selector forms, patch then keywords, every key
+checked before any is set, the merge into a line or marker, `overwrite`. `lib/plotly/_validators.py`
+is ported from its `_plotly_utils/basevalidators.py` (the number, boolean, string, enumeration, flaglist,
+color, data array and compound validators, their messages and the named colors) and
+`_plotly_utils/utils.py` (`levenshtein`, `find_closest_string`). The changes made: only the properties
+of a scatter3d trace that Sagebrush's plotly draws have validators, and per-point arrays are refused.
+The property names listed are plotly 7.1.0's.
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Plotly Technologies Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ### Dragon4 (MIT, Ryan Juckett's, as NumPy has it)

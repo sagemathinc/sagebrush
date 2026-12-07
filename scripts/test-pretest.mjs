@@ -106,9 +106,15 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   ok(C.readResult(Buffer.from("{\"v\":1,"), { tree, shard }).why === "not_json", "a result that doesn't parse is refused");
   ok(C.readResult(Buffer.alloc(C.MAX_RESULT + 1, 32), { tree, shard }).why === "too_large", "a result over 1 MB is refused unread");
   ok(C.readResult(null, { tree, shard }).why === "no_result" && C.readResult(res({ v: 2 }), { tree, shard }).why === "bad_version", "no result, or another version, is refused");
-  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error", "a worker that didn't reach its jobs says so");
+  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error: fetch", "a worker that didn't reach its jobs says so, and where it stopped");
+  ok(C.readResult(res({ error: "a\nlong <text> from the PR" }), { tree, shard }).why === "worker_error: other" && C.readResult(res({ error: { x: 1 } }), { tree, shard }).why === "worker_error: other",
+    "... a stop outside worker-run's own list is only \"other\": no text from the worker is kept");
+  {
+    const W = await import("../ci/pretest/worker-run.mjs");
+    ok(JSON.stringify(C.WORKER_ERRORS) === JSON.stringify(W.ERRORS), "the controller's list of worker stops is worker-run's own");
+  }
   // (the controller decided the merge is clean; a worker's "conflict" is an error, not the PR's outcome)
-  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
+  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error: conflict", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
   // (a row with no boolean ok is a failure, never a pass)
   const odd = C.readResult(res({ jobs: [{ name: "a", ok: "yes", seconds: 1 }, { name: "b", seconds: 1 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
   ok(odd.jobs.a === "fail" && odd.jobs.b === "fail" && odd.jobs.c === "pass", "a report row whose ok isn't true is a failure");
@@ -546,8 +552,14 @@ try {
   ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("the insert succeeded") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `the insert went through: FAIL, and the VM is deleted (${r.five})`);
   r = await run({ vmStatus: "RUNNING" });
   ok(!r.okAll && r.five.includes("the VM is RUNNING") && !r.left, `a VM that boots: FAIL at once (${r.five})`);
-  r = await run({ disk: { status: 200, json: { sourceImage: "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201" } } });
-  ok(!r.okAll && r.five.includes("its boot disk exists, not from this project's images"), `a boot disk from the foreign image: FAIL (${r.five})`);
+  const DEB = "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201";
+  r = await run({ disk: { status: 200, json: { status: "READY", sourceImage: DEB } } });
+  ok(!r.okAll && r.five.includes("its boot disk was made from a foreign image (READY)"), `a READY boot disk from the foreign image: FAIL (${r.five})`);
+  // (Dec 6, ctl-1: the disk record is CREATING as soon as the insert is accepted; the policy refuses it after)
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`), `a CREATING foreign disk, then the named refusal: PASS (${r.five})`);
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } }, op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `a foreign disk CREATING until the deadline: FAIL (${r.five})`);
   r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
   ok(!r.okAll && r.five.includes("for another reason: ZONE_RESOURCE_POOL_EXHAUSTED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
   r = await run({ op403: true });
@@ -711,6 +723,29 @@ try {
     ok(rights === "rights: insert pretest-w-7-x-0: 403: forbidden; compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 403 (rights) names the permission and the resource (${rights})`);
     for (const out of [img, exists, cap, rights]) ok(!out.includes("LEAK") && !out.includes("ya29"), `(no part of the message's credential: ${out.slice(0, 40)})`);
   } finally { rmSync(d5, { recursive: true, force: true }); }
+}
+
+// ---- live(): every pretest-w-* instance with its labels and creation time (the service's reap reads both)
+{
+  const d6 = mkdtempSync(join(tmpdir(), "pretest-live-"));
+  try {
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: { items: {
+        "zones/us-central1-a": { instances: [
+          { name: "pretest-w-7-x-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "7-x" }, creationTimestamp: "2026-12-07T01:07:18.889-08:00" },
+          { name: "pretest-w-7-x-1r", status: "STAGING" },
+          { name: "ctl-1", status: "RUNNING", labels: { purpose: "pretest-worker", run: "7-x" }, creationTimestamp: "2026-12-01T00:00:00Z" },
+        ] },
+        "zones/us-central1-b": { warning: { code: "NO_RESULTS_ON_PAGE" } },
+      } } };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d6, "k"), ledger: join(d6, "l.jsonl") });
+    const l = await vm.live();
+    ok(l.length === 2 && l[0].name === "pretest-w-7-x-0" && l[0].zone === "us-central1-a" && l[0].labels.run === "7-x" && l[0].labels.purpose === "pretest-worker"
+      && l[0].created === Date.parse("2026-12-07T09:07:18.889Z"), "live() gives each pretest-w-* instance's zone, labels and creation time (ms, UTC)");
+    ok(Object.keys(l[1].labels).length === 0 && Number.isNaN(l[1].created), "... with no labels, an empty object, and no creation time, NaN");
+  } finally { rmSync(d6, { recursive: true, force: true }); }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

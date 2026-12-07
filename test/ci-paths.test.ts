@@ -1185,3 +1185,11 @@ test("node-tests (with the former engine-node) runs on every pull request (Willi
   assert.equal(engine.engine_full, "true");
   assert.equal(engine.node_tests, "true");
 });
+
+test("node-tests passes the full-tier selection to the scipy long ratchet", () => {
+  const workflow = readFileSync(join(__dirname, "../..", ".github/workflows/ci.yml"), "utf8");
+  const job = workflow.split("\n  node-tests:\n")[1]?.split(/\n  [a-z][a-z0-9-]*:\n/)[0];
+  assert.ok(job, "node-tests job exists");
+  const step = job.split("- name: Node tests,")[1]?.split(/\n      - /)[0];
+  assert.match(step ?? "", /^          SAGEBRUSH_FULL_TIER: \$\{\{ needs\.changes\.outputs\.full \}\}$/m);
+});
