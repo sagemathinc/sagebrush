@@ -1029,7 +1029,7 @@ class Parser {
   tryLhsList(): Target[] | null {
     const save = this.i, saveW = this.witnessDepths.length, level = this.stmtLevel;
     try {
-      return this.lhsList(save);
+      return this.lhsList(save, saveW);
     } catch (e) {
       // not an assignment after all (L[2..3]; is an expression).  An error in Magma's own words (a lexical one, or
       // the statement past a bound), or one inside a statement nested in the target (a function's body in an
@@ -1041,7 +1041,7 @@ class Parser {
     }
   }
 
-  lhsList(save: number): Target[] | null {
+  lhsList(save: number, saveW: number): Target[] | null {
     const out: Target[] = [];
     while (true) {
       const t = this.tryLhs();
