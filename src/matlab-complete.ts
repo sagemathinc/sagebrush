@@ -58,6 +58,7 @@ export function matlabPromptTab(line: string): [string[], string] | null {
 function inString(s: string): boolean {
   let q: string | null = null;
   const brackets: string[] = [];
+  let stmt = 0; // where the statement starts
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) {
@@ -70,22 +71,22 @@ function inString(s: string): boolean {
     if (c === "%") return false;
     if (c === "[" || c === "{" || c === "(") brackets.push(c);
     else if (c === "]" || c === "}" || c === ")") brackets.pop();
+    else if (!brackets.length && (c === ";" || c === "," || c === "\n")) stmt = i + 1;
     if (c === '"') q = c;
-    else if (c === "'" && !transpose(s, i, brackets[brackets.length - 1])) q = c;
+    else if (c === "'" && !transpose(s, i, brackets[brackets.length - 1], stmt)) q = c;
   }
   return q !== null;
 }
 
 // Whether the ' at s[i] is a transpose: a value before it, and no space before it where a space separates elements
-// ([ ] or { }) or makes a command (a statement's first word, then a space)
-function transpose(s: string, i: number, inner: string | undefined): boolean {
+// ([ ] or { }) or makes a command (a statement's first word, then a space; and in a command, fprintf '%s\n' 'x',
+// every argument after it)
+function transpose(s: string, i: number, inner: string | undefined, stmt: number): boolean {
   let j = i - 1;
   while (j >= 0 && (s[j] === " " || s[j] === "\t")) j--;
   if (j < 0 || !/[\w)\]}.'"]/.test(s[j])) return false;
   if (j === i - 1) return true;
   if (inner === "[" || inner === "{") return false;
-  // (a statement's first word, then a space: command syntax, disp 'x')
-  const word = /[A-Za-z]\w*$/.exec(s.slice(0, j + 1));
-  if (word && inner === undefined && /(^|[;,\n])\s*$/.test(s.slice(0, word.index))) return false;
+  if (inner === undefined && /^\s*[A-Za-z]\w*[ \t]+'/.test(s.slice(stmt, i + 1))) return false;
   return true;
 }

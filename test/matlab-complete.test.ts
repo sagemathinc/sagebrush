@@ -94,6 +94,10 @@ test("at the terminal prompt, Tab inside a character vector or string is a tab (
   assert.deepEqual(matlabPromptTab("x = [a 'b "), [["\t"], ""]);
   assert.deepEqual(matlabPromptTab("x = {1 'ab "), [["\t"], ""]);
   assert.deepEqual(matlabPromptTab("disp 'hello "), [["\t"], ""]);
+  // (and in a command, every later spaced quote opens one too: fprintf '<%s>\n' 'x (Codex round 2 on #5339))
+  assert.deepEqual(matlabPromptTab("fprintf '<%s>\\n' 'zer"), [["zer\t"], "zer"]);
+  assert.deepEqual(matlabPromptTab("fprintf '<%s>\\n' 'x "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("y = 1; disp 'a' 'b "), [["\t"], ""]);
   // (outside a literal: a closed one, a transpose, a comment, or nothing typed)
-  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze"]) assert.equal(matlabPromptTab(line), null, line);
+  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze", "fprintf '%s' 'a'; y = x ' * ze"]) assert.equal(matlabPromptTab(line), null, line);
 });
