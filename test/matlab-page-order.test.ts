@@ -31,6 +31,11 @@ test("MATLAB page-order scoping: a redefinition and its reads (src/rename-matlab
   assert.equal(ren("m = [1\n x];\nx = 2;\nk = x", "x", { from: "definition" }), `m = [1\n x];\nx${S}2 = 2;\nk = x${S}2`);
   // (a reader: every occurrence, but fields, strings, comments and command words)
   assert.equal(ren("s.x = x; disp('x') % x\nhold on\nplot(x(end))", "x"), `s.x = x${S}2; disp('x') % x\nhold on\nplot(x${S}2(end))`);
+  // (a name-value argument's name is a label, not the variable: struct(x=3) keeps its field x (audit B1303); its
+  // value, and a comparison x == 3, are reads)
+  assert.equal(ren("disp(isfield(struct(x=3), 'x')); disp(x)", "x"), `disp(isfield(struct(x=3), 'x')); disp(x${S}2)`);
+  assert.equal(ren("y = f(a, x=3, b=x);", "x"), `y = f(a, x=3, b=x${S}2);`);
+  assert.equal(ren("y = f(x == 3);", "x"), `y = f(x${S}2 == 3);`);
   // (the cell's functions have their own workspace)
   assert.equal(ren("y = x;\nfunction z = g(x)\n  z = x;\nend", "x"), `y = x${S}2;\nfunction z = g(x)\n  z = x;\nend`);
 });

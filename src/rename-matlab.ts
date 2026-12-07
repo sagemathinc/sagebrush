@@ -129,6 +129,8 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
     if (t.t !== "id" || t.v !== name || fnBlock >= 0) continue;
     // (a field, s.x; a function handle, @x, names a function)
     if (isOp(prev, ".") || isOp(prev, "@")) continue;
+    // (a name-value argument's name, f(x=3) or f(a, x=3): a label, not the variable (audit B1303))
+    if (depth > 0 && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
     const inBlock = blocks.length > 0;
     const forVar = (prev?.t === "kw" && (prev.v === "for" || prev.v === "parfor")) || (isOp(prev, "(") && toks[k - 2]?.t === "kw" && (toks[k - 2].v === "for" || toks[k - 2].v === "parfor"));
     const catchVar = prev?.t === "kw" && prev.v === "catch";
