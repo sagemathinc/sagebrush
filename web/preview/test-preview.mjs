@@ -27,6 +27,7 @@ function bucket(entries) {
   } };
 }
 test("the agents host serves a release tarball from sagebrush-releases first, the preview copy only if it isn't there", async () => {
+  const { readFileSync } = await import('node:fs');
   const tgz = 'sagebrush-agent-0.8.18.tgz';
   const releases = bucket({ [`agent/${tgz}`]: 'durable bytes' });
   const previews = bucket({ [`agents/agents/${tgz}`]: 'preview bytes', 'agents/agents/sagebrush-agent-0.8.17.tgz': 'preview 0.8.17', 'latex/agents/sagebrush-agent-0.8.18.tgz': 'latex copy', 'agents/agents/index.html': 'page' });
@@ -52,13 +53,16 @@ test("the agents host serves a release tarball from sagebrush-releases first, th
     ['https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.tgz', { PREVIEWS: previews, RELEASES: releases }],
     ['https://agents.sagebrush.cloud/agents/x/sagebrush-agent-0.8.18.tgz', { PREVIEWS: previews, RELEASES: releases }],
     [`https://agents.sagebrush.cloud/x/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases }],
     [`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews }],
   ]) await get(url, env);
   assert.deepEqual(releases.calls, [], 'only the agents host, only agents/sagebrush-agent-X.Y.Z.tgz');
+  assert.equal((await get(`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases })).status, 404, 'a name past the release (.tgz.bak) is not the release');
+  // (the deploy guide and the config name both bindings, for the security review that gates the deploy)
+  assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /two native bucket bindings[\s\S]*`RELEASES` -> `sagebrush-releases`/);
   assert.equal(await (await get(`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases })).text(), 'latex copy');
   assert.equal(await (await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews })).text(), 'preview bytes');
   // (the deployed configuration binds it)
-  const { readFileSync } = await import('node:fs');
   assert.match(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8'), /RELEASES: bindings\.r2\(\{ name: "sagebrush-releases" \}\)/);
   assert.match(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'), /\{ "binding": "RELEASES", "bucket_name": "sagebrush-releases" \}/);
 });

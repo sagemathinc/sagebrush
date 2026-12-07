@@ -6,9 +6,11 @@ lane's fake backend. The initial hosted target is `https://latex.sagebrush.cloud
 
 ## First preview and review gates
 
-The manager deploys `web/preview/cloudflare.config.ts` only after security review by astra3
-and astra5 and limits review by daybreak2. It has one native bucket binding,
-`PREVIEWS` -> `sagebrush-preview`, no secret bindings, and no origin server. Its
+The manager deploys `web/preview/cloudflare.config.ts` only after security review by the
+two security reviewers and a limits review. It has two native bucket bindings, each
+with the platform's full read and write capability: `PREVIEWS` -> `sagebrush-preview`,
+and `RELEASES` -> `sagebrush-releases`, which the code only reads, on the agents host's
+release paths (below). It has no secret bindings and no origin server. Its
 route is `*.sagebrush.cloud/*`; the apex is not an app. The previously configured
 14-day R2 object lifecycle also expires policy sidecars.
 
