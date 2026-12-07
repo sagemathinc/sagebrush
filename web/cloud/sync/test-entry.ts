@@ -2,8 +2,8 @@
 // with sharing's sign-in for sessions, and the two object classes.  It alone
 // turns the test seams on (web/sync/env.ts testMode); no deployed entry does.
 (globalThis as { __SAGEBRUSH_SYNC_TEST__?: boolean }).__SAGEBRUSH_SYNC_TEST__ = true;
-import { disableAccount, handleShare, scheduled as shareScheduled, setPlanSeam } from "../share/server.ts";
-import { handleSync, handleSyncFiles, register, stallCancels, syncScheduled, verifyIO, type Env } from "./server.ts";
+import { disableAccount, handleShare, onAccountPurge, scheduled as shareScheduled, setPlanSeam } from "../share/server.ts";
+import { handleSync, handleSyncFiles, register, stallCancels, syncAccountPurge, syncScheduled, verifyIO, type Env } from "./server.ts";
 import { accountHash } from "../../sync-protocol/protocol.ts";
 import { setGate } from "../../sync/env.ts";
 import { sealBlobToken } from "./blob-token.ts";
@@ -151,6 +151,15 @@ export default {
     // (tests only: the bytes verify's reads delivered, and the bodies it cancelled)
     if (url.pathname === "/__test/verify-io") return Response.json(verifyIO);
     // (tests only: sharing's scheduled job, as the site's scheduled handler runs it beside sync's: its purges run there)
+    // (tests only: sharing's account-deletion hook into sync: "off" unregisters it (an entry that never imported sync),
+    // "fail-once" makes sync's part throw once and then be the real one again, "on" the real one)
+    if (url.pathname === "/__test/purge-hook") {
+      const mode = url.searchParams.get("mode");
+      if (mode === "off") onAccountPurge(null);
+      else if (mode === "fail-once") onAccountPurge(async () => { onAccountPurge(syncAccountPurge); throw new Error("test: sync's part of the purge fails once"); });
+      else onAccountPurge(syncAccountPurge);
+      return Response.json({ ok: true, mode });
+    }
     if (url.pathname === "/__test/share-scheduled") {
       await shareScheduled(env);
       return Response.json({ ok: true });

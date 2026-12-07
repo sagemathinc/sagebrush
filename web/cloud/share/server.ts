@@ -1764,8 +1764,13 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   ]);
   // (an account deletion's purge, kind 'admin': the sync service's part too, through its registered hook (onAccountPurge,
   // sync/server.ts), an internal call to the account's object, never an HTTP route; a failure here leaves the purge
-  // running, retried when its lease ends, and the object takes a repeat of the same request as one)
-  if (admin && accountPurgeHook) await accountPurgeHook(env, account, rid);
+  // running, retried when its lease ends, and the object takes a repeat of the same request as one.  Fails closed: where
+  // sync is bound but its hook was never registered (an entry that didn't import sync/server.ts), the purge waits rather
+  // than finishing an account deletion with its synced data left behind)
+  if (admin) {
+    if (accountPurgeHook) await accountPurgeHook(env, account, rid);
+    else if (env.SYNC_ACCOUNT) throw new Error("the sync service's purge hook isn't registered: the account's purge waits");
+  }
   // (the account's remotes, web/remote: their enrolled keys, before the purge advances, so a failure here leaves it
   // running, retried when its lease ends; skipped where 0009 isn't applied yet)
   await purgeRemotes(env, account);
