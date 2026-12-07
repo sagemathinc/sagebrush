@@ -12,3 +12,9 @@ try:
     print(k(SR(QQ(1)/2)))
 except Exception as e:
     print(type(e).__name__)
+# an extension field refuses every symbolic value, even an integer one (Sage 10.10)
+for v in (SR(2), SR(pi), SR(x)):
+    try:
+        print(k(v))
+    except Exception as e:
+        print(type(e).__name__)

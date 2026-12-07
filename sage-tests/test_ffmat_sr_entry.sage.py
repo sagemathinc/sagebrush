@@ -17,4 +17,10 @@ try:
     print(k(SR(QQ(_sage_const_1 )/_sage_const_2 )))
 except Exception as e:
     print(type(e).__name__)
+# an extension field refuses every symbolic value, even an integer one (Sage 10.10)
+for v in (SR(_sage_const_2 ), SR(pi), SR(x)):
+    try:
+        print(k(v))
+    except Exception as e:
+        print(type(e).__name__)
 
