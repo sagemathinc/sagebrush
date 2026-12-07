@@ -1078,6 +1078,8 @@ class Rects(Primitive):
         if lw is not None and lw == 0:
             edge = None
         lw = 0.8 if lw is None else abs(lw)
+        # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
+        edges = o.get("edgecolors")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
             if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
@@ -1088,10 +1090,11 @@ class Rects(Primitive):
             if a is None or b is None:
                 continue
             c = colors[i % len(colors)] if colors else fill
+            e = edges[i % len(edges)] if edges else edge
+            wd = lws[i % len(lws)] if lws else lw
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % (lws[i % len(lws)] if lws else lw))
-                if edge and (lws[i % len(lws)] if lws else lw) != 0 else ""))
+                ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if e and e != "none" and wd != 0 else ""))
         return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):

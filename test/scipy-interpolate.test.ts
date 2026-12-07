@@ -100,7 +100,7 @@ for kind in ['linear', 'nearest', 'nearest-up', 'previous', 'next']:
                 if key(f, xn) != key(lambda v: _Interpolator1D.__call__(f, v), xn):
                     bad += 1
                     print('differs', kind, y.dtype, axis, fk, xn)
-fast = sum(interp1d(x, ys[0][0], kind=k, bounds_error=False)._evaluate_points([0.25, 9.0]) is not None
+fast = sum(interp1d(x, ys[0][0], kind=k, bounds_error=False)._evaluate_points([0.25, 9.0], (2,))[0] is not None
            for k in ['linear', 'nearest', 'nearest-up', 'previous', 'next'])
 print(n, bad, fast)
 xs = np.array([0.0, 1.0, 1.0, 2.0]); yv = np.array([[1.0, 2.0, 3.0, 4.0]])
@@ -144,4 +144,72 @@ y = np.arange(65536.).reshape(8, 8192)
 print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
 `);
   assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)", ""].join("\n"));
+});
+
+test("interp1d's linear points on 1-d data in one runtime call: the general path's result, view, bytes and errors", () => {
+  // (a delay solver's history lookup and its neighbours, each compared with _Interpolator1D.__call__: type, dtype,
+  // shape, strides, flags and raw bytes (NaN payloads kept), or the error; the runtime call refuses what the loop did
+  // not take (a fill of None or of two values, a non-bool bounds_error), strided or reversed data are still exact,
+  // and an interpolator turned to extrapolate keeps np.interp's ends; a scalar's result is master's 0-d view of its
+  // one-column rows)
+  const out = py(`
+import numpy as np, struct
+from scipy.interpolate import interp1d, _Interpolator1D
+def key(f, xn):
+    try:
+        r = f(xn)
+    except Exception as e:
+        return ('E', type(e).__name__, str(e))
+    return (type(r).__name__, str(r.dtype), r.shape, r.strides, r.flags.owndata, r.flags.writeable, r.tobytes().hex())
+pay = struct.unpack('>d', bytes.fromhex('fff8000000000042'))[0]
+x = np.array([0.0, 0.5, 0.5, 1.0, 2.0, 4.0])
+y = np.array([1.0, -0.0, 3.0, pay, 1e308, -1e308])
+def make(m):
+    f = interp1d(x, y, bounds_error=False, fill_value=np.array([y[-1]]))
+    if m == 1: f._fill_value_below = None
+    elif m == 2: f.bounds_error = 0
+    elif m == 3:
+        xx = np.zeros(12); xx[::2] = x; f.x = xx[::2]
+        yy = np.zeros(18); yy[::3] = y; f.y = yy[::3]
+    elif m == 4: f.y = y[::-1]
+    elif m == 5: f._fill_value_above = np.array([1.0, 2.0])
+    elif m == 6: f.fill_value = 'extrapolate'
+    elif m == 7: f.bounds_error = True
+    return f
+pts = [-1.0, 0.0, 0.25, 0.5, 0.75, 1.5, 3.0, 4.0, 9.0, float('nan'), pay, -0.0, 5e-324, float('inf')]
+xns = pts + [np.float64(0.3), np.array(2.5), np.array([0.1, 3.0, 7.0]), [0.6, -2.0], [0.2] * 16]
+n = bad = 0
+for m in range(8):
+    f = make(m)
+    for xn in xns:
+        n += 1
+        if key(f, xn) != key(lambda v: _Interpolator1D.__call__(f, v), xn):
+            bad += 1
+            print('differs', m, xn)
+h = interp1d(x, y, bounds_error=False, fill_value=y[-1])
+r = h(1.5)
+print(n, bad, r.shape, r.base.shape, r.flags.owndata, r.tobytes().hex())
+# (an infinite slope: the right knot's value where the left one's is NaN, and equal infinite ends their value)
+inf = float('inf')
+k = interp1d([0.0, 1.0, 2.0, 3.0], [-inf, 5.0, inf, inf])
+print([float(k(v)) for v in (0.5, 1.5, 2.5)], [float(v) for v in k([0.5, 2.5])])
+# (an instance's own _finish_y is called once, as for any other call, whatever it returns; a signaling NaN fill
+# comes back with its bits, as SciPy's (master's Python rows gave those once warmed, a quieted NaN when cold))
+c = interp1d([0.0, 1.0], [0.0, 1.0], bounds_error=False)
+calls = []
+c._finish_y = lambda y, shape: calls.append(shape) or ("custom" if len(calls) > 1 else None)
+snan = np.frombuffer(bytes.fromhex("560000000000f07f"), dtype="<f8").copy()
+print(c(0.5), calls, interp1d([0.0, 1.0], [0.0, 1.0], bounds_error=False, fill_value=snan)(-1.0).tobytes().hex())
+# (the runtime call refuses a shape that is not non-negative ints of the points' count)
+import _numpy
+xa = np.array([0.0, 1.0])
+print([_numpy.interp1d_linear_points([0.5] * 4, xa, xa, True, None, None, None, s) for s in ((-2, -2), (2.5, 1.6), (3,))])
+`);
+  assert.equal(out, [
+    "152 0 () (1, 1) False 420000000000f8ff",
+    "[-inf, inf, inf] [-inf, inf]",
+    "None [()] 560000000000f07f",
+    "[None, None, None]",
+    "",
+  ].join("\n"));
 });

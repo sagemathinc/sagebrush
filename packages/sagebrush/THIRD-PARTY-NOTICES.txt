@@ -273,6 +273,19 @@ and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
 `trapezoid`, `cumulative_trapezoid` and `simpson`.
 
+`lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
+(`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
+`cfode`, `stoda`, `prja`, `solsy`, `intdy`, `ewset`, `vmnorm` and `fnorm`).
+Its `odeint` driver, infodict, messages and public wrapper follow SciPy's
+`scipy/integrate/_odepackmodule.c` and `_odepack_py.py`, preserving step
+sequences, evaluation counts and results. The pinned source commit is
+`e4e854eaa8f18d807cd3496028e257e36caa93cc`. The LU follows the documented
+partial-pivoting algorithm in an experimentally pinned arithmetic order;
+no OpenBLAS implementation was ported.
+Sagebrush retains critical-time bounds in both directions and allocates
+dense workspace only upon a switch to BDF; those established behaviors
+take precedence where SciPy's wrapper differs.
+
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
@@ -388,6 +401,17 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+### ODEPACK (public domain)
+
+The LSODA solver that `lib/scipy/_lsoda.py` ports through SciPy is
+A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
+Livermore National Laboratory; the 12 November 2003 version at
+https://netlib.org/odepack/). Work performed under the auspices of the
+U.S. Department of Energy by the Lawrence Livermore National Laboratory
+under contract No. W-7405-Eng-48. LLNL states that ODEPACK's solvers
+"are in the public domain and are freely available"
+(https://computing.llnl.gov/projects/odepack).
 
 ### scikit-learn (BSD 3-Clause)
 
