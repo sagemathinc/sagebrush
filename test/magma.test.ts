@@ -638,7 +638,7 @@ test("functions take the values of their free variables when they are defined", 
   assert.throws(() => magmaToPython("function f() t := 1; local x; return t; end function;"), MagmaSyntaxError);
   assert.throws(() => magmaToPython("local x;"), MagmaSyntaxError);
   // func< > likewise
-  assert.match(py("h := func< t | t + c >;\nc := 2;"), /\(lambda t, \*, c=_m\._capture\(lambda: c, "c", \(1, 20\)\): _m\._add\(t, \(c if c is not _mU else _m\._missing\("c", \(1, 20\)\)\), \(1, 18\)\)\)/);
+  assert.match(py("h := func< t | t + c >;\nc := 2;"), /_m\._func\(lambda t, \*, c=_m\._capture\(lambda: c, "c", \(1, 20\)\): _m\._add\(t, \(c if c is not _mU else _m\._missing\("c", \(1, 20\)\)\), \(1, 18\)\), "h", 1, "t"\)/);
   // assigned of a global is false; read first, then assigned: rejected
   assert.match(py("function f() return assigned a; end function;"), /return _m\._first\(False\)|return False/);
   assert.match(py("function f() x := a; a := 1; return x; end function;"), /^_m\._compile_error\(1, 22, "Imported environment value 'a' cannot be used as a local"\)$/m);

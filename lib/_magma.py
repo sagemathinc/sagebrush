@@ -95,12 +95,18 @@ def _where(line, col, frames=""):
 # assignment of it named (h := function ...), or the name it was defined with; one never named is [file:line],
 # the line its definition starts on (in a session, <main> and that line counted without the empty ones).
 
+def _names(names):
+    """a function's parameter names, given as one string "a,b" (the translator's form)"""
+    return tuple(names.split(",")) if names else ()
+
+
 def _frame(e, label, line, names, values, pos):
     """e leaving a call of a user function (its def's handler, or _func's): its frame put first among those e
     has met (the innermost first met, so outermost first in the end); the innermost also gives where in its
     body the error happened (pos: the statement's start, for an error without a place of its own)."""
     if isinstance(e, _UserError):
         return
+    names = _names(names)
     frames = getattr(e, "_mframes", None)
     if frames is None:
         frames = []
@@ -114,7 +120,7 @@ def _frame(e, label, line, names, values, pos):
 
 def _func(f, label, line, names):
     """func< params | body >: the lambda, its calls' frames given as a function's are (_frame)."""
-    n = len(names)
+    n = len(_names(names))
 
     def call(*args, **kw):
         if len(args) != n:
@@ -129,7 +135,7 @@ def _func(f, label, line, names):
 
 def _fninfo(f, names, procedure):
     """A user function's parameters, for printing it as Magma's Minimal level does."""
-    f._mparams = tuple(names)
+    f._mparams = _names(names)
     f._mproc = procedure
     return f
 

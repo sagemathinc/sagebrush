@@ -1390,7 +1390,7 @@ class Parser {
         });
         this.emit("except Exception as _mfe:");
         this.block(() => {
-          this.emit(`_m._frame(_mfe, ${frameLabel(frame)}, ${frame.line}, ${JSON.stringify(p.names)}, (${p.py.map((v) => v + ", ").join("")}), _mpos)`);
+          this.emit(`_m._frame(_mfe, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, (${p.py.map((v) => v + ", ").join("")}), _mpos)`);
           this.emit("raise");
         });
       });
@@ -1427,7 +1427,7 @@ class Parser {
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
     // (how the function prints in a frame: function(x) ... end function)
-    lines.push(`_m._fninfo(${name}, ${JSON.stringify(p.names)}, ${fn.procedure ? "True" : "False"})`);
+    lines.push(`_m._fninfo(${name}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"})`);
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
     return lines;
@@ -1920,7 +1920,7 @@ class Parser {
         if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
-        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${JSON.stringify(p.names)})`;
+        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)})`;
       }
       this.fail("proc<...> is not supported yet");
     }
@@ -2391,6 +2391,8 @@ interface Frame {
   label: string | null;
   line: number;
 }
+// (a function's parameter names as one string, "a,b", not a list: no nesting the parser's depth bound counts)
+const paramNames = (names: string[]) => JSON.stringify(names.join(","));
 const frameLabel = (f: Frame) => (f.label === null ? "None" : JSON.stringify(f.label));
 
 interface Target {
