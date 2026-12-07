@@ -21,6 +21,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   const states = new Map<string, CellState>();
   const log: string[] = [];
   const toggles = new Map<string, number>();
+  const runs = new Map<string, number>();
   let n = 0;
   const r = new Reactive({
     cells: () => cells,
@@ -51,6 +52,9 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
       // (files: `# r:F` reads F, `# w:F` writes it, `# w:F if _=cK` only when its _ comes from cK)
       const reads = [...code.matchAll(/# r:(\w+)/g)].map((m) => m[1]);
       const writes = [...code.matchAll(/# w:(\w+)(?: if _=(c\d+))?/g)].filter((m) => !m[2] || new RegExp(`(^| )_=${m[2]}( |$)`).test(r.graph.outputProviders().get(id) ?? "")).map((m) => m[1]);
+      // (`# w2:F`: writes F from its second run on, as a cell writing only once its input changed)
+      runs.set(id, (runs.get(id) ?? 0) + 1);
+      if (runs.get(id)! > 1) for (const m of code.matchAll(/# w2:(\w+)/g)) writes.push(m[1]);
       return { ok: true, ms, shown, ...(reads.length || writes.length ? { files: { reads, writes } } : {}) };
     },
     forget: async (names) => {
@@ -1002,4 +1006,32 @@ test("output names: a run tells the graph what showed only when it changes, not 
   g.setShown = (...a: Parameters<typeof orig>) => { calls++; return orig(...a); };
   await nb.r.runAll();
   assert.ok(calls <= 5, `${calls} setShown calls for 200 cells that show nothing`);
+});
+
+// ---- Codex's final round on #5451
+
+test("follow-ups: a later round's closure doesn't run again a cell that already ran in the action: stale instead (Codex final 1)", async () => {
+  // (c0 starts writing A; A's reader c1 then writes B; B's reader c2, in a later round, leads to c3, which ran with c0)
+  const nb = notebook(["ready = 1", "b = 0 # r:A # w2:B", "value = 1 # r:B", "j = value + ready"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.log.length = 0;
+  nb.set(0, "ready = 2 # w:A");
+  await nb.r.run(["c0"]);
+  assert.ok(nb.log.includes("c2"), JSON.stringify(nb.log));
+  assert.equal(nb.log.filter((c) => c === "c3").length, 1, JSON.stringify(nb.log));
+  assert.ok(nb.r.stale.has("c3"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
+});
+
+test("follow-ups: what reads a cell left stale is stale too, not current (Codex final 2)", async () => {
+  const nb = notebook(["ready = 1", "b2 = 0 # r:A # w2:B", "c3 = 0 # r:B # w2:C", "content = ready # r:C", "print(content)"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.log.length = 0;
+  nb.set(0, "ready = 2 # w:A");
+  await nb.r.run(["c0"]);
+  assert.ok(nb.log.includes("c2"), JSON.stringify(nb.log));
+  assert.ok(nb.r.stale.has("c3") && nb.r.stale.has("c4"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
 });
