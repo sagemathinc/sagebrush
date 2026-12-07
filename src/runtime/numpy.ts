@@ -6883,6 +6883,51 @@ newBuiltinModule("_numpy", (m) => {
     }
     return out;
   });
+  // np.interp(x, xp, fp) of one Python float x, left, right and period None (lib/numpy's first check): its float64
+  // scalar, as interp_f64 of the 0-d array then r[()] give it; or null where lib/numpy would not take that path or
+  // would convert first: xp not exactly a float64 1-d ndarray, fp not exactly a real-float 1-d ndarray of the same
+  // length n, 0 < n < 2**31
+  fn("interp_float", (x: any, xp: any, fp: any) => {
+    let v: number;
+    if (typeof x === "number" && !Number.isInteger(x)) v = x;
+    else if (x instanceof Obj.FloatBox && Obj.typeOf(x) === T.float) v = x.v;
+    else return null;
+    if (!(xp instanceof NDArray) || Obj.typeOf(xp) !== A || xp.dt !== D.float64 || xp.shape.length !== 1) return null;
+    if (!(fp instanceof NDArray) || Obj.typeOf(fp) !== A || fp.dt.kind !== "f" || fp.dt.cplx || fp.shape.length !== 1) return null;
+    const n = xp.shape[0];
+    if (n === 0 || fp.shape[0] !== n || n >= 2 ** 31) return null;
+    const ad = xp.data, fd = fp.data, ao = xp.offset, as = xp.strides[0], fo = fp.offset, fs = fp.strides[0];
+    const first = ad[ao], last = ad[ao + (n - 1) * as];
+    // (interp_f64's steps for one value, lo and hi fp's ends)
+    let r: number;
+    if (v !== v) r = NaN;
+    else if (v < first) r = fd[fo];
+    else if (v > last) r = fd[fo + (n - 1) * fs];
+    else {
+      let l = 0, h = n;
+      while (l < h) {
+        const m = (l + h) >>> 1;
+        if (v < ad[ao + m * as]) h = m;
+        else l = m + 1;
+      }
+      const j = l - 1;
+      const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+      if (j >= n - 1 || v === x0) r = y0;
+      else {
+        const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+        const slope = (y1 - y0) / (x1 - x0);
+        r = slope * (v - x0) + y0;
+        if (r !== r) {
+          r = slope * (v - x1) + y1;
+          if (r !== r && y0 === y1) r = y0;
+        }
+      }
+    }
+    // (stored in a float64 buffer and read back as r[()] reads its 0-d result)
+    const buf = new Float64Array(1);
+    buf[0] = r;
+    return pyScalarOf(D.float64, buf, 0);
+  });
   // interp1d's point-by-point linear path (lib/scipy's _evaluate_points for kind 'linear' on 1-d data): vs a list of
   // Python floats, x and y the interpolator's, ext whether it extrapolates, else be its bounds_error and below and
   // above its fill values; shape, where not null, _finish_y's for the points.  Each point by np.interp's steps (as
