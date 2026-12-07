@@ -14,6 +14,7 @@
 // with an https address becomes a link to it, opened in a new tab: nothing
 // is embedded or fetched until a person clicks it.
 
+import { decodeHTMLAttribute } from "entities/decode";
 import { PixelBudget, dataUrl, imageSize, pictureKey } from "./image-size";
 import { filePathOf, isFileEntry } from "./workspace/image-store";
 import type { Shown } from "./workspace/image-urls";
@@ -77,6 +78,37 @@ export interface SafeOptions {
   /** the folder of the document these attachments belong to (image-store.ts imageFolder of its owner): only references
    * into it are followed. Without it, no file attachment is shown. */
   fileFolder?: string | null;
+  /** CoCalc's site, on the per-project entry inside cocalc.ai only (plan v3.24 §7, "https://cocalc.ai"): a CoCalc
+   * notebook's pasted picture (`/blobs/<name>?uuid=<uuid>`) is shown from there, fetched without credentials. Without
+   * it (any other page), such a picture is a placeholder naming CoCalc. */
+  cocalcBlobs?: string | null;
+}
+
+// A CoCalc notebook's pasted picture (plan v3.24 §7, sagebrush#4192): `/blobs/<name>?uuid=<uuid>`, served by CoCalc
+// without auth (the uuid is the capability). Only that exact form: a plain file name (not only dots: `..` would climb
+// to the site's root), then the uuid and nothing else, in that case (CoCalc writes them lower case; `/BLOBS/`, `UUID=`
+// or an upper-case uuid is not one). An address is read as the browser reads an attribute value (cocalcBlobSrc), and
+// only then checked.
+const COCALC_BLOB = /^\/blobs\/(?!\.+\?)([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
+/** A CoCalc pasted picture's address on CoCalc's site (`cocalcBlobs`), or null: not such a picture, or not on the entry. */
+export function cocalcBlobUrl(src: string, origin: string | null | undefined): string | null {
+  const m = COCALC_BLOB.exec(src.trim());
+  if (!m || !origin || !COCALC_ORIGIN.test(origin)) return null;
+  return `${origin}/blobs/${encodeURIComponent(m[1])}?uuid=${m[2]}`;
+}
+/** Whether an address is a CoCalc pasted picture's (`/blobs/<name>?uuid=<uuid>`). */
+export const isCocalcBlob = (src: string) => COCALC_BLOB.test(src.trim());
+/** An attribute value as the browser reads it (the HTML spec's attribute decoding, by the entities package: a
+ * reference without its semicolon is left as written before `=` or a letter or digit), for the picture check. Never
+ * used for anything written out: only to see whether a source is CoCalc's form. */
+export const cocalcBlobSrc = (raw: string) => decodeHTMLAttribute(raw);
+/** A CoCalc pasted picture, as markup: on the entry, the picture from CoCalc's site, with no credentials (CORS
+ * anonymous) and no referrer; elsewhere, a placeholder. */
+export function cocalcBlobMarkup(src: string, alt: string, o: SafeOptions, attrs = ""): string {
+  const url = cocalcBlobUrl(src, o.cocalcBlobs);
+  if (url === null) return `<span class="cocalc-blob" title="A picture pasted in CoCalc: open this notebook in CoCalc to see it">[picture in CoCalc${alt ? `: ${esc(alt)}` : ""}]</span>`;
+  return `<img src="${esc(url)}" alt="${esc(alt)}" crossorigin="anonymous" referrerpolicy="no-referrer"${attrs}>`;
 }
 
 // whether a link or an image address is harmless (control characters and spaces, which browsers ignore inside a scheme, are taken out first)
@@ -218,13 +250,16 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       if (!VOID.has(name)) out += `</${name}>`;
       continue;
     }
-    let attrs = "", src = "", alt = "";
+    let attrs = "", src = "", alt = "", rawSrc = "";
     const seen = new Set<string>();
     for (const a of (m[3] ?? "").matchAll(ATTR)) {
       const an = a[1].toLowerCase();
       if (seen.has(an) || (!GLOBAL.includes(an) && !allowed.includes(an))) continue;
       seen.add(an);
       const raw = a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2];
+      if (an === "src") rawSrc = cocalcBlobSrc(raw);
+      // (a CoCalc pasted picture: written below, from its own checked form)
+      if (an === "src" && name === "img" && isCocalcBlob(rawSrc)) continue;
       const v = attribute(name, an, decodeEntities(raw), o);
       if (v === null) continue;
       if (an === "src") src = v;
@@ -233,6 +268,10 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
     }
     // (an outside link opens in another tab, without a handle on this one)
     if (name === "a" && /^https?:/i.test(/ href="([^"]*)"/.exec(attrs)?.[1] ?? "")) attrs += ' target="_blank" rel="noopener noreferrer"';
+    if (name === "img" && isCocalcBlob(rawSrc)) {
+      out += cocalcBlobMarkup(rawSrc, alt, o, attrs.replace(/ alt="[^"]*"/, ""));
+      continue;
+    }
     if (name === "img" && !/ src="/.test(attrs)) continue;
     // (the address as checked, any case of its scheme: SEC-3BC-1)
     if (name === "img" && o.remote === "click" && /^https?:/i.test(src)) {

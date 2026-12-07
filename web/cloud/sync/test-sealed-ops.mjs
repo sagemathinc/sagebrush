@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
@@ -46,7 +46,6 @@ async function section(name, fn, ms = 120_000) {
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const e2eIdOf = (id) => idOfBytes(Uint8Array.from(Buffer.from(hashOf(id).slice(0, 32), "hex")));
 const text = (b) => new TextDecoder().decode(b);
-const PURGE_KEY = "purge-key";
 const A = "5ea1ed00-0001-4e2e-8e2e-e2e2e2e2e201"; // the main account
 const N = "5ea1ed00-0002-4e2e-8e2e-e2e2e2e2e202"; // no key chain yet
 const R = "5ea1ed00-0003-4e2e-8e2e-e2e2e2e2e203"; // read-only
@@ -70,21 +69,24 @@ const MR = "5ea1ed00-0013-4e2e-8e2e-e2e2e2e2e213"; // a manifest held past its f
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY, LIMITS_KEY: "limits-key" };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
+// (every account's plan, from the test entry's plan seam: the test_plans table, written below)
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
-const cocalc = async () => Response.json(plan);
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
-const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
+const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: id + "9", simple: { limit: 1_000_000, period: 60 } } });
 const listed = [A, N, R, P, S, X, Y, Z, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("4101") },
-    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], outboundService: cocalc, ratelimits: ratelimits("4102") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_AGENT: "1", GRANT_TAG_KEY: "grant-tag-key", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
   ],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
 // (this repository's copy: sharing's migrations as every suite here applies them, both directories, test-harness.mjs)
 await migrate(db);
+await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+const setPlan = (a, l) => db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2) ON CONFLICT(account_id) DO UPDATE SET plan = ?2").bind(a, JSON.stringify(l)).run();
+for (const a of listed.split(",")) await setPlan(a, plan);
 const at = (origin, path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
 async function signIn(id, origin = SITE) {
   const r = await at(origin, "/auth/dev", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: id }) });
@@ -114,11 +116,6 @@ async function until(f, ms = 15_000) {
   }
   return false;
 }
-const signedPost = (key, path, body, ts = Math.floor(Date.now() / 1000)) => at(SITE, path, {
-  method: "POST",
-  headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", key).update(`${ts}\nPOST\n${path}\n${body}`).digest("hex") },
-  body,
-});
 
 // ---- a device's side, with the E2E core
 const AUD = "https://dev.sagebrush.space";
@@ -860,8 +857,7 @@ await section("files in the clear: no key chain begins over them, and none lands
   // (a manifest past its first check, held before its write, while genesis lands: refused at the write, no row. Its
   // chunks, held in the clear, would refuse genesis themselves: dropped meanwhile (a seam), so the write's own check
   // is what decides; without it, the write would fail on the missing chunks instead)
-  const keep = plan.max_file_bytes;
-  plan.max_file_bytes = 64 << 20;
+  await setPlan(MR, { ...plan, max_file_bytes: 64 << 20 });
   try {
     const smr = await enabled(MR);
     const c1 = randomBytes(8 << 20), c2 = randomBytes(1 << 20), all = Buffer.concat([c1, c2]);
@@ -878,7 +874,7 @@ await section("files in the clear: no key chain begins over them, and none lands
     const mrb = await mr.json().catch(() => ({}));
     ok(mr.status === 409 && mrb.reason === "sealed_account" && (await seamAll(MR, {})).plain_files === 0, "a manifest held past its first check while genesis lands: refused at its write (409, sealed_account), no row: " + J({ status: mr.status, body: mrb }));
   } finally {
-    plan.max_file_bytes = keep;
+    await setPlan(MR, plan);
   }
 });
 

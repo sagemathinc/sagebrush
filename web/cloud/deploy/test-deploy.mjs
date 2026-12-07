@@ -1168,13 +1168,12 @@ test("RELAY_EMAIL_DOMAIN: the DEV config's domain, dev-output.expected.json's an
   assert.deepEqual(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), { type: "text", value: "sagemath.com" });
 });
 
-test("REMOTE_TIERS: the DEV config's tiers, dev-output.expected.json's and the fixture's are the same, exactly admin", () => {
+test("REMOTE_TIERS (CoCalc tiers, gone with CoCalc's sign-in): bound nowhere, in the config, dev-output.expected.json or the fixture", () => {
   const root = fileURLToPath(new URL("../../..", import.meta.url));
-  const bound = [...readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8").matchAll(/REMOTE_TIERS: bindings\.text\("([^"]*)"\)/g)].map((m) => m[1]);
-  assert.deepEqual(bound, ["admin"]);
+  assert.ok(!readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8").includes("REMOTE_TIERS"));
   const find = (o) => (o && typeof o === "object" ? (o.REMOTE_TIERS ?? Object.values(o).map(find).find((x) => x !== undefined)) : undefined);
-  assert.deepEqual(find(expected), { type: "text", value: "admin" });
-  assert.deepEqual(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), { type: "text", value: "admin" });
+  assert.equal(find(expected), undefined);
+  assert.equal(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), undefined);
 });
 
 test("text bindings: every one the config gives DEV is in dev-output.expected.json and the fixture, with its DEV value, and no other", () => {

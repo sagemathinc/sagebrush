@@ -255,6 +255,43 @@ print(g)
   ].join("\n"));
 });
 
+test("sympy: a complex result (SymPy's I) is refused by name, wherever it appears, never left to fail when printed", () => {
+  const out = py(`
+from sympy import Rational, Integer
+from sympy.abc import X, Y
+from sympy import Float
+print((X**Rational(1, 3)).subs(X, -8), (X**1.5).subs(X, 4), Integer(2)**Rational(1, 2), (X**0.5 + Y).subs(X, 4), (X**2).subs(X, -4))
+real = lambda c: (X**Rational(1, 2) - Y**Rational(1, 2) + c).subs([(X, -4), (Y, -4)])
+print(real(0.5), (X**0.5).subs(X, float("nan")), (Y + X**0.5 - X**0.5).subs(X, -4), Integer(4)**0.5, real(1.0) == 1, real(0.5) + 1)
+for f in (lambda: real(1e-200)**2, lambda: round(real(2.675), 2)):
+    try:
+        f()
+    except NotImplementedError:
+        print("NotImplementedError")  # (SymPy: 1.00000000000000e-400, 2.68; refused as before)
+for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4), lambda: (X**1.5).subs(X, -1), lambda: (X**0.5 + Y).subs(X, -4),
+          lambda: (Y*X**Rational(1, 2)).subs(X, -4), lambda: Integer(-4)**0.5, lambda: Float(-4)**0.5, lambda: (-4)**Float(0.5)):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" (in")[0])  # (SymPy: 2.0*I, 2*I, -1.0*I, Y + 2.0*I, 2*I*Y, 2.0*I, 2.0*I, 2.0*I)
+`);
+  assert.equal(out, [
+    "2*(-1)**(1/3) 8.00000000000000 sqrt(2) Y + 2.0 16",
+    "0.500000000000000 nan Y 2.00000000000000 False 1.50000000000000",
+    "NotImplementedError",
+    "NotImplementedError",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "",
+  ].join("\n"));
+});
+
 test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
   // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
   // 5000-entry lists would be 25 million entries, refused before they are built)
@@ -374,4 +411,92 @@ print((t + Rational(1, 2))**2, Rational(1, 3)*t)
     "(t + 1/2)**2 t/3",
     "",
   ].join("\n"));
+});
+
+test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import sympify, Rational, Float, Integer, Symbol, diff
+print(sympify("1/10"), sympify("1e-3"), sympify("1e-3", rational=True), sympify("0.5", rational=True), sympify(" 2 "))
+print(sympify("x**2 - 4"), sympify("2*x + 3*y"), sympify("(x+1)/3"), sympify("x^2"), sympify("-x + 2.5"))
+print(sympify("-x**2"), sympify("2**3**2"), sympify("x/2/3"), sympify("2*-x"), sympify("(x+1)**-1"), sympify(".5"), sympify("3e2"))
+for bad in ("import os", "x y", "2**", ""):
+    try:
+        sympify(bad)
+    except ValueError as e:
+        print(type(e).__name__)
+print(Rational(13, 32) < 0, Rational(13, 32) > 0, Rational(1, 3) <= Rational(1, 3), Float(0.5) < Rational(1, 2), Rational(1, 2) >= 0.5, 2 > Rational(1, 3))
+q = Symbol("q")
+r = (q/3 + 1).subs(q, Rational(1, 2))
+print(r, r < r + Rational(1, 10**20), sympify("1/10") < sympify("0.2"))
+X = Symbol("X")
+s = diff((Integer(1)/4)*X*(1 - X/20)*(X/2 - 1), X).subs(X, 3)
+print(s, s < 0)
+print(sympify("3**-1"), sympify("2**-2"), sympify("(-2)**-3"), sympify("3**-1") < Rational(1, 3), sympify("2**-2") == Rational(1, 4), sympify("x**-2"))
+print(Rational(1, 10) < Float(0.1), Float(0.1) > Rational(1, 10), Rational(1, 10) > Float(0.1), Float(0.1) < Rational(1, 10), Rational(1, 10) == Float(0.1))
+print(Rational(1, 10) < 0.1, 0.1 > Rational(1, 10), 0.1 < Rational(1, 10), sympify("0.1", rational=True) < sympify("0.1"))
+print(sympify("alpha + theta*mu"), sympify("x1 + delta"), sympify(" True"), sympify("False"), sympify("None"))
+`);
+  assert.equal(out, [
+    "1/10 0.00100000000000000 1/1000 1/2 2",
+    "x**2 - 4 2*x + 3*y x/3 + 1/3 x**2 2.5 - x",
+    "-x**2 512 x/6 -2*x 1/(x + 1) 0.500000000000000 300.000000000000",
+    "SympifyError",
+    "SympifyError",
+    "SympifyError",
+    "SympifyError",
+    "False True True False True True",
+    "7/6 True True",
+    "13/32 False",
+    "1/3 1/4 -1/8 False True x**(-2)",
+    "True True False False False",
+    "True True False True",
+    "alpha + mu*theta delta + x1 True False None",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a decimal sympify can't hold as a float (more than 15 digits, past the range) is refused, and NaN comparisons raise TypeError, as SymPy 1.14's", () => {
+  const out = py(`
+from sympy import sympify, Rational, Float
+print(sympify("0.1"), sympify("12345678901234.5"), sympify("1.5e300"), sympify("0.000000000000000000001"), sympify("0.0"), sympify("1e-5"))
+print(Rational(1, 2) < float("inf"), Rational(1, 2) > float("-inf"), Float(1.0) < float("inf"))
+for f in (lambda: sympify("1.0000000000000001") > 1, lambda: sympify("1e-400") > 0, lambda: sympify("1e309") != float("inf"), lambda: sympify("1e-310"),
+          lambda: sympify("1.000000000000000"), lambda: Rational(1, 2) < float("nan"), lambda: float("nan") > Rational(1, 2), lambda: Float(float("nan")) <= Rational(1, 3)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        # (SymPy: True, True, True, 1.00000000000000e-310 and 1.000000000000000, its Floats keeping these digits)
+        print("NotImplementedError", str(e).split(",")[0])
+    except TypeError as e:
+        print("TypeError", e)
+`);
+  assert.equal(out, [
+    "0.100000000000000 12345678901234.5 1.50000000000000e+300 1.00000000000000e-21 0.0 1.00000000000000e-5",
+    "True True True",
+    "NotImplementedError sympify of 1.0000000000000001",
+    "NotImplementedError sympify of 1e-400",
+    "NotImplementedError sympify of 1e309",
+    "NotImplementedError sympify of 1e-310",
+    "NotImplementedError sympify of 1.000000000000000",
+    "TypeError Invalid NaN comparison",
+    "TypeError Invalid NaN comparison",
+    "TypeError Invalid NaN comparison",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a comparison with a symbol and sympify of a function call are refused by name", () => {
+  const out = py(`
+from sympy import sympify, Symbol
+for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I")**2, lambda: sympify("x + E"),
+          lambda: sympify("2*pi"), lambda: sympify("gamma + 1"), lambda: sympify("0**-1"), lambda: sympify("x + True")):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])
+`);
+  assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sin(...))",
+    "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
+    "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
+    "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });

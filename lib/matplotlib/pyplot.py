@@ -1079,6 +1079,9 @@ def _snapshot(p):
     import copy
     q = copy.copy(p)
     q.options = type(p.options)(p.options)
+    # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
+    # L.legend_handles) shows that, not the artist's)
+    q.options.pop("entry_label", None)
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
@@ -3791,7 +3794,9 @@ class Axes:
         """A legend of the labelled artists (labels starting with _ left out),
         or legend(labels), legend(handles, labels), legend(handles=...),
         as matplotlib's; its entries are those of the moment it is called,
-        each artist as it is then.  Returns the Legend (matplotlib.legend)."""
+        each artist as it is then.  fontsize= (points or a named size) or
+        prop={'size': ...} sizes the entries.  Returns the Legend
+        (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
             labels = args[0]
@@ -3802,7 +3807,8 @@ class Axes:
         if handles is not None:
             prims = [_handle_prim(h) for h in handles]
             if labels is None:
-                labels = [p.options.get("label_given", p.options.get("label")) for p in prims]
+                # (entry_label: an artist whose handle has a label of its own, a 3-D collection's)
+                labels = [p.options.get("entry_label", p.options.get("label_given", p.options.get("label"))) for p in prims]
             entries = [(p, str(s)) for p, s in zip(prims, labels) if s is not None]
         elif labels is not None:
             labels = list(labels)  # (a string: its characters, as matplotlib's)
@@ -3812,6 +3818,10 @@ class Axes:
         else:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
+        fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
+        if prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
+            # (font properties other than the size: refused, rather than drawn without them)
+            kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
         # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
@@ -3839,11 +3849,18 @@ class Axes:
                 raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
         # (every value made before the Axes changes: a title whose str() fails leaves the legend there was)
         title = None if title is None else str(title)
-        pad = None if pad is None else float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
+        # (the entries' size as matplotlib's Legend takes it: prop's size over fontsize; a prop without one, and no
+        # fontsize, rcParams["legend.fontsize"]; points or a name, at least 1)
+        from matplotlib.text import _font_size
+        if prop is not None:
+            size = _font_size(prop["size"] if "size" in prop else rcParams.get("legend.fontsize", "medium"))
+        else:
+            size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
+        pad = None if pad is None else float(pad) * size * PT  # (in font sizes: the legend's own)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad)
+                     None if anchor is None else tuple(anchor), pad, size)
         self.__dict__["_legend_obj"] = leg
         return leg
 
@@ -4282,6 +4299,7 @@ class Figure:
                               ("left", "bottom", "right", "top", "wspace", "hspace")}
         self._suptitle = None
         self._grid = (1, 1)
+        self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -4351,6 +4369,25 @@ class Figure:
         if ca is not None and ca[1] == len(self.axes) and ca[0] in self.axes:
             return ca[0]
         return self.axes[-1] if self.axes else self.add_subplot()
+
+    def legend(self, *args, **kw):
+        """A legend of the whole figure, as matplotlib's Figure.legend: the labelled artists of all its Axes (in
+        fig.axes order), or legend(labels), legend(handles, labels), with Axes.legend's options; loc and
+        bbox_to_anchor in figure fractions, borderaxespad from the figure's edges.  Each call adds one (fig.legends),
+        drawn over the Axes.  Returns the Legend."""
+        if len(args) > 2:
+            raise TypeError("legend() takes 0-2 positional arguments but %d were given" % len(args))
+        if kw.get("loc") in ("best", 0) and not isinstance(kw.get("loc"), bool):
+            raise ValueError("Automatic legend placement (loc='best') not implemented for figure legend")
+        # (an Axes of its own over the whole figure, never in fig.axes: its legend() gathers every Axes' artists)
+        over = Axes(self, (0, 0, 1, 1))
+        over.__dict__["_legend_handles"] = lambda: [h for ax in self.axes for h in ax._legend_handles()]
+        over.__dict__["_legend_figure"] = self  # (Legend.remove takes it out of fig.legends)
+        if kw.get("borderaxespad") is None:
+            kw["borderaxespad"] = 0.5  # (matplotlib's legend.borderaxespad, from the figure's edges)
+        leg = over.legend(*args, **kw)
+        self.legends.append(leg)
+        return leg
 
     def suptitle(self, s, **kw):
         self._suptitle = str(s)
@@ -4477,6 +4514,17 @@ class Figure:
                     p.options.pop("exact", None)
                 panels[i] = (p, rect)
         self._align_margins(panels)
+        # (the figure's legends (legend()), each over the whole figure, its box the figure's, drawn last: nothing of
+        # its Axes but the legend)
+        for leg in self.legends:
+            over = getattr(leg, "_ax", None)
+            if over is None or over.get_legend() is not leg or not leg.get_visible():
+                continue
+            p = over._panel()
+            # (the legend alone: none of an Axes' background or grid, which rcParams would give its overlay)
+            p.options.pop("facecolor", None)
+            p.options.update(exact=True, axes=False, overlay=True, grid=False)
+            panels.append((p, (0, 0, 1, 1)))
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
 
     def _align_margins(self, panels):
@@ -4679,6 +4727,7 @@ class Figure:
         self.axes = []
         self._ca = None
         self._gci = None
+        self.legends = []
 
     clf = clear
 
@@ -5180,6 +5229,11 @@ def _flush_figures():
 
 def suptitle(s, **kw):
     gcf().suptitle(s)
+
+
+def figlegend(*args, **kwargs):
+    """A legend of the current figure (Figure.legend), as matplotlib's."""
+    return gcf().legend(*args, **kwargs)
 
 
 def subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):

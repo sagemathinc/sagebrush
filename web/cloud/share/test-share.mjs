@@ -1,6 +1,6 @@
 // ci: web-sync.1 order=11
 // Tests for the share API and the files Worker (web/cloud/share/), in Miniflare
-// with a real D1 and R2 simulation, and a fake CoCalc for sign-in and limits.
+// with a real D1 and R2 simulation; DEV's /auth/dev signs in, and the accounts' plans are the test's own (test-plans.ts).
 //
 //   node web/cloud/share/test-share.mjs
 import { createHash, createHmac } from "node:crypto";
@@ -18,9 +18,6 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 const SITE = "https://sagebrush.test";
 const FILES = "https://files.test";
-const COCALC = "https://cocalc.test";
-const SECRET = "client-secret";
-const PURGE_KEY = "purge-key";
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 
@@ -36,34 +33,11 @@ function ok(cond, what) {
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const b64url = (b) => Buffer.from(b).toString("base64url");
 
-// ---- a fake CoCalc: codes, PKCE, the token endpoint and limits
-const fake = { codes: new Map(), limits: new Map(), limitsStatus: 200, tokenCalls: 0, limitsGate: null };
-async function cocalc(req) {
-  const u = new URL(req.url);
-  const basic = req.headers.get("authorization") === "Basic " + Buffer.from("sagebrush:" + SECRET).toString("base64");
-  if (u.pathname === "/api/v2/auth/oauth/token" && req.method === "POST") {
-    fake.tokenCalls++;
-    if (!basic) return Response.json({ error: "invalid_client" }, { status: 401 });
-    const f = new URLSearchParams(await req.text());
-    const c = fake.codes.get(f.get("code"));
-    fake.codes.delete(f.get("code"));
-    if (!c || f.get("grant_type") !== "authorization_code" || f.get("redirect_uri") !== c.redirect_uri || b64url(createHash("sha256").update(f.get("code_verifier") ?? "").digest()) !== c.challenge)
-      return Response.json({ error: "invalid_grant" }, { status: 400 });
-    return Response.json({ account_id: c.account_id, email: c.email, email_verified: c.verified, name: "Test" });
-  }
-  if (u.pathname === "/api/v2/sagebrush/limits") {
-    if (fake.limitsGate) await fake.limitsGate;
-    if (!basic) return Response.json({ error: "invalid_client" }, { status: 401 });
-    if (fake.limitsStatus !== 200) return new Response("down", { status: fake.limitsStatus });
-    const l = fake.limits.get(u.searchParams.get("account_id"));
-    return l ? Response.json(l) : Response.json({ error: "no_account" }, { status: 404 });
-  }
-  return new Response("not found", { status: 404 });
-}
-
 // (bundled with bun, which the web build uses too)
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
-const bindings = { COCALC_ORIGIN: COCALC, COCALC_CLIENT_SECRET: SECRET, SESSION_KEY: "session-key", PURGE_KEY, FILES_ORIGIN: FILES, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
+// (no AUTH_PROVIDER: no sign-in provider; DEV's /auth/dev signs in, and the accounts' plans are the test's own, through
+// the test entry's plan seam: plan() below)
+const bindings = { SESSION_KEY: "session-key", FILES_ORIGIN: FILES, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     name: "share",
@@ -73,13 +47,17 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     d1Databases: ["SHARE_DB"],
     r2Buckets: ["SHARE_BUCKET"],
     bindings,
-    outboundService: cocalc,
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB");
 const bucket = await mf.getR2Bucket("SHARE_BUCKET");
 for (const { path: m } of migrations())
   for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+// (the accounts' plans, through the test entry's plan seam (web/cloud/share/test-plans.ts): plan(a, limits) sets one,
+// plan(a, null) says the account has none (no uploads); held() holds every request at its account's plan lookup)
+await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+const plan = (a, l) => db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2) ON CONFLICT(account_id) DO UPDATE SET plan = ?2").bind(a, l === null ? null : JSON.stringify(l)).run();
+const held = (a, on) => db.prepare("UPDATE test_plans SET held = ?2 WHERE account_id = ?1").bind(a, on ? 1 : 0).run();
 
 // ---- G-3a (security audit G-3): every response with a body that the product sends is typed and nosniff, so a
 // same-origin <script src> can't run it.  Redirects carry no body (not checked: the MIME check applies to where one
@@ -115,14 +93,10 @@ const fetchSite = (path, init = {}) => {
 };
 const sessionOf = (r) => (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 
-async function signIn(account_id, { verified = true, ret = "/x" } = {}) {
-  const r = await fetchSite(`/auth/login?return=${encodeURIComponent(ret)}`);
-  const to = new URL(r.headers.get("location"));
-  const oauth = r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_oauth="));
-  const code = b64url(Buffer.from(Math.random().toString()));
-  fake.codes.set(code, { account_id, email: "a@example.com", verified, redirect_uri: to.searchParams.get("redirect_uri"), challenge: to.searchParams.get("code_challenge") });
-  const cb = await fetchSite(`/auth/callback?code=${code}&state=${to.searchParams.get("state")}`, { headers: { cookie: oauth } });
-  return { r, to, oauth, cb, session: sessionOf(cb) };
+// (DEV's sign-in, /auth/dev: there is no other with no AUTH_PROVIDER)
+async function signIn(account_id) {
+  const r = await fetchSite("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id }) });
+  return { r, session: sessionOf(r) };
 }
 
 function api(session) {
@@ -144,65 +118,31 @@ async function upload(c, files, title = "T") {
   return { col: col.id, v, blobs };
 }
 
-// ---- sign-in
+// ---- sign-in: with no AUTH_PROVIDER there is no sign-in provider (/auth/login and /auth/callback 404); DEV's
+// /auth/dev makes the session
 {
-  const { r, to, cb, session } = await signIn(A);
-  ok(r.status === 302 && to.origin === COCALC && to.pathname === "/auth/oauth/authorize", "login redirects to CoCalc's authorize page");
-  ok(to.searchParams.get("client_id") === "sagebrush" && to.searchParams.get("code_challenge_method") === "S256" && to.searchParams.get("redirect_uri") === SITE + "/auth/callback", "authorize parameters");
-  ok(cb.status === 302 && cb.headers.get("location") === "/x" && session, "the callback starts a session and returns to the page");
-  const setc = cb.headers.getSetCookie().join("\n");
+  for (const p of ["/auth/login", "/auth/login?return=%2Fx", "/auth/callback?code=x&state=y"]) {
+    const r = await fetchSite(p);
+    ok(r.status === 404 && !r.headers.get("location") && !sessionOf(r), `${p} with no AUTH_PROVIDER: 404, no redirect, no session (${r.status})`);
+  }
+  const { r, session } = await signIn(A);
+  ok(r.status === 200 && session, "/auth/dev starts a session");
+  const setc = r.headers.getSetCookie().join("\n");
   ok(/HttpOnly/.test(setc) && /Secure/.test(setc) && /SameSite=Lax/.test(setc), "the session cookie is HttpOnly, Secure, SameSite=Lax");
-  fake.limits.set(A, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  await plan(A, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const me = await (await api(session).get("/api/share/me")).json();
-  ok(me.account_id === A && me.limits.storage_bytes === 10_000 && me.usage === 0, "me: account, limits from CoCalc, usage");
-}
-{
-  const { cb } = await signIn(A, { ret: "//evil.example/" });
-  ok(cb.headers.get("location") === "/", "a return path to another site becomes /");
-}
-{
-  const { cb, session } = await signIn(A, { verified: false });
-  ok(cb.status === 403 && !session, "an unverified email can't sign in");
-}
-{
-  const r = await fetchSite("/auth/login");
-  const to = new URL(r.headers.get("location"));
-  const oauth = r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_oauth="));
-  const cb = await fetchSite(`/auth/callback?code=x&state=${to.searchParams.get("state")}x`, { headers: { cookie: oauth } });
-  ok(cb.status === 400 && !sessionOf(cb), "a state mismatch is refused");
-  const cb2 = await fetchSite(`/auth/callback?code=x&state=${to.searchParams.get("state")}`, { headers: { cookie: oauth.replace(/.$/, (c) => (c === "a" ? "b" : "a")) } });
-  ok(cb2.status === 400, "a tampered state cookie is refused");
-  const calls = fake.tokenCalls;
-  const cb3 = await fetchSite(`/auth/callback?error=access_denied&state=${to.searchParams.get("state")}`, { headers: { cookie: oauth } });
-  ok(cb3.status === 302 && fake.tokenCalls === calls && !sessionOf(cb3), "Deny at CoCalc returns without a session");
+  ok(me.account_id === A && me.limits.storage_bytes === 10_000 && me.usage === 0, "me: account, limits from the account's plan, usage");
+  // (an old 'legacy' session, as CoCalc's sign-in made them: never counted now)
+  const lt = b64url(Buffer.alloc(32, 7));
+  await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind) VALUES (?1, ?2, ?3, ?4, 'legacy')").bind(sha(lt), A, Math.floor(Date.now() / 1000), Math.floor(Date.now() / 1000) + 86400).run();
+  ok((await fetchSite("/api/share/me", { headers: { cookie: `__Host-sb_session=${lt}` } })).status === 401, "a 'legacy' session (CoCalc's sign-in's, before) doesn't count: 401");
+  await db.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(sha(lt)).run();
 }
 {
   const r = await fetchSite("/api/share/me");
   ok(r.status === 401, "no session: 401");
   const d = await fetchSite("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ token: "wrong", account_id: A }) });
   ok(d.status === 403, "dev sign-in needs the dev token");
-}
-// ---- re-authentication (sessions.reauth_ms) on the CoCalc sign-in: never set by it, and reauth=1 changes nothing
-{
-  const reauthOf = async (c) => (await db.prepare("SELECT reauth_ms FROM sessions WHERE token_hash = ?1").bind(sha(c.slice(c.indexOf("=") + 1))).first())?.reauth_ms;
-  const { session } = await signIn(A);
-  ok(session && (await reauthOf(session)) === null, "re-auth: a CoCalc sign-in's session has reauth_ms NULL");
-  // (its authorize URL with reauth=1 is the default's, apart from the per-attempt state and challenge; no max_age)
-  const shape = async (q) => {
-    const r = await fetchSite(`/auth/login?return=%2Fx${q}`);
-    const u = new URL(r.headers.get("location"));
-    for (const k of ["state", "code_challenge"]) u.searchParams.set(k, "-");
-    return `${r.status} ${u}`;
-  };
-  const plain = await shape("");
-  ok(plain === (await shape("&reauth=1")) && !plain.includes("max_age"), "re-auth: with CoCalc, /auth/login?reauth=1 answers as without it", plain);
-  const r = await fetchSite(`/auth/login?return=${encodeURIComponent("//evil.example/")}&reauth=1`);
-  const to = new URL(r.headers.get("location"));
-  const oauth = r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_oauth="));
-  const code = b64url(Buffer.from(Math.random().toString()));
-  fake.codes.set(code, { account_id: A, email: "a@example.com", verified: true, redirect_uri: to.searchParams.get("redirect_uri"), challenge: to.searchParams.get("code_challenge") });
-  const cb = await fetchSite(`/auth/callback?code=${code}&state=${to.searchParams.get("state")}&reauth=1`, { headers: { cookie: oauth } });
-  ok(cb.status === 302 && cb.headers.get("location") === "/" && (await reauthOf(sessionOf(cb))) === null, "re-auth: with CoCalc, reauth=1 keeps the return check and sets no reauth_ms");
 }
 // ---- DEV's /auth/dev: a short session when asked (ttl, whole seconds 300 to 32400), else 30 days (plan-fuzz-F3b A1)
 {
@@ -260,7 +200,7 @@ async function upload(c, files, title = "T") {
 // web/site/test-no-test-accounts-in-prod.mjs); here, the same Worker without them answers 404 and makes no session
 for (const [what, b] of [["neither bound (production)", { SHARE_DEV: undefined, DEV_AUTH_TOKEN: undefined }], ["the DEV token alone", { SHARE_DEV: undefined }], ["SHARE_DEV alone", { DEV_AUTH_TOKEN: undefined }]]) {
   const bound = Object.fromEntries(Object.entries({ ...bindings, ...b }).filter(([, v]) => v !== undefined));
-  const other = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: bound, outboundService: cocalc }] }));
+  const other = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: bound }] }));
   try {
     const r = await dispatch(other, SITE + "/auth/dev", { method: "POST", redirect: "manual", headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: "44444444-4444-4444-8444-444444444444", ttl: 300 }) });
     ok(r.status === 404 && !sessionOf(r) && (await r.text()).includes("not found"), `/auth/dev with ${what}: 404, no session (${r.status})`);
@@ -273,9 +213,9 @@ for (const [what, b] of [["neither bound (production)", { SHARE_DEV: undefined, 
 const keyOf = async (account, h) => (await db.prepare("SELECT key FROM holdings WHERE account_id = ?1 AND sha256 = ?2").bind(account, h).first())?.key ?? null;
 const stored = async (key) => !!key && !!(await bucket.head(key));
 const tick = async () => (await mf.getWorker()).scheduled({ cron: "17 3 * * *" });
-const fileAt = (col, h, init) => dispatch(mf, `${FILES}/c/${col}/${h}`, init).then((r) => sniffed("files", r));
+const fileAt = (col, h, init) => dispatch(mf, `${FILES}/c/${col}/${h}`, { redirect: "manual", ...init }).then((r) => sniffed("files", r));
 const a = api((await signIn(A)).session);
-fake.limits.set(B, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+await plan(B, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
 const b = api((await signIn(B)).session);
 const data = Buffer.from("x,y\n1,2\n3,4\n");
 const nb = Buffer.from('{"cells": []}');
@@ -306,7 +246,7 @@ let colA, keyA;
   const part = await fileAt(col, sha(data), { headers: { range: "bytes=4-6" } });
   ok(part.status === 206 && (await part.text()) === "1,2" && part.headers.get("content-range") === `bytes 4-6/${data.length}`, "range requests");
   ok((await fileAt(col, sha(data), { headers: { range: "bytes=999-" } })).status === 416, "an unsatisfiable range is 416");
-  ok((await dispatch(mf, `${FILES}/b/${sha(data)}`)).status === 404 && (await fileAt(col, sha(data), { method: "POST" })).status === 405, "nothing else on the files domain (no reading by hash alone)");
+  ok((await dispatch(mf, `${FILES}/b/${sha(data)}`, { redirect: "manual" })).status === 404 && (await fileAt(col, sha(data), { method: "POST" })).status === 405, "nothing else on the files domain (no reading by hash alone)");
   const me = await (await a.get("/api/share/me")).json();
   ok(me.usage > data.length + nb.length && me.usage < data.length + nb.length + 1000, "usage counts the files and the manifest: " + me.usage);
 }
@@ -331,29 +271,19 @@ let colA, keyA;
   ok(y.status === 415, "a form-encodable POST is refused");
 }
 
-// ---- the sign-in return path (SEC-243-7)
+// ---- the sign-in return path (SEC-243-7): returnPath, which WorkOS's sign-in keeps its return with, through the test
+// entry's /__return (here no mode has a sign-in of its own to carry it)
 // (and dot segments, which normalize to //host: SEC-SHARE-1)
+const returnOf = async (ret) => (await (await dispatch(mf, `${SITE}/__return?p=${encodeURIComponent(ret)}`)).json()).ret;
 for (const ret of ["/\t/evil.example/proof", "/\n/evil.example/", "/\r/evil.example/", " /x", "/\\evil.example", "//evil.example", "/%09/evil.example", "https://evil.example/", "/x\u0000", "/%2e%2e//evil.example/proof", "/%2E%2E//evil.example/", "/a/%2e%2e/%2e%2e//evil.example/", "/./..//evil.example/", "/a/..//evil.example/"]) {
-  const { cb } = await signIn(A, { ret });
-  const loc = cb.headers.get("location");
+  const loc = await returnOf(ret);
   ok(new URL(loc, SITE).origin === SITE && !/[\u0000-\u001f]/.test(loc), `return ${JSON.stringify(ret)} stays on the site: ${JSON.stringify(loc)}`);
 }
-{
-  const { cb } = await signIn(A, { ret: "/s/abc?x=1#y" });
-  ok(cb.headers.get("location") === "/s/abc?x=1#y", "an ordinary return path is kept");
-}
-{
-  // (an account of its own: its sign-ins don't evict A's sessions, SESSIONS_MAX)
-  const R = "52525252-5252-4252-8252-525252525252";
-  const { r, cb } = await signIn(R, { ret: "/?share#m=sage&z=abc-_123" });
-  // (the sign-in's state cookie, its payload before the MAC: base64url JSON, whose `ret` is the return kept)
-  const oauth = (r.headers.getSetCookie().find((c) => c.startsWith("__Host-sb_oauth=")) ?? "").split(";")[0].slice("__Host-sb_oauth=".length);
-  const kept = JSON.parse(Buffer.from(oauth.split(".")[0], "base64url").toString("utf8")).ret;
-  ok(kept === "/?share" && cb.headers.get("location") === "/?share", `a quick link's cells in the return are dropped: not in the sign-in's cookie (${JSON.stringify(kept)}), nor in the redirect back`);
-  for (const [ret, want] of [["/?share#c=eyJ4", "/?share"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"]]) {
-    const { cb: c2 } = await signIn(R, { ret });
-    ok(c2.headers.get("location") === want, `the return ${ret}: ${want}`);
-  }
+ok((await returnOf("/s/abc?x=1#y")) === "/s/abc?x=1#y", "an ordinary return path is kept");
+// (a quick link's cells, a z= or c= fragment, are never kept)
+for (const [ret, want] of [["/?share#m=sage&z=abc-_123", "/?share"], ["/?share#c=eyJ4", "/?share"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"]]) {
+  const got = await returnOf(ret);
+  ok(got === want, `the return ${ret}: ${want} (${got})`);
 }
 
 // ---- validation and limits
@@ -376,7 +306,7 @@ for (const ret of ["/\t/evil.example/proof", "/\n/evil.example/", "/\r/evil.exam
 {
   // SEC-243-1: concurrent uploads can't all pass one quota check
   const Q = "55555555-5555-4555-8555-555555555555";
-  fake.limits.set(Q, { tier: "member", storage_bytes: 10, max_file_bytes: 100, private_links: false });
+  await plan(Q, { tier: "member", storage_bytes: 10, max_file_bytes: 100, private_links: false });
   const q = api((await signIn(Q)).session);
   const files = Array.from({ length: 8 }, (_, i) => Buffer.from(`file ${i}!`));
   const rs = await Promise.all(files.map((f) => q.put(`/api/share/blob/${sha(f)}`, f)));
@@ -391,18 +321,6 @@ for (const ret of ["/\t/evil.example/proof", "/\n/evil.example/", "/\r/evil.exam
   ok((await q.post(`/api/share/collections/${col.id}/versions`, { files: many })).status === 413, "a manifest over the storage limit is refused");
   ok((await q.post(`/api/share/collections/${col.id}/versions`, { files: [{ path: "e", sha256: sha(empty), size: 0 }] })).status === 413, "even a small one, when the quota is used up");
 }
-{
-  // CoCalc down: the cached limits hold; with nothing cached, no uploads
-  await db.prepare("UPDATE limits_cache SET fetched = 0").run();
-  fake.limitsStatus = 503;
-  const r = await b.post("/api/share/check", { blobs: [{ sha256: sha("q"), size: 10 }] });
-  ok(r.status === 200, "CoCalc unreachable: the cached limits are used");
-  await db.prepare("DELETE FROM limits_cache").run();
-  const r2 = await b.post("/api/share/check", { blobs: [{ sha256: sha("q"), size: 10 }] });
-  ok(r2.status === 403, "CoCalc unreachable and nothing cached: no uploads (never read as quota 0 or unlimited)");
-  fake.limitsStatus = 200;
-}
-
 // ---- deleting
 {
   // B uploads the same bytes as A, for its own collection
@@ -435,62 +353,36 @@ for (const ret of ["/\t/evil.example/proof", "/\n/evil.example/", "/\r/evil.exam
   ok(!(await stored(orphan)) && !(await db.prepare("SELECT 1 AS x FROM reservations WHERE id = 'r1'").first()), "an expired reservation's unreferenced object is deleted");
   ok(!(await db.prepare("SELECT 1 AS x FROM r2_deletes").first()), "the outbox drains");
 }
-const sign = (ts, method, path, body) => "sha256=" + createHmac("sha256", PURGE_KEY).update(`${ts}\n${method}\n${path}\n${body}`).digest("hex");
+// (an account deletion's purge, kind 'admin', as an older deployment recorded it from CoCalc's signed call, which is
+// gone: a pending row, which the scheduled job still runs to its end; nothing can start a new one)
 async function adminPurge(account_id, request_id) {
-  const body = JSON.stringify({ account_id, request_id });
-  const ts = Math.floor(Date.now() / 1000);
-  return fetchSite("/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "POST", "/api/admin/purge", body) }, body });
+  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4) ON CONFLICT(request_id) DO NOTHING").bind(request_id, sha("sagebrush-account\n" + account_id), account_id, Math.floor(Date.now() / 1000)).run();
+  await tick();
+  return true;
 }
+// (a purge's record, after one more scheduled run)
 async function purgeStatus(rid) {
-  const ts = Math.floor(Date.now() / 1000);
-  const p = `/api/admin/purge/${rid}`;
-  return (await fetchSite(p, { headers: { "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "GET", p, "") } })).json();
+  await tick();
+  return (await db.prepare("SELECT status, collections, bytes FROM purges WHERE request_id = ?1").bind(rid).first()) ?? {};
 }
 {
-  // the account-deletion purge, signed by CoCalc
+  // the signed purge's routes (CoCalc's, with PURGE_KEY) are gone in every mode: 404, nothing recorded
+  const body = JSON.stringify({ account_id: "33333333-3333-4333-8333-333333333333", request_id: "9b2d6c1e-0000-4000-8000-0000000000fe" });
+  const ts = Math.floor(Date.now() / 1000);
+  const sig = "sha256=" + createHmac("sha256", "purge-key").update(`${ts}\nPOST\n/api/admin/purge\n${body}`).digest("hex");
+  const r = await fetchSite("/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sig }, body });
+  const g = await fetchSite("/api/admin/purge/9b2d6c1e-0000-4000-8000-0000000000fe");
+  ok(r.status === 404 && g.status === 404 && !(await db.prepare("SELECT 1 AS x FROM purges WHERE request_id = '9b2d6c1e-0000-4000-8000-0000000000fe'").first()), `the signed purge and its status route are gone: 404, nothing recorded (${r.status}, ${g.status})`);
+}
+{
+  // an account deletion's purge recorded before (kind 'admin'): it still runs to its end
   const C = "33333333-3333-4333-8333-333333333333";
-  fake.limits.set(C, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  await plan(C, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const c = api((await signIn(C)).session);
   const mine = Buffer.from("only C has this");
   const { col } = await upload(c, [["c.txt", mine], ["same.csv", data]], "C");
   const keyC = await keyOf(C, sha(mine));
-  const body = JSON.stringify({ account_id: C, request_id: "9b2d6c1e-0000-4000-8000-000000000001" });
-  const ts = Math.floor(Date.now() / 1000);
-  const post = (headers) => fetchSite("/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
-  ok((await post({})).status === 401, "an unsigned purge is refused");
-  {
-    // its length, checked before anything else: none or 0 (no body) 411, over 4096 413 (signed, so only the length decides)
-    const signedHeaders = (b) => ({ "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "POST", "/api/admin/purge", b) });
-    const noLen = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(body)); c.close(); } });
-    const r0 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(body), body: noLen, duplex: "half" });
-    ok(r0.status === 411, "a purge without a content-length gets 411: " + r0.status);
-    const r1 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders("") });
-    ok(r1.status === 411, "a purge with no body gets 411: " + r1.status);
-    const r2 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(""), body: "" });
-    ok(r2.status === 411, "an empty body (content-length 0) gets 411: " + r2.status);
-    const big = JSON.stringify({ account_id: C, request_id: "9b2d6c1e-0000-4000-8000-000000000001", pad: "x".repeat(4097) });
-    const r3 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(big), body: big });
-    ok(r3.status === 413, "a purge over 4096 bytes gets 413: " + r3.status);
-    const edge = JSON.stringify({ account_id: C, request_id: "9b2d6c1e-0000-4000-8000-0000000000ff", pad: "" });
-    const at = edge.slice(0, -2) + "x".repeat(4096 - edge.length) + '"}';
-    const r4 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(at + " "), body: at });
-    ok(at.length === 4096 && r4.status === 401, "exactly 4096 bytes passes the length check (and, signed over other bytes here, stops at the signature): " + r4.status);
-    ok(!(await db.prepare("SELECT 1 AS x FROM purges WHERE request_id IN ('9b2d6c1e-0000-4000-8000-000000000001', '9b2d6c1e-0000-4000-8000-0000000000ff')").first()), "none of them started a purge");
-  }
-  {
-    // the length predicate itself, for values no HTTP client sends with a real body (a length that
-    // isn't the body's: the platform refuses or rewrites those before the Worker), bundled as the Worker is
-    const src = execFileSync("bun", ["build", join(here, "server.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
-    const { adminLength } = await import("data:text/javascript;base64," + Buffer.from(src).toString("base64"));
-    const cases = [[null, 411], ["", 411], ["0", 411], ["0000000000000", 411], ["+10", 411], ["-1", 411], [" 10", 411], ["10 ", 411], ["1e3", 411], ["0x10", 411], ["١٠", 411], ["10", null], ["0010", null], ["4096", null], ["4097", 413], ["1000000000000", 413], ["9".repeat(400), 413]];
-    const wrong = cases.filter(([v, want]) => adminLength(v) !== want).map(([v, want]) => `${JSON.stringify(v)}: ${adminLength(v)}, not ${want}`);
-    ok(wrong.length === 0 && Number("9".repeat(400)) === Infinity, "the purge's Content-Length: 411 unless ASCII digits over 0, then 413 over 4096 at any length (Infinity included): " + (wrong.join("; ") || "all " + cases.length));
-  }
-  ok((await post({ "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "POST", "/api/admin/purge", body + " ") })).status === 401, "a purge signed over other bytes is refused");
-  ok((await post({ "x-sagebrush-timestamp": String(ts - 600), "x-sagebrush-signature": sign(ts - 600, "POST", "/api/admin/purge", body) })).status === 401, "an old signature is refused");
-  ok((await post({ "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "GET", "/api/admin/purge", body) })).status === 401, "the signature binds the method");
-  const r = await adminPurge(C, "9b2d6c1e-0000-4000-8000-000000000001");
-  ok(r.status === 202 && (await r.json()).status === "accepted", "a signed purge is accepted");
+  await adminPurge(C, "9b2d6c1e-0000-4000-8000-000000000001");
   let st;
   for (let i = 0; i < 50; i++) {
     st = await purgeStatus("9b2d6c1e-0000-4000-8000-000000000001");
@@ -501,18 +393,15 @@ async function purgeStatus(rid) {
   ok((await fetchSite(`/api/share/c/${col}`)).status === 404 && !(await stored(keyC)) && (await bucket.list({ prefix: keyC.slice(0, keyC.lastIndexOf("/") + 1) })).objects.length === 0, "C's collection and its whole prefix are gone");
   ok(await stored(await keyOf(B, sha(data))), "B's copy of a file C also had stays");
   ok((await c.get("/api/share/me")).status === 401, "C's sessions are gone");
-  const left = await db.prepare("SELECT (SELECT COUNT(*) FROM accounts WHERE account_id = ?1) + (SELECT COUNT(*) FROM purges WHERE account_id = ?1) + (SELECT COUNT(*) FROM limits_cache WHERE account_id = ?1) AS n").bind(C).first();
+  const left = await db.prepare("SELECT (SELECT COUNT(*) FROM accounts WHERE account_id = ?1) + (SELECT COUNT(*) FROM purges WHERE account_id = ?1) AS n").bind(C).first();
   ok(left.n === 0, "no row names C's account id any more (the purge record keeps a hash)");
   const back = await signIn(C);
-  ok(back.cb.status === 403 && !back.session, "a deleted CoCalc account can't sign in again (a tombstone, by hash)");
-  ok((await adminPurge(C, "9b2d6c1e-0000-4000-8000-000000000001")).status === 202, "a retry with the same request_id is accepted again");
-  ok((await adminPurge(B, "9b2d6c1e-0000-4000-8000-000000000001")).status === 409, "the same request_id for another account is refused (SEC-243-8)");
-  ok((await adminPurge("44444444-4444-4444-8444-444444444444", "9b2d6c1e-0000-4000-8000-000000000002")).status === 202, "a purge for an account with no data is a normal 202");
+  ok(back.r.status === 403 && !back.session, "an account deleted by the admin purge can't sign in again (a tombstone, by hash)");
 }
 {
   // SEC-243-2: an account being deleted can't write, or sign in, until it is done
   const W = "66666666-6666-4666-8666-666666666666";
-  fake.limits.set(W, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  await plan(W, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const sw = (await signIn(W)).session;
   const w = api(sw);
   const f = Buffer.from("w's file");
@@ -520,33 +409,31 @@ async function purgeStatus(rid) {
   const col = await (await w.post("/api/share/collections", { title: "W" })).json();
   await db.prepare("UPDATE accounts SET deleting = 1 WHERE account_id = ?1").bind(W).run();
   ok((await w.get("/api/share/me")).status === 401, "its sessions stop at once");
-  const { cb } = await signIn(W);
-  ok(cb.status === 403, "it can't sign in while being deleted");
+  const { r: back } = await signIn(W);
+  ok(back.status === 403, "it can't sign in while being deleted");
   const commit = await fetchSite(`/api/share/collections/${col.id}/versions`, { method: "POST", headers: { cookie: sw, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ files: [{ path: "w", sha256: sha(f), size: f.length }] }) });
   ok(commit.status === 401, "nor commit");
 }
 {
   // SEC-6DA-1: a request authenticated before a purge can't write after it
   const D = "77777777-7777-4777-8777-777777777777";
-  fake.limits.set(D, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  await plan(D, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const d = api((await signIn(D)).session);
-  await db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(D).run();
-  let release;
-  fake.limitsGate = new Promise((r) => (release = r));
+  // (the request held at its plan lookup, past its authentication)
+  await held(D, true);
   const creating = d.post("/api/share/collections", { title: "late" });
   await new Promise((r) => setTimeout(r, 200));
-  fake.limitsGate = null;
-  ok((await adminPurge(D, "9b2d6c1e-0000-4000-8000-0000000000d1")).status === 202, "a purge while a request waits on CoCalc");
+  ok(await adminPurge(D, "9b2d6c1e-0000-4000-8000-0000000000d1"), "(a purge runs while a request waits on its plan)");
   for (let i = 0; i < 50 && (await purgeStatus("9b2d6c1e-0000-4000-8000-0000000000d1")).status !== "done"; i++) await new Promise((r) => setTimeout(r, 50));
-  release();
+  await held(D, false);
   const late = await creating;
-  const rows = await db.prepare("SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) + (SELECT COUNT(*) FROM limits_cache WHERE account_id = ?1) + (SELECT COUNT(*) FROM accounts WHERE account_id = ?1) AS n").bind(D).first();
+  const rows = await db.prepare("SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) + (SELECT COUNT(*) FROM accounts WHERE account_id = ?1) AS n").bind(D).first();
   ok(late.status !== 201 && rows.n === 0, `the request that was waiting writes nothing afterwards: ${late.status}, ${rows.n} rows`);
 }
 {
   // SEC-6DA-2: an upload whose reservation was reclaimed while it ran is refused, and leaves nothing
   const E = "88888888-8888-4888-8888-888888888888";
-  fake.limits.set(E, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  await plan(E, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const se = (await signIn(E)).session;
   const bytes = Buffer.from("slow upload bytes");
   let go;
@@ -574,9 +461,11 @@ async function purgeStatus(rid) {
 }
 {
   // SEC-6DA-3: purges of one account coalesce; an admin deletion dominates
-  for (const order of ["admin-admin", "self-admin"]) {
+  // (only two recorded admin purges now: a self-purge racing a new admin request was the signed route's case, and nothing
+  // can start an admin purge any more)
+  for (const order of ["admin-admin"]) {
     const F = order === "admin-admin" ? "99999999-9999-4999-8999-999999999991" : "99999999-9999-4999-8999-999999999992";
-    fake.limits.set(F, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+    await plan(F, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
     const f = api((await signIn(F)).session);
     await upload(f, [["f.txt", Buffer.from("f " + order)]], "F");
     const ids = [`9b2d6c1e-0000-4000-8000-0000000f${order === "admin-admin" ? "01" : "11"}01`, `9b2d6c1e-0000-4000-8000-0000000f${order === "admin-admin" ? "01" : "11"}02`];
@@ -704,7 +593,7 @@ async function purgeStatus(rid) {
   const ub = await upload(bc, [["q.ipynb", Buffer.from('{"cells":[1]}')]], "B's share");
   const vb = (await ub.v.json()).version;
   ok((await preview(ub.col))?.title === "B's share", "(B's share live)");
-  ok((await adminPurge(B, "9b2d6c1e-0000-4000-8000-0000000000e1")).status === 202, "(B purged by CoCalc)");
+  ok(await adminPurge(B, "9b2d6c1e-0000-4000-8000-0000000000e1"), "(B purged by the admin purge)");
   await tick();
   ok((await preview(ub.col)) === null && (await preview(ub.col, vb.slice(0, 16))) === null, "after the owner's purge, latest and pinned: null");
 }
@@ -717,24 +606,21 @@ async function purgeStatus(rid) {
   // (accounts no block above uses)
   const owner = (n) => `c0ffee0${n}-0000-4000-8000-00000000000${n}`;
   const R = owner("1"), R2 = owner("2"), L = owner("3"), Q = owner("4"), D = owner("5"), P = owner("6");
-  for (const a of [R, R2, L, D, P]) fake.limits.set(a, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
-  fake.limits.set(Q, { tier: "member", storage_bytes: 40, max_file_bytes: 50_000, private_links: false });
+  for (const a of [R, R2, L, D, P]) await plan(a, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
+  await plan(Q, { tier: "member", storage_bytes: 40, max_file_bytes: 50_000, private_links: false });
   const rows = async (o) => (await db.prepare("SELECT COUNT(*) AS n FROM collections WHERE owner = ?1").bind(o).first()).n;
   const receipts = async (o) => (await db.prepare("SELECT COUNT(*) AS n FROM upload_receipts WHERE owner = ?1").bind(o).first()).n;
   const versions = async (cid) => (await db.prepare("SELECT COUNT(*) AS n FROM versions WHERE collection = ?1").bind(cid).first()).n;
   const att = () => randomBytes(16).toString("hex");
   const blob = async (c, path, text) => { const b = Buffer.from(text); await c.put(`/api/share/blob/${sha(b)}`, b); return { path, sha256: sha(b), size: b.length }; };
   const first = (c, body) => c.post("/api/share/first-upload", body);
-  // (requests really at once: each held at CoCalc's limits, which a fresh cache asks for, then all let go
-  // together, so each passes its receipt check before any commits; without this the worker finishes one first)
+  // (requests really at once: each held at its plan lookup, then all let go together, so each passes its receipt
+  // check before any commits; without this the worker finishes one first)
   const atOnce = async (who, reqs) => {
-    await db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(who).run();
-    let go;
-    fake.limitsGate = new Promise((res) => (go = res));
+    await held(who, true);
     const out = reqs.map((f) => f());
     await new Promise((res) => setTimeout(res, 300));
-    fake.limitsGate = null;
-    go();
+    await held(who, false);
     return Promise.all(out);
   };
   const served = async (id, v) => { const r = await fetchSite(`/api/share/c/${id}${v ? `?at=${v}` : ""}`); return r.status === 200 ? (await r.json()).manifest.files.map((f) => f.path).sort().join() : r.status; };
@@ -763,10 +649,9 @@ async function purgeStatus(rid) {
     const q = api((await signIn(Q)).session);
     const fq = await blob(q, "q.txt", "x".repeat(30));
     codes.push((await first(q, { title: "a title long enough to be over", files: [fq], attempt: att() })).status);
-    fake.limits.delete(R2);
-    await db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(R2).run();
+    await plan(R2, null);
     codes.push((await first(c, { title: "t", files: [f], attempt: att() })).status);
-    fake.limits.set(R2, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
+    await plan(R2, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
     ok(codes.join() === "400,409,400,400,400,400,413,403" && (await rows(R2)) + (await receipts(R2)) + (await rows(Q)) + (await receipts(Q)) === 0,
       "S2 a bad entry, a file not uploaded, a bad or missing attempt, no title, a bad license, a manifest over quota, no limits: refused, leaving no collection and no receipt: " + codes.join());
   }
@@ -849,9 +734,9 @@ async function purgeStatus(rid) {
     const p = api((await signIn(P)).session);
     const ep = await blob(p, "p.txt", "P's file");
     ok((await first(p, { title: "P", files: [ep], attempt: att() })).status === 201 && (await receipts(P)) === 1, "(S5d P shares)");
-    ok((await adminPurge(P, "9b2d6c1e-0000-4000-8000-0000000000c5")).status === 202, "(S5d CoCalc purges P)");
+    ok(await adminPurge(P, "9b2d6c1e-0000-4000-8000-0000000000c5"), "(S5d the admin purge deletes P)");
     for (let i = 0; i < 50 && (await receipts(P)); i++) await new Promise((res) => setTimeout(res, 50));
-    ok((await receipts(P)) === 0, "S5d an account deleted in CoCalc: its receipts go with it");
+    ok((await receipts(P)) === 0, "S5d an account deleted by the admin purge: its receipts go with it");
     await db.prepare("UPDATE upload_receipts SET retired = retired - 31 * 86400 WHERE owner = ?1 AND collection = ?2").bind(R, j4.collection).run();
     await tick();
     const left = await db.prepare("SELECT COUNT(*) AS n FROM upload_receipts WHERE owner = ?1 AND collection = ?2").bind(R, j4.collection).first();
@@ -878,7 +763,7 @@ async function purgeStatus(rid) {
   // S9 (daybreak3's S1): deleted shares' receipts are bounded per account, however fast shares are made and deleted
   {
     const X = owner("7");
-    fake.limits.set(X, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
+    await plan(X, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
     const c = api((await signIn(X)).session);
     const t = Math.floor(Date.now() / 1000);
     // (1200 older deletions, seeded: more than the account keeps)
@@ -936,12 +821,11 @@ async function purgeStatus(rid) {
     else if (!dir) console.log("SKIP S11: no git history for 07b50cf5 here (a shallow clone); U5 in test-upload.mjs covers the client against the old routes");
     else {
       const oldScript = execFileSync("bun", ["build", join(dir, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
-      const m3 = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "old-share", modules: true, script: oldScript, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings, outboundService: cocalc }] }));
+      const m3 = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "old-share", modules: true, script: oldScript, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings }] }));
       const d3 = await m3.getD1Database("SHARE_DB");
       for (const { name, path: m } of migrations()) if (name < "0005")
         for (const st of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((x) => x.trim()).filter(Boolean)) await d3.prepare(st).run();
       const O = owner("8");
-      fake.limits.set(O, { tier: "member", storage_bytes: 1_000_000, max_file_bytes: 50_000, private_links: false });
       const dev = await dispatch(m3, SITE + "/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: O }) });
       const cookie = (dev.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
       const clientSrc = execFileSync("bun", ["build", join(here, "../../share-client/upload.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
@@ -1050,14 +934,15 @@ async function purgeStatus(rid) {
     post: await fileAt(idN, h, { method: "POST" }),
     options: await fileAt(idN, h, { method: "OPTIONS" }),
     unknown: await fileAt(idN, "0".repeat(64)),
-    otherPath: await dispatch(mf, `${FILES}/robots.txt`).then((r) => sniffed("files", r)),
+    otherPath: await dispatch(mf, `${FILES}/robots.txt`, { redirect: "manual" }).then((r) => sniffed("files", r)),
   };
   const fs = Object.fromEntries(Object.entries(fr).map(([k, r]) => [k, [r.status, r.headers.get("x-robots-tag")]]));
   ok(JSON.stringify(fs) === JSON.stringify({ get: [200, N], head: [200, N], range: [206, N], notModified: [304, N], badRange: [416, N], post: [405, N], options: [204, N], unknown: [404, N], otherPath: [404, N] }), "the files Worker says noindex, nofollow on a file, HEAD, a range, a 304, a bad range, a POST, OPTIONS, an unknown file and any other path: " + JSON.stringify(fs));
-  // (sign-in pages and errors too)
+  // (sign-in answers and errors too)
   const login = await fetchSite("/auth/login");
+  const devIn = await signIn("9b2d6c1e-0000-4000-8000-0000000000ab");
   const unknownC = await fetchSite("/api/share/c/zzzzzzzzzzzz");
-  ok(login.status === 302 && login.headers.get("x-robots-tag") === N && unknownC.status === 404 && unknownC.headers.get("x-robots-tag") === N, "a sign-in redirect and an unknown share's 404 say it too");
+  ok(login.status === 404 && login.headers.get("x-robots-tag") === N && devIn.r.status === 200 && devIn.r.headers.get("x-robots-tag") === N && unknownC.status === 404 && unknownC.headers.get("x-robots-tag") === N, "a sign-in's answers (/auth/login's 404, /auth/dev's) and an unknown share's 404 say it too");
 
   // (publishing needs a signed-in account: every route that writes, signed out (no session, or a session that isn't
   // one), is refused with 401 and changes nothing, in D1 or in R2; the request otherwise as a page would send it)
@@ -1097,7 +982,7 @@ async function purgeStatus(rid) {
   // (no listing: Your shares is the signed-in person's own, and only theirs; signed out, nothing)
   // (another account, signed in now, of its own: the earlier cases' other accounts are signed out or deleted by now)
   const O = "9b2d6c1e-0000-4000-8000-0000000000aa";
-  fake.limits.set(O, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  await plan(O, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const c = api((await signIn(O)).session);
   const mineA = await (await a.get("/api/share/mine")).json();
   const rC = await c.get("/api/share/mine");
@@ -1138,7 +1023,7 @@ sniffReport([
     return { r: await pending, out };
   };
   const D = "f1f1f1f1-0000-4000-8000-0000000000f1", E = "f2f2f2f2-0000-4000-8000-0000000000f2", P = "f3f3f3f3-0000-4000-8000-0000000000f3";
-  for (const x of [D, E, P]) fake.limits.set(x, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  for (const x of [D, E, P]) await plan(x, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
 
   const d = api((await signIn(D)).session);
   const { col } = await upload(d, [["a.txt", Buffer.from("fence one")]], "Fenced");
@@ -1154,7 +1039,7 @@ sniffReport([
 
   // (a twin delete that finished while this one was held: this one finds the collection gone, 404, and changes nothing)
   const T = "f4f4f4f4-0000-4000-8000-0000000000f4";
-  fake.limits.set(T, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
+  await plan(T, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const tw = api((await signIn(T)).session);
   const { col: twin } = await upload(tw, [["t.txt", Buffer.from("fence twin")]], "Twin");
   await control("/__hold", { match: "DELETE FROM collections WHERE id" });

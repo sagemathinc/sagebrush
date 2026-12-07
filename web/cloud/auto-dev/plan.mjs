@@ -231,6 +231,10 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(git.show(main, "web/cloud/site/src/index.ts")); } catch {}
   const history = historyOf(git, base, main, nOf);
   out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume, mode: inputs.mode ?? null, adoption }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null, ...(adoption ? { adoption: adoption.reason ? null : adoption } : {}) };
+  // (master read again after every other read: if it moved meanwhile (a newer commit, the switch turned off), this
+  //  decision may be stale and the next cycle decides; Codex #5685 r1 item 2)
+  const after = (await gh.get(`/repos/${repo}/branches/master`)).commit.sha;
+  if (after !== head) throw new Error(`master was ${head.slice(0, 8)} and is ${after.slice(0, 8)}: master moved during this cycle, the next one decides`);
   return out;
 }
 
