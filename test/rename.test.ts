@@ -409,7 +409,9 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   const meta = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\n";
   assert.deepEqual(r("x=2", meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x)")?.c2, meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x" + P + "2)");
   assert.deepEqual(r("x=2", "class C(metaclass=type): x=3\nprint(C.x, x)")?.c2, `class C(metaclass=type): x=3\nprint(C.x, x${P}2)`);
-  assert.deepEqual(r("x=2\nchoose=True", "def f(x):\n    class C:\n        if choose: x=3\n        print(x)\nf(x)")?.c2, `def f(x):\n    class C:\n        if choose: x=3\n        print(x)\nf(x${P}2)`);
+  // (a maybe-bound class name in a function: the module's or the class's depending on the run (choose=True gives 3,
+  // choose=False the module's 2, with the same text): refused, final review 5)
+  assert.equal(r("x=2\nchoose=True", "def f(x):\n    class C:\n        if choose: x=3\n        print(x)\nf(x)"), null);
   assert.deepEqual(r("x=2", "print(x)  # globals()['x'] and x" + P + "2")?.c2, "print(x" + P + "2)  # globals()['x'] and x" + P + "2");
   assert.deepEqual(r("x=2", 'print(r"x\\u02b92", x)')?.c2, `print(r"x\\u02b92", x${P}2)`);
   assert.deepEqual(r("x=2", "def f(x): return eval('x')\nprint(f(5), x)")?.c2, `def f(x): return eval('x')\nprint(f(5), x${P}2)`);
@@ -431,4 +433,16 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.equal(r("x=2\ny=var('x')", "print(x)", "sage"), null);
   assert.equal(r("x=2\nif True: var('\\x78')", "print(x)", "sage"), null);
   assert.equal(r("def var(s): return 42\nx=var('x')", "print(x)", "sage"), null);
+  // (final review of dc531b31) renamed as before: a builtin inspected, not called; a keyword class's default reading a
+  // name the class already bound; a comment mentioning var; var() of another name by an escape; and refused: globals()
+  // in a function with its own x, or kept in a variable; Sage var('x') in a reading cell; an annotated var
+  assert.deepEqual(r("x=2", "print(globals.__name__, 'x', x)")?.c2, `print(globals.__name__, 'x', x${P}2)`);
+  assert.deepEqual(r("x=2", "class C(metaclass=type):\n    def x(): return 3\n    def f(self, default=x): return default()\nprint(C().f(), x)")?.c2, `class C(metaclass=type):\n    def x(): return 3\n    def f(self, default=x): return default()\nprint(C().f(), x${P}2)`);
+  assert.deepEqual(r("x=2", "print(x) # var = example", "sage")?.c2, `print(x${P}2) # var = example`);
+  assert.notEqual(r("x=2\ny=var('\\x79')", "print(x)", "sage"), null);
+  assert.equal(r("x=2", "def f(x): return x, globals()['x']\nprint(f(9), x)"), null);
+  assert.equal(r("x=2", "ns=globals()\nprint(ns['x'], x)"), null);
+  assert.equal(r("x=2", "if True: var('x')\nprint(x)", "sage"), null);
+  assert.equal(r("var: object = len\nx=var('x')", "print(x)", "sage"), null);
+  assert.deepEqual(r("x=2\ndef f():\n    global a\u203fx, x\n    x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f():\n    global a\u203fx, x${P}2\n    x${P}2=3\nf()`);
 });
