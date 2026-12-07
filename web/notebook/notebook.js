@@ -1647,7 +1647,8 @@ export function createNotebook(root, opts = {}) {
     const info = await Promise.all(code.map(async (c) => {
       const a = await r.host.analyze(c.ta.value);
       if (!a.error) for (const n of [...a.defs, ...a.refs]) taken.add(n);
-      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), reads: !a.error && a.refs.has(name) };
+      // (a hard definition: a name only var() or function() binds (injects) is not where renaming starts)
+      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name) && !a.injects?.has(name), reads: !a.error && a.refs.has(name) };
     }));
     const sources = await opts.analyzer.rename({ name, cells: info, taken: [...taken], mode });
     if (!sources) return null;

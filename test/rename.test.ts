@@ -451,7 +451,8 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
 });
 
 test("B1303 re-land: a var() call refuses renaming only where renaming reaches (the museum-tour board)", () => {
-  const cellsOf = (codes: string[], name: string) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has(name), reads: a.refs.has(name) }; });
+  const cellsOf = (codes: string[], name: string) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has(name) && !a.injects?.has(name), reads: a.refs.has(name) }; });
+  // (as the scheduler and the page give it: a hard definition; `f(x) = ...` only injects x, #5436)
   // (f(x) = ... above both definitions of x, or between them as on the museum-tour board: it keeps x, and the later
   // R.<x> is renamed)
   for (const codes of [["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"], ["R.<x> = QQ[]\nprint(x^2)", "f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^3)"]]) {
@@ -487,7 +488,7 @@ test("B1303 re-land: a fullwidth spelling of a new name refuses even when the co
 test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the claims that were cheap to close refuse", () => {
   const P = "\u02b9";
   const run = (codes: string[], mode: "python" | "sage" = "python") => {
-    const cells = codes.map((code, i) => { let a; try { a = analyzeCell(code, "c" + i, { mode }); } catch { a = { defs: new Set(), refs: new Set() }; } return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+    const cells = codes.map((code, i) => { let a; try { a = analyzeCell(code, "c" + i, { mode }); } catch { a = { defs: new Set<string>(), refs: new Set<string>(), injects: undefined as Set<string> | undefined }; } return { id: "c" + i, code, defines: a.defs.has("x") && !a.injects?.has("x"), reads: a.refs.has("x") }; });
     const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0])));
     const m = renameRedefinitions(cells, "x", taken, mode, P);
     return m === null ? null : Object.fromEntries(m);

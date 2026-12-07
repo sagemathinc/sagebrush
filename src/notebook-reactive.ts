@@ -640,7 +640,9 @@ export class Reactive {
     const definers = new Map<string, string[]>(), readers = new Set<string>(), taken = new Set<string>();
     // (`except E as x` binds x and deletes it: for page-order scoping, a
     // definition, after which x is gone, as in plain Python)
-    const definesName = (a: CellAnalysis, n: string) => a.defs.has(n) || !!a.unbinds?.has(n);
+    // (for the renamer, a hard definition only: a name only Sage's var() or function() binds (`f(x) = ...`, injects)
+    // yields to the ordinary ones, so it is not where renaming starts, #5608 with #5436)
+    const definesName = (a: CellAnalysis, n: string) => (a.defs.has(n) && !a.injects?.has(n)) || !!a.unbinds?.has(n);
     for (const [id, a] of an) {
       for (const n of new Set([...a.defs, ...(a.unbinds ?? [])])) (definers.get(n) ?? definers.set(n, []).get(n)!).push(id);
       for (const n of a.refs) readers.add(n);
