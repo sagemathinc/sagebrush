@@ -98,6 +98,8 @@ export const REVIEWED = {
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
 export const STEP_REVIEWED = {
+  "2df60f46b5bfe9f408b8249cc6521b0f56cc1222dce55440ddd815f1ebd3f7db":
+    "cloud-dev-tick.yml tick (#5685): a shell function looping over five run statuses, gh api (GET cloud-dev.yml's run count per status) into $( ), [[ =~ ]], $(( )) and [ on the counts, twice, echo, then gh workflow run of cloud-dev.yml on master with mode deploy and tick true; no checkout, nothing fetched is run",
   "8d84e0a90dbeb98d55c241a62e98d9ef0a3fce788ab7a31976a83bb2e111c769":
     "pypi.yml dev-asset, attach the wheel to wheel-dev-<sha12>: bash arrays and [[ =~ ]] over the downloaded artifact's file names, sha256sum and cut to check the wheel against the build's own recorded sha256, then gh release view, gh api (read a tag ref) and gh release create of that one checked file; nothing downloaded is run",
   "1ffc5d5e5fa28eea5ba6597826c6a3f0a1720881784feca04531470be4005cb4":

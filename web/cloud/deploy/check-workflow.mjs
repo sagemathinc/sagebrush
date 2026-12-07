@@ -1,9 +1,9 @@
 // The DEV deploy workflow's credential rules (.github/workflows/cloud-dev.yml; plan-auto-dev-deploy r2 §2, a reviewer's
 // AD-S2), checked on its text:
 //   - top-level permissions: {}; every job states its own; one concurrency group cloud-dev, never cancelling;
-//   - no pull_request_target or workflow_run trigger; the schedule on exactly when the one switch is
-//     (web/cloud/deploy/auto-dev.config.json at this commit, flag.mjs's reading): one source of truth for "the
-//     automation is on";
+//   - no pull_request_target or workflow_run trigger, and no schedule: the schedule is cloud-dev-tick.yml's (checkTick),
+//     on exactly when the one switch is (web/cloud/deploy/auto-dev.config.json at this commit, flag.mjs's reading): one
+//     source of truth for "the automation is on"; the input tick only as plan's EVENT (schedule);
 //   - every action pinned by a full commit sha; every checkout with persist-credentials: false; no cache;
 //   - each secret only in its job (the deploy's in deploy, the DEV token in token-check and keys-dev) and only in a
 //     STEP's env, never a job's or the workflow's, never in a run: line; only deploy, token-check and keys-dev have an
@@ -61,9 +61,11 @@ export function check(text, { enabled = false } = {}) {
   if (!/\npermissions: \{\}\n/.test(text)) fail("the workflow's permissions aren't {}");
   if (!/\nconcurrency:\n {2}group: cloud-dev\n {2}cancel-in-progress: false\n/.test(text)) fail("concurrency isn't group cloud-dev without cancelling");
   if (/^\s*(pull_request_target|workflow_run)\s*:/m.test(text)) fail("a pull_request_target or workflow_run trigger");
-  const scheduled = /^ {2}schedule:/m.test(text);
-  if (scheduled && enabled !== true) fail("the schedule is on, but the switch is off (web/cloud/deploy/auto-dev.config.json)");
-  if (!scheduled && enabled === true) fail("the switch is on (web/cloud/deploy/auto-dev.config.json), but the schedule is off");
+  // (the schedule is cloud-dev-tick.yml's (checkTick): a schedule event here could cancel a person's queued dispatch)
+  if (/^ {2}schedule:/m.test(text)) fail("cloud-dev.yml has a schedule: the schedule is cloud-dev-tick.yml's, which dispatches only when no run is queued or running");
+  // (the tick input reaches only plan's EVENT, as schedule: a tick run decides as a schedule event)
+  const ticks = text.split("inputs.tick").length - 1;
+  if (ticks !== 1 || !text.includes("          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}\n")) fail(`the input tick isn't used exactly once, as plan's EVENT: \${{ inputs.tick && 'schedule' || github.event_name }} (${ticks} uses)`);
   if (/actions\/cache|^\s+cache:/m.test(text)) fail("a cache");
   // (plan and build derive the release n from master's first-parent line: their checkout is the full history)
   // jobs, by their two-space names under jobs:
@@ -207,6 +209,41 @@ export const d1StepLines = (mode) => [
   "            done",
   "          done",
 ];
+// The schedule's workflow, cloud-dev-tick.yml (#5685): its schedule on exactly when the switch is; no other trigger;
+// permissions {} at the top and one job, tick, on a fixed GitHub-hosted image, whose only permission is actions: write;
+// no action (no uses:), no checkout, no secret, no environment; and its one step reads cloud-dev.yml's runs and makes
+// exactly one dispatch: cloud-dev.yml on master, mode deploy, tick true, nothing else.
+export const TICK_DISPATCH = 'gh workflow run cloud-dev.yml --repo "$GITHUB_REPOSITORY" --ref master -f mode=deploy -f tick=true';
+export function checkTick(text, { enabled = false } = {}) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  if (text === null) return enabled === true ? ["the switch is on, but there's no cloud-dev-tick.yml"] : [];
+  const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const on = /\non:\n((?: {2}.*\n|\s*\n)+)/.exec(code)?.[1] ?? "";
+  const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
+  const scheduled = triggers.includes("schedule");
+  if (scheduled && enabled !== true) fail("the schedule is on, but the switch is off (web/cloud/deploy/auto-dev.config.json)");
+  if (!scheduled && enabled === true) fail("the switch is on (web/cloud/deploy/auto-dev.config.json), but the schedule is off");
+  if (triggers.some((t) => t !== "schedule")) fail(`a trigger besides the schedule: ${triggers.join(", ")}`);
+  if (!/\npermissions: \{\}\n/.test(code)) fail("the workflow's permissions aren't {}");
+  const jobs = code.split("\njobs:\n")[1] ?? "";
+  const names = [...jobs.matchAll(/^ {2}([a-z][a-z0-9-]*):\n/gm)].map((m) => m[1]);
+  if (names.join() !== "tick") fail(`its jobs aren't exactly tick: ${names.join(", ") || "none"}`);
+  if (!/\n {4}runs-on: ubuntu-\d\d\.\d\d\n/.test("\n" + jobs)) fail("tick doesn't run on a fixed GitHub-hosted image (runs-on: ubuntu-<version>)");
+  const perms = /\n {4}permissions:\n((?: {6}.*\n)+)/.exec("\n" + jobs)?.[1] ?? "";
+  if (perms !== "      actions: write\n") fail(`tick's permissions aren't exactly actions: write: ${JSON.stringify(perms)}`);
+  if (/^\s+(?:- )?uses:/m.test(code)) fail("an action (uses:): the tick runs gh only");
+  if (/secrets\./.test(code)) fail("a secret");
+  if (/^\s+environment:/m.test(code)) fail("an environment");
+  if (/\$\{\{\s*(?:github\.event|inputs)/.test(code)) fail("an event or input expression");
+  // (the whole line: nothing appended, nothing before it)
+  const dispatches = code.split("\n").filter((l) => /gh workflow run/.test(l));
+  if (dispatches.length !== 1 || dispatches[0].trim() !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
+  if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
+  if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
+  return problems;
+}
+
 export function checkD1Step(lines, { mode, token, input, after }) {
   const problems = [];
   const fail = (m) => problems.push(m);
@@ -507,6 +544,7 @@ export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml"))
   const enabled = enabledFrom(need("web/cloud/deploy/auto-dev.config.json"));
   if (dev === null) throw new Error(".github/workflows/cloud-dev.yml isn't in the repository");
   const p = [...check(dev, { enabled }), ...checkTokenScript(need("web/cloud/deploy/token-check.mjs")), ...checkKeysScript(need("web/cloud/deploy/keys-dev.mjs"))];
+  p.push(...checkTick(read(".github/workflows/cloud-dev-tick.yml"), { enabled }).map((x) => `cloud-dev-tick.yml: ${x}`));
   p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
   p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
   const owned = ownedBy(need(".github/CODEOWNERS"));
