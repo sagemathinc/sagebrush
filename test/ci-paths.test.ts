@@ -566,7 +566,8 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/share/files.ts", "web/share-client/upload.ts", "web/csp.ts", "web/csp-policy.mts", "web/safe-html.ts",
     "web/cloud/share/server.ts", "web/cloud/share/migrations/0009_remotes.sql", "web/cloud/remote/relay.ts",
     "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts", "web/cloud/portable/cli.ts", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "web/cloud/ci-portable.sh",
-    "web/cloud/keys/allow.ts", "web/cloud/fleet/person.ts",
+    "web/cloud/keys/allow.ts", "web/cloud/fleet/person.ts", "web/cocalc/store.js",
+    "web/cocalc-entry-worker/worker.mjs", "web/cocalc-entry.mts", "web/test-cocalc-entry-page.mjs", "web/test-cocalc-blobs.mjs",
     "web/workspace/agent-chat/mirror-format.ts",
     "web/workspace/export/run.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/workspace/migrate.ts", "web/board/export.ts",
     "web/latex/save.ts", "scripts/check-export-size.mjs",
@@ -1015,6 +1016,40 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
   assert.deepEqual([stacked.pin_group, stacked.full, stacked.census, stacked.engine_full], ["false", "true", "true", "true"]);
 });
 
+// (Codex on #5927: git quotes a name with a UTF-8 byte in its line output, "web/cocalc/caf\303\251.ipynb" in quotes, so an
+// anchored full-tier rule missed it and a light pull request stayed light.  Read NUL-separated, from a real repository:
+// a pull request and a push, the push's first commit (no before) too)
+test("a changed path with a UTF-8 name is classified by its own name, from a real git history", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-utf8-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  g("init", "-q");
+  writeFileSync(join(repo, "README.md"), "a\n");
+  g("add", "-A"); g("commit", "-q", "-m", "one");
+  const before = g("rev-parse", "HEAD");
+  g("update-ref", "refs/remotes/origin/master", before);
+  mkdirSync(join(repo, "web", "cocalc", "fixtures"), { recursive: true });
+  writeFileSync(join(repo, "web", "cocalc", "fixtures", "caf\u00e9.ipynb"), "{}\n");
+  g("add", "-A"); g("commit", "-q", "-m", "two");
+  const sha = g("rev-parse", "HEAD");
+  // (git's own line output quotes it: the form the rules never matched)
+  assert.match(g("diff", "--name-only", before, sha), /^"web\/cocalc\/fixtures\/caf\\303\\251\.ipynb"$/);
+  const run = (env: Record<string, string>) => {
+    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  const pr = run({ GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" });
+  assert.deepEqual([pr.files, pr.full, pr.pr_light], ["1", "true", "false"]);
+  assert.equal(run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: before }).files, "1");
+  const first = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: "0000000000000000000000000000000000000000" });
+  assert.equal(first.files, "1");
+});
+
 test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
   const g = (...args: string[]) => {
@@ -1145,6 +1180,21 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(classify(files, "", { CI_PR_LIGHT: v }), off, String(v));
   // (a full-ci label, a queue group or a push ignores it)
   assert.equal(classify(files, "full-ci", { CI_PR_LIGHT: "true" }).full, "true");
+  // (a full-tier path keeps the full tier under light, as the label does: one row per path family, Dec 7 2026, #5838)
+  for (const f of ["web/sync/sync-client.ts", "web/journal/journal.ts", "web/notebook/merge3.ts", "web/share/dialog.ts", "web/csp.ts", "web/safe-html.ts",
+    "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts", "web/cocalc/drafts.js", "web/cocalc-entry-worker/wrangler.jsonc",
+    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full], ["false", "true"], f);
+    assert.deepEqual(o, classify([f]), `${f}: as without light`);
+  }
+  // (and beside other files too; a path outside every family stays light)
+  assert.equal(classify(["src/compile.ts", "web/cloud/fleet/attest-keys.ts"], "", { CI_PR_LIGHT: "true" }).full, "true");
+  assert.equal(classify(["web/cloud/fleetwood.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
+  for (const f of ["web/cocalc-notes.ts", "web/cocalc-entry.ts", "web/cocalc-entry-workers/a.mjs", "web/test-cocalc.mjs"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
+  // (the LaTeX group's inputs are full-tier paths for its size caps only: light keeps web-artifacts for them, #1702)
+  assert.deepEqual([classify(["web/latex/split.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, classify(["web/latex/split.ts"], "", { CI_PR_LIGHT: "true" }).latex_budget], ["true", "true"]);
   assert.equal(classify(files, "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).full, "true");
   // (a docs-only change runs no checks either way)
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);

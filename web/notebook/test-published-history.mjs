@@ -77,6 +77,10 @@ const bundle = (history, extra = {}) => J({ format: BUNDLE, version: 1, notebook
 const good = await readBundle(await gzip(bundle(pub.envs)), LIMITS);
 check(good.history.length === pub.envs.length, "a well-formed history is read");
 const refused = async (bytes, limits, re, what) => { try { await readBundle(bytes, limits); check(false, what + ": not refused"); } catch (e) { check(re.test(String(e?.message ?? e)), `${what}: refused (${String(e?.message ?? e).slice(0, 90)})`); } };
+// (a bundle of a later format version is refused, not replayed as version 1; one without a version is version 1's)
+await refused(await gzip(bundle(pub.envs, { version: 2 })), LIMITS, /of a version this page can't read \(2\)/, "a version-2 bundle");
+await refused(await gzip(bundle(pub.envs, { version: "1" })), LIMITS, /of a version this page can't read/, "a bundle whose version is the text \"1\"");
+{ const { version: _v, ...noVersion } = JSON.parse(bundle(pub.envs)); const b = await readBundle(await gzip(J(noVersion)), LIMITS); check(b.history.length === pub.envs.length, "a bundle without a version is read as version 1's"); }
 // (a small gzip that unpacks past the bound: refused while unpacking, never all of it first)
 await refused(await gzip(bundle(pub.envs) + " ".repeat(40 * 2 ** 20)), LIMITS, /at most 32 MiB unpacked/, "a file unpacking past 32 MiB");
 await refused(await gzip(bundle(Array.from({ length: 60 }, () => pub.envs[0]))), { ...LIMITS, history: 50 }, /at most 50 changes/, "a history past its count");
