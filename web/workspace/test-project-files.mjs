@@ -322,6 +322,42 @@ try {
   await sleep(300);
   await ev("(calls.list.length = 0, files.poll())");
   check(!(await ev("calls.list")).includes("deep"), "a folder closed while its opening read was out isn't read by the change check: " + JSON.stringify(await ev("calls.list")));
+  // (round 3) r3 closed and reopened with two children open; a refresh's read of the first child held, the second child
+  // changed, the first closed, then the held read released: the second child shows what it holds now, and keeps it
+  await ev("(tree.set('r3', null), tree.set('r3/c1', null), tree.set('r3/c2', null), tree.set('r3/c2/old.txt', 'o'), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/r3')"));
+  await ev("(row('/r3').click(), 1)");
+  await until(() => ev("rows().includes('/r3/c2')"));
+  await ev("(row('/r3/c1').click(), row('/r3/c2').click(), 1)");
+  await until(() => ev("rows().includes('/r3/c2/old.txt')"));
+  await ev("(row('/r3').click(), 1)");
+  await ev("(row('/r3').click(), 1)");
+  await until(() => ev("rows().includes('/r3/c2/old.txt')"));
+  await ev("(calls.list.length = 0, window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'r3/c1', window.rp3 = b.refresh(), 1)");
+  await until(() => ev("calls.list.includes('r3/c1')"));
+  await ev("(tree.delete('r3/c2/old.txt'), tree.set('r3/c2/new.txt', 'n'), row('/r3/c1').click(), window.holdDir = null, release(), 1)");
+  await ev("rp3");
+  check(await until(() => ev("rows().includes('/r3/c2/new.txt') && !rows().includes('/r3/c2/old.txt')")), "an open folder changed while a sibling's held read was out shows what it holds now: " + JSON.stringify(await ev("rows()")));
+  await ev("files.poll()");
+  await ev("files.poll()");
+  check((await ev("rows()")).includes("/r3/c2/new.txt") && !(await ev("rows()")).includes("/r3/c2/old.txt"), "…and keeps it through two checks: " + JSON.stringify(await ev("rows()")));
+  // (round 3) r4/sub's opening read held; r4 closed, old.txt replaced by new.txt, r4 reopened (new.txt shown), then the
+  // held read released: new.txt stays, through two checks
+  await ev("(tree.set('r4', null), tree.set('r4/sub', null), tree.set('r4/sub/old.txt', 'o'), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/r4')"));
+  await ev("(row('/r4').click(), 1)");
+  await until(() => ev("rows().includes('/r4/sub')"));
+  await ev("(window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'r4/sub', row('/r4/sub').click(), 1)");
+  await until(() => ev("calls.list.includes('r4/sub')"));
+  await ev("(row('/r4').click(), tree.delete('r4/sub/old.txt'), tree.set('r4/sub/new.txt', 'n'), window.holdDir = null, row('/r4').click(), 1)");
+  check(await until(() => ev("rows().includes('/r4/sub/new.txt')")), "the reopened folder shows new.txt: " + JSON.stringify(await ev("rows()")));
+  await ev("(release(), 1)");
+  await sleep(300);
+  await ev("files.poll()");
+  await ev("files.poll()");
+  check((await ev("rows()")).includes("/r4/sub/new.txt") && !(await ev("rows()")).includes("/r4/sub/old.txt"), "a read held from before the close, released after, changes nothing, through two checks: " + JSON.stringify(await ev("rows()")));
   // (a folder that can't be read inside the tree: its siblings still list and update)
   await ev("(tree.set('healthy', null), tree.set('healthy/old.txt', 'o'), tree.set('locked', null), 1)");
   await ev("files.poll()");
@@ -334,6 +370,16 @@ try {
   await ev("files.poll()");
   check(await until(() => ev("rows().includes('/healthy/new.txt') && !rows().includes('/healthy/old.txt')")), "a folder that can't be read doesn't stop its sibling updating: " + JSON.stringify(await ev("rows()")));
   await ev("(window.forbid = null, 1)");
+  // (a check's read of a folder held while a newer read (a refresh) of it answers: the older reply, answering last, is
+  // no change, and the folder keeps the newer listing)
+  await ev("(window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'healthy', window.pp = files.poll(), 1)");
+  await until(() => ev("calls.list.includes('healthy')"));
+  await ev("(tree.set('healthy/x2.txt', 'x'), window.holdDir = null, 1)");
+  await ev("b.refresh()");
+  check(await until(() => ev("rows().includes('/healthy/x2.txt')")), "the refresh shows the new file");
+  await ev("(release(), 1)");
+  const older = await ev("pp");
+  check(older === false && (await ev("files.tree('/', new Set(['/healthy'])).some((e) => e.path === '/healthy/x2.txt')")), "an older reply answering after a newer one is no change, and the newer listing stays: " + JSON.stringify({ older }));
 
   // this browser's own workspace: a time of 0 is a time (Jan 1 1970), shown, and Recent as before
   const reg = await ev(`(async () => {

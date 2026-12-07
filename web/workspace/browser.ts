@@ -474,14 +474,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     return refreshing;
   }
   async function refreshOnce() {
-    // (a project's tree: the folders open here only, each read as it opens: toggle. A folder opened or closed while it
-    //  read: what it read is older than the tree, so it's read again rather than drawn)
-    const top = trashView ? TRASH : "/", g0 = toggles;
-    try {
-      const got = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open }));
-      if (remote && toggles !== g0) { again = true; return; }
-      entries = got;
-    } catch (e) { fail(e); }
+    // (a project's tree: the folders open here only, each read as it opens (toggle); what's drawn is the project's
+    //  record of each folder's latest listing (project-files.ts tree), whichever reply came last)
+    const top = trashView ? TRASH : "/";
+    try { entries = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open })); } catch (e) { fail(e); }
     if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) here = await w.contentIds().catch(() => here);
     index();
     render();
@@ -670,29 +666,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     else say(text);
   };
 
-  // (each folder's last open or close, numbered: a read that answers after a later one is older than the tree)
-  let toggles = 0;
-  const toggledAt = new Map<string, number>();
   function toggle(p: string) {
     if (open.has(p)) open.delete(p); else open.add(p);
     saveOpen();
-    const at = ++toggles;
-    toggledAt.set(p, at);
     // (a project's folder: read as it opens, that folder (and those open inside it) alone, drawn open at once and its
-    //  entries once read; closed, forgotten, so neither the change check nor a search reaches what isn't shown)
-    if (remote && open.has(p)) {
-      remote.openFolder(p, open).then((got) => {
-        // (opened or closed again since, or a folder inside it: a newer read's, or none, stands)
-        if (toggledAt.get(p) !== at || [...toggledAt].some(([q, t]) => t > at && within(q, p))) return;
-        entries = entries.filter((e) => e.path === p || !within(e.path, p)).concat(got);
-        index();
-        render();
-      }, fail);
-    } else if (remote) {
-      remote.closeFolder(p);
-      entries = entries.filter((e) => e.path === p || !within(e.path, p));
-      index();
-    }
+    //  entries once read; closed, forgotten, so neither the change check nor a search reaches what isn't shown. Either
+    //  way the tree drawn is the project's record (project-files.ts tree), so a reply answering late changes nothing)
+    const fromRecord = () => { entries = remote!.tree(trashView ? TRASH : "/", open); index(); render(); };
+    if (remote && open.has(p)) remote.openFolder(p, open).then(fromRecord, (e) => { fail(e); fromRecord(); });
+    else if (remote) { remote.closeFolder(p); entries = remote.tree(trashView ? TRASH : "/", open); index(); }
     render();
   }
 

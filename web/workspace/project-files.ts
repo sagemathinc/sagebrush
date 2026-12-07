@@ -4,15 +4,18 @@
 // document store reads and saves it itself (the annex's CocalcProjectStore), so nothing here holds a second copy.
 // - Folders are read when shown: the browser's listing reads the top folder and each folder open in it (list's
 //   `open`); opening a folder reads that folder (and those open inside it) alone (openFolder), closing one forgets it
-//   (closeFolder). A project with a large tree costs no more than the folders a person opens. A read that answers
-//   after its folder was closed (and maybe opened again) joins nothing: what a later read saw stands. A folder that
-//   can't be read inside one shown is passed over (unread, in the change check), so its siblings still list.
+//   (closeFolder). A project with a large tree costs no more than the folders a person opens.
+// - One record per folder: each folder's latest listing, kept here, is what the browser draws (tree), whatever order
+//   the replies come back in. A read is numbered when it's asked; its reply is kept only if no newer read of that folder
+//   was kept already, and only if it was asked after the folder (or one holding it) was last closed. So an older reply,
+//   answering late, never replaces a newer one, nor brings back a folder closed since.
 // - Changes made elsewhere (CoCalc, a terminal, another tab): the folders shown are read again every 60 s while the
-//   page is visible, every 5 min while hidden, and once when it shows again; a change tells the watchers. A folder
-//   that couldn't be read (offline) stays in the check, so the first read after the outage tells them. (The open
-//   notebook's own change check is the store's, versions() every 10 s: plan §2.6. A listing changed elsewhere is rarer
-//   and loses nothing if seen a minute late: at 1,500 visible tabs with two folders open, about 50 list() calls a
-//   second across the cluster, a third of the plan's versions() budget.)
+//   page is visible, every 5 min while hidden, and once when it shows again; a reply that changes a folder's record
+//   tells the watchers. A folder that couldn't be read (offline) keeps its record, marked unread, so the first read
+//   after the outage tells them; one inside the tree that can't be read is passed over, so its siblings still list.
+//   (The open notebook's own change check is the store's, versions() every 10 s: plan §2.6. A listing changed
+//   elsewhere is rarer and loses nothing if seen a minute late: at 1,500 visible tabs with two folders open, about
+//   50 list() calls a second across the cluster, a third of the plan's versions() budget.)
 // - Trash is the project's .local/share/sagebrush/trash/ (plan §3: delete is a move there), listed as /Trash only when
 //   /Trash itself is asked for (the browser's Trash); a folder of the project's own named Trash is an ordinary folder.
 // - Write access is off until the write verbs land (milestone M2): every write is refused, and the browser offers none.
@@ -64,14 +67,13 @@ export class ProjectFiles {
   readonly actor = "person";
   /** Whether the browser offers its write verbs (none yet: M2). */
   readonly writable = false;
-  // (the folders shown, by the service's path: their entries' signatures, for the change check; `epoch` goes up each
-  //  time the set is replaced or a folder leaves it, so a check that was reading meanwhile writes nothing back)
-  private seen = new Map<string, string>();
-  private epoch = 0;
-  // (when each folder was last closed (closeFolder), on a counter walks start on too: a walk started before its folder
-  //  (or one holding it) was closed notes nothing of it, the change check's record being a later read's)
-  private tick = 0;
+  // (each folder's record, by the service's path: the number of the read it came from, its signature (UNREAD if that
+  //  read failed) and what it shows; the folders shown, which the change check reads; when each folder was last closed;
+  //  the counter reads and closes are numbered on)
+  private records = new Map<string, { seq: number; sig: string; shown: Listed[] }>();
+  private shownFolders = new Set<string>();
   private closedAt = new Map<string, number>();
+  private tick = 0;
   private watchers = new Set<(c: unknown) => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   // (hidden: the next check at the hidden pace; shown again: a check at once)
@@ -87,76 +89,101 @@ export class ProjectFiles {
     return { path, kind, ref: x.isDir ? null : path, size: x.isDir ? undefined : x.size, created: 0, updated: 0, fid: path, ident: path };
   }
 
-  // (one folder: `where` the service's path, `dir` the browser's; noted in the change check if `note`, unread if the
-  //  read fails; a missing folder (Trash before anything went there, one removed elsewhere) is empty)
-  private async read1(dir: string, where: string, note: boolean, start = this.tick): Promise<{ entries: Entry[]; folders: [string, string][] }> {
-    let got: Listed[];
-    try { got = await this.fs.list(where); } catch (e) {
-      if ((e as any)?.code !== "NOT_FOUND") { if (note && this.current(where, start)) this.seen.set(where, UNREAD); throw e; }
-      got = [];
-    }
-    const shown = shownOf(got);
-    if (note && this.current(where, start)) this.seen.set(where, sigOf(shown));
-    const entries = shown.map((x) => this.entry(dir, x));
-    return { entries, folders: entries.filter((e) => e.kind === "folder").map((e) => [e.path, joinProject(where, e.path.slice(e.path.lastIndexOf("/") + 1))]) };
-  }
-
-  // (whether a walk started at `start` may still note `where`: neither it nor a folder holding it closed since)
-  private current(where: string, start: number): boolean {
-    for (const [c, t] of this.closedAt) if (t > start && (where === c || where.startsWith(c + "/"))) return false;
+  // (whether a read asked at `seq` may still be kept for `where`: neither it nor a folder holding it closed since)
+  private current(where: string, seq: number): boolean {
+    for (const [c, t] of this.closedAt) if (t > seq && (where === c || where.startsWith(c + "/"))) return false;
     return true;
   }
 
-  // (a walk from one folder: the folders in it too if `recursive`, those in `open` only where it's given; within the
-  //  limits; each folder read noted in the change check if `note`. Only the first folder failing fails the walk: one
-  //  inside it that can't be read is passed over, unread in the change check)
-  private async walk(folder: string, where: string, opts: { recursive?: boolean; open?: ReadonlySet<string> }, note: boolean): Promise<Entry[]> {
+  // (one folder read: kept as its record if it's the newest asked and still current; a missing folder (Trash before
+  //  anything went there, one removed elsewhere) is empty; a failure marks the record unread, then throws. True if the
+  //  record's signature changed (an unread one never counts: it tells nothing until it's read again))
+  private async fetch(where: string): Promise<boolean> {
+    const seq = ++this.tick;
+    let shown: Listed[] | null = null, failure: unknown = null;
+    try { shown = shownOf(await this.fs.list(where)); } catch (e) { if ((e as any)?.code === "NOT_FOUND") shown = []; else failure = e ?? new Error("list failed"); }
+    const had = this.records.get(where);
+    if ((!had || seq > had.seq) && this.current(where, seq)) {
+      const sig = shown ? sigOf(shown) : UNREAD;
+      this.records.set(where, { seq, sig, shown: shown ?? had?.shown ?? [] });
+      if (failure) throw failure;
+      return !had || (had.sig !== sig && sig !== UNREAD);
+    }
+    if (failure) throw failure;
+    return false;
+  }
+
+  // (a walk from one folder: each folder read, the folders in it too if `recursive` (those in `open` only where it's
+  //  given), within the limits; `show`: each joins the folders shown. Only the first folder failing fails the walk.
+  //  The entries are the records' as they stand once each is read)
+  private async walk(folder: string, where: string, opts: { recursive?: boolean; open?: ReadonlySet<string> }, show: boolean): Promise<Entry[]> {
     const lim = this.opts.limits ?? PROJECT_LIMITS, out: Entry[] = [], queue: [string, string][] = [[folder, where]];
-    const start = ++this.tick;
     let folders = 0;
     while (queue.length && folders < lim.maxFolders && out.length < lim.maxEntries) {
       const [dir, w] = queue.shift()!;
       folders++;
-      let got: Awaited<ReturnType<ProjectFiles["read1"]>>;
-      try { got = await this.read1(dir, w, note, start); } catch (e) { if (dir === folder) throw e; continue; }
-      const { entries, folders: subs } = got;
-      for (const e of entries) {
+      if (show) this.shownFolders.add(w);
+      try { await this.fetch(w); } catch (e) { if (dir === folder) throw e; continue; }
+      for (const x of this.records.get(w)?.shown ?? []) {
         if (out.length >= lim.maxEntries) break;
+        const e = this.entry(dir, x);
         out.push(e);
+        if (opts.recursive && x.isDir && (!opts.open || opts.open.has(e.path))) queue.push([e.path, joinProject(w, x.name)]);
       }
-      if (opts.recursive) for (const [d, sw] of subs) if (!opts.open || opts.open.has(d)) queue.push([d, sw]);
     }
     return out;
   }
 
   /** A folder's entries; `recursive`: the folders in it too, within PROJECT_LIMITS. With `open` (the browser's own
-   * listing: the folders it has open), only the folders in it, and those read become the ones the change check reads;
-   * without, a walk read once (Move to…'s folders). /Trash itself is the project's Trash. */
+   * listing: the folders it has open), only the folders in it; those read become the folders shown, and the answer is
+   * the tree as recorded (tree); without, a walk read once (Move to…'s folders). /Trash itself is the project's Trash. */
   async list(folder = "/", opts: { recursive?: boolean; open?: ReadonlySet<string> } = {}): Promise<Entry[]> {
-    const note = !!opts.open;
-    if (note) { this.seen = new Map(); this.epoch++; }
-    return this.walk(folder, folder === TRASH ? PROJECT_TRASH : toProject(folder), opts, note);
+    const where = folder === TRASH ? PROJECT_TRASH : toProject(folder);
+    if (!opts.open) return this.walk(folder, where, opts, false);
+    this.shownFolders = new Set();
+    await this.walk(folder, where, opts, true);
+    return this.tree(folder, opts.open);
   }
 
-  /** A folder just opened in the browser (never Trash): its entries, and those of the folders in `open` inside it;
-   * each read joins the change check. */
-  async openFolder(folder: string, open: ReadonlySet<string>): Promise<Entry[]> {
-    return this.walk(folder, toProject(folder), { recursive: true, open }, true);
+  /** A folder just opened in the browser (never Trash): it and the folders in `open` inside it read, and shown. */
+  async openFolder(folder: string, open: ReadonlySet<string>): Promise<void> {
+    await this.walk(folder, toProject(folder), { recursive: true, open }, true);
   }
 
-  /** A folder closed in the browser: it and the folders inside it leave the change check. */
+  /** A folder closed in the browser: it and the folders inside it are no longer shown, their records go, and a read of
+   * them asked before now is never kept. */
   closeFolder(folder: string): void {
-    const where = toProject(folder);
-    for (const w of [...this.seen.keys()]) if (w === where || w.startsWith(where + "/")) this.seen.delete(w);
-    this.epoch++;
+    const where = toProject(folder), under = (w: string) => w === where || w.startsWith(where + "/");
+    for (const w of [...this.shownFolders]) if (under(w)) this.shownFolders.delete(w);
+    for (const w of [...this.records.keys()]) if (under(w)) this.records.delete(w);
     this.closedAt.set(where, ++this.tick);
-    // (bounded: the oldest closes forgotten; a walk that old has long answered)
+    // (bounded: the oldest closes forgotten; a read that old has long answered)
     if (this.closedAt.size > 500) this.closedAt.delete(this.closedAt.keys().next().value!);
+  }
+
+  /** The tree as recorded, from `folder`: each folder's latest kept listing, and those of the folders in `open` inside
+   * it that have one; within PROJECT_LIMITS' entries. Reads nothing. */
+  tree(folder: string, open: ReadonlySet<string>): Entry[] {
+    const lim = this.opts.limits ?? PROJECT_LIMITS, out: Entry[] = [];
+    const queue: [string, string][] = [[folder, folder === TRASH ? PROJECT_TRASH : toProject(folder)]];
+    while (queue.length && out.length < lim.maxEntries) {
+      const [dir, w] = queue.shift()!;
+      for (const x of this.records.get(w)?.shown ?? []) {
+        if (out.length >= lim.maxEntries) break;
+        const e = this.entry(dir, x);
+        out.push(e);
+        if (x.isDir && open.has(e.path)) queue.push([e.path, joinProject(w, x.name)]);
+      }
+    }
+    return out;
   }
 
   async stat(p: string): Promise<Entry | undefined> {
     if (p === "/") return undefined;
-    return (await this.read1(parentOf(p), toProject(parentOf(p)), false)).entries.find((e) => e.path === p);
+    const dir = parentOf(p);
+    const got = shownOf(await this.fs.list(toProject(dir)).catch((e) => { if ((e as any)?.code === "NOT_FOUND") return []; throw e; }));
+    const x = got.find((y) => y.name === p.slice(p.lastIndexOf("/") + 1));
+    return x && this.entry(dir, x);
   }
 
   async read(p: string): Promise<{ entry: Entry; content: Uint8Array; rev: number }> {
@@ -202,20 +229,17 @@ export class ProjectFiles {
     this.timer = setTimeout(() => void this.poll(), document.hidden ? poll.hidden : poll.visible);
   }
 
-  /** Read again each folder shown; any changed (or read again after it couldn't be): the watchers told once. A folder
-   * that can't be read now stays in the check, unread, and tells nothing yet. (Public for tests.) */
+  /** Read again each folder shown; a reply that changes a folder's record (or the first read after one couldn't be):
+   * the watchers told once. A folder that can't be read now keeps its record, unread, and tells nothing yet. (Public for
+   * tests.) */
   async poll(): Promise<boolean> {
     if (!this.watchers.size) return false;
     let changed = false;
-    const epoch = this.epoch;
     try {
-      for (const [where, sig] of [...this.seen]) {
-        let now: string;
-        try { now = sigOf(shownOf(await this.fs.list(where))); } catch (e) { now = (e as any)?.code === "NOT_FOUND" ? "" : UNREAD; }
-        // (the browser listed or closed folders meanwhile: what it read is newer than this, so nothing is written back)
-        if (this.epoch !== epoch) break;
-        this.seen.set(where, now);
-        if (now !== sig && now !== UNREAD) changed = true;
+      for (const where of [...this.shownFolders]) {
+        // (closed meanwhile: not read)
+        if (!this.shownFolders.has(where)) continue;
+        try { if (await this.fetch(where)) changed = true; } catch {}
       }
     } finally { if (this.watchers.size) this.schedule(); }
     if (changed) for (const f of [...this.watchers]) f({});
