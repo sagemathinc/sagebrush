@@ -19,6 +19,12 @@ function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
+// (a list of paths from git, NUL-separated: git quotes a name with a UTF-8 byte, a quote or a control character in its
+// line output ("web/cocalc/caf\303\251.ipynb", in quotes), and an anchored path rule never matches the quoted form)
+function gitNames(...args) {
+  return execFileSync("git", [args[0], "-z", ...args.slice(1)], { encoding: "utf8" }).split("\0").filter((name) => name !== "");
+}
+
 function hasCommit(commit) {
   try {
     execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], { stdio: "ignore" });
@@ -40,28 +46,28 @@ function changedFiles() {
     if (!/^[0-9a-f]{40}$/.test(base ?? "") || !/^[0-9a-f]{40}$/.test(groupHead ?? "") || base === groupHead || git("rev-parse", head) !== groupHead)
       throw new Error("merge_group needs its exact base_sha and checked-out head_sha");
     git("merge-base", "--is-ancestor", base, groupHead);
-    return git("diff", "--name-only", "--no-renames", base, groupHead).split("\n").filter(Boolean);
+    return gitNames("diff", "--name-only", "--no-renames", base, groupHead);
   }
   if (event === "pull_request") {
     const base = `origin/${process.env.GITHUB_BASE_REF}`;
     const mergeBase = git("merge-base", base, head);
-    return git("diff", "--name-only", "--no-renames", `${mergeBase}...${head}`).split("\n").filter(Boolean);
+    return gitNames("diff", "--name-only", "--no-renames", `${mergeBase}...${head}`);
   }
   if (event === "push") {
     const before = process.env.GITHUB_EVENT_BEFORE ?? "";
     if (/^[0]+$/.test(before) || !before) {
-      return git("show", "--pretty=", "--name-only", "--no-renames", head).split("\n").filter(Boolean);
+      return gitNames("show", "--pretty=", "--name-only", "--no-renames", head);
     }
     // A rebased/force-pushed branch can name an unreachable old SHA in
     // `before`.  Compare the whole branch with master rather than failing or
     // accidentally certifying a partial path set.
     if (!hasCommit(before)) {
       const mergeBase = git("merge-base", "origin/master", head);
-      return git("diff", "--name-only", "--no-renames", `${mergeBase}...${head}`).split("\n").filter(Boolean);
+      return gitNames("diff", "--name-only", "--no-renames", `${mergeBase}...${head}`);
     }
-    return git("diff", "--name-only", "--no-renames", before, head).split("\n").filter(Boolean);
+    return gitNames("diff", "--name-only", "--no-renames", before, head);
   }
-  return git("show", "--pretty=", "--name-only", "--no-renames", head).split("\n").filter(Boolean);
+  return gitNames("show", "--pretty=", "--name-only", "--no-renames", head);
 }
 
 // (tests replay a file list through the classifier: one path a line)
@@ -152,6 +158,9 @@ const fullTierPaths = [
   // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
   /^web\/cloud\/(?:keys|fleet)\//,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
+  // (the CoCalc session client: its tokens, re-auth, kill switch and file sync; the entry Worker and page that serve its
+  // session page; and their suites)
+  /^web\/cocalc\//, /^web\/cocalc-entry-worker\//, /^web\/cocalc-entry\.mts$/, /^web\/test-cocalc-[^/]*\.mjs$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
   /^web\/workspace\/(?:db|migrate|migrator|file-bytes)\.ts$/,
