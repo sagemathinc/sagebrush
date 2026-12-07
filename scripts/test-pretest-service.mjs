@@ -2,7 +2,7 @@
 // ci: checks.6 order=37
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -228,6 +228,78 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   const out5 = join(tmpdir(), `pretest-none-${process.pid}.jsonl`);
   const n5 = await S.pass({ out: out5, max: 5 }, { list: async () => [pr(31)], get: async () => pr(31), measure: async () => false, log: () => {} });
   ok(n5 === 0, "a head the controller didn't measure (moved before its fetch) isn't counted");
+}
+
+// ---- busy: marked while a measurement runs, gone after it, whether it returned or threw
+{
+  const d6 = mkdtempSync(join(tmpdir(), "pretest-busy-"));
+  try {
+    const f = join(d6, S.BUSY);
+    let during = null;
+    const r = await S.marked(d6, async () => { during = readFileSync(f, "utf8"); return 7; }, { pid: 4242 });
+    ok(r === 7 && during === "4242\n" && !existsSync(f), "busy holds the pid while the measurement runs, and is gone after it");
+    let threw = false;
+    try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
+    ok(threw && !existsSync(f), "... and gone after a measurement that threw, the error passed on");
+  } finally {
+    rmSync(d6, { recursive: true, force: true });
+  }
+}
+
+// ---- the reap: only an earlier process's workers, by label and creation time
+{
+  const T0 = Date.parse("2026-12-07T02:01:39Z");
+  const before = T0 - 30 * 60_000, after = T0 + 1000;
+  const w = (name, labels, created) => ({ name, zone: "us-central1-a", status: "RUNNING", labels, created });
+  const vms = [
+    w("pretest-w-5161-mxckl5g0-0", { purpose: "pretest-worker", run: "5161-mxckl5g0" }, before),
+    w("pretest-w-5161-mxckl5g0-1r", { purpose: "pretest-worker", run: "5161-mxckl5g0" }, before),
+    w("pretest-w-5225-mxcmkaxi-0", { purpose: "pretest-worker", run: "5225-mxcmkaxi" }, after),
+    w("pretest-w-5300-aaaa-0", { purpose: "pretest-worker", run: "5300-aaaa" }, before),
+    w("pretest-w-preflight-1", { purpose: "pretest-preflight" }, before),
+    w("pretest-w-9-x-0", { purpose: "pretest-worker", run: "8-x" }, before),
+    w("pretest-w-9-y-0", { purpose: "pretest-worker" }, before),
+    w("pretest-w-9-z-0", { run: "9-z" }, before),
+    w("pretest-w-9-q-0", { purpose: "pretest-worker", run: "9-q" }, NaN),
+    w("pretest-w-9-q-x", { purpose: "pretest-worker", run: "9-q" }, before),
+    w("pretest-w-6-fail-0", { purpose: "pretest-worker", run: "6-fail" }, before),
+  ];
+  const deleted = [], logs = [];
+  const vm = { live: async () => vms, destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
+  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l) });
+  ok(JSON.stringify(gone) === JSON.stringify(["pretest-w-5161-mxckl5g0-0", "pretest-w-5161-mxckl5g0-1r"]) && JSON.stringify(deleted) === JSON.stringify(gone),
+    `the reap deletes only workers of a run not its own, created before it started (${gone.join(" ")})`);
+  ok(!deleted.some((n) => /5225|5300|preflight|9-/.test(n)), "... never one created since, one of its own runs, a preflight VM, one whose run label doesn't match its name, one without the worker label or a run, one without a creation time, or a name that isn't <run>-<shard>");
+  ok(logs.filter((l) => /^reap: pretest-w-5161-mxckl5g0-(0|1r) \(run 5161-mxckl5g0, created 2026-12-07T01:31:39\.000Z, before this process\): deleted$/.test(l)).length === 2, "... logging each delete with its run and creation time");
+  ok(logs.some((l) => /^reap: pretest-w-6-fail-0 \(run 6-fail\): the delete failed, left to its lifetime limit: delete pretest-w-6-fail-0 503$/.test(l)), "... and a failed delete logged, the rest still done");
+  let threw = false;
+  try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
+  ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");
+}
+
+// ---- the unit's start: an earlier marker removed, the reap before the first pass with the start time, and a failed
+// reap logged, never the end of the service
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-unit-reap-"));
+  try {
+    const st = join(d7, "state");
+    const order = [], logs = [];
+    let startedSeen = null;
+    // (the marker an earlier process left, there before the start)
+    mkdirSync(st, { recursive: true });
+    writeFileSync(join(st, S.BUSY), "99999\n");
+    const makeDeps = async (a, { started }) => {
+      startedSeen = started;
+      order.push(["deps", existsSync(join(st, S.BUSY))]);
+      return { reap: async () => { order.push(["reap"]); throw new Error("list 503"); } };
+    };
+    await S.unit({ state: st, app: () => null, makeDeps, run: async () => { order.push(["run"]); }, log: (l) => logs.push(l), now: () => 5678 });
+    ok(JSON.stringify(order) === JSON.stringify([["deps", false], ["reap"], ["run"]]), `the unit's start removes an earlier busy marker, then reaps, then runs its passes (${JSON.stringify(order)})`);
+    ok(logs.some((l) => l === "reap: the look failed: list 503"), "... a reap that failed is logged and the passes still start");
+    ok(startedSeen === 5678, "... and its dependencies get the time it started, for the reap");
+  } finally {
+    rmSync(d7, { recursive: true, force: true });
+  }
 }
 
 console.log(failed ? `${failed} failed` : "all passed");
