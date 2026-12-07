@@ -100,10 +100,17 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
           for (const c of cs) {
             const k = `${m.doc}:${epoch}:${c}`;
             if (claimed.has(k)) continue;
-            const cr = ++req;
-            s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+            // (a claim that outlives the tests' 1 s pin, as one can on a loaded host, is answered "busy: this call
+            // expired; send again" and claims nothing: sent again, at most 5 times, as test-sync.mjs's resendExpired
+            // does; otherwise the batch went unclaimed, unknown_client, and every later one a gap (run 47930048958))
             const t0 = Date.now();
-            const a = await answer(cr, 30_000);
+            let a = null;
+            for (let i = 0; i < 5; i++) {
+              const cr = ++req;
+              s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+              a = await answer(cr, 30_000);
+              if (!(a?.t === "error" && a.code === "busy" && /this call expired; send again/.test(a.detail?.message ?? ""))) break;
+            }
             if (Date.now() - t0 > 3000) console.log(`SLOW-CLAIM ${m.doc} ${c} ${Date.now() - t0} ms: ${a === null ? "no answer" : a.t}`);
             if (a?.t === "ack") claimed.add(k);
           }
