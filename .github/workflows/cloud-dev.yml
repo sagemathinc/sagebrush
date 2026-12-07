@@ -14,6 +14,9 @@
 # The switch: web/cloud/deploy/auto-dev.config.json at master ({"enabled": true}) turns on the scheduled deploy; off, a
 # schedule event deploys nothing.  A person's dispatch (mode deploy) deploys whatever the switch says.  Every DEV deploy
 # goes through this workflow (the one concurrency group is the lock).  PROD is never touched here (cloud-prod.yml).
+# The lock keeps one pending run (GitHub's concurrency rule): a manual dispatch queued behind a running cycle can be
+# cancelled by a schedule tick that arrives before the lock clears.  A cancelled run never starts a job, so it can't
+# report itself: after a dispatch, check its status, and re-dispatch if it was cancelled (Codex #5685 r1 item 1).
 #   mode plan-only (the default): the decision only.  build-only: build and rehearse, no secret, no deploy.
 #   deploy: the real cycle.  A schedule event (no inputs) is a deploy cycle.  Its inputs, for a person:
 #     migrations_applied: JSON [{"name": "<full path>", "sha256": "<hex>"}], exactly the new migration files applied to
