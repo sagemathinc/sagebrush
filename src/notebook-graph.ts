@@ -29,6 +29,9 @@
 //   - Output names (setShown): a cell reading `_`, `__` or `___` runs after
 //     the 1st, 2nd or 3rd nearest cell above it (page order) that showed a
 //     value in its last run: the value the name has in a reactive notebook.
+//     And, in order() only (no edge: nothing cancelled or brought in by it),
+//     after the cells above it in the same run not run yet (markRan) that may
+//     show one (their analysis's mayShow): the first run of a notebook.
 //   - A cycle error goes to every cell in a strongly connected component:
 //     every cell on a cycle.  marimo records, for each edge added, one path
 //     closing a cycle, and so misses some cells (in 70 of the oracle's 3,198
@@ -200,8 +203,8 @@ export class NotebookGraph {
   private files = new Map<string, { reads: string[]; writes: string[] }>();
   /** the cells that showed a value in their last run (setShown) */
   private shown: ReadonlySet<string> = new Set<string>();
-  // (the cells not run yet: setShown)
-  private unrun: ReadonlySet<string> = new Set<string>();
+  // (the cells that have run: order())
+  private ranCells = new Set<string>();
   // each reader of an output name: the cells its names come from ("_=c0 ___=c2", one empty when there's none)
   private providers: ReadonlyMap<string, string> = new Map<string, string>();
   // (from the last build(): the cells in page order, and the places of those reading an output name)
@@ -362,8 +365,7 @@ export class NotebookGraph {
       }
     }
     // Output names (ours): a cell reading `_`, `__` or `___` after the 1st,
-    // 2nd or 3rd nearest cell above it that showed a value in its last run
-    // (its sources), or, not run yet, may show one (mayShow).
+    // 2nd or 3rd nearest cell above it that showed a value in its last run.
     // Found by running too, so, as for files, one that would close a cycle is
     // left out.
     const providers = new Map<string, string>();
@@ -375,13 +377,13 @@ export class NotebookGraph {
       const above: string[] = [];
       for (let j = i - 1; j >= 0 && above.length < 3; j--) if (this.shown.has(ids[j])) above.push(ids[j]);
       const from: string[] = [];
-      for (const [k, name] of ["_", "__", "___"].entries()) if (outs.has(name)) from.push(`${name}=${above[k] ?? ""}`);
-      providers.set(ids[i], from.join(" "));
-      // (the order: after the nearest cells above that showed a value or, not run yet, may show one, as many as the
-      // names it reads reach back: a cell not yet run that shows a value runs first and gives it)
-      for (const p of this.after(ids, i, this.shown, this.unrun)) {
-        if (!childrenOf.get(p)!.has(ids[i]) && !reaches(childrenOf, ids[i], p)) edge(p, ids[i]);
+      for (const [k, name] of ["_", "__", "___"].entries()) {
+        if (!outs.has(name)) continue;
+        const p = above[k];
+        from.push(`${name}=${p ?? ""}`);
+        if (p !== undefined && !childrenOf.get(p)!.has(ids[i]) && !reaches(childrenOf, ids[i], p)) edge(p, ids[i]);
       }
+      providers.set(ids[i], from.join(" "));
     }
     this.providers = providers;
     this.order_ = ids;
@@ -401,42 +403,17 @@ export class NotebookGraph {
     this.files = new Map([...files].map(([id, io]) => [id, Object.freeze({ reads: Object.freeze([...io.reads]) as string[], writes: Object.freeze([...io.writes]) as string[] })]));
     this.build();
   }
-  /**
-   * The cells that showed a value in their last run (the output names' edges), and, if given, the cells not run yet
-   * (a reader runs after those above it that may show one: mayShow): copied.
-   */
-  setShown(ids: Iterable<string>, unrun?: Iterable<string>): void {
+  /** The cells that showed a value in their last run (the output names' edges): copied. */
+  setShown(ids: Iterable<string>): void {
     const next = new Set(ids);
-    const nextUnrun = unrun === undefined ? this.unrun : new Set(unrun);
-    const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id));
-    if (sameSet(next, this.shown) && sameSet(nextUnrun, this.unrun)) return;
-    const prev = this.shown;
-    const prevUnrun = this.unrun;
+    if (next.size === this.shown.size && [...next].every((id) => this.shown.has(id))) return;
     this.shown = next;
-    this.unrun = nextUnrun;
     // (the output names' edges are a function of the rest of the graph and each reader's sources: while no reader's
     // sources change, neither does the graph, and it isn't built again; a run notifies this once per cell, and a full
     // build per cell made a large notebook's run cost its size times its cells)
     const now = this.providersUnder(next);
-    const same = now.size === this.providers.size && [...now].every(([c, f]) => this.providers.get(c) === f);
-    if (same && this.readerAt.every((i) => this.after(this.order_, i, prev, prevUnrun).join() === this.after(this.order_, i, next, nextUnrun).join())) return;
+    if (now.size === this.providers.size && [...now].every(([c, f]) => this.providers.get(c) === f)) return;
     this.build();
-  }
-  // The cells the reader at i runs after, under `shown` and `unrun`: its sources (the 1st, 2nd, 3rd nearest above that
-  // showed a value, for the names it reads), and the cells not run yet that may show one, among the nearest above
-  // that showed or may show one, as many as the names it reads reach back.
-  private after(ids: string[], i: number, shown: ReadonlySet<string>, unrun: ReadonlySet<string>): string[] {
-    const outs = this.nodes.get(ids[i])!.analysis!.outputs!;
-    const reach = outs.has("___") ? 3 : outs.has("__") ? 2 : 1;
-    const out: string[] = [];
-    let n = 0, k = 0;
-    for (let j = i - 1; j >= 0 && k < reach; j--) {
-      const may = unrun.has(ids[j]) && !!this.nodes.get(ids[j])!.analysis?.mayShow;
-      if (shown.has(ids[j]) && outs.has(["_", "__", "___"][k++])) out.push(ids[j]);
-      else if (may && n < reach) out.push(ids[j]);
-      if (shown.has(ids[j]) || may) n++;
-    }
-    return out;
   }
   // Each reader's output-name sources under `shown`, exactly as build() records them.
   private providersUnder(shown: ReadonlySet<string>): Map<string, string> {
@@ -537,6 +514,25 @@ export class NotebookGraph {
     const page = new Map(this.ids.map((id, i) => [id, i]));
     const degree = new Map<string, number>();
     for (const id of set) degree.set(id, [...this.parents(id)].filter((p) => set.has(p)).length);
+    // (an output names' reader waits, in this order only, for the cells above it here not run yet that may show a
+    //  value, except its own descendants: holds counts them, holding lists the readers each holds)
+    const holds = new Map<string, number>(), holding = new Map<string, string[]>();
+    // (none when strict: marimo has no output names)
+    const may = this.strict ? [] : [...set].filter((id) => !this.ranCells.has(id) && this.nodes.get(id)?.analysis?.mayShow).sort((a, b) => page.get(a)! - page.get(b)!);
+    if (may.length) {
+      for (const r of set) {
+        if (!this.nodes.get(r)?.analysis?.outputs?.size) continue;
+        let below: Set<string> | null = null;
+        for (const h of may) {
+          if (page.get(h)! >= page.get(r)!) break;
+          below ??= this.closure([r]);
+          if (below.has(h)) continue;
+          holds.set(r, (holds.get(r) ?? 0) + 1);
+          (holding.get(h) ?? holding.set(h, []).get(h)!).push(r);
+        }
+      }
+    }
+    const ready = (id: string) => degree.get(id) === 0 && !holds.get(id);
     // a binary heap on page position
     const heap: string[] = [];
     const less = (a: string, b: string) => page.get(a)! < page.get(b)!;
@@ -567,19 +563,36 @@ export class NotebookGraph {
       }
       return top;
     };
-    for (const id of set) if (degree.get(id) === 0) pushHeap(id);
-    const out: string[] = [];
-    while (heap.length) {
-      const id = popHeap();
-      out.push(id);
-      for (const c of this.children(id)) {
-        if (!set.has(c)) continue;
-        const d = degree.get(c)! - 1;
-        degree.set(c, d);
-        if (d === 0) pushHeap(c);
+    for (const id of set) if (ready(id)) pushHeap(id);
+    const out: string[] = [], placed = new Set<string>();
+    for (;;) {
+      while (heap.length) {
+        const id = popHeap();
+        out.push(id);
+        placed.add(id);
+        for (const c of this.children(id)) {
+          if (!set.has(c)) continue;
+          degree.set(c, degree.get(c)! - 1);
+          if (ready(c)) pushHeap(c);
+        }
+        for (const r of holding.get(id) ?? []) {
+          holds.set(r, holds.get(r)! - 1);
+          if (ready(r)) pushHeap(r);
+        }
       }
+      // (holds that, with the edges, close a circle: the first such reader on the page goes)
+      let next: string | undefined;
+      for (const id of set) if (!placed.has(id) && degree.get(id) === 0 && (next === undefined || page.get(id)! < page.get(next)!)) next = id;
+      if (next === undefined) break;
+      holds.set(next, 0);
+      pushHeap(next);
     }
     return out;
+  }
+
+  /** That a cell has run (its showing a value is known now: order()'s holds no longer wait for it). */
+  markRan(id: string): void {
+    this.ranCells.add(id);
   }
 }
 

@@ -44,7 +44,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
       // (outputs mode: a cell shows a value when its last line is a bare expression, not print(...); `__ or None`
       // shows one only when the cell has a `__` source now, as its value is that output or None)
       const last = code.trim().split("\n").pop()!.replace(/\s*# [rw]:.*$/, "");
-      let shown = !/^\w+\s*=|^print\(|^del\b|^import\b|^None$|;$/.test(last);
+      let shown = !/^\w+\s*=|^print\(|^del\b|^import\b|^None$|^pass$|;$/.test(last);
       if (/__ or None/.test(last)) shown = /(^| )__=c/.test(r.graph.outputProviders().get(id) ?? "");
       // (`# toggle`: shows a value every other run, as `10 if x else None` with x flipping)
       if (/# toggle/.test(code)) shown = (toggles.set(id, (toggles.get(id) ?? 0) + 1).get(id)! % 2) === 1;
@@ -973,14 +973,14 @@ test("mutation tracking: an updater brought in with its family waits for a stale
 });
 
 test("follow-ups: a file an output-name follow-up writes reruns its reader, or leaves it stale (Codex #6)", async () => {
-  const nb = notebook(["x = 0 # w:audit", "1", "__ or None", "z = 1 # w:audit if _=c2", "print(1) # r:audit"], [], false, true);
+  const nb = notebook(["x = 0 # w:audit", "1", "__ or None", "z = _ # w:audit if _=c2", "print(1) # r:audit"], [], false, true);
   nb.r.budget = Infinity;
   await nb.r.load();
   await nb.r.runAll();
   nb.log.length = 0;
   nb.set(0, "2");
   await nb.r.run(["c0"]);
-  assert.ok(nb.log.includes("c3"), JSON.stringify(nb.log));
+  assert.ok(nb.log.includes("c3"), JSON.stringify({ log: nb.log, prov: [...nb.r.graph.outputProviders()], stale: [...nb.r.stale] }));
   assert.ok(nb.log.lastIndexOf("c4") > nb.log.lastIndexOf("c3") || nb.r.stale.has("c4"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
 });
 

@@ -759,7 +759,7 @@ export class Reactive {
       this.files.delete(id);
       this.shown.delete(id);
     }
-    this.graph.setShown(this.shown, this.unrun());
+    this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);
     await this.registerAll(sources, cells.filter((c) => present.has(c.id)), eff, versions);
     // (and again once registered: what runs is what the person ran)
@@ -795,7 +795,7 @@ export class Reactive {
       this.shown.delete(id);
       this.host.status(id, { state: "error", errors: errors.get(id)!, ...(submitted.has(id) ? { submitted: true } : {}) });
     }
-    this.graph.setShown(this.shown, this.unrun());
+    this.graph.setShown(this.shown);
     // names another valid cell still defines, as it last ran (#1477's write-only names), stay
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
@@ -858,6 +858,9 @@ export class Reactive {
       initialForget = null;
       await this.host.forget(f.names, f.cells);
     };
+    if (!followAgain) this.actionRan = new Set();
+    // (the cells the action asked for: those withFamilies adds to them are brought in, and wait as automatic ones do)
+    const own = new Set(required);
     optional = this.withFamilies(required, optional);
     const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
     // optional cells not run: manual ones, and everything downstream of them
@@ -867,7 +870,8 @@ export class Reactive {
     // would use its old values, and look current
     const running = new Set([...required, ...optional.filter((id) => !held.has(id))]);
     const waiting = [...this.stale].filter((id) => !running.has(id) && this.graph.ids.includes(id));
-    if (waiting.length) for (const d of this.graph.closure(waiting)) if (!required.has(d) && running.has(d)) held.add(d);
+    if (waiting.length) for (const d of this.graph.closure(waiting)) if (!own.has(d) && running.has(d)) held.add(d);
+    for (const id of held) required.delete(id);
     const auto = optional.filter((id) => !held.has(id));
     const order = this.graph.order([...required, ...auto]);
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
@@ -1018,18 +1022,12 @@ export class Reactive {
     }
     if (forgetLater.length) await this.host.forget(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
-    const follow = this.followUps(followUp, outFollow, followAgain);
+    const follow = this.followUps(followUp, outFollow, followAgain, stale);
     if (follow.size && !stopped) {
-      // (files: one round, what it writes in turn is not followed again; output names: again while their sources
-      //  move, which is always down the page, so it ends: followUps)
+      // (the first round: every reader; later ones: only cells not yet run in the action, so it ends: followUps)
       const more = [...this.graph.closure(follow)].filter((id) => !this.errors.has(id));
-      this.outRounds++;
-      try {
-        const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
-        return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
-      } finally {
-        this.outRounds--;
-      }
+      const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
+      return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
     return this.report(ran, [...stale], failed, cancelled);
   }
@@ -1149,16 +1147,11 @@ export class Reactive {
       if (!r.ok) failed.push(id);
     }
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
-    const follow = this.followUps(followUp, outFollow, followAgain);
+    const follow = this.followUps(followUp, outFollow, followAgain, stale);
     if (follow.size && !stopped) {
       const more = [...this.graph.closure(follow)].filter((id) => !this.errors.has(id));
-      this.outRounds++;
-      try {
-        const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
-        return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
-      } finally {
-        this.outRounds--;
-      }
+      const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
+      return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
     return this.report(ran, [...stale], failed, cancelled);
   }
@@ -1210,19 +1203,20 @@ export class Reactive {
     for (const d of this.graph.closure([id], { inclusive: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
   }
 
-  // The cells a run's follow-up round runs: in the action's first round, the readers of files it wrote and of output
-  // names whose sources moved; in a follow-up round, output names' readers only (a reader's sources are the cells
-  // above it, so each round's readers are further down: it ends; the bound is a guard).
-  private outRounds = 0;
-  private followUps(files: Set<string>, outs: Set<string>, followAgain: boolean): Set<string> {
-    if (!followAgain) return new Set([...files, ...outs]);
-    return this.outRounds < this.graph.ids.length ? outs : new Set();
-  }
-
-  // The cells not run yet (none, cancelled; but `ran`, running now): the output names' readers run after those above
-  // them that may show a value (the graph's setShown).
-  private unrun(ran?: string): string[] {
-    return this.graph.ids.filter((id) => id !== ran && (!this.outcome.has(id) || this.outcome.get(id) === "cancelled"));
+  // The cells a run's follow-up round runs: in the action's first follow-up, every reader of a file it wrote and of an
+  // output name whose sources moved; in a later one, only those not yet run in the action, as a cell run again there
+  // would be a loop (a writer and a reader, a value that moves its own output name): those are left stale, never
+  // current with what moved.  Each round runs cells not run before it, so the rounds end.
+  private actionRan = new Set<string>();
+  private followUps(files: Set<string>, outs: Set<string>, followAgain: boolean, stale: Set<string>): Set<string> {
+    const all = new Set([...files, ...outs]);
+    if (!followAgain) return all;
+    const run = new Set<string>();
+    for (const id of all) {
+      if (!this.actionRan.has(id)) run.add(id);
+      else if (!this.errors.has(id)) { stale.add(id); this.markStale(id, "ancestor"); }
+    }
+    return run;
   }
 
   // Whether the cell showed a value this time (a kernel that doesn't say: one that completed may have), in the graph's
@@ -1231,14 +1225,13 @@ export class Reactive {
   // didn't run after this in the action reruns (a follow-up, as the readers of a file written).
   private noteShown(id: string, r: ExecResult, order: string[], ran: string[], followUp: Set<string>): void {
     const now = r.shown ?? (r.ok && !r.stopped);
-    if (now === this.shown.has(id)) {
-      this.graph.setShown(this.shown, this.unrun(id));
-      return;
-    }
+    this.actionRan.add(id);
+    this.graph.markRan(id);
+    if (now === this.shown.has(id)) return;
     const before = this.graph.outputProviders();
     if (now) this.shown.add(id);
     else this.shown.delete(id);
-    this.graph.setShown(this.shown, this.unrun(id));
+    this.graph.setShown(this.shown);
     for (const c of this.movedReaders(before)) {
       if (c !== id && (!order.includes(c) || ran.includes(c)) && !this.errors.has(c)) followUp.add(c);
     }
