@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { gate, OFF_LINE, PACKAGING } from "./gate.mjs";
+import { gate, OFF_LINE, PACKAGING, runsFromApi } from "./gate.mjs";
 
 // a repository of commits, each { path: text }, on one line; returns its dir (repoShas: and the commits' shas)
 function repo(commits) {
@@ -65,29 +65,41 @@ test("a push of a pin commit builds only after a packaging change since the last
   const pin = (n) => ({ "wasm/pins.json": `{"n":${n}}` });
   const PKG = { "web/cloud/portable/server.ts": "x" };
   // (each case: the commits, which of them are pin-current (by index), and whether the last one builds)
-  for (const [what, commits, current, want] of [
-    ["a portable change", [{ "a.txt": "1" }, PKG, pin(1)], [0, 2], true],
-    ["build-release.sh", [{ "a.txt": "1" }, { "web/cloud/deploy/build-release.sh": "x" }, pin(1)], [0, 2], true],
-    ["the workflow", [{ "a.txt": "1" }, { ".github/workflows/cloud-selfhost.yml": "x" }, pin(1)], [0, 2], true],
-    ["an unrelated change", [{ "a.txt": "1" }, { "web/other.ts": "x" }, pin(1)], [0, 2], false],
+  // (each case: the commits, which are pin-current, which this workflow ran on and passed (every push tip a push path
+  // matched, a skip included), and whether the last one builds)
+  for (const [what, commits, current, ranOn, want] of [
+    ["a portable change", [{ "a.txt": "1" }, PKG, pin(1)], [0, 2], [0, 1], true],
+    ["build-release.sh", [{ "a.txt": "1" }, { "web/cloud/deploy/build-release.sh": "x" }, pin(1)], [0, 2], [0, 1], true],
+    ["the workflow", [{ "a.txt": "1" }, { ".github/workflows/cloud-selfhost.yml": "x" }, pin(1)], [0, 2], [0, 1], true],
+    ["an unrelated change", [{ "a.txt": "1" }, { "web/other.ts": "x" }, pin(1)], [0, 2], [0], false],
     // (Codex #5762 r1 item 2: a stale pin (itself pending) between the packaging push and the current pin)
-    ["a stale pin after the packaging push", [{ "a.txt": "1" }, PKG, pin(1), pin(2)], [0, 3], true],
+    ["a stale pin after the packaging push", [{ "a.txt": "1" }, PKG, pin(1), pin(2)], [0, 3], [0, 1, 2], true],
     // (a packaging change at a pin-current commit was built there: not again at the next pin)
-    ["a packaging change already built", [{ "a.txt": "1" }, PKG, pin(1)], [0, 1, 2], false],
-    ["no pin-current commit before it", [{ "a.txt": "1" }, PKG, pin(1)], [2], true],
+    ["a packaging change already built", [{ "a.txt": "1" }, PKG, pin(1)], [0, 1, 2], [0, 1], false],
+    ["no pin-current commit before it", [{ "a.txt": "1" }, PKG, pin(1)], [2], [0, 1], true],
     // (Codex #5762 r2: an engine-only revert makes the old pins current, but no push path matched it, so it built
     // nothing: the packaging change before it still builds at the next pin)
-    ["an engine-only revert after the packaging push", [pin(0), { ...PKG, "engine/a.rs": "B" }, { "engine/a.rs": "A" }, { "engine/a.rs": "B" }, pin(1)], [0, 2, 4], true],
-    ["an engine-only revert, the packaging unchanged", [pin(0), { "engine/a.rs": "B" }, { "engine/a.rs": "A" }, { "engine/a.rs": "B" }, pin(1)], [0, 2, 4], false],
+    ["an engine-only revert after the packaging push", [pin(0), { ...PKG, "engine/a.rs": "B" }, { "engine/a.rs": "A" }, { "engine/a.rs": "B" }, pin(1)], [0, 2, 4], [0, 1], true],
+    ["an engine-only revert, the packaging unchanged", [pin(0), { "engine/a.rs": "B" }, { "engine/a.rs": "A" }, { "engine/a.rs": "B" }, pin(1)], [0, 2, 4], [0], false],
+    // (Codex #5762 r2, final: a batched push (packaging v1, then engine B) runs only at its tip, where the pins are
+    // pending; packaging v2, an engine-only revert, v1 and engine B again, then B's pins. The v1 commit inside the batch
+    // is pin-current and touches the packaging, but no run saw it: v1 was never built, so the pin builds)
+    ["a batched push hiding a pin-current packaging commit", [pin(0), { "web/cloud/portable/v": "1" }, { "engine/a.rs": "B" }, { "web/cloud/portable/v": "2" }, { "engine/a.rs": "A" }, { "web/cloud/portable/v": "1", "engine/a.rs": "B" }, pin(1)], [0, 1, 4, 6], [0, 2, 3, 5], true],
   ]) {
     const { dir, shas } = repoShas(commits);
     const cur = new Set(current.map((i) => shas[i]));
     const stateAt = (_, c) => ({ state: cur.has(c) ? "current" : "pending" });
+    const runs = async () => new Set(ranOn.map((i) => shas[i]));
     try {
-      const r = await gate(dir, "push", { derive: ok, pinsState: current.includes(shas.length - 1) ? () => "current" : () => "pending", stateAt });
+      const r = await gate(dir, "push", { derive: ok, pinsState: current.includes(shas.length - 1) ? () => "current" : () => "pending", stateAt, runs });
       assert.equal(r.build, want, `${what}: ${r.reason}`);
       // (the same commit as a pull request's head: no pin-commit rule, built)
-      assert.equal((await gate(dir, "pull_request", { derive: ok, pinsState: () => "current", stateAt })).build, true, what);
+      assert.equal((await gate(dir, "pull_request", { derive: ok, pinsState: () => "current", stateAt, runs })).build, true, what);
+      // (the runs unreadable: no checkpoint known, so a pin commit builds)
+      if (current.includes(shas.length - 1)) {
+        const u = await gate(dir, "push", { derive: ok, pinsState: () => "current", stateAt, runs: async () => null });
+        assert.deepEqual([u.build, u.reason], [true, "this workflow's runs can't be read, so no checkpoint is known"], what);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -112,12 +124,32 @@ test("a pin commit merged with a merge commit reads by its first-parent diff (Co
     git("checkout", "-q", "master");
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "merge", "-q", "--no-ff", "-m", "merge pins", "pins");
     const cur = new Set([shas[0], shas[1]]);
-    const r = await gate(dir, "push", { derive: ok, pinsState: () => "current", stateAt: (_, c) => ({ state: cur.has(c) ? "current" : "pending" }) });
+    const r = await gate(dir, "push", { derive: ok, pinsState: () => "current", stateAt: (_, c) => ({ state: cur.has(c) ? "current" : "pending" }), runs: async () => new Set([shas[0]]) });
     assert.equal(r.build, false, r.reason);
     assert.match(r.reason, /a pin commit, and the packaging is unchanged since [0-9a-f]{8}, the last pin-current commit this workflow ran on/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("runsFromApi: the successful master runs' head_shas, page by page; anything unreadable is null", async () => {
+  const S = (c) => c.repeat(40);
+  const pages = { 1: Array.from({ length: 100 }, (_, i) => ({ head_sha: i ? S("a") : S("b") })), 2: [{ head_sha: S("c") }, { head_sha: "not-a-sha" }] };
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push([url, init.headers.authorization]);
+    const page = Number(new URL(url).searchParams.get("page"));
+    return { status: 200, json: async () => ({ workflow_runs: pages[page] ?? [] }) };
+  };
+  const got = await runsFromApi({ repo: "o/r", token: "t", fetchFn });
+  assert.deepEqual([...got].sort(), [S("a"), S("b"), S("c")]);
+  assert.equal(calls.length, 2, "stops at a short page");
+  assert.match(calls[0][0], /^https:\/\/api\.github\.com\/repos\/o\/r\/actions\/workflows\/cloud-selfhost\.yml\/runs\?branch=master&status=success&per_page=100&page=1$/);
+  assert.equal(calls[0][1], "Bearer t");
+  for (const bad of [async () => ({ status: 403, json: async () => ({}) }), async () => ({ status: 200, json: async () => ({}) }), async () => { throw new Error("down"); }]) {
+    assert.equal(await runsFromApi({ repo: "o/r", token: "t", fetchFn: bad }), null);
+  }
+  assert.equal(await runsFromApi({ repo: "o/r", token: "", fetchFn }), null);
 });
 
 test("the workflow's gate step: only a JSON object with a boolean build decides; anything else fails the job (Codex #5762 r1 item 3)", () => {

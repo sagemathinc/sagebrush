@@ -4,9 +4,10 @@
 // pins land in the pin commit after it, and a pull request's branch may carry master as a second parent.  Those two
 // exact refusals skip the builds with a notice; every other state builds, so any other failure stays red.  A push of
 // master's pin commit (its first-parent diff only wasm/pins.json) builds when the packaging changed since the last
-// pin-current commit before it whose push ran this workflow: a packaging push whose pins were pending was skipped, so
-// this is the first pin-current commit of that change (a stale pin in between, itself pending, doesn't count, nor a
-// pin-current commit no push path matched, such as an engine-only revert).
+// pin-current commit before it this workflow ran on and passed (its runs' head_shas, from the API): a packaging push
+// whose pins were pending was skipped, so this is the first pin-current commit of that change (a stale pin in between,
+// itself pending, doesn't count, nor a commit no run saw: an engine-only revert, or one inside a batched push).
+// (the workflow's token, actions: read, for the runs: GITHUB_TOKEN and GITHUB_REPOSITORY)
 //   node web/cloud/portable/build/gate.mjs <checkout> <event> <out.json>   -> writes { build: bool, reason }
 // (the checkout: a full clone, at the commit; event: push or pull_request; a dispatch never asks.  The answer goes to
 // a file, never stdout, so nothing else a module prints can be read as it)
@@ -25,7 +26,30 @@ export const OFF_LINE = /^[0-9a-f]{12} isn't on [0-9a-f]{12}'s first-parent line
 // (how far back a pin commit looks for the last pin-current commit; none found: it builds)
 export const LOOKBACK = 200;
 
-export async function gate(repo, event, { pinsState, derive = deriveN, stateAt = pinsStateAt } = {}) {
+// The commits this workflow ran on and passed (a push's tip, or a dispatch's ref): their head_shas from the API, the
+// last RUN_PAGES pages of successful master runs; null when they can't be read.  A commit inside a batched push isn't
+// one: the push's filters and the gate saw only its tip (Codex #5762 r2, final)
+export const RUN_PAGES = 3;
+export async function runsFromApi({ repo = process.env.GITHUB_REPOSITORY, token = process.env.GITHUB_TOKEN, fetchFn = fetch } = {}) {
+  if (!repo || !token) return null;
+  const shas = new Set();
+  for (let page = 1; page <= RUN_PAGES; page++) {
+    let r;
+    try {
+      r = await fetchFn(`https://api.github.com/repos/${repo}/actions/workflows/cloud-selfhost.yml/runs?branch=master&status=success&per_page=100&page=${page}`, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" } });
+    } catch {
+      return null;
+    }
+    if (r.status !== 200) return null;
+    const runs = (await r.json())?.workflow_runs;
+    if (!Array.isArray(runs)) return null;
+    for (const run of runs) if (/^[0-9a-f]{40}$/.test(run?.head_sha ?? "")) shas.add(run.head_sha);
+    if (runs.length < 100) break;
+  }
+  return shas;
+}
+
+export async function gate(repo, event, { pinsState, derive = deriveN, stateAt = pinsStateAt, runs = runsFromApi } = {}) {
   const git = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" }).trim();
   const sha = git("rev-parse", "HEAD");
   try {
@@ -47,16 +71,12 @@ export async function gate(repo, event, { pinsState, derive = deriveN, stateAt =
   let parent = "";
   try { parent = git("rev-parse", "--verify", "--quiet", `${sha}^1`); } catch {}
   if (event === "push" && parent && git("diff", "--name-only", parent, sha) === "wasm/pins.json") {
-    // (the checkpoint: the last pin-current commit whose push ran this workflow (its first-parent diff touches a push
-    // path), so it built or rightly skipped; a pin-current commit no push filter matched, an engine-only revert,
-    // built nothing, Codex #5762 r2)
+    // (the checkpoint: the last pin-current commit this workflow ran on and passed, by the runs themselves: an
+    // engine-only revert no push filter matched, and a commit inside a batched push, were never run on, Codex #5762 r2)
+    const ran = await runs();
+    if (!ran) return { build: true, reason: "this workflow's runs can't be read, so no checkpoint is known" };
     const ops = gitOps(repo);
-    const ran = (c) => {
-      let p = "";
-      try { p = git("rev-parse", "--verify", "--quiet", `${c}^1`); } catch { return true; }
-      return git("diff", "--name-only", p, c, "--", ...PACKAGING, "wasm/pins.json") !== "";
-    };
-    const prior = ops.firstParents(parent, LOOKBACK).find((c) => ran(c) && stateAt(ops, c).state === "current");
+    const prior = ops.firstParents(parent, LOOKBACK).find((c) => ran.has(c) && stateAt(ops, c).state === "current");
     if (!prior) return { build: true, reason: `a pin commit with no pin-current commit this workflow ran on in the ${LOOKBACK} before it` };
     const changed = git("diff", "--name-only", prior, sha, "--", ...PACKAGING);
     return changed
