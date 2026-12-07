@@ -165,7 +165,16 @@ def _func(f, label, line, names, body_line, body_col, opts):
     # (what _call needs to call the lambda itself, its frame put by _call's handler: a call through _call, as $$'s,
     # adds no frame of the wrapper's to the stack, so recursion goes as deep as before frames)
     call._mfunc = (f, n, keys, params, (body_line, body_col))
+    call._mfunc_raw = f
     return _fninfo(call, label, line, names, False)
+
+
+def _call_frame(f, e, args, kw):
+    """e leaving _call's call of f: if f is a func< > whose call started (its arguments its parameters), its frame."""
+    if type(f) is _FUNCTION:
+        inner = f.__dict__.get("_mfunc")
+        if inner is not None and len(args) == inner[1] and inner[2].issuperset(kw):
+            _func_frame(f, e, args)
 
 
 def _func_frame(call, e, args):
@@ -9139,20 +9148,17 @@ def _call(pos, f, *args, **kw):
         raise MagmaError("Attempting to call something that is not callable", None, True, pos)
     _CALLPOS.append((pos, getattr(f, "__name__", None)))
     try:
-        inner = f.__dict__.get("_mfunc") if type(f) is _FUNCTION else None
-        if inner is not None and len(args) == inner[1] and inner[2].issuperset(kw):
-            # (a func< >: its lambda called here and its frame put by this handler, not its wrapper's (_func), so a
-            # recursion through $$ takes no more stack than before frames)
-            try:
-                return inner[0](*args, **kw)
-            except Exception as e:
-                _func_frame(f, e, args)
-                raise
-        return f(*args, **kw)
+        # (a func< >: its lambda called here, not through its wrapper (_func), and its frame put by this handler, so a
+        # recursion through $$ takes no more stack than before frames)
+        return (f.__dict__.get("_mfunc_raw", f) if type(f) is _FUNCTION else f)(*args, **kw)
     except MagmaError as e:
         if isinstance(f, (_MCoercionMap, _MInclusion)):
             # (a coercion map's and an inclusion's application error is said at the call's "(", as Magma's)
             e.pos = e.pos or pos
+        _call_frame(f, e, args, kw)
+        raise
+    except Exception as e:
+        _call_frame(f, e, args, kw)
         raise
     finally:
         _CALLPOS.pop()
