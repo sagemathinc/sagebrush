@@ -655,6 +655,15 @@ export class Reactive {
     const unread = new Set<string>();
     const conflicts = [...definers].filter(([n, ds]) => {
       if (ds.length < 2) return false;
+      // (ours: with one cell surely defining it, the cells above it that may define it and read it are its readers,
+      // after it, not definitions to scope (the graph's maybeDefs), final round 1; one below it stays a definition to
+      // scope, whose store that may not run starts from the value before it)
+      const sure = ds.filter((d) => !an.get(d)!.maybeDefs?.has(n));
+      if (sure.length === 1) {
+        const order = [...sources.keys()];
+        const at = order.indexOf(sure[0]);
+        if (ds.every((d) => d === sure[0] || order.indexOf(d) < at)) return false;
+      }
       const what = ds.map((d) => an.get(d)!.imports?.get(n));
       if (what[0] !== undefined && what.every((w) => w === what[0])) return false;
       if (!readers.has(n)) unread.add(n);

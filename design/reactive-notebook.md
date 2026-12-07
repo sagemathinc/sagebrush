@@ -896,3 +896,18 @@ The review of that change refined it. In each case below, CPython reads only wha
   level.
 - Strict mode is untouched.
 
+The final round of that review found eight more cases, each now as CPython runs it (the providers before their
+readers):
+- A cell that may define a name and also reads it, above the one cell that surely defines it, reads it from that cell:
+  it runs after it and is not a second definition (`maybeDefs`; the graph and page-order scoping both). Below that
+  cell, it stays a definition to scope, whose store that may not run starts from the value before it.
+- A `+=` target's index is visited once, so a private name it binds is the cell's one name.
+- A method's annotation sees only the names its class binds surely (by its own simple statements), else the module's.
+- A cleanup function unbinds the module's name only when a simple top-level statement calls it, not one under a
+  branch, a loop, a `try`, a `with` or a `match`.
+- A body under an `if` sees bound only the `:=` that surely ran when its test is true: not one in an `or`'s later
+  operand.
+- Only the first case's always-matching pattern binds surely; a later one's captures bind only maybe.
+- A class's `except … as x` clears x before the `finally` clause, also when the handler re-raises, and takes x out of
+  the branch the `try` is in.
+

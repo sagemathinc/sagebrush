@@ -23,6 +23,18 @@ const FIXTURES: { name: string; cells: string[]; want?: string[] }[] = [
   { name: "a stored nested function, its name redefined after", cells: ["y = 1", "def outer():\n    def inner():\n        return y\n    return inner", "keep = outer()", "y = 9", "print(keep())"] },
   { name: "an immediately called lambda", cells: ["z = 7", "print((lambda: z)())"], want: ["", "7\n"] },
   { name: "a failure: what reads it isn't run, the rest is", cells: ["a = 1 / 0", "print(a)", "print('independent')"], want: ["", "", "independent\n"] },
+  // (B1299's final round: what CPython prints with the providers run before their readers, each a regression or a wrong
+  //  value before; a cell that may define a name and reads it, above the cell that surely defines it, reads it from
+  //  there)
+  { name: "final round 1: an empty comprehension's walrus in a default", cells: ["items = []", "def f(a=[(x := i) for i in items]): pass\nprint(x)", "x = 7"], want: ["", "7\n", ""] },
+  { name: "final round 1: a branch that may not bind, above the definition", cells: ["b = False", "if b: x = 1\ny = x\nprint(y)", "x = 5"], want: ["", "5\n", ""] },
+  { name: "final round 2: a private name bound in an augmented target's index", cells: ["_i = 0\na = [10, 20]\na[(_i := 1)] += 2\nprint(_i, a)"], want: ["1 [10, 22]\n"] },
+  { name: "final round 3: a method annotation's global, the class binding it only in a branch", cells: ["flag = False", "class C:\n    def f(self, v: x): pass\n    if flag: x = str\nprint(C.f.__annotations__['v'] is int)", "x = int"], want: ["", "True\n", ""] },
+  { name: "final round 4: a cleanup call that doesn't run", cells: ["x = 7", "def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass\nif False: cleanup()", "print(x)"], want: ["", "", "7\n"] },
+  { name: "final round 5: a short-circuited walrus", cells: ["ready = True\nshortcut = True", "class C:\n    if ready and (shortcut or (len := lambda _: 9)):\n        result = len([0])\nprint(C.result)", "len = lambda _: 7"], want: ["", "7\n", ""] },
+  { name: "final round 6: a later case's capture, an earlier case matching", cells: ["class C:\n    match 0:\n        case 0: pass\n        case len: pass\n    result = len([0])\nprint(C.result)", "len = lambda _: 7"], want: ["7\n", ""] },
+  { name: "final round 7: a re-raising handler's name, gone in the finally clause", cells: ["try:\n    class C:\n        len = lambda _: 9\n        try: raise ValueError\n        except ValueError as len: raise\n        finally: print(len([0]))\nexcept ValueError: pass", "len = lambda _: 7"], want: ["7\n", ""] },
+  { name: "final round 8: a handler's cleanup in a branch", cells: ["flag = True", "class C:\n    if flag:\n        len = lambda _: 9\n        try: raise ValueError\n        except ValueError as len: pass\n    else: len = lambda _: 2\n    result = len([0])\nprint(C.result)", "len = lambda _: 7"], want: ["", "7\n", ""] },
 ];
 
 // (through board run: one board, its items in one column, in order)

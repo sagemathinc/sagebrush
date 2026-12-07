@@ -145,6 +145,7 @@ export interface AnalysisView {
   readonly imports?: MapView<string, string>;
   readonly unbinds?: SetView<string>;
   readonly outputs?: SetView<string>;
+  readonly maybeDefs?: SetView<string>;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -158,6 +159,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.imports ? { imports: new MapView<string, string>(a.imports) } : {}),
     ...(a.unbinds ? { unbinds: new SetView(a.unbinds) } : {}),
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
+    ...(a.maybeDefs ? { maybeDefs: new SetView(a.maybeDefs) } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -289,6 +291,7 @@ export class NotebookGraph {
     const errorsOf = new Map<string, CellError[]>();
     const definers = new Map<string, string[]>();
     const readers = new Map<string, string[]>();
+    const maybeDefiners = new Map<string, string[]>();
     const deleters = new Map<string, string[]>();
     const updatersOf = new Map<string, string[]>();
     const addError = (id: string, e: CellError) => {
@@ -305,7 +308,9 @@ export class NotebookGraph {
       if (node.error) errorsOf.set(id, [node.error]);
       const a = node.analysis;
       if (!a) continue;
-      for (const n of a.defs) push(definers, n, id);
+      // (ours: a def the cell may not bind and reads, maybeDefs: set apart, a definition only where no cell surely
+      // defines it)
+      for (const n of a.defs) push(!this.strict && a.maybeDefs?.has(n) ? maybeDefiners : definers, n, id);
       // (ours: `except E as x` binds x, then deletes it: a definition, after
       // which x is gone, as in plain Python)
       if (!this.strict) for (const n of a.unbinds ?? []) if (!a.defs.has(n)) push(definers, n, id);
@@ -317,6 +322,17 @@ export class NotebookGraph {
       childrenOf.get(p)!.add(c);
       parentsOf.get(c)!.add(p);
     };
+    // (a maybe-definition: with one sure one in a cell below it, the cell is a reader, after that cell (an edge the
+    // readers' give), and the other readers come after it too, as its binding, when made, is the last; otherwise a
+    // definer, as page-order scoping takes it)
+    for (const [name, ms] of maybeDefiners) {
+      const sure = definers.get(name) ?? [];
+      if (sure.length !== 1 || !ms.every((m) => ids.indexOf(m) < ids.indexOf(sure[0]))) {
+        for (const m of ms) push(definers, name, m);
+        continue;
+      }
+      for (const m of ms) for (const r of readers.get(name) ?? []) if (!ms.includes(r)) edge(m, r);
+    }
     for (const [name, ds] of definers) {
       const rs = readers.get(name);
       // (ours: the same import in several cells defines the same thing)
