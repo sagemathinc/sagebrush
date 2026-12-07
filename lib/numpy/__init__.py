@@ -4674,11 +4674,23 @@ def einsum(subscripts, *operands, optimize=False):
         letters = "".join(ins.split(","))
         out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
     ins = ins.split(",")
+    # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
+    # NumPy's; the lengths must agree, with NumPy's message, whose wording names a lone operand that is only viewed)
+    lone_view = len(ops) == 1 and set(out) == set(ins[0])
+    for k, spec in enumerate(ins):
+        op = ops[k]
+        while len(set(spec)) != len(spec):
+            c = next(c for c in spec if spec.count(c) > 1)
+            i = spec.index(c)
+            j = spec.index(c, i + 1)
+            if op.shape[i] != op.shape[j]:
+                raise ValueError("dimensions in %s for collapsing index '%s' don't match (%d != %d)"
+                                 % ("single operand" if lone_view else "operand %d" % k, c, op.shape[i], op.shape[j]))
+            op = diagonal(op, 0, i, j).copy()
+            spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
+        ins[k], ops[k] = spec, op
     dims = {}
     for spec, op in zip(ins, ops):
-        if len(set(spec)) != len(spec):
-            # a repeated index in one operand: take the diagonal
-            raise NotImplementedError("einsum with a repeated index in one operand")
         for c, n in zip(spec, op.shape):
             dims[c] = n
     letters = sorted(dims)
