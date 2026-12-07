@@ -255,28 +255,34 @@ test("reactive notebook: a MATLAB cell's definitions and references (src/dataflo
   };
   assert.deepEqual(names("x = 3;\ny = x * 2"), [["x", "y"], []]);
   assert.deepEqual(names("z = y + w;\nplot(z)"), [["z"], ["plot", "w", "y"]]);
-  // (a function's body sees its own workspace only, so q, not one of its variables, is a function's name: a cell that
-  // defines a function q comes first (audit B1299))
-  assert.deepEqual(names("function r = f(a)\n  r = a + q;\nend"), [["f"], ["q"]]);
+  // (a function's body sees its own workspace only: q is not the notebook's)
+  assert.deepEqual(names("function r = f(a)\n  r = a + q;\nend"), [["f"], []]);
   // (ans is every bare expression's: no cell's to share)
   assert.deepEqual(names("f(y)\n3 + 4\nans"), [[], ["f", "y"]]);
   assert.deepEqual(names("for k = 1:n\n  s = s + k;\nend"), [["k", "s"], ["n", "s"]]);
   // (audit B1299: names the translation spells another way or passes as text. A variable named like a Python
-  // keyword (_k_lambda), a function named by a handle or called inside a function, a global variable read or set in
-  // a function (every function and the workspace that declare it share it), and BaseException named by the cell,
-  // which the translation's own handlers otherwise read)
+  // keyword (_k_lambda), globals and locals too (Codex on #5367), and BaseException when the cell names it, which the
+  // translation's own handlers otherwise read; a string 'BaseException' does not name it)
   assert.deepEqual(names("lambda = 1;"), [["lambda"], []]);
   assert.deepEqual(names("y = lambda;"), [["y"], ["lambda"]]);
+  assert.deepEqual(names("disp(globals); y = locals;"), [["y"], ["disp", "globals", "locals"]]);
+  assert.deepEqual(names("globals = 7;"), [["globals"], []]);
   assert.deepEqual(names("y = BaseException;"), [["y"], ["BaseException"]]);
-  assert.deepEqual(names("h = @f; y = h(1);"), [["h", "y"], ["f"]]);
-  assert.deepEqual(names("function y = g(x)\n  y = f(x);\nend"), [["g"], ["f"]]);
-  assert.deepEqual(names("function y = f(x)\n  global g; y = x + g;\nend\na = f(1);"), [["a", "f"], ["g"]]);
-  assert.deepEqual(names("function setg()\n  global g; g = 5;\nend"), [["g", "setg"], ["g"]]);
-  // (clear names variables it deletes; its keyword arguments name no one variable)
+  assert.deepEqual(names("msg = 'BaseException';"), [["msg"], []]);
+  // (handles and calls name functions, not this analysis's names: a cell with h = @f and one defining f, or
+  // f calling g, have no edge (Codex on #5367: they made cycles); nor do globals, which every function shares)
+  assert.deepEqual(names("h = @f; y = h(1);"), [["h", "y"], []]);
+  assert.deepEqual(names("function y = g(x)\n  y = f(x);\nend"), [["g"], []]);
+  assert.deepEqual(names("function setg()\n  global g; g = 5;\nend"), [["setg"], []]);
+  // (clear names variables it deletes, as character vectors or strings, unless the cell assigns them after; its
+  // keyword arguments name no one variable; in a function, it clears the function's)
   const del = (src: string) => [...analyzeCell(src, "c", { mode: "matlab" }).deleted].sort();
   assert.deepEqual(del("x = 1; clear x;"), ["x"]);
   assert.deepEqual(del("clear x y"), ["x", "y"]);
+  assert.deepEqual(del('clear("x"); clear(\'y\');'), ["x", "y"]);
+  assert.deepEqual(del("x = 1; clear x; x = 2;"), []);
   assert.deepEqual(del("clear all"), []);
+  assert.deepEqual(del("function f()\n  x = 1; clear x;\nend"), []);
   assert.throws(() => analyzeCell("x = [1 2", "c", { mode: "matlab" }), MatlabSyntaxError);
   // (page-order scoping: test/matlab-page-order.test.ts)
   assert.equal(renameInCell("x = 1", "x", "x_2", { mode: "matlab" }), "x_2 = 1");

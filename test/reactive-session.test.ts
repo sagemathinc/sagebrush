@@ -250,3 +250,15 @@ test("output names: _, __, ___ follow the cells above, not the run order", async
   }
 });
 
+
+test("a forgotten MATLAB variable named like a Python keyword is deleted as its translation spells it (Codex on #5367)", async () => {
+  const interp = await startInterpreter({ mode: "matlab" });
+  try {
+    let out = "";
+    const on = (m: any) => { if (m.stream === "stdout" && typeof m.text === "string") out += m.text; };
+    await interp.send({ cell: "a", code: "lambda = 7; globals = 8;" }, on);
+    await interp.send({ cell: "forget", code: "", opts: { forget: ["lambda", "globals"] } }, on);
+    await interp.send({ cell: "b", code: "disp([exist('lambda', 'var'), exist('globals', 'var')])" }, on);
+    assert.equal(out, "     0     0\n");
+  } finally { await interp.close(); }
+});

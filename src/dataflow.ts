@@ -528,22 +528,19 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const refs = new Set([...v.refs.keys()].filter((n) => !injected.includes(n)));
   const deleted = new Set([...v.refs].filter(([, rs]) => rs.some((r) => r.deleted)).map(([n]) => n));
   if (opts.mode === "matlab") {
-    // (the names the translation spells another way or passes as text: matlabNames, read before the visit)
-    const mn = mnames!;
-    for (const n of mn.keywordDefs) defs.add(n);
-    for (const n of [...refs]) if (n.startsWith(KW)) {
-      refs.delete(n);
-      refs.add(n.slice(KW.length));
-    }
-    for (const n of mn.refs) refs.add(n);
-    for (const n of mn.defs) defs.add(n);
-    for (const n of mn.cleared) deleted.add(n);
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
     // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
-    // cell reads only when it names it: then the translation looks it up by its text)
+    // cell reads only when it names it: then the translation looks it up by its text. A variable the cell names
+    // globals or locals is _k_globals, below)
     defs.delete("ans");
     for (const n of ["ans", "globals", "locals"]) refs.delete(n);
-    if (!mn.texts.has("BaseException")) refs.delete("BaseException");
+    const mn = mnames!;
+    if (!mn.lookups.has("BaseException")) refs.delete("BaseException");
+    // (the names the translation spells another way or passes as text: matlabNames, read before the visit)
+    for (const n of mn.keywordDefs) defs.add(n);
+    // (and read: the translation looks it up by its text, "_k_lambda" in globals())
+    for (const n of mn.lookups) if (n.startsWith(KW)) refs.add(n.slice(KW.length));
+    for (const n of mn.cleared) deleted.add(n);
   }
   return {
     defs,
@@ -559,47 +556,42 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
 
 // (src/matlab.ts pyName: a MATLAB name that is a Python keyword is spelled _k_ and the name)
 const KW = "_k_";
-// MATLAB's names the translation passes as text, not as Python names (audit B1299): a function named by a handle
-// (_m.handle("f")) or called where it isn't a workspace name (_m.fn("f", ...)), read; a global variable, read
-// (_m.global_get("g")) or set (_m.global_set("g", ...)) anywhere, functions included, as every function and the
-// workspace that declare it share it; the variables `clear x y` names (_m.ws_call("clear", globals(), [...]),
-// deleted; and every string constant, for the names a read looks up by its text.
-function matlabNames(tree: Node): { refs: Set<string>; defs: Set<string>; cleared: Set<string>; texts: Set<string>; keywordDefs: Set<string> } {
-  const refs = new Set<string>(), defs = new Set<string>(), cleared = new Set<string>(), texts = new Set<string>();
-  // (a workspace variable named like a Python keyword, _k_lambda: assigned outside the cell's functions)
-  const keywordDefs = new Set<string>();
+// MATLAB's names the translation spells another way or passes as text, not as Python names (audit B1299): a
+// workspace variable named like a Python keyword (_k_lambda), assigned outside the cell's functions; the names a
+// read looks up by their text ("x" in globals()); and the variables `clear x y` or clear("x") names
+// (_m.ws_call("clear", globals(), [...])), deleted unless assigned after (x = 1; clear x; x = 2).
+function matlabNames(tree: Node): { cleared: Set<string>; lookups: Set<string>; keywordDefs: Set<string> } {
+  const lookups = new Set<string>(), keywordDefs = new Set<string>();
+  // (the line of each name's last clear and last assignment, outside the cell's functions)
+  const clearedAt = new Map<string, number>(), storedAt = new Map<string, number>();
   const ident = (v: any): v is string => typeof v === "string" && /^[A-Za-z]\w*$/.test(v);
   const str = (n: any): string | undefined => (n && n._type === "Constant" && typeof n.value === "string" ? n.value : undefined);
   const scan = (n: any, inFn = false): void => {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) return n.forEach((e) => scan(e, inFn));
     if (n._type === "FunctionDef") inFn = true;
-    if (!inFn && n._type === "Name" && n.ctx?._type === "Store" && typeof n.id === "string" && n.id.startsWith(KW))
-      keywordDefs.add(n.id.slice(KW.length));
-    if (n._type === "Constant" && typeof n.value === "string") texts.add(n.value);
-    if (n._type === "Call" && n.func?._type === "Attribute" && n.func.value?._type === "Name" && n.func.value.id === "_m") {
-      const first = str(n.args?.[0]);
-      switch (n.func.attr) {
-        case "handle": case "fn": case "global_get":
-          if (ident(first)) refs.add(first);
-          break;
-        case "global_set":
-          if (ident(first)) defs.add(first);
-          break;
-        case "ws_call":
-          // (clear NAME ...: the named variables; its options (-all, all, functions, ...) clear no one name here)
-          if (first === "clear" && n.args?.[2]?._type === "List")
-            for (const e of n.args[2].elts) {
-              const t = e?._type === "Call" && e.func?._type === "Attribute" && e.func.attr === "Char" ? str(e.args?.[0]) : undefined;
-              if (ident(t) && !CLEAR_WORDS.has(t)) cleared.add(t);
-            }
-          break;
+    if (!inFn && n._type === "Name" && n.ctx?._type === "Store" && typeof n.id === "string") {
+      const name = n.id.startsWith(KW) ? n.id.slice(KW.length) : n.id;
+      if (name !== n.id) keywordDefs.add(name);
+      storedAt.set(name, Math.max(storedAt.get(name) ?? 0, n.lineno ?? 0));
+    }
+    if (n._type === "Compare" && n.ops?.length === 1 && n.ops[0]?._type === "In" && n.comparators?.[0]?._type === "Call" && n.comparators[0].func?._type === "Name" && n.comparators[0].func.id === "globals") {
+      const t = str(n.left);
+      if (t !== undefined) lookups.add(t);
+    }
+    if (!inFn && n._type === "Call" && n.func?._type === "Attribute" && n.func.attr === "ws_call" && n.func.value?._type === "Name" && n.func.value.id === "_m" && str(n.args?.[0]) === "clear" && n.args?.[2]?._type === "List") {
+      // (clear NAME ...: the named variables, as character vectors or strings; its options (-all, all, functions, ...)
+      // clear no one name here)
+      for (const e of n.args[2].elts) {
+        const t = e?._type === "Call" && e.func?._type === "Attribute" && (e.func.attr === "Char" || e.func.attr === "Str") ? str(e.args?.[0]) : undefined;
+        if (ident(t) && !CLEAR_WORDS.has(t)) clearedAt.set(t, Math.max(clearedAt.get(t) ?? 0, n.lineno ?? 0));
       }
     }
     for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inFn);
   };
   scan(tree);
-  return { refs, defs, cleared, texts, keywordDefs };
+  const cleared = new Set([...clearedAt].filter(([t, at]) => at > (storedAt.get(t) ?? -1)).map(([t]) => t));
+  return { cleared, lookups, keywordDefs };
 }
 // (clear's keyword arguments: what they clear is not one variable of that name)
 const CLEAR_WORDS = new Set(["all", "functions", "global", "classes", "variables", "import", "mex", "java"]);
