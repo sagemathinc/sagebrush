@@ -226,13 +226,30 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu
 // (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
 // keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
 const Q7_HOSTED = ["checks", "export-controls", "lookalike-controls", "web-browser"];
+const NEWEST = ["newest-publish", "newest-pins", "newest-stamp"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && spec.jobs.length === Object.keys(ci.jobs).length - 11 - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 11 - NEWEST.length - Q7_HOSTED.length);
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
+// (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
+// secret) and runs only when it says newest; a non-push event is always newest)
+for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surface"]], ["newest-pins", ["wasm-pins"]], ["newest-stamp", ["core-api-stamp"]]]) {
+  const g = ci.jobs[guard];
+  assert.equal(g["runs-on"], "ubuntu-24.04", `${guard}: GitHub's runner`);
+  assert.deepEqual(g.permissions, { contents: "read" }, `${guard}: contents: read only`);
+  assert.ok(!/secrets\./.test(JSON.stringify(g)) && !g.environment, `${guard}: no secret, no environment`);
+  assert.match(g.steps.at(-1).run, /if \[ "\$EVENT" != push \]; then echo "newest=true"/);
+  assert.match(g.steps.at(-1).run, /if \[ "\$now" = "\$GITHUB_SHA" \]; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);
+  for (const j of jobs) {
+    assert.ok([].concat(ci.jobs[j].needs).includes(guard), `${j} needs ${guard}`);
+    assert.match(String(ci.jobs[j].if), new RegExp(`needs\\.${guard}\\.outputs\\.newest == 'true'`), `${j} runs only when ${guard} says newest`);
+    assert.ok(ci.jobs[j].concurrency?.group, `${j}: a shared job group (what the guard protects)`);
+  }
+  n += 4;
+}
 // (nightly-red writes an issue: GitHub's runner, never the pool)
 assert.equal(ci.jobs["nightly-red"]["runs-on"], "ubuntu-24.04");
 n += 11 + Q7_HOSTED.length;

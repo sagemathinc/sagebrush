@@ -29,12 +29,12 @@ permissions:
   contents: read
 
 # A pull request's new revision cancels its obsolete run.  On master and track/** a run in
-# progress is never cancelled: it finishes, and of the pushes queued behind it
-# only the newest runs next (GitHub replaces an older pending run in the group).
-# So while merges come faster than a full run takes, every cycle still ends in
-# a master commit with a completed run, which the deploy script requires
-# (cancelling in progress left no master commit with one: Nov 2, cloud #91's
-# core c26ead62), at about the same cost.  The schedule and a dispatch are
+# progress is never cancelled, and each push's run has a group of its own, so every
+# push's run starts and finishes (under batch merging each batch needs its complete
+# run; cancelling in progress left no master commit with one: Nov 2, cloud #91's core
+# c26ead62).  The jobs that must stay newest-wins (wasm-publish, wasm-pins and the
+# Core API stamp, in shared job groups) skip in a run whose commit is no longer
+# master's head (the newest-* jobs).  The schedule and a dispatch are
 # groups of their own, so a merge never displaces them; a dispatch's group is
 # its commit's, so a dispatch on another commit (a release's, say) doesn't either.
 concurrency:
@@ -2042,14 +2042,42 @@ jobs:
           # (as long as GitHub lets a reader's failed job be re-run alone, 30 days, reusing this job's upload)
           retention-days: 30
 
+  # (newest-wins on master, #5763: each master push has its own run group now, so an older push's run can reach a shared
+  # job group (wasm-publish's, core-api-surface's) after a newer one's and cancel or evict it.  A push whose commit is no
+  # longer master's head skips those jobs: it never enters their groups, and the newer push's run does the work, as
+  # when the runs shared one group.  Checked right before each stage, so the window left is a job's queueing.  A
+  # dispatch on master is always newest)
+  newest-publish:
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      newest: ${{ steps.head.outputs.newest }}
+    steps:
+      - name: still master's head?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          [[ "$now" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::master's head reads as '$now'"; exit 1; }
+          if [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
+
   # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
   # or master's build of a source whose pin is pending, which wasm-pins then commits): only for a push to master
   # and a dispatch on master, in the wasm-publish environment (deployment branches: master; the bucket credentials).
   # Track refs never reach this job or its bucket-wide credential.  Never cancelled.  Each absent key is written with
   # a conditional write and read back; a present key must match.  Then a cold client checks every pin is served.
   wasm-publish:
-    needs: [changes, wasm-modules]
-    if: github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.wasm-modules.result == 'success'
+    needs: [changes, wasm-modules, newest-publish]
+    if: github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.wasm-modules.result == 'success' && needs.newest-publish.outputs.newest == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: wasm-publish
@@ -2077,6 +2105,30 @@ jobs:
       - name: every pin of this commit is served (a cold client)
         run: node scripts/wasm-pins.mjs --verify-published
 
+  # (newest-wins before wasm-pins' shared group too (newest-publish, above))
+  newest-pins:
+    needs: wasm-publish
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      newest: ${{ steps.head.outputs.newest }}
+    steps:
+      - name: still master's head?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          [[ "$now" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::master's head reads as '$now'"; exit 1; }
+          if [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
+
   # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
   # master whose pins are pending (they record another source), this job commits wasm/pins.json for this run's build,
   # which wasm-publish has just published and read back.  Only for a push to master in this repository, in the wasm-pins
@@ -2088,8 +2140,8 @@ jobs:
   # (scripts/wasm-pin-commit.mjs).  A direct push would reset every queued group.  The queue's run builds the modules
   # again and fails unless they equal the pins (scripts/ci-paths.mjs: pin_group, no test runs again).
   wasm-pins:
-    needs: [wasm-modules, wasm-publish]
-    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    needs: [wasm-modules, wasm-publish, newest-pins]
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && needs.newest-pins.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: wasm-pins
@@ -2135,8 +2187,8 @@ jobs:
   # longer record Core API levels (William, Dec 1 2026).  Only the newest push's stamp matters (a stamp records
   # everything unrecorded), so a newer push cancels an older one's)
   core-api-surface:
-    needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && vars.SB_PINS_APP_CLIENT_ID != '' }}
+    needs: [changes, wasm-modules, newest-publish]
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.newest-publish.result == 'success' && needs.newest-publish.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
@@ -2173,9 +2225,33 @@ jobs:
           path: ${{ runner.temp }}/core-api-stamp
           retention-days: 1
 
-  core-api-stamp:
+  # (newest-wins before core-api-stamp's shared group too (newest-publish, above))
+  newest-stamp:
     needs: core-api-surface
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.core-api-surface.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      newest: ${{ steps.head.outputs.newest }}
+    steps:
+      - name: still master's head?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          [[ "$now" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::master's head reads as '$now'"; exit 1; }
+          if [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
+
+  core-api-stamp:
+    needs: [core-api-surface, newest-stamp]
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.core-api-surface.result == 'success' && needs.newest-stamp.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: wasm-pins
