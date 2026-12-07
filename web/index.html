@@ -1129,6 +1129,14 @@ function makeKernel(owner) {
   };
   // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
   const projectAt = new Map(); // worker -> its channel
+  // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
+  const pendingAt = new Map();
+  const askProject = (ev) => { ev.preventDefault(); ev.returnValue = ""; };
+  const projectPending = (w, n) => {
+    if (n > 0) pendingAt.set(w, n);
+    else pendingAt.delete(w);
+    (pendingAt.size ? addEventListener : removeEventListener)("beforeunload", askProject);
+  };
   const k = new WorkerKernel({
     createWorker: () => {
       const name = j?.workerName() ?? "";
@@ -1208,6 +1216,10 @@ function makeKernel(owner) {
           allowed: (p) => (admit(w, p) ? true : "this notebook isn't allowed to change this file: allow its folder in File > Permissions…, then run the cell again"),
           wrote: (p) => { if (owner === current.id) savedEl.textContent = `wrote ${name(p)} to the project`; },
           failed: (p, why) => { if (owner === current.id) savedEl.textContent = `${name(p)} wasn't saved to the project: ${why}`; },
+          // (writes not in the project yet: the browser asks before the page is left while there are any; one the project
+          // asked to wait for past a cell's end is said, and its push goes on)
+          pending: (n) => projectPending(w, n),
+          waiting: (ps) => { if (owner === current.id) savedEl.textContent = `still saving ${ps.map(name).join(", ")} to the project: it asked to wait`; },
         }));
         return;
       }

@@ -575,5 +575,18 @@ function session(opts = {}) {
     `a truncating open stopped while it looked the file up: the file keeps its content (${JSON.stringify(dec(fs.get("/course/hw1/item.txt")))})`);
 }
 
+// A notebook's channel passes on what is pending and what is still saving past a cell's end (the page asks before it is
+// left, and says so)
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  fs.create = async () => { throw { code: "RATE_LIMITED", retryMs: 50 }; };
+  const counts = [], waits = [];
+  const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", pending: (n) => counts.push(n), waiting: (ps) => waits.push(ps) });
+  a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/x.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
+  for (let i = 0; i < 50 && !counts.length; i++) await new Promise((r) => setTimeout(r, 10));
+  ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

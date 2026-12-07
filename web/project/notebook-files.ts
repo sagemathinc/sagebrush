@@ -48,6 +48,10 @@ export function attachProjectFiles(
     allowed?: (path: string) => true | string;
     wrote?: (path: string) => void;
     failed?: (path: string, why: string) => void;
+    /** how many writes are pending (not in the project yet), as that changes */
+    pending?: (n: number) => void;
+    /** writes still pending when a cell's end stopped waiting for them (the service asked to pause; their pushes go on) */
+    waiting?: (paths: string[]) => void;
   },
 ): ProjectAttach {
   // (each request's Stop count when it came, while it is served: a change the project would make for one that came before
@@ -71,7 +75,7 @@ export function attachProjectFiles(
     ...(f.mkdir ? { mkdir: guard((...a: Parameters<NonNullable<FileSync["mkdir"]>>) => f.mkdir!(...a)) } : {}),
   };
   // (… nor any change here for its push: the port asks again just before each, after every lookup it waited on)
-  const port = projectPort(files, { writable: o.folder, allowed: o.allowed, wrote: o.wrote, failed: o.failed, cancelled: stopped });
+  const port = projectPort(files, { writable: o.folder, allowed: o.allowed, wrote: o.wrote, failed: o.failed, pending: o.pending, waiting: o.waiting, cancelled: stopped });
   const h = fileHandler(port);
   const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
   w.postMessage({ projectFiles: true });
