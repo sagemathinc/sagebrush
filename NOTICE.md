@@ -565,6 +565,10 @@ commas, spaces, the escapes for literal characters, the ranges, and when a tuple
 `lib/sympy`'s `round` of an exact number follows SymPy 1.14.0's `Expr.round` (`sympy/core/expr.py`): the
 significant digits of its result and when it is a whole number's Float, as SymPy computes them.
 
+`lib/sympy`'s `//`, `%` and `divmod` of a Float below the normal range are ported from SymPy 1.14.0's `Float.__mod__`
+and `Number.__divmod__` (`sympy/core/numbers.py`) and mpmath's `mpf_mod` (mpmath 1.3.0, BSD 3-Clause, the
+remainder of the exact values rounded to 53 bits).
+
 ```
 Copyright (c) 2006-2023 SymPy Development Team
 
