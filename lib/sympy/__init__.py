@@ -71,6 +71,10 @@ class Float(float):
 
     def __new__(cls, x, digits=None, text=None):
         if cls is Float and isinstance(x, _Float53) and text is None:
+            if digits is not None and digits < 15:
+                # (SymPy's Float(z, n) holds z to n digits, a precision this Float doesn't model)
+                raise NotImplementedError("Float(%s, %s), a 53-bit Float at fewer digits, is not part of Sagebrush's "
+                                          "sympy, which covers %s" % (x, digits, _COVERED))
             return x  # (its value whole; SymPy's Float(z, 15) is z)
         self = float.__new__(cls, x)
         self._digits = digits
@@ -255,8 +259,11 @@ def _float53_subs(self, *args):
     else:
         raise TypeError("subs takes (old, new), a list of (old, new) pairs or a dict")
     v = self
-    for old, new in pairs:
-        if isinstance(v, _Float53) and v == old:
+    for k, (old, new) in enumerate(pairs):
+        if not isinstance(v, _Float53):
+            # (replaced already: the rest substituted into the new value, as SymPy chains them)
+            return v.subs(pairs[k:]) if hasattr(v, "subs") else v
+        if v == old:
             v = sympify(new)
     return v
 
@@ -302,13 +309,14 @@ def _float53_mod(self, other):
     # with a non-integer rational, the exact remainder rounded; with a Float, 0.0 when the rounded quotient is an
     # integer; else the exact floor remainder, the divisor rounded to 53 bits first, then the remainder)
     import math
+    from fractions import Fraction
     o = _float53_operand(other)
     if o is None:
         _float53_refused(self)
     kind, b = o
     if b == 0:
-        if kind == "rational" and self._exact > 0:
-            # (an integer 0: mpmath's mpf_mod returns a positive dividend below 1 as it is, SymPy's z % 0 is z)
+        if kind == "rational" and 0 < self._exact < Fraction(1, 2):
+            # (an integer 0: mpmath's mpf_mod returns a positive dividend below 1/2 as it is, SymPy's z % 0 is z)
             return self
         raise ZeroDivisionError("float modulo")
     a = self._exact
@@ -357,6 +365,10 @@ def _float53_rfloordiv(self, other):
     # (other // self, as SymPy: a Float by its Float quotient; an Integer by Number.__divmod__'s quotient; another
     # integer or a rational by floor of its x / Float value, x times 1/self rounded to 53 bits)
     import math
+    if isinstance(other, float) and not _finite(other):
+        # (floor of an infinite or NaN quotient, SymPy's floor(oo) is oo, floor(nan) is nan)
+        r = other / float(self) if other == other else other
+        return Float(r)
     o = _float53_operand(other)
     if o is None:
         _float53_refused(self)
@@ -373,6 +385,9 @@ def _float53_rmod(self, other):
     # (other % self, as SymPy's Float.__mod__ for a Float (0.0 when the rounded quotient is an integer) and
     # Rational.__mod__ for an integer or a rational (the exact remainder, rounded))
     import math
+    if isinstance(other, float) and not _finite(other):
+        # (an infinite or NaN dividend: SymPy's nan, as Number.__divmod__ guards for divmod)
+        return Float(float("nan"))
     o = _float53_operand(other)
     if o is None:
         _float53_refused(self)
@@ -391,6 +406,9 @@ def _float53_rdivmod(self, other):
     # (divmod(other, self), ported from SymPy's Number.__divmod__ as divmod is: the quotient exact for a number
     # that is no Float, rounded for a Float; r = other - self*w; r equal to self carries one more to w)
     import math
+    if isinstance(other, float) and not _finite(other):
+        # (an infinite or NaN dividend: SymPy's nan, as Number.__divmod__ guards for divmod)
+        return (Float(float("nan")), Float(float("nan")))
     o = _float53_operand(other)
     if o is None:
         _float53_refused(self)
@@ -398,6 +416,10 @@ def _float53_rdivmod(self, other):
     z = self._exact
     rat = _round53(a / z) if kind == "float" else a / z
     w = math.trunc(rat) if rat >= 0 else math.trunc(rat) - 1
+    if kind == "rational" and w == 0:
+        # (other - self*0 is the rational itself there, and a rational never equals a Float: no carry)
+        r = _round53(a)
+        return (Integer(0), Float(0.0) if r == 0 else _float53_from(r))
     t = _round53(z * w)
     r = _round53((a if kind == "float" else _round53(a)) - t)
     if r == z:
@@ -480,8 +502,8 @@ def _float_op(name):
             # (a NumPy number: a float32 refused, as by _number, though Sagebrush's is a float subclass)
             other = _number(other)
         if (name == "__mod__" and isinstance(other, int) and not isinstance(other, bool) and other == 0
-                and 0 < float(self) < 1):
-            return self  # (mpmath's mpf_mod: a positive dividend below 1 modulo an integer 0 is itself, as SymPy's)
+                and 0 < float(self) < 0.5):
+            return self  # (mpmath's mpf_mod: a positive dividend below 1/2 modulo an integer 0 is itself, as SymPy's)
         if isinstance(other, (int, float)):
             if (name in _EXACT53 and isinstance(other, int) and not isinstance(other, bool) and _finite(float(self))
                     and abs(other) > 1 << 1023):
@@ -589,6 +611,16 @@ def _int_op(name):
             else:
                 return NotImplemented
         if isinstance(other, float):
+            if name in ("__mod__", "__floordiv__") and abs(int(self)) > 1 << 1023 and _finite(other) and other != 0:
+                # (an integer past a double with a Float, as SymPy: % by Rational.__mod__, the exact remainder rounded;
+                # // by Number.__divmod__'s quotient of the exact values; Integer(2**1024) % Float(3) is 1.0)
+                import math
+                from fractions import Fraction
+                a, b = Fraction(int(self)), Fraction(other)
+                if name == "__floordiv__":
+                    return Integer(math.floor(a / b))
+                r = _round53(a - math.floor(a / b) * b)
+                return Float(0.0) if r == 0 else _float53_from(r)
             try:
                 r = getattr(float, name)(float(self), other)
             except OverflowError:
