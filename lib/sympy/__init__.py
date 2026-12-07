@@ -235,10 +235,52 @@ def _float53_op(name):
 
 for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__"):
     setattr(_Float53, _n, _float53_op(_n))
-for _n in ("__pow__", "__rpow__", "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__", "__divmod__", "__rdivmod__",
-           "__round__", "__trunc__", "__floor__", "__ceil__", "subs"):
+for _n in ("__pow__", "__rpow__", "__rmod__", "__rfloordiv__", "__rdivmod__", "subs"):
     setattr(_Float53, _n, _float53_refused)
 del _n
+
+
+def _float53_floordiv(self, other):
+    # (floor of the exact quotient, an integer: SymPy's z // 1 is 0, (-z) // 1 is -1)
+    import math
+    b = _float53_value(other)
+    if b is None or b == 0:
+        _float53_refused(self)
+    return Integer(math.floor(self._exact / b))
+
+
+def _float53_mod(self, other):
+    # (the exact remainder of the floor quotient, rounded to 53 bits: z % 1 is z, (-z) % 1 is 1.00000000000000)
+    import math
+    b = _float53_value(other)
+    if b is None or b == 0:
+        _float53_refused(self)
+    return _float53_from(_round53(self._exact - math.floor(self._exact / b) * b))
+
+
+def _float53_divmod(self, other):
+    # (SymPy's divmod of a positive one by a positive number is (0, it); a negative one's differs from its own //
+    # and %, so it is refused)
+    b = _float53_value(other)
+    if b is None or b <= 0 or self._exact < 0:
+        _float53_refused(self)
+    return (_float53_floordiv(self, other), _float53_mod(self, other))
+
+
+def _float53_round(self, n=None):
+    # (below the normal range, the nearest integer is 0; round(z, n) is refused)
+    if n is not None:
+        _float53_refused(self)
+    return Integer(0)
+
+
+_Float53.__floordiv__ = _float53_floordiv
+_Float53.__mod__ = _float53_mod
+_Float53.__divmod__ = _float53_divmod
+_Float53.__round__ = _float53_round
+_Float53.__trunc__ = lambda self: 0
+_Float53.__floor__ = lambda self: 0 if self._exact > 0 else -1
+_Float53.__ceil__ = lambda self: 1 if self._exact > 0 else 0
 
 
 def _sci15(r):

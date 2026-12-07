@@ -345,11 +345,14 @@ v = Float(5 * 2.0**-1022) / Rational(5 * 2**52 + 11, 2**52)
 print(float(w).hex(), w, w < Rational(2**52 - 1, 2**1074), float(v).hex(), -v, 0.0 < v)
 t = Float(2.0**-1022) / Rational(3 * 2**54, 5)
 print(v + 1, v - v, v == v, bool(t), t > 0, Rational(t) == 0, Float(t), float(2 * v).hex(), float(v / 3).hex(), float(7 / Float(3.0)).hex())
-for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambda: divmod(t, 1)):
+import math
+z = Float(2.0**-1022) / 3
+print(round(z), math.trunc(z), math.floor(z), math.ceil(z), math.floor(-z), math.ceil(-z), divmod(z, 1), z % 1, z // 1, -z % 1, -z // 1)
+for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambda: divmod(-z, 1)):
     try:
         f()
     except NotImplementedError:
-        print("NotImplementedError")  # (SymPy: 3.45157081893565e+310, 4.95095367581212e-616, (0, 2.05860685767186e-324))
+        print("NotImplementedError")  # (SymPy: 3.45157081893565e+310, 4.95095367581212e-616, (0, 0.0) unlike its // and %)
 `);
   assert.equal(out, [
     "1/10 0.00100000000000000 1/1000 1/2 2",
@@ -371,6 +374,7 @@ for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambd
     "0x0.0000000004000p-1022 0x0.8000000000000p-1022",
     "0x0.ffffffffffffep-1022 2.22507385850720e-308 True 0x0.ffffffffffffep-1022 -2.22507385850720e-308 True",
     "1.00000000000000 0 True True True False 2.05860685767186e-324 0x1.ffffffffffffbp-1022 0x0.5555555555554p-1022 0x1.2aaaaaaaaaaaap+1",
+    "0 0 0 1 -1 0 (0, 7.41691286169067e-309) 7.41691286169067e-309 0 1.00000000000000 -1",
     "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
