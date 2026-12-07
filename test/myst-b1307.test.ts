@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
-import { buildBook, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
+import { buildBook, BOUNDS, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
 import { bookFolderOf, chapterFile } from "../web/workspace/book-names";
 
 // MyST notebooks and books against jupyter-book 1.0.4 (MyST-Parser 3.0.1, sphinx-proof 0.2.1, Jupytext 1.18.1): the
@@ -69,7 +69,8 @@ test("B1307 #2: a chapter in a subfolder finds the book above it, and is its own
 
 test("B1307 #3: a math directive's equation on its opening line is kept", () => {
   assert.match(one("```{math} x=1\n```\n").html, /<div class="math display" data-tex="x=1">x=1<\/div>/);
-  assert.match(one("```{math} a\nb\n```\n").html, /data-tex="a\nb"/);
+  // (the argument and the body are Sphinx's "argument\n\nbody": two equations, two rows)
+  assert.match(one("```{math} a\nb\n```\n").html, /data-tex="\\begin\{aligned\}a\\\\b\\end\{aligned\}"/);
 });
 
 test("B1307 #5: unnumbered chapters number on through the book", async () => {
@@ -169,11 +170,106 @@ test("B1307 review: a deeply nested blockquote is indexed without recursing per 
   assert.deepEqual(["lem-a", "lem-b"].map((l) => idx.labels.get(l)?.display), ["Lemma 1", "Lemma 2"]);
 });
 
-test("B1307 review: many unclosed double-backtick roles on one line render in linear time", () => {
+test("B1307 review: many double-backtick roles on one line render in linear time", () => {
+  // (each role's closing run is the next one's opening run: 10000 roles, each a math span)
   const line = "{math}``a ".repeat(20000) + "\n";
   const t = Date.now();
-  render(line, { myst: hook(buildIndex([{ id: "a", text: line }], 0), "a") });
+  const html = render(line, { myst: hook(buildIndex([{ id: "a", text: line }], 0), "a") });
   assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+  assert.equal(html.match(/class="math"/g)?.length, 10000);
+});
+
+// ---- Codex's rounds 1 and 2 on #5471
+
+test("B1307 Codex 1: a code sample in a blockquote, its quoted fences literal, counts no box", () => {
+  const sample = "> ```text\n> > ```\n> > ```{prf:lemma}\n> > :label: hidden\n> > This is literal.\n> > ```\n> ```\n\n";
+  const { idx, html } = one(sample + lemma("visible") + "\nSee {prf:ref}`visible`.\n");
+  assert.equal(idx.labels.has("hidden"), false);
+  assert.equal(idx.labels.get("visible")?.display, "Lemma 1");
+  assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("visible")!.anchor}"`));
+});
+
+test("B1307 Codex 2: a box inside a raw HTML block is text, not counted", () => {
+  const { idx, html } = one("<div>\n> ```{prf:lemma}\n> :label: hidden\n> H.\n> ```\n</div>\n\n" + lemma("visible") + "\nSee {prf:ref}`visible`.\n", 6);
+  assert.equal(idx.labels.get("visible")?.display, "Lemma 6.1");
+  assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("visible")!.anchor}"`));
+});
+
+test("B1307 Codex 3: a tab after > is the quote's space", () => {
+  const { idx } = one(">\t```{prf:lemma}\n>\t:label: q\n>\tQ.\n>\t```\n\n" + lemma("second"), 3);
+  assert.equal(idx.labels.get("second")?.display, "Lemma 3.2");
+});
+
+test("B1307 Codex 4: book discovery stops when the document it is for isn't open any more", async () => {
+  let calls = 0;
+  assert.equal(await bookFolderOf("/a/b/c/d/e/f/g/h/x.ipynb", async () => { calls++; return null; }), null);
+  assert.equal(calls, 1);
+});
+
+test("B1307 Codex 5: a notebook in a subfolder the TOC doesn't list gets no book, before any chapter is read", async () => {
+  const big = MYST_FM + "# Big\n" + "x".repeat(BOUNDS.chapter + 1);
+  let reads = 0;
+  const c = cap({ "_toc.yml": "format: jb-book\nroot: intro\nchapters:\n- file: big\n", "intro.md": MYST_FM + "# I\n", "big.md": big }, "other/x.ipynb");
+  const read = c.read;
+  c.read = async (n, max) => { reads++; const r = await read(n, max); return r.bytes && r.bytes.length > max ? { refused: "large" } : r; };
+  assert.equal(await buildBook(c, new AbortController().signal), null);
+  assert.equal(reads, 1);
+});
+
+test("B1307 Codex 6: the argument and the body of {math} are two rows", () => {
+  assert.match(one("```{math} x=1\ny=2\n```\n").html, /data-tex="\\begin\{aligned\}x=1\\\\y=2\\end\{aligned\}"/);
+});
+
+test("B1307 Codex 7: a YAML label's escapes and a comment after its quotes", () => {
+  for (const [opt, lab] of [['"eq\\x2Desc"', "eq-esc"], ["'eq-comment' # comment", "eq-comment"], ["eq-plain # comment", "eq-plain"]]) {
+    const { html } = one("```{math}\n---\nlabel: " + opt + "\n---\nx\n```\n\nSee {eq}`" + lab + "`.\n");
+    assert.match(html, new RegExp(`data-myst-ref="${lab}">\\(1\\)</a>`), opt);
+  }
+});
+
+test("B1307 Codex 8: a (label)= target right above a table or figure is that object's, numbered", () => {
+  const { html } = one("(outside-table)=\n```{table} Cap\n| a |\n|---|\n| 1 |\n```\n\n(outside-figure)=\n```{figure} x.png\nIts caption.\n```\n\n{numref}`outside-table` and {numref}`outside-figure`.\n", 25);
+  assert.match(html, /data-myst-ref="outside-table">Table 25\.1<\/a> and <a href="#" class="myst-ref" data-myst-ref="outside-figure">Fig\. 25\.1<\/a>/);
+});
+
+test("B1307 Codex 9: a caption read as text: its Markdown, its wrapped lines", () => {
+  const { html } = one("```{table} A *fine* table\n:name: t\n| a |\n|---|\n| 1 |\n```\n\n```{figure} x.png\n:name: f\nA wrapped\ncaption.\n```\n\n{ref}`t`, {ref}`f`, {numref}`{name} <f>`.\n");
+  assert.match(html, /data-myst-ref="t">A fine table<\/a>, <a href="#" class="myst-ref" data-myst-ref="f">A wrapped caption\.<\/a>, <a href="#" class="myst-ref" data-myst-ref="f">A wrapped caption\.<\/a>/);
+});
+
+test("B1307 Codex 10: {numref}'s template: a caption's $& kept, %% is %", () => {
+  const a = one("```{table} Revenue $& costs\n:name: t\n| a |\n|---|\n| 1 |\n```\n\n{numref}`{name} ({number}) <t>`.\n", 21).html;
+  assert.match(a, /data-myst-ref="t">Revenue \$&amp; costs \(21\.1\)<\/a>/);
+  const b = one("```{table} T\n:name: t\n| a |\n|---|\n| 1 |\n```\n\n{numref}`Table %% %s <t>`.\n", 19).html;
+  assert.match(b, /data-myst-ref="t">Table % 19\.1<\/a>/);
+});
+
+test("B1307 Codex 11: a code cell's fences may be indented up to three spaces", async () => {
+  const { fromMyst } = await load();
+  for (const body of ["  ~~~{code-cell} python\nx = 1\n~~~\n\nAfter.\n", "~~~{code-cell} python\nx = 1\n  ~~~\n\nAfter.\n", "```{code-cell} python\nx = 1\n  ```\n\nAfter.\n"]) {
+    const doc = fromMyst("t.md", MYST_FM + body, newId);
+    assert.deepEqual(doc.cells.map((c: any) => [c.type ?? "code", c.code]), [["code", "x = 1"], ["markdown", "After."]], JSON.stringify(body));
+  }
+});
+
+test("B1307 Codex 12, 13: code-cell YAML as PyYAML reads it: quotes, comments, flow lists, 1.1 booleans and octals, an indented block", async () => {
+  const { fromMyst } = await load();
+  const want = { note: "after # before", values: ["a,b", "", false, null], count: 10, flag: true };
+  const a = fromMyst("t.md", MYST_FM + '```{code-cell} python\n---\nnote: "after # before"\nvalues: ["a,b", "", false, null]\ncount: 012\nflag: yes\n---\nx\n```\n', newId);
+  assert.deepEqual(a.cells[0].metadata, want);
+  const b = fromMyst("t.md", MYST_FM + '```{code-cell} python\n:note: "after # before"\n:values: ["a,b", "", false, null]\n:count: 012\n:flag: yes\nx\n```\n', newId);
+  assert.deepEqual(b.cells[0].metadata, want);
+  const c = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\n  editable: false\n---\nx\n```\n", newId);
+  assert.deepEqual(c.cells[0].metadata, { editable: false });
+});
+
+test("B1307 Codex 14: a :name: is case-folded, as docutils does", () => {
+  const { html } = one(":::{note}\n:name: UpperCase\nN.\n:::\n\n{ref}`Here <uppercase>` and {ref}`Too <UpperCase>`.\n");
+  assert.match(html, /data-myst-ref="uppercase">Here<\/a> and <a href="#" class="myst-ref" data-myst-ref="UpperCase">Too<\/a>/);
+});
+
+test("B1307 Codex 15: a double-backtick role's content may span a line", () => {
+  assert.match(one("A {math}``a\nb`` end.\n").html, /<span class="math" data-tex="a b">a b<\/span> end\./);
 });
 
 test("B1307 review: a heading's text in linear time, whatever its brackets, backticks, stars, spaces and hashes", () => {

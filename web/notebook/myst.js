@@ -64,7 +64,8 @@ export function fromMyst(name, text, cellId) {
       if (ch === ":") { const o = OPEN.exec(line); if (o && (o[1][0] !== ":" || o[2].startsWith("{"))) fences.push([o[1][0], o[1].length]); }
       continue;
     }
-    const cc = /^(`{3,}|~{3,})\{(code-cell|raw-cell)\}(.*)$/.exec(line);
+    // (its fence indented up to three spaces, as Jupytext reads it)
+    const cc = /^ {0,3}(`{3,}|~{3,})\{(code-cell|raw-cell)\}(.*)$/.exec(line);
     if (cc) {
       closeMd(at[i]);
       // its options: ":key: value" lines, or a "---" block, right after the fence line
@@ -81,7 +82,7 @@ export function fromMyst(name, text, cellId) {
           j++;
         }
       }
-      const fence = cc[1], closeRe = new RegExp(`^${fence}${fence[0] === "~" ? "~" : "\`"}*[ \\t]*$`);
+      const fence = cc[1], closeRe = new RegExp(`^ {0,3}${fence}${fence[0] === "~" ? "~" : "\`"}*[ \\t]*$`);
       let k = j;
       while (k < lines.length && !closeRe.test(lines[k])) k++;
       const c = cc[2] === "raw-cell" ? { type: "raw", code: "" } : { code: "" };
@@ -125,31 +126,89 @@ export function fromMyst(name, text, cellId) {
   return { name: name.replace(/\.[^.]*$/, ""), mode, cells: cells.length ? cells : [{ type: "markdown", code: "", id: cellId() }], metadata };
 }
 
-// a ":key: value" option's value, as YAML reads it (jupytext's options are YAML): true, false, null, a number, a
-// quoted string, [a, b] a list of those; else the text
+// a ":key: value" option's value, or a "key: value" line's, as PyYAML reads it (Jupytext's options are YAML 1.1):
+// true, false, yes, no, on, off; null, ~; integers (0-led octal, 0x, 0b); floats; quoted strings (a comment after
+// them dropped); [a, b] flow lists of those (quoted items may hold commas); else the text, without its comment.
+// Linear: scans, no regex that backtracks.
 function optionValue(v) {
-  v = v.trim();
-  const m = /^\[(.*)\]$/.exec(v);
-  if (m) return m[1].split(",").map((s) => s.trim()).filter(Boolean).map(yamlScalar);
-  return yamlScalar(v);
+  const t = v.trim();
+  if (t[0] === "[") {
+    const r = flowList(t);
+    if (r) return r;
+  }
+  return yamlScalar(t);
+}
+// a quoted scalar at the start of t: [text, the index after its closing quote], or null
+function quoted(t) {
+  const q = t[0];
+  if (q !== '"' && q !== "'") return null;
+  let out = "";
+  for (let i = 1; i < t.length; i++) {
+    const c = t[i];
+    if (q === "'" && c === "'") { if (t[i + 1] === "'") { out += "'"; i++; continue; } return [out, i + 1]; }
+    if (q === '"' && c === '"') return [out, i + 1];
+    if (q === '"' && c === "\\") {
+      const e = t[i + 1], n = e === "x" ? 2 : e === "u" ? 4 : e === "U" ? 8 : 0;
+      if (n && /^[0-9a-fA-F]+$/.test(t.slice(i + 2, i + 2 + n)) && t.slice(i + 2, i + 2 + n).length === n) { out += String.fromCodePoint(parseInt(t.slice(i + 2, i + 2 + n), 16)); i += 1 + n; continue; }
+      const m = { n: "\n", t: "\t", r: "\r", "0": "\0", " ": " ", "/": "/", "\\": "\\", '"': '"' }[e];
+      if (m !== undefined) { out += m; i++; continue; }
+    }
+    out += c;
+  }
+  return null;
+}
+// what follows a value: nothing, or a comment
+const done = (rest) => /^\s*(?:#|$)/.test(rest);
+function flowList(t) {
+  const out = [];
+  let i = 1;
+  for (;;) {
+    while (t[i] === " " || t[i] === "\t") i++;
+    if (t[i] === "]" && out.length === 0) return done(t.slice(i + 1)) ? out : null;
+    let item;
+    const q = quoted(t.slice(i));
+    if (q) { item = q[0]; i += q[1]; }
+    else {
+      let k = i;
+      while (k < t.length && t[k] !== "," && t[k] !== "]") k++;
+      if (k >= t.length) return null;
+      item = yamlScalar(t.slice(i, k).trim());
+      i = k;
+    }
+    out.push(item);
+    while (t[i] === " " || t[i] === "\t") i++;
+    if (t[i] === ",") { i++; continue; }
+    if (t[i] === "]") return done(t.slice(i + 1)) ? out : null;
+    return null;
+  }
 }
 function yamlScalar(v) {
-  const q = /^"((?:[^"\\]|\\.)*)"$|^'((?:[^']|'')*)'$/.exec(v);
-  if (q) return q[1] !== undefined ? q[1].replace(/\\(.)/g, "$1") : q[2].replace(/''/g, "'");
-  if (/^(?:true|True|TRUE)$/.test(v)) return true;
-  if (/^(?:false|False|FALSE)$/.test(v)) return false;
+  const q = quoted(v);
+  if (q && done(v.slice(q[1]))) return q[0];
+  const c = v.search(/[ \t]#/);
+  if (c >= 0) v = v.slice(0, c).trimEnd();
+  if (/^(?:true|True|TRUE|yes|Yes|YES|on|On|ON)$/.test(v)) return true;
+  if (/^(?:false|False|FALSE|no|No|NO|off|Off|OFF)$/.test(v)) return false;
   if (/^(?:null|Null|NULL|~)?$/.test(v)) return null;
-  if (/^[-+]?\d+$/.test(v)) return Number(v);
-  if (/^[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?$/.test(v)) return Number(v);
+  const sign = v[0] === "-" ? -1 : 1, u = v.replace(/^[-+]/, "").replace(/_/g, "");
+  if (/^0b[01]+$/.test(u)) return sign * parseInt(u.slice(2), 2);
+  if (/^0x[0-9a-fA-F]+$/.test(u)) return sign * parseInt(u.slice(2), 16);
+  if (/^0[0-7]+$/.test(u)) return sign * parseInt(u, 8);
+  if (/^(?:0|[1-9][0-9]*)$/.test(u) && /^[-+]?[0-9][0-9_]*$/.test(v)) return sign * Number(u);
+  if (/^[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?$/.test(v) && /[0-9]/.test(v)) return Number(v.replace(/_/g, ""));
+  if (/^[-+]?\.(?:inf|Inf|INF)$/.test(v)) return v[0] === "-" ? -Infinity : Infinity;
+  if (/^\.(?:nan|NaN|NAN)$/.test(v)) return NaN;
   return v;
 }
-// a code cell's "---" block: its top-level "key: value" lines with YAML's values (optionValue); a key holding a map,
-// as closedYaml reads it (its values text)
+// a code cell's "---" block: its top-level "key: value" lines (at the block's own indent) with YAML's values
+// (optionValue); a key holding a map, as closedYaml reads it (its values text)
 function cellYaml(lines) {
-  const out = plain(closedYaml(lines.join("\n")));
-  for (const l of lines) {
-    const m = /^([A-Za-z0-9_.-]+):[ \t]+(.*?)[ \t]*$/.exec(l);
-    if (m && !/^[&*!|>{]/.test(m[2])) out[m[1]] = optionValue(m[2].replace(/\s+#.*$/, ""));
+  const at = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length), Infinity);
+  const body = Number.isFinite(at) ? lines.map((l) => l.slice(Math.min(at, l.length - l.trimStart().length))) : lines;
+  const out = plain(closedYaml(body.join("\n")));
+  for (const l of body) {
+    const m = /^([A-Za-z0-9_.-]+):[ \t]+(.*)$/.exec(l);
+    if (m && !/^[&*!|>{]/.test(m[2])) out[m[1]] = optionValue(m[2]);
   }
   return out;
 }
