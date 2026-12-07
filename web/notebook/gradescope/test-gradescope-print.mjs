@@ -269,6 +269,14 @@ try {
   ok(/3 exercises, 4 pages/.test(t) && /Found from the headings/.test(t), "...with the headings' exercises, one page each, and says so");
   await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
 
+  // an outline this code can't read (a later version's): the student's dialog says so before offering the headings
+  await load(notebook({ sagebrush: { gradescope: { v: 9 } } }));
+  await open();
+  ok(await until(`/Save anyway|Save PDF/.test(document.querySelector("dialog.gs-dlg")?.innerText ?? "")`, 20000), "with an unreadable outline the dialog still opens");
+  t = await dialogText();
+  ok(/Gradescope outline has an unknown version, so the instructor's page setup can't be used/.test(t) && /Found from the headings instead/.test(t) && !/hasn't set the pages up/.test(t), `...naming the unreadable outline before the headings' fallback: ${t.slice(0, 200)}`);
+  await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
+
   // the instructor's template: found from the headings, budgets the handout's pages plus one
   {
     const doc = notebook({});
