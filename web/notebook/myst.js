@@ -33,6 +33,8 @@ export function fromMyst(name, text, cellId) {
   const at = [0];
   for (const l of lines) at.push(at[at.length - 1] + l.length + 1);
   const cells = [], seps = [];
+  // (cell index -> its text as read, for a cell whose code was dedented: mystBody gives the body back)
+  const raw = {};
   let cur = null, sepFrom = 0;
   // a cell's content [from, to) in body offsets; its text is that, leading/trailing newlines moved into the seps
   const push = (c, from, to) => {
@@ -68,16 +70,19 @@ export function fromMyst(name, text, cellId) {
     const cc = /^ {0,3}(`{3,}|~{3,})\{(code-cell|raw-cell)\}(.*)$/.exec(line);
     if (cc) {
       closeMd(at[i]);
+      // (an indented fence: its options and body lose up to as many spaces, as Jupytext reads them)
+      const ind = line.length - line.trimStart().length;
+      const dedent = (l) => (ind ? l.replace(new RegExp(`^ {0,${ind}}`), "") : l);
       // its options: ":key: value" lines, or a "---" block, right after the fence line
       let j = i + 1;
       const meta = {};
-      if (lines[j] === "---") {
+      if (j < lines.length && dedent(lines[j]) === "---") {
         let k = j + 1;
-        while (k < lines.length && lines[k] !== "---") k++;
-        if (k < lines.length) { Object.assign(meta, cellYaml(lines.slice(j + 1, k))); j = k + 1; }
+        while (k < lines.length && dedent(lines[k]) !== "---") k++;
+        if (k < lines.length) { Object.assign(meta, cellYaml(lines.slice(j + 1, k).map(dedent))); j = k + 1; }
       } else {
-        while (j < lines.length && /^:[A-Za-z0-9_.-]+:/.test(lines[j])) {
-          const m = /^:([A-Za-z0-9_.-]+):[ \t]*(.*)$/.exec(lines[j]);
+        while (j < lines.length && /^:[A-Za-z0-9_.-]+:/.test(dedent(lines[j]))) {
+          const m = /^:([A-Za-z0-9_.-]+):[ \t]*(.*)$/.exec(dedent(lines[j]));
           meta[m[1]] = optionValue(m[2]);
           j++;
         }
@@ -89,6 +94,9 @@ export function fromMyst(name, text, cellId) {
       if (Object.keys(meta).length) c.metadata = meta;
       // (the fence and option lines go into this cell's sep)
       push(c, at[j], k < lines.length ? at[k] : body.length);
+      // (its code dedented; the text as read kept, for mystBody)
+      const code = c.code.split("\n").map(dedent).join("\n");
+      if (code !== c.code) { raw[cells.length - 1] = c.code; c.code = code; }
       // (the closing fence line: into the next sep)
       i = k;
       mdFrom = k < lines.length ? at[k + 1] ?? body.length : body.length;
@@ -121,7 +129,7 @@ export function fromMyst(name, text, cellId) {
   const metadata = {
     jupytext: plain(fm.data.jupytext),
     ...(kernelspec ? { kernelspec } : {}),
-    sagebrush: { myst: { frontMatter: fm.yaml, seps, tail, ...(chapter > 0 ? { chapter } : {}) } },
+    sagebrush: { myst: { frontMatter: fm.yaml, seps, tail, ...(Object.keys(raw).length ? { raw } : {}), ...(chapter > 0 ? { chapter } : {}) } },
   };
   return { name: name.replace(/\.[^.]*$/, ""), mode, cells: cells.length ? cells : [{ type: "markdown", code: "", id: cellId() }], metadata };
 }
@@ -150,7 +158,7 @@ function quoted(t) {
     if (q === '"' && c === "\\") {
       const e = t[i + 1], n = e === "x" ? 2 : e === "u" ? 4 : e === "U" ? 8 : 0;
       if (n && /^[0-9a-fA-F]+$/.test(t.slice(i + 2, i + 2 + n)) && t.slice(i + 2, i + 2 + n).length === n) { out += String.fromCodePoint(parseInt(t.slice(i + 2, i + 2 + n), 16)); i += 1 + n; continue; }
-      const m = { n: "\n", t: "\t", r: "\r", "0": "\0", " ": " ", "/": "/", "\\": "\\", '"': '"' }[e];
+      const m = { n: "\n", t: "\t", r: "\r", "0": "\0", a: "\x07", b: "\b", e: "\x1b", f: "\f", v: "\v", " ": " ", "/": "/", "\\": "\\", '"': '"', _: "\u00a0", N: "\u0085", L: "\u2028", P: "\u2029" }[e];
       if (m !== undefined) { out += m; i++; continue; }
     }
     out += c;
@@ -177,7 +185,8 @@ function flowList(t) {
     }
     out.push(item);
     while (t[i] === " " || t[i] === "\t") i++;
-    if (t[i] === ",") { i++; continue; }
+    // (a comma, then the end: a trailing comma adds nothing)
+    if (t[i] === ",") { i++; while (t[i] === " " || t[i] === "\t") i++; if (t[i] === "]") return done(t.slice(i + 1)) ? out : null; continue; }
     if (t[i] === "]") return done(t.slice(i + 1)) ? out : null;
     return null;
   }
@@ -221,5 +230,5 @@ function cellYaml(lines) {
 export function mystBody(doc) {
   const m = doc?.metadata?.sagebrush?.myst;
   if (!m || !Array.isArray(m.seps) || m.seps.length !== doc.cells.length) return null;
-  return doc.cells.map((c, i) => m.seps[i] + c.code).join("") + m.tail;
+  return doc.cells.map((c, i) => m.seps[i] + (typeof m.raw?.[i] === "string" ? m.raw[i] : c.code)).join("") + m.tail;
 }
