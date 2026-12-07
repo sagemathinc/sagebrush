@@ -3182,7 +3182,9 @@ class Panel:
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("thickness", 1.5)), ' stroke-dasharray="%s"' % dash if dash else "",
+                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("thickness", 1.5)),
+                    (' stroke-dasharray="%s"' % dash + (' stroke-dashoffset="%s"' % _fmt(p.options["dash_offset"])
+                                                        if p.options.get("dash_offset") else "")) if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
                     out.append(_marker(p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))

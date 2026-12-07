@@ -1,0 +1,30 @@
+\begin{thebibliography}{1}
+
+\bibitem{art}
+Ann Author and Bob Bobson.
+\newblock An article title.
+\newblock {\em Journal of Things}, 12(3):100--110, January 1999.
+\newblock A note.
+
+\bibitem{misc}
+Quin Cue.
+\newblock Misc thing.
+\newblock Online, July 2014.
+\newblock Seen.
+
+\bibitem{book}
+Dana Dee.
+\newblock {\em The Book}, volume~2 of {\em Big Series}.
+\newblock Pub House, Somewhere, second edition, February 2005.
+
+\bibitem{proc}
+Sue Es, editor.
+\newblock {\em The Proceedings}, volume~9 of {\em Proc Series}, Place,
+  September 2016. Proc Org, PP.
+
+\bibitem{unpub}
+Val Vee.
+\newblock Not yet.
+\newblock Draft, November 2018.
+
+\end{thebibliography}

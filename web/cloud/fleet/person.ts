@@ -25,7 +25,12 @@ import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
 
 /** `reauthMs`: when this session's person last re-authenticated (sessions.reauth_ms, D1 ms), or null for never. */
-export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
+/**
+ * The request's session. `identity`, when given, reads the sign-in this session was made from: the issuer and subject of
+ * its identity row (share migration 0012), the person's WorkOS user id under this environment's issuer, or null (a
+ * session with no identity, or an identity no longer the account's). Read only when asked (pairing.ts's attested approve).
+ */
+export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null; identity?: () => Promise<{ issuer: string; subject: string } | null> } | { kind: "none" } | { kind: "unavailable" };
 /**
  * What the mounting Worker supplies: the request's account session, read now from the primary (never a cache), and
  * `signedWrites`, true only for the deps shareSession makes under SignerGate's context (its session() then reads only a
@@ -48,7 +53,12 @@ export function shareSession(env: ShareEnv, ctx?: Ctx, given?: SignerContext): P
     async session(req) {
       if (!env.SHARE_DB) return { kind: "unavailable" };
       const r = await sessionResult(req, env, ctx, signer);
-      return r.kind === "ok" ? { kind: "ok", account: r.id, reauthMs: r.reauthMs } : r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      if (r.kind !== "ok") return r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      const db = env.SHARE_DB, hash = r.session, account = r.id;
+      // (this session's own sign-in: its row's identity, still the account's; never another identity of the account)
+      const identity = () => db.prepare("SELECT i.issuer AS issuer, i.subject AS subject FROM sessions s JOIN identities i ON i.identity_id = s.identity_id" +
+        " WHERE s.token_hash = ?1 AND s.account_id = ?2 AND i.account_id = ?2").bind(hash, account).first<{ issuer: string; subject: string }>();
+      return { kind: "ok", account, reauthMs: r.reauthMs, identity };
     },
   };
 }

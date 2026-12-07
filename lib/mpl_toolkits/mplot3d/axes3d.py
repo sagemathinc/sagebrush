@@ -38,7 +38,7 @@ _NOT_3D = ("plot", "scatter", "bar", "barh", "bar3d", "hist", "hist2d", "fill", 
            "boxplot", "violinplot", "hexbin", "stackplot", "semilogx", "semilogy", "loglog", "matshow", "spy",
            "text", "annotate", "arrow", "add_patch", "add_line", "add_collection", "tricontour", "tricontourf",
            "tripcolor", "triplot", "plot_trisurf", "plot3D", "scatter3D", "text3D", "contour3D", "contourf3D",
-           "voxels", "twinx", "twiny", "legend", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
+           "voxels", "twinx", "twiny", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
            "invert_zaxis", "set_xscale", "set_yscale", "set_zscale", "set_xticklabels", "set_yticklabels",
            "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type")
 
@@ -468,6 +468,11 @@ class Axes3D(Axes):
         self._grid3 = bool(visible)
 
     # plotting
+    def _legend_handles(self):
+        """The artists a legend can show, as Matplotlib's 3-D Axes: each surface (a patch of its first face color)
+        and wireframe (a line), in the order they were added; [(primitive, label)], the label None for none."""
+        return [(art._prim, art.get_label() or None) for art in self._art3d]
+
     def _add3d(self, art):
         art.axes = self
         self._art3d.append(art)
@@ -622,7 +627,11 @@ class Axes3D(Axes):
         for k in ("xlabel", "ylabel", "aspect_ratio", "fit_aspect", "grid", "xticks", "yticks", "xticklabels",
                   "yticklabels", "xminor", "yminor", "xscale", "yscale", "xinvert", "yinvert", "xsticky", "ysticky"):
             o.pop(k, None)
-        o.update({"exact": True, "axes": False, "frame": False, "margins": 0, "autoscale": None, "legend": False,
+        # (a legend placed in the Axes' box as Matplotlib draws it, ax.bbox once drawn: the square the 3-D box is
+        # drawn in, which is this panel's; given no bbox_to_anchor, that box, legend.borderaxespad in from its edges)
+        if o.get("legend") and o.get("legend_entries") is not None and o.get("legend_anchor") is None:
+            o["legend_anchor"] = (0.0, 0.0, 1.0, 1.0)
+        o.update({"exact": True, "axes": False, "frame": False, "margins": 0, "autoscale": None,
                   "plot_ranges": False,
                   "xmin": _VIEW[0], "xmax": _VIEW[1], "ymin": _VIEW[0], "ymax": _VIEW[1]})
         p.primitives = [_Scene(self)]

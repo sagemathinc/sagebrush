@@ -14,6 +14,10 @@
 # The switch: web/cloud/deploy/auto-dev.config.json at master ({"enabled": true}) turns on the scheduled deploy; off, a
 # schedule event deploys nothing.  A person's dispatch (mode deploy) deploys whatever the switch says.  Every DEV deploy
 # goes through this workflow (the one concurrency group is the lock).  PROD is never touched here (cloud-prod.yml).
+# The schedule is cloud-dev-tick.yml's, not this workflow's: the lock keeps one pending run (GitHub's concurrency rule),
+# so a schedule event here could cancel a person's dispatch queued behind a running cycle (Codex #5685).  Every 15
+# minutes the tick dispatches this workflow (mode deploy, tick true) only when no run of it is queued or running; a tick
+# run decides as a schedule event does (plan's EVENT is schedule: it never acknowledges, resumes or adopts).
 #   mode plan-only (the default): the decision only.  build-only: build and rehearse, no secret, no deploy.
 #   deploy: the real cycle.  A schedule event (no inputs) is a deploy cycle.  Its inputs, for a person:
 #     migrations_applied: JSON [{"name": "<full path>", "sha256": "<hex>"}], exactly the new migration files since the
@@ -68,10 +72,12 @@ on:
         description: "deploy only, with resume: the run id whose own deploy is live after its rollback failed; the prior-state check then needs the live version to be positively that run's (every gate keeps the real baseline)"
         type: string
         default: ""
-  # (every 15 minutes, on exactly while web/cloud/deploy/auto-dev.config.json is: the workflow lint holds the two together;
-  # turning the automation on uncomments these two lines and flips the switch, in one PR)
-  # schedule:
-  #   - cron: "*/15 * * * *"
+      tick:
+        description: "set by cloud-dev-tick.yml only (the schedule): the cycle decides as a schedule event (never acknowledges, resumes or adopts)"
+        type: boolean
+        default: false
+  # (the schedule: cloud-dev-tick.yml, on exactly while web/cloud/deploy/auto-dev.config.json is; the workflow lint holds
+  # the two together)
 
 permissions: {}
 
@@ -109,7 +115,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}
           ACK: ${{ inputs.migrations_applied }}
           ACK_DRIFT: ${{ inputs.ack_drift }}
           ACK_SYNC: ${{ inputs.ack_sync }}

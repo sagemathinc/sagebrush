@@ -21,7 +21,7 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 let failures = 0, count = 0;
 const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 300)); } };
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0015_fleet_lease_nonce_floor.sql", "0017_fleet_host_candidates.sql", "0018_fleet_host_self_revocations.sql", "0019_fleet_host_liveness.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0015_fleet_lease_nonce_floor.sql", "0017_fleet_host_candidates.sql", "0018_fleet_host_self_revocations.sql", "0019_fleet_host_liveness.sql", "0020_fleet_pair_attestations.sql"];
 /** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
 function statementsOfSql(src) {
   const out = []; let cur = "", depth = 0;
@@ -63,6 +63,7 @@ const TABLES = {
   fleet_host_candidates: { row: { fleet: ID, host: ID, cert: B43, rev: 1, bytes: "{}", not_after_ms: 0 }, text: { fleet: "id", host: "id", cert: "b43", bytes: { min: 1, max: 393216 } } },
   fleet_host_self_revocations: { row: { fleet: ID, host: ID, sign_key: B43, gen: 1, at_ms: 0 }, text: { fleet: "id", host: "id", sign_key: "b43" } },
   fleet_host_liveness: { row: { fleet: ID, host: ID, kind: "gpu-course", seen_ms: 0, expired_ms: null }, text: { fleet: "id", host: "id", kind: "enum" } },
+  fleet_pair_attestations: { row: { jti: "A".repeat(22), fleet: ID, host: ID, kid: "k1", mch: "m_1", inc: "3", exp_s: 0, at_ms: 0 }, text: { jti: "jti", fleet: "id", host: "id", kid: "kid", mch: "mch", inc: "inc" } },
   fleet_pairings: { row: { pairing: ID, code_hash: B43, host: ID, sign_key: B43, enc_key: B43, fingerprint: B43, name: "lab-box", source: "198.51.100.7", created_ms: 0, expires_ms: 600000,
     claim: ID, claim_account: "acct_1-x", claim_until_ms: 60000, fleet: ID },
     text: { pairing: "id", code_hash: "b43", host: "id", sign_key: "b43", enc_key: "b43", fingerprint: "b43", name: "name", source: { min: 1, max: 64 }, claim: "id",
@@ -77,6 +78,20 @@ const VALID = { id: ID, b43: B43, b22: B22 };
 function cases(col, fam, valid) {
   if (fam === "enum") return [["the value + NUL", valid + "\0", false], ["NUL + the value", "\0" + valid, false]];
   // (a display name, the schema's $defs.name: 1 to 32 bytes of a-z, 0-9 and "-")
+  // (migration 0020's: a jti of exactly 22 base64url characters; a kid of 1 to 64 of them; mch and inc printable ASCII)
+  if (fam === "jti") return [
+    ["a NUL inside", valid.slice(0, -1) + "\0", false], ["the valid value + NUL", valid + "\0", false],
+    ["21 characters", valid.slice(1), false], ["23 characters", valid + "A", false], ["a character outside base64url", valid.slice(0, -1) + "+", false],
+  ];
+  if (fam === "kid") return [
+    ["empty", "", false], ["64 characters", "k".repeat(64), true], ["65 characters", "k".repeat(65), false],
+    ["a NUL", "k\0", false], ["a space", "k 1", false],
+  ];
+  if (fam === "mch" || fam === "inc") {
+    const max = fam === "mch" ? 128 : 64;
+    return [["empty", "", false], [`${max} characters`, "m".repeat(max), true], [`${max + 1} characters`, "m".repeat(max + 1), false],
+      ["a NUL", "m\0", false], ["a space", "m 1", false], ["2-byte text", "é", false]];
+  }
   if (fam === "name") return [
     ["a NUL inside", "lab\0box", false],
     ["the valid value + NUL", valid + "\0", false],

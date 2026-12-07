@@ -118,6 +118,9 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
     const d = W.redact(`first line\n\x1b[31mfatal:\x07 unable to access 'https://user:pw@github.com/x/' token=abc Authorization: Bearer xyz ${tok} ${hex}\x85end\n\n`);
     ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted] [redacted] [redacted] end",
       `the detail is the last line, stripped and redacted (${d})`);
+    // (a compound name hides nothing: api_key=, client_secret=, x_token=, PASSWORD= with a short value (sec2, sync-client))
+    const cd = W.redact("fatal: api_key=sk-short1 client_secret=abc x_token=t1 DB_PASSWORD=pw");
+    ok(cd === "fatal: api_key=[redacted] client_secret=[redacted] x_token=[redacted] DB_PASSWORD=[redacted]", `a compound key= name is redacted too (${cd})`);
     ok(Buffer.byteLength(W.redact("é".repeat(5000))) <= W.DETAIL_MAX && W.redact(null) === "" && W.redact({ x: 1 }) === "", "... at most 2 KB, whole characters; nothing for a non-string");
     // (a real worker run whose fetch fails: the stop is "fetch", its detail the redacted last line)
     const dir = mkdtempSync(join(tmpdir(), "pretest-detail-"));
@@ -792,6 +795,47 @@ try {
   ok(kept.includes('"worker_details"') && kept.includes("merge-tree failed: secret-ish [redacted]") && !kept.includes("QQQQ") && JSON.parse(kept).worker_details[0].why === "worker_error: merge",
     "... only the runs.jsonl copy (recorded) has it, redacted, with its shard, attempt and stop");
   ok(C.recorded({ v: 1 }).worker_details === undefined, "... and a line without details is recorded as it is");
+}
+
+// ---- boot.sh: the host key is published only once the resolver is ready (three gates, bounded wait, fail closed)
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-bootdns-"));
+  try {
+    const src = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+    const fn = src.slice(src.indexOf('gate=""'), src.indexOf("\nready=0"));
+    ok(fn.includes("dns_ready()") && src.indexOf("dns_ready ||") < src.indexOf("guest-attributes/pretest/hostkey"), "boot.sh waits for the resolver before it publishes the host key");
+    ok(/deadline=\$\(\( \$\(date \+%s\) \+ 90 \)\)/.test(src) && /\[ "\$ready" = 1 \] \|\| \{ echo "[^"]*no host key" >&2; exit 1; \}/.test(src), "... a 90 s wall deadline, then it exits without a host key: fail closed");
+    mkdirSync(join(d7, "bin"));
+    writeFileSync(join(d7, "fn.sh"), fn.replaceAll("/etc/resolv.conf", join(d7, "resolv.conf")));
+    const gate = (resolv, dns, getentRc) => {
+      writeFileSync(join(d7, "resolv.conf"), resolv);
+      writeFileSync(join(d7, "bin", "resolvectl"), `#!/bin/sh\nprintf '%b' '${dns}'\n`, { mode: 0o755 });
+      writeFileSync(join(d7, "bin", "getent"), `#!/bin/sh\nexit ${getentRc}\n`, { mode: 0o755 });
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "${join(d7, "fn.sh")}"; if dns_ready; then echo READY; else echo "NOT: $gate"; fi`],
+        { encoding: "utf8", env: { PATH: `${join(d7, "bin")}:/usr/bin:/bin` } });
+      return r.stdout.trim();
+    };
+    const stub = "nameserver 127.0.0.53\n";
+    // (measured: the whole wait, with a resolver query that hangs, ends at the deadline (shortened here to 3 s), not
+    //  when the query would: every query is bounded by the shared deadline (Codex on #5813))
+    {
+      const block = src.slice(src.indexOf('gate=""'), src.indexOf("\nhk=$(")).replace("+ 90 ))", "+ 3 ))").replaceAll("/etc/resolv.conf", join(d7, "resolv.conf"));
+      writeFileSync(join(d7, "wait.sh"), block);
+      writeFileSync(join(d7, "resolv.conf"), stub);
+      writeFileSync(join(d7, "bin", "resolvectl"), "#!/bin/sh\necho 'Global: 1.1.1.1'\n", { mode: 0o755 });
+      writeFileSync(join(d7, "bin", "getent"), "#!/bin/sh\nsleep 60\n", { mode: 0o755 });
+      const t0 = Date.now();
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "${join(d7, "wait.sh")}"; echo PUBLISHED`], { encoding: "utf8", env: { PATH: `${join(d7, "bin")}:/usr/bin:/bin` }, timeout: 30_000 });
+      const secs = (Date.now() - t0) / 1000;
+      ok(r.status === 1 && !r.stdout.includes("PUBLISHED") && /no host key/.test(r.stderr) && secs < 8, `a hanging query can't hold the wait open: it ends at the deadline without a host key (${secs.toFixed(1)} s, exit ${r.status})`);
+    }
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\nLink 2 (ens4):\\n", 0) === "READY", "the resolver ready: the stub, only the public resolvers, github.com resolving");
+    ok(gate("nameserver 169.254.169.254\n", "Global: 1.1.1.1\\n", 0) === "NOT: resolv.conf isn't the stub", "... not while resolv.conf isn't the stub");
+    ok(gate(stub, "Global:\\nLink 2 (ens4):\\n", 0) === "NOT: no DNS server yet", "... nor before any DNS server is set");
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\nLink 2 (ens4): 169.254.169.254\\n", 0) === "NOT: a DNS server other than the public resolvers", "... nor while a link's DNS is the metadata address");
+    ok(gate(stub, "Global: 1.1.1.1 2606:4700::1111\\n", 0) === "NOT: a DNS server other than the public resolvers", "... nor with any other server");
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\n", 2) === "NOT: github.com doesn't resolve", "... nor before github.com resolves");
+  } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

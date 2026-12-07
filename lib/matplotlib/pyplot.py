@@ -1079,6 +1079,9 @@ def _snapshot(p):
     import copy
     q = copy.copy(p)
     q.options = type(p.options)(p.options)
+    # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
+    # L.legend_handles) shows that, not the artist's)
+    q.options.pop("entry_label", None)
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
@@ -3804,7 +3807,8 @@ class Axes:
         if handles is not None:
             prims = [_handle_prim(h) for h in handles]
             if labels is None:
-                labels = [p.options.get("label_given", p.options.get("label")) for p in prims]
+                # (entry_label: an artist whose handle has a label of its own, a 3-D collection's)
+                labels = [p.options.get("entry_label", p.options.get("label_given", p.options.get("label"))) for p in prims]
             entries = [(p, str(s)) for p, s in zip(prims, labels) if s is not None]
         elif labels is not None:
             labels = list(labels)  # (a string: its characters, as matplotlib's)

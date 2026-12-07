@@ -629,18 +629,24 @@ def _exact_value(x):
     a float exactly), None for a symbolic expression, NotImplemented for
     anything else."""
     from fractions import Fraction
+
+    def exact(v):
+        # (a NaN compares as SymPy's and Python's do, a TypeError; an infinity as itself, above every number)
+        if isinstance(v, float) and v != v:
+            raise TypeError("Invalid NaN comparison")
+        return v if isinstance(v, float) and abs(v) == float("inf") else Fraction(v)
     if isinstance(x, _Float53):
         return x._exact
     if isinstance(x, Expr):
         e = x._e
         if not e.variables() and e.is_numeric():
             f = _frac(e)
-            return f if f is not None else Fraction(float(e))
+            return f if f is not None else exact(float(e))
         return None
     v = _number(x)
     if v is None:
         return NotImplemented
-    return Fraction(v)
+    return exact(v)
 
 
 # The names SymPy 1.14's sympify reads as a constant, function or class (I, E, pi, oo,
@@ -782,7 +788,18 @@ def _sympify_str(text, rational):
             if re.fullmatch(r"\d+", num):
                 return Integer(int(num))
             # (rational=True: a decimal as its text, so 0.1 is 1/10, as SymPy's)
-            return Rational(num) if rational else Float(float(num))
+            if rational:
+                return Rational(num)
+            # (SymPy's Float of a decimal keeps all its digits, and a value past a double's normal range: more than
+            # 15 significant digits, 1.0000000000000001, or 1e-400 and 1e309, are refused, never rounded into a
+            # double that compares differently)
+            v = float(num)
+            digits = re.sub(r"[eE].*", "", num).replace(".", "").lstrip("0")
+            if len(digits) > 15 or (digits and not 2.2250738585072014e-308 <= abs(v) <= 1.7976931348623157e308):
+                raise NotImplementedError("sympify of %s, a decimal with more digits than a float holds or past its "
+                                          "range (SymPy's Float keeps them), is not part of Sagebrush's sympy, which "
+                                          "covers %s" % (num, _COVERED))
+            return Float(v)
         if name:
             if peek()[2] == "(":
                 raise NotImplementedError("sympify of a function call (%s(...)) is not part of Sagebrush's sympy, "

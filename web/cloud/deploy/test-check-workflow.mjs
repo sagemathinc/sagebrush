@@ -9,11 +9,12 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { check, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED } from "./check-workflow.mjs";
+import { check, checkTick, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED, TICK_DISPATCH } from "./check-workflow.mjs";
 import { enabledFrom } from "../auto-dev/flag.mjs";
 
 const real = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8");
-// (the switch at this commit: the schedule is on exactly when it is)
+const tick = readFileSync(new URL("../../../.github/workflows/cloud-dev-tick.yml", import.meta.url), "utf8");
+// (the switch at this commit: the schedule (cloud-dev-tick.yml's) is on exactly when it is)
 const ENABLED = enabledFrom(readFileSync(new URL("./auto-dev.config.json", import.meta.url), "utf8"));
 const SCHED_ON = '  schedule:\n    - cron: "*/15 * * * *"', SCHED_OFF = '  # schedule:\n  #   - cron: "*/15 * * * *"';
 const once = (a, b) => {
@@ -27,7 +28,9 @@ const refuses = (text, re) => {
 
 test("the real workflow is clean", () => {
   assert.deepEqual(check(real, { enabled: ENABLED }), []);
-  assert.ok(real.includes(ENABLED ? SCHED_ON : SCHED_OFF), "the schedule matches the switch");
+  assert.deepEqual(checkTick(tick, { enabled: ENABLED }), []);
+  assert.ok(tick.includes(ENABLED ? SCHED_ON : SCHED_OFF), "the tick's schedule matches the switch");
+  assert.ok(!/^ {2}schedule:/m.test(real), "cloud-dev.yml has no schedule of its own");
 });
 test("an action by tag, a checkout keeping credentials, a cache: refused", () => {
   refuses(real.replace("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4", "actions/setup-node@v4"), /isn't pinned/);
@@ -42,18 +45,110 @@ test("a secret in another job, in a job's env, or in a script: refused", () => {
 });
 test("an environment on another job, the schedule on, no permissions, an untrusted trigger: refused", () => {
   refuses(once("  build:\n    needs: plan\n", "  build:\n    needs: plan\n    environment: dev\n"), /job build's environment is dev/);
-  // (one source of truth: the schedule on exactly when web/cloud/deploy/auto-dev.config.json is)
-  const on = real.includes(SCHED_ON) ? real : real.replace(SCHED_OFF, SCHED_ON), off = real.includes(SCHED_OFF) ? real : real.replace(SCHED_ON, SCHED_OFF);
+  // (one source of truth: the tick's schedule on exactly when web/cloud/deploy/auto-dev.config.json is)
+  const on = tick.includes(SCHED_ON) ? tick : tick.replace(SCHED_OFF, SCHED_ON), off = tick.includes(SCHED_OFF) ? tick : tick.replace(SCHED_ON, SCHED_OFF);
   assert.ok(on !== off);
-  assert.deepEqual(check(on, { enabled: true }), []);
-  assert.deepEqual(check(off, { enabled: false }), []);
-  assert.ok(check(on, { enabled: false }).some((x) => /the schedule is on, but the switch is off/.test(x)));
-  assert.ok(check(off, { enabled: true }).some((x) => /the switch is on .*, but the schedule is off/.test(x)));
-  for (const e of ["true", 1, undefined]) assert.ok(check(on, { enabled: e }).length, String(e));
+  assert.deepEqual(checkTick(on, { enabled: true }), []);
+  assert.ok(checkTick(off, { enabled: false }).every((x) => !/schedule|switch/.test(x)));
+  assert.ok(checkTick(on, { enabled: false }).some((x) => /the schedule is on, but the switch is off/.test(x)));
+  assert.ok(checkTick(off, { enabled: true }).some((x) => /the switch is on .*, but the schedule is off/.test(x)));
+  for (const e of ["true", 1, undefined]) assert.ok(checkTick(on, { enabled: e }).length, String(e));
+  assert.deepEqual(checkTick(null, { enabled: false }), []);
+  assert.ok(checkTick(null, { enabled: true }).some((x) => /no cloud-dev-tick\.yml/.test(x)));
+  // (a schedule back in cloud-dev.yml itself: refused, whatever the switch says)
+  for (const e of [true, false]) assert.ok(check(real.replace("\npermissions: {}\n", `\n${SCHED_ON}\n\npermissions: {}\n`), { enabled: e }).some((x) => /cloud-dev\.yml has a schedule/.test(x)), String(e));
   refuses(once("permissions: {}\n\nconcurrency", "permissions: write-all\n\nconcurrency"), /permissions aren't \{\}/);
   refuses(once("  workflow_dispatch:\n", "  pull_request_target:\n  workflow_dispatch:\n"), /pull_request_target/);
   refuses(once("  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), /concurrency/);
 });
+test("the tick (cloud-dev-tick.yml, #5685): one job, actions: write only, no action or secret, exactly one dispatch of cloud-dev.yml on master as a tick", () => {
+  const t1 = (a, b) => {
+    assert.equal(tick.split(a).length, 2, `the mutation's anchor isn't in the tick exactly once: ${a}`);
+    return tick.replace(a, b);
+  };
+  const tickRefuses = (text, re) => {
+    const p = checkTick(text, { enabled: ENABLED });
+    assert.ok(p.some((x) => re.test(x)), `expected ${re}, got ${JSON.stringify(p)}`);
+  };
+  assert.ok(tick.includes(TICK_DISPATCH));
+  tickRefuses(t1("      actions: write\n", "      actions: write\n      contents: write\n"), /permissions aren't exactly actions: write/);
+  tickRefuses(t1("      actions: write\n", "      contents: read\n"), /permissions aren't exactly actions: write/);
+  tickRefuses(t1("permissions: {}\n", "permissions: write-all\n"), /the workflow's permissions aren't \{\}/);
+  tickRefuses(t1("on:\n", "on:\n  workflow_dispatch:\n"), /a trigger besides the schedule/);
+  tickRefuses(t1("on:\n", "on:\n  push:\n"), /a trigger besides the schedule/);
+  tickRefuses(t1("    runs-on: ubuntu-24.04\n", "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}\n"), /fixed GitHub-hosted image/);
+  tickRefuses(t1("    steps:\n", "    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n"), /an action/);
+  tickRefuses(t1("          GH_TOKEN: ${{ github.token }}\n", "          GH_TOKEN: ${{ secrets.SB_PINS_APP_KEY }}\n"), /a secret/);
+  tickRefuses(t1("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    environment: dev\n"), /an environment/);
+  tickRefuses(t1("-f mode=deploy -f tick=true", "-f mode=deploy -f tick=true -f resume=true"), /the dispatch isn't exactly once/);
+  tickRefuses(t1("--ref master", "--ref ${{ github.event.ref }}"), /the dispatch isn't exactly once|an event or input expression/);
+  tickRefuses(t1("cloud-dev.yml --repo", "cloud-prod.yml --repo"), /the dispatch isn't exactly once/);
+  tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          ${TICK_DISPATCH}\n`), /the dispatch isn't exactly once/);
+  tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh run cancel 1\n`), /a gh call besides/);
+  tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh api -X POST repos/x/dispatches\n`), /a gh call besides/);
+  tickRefuses(t1("for s in queued in_progress waiting requested pending; do", "for s in in_progress; do"), /doesn't read cloud-dev\.yml's runs in every active status/);
+  tickRefuses(tick.replace(/ +c=\$\(gh api [^\n]*\n/, "              c=0\n"), /doesn't read cloud-dev\.yml's runs in every active status/);
+  tickRefuses(t1("jobs:\n  tick:\n", "jobs:\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n  tick:\n"), /its jobs aren't exactly tick/);
+  // (cloud-dev.yml: the input tick only as plan's EVENT)
+  refuses(once("          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}\n", "          EVENT: ${{ github.event_name }}\n"), /the input tick isn't used exactly once/);
+  refuses(once("          MODE: ${{ inputs.mode }}\n", "          MODE: ${{ inputs.mode }}\n          TICK: ${{ inputs.tick }}\n"), /the input tick isn't used exactly once/);
+});
+
+test("the tick's step, run against a fake gh: it counts every active status, yields to any active run, asks again right before it dispatches (the narrow check's items 1 and 2)", () => {
+  const m = /      - name: a cycle, unless one is queued or running\n[\s\S]*?        run: \|\n((?: {10}.*\n|\n)+)/.exec(tick);
+  assert.ok(m, "the tick's script");
+  const script = m[1].split("\n").map((l) => l.slice(10)).join("\n");
+  // (each case: the counts gh answers per status, by read (1st, 2nd), and whether the tick dispatches)
+  const zero = { queued: 0, in_progress: 0, waiting: 0, requested: 0, pending: 0 };
+  for (const [what, reads, want] of [
+    ["idle", [zero, zero], { dispatch: true, reads: 10 }],
+    // (the narrow check's item 2: an active run that a page of 50 completed runs would have hidden)
+    ["one in_progress past any page", [{ ...zero, in_progress: 1 }], { dispatch: false, reads: 5 }],
+    ["a queued person's dispatch", [{ ...zero, queued: 1 }], { dispatch: false, reads: 5 }],
+    ...["waiting", "requested", "pending"].map((st) => [`one ${st}`, [{ ...zero, [st]: 1 }], { dispatch: false, reads: 5 }]),
+    // (item 1: a run queued between the two reads: the second read sees it, no dispatch)
+    ["queued between the reads", [zero, { ...zero, queued: 1 }], { dispatch: false, reads: 10 }],
+  ]) {
+    const d = mkdtempSync(join(tmpdir(), "cloud-dev-tick-"));
+    try {
+      mkdirSync(join(d, "bin"));
+      writeFileSync(join(d, "reads.json"), JSON.stringify(reads));
+      // (a fake gh: api answers the status's count for the current read (5 statuses per read); workflow run is recorded)
+      writeFileSync(join(d, "bin/gh"), `#!/usr/bin/env node
+const fs = require("fs"); const a = process.argv.slice(2); const log = ${JSON.stringify(join(d, "calls"))};
+fs.appendFileSync(log, JSON.stringify(a) + "\\n");
+if (a[0] === "api") {
+  const n = fs.readFileSync(log, "utf8").trim().split("\\n").filter((l) => JSON.parse(l)[0] === "api").length - 1;
+  const reads = JSON.parse(fs.readFileSync(${JSON.stringify(join(d, "reads.json"))}, "utf8"));
+  const st = /[?&]status=([a-z_]+)&/.exec(a[1])[1];
+  console.log(String((reads[Math.floor(n / 5)] ?? reads.at(-1))[st]));
+}
+`, { mode: 0o755 });
+      const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
+      assert.equal(r.status, 0, `${what}: ${r.stdout}${r.stderr}`);
+      const calls = readFileSync(join(d, "calls"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      const api = calls.filter((c) => c[0] === "api"), runs = calls.filter((c) => c[0] === "workflow");
+      assert.equal(api.length, want.reads, `${what}: reads`);
+      for (const c of api) assert.match(c[1], /^repos\/o\/r\/actions\/workflows\/cloud-dev\.yml\/runs\?status=(queued|in_progress|waiting|requested|pending)&per_page=1$/, what);
+      assert.deepEqual(new Set(api.slice(0, 5).map((c) => /status=([a-z_]+)/.exec(c[1])[1])), new Set(Object.keys(zero)), `${what}: every active status`);
+      assert.deepEqual(runs, want.dispatch ? [["workflow", "run", "cloud-dev.yml", "--repo", "o/r", "--ref", "master", "-f", "mode=deploy", "-f", "tick=true"]] : [], `${what}: dispatch`);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+  // (a count that isn't a number: the tick fails, it never dispatches on it)
+  const d = mkdtempSync(join(tmpdir(), "cloud-dev-tick-"));
+  try {
+    mkdirSync(join(d, "bin"));
+    writeFileSync(join(d, "bin/gh"), `#!/bin/bash\necho "$*" >> "${join(d, "calls")}"\n[ "$1" = api ] && echo null\nexit 0\n`, { mode: 0o755 });
+    const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
+    assert.notEqual(r.status, 0);
+    assert.ok(!readFileSync(join(d, "calls"), "utf8").includes("workflow run"), "no dispatch on an unreadable count");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test("deploy's npm ci with install scripts, an input inside a script: refused", () => {
   const t = real.split("  deploy:\n")[1];
   assert.ok(t.includes("npm ci --ignore-scripts"));
@@ -198,7 +293,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }

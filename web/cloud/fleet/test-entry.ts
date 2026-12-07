@@ -38,7 +38,10 @@ export default {
         const account = r.headers.get("x-test-account");
         const rm = r.headers.get("x-test-reauth-ms");
         const reauthMs = rm === null || rm === "null" ? null : Number(rm);
-        return kind === "none" || !account ? { kind: "none" as const } : { kind: "ok" as const, account, reauthMs };
+        // (x-test-identity: "<issuer> <subject>", the session's own sign-in, as share's identities row would give it)
+        const idh = r.headers.get("x-test-identity"), sp = idh?.indexOf(" ") ?? -1;
+        const identity = async () => (idh && sp > 0 ? { issuer: idh.slice(0, sp), subject: idh.slice(sp + 1) } : null);
+        return kind === "none" || !account ? { kind: "none" as const } : { kind: "ok" as const, account, reauthMs, identity };
       },
     };
     // (the pairing routes' seams: x-test-now moves the Worker's clock; x-test-pairing-total lowers the live total;
@@ -48,7 +51,10 @@ export default {
     const advance = r(req, "x-test-advance-before-claim");
     let at = clock;
     const die = () => { throw new Error("the holder died (test seam)"); };
+    // (x-test-attest-key: "<kid> <raw 32-byte key, base64url>", pinned in place of attest-keys.ts's)
+    const akh = req.headers.get("x-test-attest-key"), ak = akh?.split(" ");
     const pairing = {
+      ...(ak?.length === 2 ? { attestKeys: { [ak[0]!]: Uint8Array.from(atob(ak[1]!.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (ak[1]!.length % 4)) % 4)), (c) => c.charCodeAt(0)) } } : {}),
       ...(clock !== null ? { now: () => at! } : {}),
       ...(total !== null ? { liveTotal: total } : {}),
       ...(seam === "die-after-claim" ? { afterClaim: async () => die() } : {}),
