@@ -860,6 +860,11 @@ export class Reactive {
     // optional cells not run: manual ones, and everything downstream of them
     const held = new Set<string>();
     for (const id of optional) if (manual.has(id) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
+    // and those downstream of a stale cell not run now (a manual one left stale before, one over the budget): run, they
+    // would use its old values, and look current
+    const running = new Set([...required, ...optional.filter((id) => !held.has(id))]);
+    const waiting = [...this.stale].filter((id) => !running.has(id) && this.graph.ids.includes(id));
+    if (waiting.length) for (const d of this.graph.closure(waiting)) if (!required.has(d) && running.has(d)) held.add(d);
     const auto = optional.filter((id) => !held.has(id));
     const order = this.graph.order([...required, ...auto]);
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
