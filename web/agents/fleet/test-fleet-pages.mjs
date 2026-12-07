@@ -306,6 +306,26 @@ try {
       const t = await P.ev(`({ t: document.querySelector("li.host").innerText, link: !!document.querySelector("li.host a"), refused: document.querySelector("li.host").classList.contains("refused") })`);
       ok(/A revocation of this host was given but didn't verify \(\w+\)\. Nothing about this host is shown\./.test(t.t) && !/lab-box/.test(t.t) && !t.link && t.refused, `R-1: a revocation that doesn't verify (${what}): the host refused, nothing about it shown`, t);
     }
+    // (GN: a host the service says is gone, with no signed revocation: a grey label, its reason in the tooltip; never
+    //  the signed "revoked" mark, and nothing at all for a live host)
+    const T0 = Date.UTC(2026, 11, 5, 18, 0);
+    for (const [over, label, why, name] of [
+      [{ revoked: true, expired_ms: T0 }, "expired", /no signed request for more than 24 hours/, "the liveness expiry"],
+      [{ revoked: true, self_revocation: { gen: 1, at_ms: T0 } }, "revoked", /revoked its own pairing when it stopped/, "its own stop"],
+      [{ revoked: true }, "revoked", /The fleet service says this host's pairing is revoked/, "no reason given"],
+      [{ revoked: false }, null, null, "a live host"],
+    ]) {
+      fixtures = { ...base(), hosts: [hostRow({ ack: null, ...over })] };
+      const P = await fresh();
+      await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host .grant")`);
+      const g = await P.ev(`(() => { const e = document.querySelector("li.host .gone"); return { text: e?.textContent ?? null, title: e?.title ?? null, signed: !!document.querySelector("li.host .revoked") }; })()`);
+      ok(g.text === label && (why === null ? g.title === null : why.test(g.title)) && !g.signed, `GN-1: ${name}: ${label === null ? "no label" : `a grey "${label}", its reason in the tooltip`}`, g);
+      if (label !== null) {
+        await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector(".card .grant")`);
+        const c = await P.ev(`document.querySelector(".card .gone")?.textContent ?? null`);
+        ok(c === label, `GN-2: ${name}: the host's card says "${label}" too`, c);
+      }
+    }
     // (W: a verified scope's access, exactly as the grant says it)
     const scopes = async (fx) => { fixtures = fx; const P = await fresh(); await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent")`); return P.ev(`[...document.querySelectorAll("li.agent .kv")].filter((k) => k.querySelector(".k").textContent === "workspace").map((k) => k.querySelector(".v").textContent)`); };
     const w = await scopes(base());
