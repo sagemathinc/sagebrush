@@ -189,6 +189,26 @@ for m in range(8):
 h = interp1d(x, y, bounds_error=False, fill_value=y[-1])
 r = h(1.5)
 print(n, bad, r.shape, r.base.shape, r.flags.owndata, r.tobytes().hex())
+# (an infinite slope: the right knot's value where the left one's is NaN, and equal infinite ends their value)
+inf = float('inf')
+k = interp1d([0.0, 1.0, 2.0, 3.0], [-inf, 5.0, inf, inf])
+print([float(k(v)) for v in (0.5, 1.5, 2.5)], [float(v) for v in k([0.5, 2.5])])
+# (an instance's own _finish_y is called, as for any other call; a signaling NaN fill comes back quieted, payload
+# kept, always: master's Python rows gave that in a fresh process, and the raw bits or a canonical NaN once warmed)
+c = interp1d([0.0, 1.0], [0.0, 1.0], bounds_error=False)
+c._finish_y = lambda y, shape: "custom"
+snan = np.frombuffer(bytes.fromhex("560000000000f07f"), dtype="<f8").copy()
+print(c(0.5), interp1d([0.0, 1.0], [0.0, 1.0], bounds_error=False, fill_value=snan)(-1.0).tobytes().hex())
+# (the runtime call refuses a shape that is not non-negative ints of the points' count)
+import _numpy
+xa = np.array([0.0, 1.0])
+print([_numpy.interp1d_linear_points([0.5] * 4, xa, xa, True, None, None, None, s) for s in ((-2, -2), (2.5, 1.6), (3,))])
 `);
-  assert.equal(out, "152 0 () (1, 1) False 420000000000f8ff\n");
+  assert.equal(out, [
+    "152 0 () (1, 1) False 420000000000f8ff",
+    "[-inf, inf, inf] [-inf, inf]",
+    "custom 560000000000f87f",
+    "[None, None, None]",
+    "",
+  ].join("\n"));
 });

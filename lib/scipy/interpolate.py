@@ -167,6 +167,7 @@ def _ascending_f64(x, y, axis):
 
 
 _F64 = np.dtype(np.float64)
+_FINISH_Y = _Interpolator1D._finish_y
 _FAST_X_MAX = 16  # (x_new arrays of up to this many points take interp1d's point-by-point path)
 
 
@@ -350,7 +351,9 @@ class interp1d(_Interpolator1D):
             # fills, below before above, and for 1-d data _finish_y's reshape, in one runtime call; None where x and
             # y are not float64 1-d arrays of one length n >= 2, bounds_error not a bool (whose truth _check_bounds
             # reads at every call) or a bounds error to raise, or a fill not one float64 value)
-            plain = self._y_axis == 0 and self._y_extra_shape == ()
+            # (_finish_y fused only for 1-d data and interp1d's own method, none of an instance's or a patched one)
+            plain = (self._y_axis == 0 and self._y_extra_shape == () and interp1d._finish_y is _FINISH_Y
+                     and "_finish_y" not in self.__dict__)
             shape = x_shape if plain else None
             if self._extrapolate:
                 y = _numpy.interp1d_linear_points(vs, x, self.y, True, None, None, None, shape)

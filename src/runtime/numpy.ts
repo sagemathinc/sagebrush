@@ -6867,7 +6867,7 @@ newBuiltinModule("_numpy", (m) => {
   });
   // interp1d's point-by-point linear path (lib/scipy's _evaluate_points for kind 'linear' on 1-d data): vs a list of
   // Python floats, x and y the interpolator's, ext whether it extrapolates, else be its bounds_error and below and
-  // above its fill values; shape, where given, _finish_y's for the points.  Each point by np.interp's steps (as
+  // above its fill values; shape, where not null, _finish_y's for the points.  Each point by np.interp's steps (as
   // interp_f64's), then the fill above, else below, as _evaluate assigns them; the result a view of its rows of one
   // column, as the Python loop's array.  Null where the loop would not give it: x or y not exactly float64 1-d
   // ndarrays of one length n >= 2; a point not a float; be not a bool, or true with a point out of range; a fill not
@@ -6926,9 +6926,14 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
       od[i] = r;
+      // (a NaN quieted, its sign and payload kept, as the loop's rows, a list of floats, store it)
+      if (r !== r) new Uint32Array(od.buffer, od.byteOffset + 8 * i, 2)[1] |= 0x80000;
     }
-    const dims = Array.isArray(shape) && Obj.typeOf(shape) === T.tuple && shape.every((d: any) => typeof d === "number") ? (shape as number[]) : null;
-    return reshape(out, dims !== null && prod(dims) === k ? dims : [k]);
+    if (shape === null) return reshape(out, [k]);
+    // (the points' shape, a tuple of non-negative ints of product k; anything else refused)
+    if (!Array.isArray(shape) || Obj.typeOf(shape) !== T.tuple) return null;
+    for (const d of shape) if (typeof d !== "number" || !Number.isSafeInteger(d) || d < 0) return null;
+    return prod(shape) === k ? reshape(out, shape) : null;
   });
   fn("dtype_of_scalar", (x: any) => {
     const w = pyScalar(x);
