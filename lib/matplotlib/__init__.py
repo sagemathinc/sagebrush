@@ -299,7 +299,8 @@ def _v_fontsize(key, v):
     if s in _FONTSIZES:
         return s
     try:
-        return float(s)
+        # (bytes as CPython's float() reads them: their ASCII text, b'8' is 8.0)
+        return float(s.decode("ascii") if isinstance(s, (bytes, bytearray)) else s)
     except ValueError:
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
