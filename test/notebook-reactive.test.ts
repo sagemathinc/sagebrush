@@ -13,8 +13,9 @@ import { renameRedefinitions } from "../src/rename";
 // raises; `# 3000 ms` says how long it takes.
 
 const BUILTINS = new Set(["print", "range", "len"]);
+const OUTS = new Set(["_", "__", "___"]);
 
-function notebook(codes: string[], manual: number[] = [], scoped = false) {
+function notebook(codes: string[], manual: number[] = [], scoped = false, outs = false) {
   let cells: CellInfo[] = codes.map((code, i) => ({ id: `c${i}`, code, manual: manual.includes(i) }));
   const globals = new Map<string, string>();
   const states = new Map<string, CellState>();
@@ -34,11 +35,17 @@ function notebook(codes: string[], manual: number[] = [], scoped = false) {
       log.push(id);
       const a = analyzeCell(code);
       const ms = +(/# (\d+) ms/.exec(code)?.[1] ?? 1);
-      for (const ref of a.refs) if (!BUILTINS.has(ref) && !globals.has(ref)) return { ok: false, ms };
+      for (const ref of a.refs) if (!BUILTINS.has(ref) && !(outs && OUTS.has(ref)) && !globals.has(ref)) return { ok: false, ms };
       if (/\braise\b/.test(code)) return { ok: false, ms };
       for (const d of a.defs) globals.set(d, `${id}@${++n}`);
       for (const d of a.deleted) globals.delete(d);
-      return { ok: true, ms };
+      if (!outs) return { ok: true, ms };
+      // (outputs mode: a cell shows a value when its last line is a bare expression, not print(...); `__ or None`
+      // shows one only when the cell has a `__` source now, as its value is that output or None)
+      const last = code.trim().split("\n").pop()!;
+      let shown = !/^\w+\s*=|^print\(|^del\b|^import\b/.test(last);
+      if (/__ or None/.test(last)) shown = /(^| )__=c/.test(r.graph.outputProviders().get(id) ?? "");
+      return { ok: true, ms, shown };
     },
     forget: async (names) => {
       for (const k of names) globals.delete(k);
@@ -848,3 +855,42 @@ for (const waves of [false, true]) {
     assert.deepEqual([...nb.r.graph.parents("c2")], ["c1"]);
   });
 }
+
+// Audit B1301: output names (`_`, `__`): run order before anything has shown a value, follow-ups of follow-ups, and a
+// cell whose output a cycle error hides.
+test("output names: Run All runs a reader of _ once, after the cell above that may show the value (B1301 #1)", async () => {
+  const nb = notebook(["x", "w = _", "x = 5"], [], false, true);
+  await nb.r.load();
+  const rep = await nb.r.runAll();
+  assert.deepEqual(nb.log, ["c2", "c0", "c1"]);
+  assert.deepEqual(rep.ran, ["c2", "c0", "c1"]);
+});
+
+test("output names: a reader whose _ moves because a follow-up started showing a value reruns (B1301 #3)", async () => {
+  const nb = notebook(["x = 0", "1", "__ or None", "print(_)"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.equal(nb.r.stale.size, 0);
+  nb.log.length = 0;
+  nb.set(0, "2");
+  await nb.r.run(["c0"]);
+  // (c0 shows now, so c2's __ is c0's and c2 shows; c3's _ moves from c1 to c2: c3 reruns, or at least is stale)
+  assert.ok(nb.log.includes("c3") || nb.r.stale.has("c3"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
+  assert.ok(nb.log.includes("c3"), JSON.stringify(nb.log));
+});
+
+test("output names: a cell held by a cycle error no longer provides _ (B1301 #4)", async () => {
+  const nb = notebook(["x = 1\nx", "y = x", "print(_)"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.match(nb.r.graph.outputProviders().get("c2") ?? "", /_=c0/);
+  nb.log.length = 0;
+  nb.set(0, "x = y\nx");
+  await nb.r.run(["c0"]);
+  assert.ok(nb.r.errors.has("c0") && nb.r.errors.has("c1"));
+  // (c0 can't run: its last output is not c2's _ any more, and c2 reruns with no _ source)
+  assert.doesNotMatch(nb.r.graph.outputProviders().get("c2") ?? "", /_=c0/);
+  assert.ok(nb.log.includes("c2"), JSON.stringify(nb.log));
+});
