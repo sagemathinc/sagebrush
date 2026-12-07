@@ -133,5 +133,53 @@ const enc = new TextEncoder(), dec = new TextDecoder();
   ok(await code(f.files.rename("d", "d/e/d2")) === "BAD_PATH" && await code(f.files.rename("d", "d")) === "BAD_PATH" && (await f.files.list("")).some((x) => x.name === "d"), "H3: a folder renamed into itself (or onto itself) is refused, and stays listed");
 }
 
+// ---- the contract's follow-ups (CoCalc's wire contract v1, Dec 7 2026): ifVersion, symlinks, versions' version, re-auth
+{
+  const f = fakeSession({ files: { "a.txt": "1", "d/b.txt": "2" } });
+  const [va] = await f.files.versions(["a.txt"]);
+  const listed = (await f.files.list("")).find((x) => x.name === "a.txt");
+  ok(va.version === listed.version && listed.isSymlink === false, "versions: each entry's version is list's version; list says isSymlink");
+  f.touch("a.txt", "changed");
+  const c = await f.files.trash("a.txt", { ifVersion: va.version }).catch((e) => e);
+  ok(c.code === "CONFLICT" && c.version !== va.version && f.disk.has("a.txt"), "trash {ifVersion}, changed meanwhile: CONFLICT with the current version, nothing moved", c);
+  const [vb] = await f.files.versions(["a.txt"]);
+  ok((await f.files.trash("a.txt", { ifVersion: vb.version })).trashedAs === `${TRASH}a.txt`, "trash {ifVersion} unchanged: trashed");
+  const [vd] = await f.files.versions(["d/b.txt"]);
+  f.touch("d/b.txt", "again");
+  ok(await code(f.files.rename("d/b.txt", "d/c.txt", { ifVersion: vd.version })) === "CONFLICT" && f.disk.has("d/b.txt"), "rename {ifVersion}, changed meanwhile: CONFLICT, nothing moved");
+  ok(await code(f.files.rename("d/nope.txt", "d/c.txt", { ifVersion: "x" })) === "NOT_FOUND", "rename {ifVersion} of a missing path: NOT_FOUND");
+  ok(await code(f.files.rename("d", "e", { ifVersion: "dir" })) === "no error" && (await f.files.list("")).some((x) => x.name === "e"), "rename {ifVersion} of a folder at its version: moved");
+  f.touch("link.txt", "x"); f.symlink("link.txt");
+  ok((await f.files.list("")).find((x) => x.name === "link.txt").isSymlink === true, "a symlink is listed isSymlink");
+  ok(await code(f.files.read("link.txt")) === "SYMLINK" && await code(f.files.writeIfUnchanged("link.txt", enc.encode("y"), "s")) === "SYMLINK" && await code(f.files.trash("link.txt")) === "SYMLINK", "read, write and trash of a symlink: SYMLINK");
+  ok(contractError({ code: "SYMLINK" }).code === "SYMLINK", "errors.js: SYMLINK is the contract's SYMLINK");
+}
+{
+  const f = fakeSession({ files: { "a.txt": "1" } });
+  const lapses = [], back = [];
+  f.session.on("authLapse", (x) => lapses.push(x)); f.session.on("reconnected", () => back.push(1));
+  f.lapse("SID_DEAD");
+  ok(lapses[0]?.reason === "SID_DEAD" && f.session.lapsed && f.session.lapseReason === "SID_DEAD", "lapse: authLapse with its reason; lapsed");
+  const e = await f.files.read("a.txt").catch((x) => x);
+  ok(e.code === "AUTH_LAPSED" && e.reason === "SID_DEAD", "lapsed: calls refuse AUTH_LAPSED with the reason", e);
+  const p = f.session.reauth();
+  ok(f.session.reauth() === p, "reauth: one pending re-auth at a time");
+  f.reauthAnswer(true); await p;
+  ok(!f.session.lapsed && back.length === 1 && dec.decode((await f.files.read("a.txt")).bytes) === "1", "reauth answered: back, reconnected, calls work");
+  f.lapse("EXAM_MODE");
+  const p2 = code(f.session.reauth()); f.reauthAnswer(false);
+  ok(await p2 === "AUTH_LAPSED" && f.session.lapsed, "reauth refused: AUTH_LAPSED, still lapsed");
+  const p3 = code(f.session.reauth()); await f.session.signOut();
+  ok(await p3 === "AUTH_LAPSED", "signOut: a pending reauth rejects");
+}
+{
+  // (errors.js: the hub's and the service's wire codes)
+  const m = (w) => { const e = contractError(w); return [e.code, e.reason ?? null, e.retryMs ?? null]; };
+  ok(JSON.stringify(m({ code: "SID_DEAD" })) === '["AUTH_LAPSED","SID_DEAD",null]' && m({ code: "CODE_INVALID" })[1] === "CODE_INVALID" && m({ code: "NOT_COLLABORATOR" })[0] === "AUTH_LAPSED" && m({ code: "EXAM_MODE" })[0] === "AUTH_LAPSED", "errors.js: SID_DEAD, CODE_INVALID, NOT_COLLABORATOR, EXAM_MODE: AUTH_LAPSED with the reason");
+  ok(m({ code: "PROJECT_ARCHIVED" })[0] === "ARCHIVED" && m({ code: "EACCES" })[0] === "NOT_FOUND" && m({ code: "BAD_REQUEST" })[0] === "BAD_PATH", "errors.js: PROJECT_ARCHIVED, EACCES, BAD_REQUEST");
+  ok(JSON.stringify(m({ code: "SAGEBRUSH_OFF" })) === '["OFFLINE","SAGEBRUSH_OFF",300000]', "errors.js: the kill switch is OFFLINE for 5 minutes");
+  ok(JSON.stringify(m({ code: "PLACEMENT_STALE", retry_after_ms: 2000 })) === '["PROJECT_MOVING","PLACEMENT_STALE",2000]', "errors.js: PLACEMENT_STALE (after the session's one retry) is PROJECT_MOVING");
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
