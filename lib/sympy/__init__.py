@@ -498,48 +498,88 @@ def Rational(p, q=1):
     return Integer(int(r)) if r.denominator == 1 else _wrap(_sr(r))
 
 
-def _symbol_names(spec):
-    """The names in a symbols() string, as SymPy splits it: commas or spaces,
-    and the ranges x:3 (x0, x1, x2), x1:4 (x1, x2, x3) and a:d (a to d; an
-    empty range, x:0 or d:a, gives none), each with whether a range made it."""
-    names = []
-    for part in spec.replace(",", " ").split():
-        if ":" not in part:
-            names.append((part, False))
+def _symbol_names(names):
+    """The names a symbols() string spells and whether it asks for a tuple,
+    as SymPy 1.14's symbols splits it (ported from SymPy 1.14.0's
+    sympy/core/symbol.py, BSD 3-Clause): commas, then spaces, \\, \\: and
+    \\  for literal characters, and the ranges x:3 (x0, x1, x2), x1:4 and
+    a:d (inclusive; an empty range gives no names and no tuple)."""
+    import re
+    import string
+    from itertools import product
+    marker = 0
+    literals = []
+    for splitter in ("\\,", "\\:", "\\ "):
+        if splitter in names:
+            while chr(marker) in names:
+                marker += 1
+            names = names.replace(splitter, chr(marker))
+            literals.append((chr(marker), splitter[1:]))
+            marker += 1
+
+    def literal(n):
+        for c, l in literals:
+            n = n.replace(c, l)
+        return n
+
+    names = names.strip()
+    as_seq = names.endswith(",")
+    if as_seq:
+        names = names[:-1].rstrip()
+    if not names:
+        raise ValueError("no symbols given")
+    parts = [n.strip() for n in names.split(",")]
+    if not all(parts):
+        raise ValueError("missing symbol between commas")
+    parts = [w for n in parts for w in n.split()]
+    out, ranged = [], False
+    for name in parts:
+        if ":" not in name:
+            out.append(literal(name))
             continue
-        lo, _, hi = part.partition(":")
-        if hi.isdigit():
-            j = len(lo)
-            while j > 0 and lo[j - 1].isdigit():
-                j -= 1
-            prefix, start = lo[:j], int(lo[j:]) if j < len(lo) else 0
-            names.extend(("%s%d" % (prefix, i), True) for i in range(start, int(hi)))
-        elif len(lo) == 1 and len(hi) == 1 and lo.isalpha() and hi.isalpha():
-            names.extend((chr(c), True) for c in range(ord(lo), ord(hi) + 1))
+        split = re.split("([0-9]*:[0-9]+|[a-zA-Z]?:[a-zA-Z])", name)
+        # (one layer of parentheses around a range is dropped: x(1:3)y is x1y, x2y)
+        for k in range(len(split) - 1):
+            if k and ":" in split[k] and split[k] != ":" and split[k - 1].endswith("(") and split[k + 1].startswith(")"):
+                split[k - 1] = split[k - 1][:-1]
+                split[k + 1] = split[k + 1][1:]
+        lists = []
+        for piece in split:
+            if ":" in piece:
+                if piece.endswith(":"):
+                    raise ValueError("missing end range")
+                a, b = piece.split(":")
+                if b[-1] in string.digits:
+                    lists.append([str(c) for c in range(int(a) if a else 0, int(b))])
+                else:
+                    lists.append([string.ascii_letters[c] for c in range(string.ascii_letters.index(a or "a"),
+                                                                           string.ascii_letters.index(b) + 1)])
+                if not lists[-1]:
+                    break
+            else:
+                lists.append([piece])
         else:
-            raise NotImplementedError("the symbols range %r is not part of Sagebrush's sympy, which takes x:3, "
-                                      "x1:4 and a:d" % part)
-    return names
+            ranged = True
+            out.extend(literal("".join(t)) for t in product(*lists))
+    return out, as_seq or ranged
 
 
-def symbols(names, seq=False, **args):
+def symbols(names, seq=None, **args):
     """Symbols from a string of names, as SymPy's symbols: one name gives a
-    Symbol, several (or a trailing comma, or seq=True) a tuple; a list or
-    tuple of strings gives a list or tuple of the results."""
+    Symbol, several (or a trailing comma, a range, or seq=True) a tuple; a
+    list or tuple of strings gives a list or tuple of the results."""
     if args:
         raise NotImplementedError("symbols(..., %s) is not part of Sagebrush's sympy, which takes the names and seq"
                                   % ", ".join(sorted(args)))
     if not isinstance(names, str):
         out = [symbols(n, seq=seq) for n in names]
         return type(names)(out) if isinstance(names, (list, tuple)) else out
-    if not names.replace(",", " ").split():
-        raise ValueError("no symbols given")
-    found = _symbol_names(names)
-    result = tuple(Symbol(n) for n, _ in found)
-    # (one symbol is itself, as SymPy's, unless a range made it, a comma or seq asks for a tuple: "x:1" is (x0,),
-    # "x:0 y" is y and "x:0" is ())
-    if len(result) == 1 and not seq and "," not in names and not found[0][1]:
-        return result[0]
+    found, as_seq = _symbol_names(names)
+    result = tuple(Symbol(n) for n in found)
+    # (a single result is itself unless seq, a trailing comma or a range asks for a tuple, as SymPy's: seq=False
+    # overrides the comma, "x," with seq=False is x; "x:0, y" is y, "x:1" is (x0,) and "x:0" is ())
+    if not (as_seq if seq is None else seq) and len(result) <= 1:
+        return result[0] if result else ()
     return result
 
 

@@ -142,12 +142,14 @@ from sympy import symbols, Rational
 print(symbols("x"), symbols("x,"), symbols("x y"), symbols("x, y,z"), symbols(["x", "y"]))
 print(symbols("b a b"), symbols("x:3"), symbols("x1:4"), symbols("a:d"), symbols("alpha beta"), symbols("x", seq=True))
 print(symbols("x:0"), symbols("x3:3"), symbols("d:a"), symbols("x:0 y"), symbols("y x:0"), symbols("x:1"), symbols("a:a"), symbols("x:0,"))
+print(symbols("x:0, y"), symbols("y, x:0"), symbols("x,", seq=False), symbols("x:3", seq=False), symbols("z:B"), symbols("A:z"), symbols("x(1:3)y"), symbols("u:2, v:0"))
 b1, a, b2 = symbols("b a b")
 print(b1 == b2, b1 == a)
-try:
-    symbols("")
-except ValueError as e:
-    print("ValueError", e)
+for bad in ("", "x,,y", ",x", "x:"):
+    try:
+        symbols(bad)
+    except ValueError as e:
+        print("ValueError", e)
 print(Rational(1, 10), Rational(3), Rational(6, 4), Rational(1, -3), Rational(-2, 4), Rational(0.5, 2))
 print(Rational(0.1), Rational("0.1"), Rational("1/3"), Rational(1.5), Rational(2**64, 3))
 print(Rational(1, 10) + Rational(1, 5), Rational(1, 3)*3, type(Rational(4, 2)).__name__)
@@ -160,8 +162,12 @@ print((t + Rational(1, 2))**2, Rational(1, 3)*t)
     "x (x,) (x, y) (x, y, z) [x, y]",
     "(b, a, b) (x0, x1, x2) (x1, x2, x3) (a, b, c, d) (alpha, beta) (x,)",
     "() () () y y (x0,) (a,) ()",
+    "y y x (x0, x1, x2) (z, A, B) () (x1y, x2y) (u0, u1)",
     "True False",
     "ValueError no symbols given",
+    "ValueError missing symbol between commas",
+    "ValueError missing symbol between commas",
+    "ValueError missing end range",
     "1/10 3 3/2 -1/3 -1/2 1/4",
     "3602879701896397/36028797018963968 1/10 1/3 3/2 18446744073709551616/3",
     "3/10 1 Integer",
