@@ -66,6 +66,10 @@ const expand = (list, limit = 10000) => expandForeach(splitOptions(list).map((x)
   const sameItems = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const commands = (source) => segsOf(renderTikz("\\fill (0,0) rectangle (1pt,1pt);\n" + source, {}, { problem() {}, colors: {}, idn: 0 }))[0]
     .map((s) => s[0]).join("");
+  const sampleTail = (keys) => {
+    const xs = plotSamples(keys, { num, fail, expand });
+    return [xs.length, xs.at(-1)];
+  };
   const extra = [
     ["context prefix", () => expand("2^1,2^...,2^7"), [1, 2, 3, 4, 5, 6, 7].map((i) => "2^" + i)],
     ["context suffix", () => expand("A_1,..._1,H_1"), [..."ABCDEFGH"].map((s) => s + "_1")],
@@ -78,6 +82,15 @@ const expand = (list, limit = 10000) => expandForeach(splitOptions(list).map((x)
     ["later domain", () => plotSamples([["samples", "3"], ["samples at", "3,4,5"], ["domain", "0:1"]], { num, fail, expand }), ["0", "0.5", "1"]],
     ["later samples", () => plotSamples([["domain", "0:1"], ["samples at", "3,4,5"], ["samples", "2"]], { num, fail, expand }), ["0", "1"]],
     ["later samples at", () => plotSamples([["domain", "0:1"], ["samples", "2"], ["samples at", "1+2,4"]], { num, fail, expand }), ["1+2", "4"]],
+    // PGF 3.1.11a live probes: truncation can accumulate and even change the count with many small steps.
+    ["explicit default domain", () => sampleTail([["domain", "-5:5"]]), [25, "4.99976"]],
+    ["explicit default count", () => sampleTail([["samples", "25"]]), [25, "4.99976"]],
+    ["reversed domain with many samples", () => sampleTail([["domain", "0.75:-0.72"], ["samples", "513"]]), [513, "-0.71875"]],
+    ["narrow domain with many samples", () => sampleTail([["domain", "0:0.2"], ["samples", "901"]]), [937, "0.19995"]],
+    ["second range after a contextual range", () => expand("A1,A2,A...,A4,5,...,21"), ["A1", "A2", "A3", "A4", "5", "8", "11", "14", "17", "20"]],
+    ["second range when the first misses its bound", () => expand("1,4,...,11,13,...,40"), ["1", "4", "7", "10", "13", "22", "31", "40"]],
+    ["combined range item limit", () => expand("1,...,3,5,...,17", 6), "a \\foreach range of more than 6 items"],
+    ["second range with zero step", () => expand("1,...,3,1,...,7"), "a \\foreach range that never ends"],
   ];
   for (const [name, run, want] of extra) {
     let got;

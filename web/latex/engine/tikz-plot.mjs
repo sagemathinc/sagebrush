@@ -36,7 +36,7 @@ export function plotHandler(keys, h) {
  * @returns {string[]}
  */
 export function plotSamples(keys, h) {
-  let domain = "-5:5", samples = "25", at = null;
+  let domain = "-5:5", samples = "25", at = null, explicitDomainSampling = false;
   // SPEC.md §1.2. A later domain or count returns to sampling a domain.
   for (const [key, value] of keys) {
     if (key === "samples at") at = value;
@@ -44,6 +44,7 @@ export function plotSamples(keys, h) {
       if (key === "domain") domain = value;
       else samples = value;
       at = null;
+      explicitDomainSampling = true;
     }
   }
   if (at !== null) return h.expand(at);
@@ -53,11 +54,17 @@ export function plotSamples(keys, h) {
   const [start, end] = bounds.map(h.num);
   const count = h.num(samples);
   if (![start, end, count].every(Number.isFinite)) h.fail("a plot with an invalid domain or sample count");
-  const step = (end - start) / (count - 1);
-  // The domain supplies the first two values of a dots range (fn-lines-default, fn-sin-d33-rev).
-  // The rounded step can stop short of the domain end. For very small steps, draw the ends (plot-bounded).
-  if (count <= 2 || Math.abs(step) < 0.0001) return [String(start), String(end)];
-  const second = Number((start + step).toFixed(5));
+  if (count <= 2) return [String(start), String(end)];
+  const startSp = toSp(start), endSp = toSp(end), spanSp = endSp - startSp;
+  const fixed = explicitDomainSampling && Number.isInteger(count)
+    && [startSp, endSp, spanSp].every(Number.isSafeInteger);
+  // SPEC.md §1.2, fn-nd-* and fn-lines-default. An explicit domain or count truncates the stride in scaled
+  // points for integer counts. The default uses a rounded second sample. Both proceed to the bound as a dots
+  // range, so the last sample can differ from the endpoint by the accumulated rounding.
+  const step = fixed ? Math.trunc(spanSp / (count - 1)) / SP_PER_PT : (end - start) / (count - 1);
+  // For very small steps, draw the ends (plot-bounded).
+  if (Math.abs(step) < 0.0001) return [String(start), String(end)];
+  const second = fixed ? Number(pointText(startSp + step * SP_PER_PT)) : Number((start + step).toFixed(5));
   if (!Number.isFinite(second)) h.fail("a plot with a domain too wide to sample");
   if (second === start) return [String(start), String(end)];
   return h.expand(`${start},${second},...,${end}`);
@@ -112,6 +119,7 @@ function pointText(sp) {
  */
 export function expandForeach(items, h) {
   const out = [];
+  let previousItem = null, lastItem = null;
   const rangeName = h.what.replace(/ list$/, "") + " range";
   const checkLength = (n) => {
     if (n > h.limit) h.fail(rangeName + " of more than " + h.limit + " items");
@@ -119,14 +127,22 @@ export function expandForeach(items, h) {
   for (let i = 0; i < items.length; i++) {
     const item = items[i].trim(), dots = item.indexOf("...");
     // SPEC.md §2.6–2.8. Keep literal items, including pairs already split by the caller.
-    if (dots < 0) { checkLength(out.length + 1); out.push(item); continue; }
+    if (dots < 0) {
+      checkLength(out.length + 1);
+      out.push(item);
+      previousItem = lastItem;
+      lastItem = item;
+      continue;
+    }
     const prefix = item.slice(0, dots), suffix = item.slice(dots + 3);
-    const read = (text) => {
+    const stripContext = (text) => {
       if (text == null) h.fail("a range in " + h.what + " without an endpoint");
       text = text.trim();
       if (!text.startsWith(prefix) || !text.endsWith(suffix) || text.length <= prefix.length + suffix.length)
         h.fail("a range in " + h.what + " with mismatched items");
-      const value = text.slice(prefix.length, text.length - suffix.length);
+      return text.slice(prefix.length, text.length - suffix.length);
+    };
+    const read = (value) => {
       if (LETTER.test(value)) return { raw: value.charCodeAt(0), letter: true };
       const dim = DIMENSION.exec(value);
       if (dim) {
@@ -140,9 +156,12 @@ export function expandForeach(items, h) {
       return { raw, letter: false };
     };
 
-    // SPEC.md §2.2–2.6. The neighboring input items determine the stride, including when they follow an earlier range.
-    const last = read(items[i - 1]), end = read(items[i + 1]);
-    const prev = i >= 2 ? read(items[i - 2]) : null;
+    // SPEC.md §2.2–2.6, two-ranges-b and two-ranges-c. The last two literal items supply the stride.
+    // A range consumes its bound and retains the literal values with any context removed for the next range.
+    lastItem = stripContext(lastItem);
+    if (previousItem !== null) previousItem = stripContext(previousItem);
+    const last = read(lastItem), end = read(stripContext(items[i + 1]));
+    const prev = previousItem === null ? null : read(previousItem);
     const fixed = [last, end, ...(prev ? [prev] : [])].every(({ raw }) => Number.isSafeInteger(toSp(raw)));
     const valueOf = (v) => fixed ? toSp(v.raw) : v.raw;
     const from = valueOf(last), stop = valueOf(end);
