@@ -80,3 +80,35 @@ export async function fetchMoving(url, init = {}, stallMs = STALL_LIMIT_MS) {
     own?.removeEventListener("abort", relay);
   }
 }
+
+// A fetchMoving tried again for a passing failure (plan v3.24 §8.1 item 3; #5398): in a hub or host restart window one
+// failed chunk fetch became an ImportError in that cell. The runner's chunks are fetched here, by the page (web/notebook/
+// runner-worker.js fetchFor), so this is where Chromium's runs get the retry the plain worker's own synchronous fetch
+// has: two more tries, after 250 ms and 1 s, for no answer at all (the fetch threw, no status), a 5xx or 429. Never for
+// a stall (it already waited its bound), a caller's abort, or another status (a 404 is the same next time).
+export const RETRY_DELAYS_MS = [250, 1000];
+/** Whether a failed fetchMoving is worth another try. */
+export function transientFetch(e, signal) {
+  if (e?.stalled || signal?.aborted) return false;
+  const status = e?.status;
+  if (typeof status !== "number") return true;
+  return status >= 500 || status === 429;
+}
+/**
+ * fetchMoving, again after each of `delays` while it fails for a passing reason; its bytes, or its last error.
+ * @param {string} url
+ * @param {RequestInit} [init]
+ * @param {{ delays?: number[], sleep?: (ms: number) => Promise<void>, stallMs?: number }} [o]
+ * @returns {Promise<Uint8Array>}
+ */
+export async function fetchMovingRetried(url, init = {}, o = {}) {
+  const delays = o.delays ?? RETRY_DELAYS_MS, sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  for (let i = 0; ; i++) {
+    try {
+      return await fetchMoving(url, init, o.stallMs ?? STALL_LIMIT_MS);
+    } catch (e) {
+      if (i >= delays.length || !transientFetch(e, init.signal)) throw e;
+      await sleep(delays[i]);
+    }
+  }
+}
