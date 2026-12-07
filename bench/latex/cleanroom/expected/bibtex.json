@@ -1,0 +1,68 @@
+{
+ "all-types": {
+  "cite": [
+   "*"
+  ],
+  "warnings": [
+   "Warning--to sort, need author or key in misc-empty",
+   "Warning--can't use both author and editor fields in inbook"
+  ]
+ },
+ "all-types-cited-order": {
+  "cite": [
+   "unpub",
+   "art",
+   "proc",
+   "book",
+   "misc"
+  ],
+  "warnings": []
+ },
+ "crossref-one-child": {
+  "cite": [
+   "c1"
+  ],
+  "warnings": []
+ },
+ "crossref-two-children": {
+  "cite": [
+   "c1",
+   "c2"
+  ],
+  "warnings": []
+ },
+ "crossref-all": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
+ },
+ "crossref-books": {
+  "cite": [
+   "c4",
+   "c5"
+  ],
+  "warnings": []
+ },
+ "months": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
+ },
+ "journals": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
+ },
+ "names-and-fields": {
+  "cite": [
+   "*"
+  ],
+  "warnings": [
+   "Warning--to sort, need author or key in n6",
+   "Warning--can't use both volume and number fields in n10"
+  ]
+ }
+}

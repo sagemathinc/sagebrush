@@ -204,11 +204,14 @@ export const LATEX_LAZY = {
 // (323,236 raw / 110,196 gzip: Dec 4 2026, acmart's and IEEEtran's title block with no date, as their \maketitle:
 //  323,172 / 110,132 measured on the shipped build of its merge with master after #2308, with bun 1.4.4 and node
 //  24.21.0 (+73 / +28 over master's 323,099 / 110,104), + 64)
-// (329,453 raw / 112,605 gzip: Dec 7 2026, how unsupported things fail (William): packages the preview draws and the
+// (326,312 raw / 111,555 gzip: Dec 7 2026, TikZ's plots, \foreach ranges and \the of a dimension rewritten clean-room
+//  from TeX Live's output (bench/latex/cleanroom): 326,248 / 111,491 measured on its shipped build, with bun 1.4.4 and
+//  node 24.21.0 (+3,065 / +1,364 over master 1cee5119's 323,183 / 110,127), + 64)
+// (332,569 raw / 113,995 gzip: Dec 7 2026, how unsupported things fail (William): packages the preview draws and the
 //  harmless ones listed, said once at their \\usepackage; an environment it doesn't draw a placeholder naming its package;
-//  the source's own marks and gutter (diags.ts): 329,389 / 112,541 measured on the shipped build, with bun 1.4.4 and
-//  node 24.21.0 (+6,206 / +2,414 over master's 323,183 / 110,127), + 64; the names themselves a lazy chunk of their own)
-export const LATEX_CAPS = { raw: 329453, gzip: 112605 };
+//  the source's own marks and gutter (diags.ts): 332,505 / 113,931 measured on the shipped build of its merge with master 7fd6cd3f, with bun 1.4.4 and
+//  node 24.21.0 (+6,206 / +2,405 over master's 326,299 / 111,526), + 64; the names themselves a lazy chunk of their own)
+export const LATEX_CAPS = { raw: 332569, gzip: 113995 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -365,8 +368,8 @@ export const LATEX_LAZY_CAPS = {
   BIB: { label: "the LaTeX .bib chunk", raw: 12712, gzip: 4670 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
-  //  with engine/classify.mjs. 97,052 / 36,100: Dec 7 2026, 96,988 / 36,036 measured, + 64)
-  NAMES: { label: "the LaTeX names chunk", raw: 97052, gzip: 36100 },
+  //  with engine/classify.mjs. 97,048 / 36,098: Dec 7 2026, 96,984 / 36,034 measured, + 64)
+  NAMES: { label: "the LaTeX names chunk", raw: 97048, gzip: 36098 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master
