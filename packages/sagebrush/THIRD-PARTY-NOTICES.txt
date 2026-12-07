@@ -929,6 +929,42 @@ from Tavmjong Bah. For further information, contact: tavmjong @ free
 . fr.
 ```
 
+### plotly.py 7.1.0 (MIT)
+
+`lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
+`BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
+`BasePlotlyType.update` and `_vals_equal` (`plotly/basedatatypes.py`): the selector forms, patch then keywords, every key
+checked before any is set, the merge into a line or marker, `overwrite`. `lib/plotly/_validators.py`
+is ported from its `_plotly_utils/basevalidators.py` (the number, boolean, string, enumeration, flaglist,
+color, data array and compound validators, their messages and the named colors) and
+`_plotly_utils/utils.py` (`levenshtein`, `find_closest_string`). The changes made: only the properties
+of a scatter3d trace that Sagebrush's plotly draws have validators, and per-point arrays are refused.
+The property names listed are plotly 7.1.0's.
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Plotly Technologies Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ### Plotly.js 3.1.0 (MIT)
 
 `web/vendor/plotly/plotly-sagebrush.min.js` is a strict custom partial bundle of
