@@ -13,9 +13,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box and read i
 - Each of these returns NULL, invisibly.
 
 Where the figure goes: a session shows figures only when its host asked for them (host_shows_figures, which the R
-notebook and the Jupyter kernel call when they start a session): the page drawn by a cell is shown once, at the end
-of that cell (show_figure), as an SVG in the notebook's display protocol.  Without that, as under Rscript, nothing
-is drawn or printed (R writes Rplots.pdf; Rill writes no file).
+notebook, the Jupyter kernel and the command line call when they start a session): the page drawn by a cell is
+shown once, at the end of that cell (show_figure), as an SVG in the notebook's display protocol; a program run by
+the command line is one cell, each page it replaces shown when replaced, as SVG files (sagebrush --figures DIR keeps
+them; Rscript writes Rplots.pdf).  Without that, nothing is drawn or printed.
 """
 
 import math

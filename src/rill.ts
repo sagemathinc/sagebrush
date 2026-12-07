@@ -6,7 +6,14 @@ import { getattr } from "./runtime/object";
 /** An R program as the Python that runs it: lib/_rill's run(), whose result is the exit status.  (A JSON string is a
  * valid Python string literal.) */
 export function rillSource(src: string): string {
-  return `import sys, _rill\nsys.exit(_rill.run(${JSON.stringify(src)}))\n`;
+  // (its figures shown as the other modes' are: SVG files, --figures DIR's, src/cli.ts R.host.display)
+  return `import sys, _rill\n_rill.host_shows_figures()\nsys.exit(_rill.run(${JSON.stringify(src)}))\n`;
+}
+
+/** The command line's prompt shows R's figures as its other modes' are (SVG files, src/cli.ts R.host.display): each
+ * input's plot at its end, as the R notebook's cells. */
+export function rillShowsFigures(): void {
+  R.callObj(getattr(R.importModule("_rill"), "host_shows_figures"), []);
 }
 
 /** One input at the prompt (or a notebook cell) as the Python that runs it in the shared session: an error is reported

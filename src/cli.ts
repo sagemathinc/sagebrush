@@ -30,7 +30,7 @@ import { runNotebookServer, notebookWorker } from "./notebook";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
 import { setDataRoot } from "./runtime/modules";
-import { isRFile, rillBanner, rillRefusal, rillSource } from "./rill";
+import { isRFile, rillBanner, rillRefusal, rillShowsFigures, rillSource } from "./rill";
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
@@ -70,8 +70,9 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            id, fetched and verified into ~/.cache/sagebrush/pkg, or a local
            pkgset/<id>.json (scripts/optional-packages.mjs build)
   --figures DIR
-           keep the figures shown (plt.show(), a plot's display) as SVG files
-           in DIR; without it, they are in a directory removed at exit
+           keep the figures shown (plt.show(), a plot's display, R's plot())
+           as SVG files in DIR; without it, they are in a directory removed
+           at exit
   --data-root DIR
            the folder whose .sagebrush-data snapshots urllib.request may
            replay (default: the starting directory); nothing above it is used
@@ -489,6 +490,7 @@ function repl(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<num
     flushFiles,
   });
   session.start();
+  if (mode === "r") guarded(rillShowsFigures);
   const hist = historyFile();
   let history: string[] = [];
   if (hist) {
@@ -841,6 +843,7 @@ function promptBack(main: any, quiet: boolean, mode: ReplMode = "python"): Promi
     flushFiles,
   });
   session.start();
+  if (mode === "r") guarded(rillShowsFigures);
   R.stdout.flush();
   R.stderr.flush();
   const port = parentPort!;

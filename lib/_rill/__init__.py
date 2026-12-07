@@ -152,8 +152,9 @@ def host_shows_errors():
 
 
 def host_shows_figures():
-    """The host shows figures (the R notebook and the Jupyter kernel): the plot a cell draws is shown once, at the
-    end of that cell.  Without this, as under Rscript, graphics draw nothing and print nothing."""
+    """The host shows figures (the R notebook, the Jupyter kernel and the command line): the plot a cell draws is
+    shown once, at the end of that cell (a program's, run: at its end), and a page a new plot() replaces when it is
+    replaced.  Without this, graphics draw nothing and print nothing."""
     _HOST_SHOWS_FIGURES[0] = True
 
 
@@ -242,16 +243,23 @@ def is_incomplete(src):
 
 
 def run(src, write_out=None, write_err=None):
-    """Run R source as Rscript does; returns the exit status."""
+    """Run R source as Rscript does; returns the exit status.  When the host shows figures (the command line:
+    host_shows_figures), each page drawn is shown as R shows each, the last one when the program ends, an error's
+    end too; where Rscript writes them all to Rplots.pdf."""
     write_out = write_out or sys.stdout.write
     write_err = write_err or sys.stderr.write
     sess = Session(write_out, write_err)
+    sess.shows_figures = _HOST_SHOWS_FIGURES[0]
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             return _run(sess, src, write_err)
     except _memguard.SagebrushMemoryError as e:
         write_err(_memory_text(e) + "\n")
         return 1
+    finally:
+        if sess.shows_figures and getattr(sess, "graphics_page", None) is not None:
+            from .graphics import end_cell
+            end_cell(sess)
 
 
 def _run(sess, src, write_err, error=None):
