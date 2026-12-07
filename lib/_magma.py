@@ -3872,6 +3872,11 @@ def _struct_eq(a, b, op, pos):
     raise _bad_types(op, (a, b), pos)
 
 
+def _is_curve(x):
+    """An elliptic curve over the rationals, or a curve ChangeRing made over a finite field (lib/_magma_classes.py)."""
+    return isinstance(x, _smod.EllipticCurve_rational_field) or getattr(type(x), "_lazy_magma_type", None) in ("CrvEll", "CrvPln")
+
+
 def _eq(a, b, pos=None, op="eq"):
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_equal(a, b, pos)
@@ -3879,6 +3884,9 @@ def _eq(a, b, pos=None, op="eq"):
         _cyc_check(op, a, b, pos)
     if isinstance(a, _MModSpace) or isinstance(b, _MModSpace):
         raise MagmaError("comparison of a module of matrices is not supported yet", "'%s'" % op, True, pos)
+    if _is_curve(a) and _is_curve(b) and type(a) is not type(b):
+        # (curves over two fields, or of two kinds: never equal, as Magma's, which says false, not an error)
+        return False
     pg = (_MSymGroup, _MDihedralGroup)
     if isinstance(a, pg) and isinstance(b, pg):
         # (permutation groups: of two degrees Magma's error; DihedralGroup(3)
@@ -4934,6 +4942,23 @@ def _empty_identity(op, s, pos):
     if p == "null" and getattr(s, "kind", None) != "multi":
         raise MagmaError("Illegal null set" if isinstance(s, MSet) else "Illegal null sequence", where, True, pos)
     raise unsupported()
+
+
+def _gen_name(R, k, pos):
+    """The k-th name of R<x, ...> := value bound: Name(R, k) where Magma names that structure one generator at
+    a time (_NAMED_ONE_BY_ONE), its refusal at the k-th name (pos), the earlier names bound; else R.k."""
+    head = _ext_type(R).split("[")[0]
+    if head in _NAMED_ONE_BY_ONE:
+        n = (None if head in ("FldRat", "FldRe", "RngIntRes") else 1 if head == "RngInt" else
+             _ngens(R) if head == "GrpPerm" else R.n if isinstance(R, _MVectorSpace) else Dimension(R))
+        if n is None:
+            raise MagmaError("Bad argument types", "'Name'", True, pos)
+        if k > n:
+            raise MagmaError("Argument 2 (%d) should be in the range [%d .. %d]" % (k, -n if head == "GrpPerm" else 1, n),
+                             "'Name'", True, pos)
+        if head == "RngInt":
+            return 1  # (Name(Integers(), 1), as Magma's)
+    return _gen(R, k, pos)
 
 
 def _gen(R, i, pos=None):
@@ -6441,12 +6466,23 @@ def _map_name(x):
     return named[id(x)]
 
 
+_TYPE_MEMO = []
+
+
 def _ext_type(x):
     """x's type as Magma's "Argument types given" shows it: a sequence or
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
     when empty), a polynomial with its coefficient ring."""
     if isinstance(x, (MSeq, MRange, MSet)):
-        return "%s[%s]" % (_type(x), _elt_type(x))
+        # (while one value is typed for a message, _TYPE_MEMO: a collection held many times, at any depth, is typed
+        # once, by its identity; the value keeps every one alive meanwhile)
+        memo = _TYPE_MEMO[-1] if _TYPE_MEMO else None
+        if memo is not None and id(x) in memo:
+            return memo[id(x)]
+        t = "%s[%s]" % (_type(x), _elt_type(x))
+        if memo is not None:
+            memo[id(x)] = t
+        return t
     if isinstance(x, _sp.Polynomial):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
     if isinstance(x, _MFFPoly):
@@ -6507,7 +6543,13 @@ def _elt_type(s):
     if u is _QQ:
         return "FldRatElt"
     types = []
+    seen = set()
     for y in _iter(s):
+        # (one element held many times, a shared inner sequence, is typed once: its type is the same each time)
+        if not isinstance(y, (int, str, float, bool)):
+            if id(y) in seen:
+                continue
+            seen.add(id(y))
         # (a category in a sequence is Cat, its own type Cat[RngIntElt]:
         # SeqEnum[Cat], as Magma's)
         t = "Cat" if isinstance(y, _Cat) else _ext_type(y)
@@ -7335,8 +7377,39 @@ def _refcall(f, refs, *args, **kw):
         _REFCALL[0] = old
 
 
-def _assign_gen_names(R, names):
-    """R<x, ...> := ...: the generators' names (a list of strings)."""
+# (the elements R<x> := value takes without naming anything, as Magma 2.18-5's AssignNames: a polynomial or a
+# rational function; any other element, a collection, a map or a program is its Bad argument types)
+_NAMES_TAKEN = frozenset("RngUPolElt RngMPolElt FldFunRatUElt FldFunRatMElt".split())
+_NOT_NAMEABLE = frozenset("SeqEnum SetEnum SetIndx SetMulti Tup List Map UserProgram Intrinsic Rec".split())
+# (the structures whose names Magma gives through Name, one generator at a time, R<x> := value binding x to
+# Name(R, 1) and so on: those with no AssignNames of their own)
+_NAMED_ONE_BY_ONE = frozenset("FldRat FldRe RngIntRes RngInt ModTupFld ModTupRng GrpPerm".split())
+
+
+def _assign_gen_names(R, names, pos=None):
+    """R<x, ...> := ...: the generators' names (a list of strings), checked as Magma 2.18-5's AssignNames
+    checks them before any is given, its error at the target's < (pos): a value that is no structure is Bad
+    argument types; too many names for the structure, its count.  (A structure named one generator at a
+    time is checked by _gen_name instead.)"""
+    _TYPE_MEMO.append({})
+    try:
+        t = _ext_type(R)
+    finally:
+        _TYPE_MEMO.pop()
+    if t == type(R).__name__ and isinstance(R, (type(lambda: 0), type(len))):
+        # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own; another
+        # value without a Magma type, a rational function over Q, keeps the refusal below)
+        t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") else "UserProgram"
+    head = t.split("[")[0]
+    if (head.endswith("Elt") and head not in _NAMES_TAKEN) or head in _NOT_NAMEABLE:
+        raise MagmaError("Bad argument types\nArgument types given: %s ~, SeqEnum[MonStgElt]" % t, "'AssignNames'",
+                         True, pos)
+    if len(names) > 1:
+        count = ("must have length 1" if head in ("FldFin", "RngUPol", "FldCom") else
+                 "should have length at most 1" if head == "FldFunRat" else
+                 "must have length 2" if head in ("FldNum", "FldQuad", "FldCyc") else None)
+        if count is not None:
+            raise MagmaError("Argument 2 " + count, "'AssignNames'", True, pos)
     if isinstance(R, _MPolyRingZQ) and names:
         # (the session's shared ring: renamed for printing only, _shown)
         R._shown = names[0]
@@ -10221,6 +10294,8 @@ def Order(x):
         return x._order()
     if isinstance(x, (_MSymGroup, _MDihedralGroup)) or _is_perm_group(x):
         return x._magma_card()  # (a group's order, #G)
+    if getattr(type(x), "_lazy_magma_type", None) == "CrvEll":
+        return x._magma_card()  # (an elliptic curve over GF(q): its order, #E)
     raise MagmaError("Order of this argument is not supported yet", "'Order'")
 
 

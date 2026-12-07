@@ -613,9 +613,16 @@ class iinfo:
         return "iinfo(min=%d, max=%d, dtype=%s)" % (self.min, self.max, self.dtype)
 
 
+_SUBDTYPE_KINDS = []
+
+
 def issubdtype(arg1, arg2):
-    kinds = {number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u", inexact: "fc",
-             floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b", flexible: "U", character: "U", str_: "U"}
+    # (the table made once, at the first call, when every name in it is bound)
+    if not _SUBDTYPE_KINDS:
+        _SUBDTYPE_KINDS.append({number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u",
+                                inexact: "fc", floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b",
+                                flexible: "U", character: "U", str_: "U"})
+    kinds = _SUBDTYPE_KINDS[0]
     k = dtype(arg1).kind
     if arg2 in kinds:
         return k in kinds[arg2]

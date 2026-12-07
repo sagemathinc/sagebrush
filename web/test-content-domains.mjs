@@ -16,7 +16,7 @@ it("keeps deployed files routes and all hosted roles unchanged", () => {
     assert.equal(filesHost(env), `files.${root}`);
     assert.deepEqual(filesHosts(env), [`files.${root}`]);
   }
-  assert(Object.values(CONTENT_DOMAINS).every((c) => Object.values(c).every((v) => v === "" || v === false)), "every role unset and no PSL adoption recorded");
+  assert(Object.values(CONTENT_DOMAINS).every((c) => Object.values(c).every((v) => v === "")), "every role unset");
   assert(Object.values(SITES).every((s) => s.shell === ""));
   assert.deepEqual(checkSites(), []);
 });
@@ -68,31 +68,26 @@ it("legacy and pending content roots stay forbidden for hosted rendering", () =>
     assert.deepEqual(problems, [`dev: the shell may not share the app's or the user-content site (${root})`]);
   }
 });
-it("the agent guest: an exact agent origin under its root, none by default", () => {
+it("SEC G-O1, permanent: the agent guest is never on the content root (project pages run people's code there; no PSL listing, ever)", () => {
   assert.equal(agentOrigin("dev"), "");
   assert.equal(agentOrigin("prod"), "");
+  const g = "dev: agentOrigin can never be on the content root: project pages (p-<k>) run people's code there (SEC G-O1)";
+  // (even the exact agent origin, with no run or render host set: the root always has the p-<k> project pages)
   const c = configured(); c.dev.agentOrigin = "https://agent.content-example.dev";
-  assert.deepEqual(checkContentDomains(c), []);
-  assert.equal(agentOrigin("dev", c), "https://agent.content-example.dev");
-  assert.deepEqual(forbiddenContentRoots(c), [...legacy, "content-example.dev", "content-example.com"]);
+  assert.deepEqual(checkContentDomains(c), [g]);
+  assert.throws(() => agentOrigin("dev", c), /SEC G-O1/);
+  for (const role of ["run", "render"]) {
+    const d = configured(); d.dev.agentOrigin = "https://agent.content-example.dev"; d.dev[`${role}Origin`] = `https://${role}.content-example.dev`;
+    assert.deepEqual(checkContentDomains(d), [g], role);
+  }
+  // (a malformed one is refused for its form as well)
   for (const bad of ["https://agent.other-example.dev", "http://agent.content-example.dev", "https://x.agent.content-example.dev", "https://agent.content-example.dev/"]) {
     const d = configured(); d.dev.agentOrigin = bad;
-    assert.deepEqual(checkContentDomains(d), ["dev: agentOrigin must be the exact https agent origin under its content root"], bad);
+    assert.deepEqual(checkContentDomains(d), ["dev: agentOrigin must be the exact https agent origin under its content root", g], bad);
   }
-});
-it("SEC G-O1: no script-running host shares a root with the agent guest until the root's PSL listing is adopted", () => {
-  const shared = "dev: agentOrigin can't share its content root with runOrigin or renderOrigin until the root's Public Suffix List listing is adopted";
-  for (const role of ["run", "render"]) {
-    const c = configured(); c.dev.agentOrigin = "https://agent.content-example.dev"; c.dev[`${role}Origin`] = `https://${role}.content-example.dev`;
-    assert.deepEqual(checkContentDomains(c), [shared], role);
-    assert.throws(() => agentOrigin("dev", c), /Public Suffix List/);
-    c.dev.pslAdopted = true;
-    assert.deepEqual(checkContentDomains(c), [], `${role}, the listing adopted`);
-  }
-  // (run or render on a root without the guest: as before)
+  // (no listing to record: the config has no such key)
+  assert.ok(!("pslAdopted" in CONTENT_DOMAINS.dev) && !("pslAdopted" in CONTENT_DOMAINS.prod));
+  // (run or render on a root, with no guest anywhere: as before)
   const r = configured(); r.prod.runOrigin = "https://run.content-example.com";
   assert.deepEqual(checkContentDomains(r), []);
-  // (the guest on one environment's root, run on the other's: separate roots, allowed)
-  const x = configured(); x.dev.agentOrigin = "https://agent.content-example.dev"; x.prod.runOrigin = "https://run.content-example.com";
-  assert.deepEqual(checkContentDomains(x), []);
 });

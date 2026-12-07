@@ -213,3 +213,26 @@ print([_numpy.interp1d_linear_points([0.5] * 4, xa, xa, True, None, None, None, 
     "",
   ].join("\n"));
 });
+
+test("interp1d's ascending check refuses what x[1:] >= x[:-1] refused, before any scan", () => {
+  // (a broadcast view of 2**36 points: the comparison's 64 GiB of bools refused, promptly, with its MemoryError;
+  // a small zero-stride view and a strided one checked as before)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+n = 2**36
+x = np.broadcast_to(np.array([1.]), (n,)); y = np.broadcast_to(np.array([2.]), (n,))
+try:
+    interp1d(x, y, copy=False)
+except MemoryError as e:
+    print("MemoryError", e)
+f = interp1d(np.broadcast_to(np.array([1.]), (3,)), np.array([1., 2., 3.]), copy=False)
+g = interp1d(np.array([0., 9., 1., 9., 2.])[::2], np.array([1., 2., 3.]))
+print(f.x.tolist(), f.y.tolist(), g(1.5).tolist())
+`);
+  assert.equal(out, [
+    "MemoryError Unable to allocate 64.0 GiB for an array with shape (68719476735,) and data type bool",
+    "[1.0, 1.0, 1.0] [1.0, 2.0, 3.0] 2.5",
+    "",
+  ].join("\n"));
+});
