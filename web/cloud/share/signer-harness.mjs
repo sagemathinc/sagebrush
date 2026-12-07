@@ -62,7 +62,7 @@ const CALLER = `export default {
 
 // (the fleet's tables the person's and the pairing routes use, as test-fleet-pairing.mjs applies them)
 const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql",
-  "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0019_fleet_host_liveness.sql"];
+  "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0018_fleet_host_self_revocations.sql", "0019_fleet_host_liveness.sql"];
 
 // (a bundle built with Bun.build: the site's generated build-id.ts stubbed, and, with `openGate`, the fleet's own
 // signer_required gate (person.ts, pairing.ts) cut out, a mutant for the rows that show the public fetch's refusal
