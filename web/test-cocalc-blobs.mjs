@@ -1,0 +1,56 @@
+// ci: checks.3 order=156 runner=bun
+// A CoCalc notebook's pasted pictures (plan v3.24 §7, sagebrush#4192): `/blobs/<name>?uuid=<uuid>` in a Markdown cell,
+// as Markdown or as HTML. On the per-project entry inside cocalc.ai (cocalcBlobs: CoCalc's origin), shown from
+// CoCalc's site with no credentials (crossorigin="anonymous") and no referrer, at once (not a "load picture" button:
+// it's the course's own picture); on any other page, a placeholder naming CoCalc, nothing fetched. Only that exact
+// form is one: another path, a malformed uuid or more parameters are ordinary addresses, which a relative picture
+// never is (not shown). And the notebook passes its host's cocalcBlobs to both of a Markdown cell's renders.
+//   bun web/test-cocalc-blobs.mjs
+import { readFileSync } from "node:fs";
+import { cocalcBlobUrl, safeHtml } from "./safe-html.ts";
+import { render } from "./markdown.ts";
+
+let n = 0;
+const fails = [];
+const ok = (c, what) => { n++; if (!c) { fails.push(what); console.log("FAIL " + what); } else console.log("ok   " + what); };
+const U = "0f8a2c3e-1b2d-4e5f-8a9b-0c1d2e3f4a5b";
+const CC = "https://cocalc.ai";
+const entry = { cocalcBlobs: CC, remote: "click" };
+const imgs = (html) => [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+
+// on the entry
+{
+  const h = render(`![the plot](/blobs/paste-0.5.png?uuid=${U})`, entry);
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/paste-0.5.png?uuid=${U}"`), "Markdown: shown from CoCalc's site");
+  ok(/crossorigin="anonymous"/.test(h) && /referrerpolicy="no-referrer"/.test(h) && /alt="the plot"/.test(h), "…without credentials or a referrer, its alt text kept");
+  ok(!/remote-picture/.test(h), "…at once, not behind a load-picture button (remote: click)");
+}
+{
+  const h = safeHtml(`<img src="/blobs/a.png?uuid=${U}" width="300" alt='a "q"' onerror="alert(1)">`, entry);
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/a.png?uuid=${U}"`) && /width="300"/.test(h), "HTML <img>: shown from CoCalc's site, its width kept");
+  ok(!/onerror/i.test(h) && /alt="a &quot;q&quot;"/.test(h) && (h.match(/ alt=/g) ?? []).length === 1, "…no handler, the alt text escaped, once");
+}
+ok(imgs(safeHtml(`<img src="&#47;blobs&#47;a.png?uuid=${U}">`, entry))[0]?.includes(`${CC}/blobs/a.png`), "an entity-written address is seen as what it is");
+ok(cocalcBlobUrl(`/blobs/a.png?uuid=${U.toUpperCase()}`, CC) === `${CC}/blobs/a.png?uuid=${U}`, "the uuid in lower case");
+ok(render(`![t](/blobs/a.png?uuid=${U} "a title")`, entry).includes('title="a title"'), "a Markdown title kept");
+
+// elsewhere: a placeholder, nothing fetched
+for (const [what, o] of [["no cocalcBlobs", { remote: "click" }], ["cocalcBlobs null", { cocalcBlobs: null }], ["an http: origin", { cocalcBlobs: "http://cocalc.ai" }], ["a javascript: origin", { cocalcBlobs: "javascript:alert(1)//" }], ["an origin with a path", { cocalcBlobs: "https://cocalc.ai/x" }]]) {
+  const h = render(`![p](/blobs/a.png?uuid=${U})`, o) + safeHtml(`<img src="/blobs/a.png?uuid=${U}" alt="p">`, o);
+  ok(imgs(h).length === 0 && (h.match(/class="cocalc-blob"/g) ?? []).length === 2 && !/blobs\//.test(h.replace(/title="[^"]*"/g, "")), `${what}: a placeholder, no picture, no address`);
+}
+
+// not one of CoCalc's pictures: ordinary handling (a relative picture is never shown)
+for (const src of [`/blobs/../x.png?uuid=${U}`, `/blobs/a/b.png?uuid=${U}`, "/blobs/a.png?uuid=not-a-uuid", `/blobs/a.png?uuid=${U}&x=1`, `/blobs/a.png?x=1&uuid=${U}`, `/blobs/a.png#uuid=${U}`, `//evil.example/blobs/a.png?uuid=${U}`, `https://evil.example/blobs/a.png?uuid=${U}`]) {
+  const h = render(`![q](${src})`, entry) + safeHtml(`<img src="${src}" alt="q">`, entry);
+  ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: ${src}`);
+}
+
+// the notebook passes its host's cocalcBlobs to a Markdown cell's renders
+{
+  const src = readFileSync(new URL("./notebook/notebook.js", import.meta.url), "utf8");
+  ok(/const cocalcBlobs = typeof opts\.cocalcBlobs === "string" \? opts\.cocalcBlobs : null;/.test(src), "web/notebook/notebook.js takes cocalcBlobs from its host's options, a string or nothing");
+  ok((src.match(/remote: remotePictures\(\), cocalcBlobs, myst:/g) ?? []).length === 2, "…and both of a Markdown cell's renders pass it");
+}
+console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);
+process.exit(fails.length ? 1 : 0);
