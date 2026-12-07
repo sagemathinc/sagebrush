@@ -115,6 +115,23 @@ for (const status of [204, 205, 304]) {
   const init = { method: "POST", body: "b" };
   await dispatch({ dispatchFetch: async (url, i) => (calls.push(i), new Response("x")) }, "https://sagebrush.test/x", init);
   ok(calls.length === 2 && calls[1] === init, "one call, its init passed on as given (no redirect handling of its own)");
+  // (a followed answer with a cookie: asked once more, manual, to see whose it is)
+  const both = (first, own) => { const seen = []; return { seen, dispatchFetch: async (u, i) => (seen.push(i?.redirect), seen.length === 1 ? first() : own()) }; };
+  const withCookie = () => new Response("app", { headers: { "set-cookie": "fixture=1" } });
+  let f = both(withCookie, () => new Response(null, { status: 302, headers: { location: "https://sagebrush.test/b" } }));
+  const got = await dispatch(f, "https://files.test/a");
+  ok(got.headers.get("set-cookie") === "fixture=1" && JSON.stringify(f.seen) === JSON.stringify([undefined, "manual"]), "a cookie-free files 302 to an app answer that sets one: the app's answer, its cookie kept", f.seen);
+  f = both(withCookie, withCookie);
+  ok((await dispatch(f, "https://files.test/a").catch((e) => e)) instanceof Error, "…the files host's own answer with the cookie: throws");
+  f = both(withCookie, () => new Response(null, { status: 302, headers: { location: "/b", "set-cookie": "s=1" } }));
+  ok((await dispatch(f, "https://files.test/a").catch((e) => e)) instanceof Error, "…a files redirect that sets one itself: throws");
+  f = both(withCookie, () => { throw new Error("gone"); });
+  ok((await dispatch(f, "https://files.test/a").catch((e) => e)) instanceof Error, "…the second ask failing: throws");
+  f = both(() => new Response("x"), withCookie);
+  await dispatch(f, "https://files.test/a");
+  ok(f.seen.length === 1, "no cookie: one request only");
+  f = both(withCookie, () => new Response(null, { status: 302, headers: { location: "/b" } }));
+  ok((await dispatch(f, "https://files.test/a", { redirect: "manual" }).catch((e) => e)) instanceof Error && f.seen.length === 1, "redirect: manual, a cookie: throws at once (nothing was followed)");
 }
 
 console.log(`${count - failures}/${count} passed`);
