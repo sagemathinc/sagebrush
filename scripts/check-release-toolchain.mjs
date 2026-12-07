@@ -98,6 +98,8 @@ export const REVIEWED = {
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
 export const STEP_REVIEWED = {
+  "8d84e0a90dbeb98d55c241a62e98d9ef0a3fce788ab7a31976a83bb2e111c769":
+    "pypi.yml dev-asset, attach the wheel to wheel-dev-<sha12>: bash arrays and [[ =~ ]] over the downloaded artifact's file names, sha256sum and cut to check the wheel against the build's own recorded sha256, then gh release view, gh api (read a tag ref) and gh release create of that one checked file; nothing downloaded is run",
   "1ffc5d5e5fa28eea5ba6597826c6a3f0a1720881784feca04531470be4005cb4":
     "queue-sweep.yml sweep: gh api (list merge_group runs and the gh-readonly-queue refs, read a run's status, POST its cancel or force-cancel), mktemp, sort, sed, grep, wc, sleep, echo; no checkout, nothing fetched is run",
   "ef0f1bf0cdebcdde1bb92469e1483c5485024719b02aef470ad6b848793f8612":
@@ -193,6 +195,7 @@ export const PLAIN = new Set(["cd", "echo", "ls", "cat", "true", "false", "grep"
 // ${{ }} value); any other name fails, since which variables a tool reads its configuration or code from (BASH_ENV,
 // NODE_OPTIONS, LD_PRELOAD, npm_config_*, PYTHONPATH, PERL5OPT, GIT_*, ...) is the tool's to say.
 export const ENV_REVIEWED = {
+  SHA: "pypi.yml dev-asset: the commit (github.sha), checked as 40 lowercase hex by the step itself before it names the tag and gh release create's --target",
   GH_TOKEN: "gh's token (release.yml: the CI-green check and the GitHub release)",
   AWS_ACCESS_KEY_ID: "the aws CLI's R2 credentials (release.yml, upload to R2)",
   AWS_SECRET_ACCESS_KEY: "the aws CLI's R2 credentials (release.yml, upload to R2)",
