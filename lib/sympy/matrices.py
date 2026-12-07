@@ -157,10 +157,13 @@ def _object_scalar(x):
     by its type, NumPy's ndarray: a symbol that only carries such attributes
     is no array.  numpy is never imported for it (a script named numpy.py
     would be)."""
-    if not any(t.__name__ == "ndarray" and str(getattr(t, "__module__", "")).split(".")[0] == "numpy"
-               for t in type(x).__mro__):
+    def numpy_ndarray(t):
+        # (the module's own string value, not its display: a str subclass printing "numpy" is no NumPy)
+        mod = getattr(t, "__module__", None)
+        return t.__name__ == "ndarray" and isinstance(mod, str) and str.split(mod, ".")[0] == "numpy"
+    if not any(numpy_ndarray(t) for t in type(x).__mro__):
         return False
-    return x.ndim == 0 and x.dtype.kind == "O"
+    return getattr(x, "ndim", None) == 0 and getattr(getattr(x, "dtype", None), "kind", None) == "O"
 
 
 def _sized(rows, nrows, ncols):

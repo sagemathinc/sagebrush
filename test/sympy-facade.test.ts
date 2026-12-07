@@ -131,6 +131,14 @@ x = TypedSymbol("x")
 class ndarray(Symbol):
     __module__ = None
 w = ndarray("w")
+class ModuleName(str):
+    def __str__(self):
+        return self.lower()
+class ndarray2(Symbol):
+    __module__ = ModuleName("NumPy")
+ndarray2.__name__ = "ndarray"
+u = ndarray2("u")
+print(Matrix([u]), Matrix([u*Y]).jacobian([u]))
 print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
 for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
           lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
@@ -143,6 +151,7 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
   assert.equal(out, [
     "(0, 2) (0, 2) (2, 0)",
     "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
+    "Matrix([[u]]) Matrix([[Y]])",
     "Matrix([[3], [4]]) [[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
     "NotImplementedError",
     "TypeError",
