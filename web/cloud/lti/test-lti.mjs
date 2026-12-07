@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac, generateKeyPairSync, createSign, createVerify, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, createSign, createVerify, randomUUID } from "node:crypto";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -26,7 +26,6 @@ function ok(cond, what) {
 
 const TOOL = "https://lti.vmtest";
 const LMS = "https://lms.vmtest";
-const LTI_KEY = "lti-test-key";
 
 // ---- the synthetic platform's signing key
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -115,9 +114,27 @@ async function platform(req) {
 const agsP = { hits: 0, tokens: 0, tokenReqs: [], lineitems: [], posts: [], queries: [], scores: [], scoreStatus: [], revoked: new Set(), liPost: "ok" };
 
 // ---- the Worker
+// (the admin caller: POST /rpc/<method> {args} -> env.ADMIN[method](...args); PUT /rpc/bundle?meta=<json> with the
+// raw bytes -> env.ADMIN.bundle(meta, bytes).  ?w=dev / ?w=off: the dev / off tool's entrypoint.  As Sagebrush's page
+// must, it hands over a body of exactly meta.size bytes, or none (the tool answers 400 size); &pass=1 hands it over
+// regardless, for the tool's own bound.)
+const CALLER = `export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), w = u.searchParams.get("w");
+    const admin = w === "dev" ? env.ADMIN_DEV : w === "off" ? env.ADMIN_OFF : env.ADMIN;
+    const m = u.pathname.slice("/rpc/".length);
+    if (m === "bundle") {
+      const meta = JSON.parse(u.searchParams.get("meta"));
+      const exact = req.body && (u.searchParams.get("pass") === "1" || req.headers.get("content-length") === String(meta?.size));
+      return Response.json(await admin.bundle(meta, exact ? req.body : null));
+    }
+    const { args } = await req.json();
+    return Response.json(await admin[m](...args));
+  },
+};`;
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
-const bindings = { LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key" };
+const bindings = { LTI_ORIGIN: TOOL, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key" };
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { name: "lti", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "vm-test" }, d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"], outboundService: platform, ratelimits: { LTI_PREAUTH: { namespace_id: "2001", simple: { limit: 100000, period: 60 } } } },
@@ -125,6 +142,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     { name: "lti-dev", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "dev", LTI_ORIGIN: "https://lti.devtest.example.org" }, d1Databases: ["LTI_DB_DEV", "LTI_AUDIT_DEV"].map((n) => n), durableObjects: objects, routes: ["lti.devtest.example.org/*"], outboundService: platform, ratelimits: { LTI_PREAUTH: { namespace_id: "2002", simple: { limit: 100000, period: 60 } } } },
     // no per-IP limit bound: off
     { name: "lti-off", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "vm-test" }, d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["off.vmtest/*"] },
+    // Sagebrush's admin page's place: service bindings to each tool's LtiAdmin entrypoint (the only way to its operations)
+    { name: "caller", modules: true, script: CALLER, compatibilityDate: "2026-10-01", routes: ["admin-rpc.internal/*"], serviceBindings: { ADMIN: { name: "lti", entrypoint: "LtiAdmin" }, ADMIN_DEV: { name: "lti-dev", entrypoint: "LtiAdmin" }, ADMIN_OFF: { name: "lti-off", entrypoint: "LtiAdmin" } } },
   ],
 }));
 
@@ -157,24 +176,35 @@ await migrate(content, join(here, "migrations", "content"));
 const at = (origin, path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
 const tool = (path, init) => at(TOOL, path, init);
 const sameOrigin = { "sec-fetch-site": "same-origin", origin: TOOL, "content-type": "application/json" };
-async function admin(path, body, { key = LTI_KEY, t = Date.now(), origin = TOOL } = {}) {
-  const b = JSON.stringify({ request_id: randomUUID().replace(/-/g, ""), ...body });
-  const sig = createHmac("sha256", key).update(`POST\n${path}\n${t}\n${b}`).digest("hex");
-  return at(origin, path, { method: "POST", headers: { "content-type": "application/json", "x-lti-time": String(t), "x-lti-signature": sig }, body: b });
+// The admin operations: the LtiAdmin entrypoint's methods, over the caller's service binding (no /lti/admin/* route
+// answers).  `op` is the operation's former route name (codes, staff-approve, …: the method staffApprove); the answer
+// comes back as a Response (status, JSON body), as the routes' did.
+const ADMIN_ORIGINS = { [TOOL]: "", "https://lti.devtest.example.org": "dev", "https://off.vmtest": "off" };
+const opMethod = (op) => op.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+const rpcAnswer = async (r) => {
+  if (r.status !== 200) throw new Error(`admin rpc ${r.status} ${await r.text()}`);
+  const { status, body } = await r.json();
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+};
+async function rpc(method, args, origin = TOOL) {
+  const w = ADMIN_ORIGINS[origin];
+  return rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/${method}${w ? `?w=${w}` : ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ args }) }));
 }
-async function adminRaw(path, b, t = Date.now()) {
-  const sig = createHmac("sha256", LTI_KEY).update(`POST\n${path}\n${t}\n${b}`).digest("hex");
-  return tool(path, { method: "POST", headers: { "content-type": "application/json", "x-lti-time": String(t), "x-lti-signature": sig }, body: b });
+async function admin(op, body, { origin = TOOL } = {}) {
+  return rpc(opMethod(op), [{ request_id: randomUUID().replace(/-/g, ""), ...body }], origin);
+}
+/** an operation with exactly this body (no request id added) */
+async function adminRaw(op, body) {
+  return rpc(opMethod(op), [body]);
 }
 const j = (r) => r.json();
-// PUT /lti/admin/bundle (amendment 3 r15 §2.2): raw bytes, the signed canonical meta header binding them
+// the bundle upload (amendment 3 r15 §2.2): LtiAdmin's bundle(meta, bytes), the raw bytes beside their meta
 const sha256hex = (b) => createHash("sha256").update(b).digest("hex");
-async function putBundle(owner, body, { sha, size, key = LTI_KEY, t = Date.now(), actor = "a", request_id = randomUUID().replace(/-/g, "") } = {}) {
+// (`pass`: the caller hands the bytes over even when they aren't meta.size of them, for the tool's own bound)
+async function putBundle(owner, body, { sha, size, actor = "a", request_id = randomUUID().replace(/-/g, ""), pass = false } = {}) {
   const buf = Buffer.from(body);
-  // (keys in sorted order: the canonical form)
   const meta = JSON.stringify({ actor_ref: actor, owner_ref: owner, request_id, sha256: sha ?? sha256hex(buf), size: size ?? buf.length });
-  const sig = createHmac("sha256", key).update(`PUT\n/lti/admin/bundle\n${t}\n${meta}`).digest("hex");
-  return tool("/lti/admin/bundle", { method: "PUT", headers: { "x-lti-time": String(t), "x-lti-signature": sig, "x-lti-meta": meta }, body: buf });
+  return rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/bundle?meta=${encodeURIComponent(meta)}${pass ? "&pass=1" : ""}`, { method: "PUT", body: buf }));
 }
 /** A held bundle of `owner`'s with distinct synthetic bytes; its sha256. */
 async function heldBundle(owner, label = randomUUID()) {
@@ -188,24 +218,47 @@ const cgate = async (m, ...args) => j(await tool("/__test/cgate", { method: "POS
 await cgate("testSeam", { checkpoints: "manual" });
 
 // ================= §17.1: admin calls and owner binding
-let r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
-ok(r.status === 200, "a signed code issuance succeeds");
+let r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
+ok(r.status === 200, "a code issuance over the admin entrypoint succeeds");
 const codeA = (await j(r)).code;
 ok(/^[0-9a-f]{64}$/.test(codeA ?? ""), "the code is 256 random bits");
-r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] }, { key: "wrong" });
-ok(r.status === 401, "a wrong signature is refused");
-r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] }, { t: Date.now() - 10 * 60_000 });
-ok(r.status === 401, "a stale signature is refused");
+// no public route reaches an admin operation: every former /lti/admin/* path, POST or PUT, signed-looking or not,
+// answers 404 and writes nothing (no request id kept, no audit row, no code)
 {
-  const b = JSON.stringify({ request_id: "replayreplayreplay01", owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
-  const r1 = await adminRaw("/lti/admin/codes", b), r2 = await adminRaw("/lti/admin/codes", b);
-  ok(r1.status === 200 && r2.status === 409, `a replayed request id is refused (${r1.status}, ${r2.status})`);
+  const auditDb = await mf.getD1Database("LTI_AUDIT", "lti");
+  const counts = async () => JSON.stringify([
+    (await auditDb.prepare("SELECT count(*) AS n FROM audit").first()).n,
+    (await db.prepare("SELECT count(*) AS n FROM admin_requests").first()).n,
+    (await db.prepare("SELECT count(*) AS n FROM codes").first()).n,
+    (await content.prepare("SELECT count(*) AS n FROM bundles").first()).n,
+  ]);
+  const before = await counts();
+  const ops = ["codes", "registrations", "approve", "staff-approve", "policy", "manual", "revoke", "erase", "mapping-hold", "reported-handles", "lost-handle", "mapping-release", "assignment", "content-gate", "bundle"];
+  const bad = [];
+  for (const op of ops)
+    for (const method of ["POST", "PUT"]) {
+      const request_id = `noroute${op.replace(/-/g, "")}${method}`.padEnd(20, "0");
+      const b = JSON.stringify({ request_id, owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
+      const rr = await tool(`/lti/admin/${op}`, { method, headers: { "content-type": "application/json", "x-lti-time": String(Date.now()), "x-lti-signature": "0".repeat(64), "x-lti-meta": "{}" }, body: b });
+      if (rr.status !== 404 || (await db.prepare("SELECT 1 AS x FROM admin_requests WHERE request_id = ?").bind(request_id).first())) bad.push(`${method} ${op} ${rr.status}`);
+    }
+  ok(bad.length === 0 && (await counts()) === before, `no /lti/admin/* route: POST and PUT to each former operation and to bundle answer 404 and write nothing (${bad.join(", ")})`);
 }
-r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["10.0.0.1"] });
+// the RPC's own refusals: a body that isn't an object; a tool without its bindings answers 404, as its routes do
+r = await adminRaw("codes", "not an object");
+ok(r.status === 400 && (await j(r)).error === "json", "an admin call whose body isn't an object is refused (400 json)");
+r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] }, { origin: "https://off.vmtest" });
+ok(r.status === 404, `a tool that is off answers its admin entrypoint 404 (${r.status})`);
+{
+  const b = { request_id: "replayreplayreplay01", owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] };
+  const r1 = await adminRaw("codes", b), r2 = await adminRaw("codes", b);
+  ok(r1.status === 200 && r2.status === 409 && (await j(r2)).error === "replay", `a replayed request id is refused (${r1.status}, ${r2.status})`);
+}
+r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["10.0.0.1"] });
 ok(r.status === 400, "an IP literal bootstrap host is refused");
-r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "canvas-cloud", bootstrap_hosts: ["lms.vmtest"] });
+r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "canvas-cloud", bootstrap_hosts: ["lms.vmtest"] });
 ok(r.status === 400, "a preset without its required hosts is refused");
-r = await admin("/lti/admin/codes", { owner_ref: "ownerD", owner_kind: "license", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] }, { origin: "https://lti.devtest.example.org" });
+r = await admin("codes", { owner_ref: "ownerD", owner_kind: "license", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] }, { origin: "https://lti.devtest.example.org" });
 ok(r.status === 404 || r.status === 400, `dev never accepts .vmtest hosts (${r.status})`);
 
 // ================= §7.1: dynamic registration and the bootstrap policy
@@ -217,7 +270,7 @@ ok(seen.length === 2 && seen.every(([u, a]) => u.startsWith(LMS) && a === "Beare
 r = await reg(codeA, `${LMS}/config`);
 ok(r.status === 400, "a code is single use");
 // another platform's host is refused before any fetch
-r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
+r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
 const codeB = (await j(r)).code;
 seen.length = 0;
 r = await reg(codeB, "https://elsewhere.vmtest/config");
@@ -226,12 +279,12 @@ r = await reg(codeB, `${LMS}/config`);
 ok(r.status === 200, "...and the code still works after that refusal (nothing was consumed)");
 {
   // a configuration URL carrying a long registration token in its query, as Canvas sends it
-  const rr = await admin("/lti/admin/codes", { owner_ref: "ownerL", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
+  const rr = await admin("codes", { owner_ref: "ownerL", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
   const codeL = (await j(rr)).code;
   const longCfg = `${LMS}/config?registration_token=TOKSECRET${"x".repeat(1500)}`;
   const rl = await reg(codeL, longCfg);
   ok(rl.status === 200, "a configuration URL with a 1.5 KiB token in its query registers (Canvas)");
-  const r5 = await admin("/lti/admin/codes", { owner_ref: "ownerL", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
+  const r5 = await admin("codes", { owner_ref: "ownerL", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
   ok((await reg((await j(r5)).code, `${LMS}/config?t=${"x".repeat(5000)}`)).status === 400, "...but not one over 4 KiB");
   // astra's note: the bootstrap URL (its query can carry a credential) is never stored, in pending data, audit or anywhere
   const inReg = (await db.prepare("SELECT count(*) AS n FROM registrations WHERE bootstrap LIKE '%TOKSECRET%' OR policy LIKE '%TOKSECRET%' OR coalesce(iss, '') LIKE '%TOKSECRET%'").first()).n;
@@ -244,43 +297,43 @@ ok(r.status === 200, "...and the code still works after that refusal (nothing wa
   ok(d2?.deployment_id === "dep-1", "a deployment_id at the registration answer's top level (Canvas) is recorded");
 }
 // a registration endpoint outside the bootstrap hosts: nothing posted, no token sent there
-r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["split.vmtest"] });
+r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["split.vmtest"] });
 const codeC = (await j(r)).code;
 seen.length = 0;
 r = await reg(codeC, "https://split.vmtest/config");
 ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a registration endpoint outside the bootstrap hosts gets nothing");
 // a redirect outside the bootstrap hosts is not followed
-r = await admin("/lti/admin/codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["redir.vmtest"] });
+r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["redir.vmtest"] });
 const codeR = (await j(r)).code;
 seen.length = 0;
 r = await reg(codeR, "https://redir.vmtest/config");
 ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discovery redirect outside the bootstrap hosts is not followed");
 
 // the owner's list, and another owner's
-r = await admin("/lti/admin/registrations", { owner_ref: "ownerA" });
+r = await admin("registrations", { owner_ref: "ownerA" });
 const regs = (await j(r)).registrations;
 const mine = regs.filter((x) => x.state === "pending");
 ok(mine.length === 2, `owner A sees its two pending registrations (${mine.length})`);
-r = await admin("/lti/admin/registrations", { owner_ref: "ownerB" });
+r = await admin("registrations", { owner_ref: "ownerB" });
 ok((await j(r)).registrations.length === 0, "owner B sees none of them");
 const R1 = mine[0];
 // approval: owner, version and digest
-r = await admin("/lti/admin/approve", { owner_ref: "ownerB", rid: R1.rid, policy_version: R1.policy_version, policy_digest: R1.policy_digest, actor_ref: "adminB" });
+r = await admin("approve", { owner_ref: "ownerB", rid: R1.rid, policy_version: R1.policy_version, policy_digest: R1.policy_digest, actor_ref: "adminB" });
 ok(r.status === 404, "owner B can't approve owner A's registration");
-r = await admin("/lti/admin/approve", { owner_ref: "ownerA", rid: R1.rid, policy_version: R1.policy_version, policy_digest: "0".repeat(64), actor_ref: "adminA" });
+r = await admin("approve", { owner_ref: "ownerA", rid: R1.rid, policy_version: R1.policy_version, policy_digest: "0".repeat(64), actor_ref: "adminA" });
 ok(r.status === 409, "an approval with the wrong digest is refused");
 // a staff policy change after review invalidates an approval of the old version
 const R2 = mine[1];
-r = await admin("/lti/admin/policy", { owner_ref: "ownerA", rid: R2.rid, staff_ref: "staff1", policy: { ...R2.policy, framing_origins: [LMS, "https://extra.vmtest"] } });
+r = await admin("policy", { owner_ref: "ownerA", rid: R2.rid, staff_ref: "staff1", policy: { ...R2.policy, framing_origins: [LMS, "https://extra.vmtest"] } });
 const edited = await j(r);
 ok(r.status === 200, `a staff policy edit is accepted (${r.status} ${JSON.stringify(edited)})`);
-r = await admin("/lti/admin/approve", { owner_ref: "ownerA", rid: R2.rid, policy_version: R2.policy_version, policy_digest: R2.policy_digest, actor_ref: "adminA" });
+r = await admin("approve", { owner_ref: "ownerA", rid: R2.rid, policy_version: R2.policy_version, policy_digest: R2.policy_digest, actor_ref: "adminA" });
 ok(r.status === 409, "after a policy change, the old version's approval is refused");
-r = await admin("/lti/admin/approve", { owner_ref: "ownerA", rid: R2.rid, policy_version: edited.policy_version, policy_digest: edited.policy_digest, actor_ref: "adminA" });
+r = await admin("approve", { owner_ref: "ownerA", rid: R2.rid, policy_version: edited.policy_version, policy_digest: edited.policy_digest, actor_ref: "adminA" });
 ok(r.status === 403, "an off-preset policy needs staff approval");
-r = await admin("/lti/admin/staff-approve", { rid: R2.rid, policy_digest: R2.policy_digest, staff_ref: "staff1" });
+r = await admin("staff-approve", { rid: R2.rid, policy_digest: R2.policy_digest, staff_ref: "staff1" });
 ok(r.status === 409, "a staff approval names the current digest only");
-r = await admin("/lti/admin/approve", { owner_ref: "ownerA", rid: R1.rid, policy_version: R1.policy_version, policy_digest: R1.policy_digest, actor_ref: "adminA" });
+r = await admin("approve", { owner_ref: "ownerA", rid: R1.rid, policy_version: R1.policy_version, policy_digest: R1.policy_digest, actor_ref: "adminA" });
 ok(r.status === 200, `a preset-exact policy is approved by the owner's admin (${r.status} ${await r.text()})`);
 // the owner can't be changed, even directly
 let threw = false;
@@ -297,7 +350,7 @@ ok(threw, "a registration's owner is immutable");
   const real = (await db.prepare("SELECT count(*) AS n FROM codes").first()).n;
   ok(live === real, `the codes counter equals the rows (${live}, ${real})`);
   const statuses = [];
-  for (let i = live; i < 21; i++) statuses.push((await admin("/lti/admin/codes", { owner_ref: "ownerQ", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] })).status);
+  for (let i = live; i < 21; i++) statuses.push((await admin("codes", { owner_ref: "ownerQ", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] })).status);
   ok(statuses.slice(0, -1).every((s) => s === 200) && statuses.at(-1) === 429, `the 21st live code is refused (${statuses.join(",")})`);
 }
 
@@ -581,24 +634,24 @@ async function sessionFor(sub, context) {
   const m2 = await reg1();
   ok(m2.persons === m1.persons && m2.person_courses === m1.person_courses + 1, "a second course: same person, a new membership");
   // the restore procedure's hold, then a release
-  r = await admin("/lti/admin/mapping-hold", { rid: R1.rid, staff_ref: "staff1" });
+  r = await admin("mapping-hold", { rid: R1.rid, staff_ref: "staff1" });
   ok(r.status === 200, "mapping-hold is accepted");
   ok((await sessionFor("bob", "course-1")).status === 503, "under the hold, no handle is issued");
-  r = await admin("/lti/admin/mapping-release", { rid: R1.rid, staff_ref: "staff1", epoch_id: "0".repeat(32), reported_seq: 0 });
+  r = await admin("mapping-release", { rid: R1.rid, staff_ref: "staff1", epoch_id: "0".repeat(32), reported_seq: 0 });
   ok(r.status === 409, "release with the wrong epoch is refused");
-  r = await admin("/lti/admin/mapping-release", { rid: R1.rid, staff_ref: "staff1", epoch_id: m2.mapping.epoch_id, reported_seq: m2.mapping.seq + 5 });
+  r = await admin("mapping-release", { rid: R1.rid, staff_ref: "staff1", epoch_id: m2.mapping.epoch_id, reported_seq: m2.mapping.seq + 5 });
   ok(r.status === 200 && (await j(r)).seq > m2.mapping.seq + 5, "release sets the next seq above every reported one");
   ok((await sessionFor("bob", "course-1")).status === 200, "after release, issuance resumes");
   // a rollback (D1's mark above Reg's seq) is detected and holds
   const m3 = await reg1();
   await db.prepare("UPDATE registrations SET mapping_seq = ? WHERE rid = ?").bind(m3.mapping.seq + 100, R1.rid).run();
   ok((await sessionFor("cat", "course-1")).status === 503, "a Reg seq below D1's high-water mark holds the registration");
-  r = await admin("/lti/admin/mapping-release", { rid: R1.rid, staff_ref: "staff1", epoch_id: m3.mapping.epoch_id, reported_seq: 0 });
+  r = await admin("mapping-release", { rid: R1.rid, staff_ref: "staff1", epoch_id: m3.mapping.epoch_id, reported_seq: 0 });
   ok(r.status === 200 && (await sessionFor("cat", "course-1")).status === 200, "release after review lifts it");
 }
 // a lost store, lost handles, and the operator's decisions (CORR-LTI5A-4)
 {
-  r = await admin("/lti/admin/manual", { owner_ref: "ownerM", owner_kind: "organization", staff_ref: "staff1", client_id: "manual-client", deployments: ["dep-1"], policy: { ...R1.policy, issuer: "https://lms.vmtest/m" } });
+  r = await admin("manual", { owner_ref: "ownerM", owner_kind: "organization", staff_ref: "staff1", client_id: "manual-client", deployments: ["dep-1"], policy: { ...R1.policy, issuer: "https://lms.vmtest/m" } });
   const RM = (await j(r)).rid;
   ok(r.status === 200 && !!RM, "a manual registration for the recovery tests");
   const iss2 = "https://lms.vmtest/m";
@@ -616,17 +669,18 @@ async function sessionFor(sub, context) {
   await db.prepare("UPDATE registrations SET mapping_epoch = ?, mapping_seq = 10 WHERE rid = ?").bind("e".repeat(32), RM).run();
   ok((await sessionM("dan")).status === 503, "an empty Reg while D1 has an epoch holds; nothing is issued");
   const P1 = "a1".repeat(16);
-  r = await admin("/lti/admin/reported-handles", { rid: RM, staff_ref: "staff1", handles: [{ seq: 11, handle: P1, kind: "person" }] });
-  ok(r.status === 200 && (await j(r)).lost === 1, "a reported handle with no owner here becomes a lost handle");
-  r = await admin("/lti/admin/mapping-release", { rid: RM, staff_ref: "staff1", epoch_id: "e".repeat(32), reported_seq: 11 });
+  // (a lost handle, as Reg's reconciliation records one: through the test seam, reported-handles being gone)
+  const rc = await j(await tool(`/__test/reconcile?rid=${RM}`, { method: "POST", body: JSON.stringify({ handles: [{ seq: 11, handle: P1, kind: "person" }] }) }));
+  ok(rc.ok === true && rc.value?.lost === 1, `(a handle with no owner here becomes a lost handle: ${JSON.stringify(rc)})`);
+  r = await admin("mapping-release", { rid: RM, staff_ref: "staff1", epoch_id: "e".repeat(32), reported_seq: 11 });
   ok(r.status === 409 && (await j(r)).error === "lost_unresolved", "numeric catch-up alone never releases while a lost handle is unresolved");
-  r = await admin("/lti/admin/lost-handle", { rid: RM, staff_ref: "staff1", seq: 11, handle: P1, kind: "member", decision: "bind", sub: "dan", deployment: "dep-1", context: "course-1" });
+  r = await admin("lost-handle", { rid: RM, staff_ref: "staff1", seq: 11, handle: P1, kind: "member", decision: "bind", sub: "dan", deployment: "dep-1", context: "course-1" });
   ok(r.status === 409 && (await j(r)).error === "mismatch", "a bind naming the wrong kind is refused (astra's kind check)");
-  r = await admin("/lti/admin/lost-handle", { rid: RM, staff_ref: "staff1", seq: 12, handle: P1, kind: "person", decision: "bind", sub: "dan" });
+  r = await admin("lost-handle", { rid: RM, staff_ref: "staff1", seq: 12, handle: P1, kind: "person", decision: "bind", sub: "dan" });
   ok(r.status === 409, "a bind naming the wrong seq is refused");
-  r = await admin("/lti/admin/lost-handle", { rid: RM, staff_ref: "staff1", seq: 11, handle: P1, kind: "person", decision: "bind", sub: "dan" });
+  r = await admin("lost-handle", { rid: RM, staff_ref: "staff1", seq: 11, handle: P1, kind: "person", decision: "bind", sub: "dan" });
   ok(r.status === 200, "the operator binds the lost handle to its subject");
-  r = await admin("/lti/admin/mapping-release", { rid: RM, staff_ref: "staff1", epoch_id: "e".repeat(32), reported_seq: 11 });
+  r = await admin("mapping-release", { rid: RM, staff_ref: "staff1", epoch_id: "e".repeat(32), reported_seq: 11 });
   ok(r.status === 200, "with nothing unresolved, release succeeds");
   const sd = await sessionM("dan");
   const mm = await j(await tool(`/__test/reg?rid=${RM}`));
@@ -640,7 +694,7 @@ async function sessionFor(sub, context) {
   // (the journal write held at first, so the job is observably in progress: the alarm runs at once)
   await gate("erase_journal", true);
   const E1 = "erase-amy-000000001";
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E1, issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E1, issued_at: Date.now(), actor_ref: "adminA" });
   const st = await j(r);
   ok(r.status === 200 && st.state === "courses" && /^[0-9a-f]{32}$/.test(st.person_ref ?? ""), "an erasure starts with the fence and the manifest");
   const P1 = st.person_ref;
@@ -657,15 +711,15 @@ async function sessionFor(sub, context) {
   const c1 = dkey("course", R1.rid, "dep-1", "course-1");
   ok((await j(await tool(`/__test/course?course=${c1}`))).members >= 1, "other members of the course remain");
   // the retry and a new incarnation
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E1, issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E1, issued_at: Date.now(), actor_ref: "adminA" });
   const re = await j(r);
   ok(re.state === "completed" && re.person_ref === P1, "a retry of the same erase_id answers completed for P1");
   ok((await sessionFor("amy", "course-1")).status === 200, "amy can launch again: a new identity, explicitly");
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E1, issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E1, issued_at: Date.now(), actor_ref: "adminA" });
   ok((await j(r)).person_ref === P1 && (await reg1()).persons === after.persons + 1, "retrying P1's erase never touches P2");
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: "erase-stale-0000001", issued_at: Date.now() - 26 * 86400_000, actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: "erase-stale-0000001", issued_at: Date.now() - 26 * 86400_000, actor_ref: "adminA" });
   ok(r.status === 400, "an erase issued over 25 days ago is refused as stale");
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerB", rid: R1.rid, sub: "amy", erase_id: "erase-other-000001", issued_at: Date.now(), actor_ref: "adminB" });
+  r = await admin("erase", { owner_ref: "ownerB", rid: R1.rid, sub: "amy", erase_id: "erase-other-000001", issued_at: Date.now(), actor_ref: "adminB" });
   ok(r.status === 404, "another owner can't erase in this registration");
   // Course.eraseMember is keyed by the exact old handle: an unknown one changes nothing
   const n0 = (await j(await tool(`/__test/course?course=${c1}`))).members;
@@ -673,7 +727,7 @@ async function sessionFor(sub, context) {
   ok(er.ok && (await j(await tool(`/__test/course?course=${c1}`))).members === n0, "eraseMember with an unknown handle answers done and deletes nothing");
   // a second erasure (amy's new incarnation) goes from its courses straight to the journal: no 'external' wait
   const E2 = "erase-amy-000000002";
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E2, issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E2, issued_at: Date.now(), actor_ref: "adminA" });
   const states = new Set();
   for (let i = 0; i < 4; i++) {
     for (const e of (await reg1()).erasures) if (e.erase_id === E2) states.add(e.state);
@@ -684,7 +738,7 @@ async function sessionFor(sub, context) {
   await sessionFor("eve", "course-1");
   const E3 = "erase-eve-000000003";
   await (await mf.getD1Database("LTI_AUDIT", "lti")).prepare("INSERT INTO erase_journal (erase_id, rid, sealed, completed) VALUES (?, ?, 'tampered', 0)").bind(E3, R1.rid).run();
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "eve", erase_id: E3, issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "eve", erase_id: E3, issued_at: Date.now(), actor_ref: "adminA" });
   for (let i = 0; i < 6; i++) await tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
   const j3 = (await reg1()).erasures.find((e) => e.erase_id === E3);
   ok(j3 && j3.state === "journal_pending", "a journal row that doesn't read back identically keeps the job in journal_pending, with everything kept");
@@ -703,7 +757,7 @@ async function sessionFor(sub, context) {
     const m0 = (await j(await tool(`/__test/course?course=${c1}`))).members;
     // (every erasure wake held before it reads a job, so the job is parked before any wake sees it)
     await gate("erase_step", true);
-    r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub, erase_id: id, issued_at: Date.now(), actor_ref: "adminA" });
+    r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub, erase_id: id, issued_at: Date.now(), actor_ref: "adminA" });
     const parked = await j(await tool("/__test/seam", { method: "POST", body: JSON.stringify({ rid: R1.rid, op: { park: { erase_id: id, courses_done } } }) }));
     const mid = (await reg1()).erasures.find((e) => e.erase_id === id);
     const m1 = (await j(await tool(`/__test/course?course=${c1}`))).members;
@@ -741,13 +795,13 @@ async function sessionFor(sub, context) {
   ok(t1.status === 200 && t2.status === 200 && m3.persons === m2.persons + 1 && m3.person_courses === m2.person_courses + 1, `two concurrent first launches give one person and one membership (${m3.persons - m2.persons}, ${m3.person_courses - m2.person_courses})`);
   // erasure admission: the day's limit, the receipt cap (visible refusal), and compaction
   await seam({ admits: 200 });
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "zed-2", erase_id: "erase-cap-00000001", issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "zed-2", erase_id: "erase-cap-00000001", issued_at: Date.now(), actor_ref: "adminA" });
   ok(r.status === 503 && (await j(r)).error === "erasure_capacity", "the 201st erasure of the day is refused visibly");
   await seam({ admits: 0, receipts: { n: 10000, age_ms: 0 } });
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "zed-2", erase_id: "erase-cap-00000002", issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "zed-2", erase_id: "erase-cap-00000002", issued_at: Date.now(), actor_ref: "adminA" });
   ok(r.status === 503 && (await j(r)).error === "erasure_capacity", "with the receipt table full of fresh receipts, an erasure is refused visibly");
   await seam({ receipts: { n: 10000, age_ms: 31 * 86400_000 } });
-  r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "zed-2", erase_id: "erase-cap-00000003", issued_at: Date.now(), actor_ref: "adminA" });
+  r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "zed-2", erase_id: "erase-cap-00000003", issued_at: Date.now(), actor_ref: "adminA" });
   const e3 = await j(r);
   ok(r.status === 200 && (await reg1()).receipts < 10000, "with old receipts, compaction makes room and the erasure goes ahead");
   ok(e3.person_ref === F1, "zed-2's person handle is the value chosen after the injected collision");
@@ -792,9 +846,9 @@ async function sessionFor(sub, context) {
 // ================= CORR-LTIA-2 (astra): a policy edit in flight can't undo a revocation
 {
   await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "policy_update", on: true }) });
-  const edit = admin("/lti/admin/policy", { owner_ref: "ownerA", rid: R2.rid, staff_ref: "staff1", policy: { ...R2.policy, framing_origins: [LMS, "https://extra2.vmtest"] } });
+  const edit = admin("policy", { owner_ref: "ownerA", rid: R2.rid, staff_ref: "staff1", policy: { ...R2.policy, framing_origins: [LMS, "https://extra2.vmtest"] } });
   await new Promise((r) => setTimeout(r, 150));
-  const rv = await admin("/lti/admin/revoke", { owner_ref: "ownerA", rid: R2.rid, actor_ref: "adminA" });
+  const rv = await admin("revoke", { owner_ref: "ownerA", rid: R2.rid, actor_ref: "adminA" });
   await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "policy_update", on: false }) });
   const er = await edit;
   const st = (await db.prepare("SELECT state FROM registrations WHERE rid = ?").bind(R2.rid).first()).state;
@@ -816,12 +870,12 @@ async function sessionFor(sub, context) {
   await db.prepare("DELETE FROM codes").run();
   const wide = { owner_ref: "o".repeat(64), owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] };
   const st = [];
-  for (let i = 0; i < 21; i++) st.push((await admin("/lti/admin/codes", wide)).status);
+  for (let i = 0; i < 21; i++) st.push((await admin("codes", wide)).status);
   c = await q();
   ok(st.slice(0, 20).every((s) => s === 200) && st[20] === 429 && c.count === 20 && c.bytes === 16384 + 20 * 1536, `20 maximum-width codes fit, the 21st is refused (${st.join(",")}; ${c.bytes} B)`);
   await db.prepare("DELETE FROM codes WHERE code_hash IN (SELECT code_hash FROM codes LIMIT 1)").run();
   await db.prepare("UPDATE quota SET cap_bytes = bytes + 1535 WHERE scope = 'env' AND kind = 'codes'").run();
-  ok((await admin("/lti/admin/codes", wide)).status === 429, "the byte predicate binds on its own: 1 B short of a row's charge is refused");
+  ok((await admin("codes", wide)).status === 429, "the byte predicate binds on its own: 1 B short of a row's charge is refused");
   await db.prepare("UPDATE quota SET cap_bytes = 47104 WHERE scope = 'env' AND kind = 'codes'").run();
   // sessions: 20,000 accepted, the 20,001st refused; the store's growth stays inside the allocation
   const cs = "1".repeat(32);
@@ -912,7 +966,7 @@ async function sessionFor(sub, context) {
   const gate = (name, on) => tool("/__test/gate", { method: "POST", body: JSON.stringify({ name, on }) });
   const step = () => tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
   const eraseAll = async (sub, id) => {
-    const r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub, erase_id: id, issued_at: Date.now(), actor_ref: "adminA" });
+    const r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub, erase_id: id, issued_at: Date.now(), actor_ref: "adminA" });
     for (let i = 0; i < 20 && (await reg1()).erasures.some((e) => e.erase_id === id); i++) await step();
     return r;
   };
@@ -959,7 +1013,7 @@ async function sessionFor(sub, context) {
   ok(!(await reg1()).erasures.some((e) => e.erase_id === "erase-ltimap1-a-0001") && plain && /^[0-9a-f]{32,64}$/.test(plain.person_int ?? ""), `CORR-LTIMAP-2: the journal envelope carries its nonce and decrypts with the backup key alone (${JSON.stringify(plain)?.slice(0, 40)})`);
   // CORR-LTIMAP-3: an absent-person erasure doesn't delete the memberships of an incarnation issued while it ran
   await gate("erase_journal", true);
-  let r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "ghost-1", erase_id: "erase-ltimap3-0000001", issued_at: Date.now(), actor_ref: "adminA" });
+  let r = await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "ghost-1", erase_id: "erase-ltimap3-0000001", issued_at: Date.now(), actor_ref: "adminA" });
   ok(r.status === 200 && (await j(r)).person_ref === null, "(an erasure of a subject with no handles yet)");
   const g = await sessionFor("ghost-1", "course-g");
   const before3 = await reg1();
@@ -986,7 +1040,7 @@ async function sessionFor(sub, context) {
   // CORR-LTIMAP-5: reconciliation concurrent with inserts and deletes never leaves a wrong counter
   await db.prepare("DELETE FROM codes").run();
   const ops = [];
-  for (let i = 0; i < 6; i++) ops.push(admin("/lti/admin/codes", { owner_ref: "ownerR", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] }));
+  for (let i = 0; i < 6; i++) ops.push(admin("codes", { owner_ref: "ownerR", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] }));
   ops.push(tool("/__test/scheduled"), tool("/__test/scheduled"));
   await Promise.all(ops);
   await db.prepare("DELETE FROM codes WHERE code_hash IN (SELECT code_hash FROM codes LIMIT 2)").run();
@@ -998,7 +1052,7 @@ async function sessionFor(sub, context) {
   ok((await sessionFor("lim-1", "course-l")).status === 200, "(lim-1 has handles)");
   await tool(`/__test/bucket?rid=${R1.rid}&kind=entitlement&spent=1`);
   const n0 = toCocalc().length;
-  await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "lim-1", erase_id: "erase-limit-a2-00001", issued_at: Date.now(), actor_ref: "adminA" });
+  await admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: "lim-1", erase_id: "erase-limit-a2-00001", issued_at: Date.now(), actor_ref: "adminA" });
   for (let i = 0; i < 20 && (await reg1()).erasures.some((e) => e.erase_id === "erase-limit-a2-00001"); i++) await step();
   await tool(`/__test/bucket?rid=${R1.rid}&kind=entitlement&spent=0`);
   ok(toCocalc().length === n0 && !(await reg1()).erasures.some((e) => e.erase_id === "erase-limit-a2-00001"), `with the entitlement bucket spent, an erasure completes, fetching nothing from cocalc (${toCocalc().length - n0} calls)`);
@@ -1051,7 +1105,7 @@ async function sessionFor(sub, context) {
   // CORR-LTIMAP-6 (astra's repro): 101 concurrent erasures of distinct subjects against the 100-open-job cap
   await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "erase_journal", on: true }) });
   const open0 = (await reg1()).erasures.length;
-  const calls = Array.from({ length: 101 }, (_, i) => admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: `race-${i}`, erase_id: `erase-race-${String(i).padStart(10, "0")}`, issued_at: Date.now(), actor_ref: "adminA" }));
+  const calls = Array.from({ length: 101 }, (_, i) => admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: `race-${i}`, erase_id: `erase-race-${String(i).padStart(10, "0")}`, issued_at: Date.now(), actor_ref: "adminA" }));
   const res = await Promise.all(calls);
   const admitted = res.filter((r) => r.status === 200).length;
   const open1 = (await reg1()).erasures.length;
@@ -1060,7 +1114,7 @@ async function sessionFor(sub, context) {
   for (let i = 0; i < 10 && (await reg1()).erasures.length; i++) await step();
   // the day's cap: at cap-1, three concurrent calls admit exactly one
   await tool("/__test/seam", { method: "POST", body: JSON.stringify({ rid: R1.rid, op: { admits: 199 } }) });
-  const day = await Promise.all([0, 1, 2].map((i) => admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: `day-${i}`, erase_id: `erase-daycap-${String(i).padStart(7, "0")}`, issued_at: Date.now(), actor_ref: "adminA" })));
+  const day = await Promise.all([0, 1, 2].map((i) => admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: `day-${i}`, erase_id: `erase-daycap-${String(i).padStart(7, "0")}`, issued_at: Date.now(), actor_ref: "adminA" })));
   ok(day.filter((r) => r.status === 200).length === 1, `CORR-LTIMAP-6: at the day's cap - 1, three concurrent erasures admit exactly one (${day.map((r) => r.status)})`);
   await tool("/__test/seam", { method: "POST", body: JSON.stringify({ rid: R1.rid, op: { admits: 0 } }) });
   for (let i = 0; i < 10 && (await reg1()).erasures.length; i++) await step();
@@ -1069,14 +1123,14 @@ async function sessionFor(sub, context) {
   const g0 = await reg1();
   await tool("/__test/seam", { method: "POST", body: JSON.stringify({ rid: R1.rid, op: { receipts: { n: 9999 - g0.receipts - g0.erasures.length, age_ms: 0 } } }) });
   await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "erase_journal", on: true }) });
-  const near = await Promise.all(Array.from({ length: 20 }, (_, i) => admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: `near-${i}`, erase_id: `erase-near-${String(i).padStart(10, "0")}`, issued_at: Date.now(), actor_ref: "adminA" })));
+  const near = await Promise.all(Array.from({ length: 20 }, (_, i) => admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: `near-${i}`, erase_id: `erase-near-${String(i).padStart(10, "0")}`, issued_at: Date.now(), actor_ref: "adminA" })));
   const g1 = await reg1();
   ok(near.filter((r) => r.status === 200).length === 1 && g1.receipts + g1.erasures.length === 10000, `LIMIT-STAGEA2-2: with receipts + open jobs at 9,999, 20 concurrent erasures admit exactly 1 (${g1.receipts} receipts + ${g1.erasures.length} open)`);
   // completions concurrent with more starts: a completion trades its open row for its receipt, and nothing else gets in
   await tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "erase_journal", on: false }) });
   let peak = 0;
   for (let i = 0; i < 10; i++) {
-    const [, ...more] = await Promise.all([step(), ...Array.from({ length: 3 }, (_, k) => admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: `mix-${i}-${k}`, erase_id: `erase-mix-${String(i * 3 + k).padStart(11, "0")}`, issued_at: Date.now(), actor_ref: "adminA" }))]);
+    const [, ...more] = await Promise.all([step(), ...Array.from({ length: 3 }, (_, k) => admin("erase", { owner_ref: "ownerA", rid: R1.rid, sub: `mix-${i}-${k}`, erase_id: `erase-mix-${String(i * 3 + k).padStart(11, "0")}`, issued_at: Date.now(), actor_ref: "adminA" }))]);
     const g = await reg1();
     peak = Math.max(peak, g.receipts + g.erasures.length);
     if (more.some((r) => r.status === 200)) peak = Infinity;
@@ -1089,7 +1143,7 @@ async function sessionFor(sub, context) {
 // ================= LIMIT-STAGEA3-1 (daybreak3): the 4 KiB bootstrap bounds are UTF-8 bytes, at every step
 {
   await db.prepare("DELETE FROM codes").run();
-  const code = async () => (await j(await admin("/lti/admin/codes", { owner_ref: "ownerM", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["mb.vmtest"] }))).code;
+  const code = async () => (await j(await admin("codes", { owner_ref: "ownerM", owner_kind: "organization", actor_ref: "a", preset: "moodle", bootstrap_hosts: ["mb.vmtest"] }))).code;
   const enc = new TextEncoder();
   const fill = (base, bytes) => { const room = bytes - enc.encode(base).length; return base + "é".repeat(Math.floor(room / 2)) + "a".repeat(room % 2); };
   const fetched = (path) => seen.some(([u]) => u.startsWith(`https://mb.vmtest${path}`));
@@ -1178,14 +1232,14 @@ async function sessionFor(sub, context) {
 {
   const { createVerify } = await import("node:crypto");
   const shaA = await heldBundle("ownerA"), shaA2 = await heldBundle("ownerA"), shaB = await heldBundle("ownerB");
-  const mkA = async (owner, title, visibility, max_points = 10, sha = owner === "ownerB" ? shaB : shaA) => (await j(await admin("/lti/admin/assignment", { owner_ref: owner, actor_ref: "a", title, runtime_policy: "either", max_points, visibility, bundle_sha: sha, ...(visibility === "public" ? { staff_ref: "staff1" } : {}) }))).aid;
+  const mkA = async (owner, title, visibility, max_points = 10, sha = owner === "ownerB" ? shaB : shaA) => (await j(await admin("assignment", { owner_ref: owner, actor_ref: "a", title, runtime_policy: "either", max_points, visibility, bundle_sha: sha, ...(visibility === "public" ? { staff_ref: "staff1" } : {}) }))).aid;
   const A1 = await mkA("ownerA", "Limits worksheet", "institution");
   const A2 = await mkA("ownerA", "Public primer", "public", 0);
   const A3 = await mkA("ownerB", "B's private quiz", "institution");
   ok([A1, A2, A3].every((a) => /^[0-9a-f]{32}$/.test(a ?? "")), "assignments are created by the admin call");
-  r = await admin("/lti/admin/assignment", { owner_ref: "ownerB", actor_ref: "a", aid: A1, expected_rev: 1, title: "x", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha: shaB });
+  r = await admin("assignment", { owner_ref: "ownerB", actor_ref: "a", aid: A1, expected_rev: 1, title: "x", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha: shaB });
   ok(r.status === 404, "another owner can't revise an assignment");
-  r = await admin("/lti/admin/assignment", { owner_ref: "ownerA", actor_ref: "a", aid: A1, expected_rev: 1, title: "Limits worksheet", runtime_policy: "either", max_points: 10, visibility: "institution", bundle_sha: shaA2 });
+  r = await admin("assignment", { owner_ref: "ownerA", actor_ref: "a", aid: A1, expected_rev: 1, title: "Limits worksheet", runtime_policy: "either", max_points: 10, visibility: "institution", bundle_sha: shaA2 });
   ok((await j(r)).rev === 2, "a revision bumps rev");
   const settings = (over = {}) => ({ deep_link_return_url: `${LMS}/dl/return`, accept_types: ["ltiResourceLink"], accept_presentation_document_targets: ["iframe", "window"], accept_multiple: true, accept_lineitem: true, data: "opaque-xyz", ...over });
   async function dlLaunch(over = {}, roles = [`${M}#Instructor`]) {
@@ -1389,7 +1443,7 @@ async function sessionFor(sub, context) {
   const setCap = (scope, kind, count, bytes) => content.prepare(`UPDATE quota SET cap_count = ?${bytes === undefined ? "" : ", cap_bytes = ?"} WHERE scope = ? AND kind = ?`).bind(...(bytes === undefined ? [count] : [count, bytes]), scope, kind).run();
   const asg = async (body) => {
     await reset();
-    return admin("/lti/admin/assignment", { actor_ref: "a", title: "T", runtime_policy: "either", max_points: 5, visibility: "institution", ...body });
+    return admin("assignment", { actor_ref: "a", title: "T", runtime_policy: "either", max_points: 5, visibility: "institution", ...body });
   };
   // (a client's retry on 429 resolving, after its retry_after: shortened here)
   const asgRetry = async (body) => {
@@ -1439,9 +1493,20 @@ async function sessionFor(sub, context) {
   const mis = await q("SELECT state, deadline, due FROM bundles WHERE owner_ref = ? AND sha = ?", OW, "0".repeat(64));
   ok(res.status === 400 && (await j(res)).error === "bundle_mismatch" && mis?.state === "reserved" && mis.due === mis.deadline + 3600_000, `an upload with a wrong SHA-256 is refused, and its reservation is left for the sweep (${res.status}, ${JSON.stringify(mis)})`);
   res = await put(OW, "synthetic bundle: short", { size: 99 });
-  ok(res.status === 400 && !(await q("SELECT 1 AS x FROM bundles WHERE sha = ?", sha256hex(Buffer.from("synthetic bundle: short")))), "an upload whose body isn't its signed size is refused before anything is reserved");
-  ok((await put(OW, b1, { key: "wrong" })).status === 401, "an upload with a wrong signature is refused");
-  ok((await put(OW, b1, { size: 25 * 1024 * 1024 + 1 })).status === 400, "a bundle over 25 MiB is refused from its signed size");
+  ok(res.status === 400 && !(await q("SELECT 1 AS x FROM bundles WHERE sha = ?", sha256hex(Buffer.from("synthetic bundle: short")))), "an upload whose body isn't its meta's size is refused before anything is reserved");
+  {
+    // (no public upload route: PUT /lti/admin/bundle answers 404, keeps no request id and reserves nothing)
+    const meta = JSON.stringify({ actor_ref: "a", owner_ref: OW, request_id: "bundlenoroute000001", sha256: sha256hex(Buffer.from("synthetic bundle: no route")), size: 26 });
+    const nr = await tool("/lti/admin/bundle", { method: "PUT", headers: { "x-lti-time": String(Date.now()), "x-lti-signature": "0".repeat(64), "x-lti-meta": meta }, body: "synthetic bundle: no route" });
+    ok(nr.status === 404 && !(await db.prepare("SELECT 1 AS x FROM admin_requests WHERE request_id = 'bundlenoroute000001'").first()) && !(await q("SELECT 1 AS x FROM bundles WHERE sha = ?", sha256hex(Buffer.from("synthetic bundle: no route")))), "an upload to the former PUT route is answered 404, with nothing kept or reserved");
+    // (bytes not of their meta's size, handed to the tool anyway: the stream's bound refuses them; nothing is held)
+    await reset();
+    const sb = "synthetic bundle: short stream";
+    const lr = await putBundle(OW, sb, { size: 99, pass: true });
+    const lrow = await q("SELECT state FROM bundles WHERE owner_ref = ? AND sha = ?", OW, sha256hex(Buffer.from(sb)));
+    ok(lr.status === 400 && (await j(lr)).error === "bundle_mismatch" && lrow?.state === "reserved", `bytes short of their meta's size are refused by the tool's own bound, and not held: the reservation is the sweep's (${lr.status}, ${lrow?.state})`);
+  }
+  ok((await put(OW, b1, { size: 25 * 1024 * 1024 + 1 })).status === 400, "a bundle over 25 MiB is refused from its meta's size");
   // another owner's hash is no bundle of yours
   res = await asg({ owner_ref: "ownerV", bundle_sha: s1 });
   ok(res.status === 404 && (await j(res)).error === "no_bundle" && !(await q("SELECT 1 AS x FROM owners WHERE owner_ref = 'ownerV'")), "another owner's hash is answered no_bundle, and nothing is written");
@@ -1512,7 +1577,7 @@ async function sessionFor(sub, context) {
   ok(res.status === 200 && body.rev === 1 && (await q("SELECT refs FROM bundles WHERE owner_ref = ? AND sha = ?", OW, sA)).refs === 1, "creation makes rev 1, and its revision holds its bundle");
   // two simultaneous revisions from base 1
   await reset();
-  const rev1 = (title, request_id = rqid()) => admin("/lti/admin/assignment", { owner_ref: OW, actor_ref: "a", aid, expected_rev: 1, title, runtime_policy: "either", max_points: 5, visibility: "institution", bundle_sha: sA2, request_id });
+  const rev1 = (title, request_id = rqid()) => admin("assignment", { owner_ref: OW, actor_ref: "a", aid, expected_rev: 1, title, runtime_policy: "either", max_points: 5, visibility: "institution", bundle_sha: sA2, request_id });
   const [x, y] = await Promise.all([rev1("X"), rev1("Y")]);
   ok([x.status, y.status].sort().join() === "200,409", `two simultaneous revisions from base 1: one 200, one 409 (${x.status}, ${y.status})`);
   const snap = async () => JSON.stringify([await q("SELECT rev, revs, title, bundle_sha FROM assignments WHERE aid = ?", aid), await qa("SELECT rev, bundle_sha FROM assignment_revisions WHERE aid = ? ORDER BY rev", aid), await qa("SELECT sha, refs FROM bundles WHERE owner_ref = ? ORDER BY sha", OW)]);
