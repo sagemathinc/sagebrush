@@ -232,7 +232,8 @@ def _engine(x):
 def _mag10(a):
     """The i with 0.1 <= a/10**i < 1, for a positive Fraction."""
     from fractions import Fraction
-    i = len(str(a.numerator // a.denominator)) if a >= 1 else 0
+    # (from the bit lengths, within a step or two, so a tiny or huge a costs a few powers, not one per digit)
+    i = int((a.numerator.bit_length() - a.denominator.bit_length()) * 0.30102999566398120)
     while a < Fraction(10) ** (i - 1):
         i -= 1
     while a >= Fraction(10) ** i:

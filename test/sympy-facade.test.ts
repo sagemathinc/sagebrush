@@ -91,6 +91,7 @@ print(diff(3, (X, 2**32)), diff(X**4, (X, 2**32)), diff(X**4, Y, (X, 10**9)), di
 print(diff(Float(0.0), (X, 0)), diff(X, (X, 0)) is X, diff(X**4, (X, Integer(2))), diff(X**4*Y, X, Y, (X, 2)), diff(True, X))
 r2 = Integer(2)**(Integer(1)/2)
 print(round((r2 - Integer(141421356)/10**8)*10**8, 8), round((r2 - Integer(1414213562373095)/10**15)*10**15, 4), diff(X**2, (X + 1, 0)), diff(X**2, X, (X + 1, 0)))
+print(round((1 + r2)**(-10**6)), round((1 + r2)**1000 / 10**383, 2))
 for f in (lambda: round(third, True), lambda: round(third, 2.0), lambda: diff(X**4, (X, 2), 0), lambda: diff(X**4*Y, X, 2, 2),
           lambda: diff(X**4, 2), lambda: diff(X**4, (X, -1)), lambda: diff(X**4, X, -1), lambda: diff(X**4, (X, True)),
           lambda: diff(X, X, Y + 1), lambda: diff(3, X + 1)):
@@ -111,6 +112,7 @@ for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0)), 
     "0 0 0 X**4 3 3.50000000000000",
     "0.0 True 12*X**2 24*X 0",
     "0.23730950 0.0488 X**2 2*X",
+    "0 0.60",
     "ValueError True is not an integer",
     "ValueError 2.0 is not an integer",
     "TypeError tuple (X, 2) followed by number 0",
