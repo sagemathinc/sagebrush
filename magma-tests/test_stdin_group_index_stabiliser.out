@@ -44,3 +44,21 @@ Runtime error in 'Stabiliser': Cannot compute stabilizer of this object
         22, 23)
 ]
 3 0
+Permutation group G acting on a set of cardinality 5
+    (1, 2, 3, 4, 5)
+Permutation group H acting on a set of cardinality 5
+Order = 5
+    (1, 2, 3, 4, 5)
+Permutation group K acting on a set of cardinality 5
+Order = 5
+    (1, 2, 3, 4, 5)
+
+>> i := Index(B, A);
+             ^
+Runtime error in 'Index': Argument is not a subgroup
+
+Permutation group A acting on a set of cardinality 5
+    (1, 2, 3, 4, 5)
+Permutation group B acting on a set of cardinality 5
+Order = 2
+    (1, 2)
