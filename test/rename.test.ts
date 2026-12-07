@@ -501,7 +501,7 @@ test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the
   assert.equal(run(["x=1", "x=var(\n 'x'\n)", "print(x)"], "sage")?.c1, `x${P}2=SR.var(\n 'x'\n)`);
   assert.equal(run(["x=1", "x=var('x', latex_name='x(t)')", "print(x)"], "sage")?.c1, `x${P}2=SR.var('x', latex_name='x(t)')`);
   assert.equal(run(["x=1", "var('x')\nx=2", "print(x)"], "sage")?.c1, `x${P}2 = SR.var('x')\nx${P}2=2`);
-  assert.equal(run(["x=1", "var('x y')", "print(x, y)"], "sage")?.c1, `x${P}2, y = SR.var('x y')`);
+  assert.equal(run(["x=1", "x=2\nvar('x')  # a symbol", "print(x)"], "sage")?.c1, `x${P}2=2\nx${P}2 = SR.var('x')  # a symbol`);
   // (inside brackets a line-start var() is an argument or an item, not a statement: refused)
   assert.equal(run(["x=1", "x=2\nprint(\nvar('x'))", "print(x)"], "sage"), null);
   // 4: a function's own var is not the notebook's; a function's `global var` is
