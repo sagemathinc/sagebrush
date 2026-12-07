@@ -25,6 +25,7 @@ ok((await get(`https://p-${K}.sagebrushusercontent.com:8443/`)).status === 404, 
 ok((await get(`http://p-${K}.sagebrushusercontent.com/`)).status === 404, "plain http: 404");
 for (const m of ["POST", "PUT", "DELETE", "OPTIONS"]) ok((await get(`https://p-${K}.sagebrushusercontent.com/`, m)).status === 405, `${m}: 405`);
 ok(asked.length === n, "no refused request reached the assets binding");
+ok(!r.headers.has("set-cookie"), "sec2 U1: the served answer sets no cookie (the build's _headers refuse one: web/cocalc-entry.mts)");
 ok(HOST_RE.test(`p-${K}.sagebrushusercontent.com`) && !HOST_RE.test(`p-${K}.sagebrushusercontent.com.`), "HOST_RE: exact, anchored");
 
 console.log(failures ? `${failures} FAILED` : "all passed");

@@ -79,7 +79,10 @@ export function entryHeaders(site: string): string {
     }
     out.push(...r.lead, r.path, ...headers);
   }
-  return out.concat(tail).join("\n");
+  const text = out.concat(tail).join("\n");
+  // (sec2 U1: a project page sets no cookie; the assets binding applies these headers to every answer)
+  if (/^\s+Set-Cookie\s*:/im.test(text)) throw new Error("_headers: a Set-Cookie on the project entry (sec2 U1)");
+  return text;
 }
 
 /** The notebook page, saying it is the entry. */
