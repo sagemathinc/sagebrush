@@ -527,6 +527,35 @@ def is_vector(sess, call, args):
 
 SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
 SETTABLE_OPTIONS = ("digits", "scipen", "width", "max.print", "OutDec", "expressions", "warnPartialMatchArgs") + SIGNIF_OPTIONS
+# (R's own options: every name ?options documents and every one a vanilla R 4.5.3 session sets. Each
+# changes what R does, so one Rill doesn't implement is refused, never stored and ignored)
+R_OPTIONS = frozenset((
+    "add.smooth", "askYesNo", "BioC_mirror", "bitmapType", "browser", "browserNLdisabled", "catch.script.errors",
+    "CBoundsCheck", "ccaddress", "check.bounds", "checkPackageLicense", "citation.bibtex.max", "conflicts.policy",
+    "continue", "contrasts", "de.cellwidth", "defaultPackages", "demo.ask", "deparse.cutoff", "deparse.max.lines",
+    "device", "device.ask.default", "digits", "digits.secs", "download.file.extra", "download.file.method",
+    "dvipscmd", "echo", "editor", "encoding", "error", "example.ask", "expressions", "help.htmlmath", "help.htmltoc",
+    "help.ports", "help.search.types", "help.try.all.packages", "help_type", "HTTPUserAgent", "install.lock",
+    "install.packages.check.source", "install.packages.compile.from.source", "internet.info", "interrupt",
+    "keep.parse.data", "keep.parse.data.pkgs", "keep.source", "keep.source.pkgs", "locatorBell", "mailer", "matprod",
+    "max.contour.segments", "max.print", "mc.cores", "menu.graphics", "na.action", "Ncpus", "nwarnings", "OutDec",
+    "pager", "papersize", "PCRE_limit_recursion", "PCRE_study", "PCRE_use_JIT", "pdfviewer", "pkgType", "printcmd",
+    "prompt", "repos", "rl_word_breaks", "scipen", "setWidthOnResize", "show.coef.Pvalues", "show.error.locations",
+    "show.error.messages", "show.nls.convergence", "show.signif.stars", "showErrorCalls", "showNCalls",
+    "showWarnCalls", "str", "str.dendrogram.last", "texi2dvi", "timeout", "topLevelEnvironment",
+    "traceback.max.lines", "ts.eps", "ts.S.compat", "unzip", "url.method", "useFancyQuotes", "verbose", "warn",
+    "warn.FPU", "warning.expression", "warning.length", "warnPartialMatchArgs", "warnPartialMatchAttr",
+    "warnPartialMatchDollar", "width", "windowsTimeouts"))
+# (the Jupyter R kernel's display options, which Rill's notebook display doesn't read: refused like R's own)
+DISPLAY_OPTIONS = ("jupyter.rich_display", "jupyter.plot_mimetypes", "jupyter.plot_scale")
+
+
+def option_refused(name):
+    """Whether options(name =) is refused: an R or display option Rill doesn't implement. Any other name
+    (a user's own, or a package's Rill doesn't provide) is only stored, as R stores it."""
+    if name in SETTABLE_OPTIONS:
+        return False
+    return name in R_OPTIONS or name in DISPLAY_OPTIONS or name.startswith("repr.")
 
 
 def options(sess, call, args):
@@ -591,8 +620,12 @@ def options(sess, call, args):
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] == "."):
                 raise NotSupported('options(OutDec =) other than "."')
             sess.options[name] = v.data[0]
-        else:
+        elif option_refused(name):
             raise NotSupported("options(%s =)" % name)
+        elif v is NULL:
+            sess.options.pop(name, None)
+        else:
+            sess.options[name] = v
     sess.visible = False
     return OLD_OPTIONS
 

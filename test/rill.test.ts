@@ -2207,6 +2207,49 @@ print(json.dumps(r))
   });
 });
 
+// options() stores a name R doesn't use itself (rill-tests/access/test_4.R); an R option Rill doesn't implement, or
+// a front end's display option, stays refused before any argument runs, never stored and ignored
+test("options: other names are stored and removed; R's own and display options Rill lacks are refused first", () => {
+  const got = py(`
+import json
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+r = {}
+for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)', 'options(never.set = NULL)',
+            'options(warn = (b <- 1))', 'options(stay = 1, na.action = (c <- 1))', 'options(repr.plot.width = (d <- 4))',
+            'options(jupyter.rich_display = (e <- FALSE))', 'options(jupyter.pager_classes = "x")'):
+    out.clear()
+    try:
+        for e in parse(src):
+            s.evaluate(e)
+        r[src] = ["ok", "".join(out), s.visible]
+    except RError as e:
+        r[src] = ["error", "".join(out), e.message]
+    except NotSupported as e:
+        r[src] = ["refused", "".join(out), str(e)]
+r["assigned"] = sorted(k for k in "abcde" if k in s.globals)
+r["stored"] = sorted(k for k in s.options if k in ("my.flag", "z", "never.set", "warn", "stay", "na.action",
+                                                 "repr.plot.width", "jupyter.rich_display", "jupyter.pager_classes"))
+r["flag"] = s.options["my.flag"].data
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    "options(my.flag = (a <- TRUE))": ["ok", "", false],
+    "options(z = 1); options(z = NULL)": ["ok", "", false],
+    "options(never.set = NULL)": ["ok", "", false],
+    "options(warn = (b <- 1))": ["refused", "", "options(warn =)"],
+    "options(stay = 1, na.action = (c <- 1))": ["refused", "", "options(na.action =)"],
+    "options(repr.plot.width = (d <- 4))": ["refused", "", "options(repr.plot.width =)"],
+    "options(jupyter.rich_display = (e <- FALSE))": ["refused", "", "options(jupyter.rich_display =)"],
+    'options(jupyter.pager_classes = "x")': ["ok", "", false],
+    assigned: ["a"],
+    stored: ["jupyter.pager_classes", "my.flag"],
+    flag: [true],
+  });
+});
+
 // (an engine review of #999) an infinite subscript, scipen, power or colon end reached Python's int(inf), and its
 // OverflowError escaped as a host traceback.  Through the CLI each is R's own answer (rill-tests/access/, the
 // index-inf, options-scipen, power- and colon- rows), and no Python error reaches stderr

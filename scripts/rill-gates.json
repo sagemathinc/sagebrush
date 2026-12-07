@@ -348,7 +348,7 @@
   },
   "builtin:options": {
    "decision": "internal",
-   "why": "sets the session's own print options (digits, scipen), checked as R checks them: no host effect"
+   "why": "sets the session's own print options (digits, scipen), checked as R checks them, and stores any name R and the display don't use (a user's or a package's) in the session's option table, read by nothing: no host effect"
   },
   "builtin:order": {
    "decision": "internal",
@@ -520,7 +520,7 @@
   },
   "preflight:options": {
    "decision": "refused",
-   "why": "listing all options, unnamed arguments, and options outside the supported print settings are refused before any argument is evaluated"
+   "why": "listing all options, unnamed arguments, an R option (?options, or set by vanilla R) outside the supported print settings, and the Jupyter R kernel's display options (repr.*, jupyter.rich_display, jupyter.plot_mimetypes, jupyter.plot_scale) are refused before any argument is evaluated"
   },
   "preflight:print": {
    "decision": "refused",

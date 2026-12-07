@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "options-own-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "options-front-end-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "set\n"
+  },
+  {
+   "id": "options-two-own-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "two\n"
+  },
+  {
+   "id": "options-own-name-replaced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replaced\n"
+  },
+  {
+   "id": "options-own-name-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "removed\n"
+  },
+  {
+   "id": "options-unset-name-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "nothing to remove\n"
+  },
+  {
+   "id": "options-own-name-with-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.14\n"
+  },
+  {
+   "id": "options-own-name-old-value-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "kept\n"
+  },
+  {
+   "id": "options-own-name-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "options-own-name-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  }
+ ],
+ "file": "rill-tests/access/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}
