@@ -9,6 +9,9 @@ DATA = r'''
 TIPS = pd.DataFrame({
     "day": ["Thu", "Fri", "Sat", "Sun", "Thu", "Fri", "Sat", "Sun", "Sat", "Sun", "Thu", "Sat"],
     "sex": ["M", "F", "M", "F", "F", "M", "M", "F", "F", "M", "M", "F"],
+    "time": ["Lunch", "Lunch", "Dinner", "Dinner", "Lunch", "Dinner", "Dinner", "Dinner", "Lunch", "Dinner", "Lunch",
+             "Dinner"],
+    "smoker": ["Yes", "No", "No", "Yes", "No", "No", "Yes", "No", "Yes", "No", "No", "Yes"],
     "bill": [10.5, 22.25, 15.0, 30.75, 12.0, 8.5, 25.0, 19.5, 17.25, 28.0, 14.5, 21.0],
     "tip": [1.5, 3.0, 2.25, 5.0, 2.0, 1.0, 4.5, 3.5, 2.75, 4.0, 2.5, 3.25],
     "size": [2, 3, 2, 4, 2, 1, 4, 3, 2, 4, 2, 3],
@@ -72,6 +75,28 @@ def styled(ax):
                                       float(matplotlib.colors.to_rgba(h.get_markerfacecolor())[3])]}
                                   for h in lg.legend_handles]
     return {"coll": coll(c), "marks": marks, "frame": frame(ax), "legend": legend(ax), "handles": hs}
+def relgeom(g):
+    # (a relplot's grid: each facet's points, markers, axes and title, and the figure's legend: its title, texts and
+    # entries)
+    lg = g.legend
+    hs = None if lg is None else [{"title": True} if h.get_markersize() == 0 else
+                                  {"marker": str(h.get_marker()), "ms": float(h.get_markersize()),
+                                   "color": [float(v) for v in matplotlib.colors.to_rgba(h.get_markerfacecolor())][:3]
+                                   + [float(h.get_alpha()) if h.get_alpha() is not None else
+                                      float(matplotlib.colors.to_rgba(h.get_markerfacecolor())[3])]}
+                                  for h in lg.legend_handles]
+    facets = []
+    for ax in g.axes.flat:
+        f = {"frame": frame(ax), "title": ax.get_title()}
+        if ax.collections:
+            c = ax.collections[0]
+            paths, n = c.get_paths(), len(c.get_offsets())
+            f["coll"] = coll(c)
+            f["marks"] = [_mname(q) for q in paths] if len(paths) > 1 else [_mname(paths[0])] * n
+        facets.append(f)
+    return {"shape": list(g.axes.shape), "facets": facets,
+            "legend": None if lg is None else {"title": lg.get_title().get_text(), "texts": [t.get_text() for t in lg.get_texts()],
+                                               "handles": hs}}
 def legface(ax):
     # (each legend marker's face color, its alpha the marker's own if it has one, as drawn)
     out = []
@@ -219,6 +244,24 @@ def styled(ax):
                                   {"marker": str(h._prim.options.get("marker", "o")), "ms": 2 * h._prim.options["legend_r"] / PT,
                                    "color": _rgba(h._prim.options["color"])} for h in lg.legend_handles]
     return {"coll": coll(p), "marks": marks, "frame": frame(ax), "legend": legend(ax), "handles": hs}
+def relgeom(g):
+    lg = g.legend
+    hs = None if lg is None else [{"title": True} if not h._prim.options.get("legend_r") else
+                                  {"marker": str(h._prim.options.get("marker", "o")), "ms": 2 * h._prim.options["legend_r"] / PT,
+                                   "color": _rgba(h._prim.options["color"])} for h in lg.legend_handles]
+    facets = []
+    for ax in g.axes.flat:
+        f = {"frame": frame(ax), "title": ax.get_title()}
+        pts = _kind(ax, "Points")
+        if pts:
+            p = pts[0]
+            o = p.options
+            f["coll"] = coll(p)
+            f["marks"] = [str(m) for m in o["markers"]] if o.get("markers") else [str(o.get("marker", "o"))] * len(p.xs)
+        facets.append(f)
+    return {"shape": list(g.axes.shape), "facets": facets,
+            "legend": None if lg is None else {"title": lg.get_title().get_text(), "texts": [t.get_text() for t in lg.get_texts()],
+                                               "handles": hs}}
 def legface(ax):
     return [_rgba(h._prim.options["color"]) for h in ax.get_legend().legend_handles]
 '''
@@ -526,6 +569,35 @@ out = styled(ax)
     ('scatter-hue-style-size-alpha', r'''
 ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="day", style="sex", size="tip", alpha=0.5, legend="full")
 out = styled(ax)
+'''),
+    ('relplot-front-page', r'''
+g = sns.relplot(data=TIPS, x="bill", y="tip", col="time", hue="smoker", style="smoker", size="size")
+out = relgeom(g)
+'''),
+    ('relplot-row-col', r'''
+g = sns.relplot(data=TIPS, x="bill", y="tip", row="sex", col="time", hue="day", height=3, aspect=1.2)
+out = relgeom(g)
+'''),
+    ('relplot-col-wrap', r'''
+g = sns.relplot(data=TIPS, x="bill", y="tip", col="day", col_wrap=3, size="size", col_order=["Sun", "Sat", "Fri", "Thu"])
+out = relgeom(g)
+'''),
+    ('relplot-hue-num-legend-false', r'''
+g = sns.relplot(data=TIPS, x="bill", y="tip", col="smoker", hue="size", legend=False)
+out = relgeom(g)
+'''),
+    ('relplot-one-facet-hue-num-brief', r'''
+g = sns.relplot(data=TIPS, x="bill", y="tip", hue="tip")
+out = relgeom(g)
+out["ax_title"] = g.ax.get_title()
+'''),
+    ('relplot-style-color-alpha', r'''
+g = sns.relplot(data=TIPS, x="bill", y="tip", col="sex", style="day", color="g", alpha=0.5, s=60)
+out = relgeom(g)
+'''),
+    ('relplot-unshared', r'''
+g = sns.relplot(data=TIPS, x="bill", y="tip", col="time", facet_kws={"sharex": False, "sharey": False})
+out = relgeom(g)
 '''),
     ('scatter-size-binary-bool', r'''
 ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], size=[True, False, True], style=[True, False, False])

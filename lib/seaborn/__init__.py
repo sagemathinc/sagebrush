@@ -36,7 +36,7 @@ def _unsupported(name):
     return NotImplementedError("seaborn.%s is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, "
                                "set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, "
                                "kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, "
-                               "jointplot, heatmap, load_dataset, get_dataset_names)" % name)
+                               "relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)" % name)
 
 
 def __getattr__(name):
@@ -635,27 +635,270 @@ def kdeplot(data=None, *, x=None, y=None, hue=None, weights=None, palette=None, 
 
 
 class FacetGrid:
-    """What displot returns: one Axes (row, col and hue facets are not in Sagebrush), its figure, and set()."""
+    """seaborn's grid of Axes, one per facet: a row per level of `row`, a column per level of `col` (wrapped after
+    col_wrap columns), each height inches high and height * aspect wide, sharing their axes (sharex, sharey); the
+    facets' titles ("col = level", "row = level | col = level"), the axis labels on the outer Axes, and a legend
+    outside the grid on the right (add_legend), the figure widened for it.  What relplot and displot return.
+    seaborn's own hue of a FacetGrid, hue_kws, margin_titles, subplot_kws and gridspec_kws are not in Sagebrush;
+    the Axes keep their frame whole (despine draws nothing)."""
 
-    def __init__(self, fig, ax):
-        self.figure = self.fig = fig
-        self.ax = ax
-        self.axes = np.array([[ax]], dtype=object)
+    def __init__(self, data, *, row=None, col=None, hue=None, col_wrap=None, sharex=True, sharey=True, height=3,
+                 aspect=1, palette=None, row_order=None, col_order=None, hue_order=None, hue_kws=None, dropna=False,
+                 legend_out=True, despine=True, margin_titles=False, xlim=None, ylim=None, subplot_kws=None,
+                 gridspec_kws=None):
+        for name, value in (("hue", hue), ("hue_kws", hue_kws), ("subplot_kws", subplot_kws),
+                            ("gridspec_kws", gridspec_kws)):
+            if value is not None:
+                raise _unsupported("FacetGrid(%s=...)" % name)
+        if margin_titles:
+            raise _unsupported("FacetGrid(margin_titles=True)")
+        if row is not None and col_wrap is not None:
+            raise ValueError("Cannot use `row` and `col_wrap` together.")
+        self.data = data
+        self._row_var, self._col_var, self._col_wrap, self._legend_out = row, col, col_wrap, legend_out
+        self.row_names = self._names(row, row_order)
+        self.col_names = self._names(col, col_order)
+        self.hue_names = None
+        self._hue_var = None
+        self._legend_data = {}
+        self._legend = None
+        self._tight_layout_rect = [0, 0, 1, 1]
+        nrow, ncol = max(1, len(self.row_names)), max(1, len(self.col_names))
+        n = nrow * ncol
+        if col_wrap is not None:
+            n = ncol
+            ncol, nrow = col_wrap, -(-ncol // col_wrap)
+        self._nrow, self._ncol, self._n = nrow, ncol, n
+        figsize = (ncol * height * aspect, nrow * height)
+        if col_wrap is None:
+            fig, axes = plt.subplots(nrow, ncol, figsize=figsize, sharex=sharex, sharey=sharey, squeeze=False)
+        else:
+            # (only the facets' Axes, in rows of col_wrap, as seaborn's; the shared ones' inner tick labels hidden)
+            fig = plt.figure(figsize=figsize)
+            flat = []
+            for i in range(n):
+                first = flat[0] if flat else None
+                flat.append(fig.add_subplot(nrow, ncol, i + 1, sharex=first if sharex and first else None,
+                                            sharey=first if sharey and first else None))
+            for i, ax in enumerate(flat):
+                if sharex and i + col_wrap < n:
+                    ax.tick_params(labelbottom=False)
+                if sharey and i % col_wrap:
+                    ax.tick_params(labelleft=False)
+            axes = np.empty(n, dtype=object)
+            for i, ax in enumerate(flat):
+                axes[i] = ax
+        self._figure = fig
+        self._axes = axes
+        for ax in self._axes.flat:
+            if xlim is not None:
+                ax.set_xlim(xlim)
+            if ylim is not None:
+                ax.set_ylim(ylim)
+        self.set_titles()
+        self.tight_layout()
 
-    def set(self, **kw):
-        for k, v in kw.items():
-            getattr(self.ax, "set_" + k)(v)
+    def _names(self, var, order):
+        if var is None:
+            return []
+        values = _column(self.data, var).tolist()
+        return _level_order(values, order if order is not None else _known_order(self.data, var))
+
+    @classmethod
+    def _one(cls, fig, ax):
+        """a grid of one Axes already made (displot's)"""
+        g = cls.__new__(cls)
+        g.data, g._row_var, g._col_var, g._col_wrap, g._legend_out = None, None, None, None, True
+        g.row_names, g.col_names, g.hue_names, g._hue_var = [], [], None, None
+        g._legend_data, g._legend, g._tight_layout_rect = {}, None, [0, 0, 1, 1]
+        g._nrow = g._ncol = g._n = 1
+        g._figure = fig
+        g._axes = np.empty((1, 1), dtype=object)
+        g._axes[0, 0] = ax
+        return g
+
+    @property
+    def figure(self):
+        return self._figure
+
+    fig = figure
+
+    @property
+    def axes(self):
+        """The Axes: an array of rows and columns, a flat one with col_wrap."""
+        return self._axes
+
+    @property
+    def ax(self):
+        """The one Axes, when there are no facets."""
+        if self._axes.shape == (1, 1):
+            return self._axes[0, 0]
+        raise AttributeError("Use the `.axes` attribute when facet variables are assigned.")
+
+    @property
+    def axes_dict(self):
+        """Each facet's Axes by its level (a (row, col) pair of them with both)."""
+        if self._row_var is not None and self._col_var is not None:
+            return {(r, c): self._axes[i, j] for i, r in enumerate(self.row_names) for j, c in enumerate(self.col_names)}
+        names = self.row_names if self._row_var is not None else self.col_names
+        return dict(zip(names, self._axes.flat))
+
+    @property
+    def legend(self):
+        """The legend add_legend drew, or None."""
+        return self._legend
+
+    def _facets(self):
+        """[(Axes, row level or None, col level or None, the rows' positions in the data)], facet by facet"""
+        rows = list(range(len(self.data))) if self.data is not None else []
+        rv = _column(self.data, self._row_var).tolist() if self._row_var is not None else None
+        cv = _column(self.data, self._col_var).tolist() if self._col_var is not None else None
+        out = []
+        for i, r in enumerate(self.row_names or [None]):
+            for j, c in enumerate(self.col_names or [None]):
+                k = j if self._col_wrap is not None else None
+                ax = self._axes.flat[k] if k is not None else self._axes[i, j]
+                keep = [n for n in rows if (rv is None or rv[n] == r) and (cv is None or cv[n] == c)]
+                out.append((ax, r, c, keep))
+        return out
+
+    def facet_data(self):
+        """((row index, column index, 0), the facet's rows) for each facet, as seaborn's"""
+        for n, (ax, r, c, keep) in enumerate(self._facets()):
+            i = self.row_names.index(r) if r is not None else 0
+            j = self.col_names.index(c) if c is not None else 0
+            yield (i, j, 0), self.data.iloc[keep]
+
+    def map_dataframe(self, func, *args, **kwargs):
+        """func(*args, data=the facet's rows, **kwargs) on each facet's Axes (the current one while it draws)"""
+        for ax, r, c, keep in self._facets():
+            plt.sca(ax)
+            func(*args, data=self.data.iloc[keep], **kwargs)
+        # (the axis labels: the positional variables, else x= and y=, as seaborn's)
+        labels = [kwargs.get("x"), kwargs.get("y")]
+        for i, v in enumerate(args[:2]):
+            labels[i] = v
+        self.set_axis_labels(*labels)
+        self.tight_layout()
         return self
 
-    def set_axis_labels(self, x_var=None, y_var=None, **kw):
-        _labels(self.ax, x_var, y_var)
+    def map(self, func, *args, **kwargs):
+        """func(the facet's column of each name in args..., **kwargs) on each facet's Axes"""
+        for ax, r, c, keep in self._facets():
+            plt.sca(ax)
+            sub = self.data.iloc[keep]
+            func(*[sub[a] for a in args], **kwargs)
+        self.set_axis_labels(*args[:2])
+        self.tight_layout()
         return self
 
-    def set_titles(self, template=None, **kw):
+    def _bottom(self):
+        if self._col_wrap is None:
+            return list(self._axes[-1, :])
+        n, w = self._n, self._col_wrap
+        return [ax for i, ax in enumerate(self._axes.flat) if i + w >= n]
+
+    def _left(self):
+        if self._col_wrap is None:
+            return list(self._axes[:, 0])
+        return [ax for i, ax in enumerate(self._axes.flat) if i % self._col_wrap == 0]
+
+    def set_axis_labels(self, x_var=None, y_var=None, **kwargs):
+        """The x label on the bottom row's Axes, the y label on the left column's; the others' cleared (unless
+        clear_inner=False)"""
+        clear_inner = kwargs.pop("clear_inner", True)
+        if x_var is not None:
+            self.set_xlabels(x_var, clear_inner=clear_inner, **kwargs)
+        if y_var is not None:
+            self.set_ylabels(y_var, clear_inner=clear_inner, **kwargs)
         return self
 
-    def savefig(self, *args, **kw):
-        self.figure.savefig(*args, **kw)
+    def set_xlabels(self, label=None, clear_inner=True, **kwargs):
+        bottom = self._bottom()
+        for ax in self._axes.flat:
+            if any(ax is b for b in bottom):
+                ax.set_xlabel(label if label is not None else "", **kwargs)
+            elif clear_inner:
+                ax.set_xlabel("")
+        return self
+
+    def set_ylabels(self, label=None, clear_inner=True, **kwargs):
+        left = self._left()
+        for ax in self._axes.flat:
+            if any(ax is b for b in left):
+                ax.set_ylabel(label if label is not None else "", **kwargs)
+            elif clear_inner:
+                ax.set_ylabel("")
+        return self
+
+    def set_titles(self, template=None, **kwargs):
+        """Each facet's title: "{row_var} = {row_name} | {col_var} = {col_name}", or the parts it has (row_template=
+        and col_template= for each part)"""
+        row_template = kwargs.pop("row_template", None) or "{row_var} = {row_name}"
+        col_template = kwargs.pop("col_template", None) or "{col_var} = {col_name}"
+        if template is None:
+            if self._row_var is None:
+                template = col_template
+            elif self._col_var is None:
+                template = row_template
+            else:
+                template = " | ".join([row_template, col_template])
+        for ax, r, c, keep in self._facets():
+            if self._row_var is None and self._col_var is None:
+                continue
+            ax.set_title(template.format(row_var=self._row_var, row_name=r, col_var=self._col_var, col_name=c),
+                         **kwargs)
+        return self
+
+    def set(self, **kwargs):
+        for ax in self._axes.flat:
+            ax.set(**kwargs)
+        return self
+
+    def add_legend(self, legend_data=None, title=None, label_order=None, adjust_subtitles=False, **kwargs):
+        """A legend of legend_data's handles ({label: handle}) in label_order: outside the grid on the right, the
+        figure widened by the legend's width (legend_out), else in the first Axes"""
+        if legend_data is None:
+            legend_data = self._legend_data
+        if label_order is None:
+            label_order = list(legend_data.keys()) if self.hue_names is None else list(self.hue_names)
+        handles = [legend_data[k] for k in label_order if k in legend_data]
+        labels = [k[1] if isinstance(k, tuple) else k for k in label_order if k in legend_data]
+        title = self._hue_var if title is None else title
+        if self._legend_out:
+            kwargs.setdefault("loc", "center right")
+            kwargs.setdefault("frameon", False)
+            kwargs.pop("scatterpoints", None)
+            self._legend = self._figure.legend(handles, labels, **dict(kwargs, **({"title": title} if title else {})))
+            # (its width as the legend draws it (_graphics' legend box): text at 6.6 units a character, the
+            # marker's room, at 100 units to the inch), added to the figure's
+            k = float(plt.rcParams.get("legend.fontsize", 10) if not isinstance(plt.rcParams.get("legend.fontsize"),
+                                                                               str) else 10) / 10
+            width = max([(len(str(t)) * 6.6 + 40) * k for t in labels] + ([len(str(title)) * 6.6 + 16] if title else [])) / 100
+            w, h = self._figure.get_size_inches()
+            self._figure.set_size_inches(w + width, h)
+            right = 1 - (0.01 + width / (w + width))
+            self._tight_layout_rect[2] = right
+            self.tight_layout()
+        else:
+            kwargs.setdefault("loc", "best")
+            self._legend = self._axes.flat[0].legend(handles, labels, **dict(kwargs, **({"title": title} if title else {})))
+        return self
+
+    def tight_layout(self, *args, **kwargs):
+        kwargs = dict(kwargs)
+        kwargs.setdefault("rect", list(self._tight_layout_rect))
+        self._figure.tight_layout(*args, **kwargs)
+        return self
+
+    def despine(self, **kwargs):
+        despine(self._figure, **kwargs)
+        return self
+
+    def savefig(self, *args, **kwargs):
+        kwargs = dict(kwargs)
+        kwargs.setdefault("bbox_inches", "tight")
+        self._figure.savefig(*args, **kwargs)
 
 
 def displot(data=None, *, x=None, y=None, hue=None, row=None, col=None, weights=None, kind="hist", rug=False,
@@ -674,7 +917,7 @@ def displot(data=None, *, x=None, y=None, hue=None, row=None, col=None, weights=
         kdeplot(data, x=x, y=y, weights=weights, color=color, log_scale=log_scale, ax=ax, **kwargs)
     else:
         raise _unsupported("displot(kind=%r)" % kind)
-    return FacetGrid(fig, ax)
+    return FacetGrid._one(fig, ax)
 
 
 # ---------------------------------------------------------------- categorical
@@ -1992,20 +2235,30 @@ def _hue_legend_entries(hs, levels, look, numeric, hue_color, legend):
 
 
 def _relational_legend(ax, legend, hue, size, style, default_color, alpha, area, marker, edge, lw, label, s_list):
-    """seaborn's legend of a scatter plot with size or style variables (VectorPlotter.add_legend_data): the hue's,
-    the size's and the style's entries in that order, one entry per variable and label (a hue and a style of one
-    variable share theirs: its color and its marker); titled with the variable's name when there is one variable,
-    else each variable's entries under a row of its name; an entry's color its hue's, else the plot's color when
-    there is no hue, else dark gray (".2"), its area its size's, else `area` (s as given, else the default), its
-    marker its style's, else the plot's, edges as the points'.  label: whether label= was given (None too), which
-    seaborn's legend markers take twice"""
-    from matplotlib.colors import to_hex
-    from matplotlib.pyplot import _unfilled
-    from _graphics import Points
+    """seaborn's legend of a scatter plot with size or style variables, on the Axes (_relational_entries); label:
+    whether label= was given (None too), which seaborn's legend markers take twice"""
     if label:
         raise TypeError("seaborn.utils._scatter_legend_artist() got multiple values for keyword argument 'label'")
     if s_list:
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    handles, texts, title = _relational_entries(legend, hue, size, style, default_color, alpha, area, marker, edge, lw)
+    if handles:
+        # (the entries artists of the Axes, as seaborn adds them; the legend of every labelled artist, an earlier
+        # plot's and these, as seaborn's ax.legend(title=...); at rcParams' legend.loc, "best")
+        _on_axes(ax, handles, texts)
+        ax.legend(loc=plt.rcParams["legend.loc"], **({"title": title} if title else {}))
+
+
+def _relational_entries(legend, hue, size, style, default_color, alpha, area, marker, edge, lw):
+    """(handles, texts, title) of seaborn's legend of a scatter plot (VectorPlotter.add_legend_data): the hue's,
+    the size's and the style's entries in that order, one entry per variable and label (a hue and a style of one
+    variable share theirs: its color and its marker); titled with the variable's name when there is one variable,
+    else each variable's entries under a row of its name; an entry's color its hue's, else the plot's color when
+    there is no hue, else dark gray (".2"), its area its size's, else `area` (s as given, else the default), its
+    marker its style's, else the plot's, edges as the points'"""
+    from matplotlib.colors import to_hex
+    from matplotlib.pyplot import _unfilled
+    from _graphics import Points
     (hn, hue_entries), (sn, ss, size_map), (stn, style_map) = hue, size, style
     names = _builtins.set(n for n, m in ((hn, hue_entries), (sn, size_map), (stn, style_map))
                           if m is not None and n is not None)
@@ -2079,11 +2332,7 @@ def _relational_legend(ax, legend, hue, size, style, default_color, alpha, area,
             prim = Points([], [], marker=m, size=r, legend_r=r, color=face, edgecolor=rim, linewidth=lw)
         handles.append(_Handle(prim))
         texts.append(text)
-    if handles:
-        # (the entries artists of the Axes, as seaborn adds them; the legend of every labelled artist, an earlier
-        # plot's and these, as seaborn's ax.legend(title=...); at rcParams' legend.loc, "best")
-        _on_axes(ax, handles, texts)
-        ax.legend(loc=plt.rcParams["legend.loc"], **({"title": title} if title else {}))
+    return handles, texts, title
 
 
 def _unique_markers(n):
@@ -2314,6 +2563,80 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
             _on_axes(ax, handles, texts)
             ax.legend(loc=plt.rcParams["legend.loc"], **({"title": hn} if hn else {}))
     return ax
+
+
+def relplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, units=None, weights=None, row=None,
+            col=None, col_wrap=None, row_order=None, col_order=None, palette=None, hue_order=None, hue_norm=None,
+            sizes=None, size_order=None, size_norm=None, markers=None, dashes=None, style_order=None, legend="auto",
+            kind="scatter", height=5, aspect=1, facet_kws=None, **kwargs):
+    """seaborn's figure-level relational plot: a FacetGrid (a facet per level of row and col, col_wrap columns),
+    each facet a scatterplot (kind="scatter") or lineplot (kind="line") of its rows, with hue, size and style
+    mapped once over all the data, so every facet draws a level alike; the axis labels on the outer Axes, each
+    facet titled, and one legend outside the grid on the right. Returns the FacetGrid."""
+    import warnings
+    if kind == "scatter":
+        func = scatterplot
+        markers = True if markers is None else markers
+    elif kind == "line":
+        func = lineplot
+        dashes = True if dashes is None else dashes
+    else:
+        raise ValueError("Plot kind %s not recognized" % kind)
+    if "ax" in kwargs:
+        warnings.warn("relplot is a figure-level function and does not accept the `ax` parameter. You may wish to try "
+                      "%splot" % kind, UserWarning, stacklevel=2)
+        kwargs.pop("ax")
+    if kind == "scatter":
+        if units is not None:
+            warnings.warn("The `units` parameter has no effect with kind='scatter'.", stacklevel=2)
+        if weights is not None:
+            warnings.warn("The `weights` parameter has no effect with kind='scatter'.", stacklevel=2)
+    if not _is_frame(data):
+        raise _unsupported("relplot without a DataFrame as data=")
+    if legend and isinstance(legend, str) and legend not in ("auto", "brief", "full"):
+        raise ValueError("`legend` must be 'auto', 'brief', 'full', or a boolean.")
+    (hs, ss, sts), (hn, sn, stn) = _variables(data, hue=hue, size=size, style=style)
+    plot_kws = {}
+    hue_map = size_map = style_map = None
+    if hs is not None:
+        hue_map = _hue_mapping(hs, palette, hue_order if hue_order is not None else _known_order(data, hue), hue_norm)
+        # (each level's color, as seaborn passes its lookup table: the same in every facet)
+        plot_kws.update(palette=dict(hue_map[1]), hue_order=list(hue_map[0]))
+    if ss is not None:
+        size_map = _size_mapping(ss, sizes, size_order if size_order is not None else _known_order(data, size),
+                                 size_norm)
+        plot_kws.update(sizes=dict(size_map[1]), size_order=list(size_map[0]), size_norm=size_map[4])
+    if sts is not None and kind == "scatter":
+        style_map = _style_mapping(sts, markers, style_order if style_order is not None else _known_order(data, style))
+        plot_kws.update(markers=dict(style_map[1]), style_order=list(style_map[0]))
+    elif kind == "line":
+        plot_kws.update(dashes=dashes, markers=markers, style_order=style_order)
+    plot_kws.update(kwargs)
+    facet_kws = {} if facet_kws is None else dict(facet_kws)
+    g = FacetGrid(data, row=row, col=col, col_wrap=col_wrap, row_order=row_order, col_order=col_order,
+                  height=height, aspect=aspect, dropna=False, **facet_kws)
+    for ax, r, c, keep in g._facets():
+        func(data=data.iloc[keep], x=x, y=y, hue=hue, size=size, style=style, legend=False, ax=ax, **plot_kws)
+    (xs, ys), (xn, yn) = _variables(data, x=x, y=y)
+    g.set_axis_labels(xn or "", yn or "")
+    if legend and (hue_map is not None or size_map is not None or style_map is not None):
+        # (the entries of the data's mappings, with only the keywords given (color, alpha, s, marker, edges): an
+        # entry not of a hue level dark gray unless color= says otherwise)
+        hue_entries = None
+        if hue_map is not None:
+            hue_entries = _hue_legend_entries(hs, hue_map[0], hue_map[1], hue_map[2], hue_map[3], legend)
+        color = kwargs.get("color", kwargs.get("c"))
+        s = kwargs.get("s")
+        area = float(s) if s is not None and not hasattr(s, "__len__") else plt.rcParams["lines.markersize"] ** 2
+        handles, texts, title = _relational_entries(
+            legend, (hn, hue_entries), (sn, ss, size_map), (stn, style_map), color if isinstance(color, str) or
+            isinstance(color, tuple) else None, kwargs.get("alpha"), area, kwargs.get("marker", kwargs.get("m")),
+            kwargs.get("edgecolor", kwargs.get("ec")), kwargs.get("linewidth", kwargs.get("lw", 0)))
+        if handles:
+            data_ = {(i, t): h for i, (t, h) in enumerate(zip(texts, handles))}
+            g._legend_data = data_
+            g.add_legend(legend_data=data_, label_order=list(data_), title=title, adjust_subtitles=True)
+    return g
 
 
 # ---------------------------------------------------------------- example datasets

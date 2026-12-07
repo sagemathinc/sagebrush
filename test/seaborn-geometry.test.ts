@@ -199,6 +199,63 @@ for a in [("husl", 5), ("light:b", 3), ("dark:r", 3), ("mako_r", 3), ("vlag", 3)
   ].join("\n"));
 });
 
+test("seaborn's FacetGrid and relplot as seaborn 0.13.2: facets, titles, outer labels, map_dataframe, facet_data, col_wrap, errors, the legend", () => {
+  // (the expected text is what CPython 3.14.10 prints with seaborn 0.13.2, pandas 3.1.1 and matplotlib 3.11.1)
+  const out = run(`import warnings
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+d = pd.DataFrame({"a": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], "b": [2.0, 1.0, 4.0, 3.0, 6.0, 5.0],
+                  "r": ["u", "u", "v", "v", "u", "v"], "c": ["x", "y", "x", "y", "z", "z"]})
+g = sns.FacetGrid(d, row="r", col="c", height=2, aspect=1.5)
+print(type(g).__name__, g.axes.shape, g.row_names, g.col_names, [ax.get_title() for ax in g.axes.flat])
+print(sorted(g.axes_dict), g.axes_dict[("v", "y")] is g.axes[1, 1], g.figure is g.fig, g.legend)
+try:
+    g.ax
+except AttributeError as e:
+    print("AttributeError:", e)
+g.map_dataframe(sns.scatterplot, x="a", y="b")
+print([(ax.get_xlabel(), ax.get_ylabel()) for ax in g.axes.flat])
+g.set_titles("{col_name} / {row_name}")
+print([ax.get_title() for ax in g.axes.flat])
+g.set_axis_labels("A", "B")
+print([(ax.get_xlabel(), ax.get_ylabel()) for ax in g.axes.flat])
+print([(i, j, len(sub)) for (i, j, k), sub in g.facet_data()])
+g1 = sns.FacetGrid(d, col="c", col_wrap=2)
+print(g1.axes.shape, [ax.get_title() for ax in g1.axes.flat])
+print(sns.FacetGrid(d).ax is not None)
+for kw in [dict(row="r", col="c", col_wrap=2)]:
+    try:
+        sns.FacetGrid(d, **kw)
+    except ValueError as e:
+        print("ValueError:", e)
+try:
+    sns.relplot(data=d, x="a", y="b", kind="bar")
+except ValueError as e:
+    print("ValueError:", e)
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    g2 = sns.relplot(data=d, x="a", y="b", ax=plt.gca(), units="r")
+    print([str(x.message) for x in w])
+g3 = sns.relplot(data=d, x="a", y="b", col="c", hue="r")
+print(g3.legend.get_title().get_text(), [t.get_text() for t in g3.legend.get_texts()], g3.legend.get_frame_on() if hasattr(g3.legend, "get_frame_on") else False)
+`);
+  assert.equal(out, `FacetGrid (2, 3) ['u', 'v'] ['x', 'y', 'z'] ['r = u | c = x', 'r = u | c = y', 'r = u | c = z', 'r = v | c = x', 'r = v | c = y', 'r = v | c = z']
+[('u', 'x'), ('u', 'y'), ('u', 'z'), ('v', 'x'), ('v', 'y'), ('v', 'z')] True True None
+AttributeError: Use the \`.axes\` attribute when facet variables are assigned.
+[('', 'b'), ('', ''), ('', ''), ('a', 'b'), ('a', ''), ('a', '')]
+['x / u', 'y / u', 'z / u', 'x / v', 'y / v', 'z / v']
+[('', 'B'), ('', ''), ('', ''), ('A', 'B'), ('A', ''), ('A', '')]
+[(0, 0, 1), (0, 1, 1), (0, 2, 1), (1, 0, 1), (1, 1, 1), (1, 2, 1)]
+(3,) ['c = x', 'c = y', 'c = z']
+True
+ValueError: Cannot use \`row\` and \`col_wrap\` together.
+ValueError: Plot kind bar not recognized
+['relplot is a figure-level function and does not accept the \`ax\` parameter. You may wish to try scatterplot', "The \`units\` parameter has no effect with kind='scatter'."]
+r ['u', 'v'] False
+`);
+});
+
 test("scatterplot as seaborn 0.13.2 where Codex's round 1 probed: missing and empty data, markers and colors refused, a legend of every labelled artist", () => {
   // (the expected text is what CPython 3.14.10 prints with seaborn 0.13.2, pandas 3.1.1 and matplotlib 3.11.1)
   const out = run(`import warnings

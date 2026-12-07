@@ -293,7 +293,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-000",
@@ -305,7 +305,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-001",
@@ -317,7 +317,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-002",
@@ -329,7 +329,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-003",
@@ -341,7 +341,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-004",
@@ -353,7 +353,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-005",
@@ -365,7 +365,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-006",
@@ -377,7 +377,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-007",
@@ -389,7 +389,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-008",
@@ -401,7 +401,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-009",
@@ -413,7 +413,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-010",
@@ -425,7 +425,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.countplot is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-count-011",
@@ -449,7 +449,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-001",
@@ -473,7 +473,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-003",
@@ -497,7 +497,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-005",
@@ -521,7 +521,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-007",
@@ -545,7 +545,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-009",
@@ -569,7 +569,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-011",
@@ -593,7 +593,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-013",
@@ -617,7 +617,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-015",
@@ -641,7 +641,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-017",
@@ -665,7 +665,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.histplot's cumulative, element, fill and multiple options is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-hist-019",
@@ -689,7 +689,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-000",
@@ -701,7 +701,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-001",
@@ -713,7 +713,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-002",
@@ -725,7 +725,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-003",
@@ -737,7 +737,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-004",
@@ -749,7 +749,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-005",
@@ -761,7 +761,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-006",
@@ -773,7 +773,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-007",
@@ -785,7 +785,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-008",
@@ -797,7 +797,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-009",
@@ -809,7 +809,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-010",
@@ -821,7 +821,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-011",
@@ -833,7 +833,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-012",
@@ -845,7 +845,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-013",
@@ -857,7 +857,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-014",
@@ -869,7 +869,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-015",
@@ -881,7 +881,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-016",
@@ -893,7 +893,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-017",
@@ -905,7 +905,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-018",
@@ -917,7 +917,7 @@
       "observed": {
         "error": {
           "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, jointplot, heatmap, load_dataset, get_dataset_names)",
+          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
           "phase": "setup"
         },
         "id": "SNS-line-019",

@@ -3229,8 +3229,9 @@ class Panel:
                 loc = self._best_legend_loc(P, place, w, h)
             lx, ly = place(loc)
         self._legend_box = (lx, ly, w, h)  # (render_svg widens the figure to a legend outside it)
-        out = ['<g class="sb-legend"><rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
-            _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))]
+        # (its box, unless legend(frameon=False))
+        out = ['<g class="sb-legend">' + ('' if o.get("legend_frameon") is False else '<rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
+            _fmt(lx), _fmt(ly), _fmt(w), _fmt(h)))]
         if title:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="11">%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13), mk.svg(str(title), 11) if mk else _rich(str(title))))
@@ -3267,8 +3268,11 @@ class Panel:
                     _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
+            # (a row naming a variable, seaborn's legend subtitle with no marker: its text where the marker would be,
+            # as adjust_legend_subtitles leaves it)
+            sub = p.kind == "points" and p.options.get("legend_r") == 0
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s">%s</text>' % (
-                _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), mk.svg(s, 11 * k) if mk else _rich(s)))
+                _fmt(lx + (7 if sub else 35) * k), _fmt(cy), _fmt(11 * k), mk.svg(s, 11 * k) if mk else _rich(s)))
         out.append("</g>")
         return "".join(out)
 
