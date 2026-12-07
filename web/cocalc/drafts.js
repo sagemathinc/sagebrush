@@ -50,9 +50,9 @@ export class Drafts {
 
   /** A save holding generation `gen` landed: a recovery copy of what was saved is kept (never deleted here), and this
    *  tab's draft is dropped if it holds nothing newer. */
-  saved(doc, savedSha, placement, gen = Infinity) {
+  saved(doc, savedSha, placement, gen = Infinity, savedAt = this.now()) {
     return this.run(async () => {
-      await this.kv.put(this.recoveryKey, { kind: "recovery", doc, savedSha, savedAt: this.now(), placementAtSave: placement, placementChangedAt: null, confirmations: [] });
+      await this.kv.put(this.recoveryKey, { kind: "recovery", doc, savedSha, savedAt, placementAtSave: placement, placementChangedAt: null, confirmations: [] });
       await update(this.kv, this.key, (e) => (e?.kind === "draft" && e.editGen <= gen ? null : undefined));
     });
   }
