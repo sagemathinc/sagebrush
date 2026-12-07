@@ -154,6 +154,10 @@ class Integer(int):
     def __abs__(self):
         return Integer(abs(int(self)))
 
+    def __round__(self, n=None):
+        # (an Integer rounds to an Integer, as SymPy's: round(Integer(17), -1) is 20)
+        return Integer(round(int(self), _ndigits(n) or 0))
+
     def __truediv__(self, other):
         if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
@@ -236,23 +240,42 @@ def _mag10(a):
     return i
 
 
-def _round_rational(f, n):
-    """round(r, n) of a nonzero non-integer rational r = f, as SymPy 1.14's
-    Expr.round gives it (after SymPy 1.14.0's sympy/core/expr.py, BSD
-    3-Clause): an Integer for n None; else a Float of mag(r) + n significant
-    digits, or of 15 when the result is a whole number."""
+def _ndigits(n):
+    """round's digits as SymPy checks them: None or an integer, not a bool."""
+    if n is not None and (isinstance(n, bool) or not isinstance(n, int)):
+        raise ValueError("%s is not an integer" % (n,))
+    return None if n is None else int(n)
+
+
+def _round_rational(f, n, approx=None):
+    """round(r, n) of a rational r = f, as SymPy 1.14's Expr.round gives it
+    (after SymPy 1.14.0's sympy/core/expr.py, BSD 3-Clause): an Integer for
+    n None; else a Float of mag(r) + n significant digits, or of 15 when the
+    result is a whole number.  approx, when given, is the number f is the
+    float value of."""
     from fractions import Fraction
-    p = n or 0
-    allow = _mag10(abs(f)) + p
+    p = _ndigits(n) or 0
+    if f == 0:
+        return Integer(0) if n is None else Float(0.0)
+    mag = _mag10(abs(f))
+    allow = mag + p
     t = abs(f) * Fraction(10) ** p
     d = abs(t - t.numerator // t.denominator - Fraction(1, 2))
     # (SymPy rounds r to 16 significant digits first and its exact-half test never holds there, so near a half at
     # the rounding digit, or exactly at one in the 15th digit, its answer isn't the exact one: round of
     # 1/2 + 10**-20 is 0 in SymPy; refused, as is a result of more digits than a float prints)
-    if allow > 15 or (0 < d and d * 10 ** 13 <= t) or (d == 0 and allow >= 15):
+    # (a float value, approx, is within about 1e-16 of the number: a half or a power of ten that close is refused)
+    near_ten = approx is not None and min(abs(abs(f) - Fraction(10) ** (mag - 1)),
+                                          abs(Fraction(10) ** mag - abs(f))) * 10 ** 13 <= abs(f)
+    shown = f if approx is None else approx
+    if allow > 15 or (0 < d and d * 10 ** 13 <= t) or (d == 0 and (allow >= 15 or approx is not None)) or near_ten:
         raise NotImplementedError("round of %s to %s digits, which SymPy computes to 16 significant digits, is not "
-                                  "part of Sagebrush's sympy, which covers %s" % (f, p, _COVERED))
+                                  "part of Sagebrush's sympy, which covers %s" % (shown, p, _COVERED))
     rv = Fraction(round(f, p))
+    if rv and not 2.2250738585072014e-308 <= abs(rv) <= 1.7976931348623157e308:
+        # (a result beyond a float's normal range: SymPy's Float of 1.e-325, which a float can't hold)
+        raise NotImplementedError("round of %s to %s digits (a number beyond a float's range) is not part of "
+                                  "Sagebrush's sympy, which covers %s" % (shown, p, _COVERED))
     if rv.denominator == 1:
         return Integer(int(rv)) if n is None else Float(float(rv))
     if not allow and rv > f:
@@ -260,7 +283,7 @@ def _round_rational(f, n):
     if allow <= 0:
         # (a negative number rounding to -10**-n at its first digit: SymPy's Float of no digits, -0.e-2)
         raise NotImplementedError("round of %s to %s digits is not part of Sagebrush's sympy, which covers %s"
-                                  % (f, p, _COVERED))
+                                  % (shown, p, _COVERED))
     x = rv.numerator / rv.denominator
     e = _mag10(abs(rv)) - 1
     if e >= -4:
@@ -363,12 +386,20 @@ class Expr(object):
     def __round__(self, n=None):
         # (an exact number rounds half to even, as SymPy's: round(Rational(1, 3), 4) is 0.3333 and
         # round(Rational(5, 2)) is 2; a float as its float)
-        if self._e.variables() or not self._e.is_numeric():
+        if self._e.variables():
             raise TypeError("Cannot round symbolic expression")
-        f = _frac(self._e)
-        if f is None:
-            return round(Float(float(self._e)), n)
-        return _round_rational(f, n)
+        f = _frac(self._e) if self._e.is_numeric() else None
+        if f is not None:
+            return _round_rational(f, n)
+        # (a constant such as sqrt(2)/2: rounded from its float value, refused where that value can't decide)
+        try:
+            v = float(self._e)
+        except (TypeError, ValueError):
+            raise TypeError("Cannot round symbolic expression")
+        from fractions import Fraction
+        if v != v or v in (float("inf"), float("-inf")):
+            raise TypeError("Cannot round %s" % self)
+        return _round_rational(Fraction(v), n, approx=self)
 
     def __float__(self):
         if not self._e.is_numeric():
@@ -911,6 +942,20 @@ def _subs_all(e, args):
     return results[0]
 
 
+def _order(n):
+    """A derivative order as SymPy checks it: a nonnegative integer."""
+    if isinstance(n, bool):
+        raise TypeError("BooleanAtom not allowed in this context.")
+    if isinstance(n, (float, Expr)):
+        raise NotImplementedError("a derivative of order %s (SymPy's unevaluated Derivative) is not part of "
+                                  "Sagebrush's sympy, which covers %s" % (n, _COVERED))
+    if not isinstance(n, int):
+        raise TypeError("diff: the order %r is not an integer" % (n,))
+    if n < 0:
+        raise ValueError("order of differentiation must be nonnegative")
+    return int(n)
+
+
 def diff(f, *symbols):
     """The derivative of f with respect to the given symbols, in order:
     diff(f, X), diff(f, X, Y), diff(f, X, 2), diff(f, (X, 2))."""
@@ -919,20 +964,6 @@ def diff(f, *symbols):
     e = _engine(f)
     if e is None:
         raise TypeError("diff: %r is not an expression" % (f,))
-    args = []
-    for s in symbols:
-        if isinstance(s, tuple) and len(s) == 2 and isinstance(s[0], Expr):
-            # (SymPy's (symbol, order) pairs: diff(X**4, (X, 2)) is 12*X**2, and order 0 leaves f as it is)
-            n = s[1]
-            if not isinstance(n, int) or isinstance(n, bool) or n < 0:
-                raise TypeError("diff: the order in %r is not a nonnegative integer" % (s,))
-            args.extend([s[0]._e] * n)
-        elif isinstance(s, Expr):
-            args.append(s._e)
-        elif isinstance(s, int) and not isinstance(s, bool):
-            args.append(s)
-        else:
-            raise TypeError("diff: %r is not a symbol" % (s,))
     if not symbols:
         vs = e.variables()
         if not vs:
@@ -944,10 +975,36 @@ def diff(f, *symbols):
             return Integer(0)
         if len(vs) != 1:
             raise ValueError("diff of an expression of %d symbols needs the symbol" % len(vs))
-        args = [vs[0]]
-    if not args:
-        return _wrap(e)
-    return _wrap(_E.diff(e, *args))
+        return _wrap(_E.diff(e, vs[0]))
+    # (each variable with its order, as SymPy reads them: X, X 2, or (X, 2); a number follows only a bare symbol)
+    spec = []
+    last = None
+    for s in symbols:
+        if isinstance(s, tuple) and len(s) == 2 and isinstance(s[0], Expr):
+            spec.append([s[0], _order(s[1])])
+            last = s
+        elif isinstance(s, Expr):
+            spec.append([s, 1])
+            last = s
+        elif isinstance(s, int) and not isinstance(s, bool):
+            if last is None:
+                raise ValueError("First variable cannot be a number: %s" % s)
+            if isinstance(last, tuple):
+                raise TypeError("tuple %s followed by number %s" % (last, s))
+            spec[-1][1] = _order(s)
+            last = (last, s)
+        else:
+            raise TypeError("diff: %r is not a symbol" % (s,))
+    if not sum(n for _, n in spec):
+        # (order 0 leaves f itself, as SymPy's: diff(X, (X, 0)) is the symbol X, diff(Float(0.0), (X, 0)) 0.0)
+        return sympify(f)
+    # (one derivative at a time, stopping at a constant: diff(X**4, (X, 2**32)) is 0 at once, as SymPy's)
+    for v, n in spec:
+        for _ in range(n):
+            if not e.variables():
+                return Integer(0)
+            e = _E.diff(e, v._e)
+    return _wrap(e)
 
 
 def solve(*args, **kwds):

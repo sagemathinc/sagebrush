@@ -80,6 +80,47 @@ except TypeError:
   assert.equal(out, "NotImplementedError sympy.solve is not part of Sagebrush's sympy\nTypeError\n");
 });
 
+test("sympy: round's digits argument and constants, Integer's round, and diff's orders checked as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Integer, Float, diff
+from sympy.abc import X, Y
+third, root = Integer(1)/3, (Integer(1)/2)**(Integer(1)/2)
+print(round(third, Integer(2)), round(Integer(17)), type(round(Integer(17))).__name__, round(Integer(17), -1), round(Integer(3)/2, 0), round(Integer(51)/2, -1))
+print(round(root, 4), round(root*10), round((Integer(3)/7)**(Integer(1)/3), 6), round(root/10**6, 9))
+print(diff(3, (X, 2**32)), diff(X**4, (X, 2**32)), diff(X**4, Y, (X, 10**9)), diff(X**4, X, 0), diff(3, (X, 0)), diff(Float(3.5), (X, 0)))
+print(diff(Float(0.0), (X, 0)), diff(X, (X, 0)) is X, diff(X**4, (X, Integer(2))), diff(X**4*Y, X, Y, (X, 2)), diff(True, X))
+for f in (lambda: round(third, True), lambda: round(third, 2.0), lambda: diff(X**4, (X, 2), 0), lambda: diff(X**4*Y, X, 2, 2),
+          lambda: diff(X**4, 2), lambda: diff(X**4, (X, -1)), lambda: diff(X**4, X, -1), lambda: diff(X**4, (X, True))):
+    try:
+        f()
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, e)
+for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0))):
+    try:
+        f()
+    except NotImplementedError as e:
+        # (SymPy: 1.e-325, which a float can't hold, and an unevaluated Derivative)
+        print(str(e).split(" is not part")[0].split(" digits ")[-1])
+`);
+  assert.equal(out, [
+    "0.33 17 Integer 20 2.00000000000000 30.0000000000000",
+    "0.7071 7 0.753947 7.07e-7",
+    "0 0 0 X**4 3 3.50000000000000",
+    "0.0 True 12*X**2 24*X 0",
+    "ValueError True is not an integer",
+    "ValueError 2.0 is not an integer",
+    "TypeError tuple (X, 2) followed by number 0",
+    "TypeError tuple (X, 2) followed by number 2",
+    "ValueError First variable cannot be a number: 2",
+    "ValueError order of differentiation must be nonnegative",
+    "ValueError order of differentiation must be nonnegative",
+    "TypeError BooleanAtom not allowed in this context.",
+    "(a number beyond a float's range)",
+    "a derivative of order 2.0 (SymPy's unevaluated Derivative)",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: what SymPy computes but this sympy can't is refused, never a different answer (Codex review)", () => {
   // (SymPy gives 16777216.0 for the float32 case, computing at its precision; exact int64 entries beyond 2**53
   // aren't in Sagebrush's NumPy; a dict whose sums of one size SymPy orders by a sort key that isn't here, giving
