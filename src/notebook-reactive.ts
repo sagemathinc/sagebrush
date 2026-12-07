@@ -92,7 +92,7 @@ export interface ReactiveHost {
    * defining cell, each later definition renamed (src/rename.ts
    * renameRedefinitions, with SCOPE_SEP), or null if it cannot be done.
    */
-  rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
+  rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
   /**
    * Remote approval (optional; web/notebook/remote-gate.js): a person's run
    * carries their consent (opaque here), checked before registration
@@ -640,9 +640,10 @@ export class Reactive {
     const definers = new Map<string, string[]>(), readers = new Set<string>(), taken = new Set<string>();
     // (`except E as x` binds x and deletes it: for page-order scoping, a
     // definition, after which x is gone, as in plain Python)
-    // (for the renamer, a hard definition only: a name only Sage's var() or function() binds (`f(x) = ...`, injects)
-    // yields to the ordinary ones, so it is not where renaming starts, #5608 with #5436)
-    const definesName = (a: CellAnalysis, n: string) => (a.defs.has(n) && !a.injects?.has(n)) || !!a.unbinds?.has(n);
+    const definesName = (a: CellAnalysis, n: string) => a.defs.has(n) || !!a.unbinds?.has(n);
+    // (a name only Sage's var() or function() binds (`f(x) = ...`, #5436's injects): a soft definition, which the
+    // renamer does not start renaming at, src/rename.ts)
+    const softName = (a: CellAnalysis, n: string) => !!a.injects?.has(n) && !a.unbinds?.has(n);
     for (const [id, a] of an) {
       for (const n of new Set([...a.defs, ...(a.unbinds ?? [])])) (definers.get(n) ?? definers.set(n, []).get(n)!).push(id);
       for (const n of a.refs) readers.add(n);
@@ -664,7 +665,7 @@ export class Reactive {
     }).map(([n]) => n).sort();
     const scoped = new Map<string, string>();
     for (const name of conflicts) {
-      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
+      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), soft: !!an.get(id) && softName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
       const r = await this.host.rename({ name, cells, taken: [...taken] });
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code

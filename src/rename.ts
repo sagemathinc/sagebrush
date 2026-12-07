@@ -1491,7 +1491,7 @@ function wordSpans(line: string, name: string): [number, number][] {
  * `name`; `taken`: names in use.  Returns the new sources (by id) or null.
  */
 export function renameRedefinitions(
-  cells: { id: string; code: string; defines: boolean; reads: boolean }[],
+  cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[],
   name: string,
   taken: Set<string>,
   mode: Mode = "python",
@@ -1502,8 +1502,11 @@ export function renameRedefinitions(
   if (cells.some((c) => forwardRefers(c.code, name, mode))) return null;
   // (renaming starts at the second definition: a cell before it keeps the name and is not touched, so what refuses only a
   // renamed cell (a symbolic function's argument, a var() call rebinding it) does not count there, B1303 re-land)
-  const defs = cells.map((c, i) => (c.defines ? i : -1)).filter((i) => i >= 0);
+  // (from the second hard definition: a soft one, a name only Sage's var() or function() binds (`f(x) = ...`, #5436),
+  // yields to the ordinary ones; it reads the name above that, and is a definition from there on, #5608 with #5436)
+  const defs = cells.map((c, i) => (c.defines && !c.soft ? i : -1)).filter((i) => i >= 0);
   const renamedFrom = defs.length > 1 ? defs[1] : cells.length;
+  cells = cells.map((c, i) => (c.soft && c.defines && i < renamedFrom ? { ...c, defines: false } : c));
   if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom, taken))) return null;
   // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
