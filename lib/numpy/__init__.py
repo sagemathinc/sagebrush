@@ -3612,9 +3612,17 @@ class _AxisConcatenator:
                 start = 0 if item.start is None else item.start
                 step = 1 if item.step is None else item.step
                 if isinstance(step, (complexfloating, complex)):
-                    # (a complex step: that many points from start to stop, inclusive)
-                    newobj = linspace(start, item.stop, num=int(abs(step)))
+                    # (a complex step: that many points from start to stop, inclusive, in NumPy's linspace dtype,
+                    # result_type(start, stop, float): float32 endpoints give float32 points)
+                    for end in (start, item.stop):
+                        if isinstance(end, (complexfloating, complex)) or ndim(end) != 0:
+                            raise NotImplementedError("np.r_/np.c_ slice with complex or array endpoints is not in Sagebrush yet")
+                    num = int(abs(step))
+                    newobj = linspace(start, item.stop, num=num, dtype=result_type(start, item.stop, float(num)))
                 else:
+                    for end in (start, item.stop):
+                        if isinstance(end, (complexfloating, complex)):
+                            raise NotImplementedError("np.r_/np.c_ slice with complex endpoints is not in Sagebrush yet")
                     newobj = arange(start, item.stop, step)
                 if ndmin > 1:
                     newobj = array(newobj, copy=None, ndmin=ndmin)
