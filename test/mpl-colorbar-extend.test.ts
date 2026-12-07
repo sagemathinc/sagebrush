@@ -126,3 +126,11 @@ cs = plt.subplots()[1].contourf([[0, 1], [2, 3]], levels=[.5, 1.5, 2.5], colors=
 print(type(cs).__name__)`]);
   assert.equal(out, "[0.25, 0.25]\n[0.25, 0.25]\n[427.2, 57.6]\nTrue True\nContourSet\n");
 });
+
+test("a colorbar's extensions keep a small alpha (0.004), as Matplotlib's, not rounded to 0", () => {
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+fig, ax = plt.subplots()
+fig.colorbar(ax.scatter([0, 1], [0, 1], c=[0, 10], alpha=.004), location="left", extend="both")
+print(re.findall(r'fill="#[0-9a-f]{6}" fill-opacity="([^"]*)"/>', fig._svg()))`]);
+  assert.equal(out, "['0.004', '0.004']\n");
+});

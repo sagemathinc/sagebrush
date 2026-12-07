@@ -5339,7 +5339,8 @@ class _ExtendTips(_Primitive):
                 a *= float(self.alpha)
             d = "M" + "L".join(_svg_num(x) + " " + _svg_num(y) for x, y in xy) + "Z"
             fill = "#%02x%02x%02x" % tuple(int(round(float(c) * 255)) for c in rgba[:3])
-            out.append('<path d="%s" fill="%s"%s/>' % (d, fill, ' fill-opacity="%s"' % _svg_num(a) if a < 1 else ""))
+            # (the opacity at full precision, as matplotlib's SVG writes it: 0.004 is not 0)
+            out.append('<path d="%s" fill="%s"%s/>' % (d, fill, ' fill-opacity="%s"' % ("%.6g" % a) if a < 1 else ""))
         return "".join(out)
 
     def describe(self):
