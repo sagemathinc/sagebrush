@@ -64,6 +64,8 @@ Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
 matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
 `lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
 `font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
+`lib/matplotlib/__init__.py`'s `_v_fontsize` is `validate_fontsize` from matplotlib 3.11.1's
+`lib/matplotlib/rcsetup.py`.
 
 `lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
 four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its
