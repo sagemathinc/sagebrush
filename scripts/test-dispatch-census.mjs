@@ -88,6 +88,24 @@ for (const status of [204, 205, 304]) {
   ok(r.status === 201 && r.statusText === "Made" && r.headers.get("content-type") === "text/plain", "status, statusText and headers are kept");
   ok(JSON.stringify(r.headers.getSetCookie()) === JSON.stringify(["a=1; Path=/", "b=2; Path=/"]), "each set-cookie is kept, separately");
 }
+// ---- no cookie from a user-content host (sec2 U1, C3): it throws; the app's own host may set one
+{
+  const cookie = () => new Response("x", { headers: { "set-cookie": "s=1; Path=/" } });
+  const K = "abcdefghijklmnopqrstuvwxyz".slice(0, 20) + "234567";
+  for (const url of ["https://files.test/c/x", "https://files.sagebrushusercontent.com/c/x", "https://run.sagebrushusercontent.dev/", "https://render.x.test/", `https://p-${K}.sagebrushusercontent.com/`, "https://tightfiles.test/p/x/t", new Request("https://files.test/r"), new URL("https://files.test/u")]) {
+    const got = await dispatch(fake(cookie()), url).catch((e) => e);
+    ok(got instanceof Error && /user-content host set a cookie/.test(got.message), `a Set-Cookie from ${String(url.url ?? url)} throws`);
+  }
+  for (const status of [204, 304]) {
+    const got = await dispatch(fake(new Response(null, { status, headers: { "set-cookie": "s=1" } })), "https://files.test/").catch((e) => e);
+    ok(got instanceof Error, `…a bodiless ${status} too`);
+  }
+  ok((await dispatch(fake(new Response("x")), "https://files.test/")).status === 200, "a files answer without one passes");
+  for (const url of ["https://sagebrush.test/auth/x", "https://dev.sagebrush.space/", "https://p-short.sagebrushusercontent.com/", "https://myfiles.test/"]) {
+    const r = await dispatch(fake(cookie()), url).catch((e) => e);
+    ok(r instanceof Response && r.headers.get("set-cookie") === "s=1; Path=/", `${url}: not a user-content host; its cookie is kept`);
+  }
+}
 
 console.log(`${count - failures}/${count} passed`);
 process.exit(failures ? 1 : 0);

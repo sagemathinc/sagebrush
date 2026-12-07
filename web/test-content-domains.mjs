@@ -1,6 +1,11 @@
 // ci: web-runner order=124 runner=bun
 import assert from "node:assert/strict";
-import { CONTENT_DOMAINS, LEGACY_CONTENT_ROOTS, agentOrigin, checkContentDomains, filesOrigin, filesHost, filesHosts, forbiddenContentRoots } from "./content-domains.mts";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CONTENT_DOMAINS, LEGACY_CONTENT_ROOTS, PROJECT_PAGE_LABEL, agentOrigin, checkContentDomains, contentHostProblem, filesOrigin, filesHost, filesHosts, forbiddenContentRoots } from "./content-domains.mts";
+import { HOST_RE } from "./cocalc-entry-worker/worker.mjs";
 import { SITES, checkSites } from "./output-shell/sites.mts";
 const it = (name, f) => { f(); console.log("ok   " + name); };
 const legacy = ["cocalcusercontent.com", "cocalcusercontent.dev"];
@@ -90,4 +95,35 @@ it("SEC G-O1, permanent: the agent guest is never on the content root (project p
   // (run or render on a root, with no guest anywhere: as before)
   const r = configured(); r.prod.runOrigin = "https://run.content-example.com";
   assert.deepEqual(checkContentDomains(r), []);
+});
+it("sec2 U3: p- names on a content root are the project pages'; only role hosts and the entry's wildcard otherwise", () => {
+  const root = "sagebrushusercontent.com";
+  for (const label of ["files", "run", "render", "agent", "*"]) assert.equal(contentHostProblem(`${label}.${root}`, root), "", label);
+  const K = "abcdefghijklmnopqrst234567";
+  assert.ok(PROJECT_PAGE_LABEL.test(`p-${K}`) && HOST_RE.test(`p-${K}.${root}`), "the entry answers exactly the reserved form");
+  for (const label of [`p-${K}`, "p-files", "p-", "p-x"]) assert.match(contentHostProblem(`${label}.${root}`, root), /project pages' \(sec2 U3\)/, label);
+  for (const label of ["www", "pfiles", "x.files", "files.x", "Files", ""]) assert.match(contentHostProblem(`${label}.${root}`, root), /only the role hosts/, label);
+  assert.match(contentHostProblem("files.sagebrushusercontent.dev", root), /not on/);
+  assert.match(contentHostProblem(root, root), /not on/);
+});
+it("sec2 U3, the deployment: every host a tracked config serves on a content root is a role host or the entry's wildcard", () => {
+  const top = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const files = execFileSync("git", ["ls-files", "-z", "--", "web", "scripts", ".github"], { cwd: top, encoding: "utf8" }).split("\0")
+    .filter((f) => /\.(?:m?[jt]s|jsonc?|toml|ya?ml)$/.test(f) && !/(?:^|\/)test-[^/]*$|\/fixtures\/|node_modules/.test(f));
+  const HOST = /([a-z0-9*][a-z0-9*.-]*)\.((?:sagebrush|cocalc)usercontent\.(?:com|dev))\b/g;
+  const seen = [], problems = [];
+  for (const f of files) {
+    // (comments describe hosts, e.g. "p-<k>.<root>"; only what the code and config name is served)
+    const text = readFileSync(join(top, f), "utf8").replace(/^\s*(?:\/\/|#|\*).*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const [, label, root] of text.matchAll(HOST)) {
+      const host = `${label}.${root}`, problem = contentHostProblem(host, root);
+      seen.push(`${f}: ${host}`);
+      if (problem) problems.push(`${f}: ${problem}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+  // (the scan sees the deployment: the entry's wildcard routes and the legacy files hosts)
+  for (const want of ["web/cocalc-entry-worker/wrangler.jsonc: *.sagebrushusercontent.com", "web/cocalc-entry-worker/wrangler.jsonc: *.sagebrushusercontent.dev"]) assert.ok(seen.includes(want), want);
+  assert.ok(seen.some((s) => s.endsWith(": files.cocalcusercontent.com")) && seen.some((s) => s.endsWith(": files.cocalcusercontent.dev")), "the deploy configs' files hosts");
+  for (const env of ["dev", "prod"]) for (const h of filesHosts(env)) assert.equal(contentHostProblem(h, h.slice(h.indexOf(".") + 1)), "", h);
 });
