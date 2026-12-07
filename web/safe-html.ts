@@ -50,7 +50,7 @@ const DISPLAY = new Set(["inline", "block", "inline-block", "none", "table", "ta
 // a value: words, numbers, units, #hex, commas, parentheses (rgb(), hsl()), spaces, quotes for font names; nothing else
 const VALUE = /^[-#.,%()\w\s'"]*$/;
 
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", tab: "\t", newline: "\n", colon: ":" };
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", tab: "\t", newline: "\n", colon: ":", sol: "/", quest: "?", equals: "=", period: ".", lowbar: "_" };
 export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (m, e: string) => {
     if (e[0] === "#") {
@@ -85,14 +85,15 @@ export interface SafeOptions {
 
 // A CoCalc notebook's pasted picture (plan v3.24 §7, sagebrush#4192): `/blobs/<name>?uuid=<uuid>`, served by CoCalc
 // without auth (the uuid is the capability). Only that exact form: a plain file name (not only dots: `..` would climb
-// to the site's root), then the uuid and nothing else.
-const COCALC_BLOB = /^\/blobs\/(?!\.+\?)([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+// to the site's root), then the uuid and nothing else, in that case (CoCalc writes them lower case; `/BLOBS/`, `UUID=`
+// or an upper-case uuid is not one). Entities are decoded first, as the browser would.
+const COCALC_BLOB = /^\/blobs\/(?!\.+\?)([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
 /** A CoCalc pasted picture's address on CoCalc's site (`cocalcBlobs`), or null: not such a picture, or not on the entry. */
 export function cocalcBlobUrl(src: string, origin: string | null | undefined): string | null {
   const m = COCALC_BLOB.exec(src.trim());
   if (!m || !origin || !COCALC_ORIGIN.test(origin)) return null;
-  return `${origin}/blobs/${encodeURIComponent(m[1])}?uuid=${m[2].toLowerCase()}`;
+  return `${origin}/blobs/${encodeURIComponent(m[1])}?uuid=${m[2]}`;
 }
 /** Whether an address is a CoCalc pasted picture's (`/blobs/<name>?uuid=<uuid>`). */
 export const isCocalcBlob = (src: string) => COCALC_BLOB.test(src.trim());

@@ -30,8 +30,11 @@ const imgs = (html) => [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
   ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/a.png?uuid=${U}"`) && /width="300"/.test(h), "HTML <img>: shown from CoCalc's site, its width kept");
   ok(!/onerror/i.test(h) && /alt="a &quot;q&quot;"/.test(h) && (h.match(/ alt=/g) ?? []).length === 1, "…no handler, the alt text escaped, once");
 }
-ok(imgs(safeHtml(`<img src="&#47;blobs&#47;a.png?uuid=${U}">`, entry))[0]?.includes(`${CC}/blobs/a.png`), "an entity-written address is seen as what it is");
-ok(cocalcBlobUrl(`/blobs/a.png?uuid=${U.toUpperCase()}`, CC) === `${CC}/blobs/a.png?uuid=${U}`, "the uuid in lower case");
+for (const [what, h] of [["HTML &#47;", safeHtml(`<img src="&#47;blobs&#47;a.png?uuid=${U}" alt="plot">`, entry)], ["HTML &sol;", safeHtml(`<img src="&sol;blobs&sol;a.png?uuid=${U}" alt="plot">`, entry)], ["Markdown &#47;", render(`![plot](&#47;blobs&#47;a.png?uuid=${U})`, entry)], ["Markdown &sol;", render(`![plot](&sol;blobs&sol;a.png?uuid=${U})`, entry)]])
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/a.png?uuid=${U}"`), `an entity-written address (${what}) is seen as what it is: the picture`);
+for (const [what, h] of [["HTML &sol;", safeHtml(`<img src="&sol;blobs&sol;a.png?uuid=${U}" alt="plot">`, {})], ["Markdown &#47;", render(`![plot](&#47;blobs&#47;a.png?uuid=${U})`, {})]])
+  ok(imgs(h).length === 0 && /class="cocalc-blob"/.test(h), `…and off the entry (${what}): the placeholder`);
+ok(cocalcBlobUrl(`/blobs/a.png?uuid=${U}`, CC) === `${CC}/blobs/a.png?uuid=${U}`, "the uuid as written (lower case)");
 ok(render(`![t](/blobs/a.png?uuid=${U} "a title")`, entry).includes('title="a title"'), "a Markdown title kept");
 
 // elsewhere: a placeholder, nothing fetched
@@ -41,7 +44,7 @@ for (const [what, o] of [["no cocalcBlobs", { remote: "click" }], ["cocalcBlobs 
 }
 
 // not one of CoCalc's pictures: ordinary handling (a relative picture is never shown)
-for (const src of [`/blobs/..?uuid=${U}`, `/blobs/.?uuid=${U}`, `/blobs/...?uuid=${U}`, `/blobs/../x.png?uuid=${U}`, `/blobs/a/b.png?uuid=${U}`, "/blobs/a.png?uuid=not-a-uuid", `/blobs/a.png?uuid=${U}&x=1`, `/blobs/a.png?x=1&uuid=${U}`, `/blobs/a.png#uuid=${U}`, `//evil.example/blobs/a.png?uuid=${U}`, `https://evil.example/blobs/a.png?uuid=${U}`]) {
+for (const src of [`/BLOBS/a.png?uuid=${U}`, `/blobs/a.png?UUID=${U}`, `/blobs/a.png?uuid=${U.toUpperCase()}`, `/blobs/..?uuid=${U}`, `/blobs/.?uuid=${U}`, `/blobs/...?uuid=${U}`, `/blobs/../x.png?uuid=${U}`, `/blobs/a/b.png?uuid=${U}`, "/blobs/a.png?uuid=not-a-uuid", `/blobs/a.png?uuid=${U}&x=1`, `/blobs/a.png?x=1&uuid=${U}`, `/blobs/a.png#uuid=${U}`, `//evil.example/blobs/a.png?uuid=${U}`, `https://evil.example/blobs/a.png?uuid=${U}`]) {
   const h = render(`![q](${src})`, entry) + safeHtml(`<img src="${src}" alt="q">`, entry);
   ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: ${src}`);
 }
