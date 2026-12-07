@@ -311,9 +311,9 @@ def _wrap(e):
             return Integer(v)
         name = type(v).__name__
         if name.startswith("Complex") and v.imag() == 0:
-            # (a complex value with no imaginary part is its real part: 2*I - 2*I + 0.5 is 0.5, as SymPy's)
-            v = v.real()
-            name = type(v).__name__
+            # (a complex value with no imaginary part, 2*I - 2*I + 0.5: no complex number, kept as the engine's
+            # value, as before, which prints 0.500000000000000 and keeps its own range and rounding checks)
+            return Expr(e)
         if name in ("RealNumber", "RealNumberMP", "RealDoubleElement") or isinstance(v, float):
             return Integer(0) if float(v) == 0 else Float(float(v))
         if _has_complex(e):
