@@ -2821,6 +2821,9 @@ class Panel:
         out = ['<g class="sb-panel" data-xr="%r %r" data-yr="%r %r" data-box="%s %s %s %s"%s%s>' % (
             xlo, xhi, ylo, yhi, _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph),
             ' data-xlog="1"' if xlog else "", ' data-ylog="1"' if ylog else "")]
+        if o.get("overlay"):
+            # (a figure's legend over its plots (Figure.legend): no data range of its own for a pointer readout)
+            out = ['<g class="sb-overlay">']
         cid = "sbclip%d" % _next_id()
         # (matplotlib clips to the Axes box itself, clip_exact: a line just
         # past a limit drew in the margin, W51; Sage's figures keep a little
@@ -3333,6 +3336,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
                 panel.options[k] = not panel.options.get(k)
             panel._mirror = (False, False)
         body.append(s)
+        if panel.options.get("overlay"):
+            continue  # (a figure's legend (Figure.legend), over the plots: not a plot of its own)
         # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
         host = getattr(panel, "_host_panel", None)
         if host is not None and id(host) in hosts:
