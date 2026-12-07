@@ -107,6 +107,83 @@ class Float(float):
         return Float(abs(float(self)))
 
 
+class _Float53(Float):
+    """A Float SymPy holds to 53 bits below a float's normal range, where a
+    float has fewer: float() of it is the nearest float, as SymPy's; it
+    prints and compares as its 53-bit value; arithmetic with it is refused."""
+
+    __slots__ = ("_exact",)
+
+    def __new__(cls, r):
+        self = Float.__new__(cls, float(r), text=_sci15(r))
+        self._exact = r
+        return self
+
+    def _repr_latex_(self):
+        m, e = self._text.split("e")
+        m = m.rstrip("0")
+        return "$\\displaystyle %s \\cdot 10^{%d}$" % (m + "0" if m.endswith(".") else m, int(e))
+
+    def _compare(self, other, op):
+        a, b = self._exact, _exact_value(other)
+        if b is NotImplemented:
+            return NotImplemented
+        if b is None:
+            raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
+                                      "sympy, which covers %s" % _COVERED)
+        return op(a, b)
+
+    def __lt__(self, other):
+        return self._compare(other, lambda a, b: a < b)
+
+    def __le__(self, other):
+        return self._compare(other, lambda a, b: a <= b)
+
+    def __gt__(self, other):
+        return self._compare(other, lambda a, b: a > b)
+
+    def __ge__(self, other):
+        return self._compare(other, lambda a, b: a >= b)
+
+    def __eq__(self, other):
+        return self is other
+
+    def __ne__(self, other):
+        return self is not other
+
+    __hash__ = float.__hash__
+
+    def __neg__(self):
+        return _Float53(-self._exact)
+
+    def __abs__(self):
+        return _Float53(abs(self._exact))
+
+
+def _float53_refused(self, *args):
+    raise NotImplementedError("arithmetic with %s, a 53-bit Float below a float's normal range, is not part of "
+                              "Sagebrush's sympy, which covers %s" % (self, _COVERED))
+
+
+for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__",
+           "__pow__", "__rpow__", "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__", "__round__", "subs"):
+    setattr(_Float53, _n, _float53_refused)
+del _n
+
+
+def _sci15(r):
+    """A nonzero Fraction as SymPy prints a Float in exponent form: 15
+    significant digits of its exact value, rounded half to even."""
+    from fractions import Fraction
+    a = abs(r)
+    e = _mag10(a) - 1
+    d = round(a / Fraction(10) ** (e - 14))
+    if d == 10 ** 15:
+        d, e = d // 10, e + 1
+    t = str(d)
+    return "%s%s.%se%+d" % ("-" if r < 0 else "", t[0], t[1:], e)
+
+
 def _round53(f):
     """A Fraction rounded to 53 significant bits, to nearest with ties to
     even, with no bound on its exponent (mpmath's rounding of a Float)."""
@@ -149,10 +226,11 @@ def _float_op(name):
                 if r == 0:
                     return Integer(0)
                 x = float(r) if abs(r) <= Fraction(1.7976931348623157e308) else None
-                if x is None or Fraction(x) != r:
-                    raise NotImplementedError("Float division with a result of %s, which a float can't hold, is not "
+                if x is None:
+                    raise NotImplementedError("Float division with a result of %s, past a float's range, is not "
                                               "part of Sagebrush's sympy, which covers %s" % (r, _COVERED))
-                return Float(x)
+                # (a subnormal quotient with more bits than a float holds keeps SymPy's 53-bit value)
+                return Float(x) if Fraction(x) == r else _Float53(r)
         return NotImplemented
     op.__name__ = name
     return op
@@ -209,6 +287,8 @@ def _int_op(name):
     f = getattr(int, name)
 
     def op(self, other):
+        if isinstance(other, _Float53):
+            _float53_refused(other)
         if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
             other = _number(other)
         if isinstance(other, bool) or not isinstance(other, (int, float)):
@@ -238,6 +318,8 @@ del _n
 
 def _number(x):
     """A Python number for an argument of an operation, or None."""
+    if isinstance(x, _Float53):
+        _float53_refused(x)
     if isinstance(x, bool):
         return int(x)
     k = getattr(getattr(x, "dtype", None), "kind", None)
@@ -347,6 +429,8 @@ def _exact_value(x):
     a float exactly), None for a symbolic expression, NotImplemented for
     anything else."""
     from fractions import Fraction
+    if isinstance(x, _Float53):
+        return x._exact
     if isinstance(x, Expr):
         e = x._e
         if not e.variables() and e.is_numeric():

@@ -340,11 +340,14 @@ print(m, m < 0, float(Float(0.3) / Rational(1, 5)).hex(), float(0.3 / Rational(1
 print(sympify("alpha + theta*mu"), sympify("x1 + delta"), sympify(" True"), sympify("False"), sympify("None"))
 print(Float(2.0**1000) / Rational(2**1026, 3), Float(2.0**-1022) / Rational(1, 2**1076), Float(2.0**-1022) / Rational(3, 2**1075))
 print(float(Float(2.0**-1000) / Rational(2**60, 1)).hex(), float(Float(2.0**-1022) / 2).hex())
-for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: Float(31 * 2.0**-1022) / Rational(31 * 2**52 + 41, 2**52)):
+w = Float(31 * 2.0**-1022) / Rational(31 * 2**52 + 41, 2**52)
+v = Float(5 * 2.0**-1022) / Rational(5 * 2**52 + 11, 2**52)
+print(float(w).hex(), w, w < Rational(2**52 - 1, 2**1074), float(v).hex(), -v, 0.0 < v)
+for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: w + 1, lambda: Rational(2) * w):
     try:
         f()
     except NotImplementedError:
-        print("NotImplementedError")  # (SymPy: 3.45157081893565e+310, and a 53-bit subnormal; neither fits a float)
+        print("NotImplementedError")  # (SymPy: 3.45157081893565e+310, past a float; then arithmetic on w's 53 bits)
 `);
   assert.equal(out, [
     "1/10 0.00100000000000000 1/1000 1/2 2",
@@ -364,6 +367,8 @@ for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: Float(31 * 
     "alpha + mu*theta delta + x1 True False None",
     "4.47034835815430e-8 1.80143985094820e+16 3.00239975158033e+15",
     "0x0.0000000004000p-1022 0x0.8000000000000p-1022",
+    "0x0.ffffffffffffep-1022 2.22507385850720e-308 True 0x0.ffffffffffffep-1022 -2.22507385850720e-308 True",
+    "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
     "",
