@@ -4,7 +4,7 @@
 // reaches it only through its installer, in server.ts). A widening batch (an append, a pairing, a grant) carries the
 // chain head it was verified against and writes nothing if the head has moved (§2.4); the caller then re-reads the chain
 // and verifies once more. A revocation only narrows: it needs no head, and nothing ever undoes it.
-import { GATE_OPEN_SQL, type D1 } from "./store.ts";
+import { GATE_OPEN_SQL, gpuCourseForeign, type D1 } from "./store.ts";
 
 /** The parts of the fleet core these writers use (the mirrored core's own functions). */
 export interface WriterCore {
@@ -339,6 +339,8 @@ async function grantBatch(db: D1, d: {
     check("agent_revoked", "EXISTS (SELECT 1 FROM fleet_agents WHERE agent = ?2 AND fleet = ?3 AND revoked = 1) OR EXISTS (SELECT 1 FROM fleet_revocations WHERE fleet = ?3 AND kind = 'agent' AND id = ?2)", t.agent, d.fleet);
   // 4. to_host paired, unrevoked, with the certificate the grant names and the fingerprint each transfer names
   check("unknown_host", "NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3)", d.host, d.fleet);
+  // (G3: a gpu-course host is its member's only; store.ts gpuCourseForeign, census-pinned by test-fleet-g3.mjs)
+  check("not_granted", gpuCourseForeign("?2", "?3"), d.host, d.fleet);
   check("host_revoked", "EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3 AND revoked = 1)", d.host, d.fleet);
   check("not_granted", "NOT EXISTS (SELECT 1 FROM fleet_host_certs WHERE fleet = ?3 AND host = ?2 AND cert = ?4)", d.host, d.fleet, d.cert);
   for (const t of d.transfers) check("not_granted", "NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3 AND fingerprint = ?4)", d.host, d.fleet, t.to_host_key);
