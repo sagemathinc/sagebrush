@@ -145,6 +145,7 @@ export interface AnalysisView {
   readonly imports?: MapView<string, string>;
   readonly unbinds?: SetView<string>;
   readonly outputs?: SetView<string>;
+  readonly mayShow?: boolean;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -158,6 +159,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.imports ? { imports: new MapView<string, string>(a.imports) } : {}),
     ...(a.unbinds ? { unbinds: new SetView(a.unbinds) } : {}),
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
+    ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -198,6 +200,8 @@ export class NotebookGraph {
   private files = new Map<string, { reads: string[]; writes: string[] }>();
   /** the cells that showed a value in their last run (setShown) */
   private shown: ReadonlySet<string> = new Set<string>();
+  // (the cells not run yet: setShown)
+  private unrun: ReadonlySet<string> = new Set<string>();
   // each reader of an output name: the cells its names come from ("_=c0 ___=c2", one empty when there's none)
   private providers: ReadonlyMap<string, string> = new Map<string, string>();
   // (from the last build(): the cells in page order, and the places of those reading an output name)
@@ -358,7 +362,8 @@ export class NotebookGraph {
       }
     }
     // Output names (ours): a cell reading `_`, `__` or `___` after the 1st,
-    // 2nd or 3rd nearest cell above it that showed a value in its last run.
+    // 2nd or 3rd nearest cell above it that showed a value in its last run
+    // (its sources), or, not run yet, may show one (mayShow).
     // Found by running too, so, as for files, one that would close a cycle is
     // left out.
     const providers = new Map<string, string>();
@@ -370,13 +375,13 @@ export class NotebookGraph {
       const above: string[] = [];
       for (let j = i - 1; j >= 0 && above.length < 3; j--) if (this.shown.has(ids[j])) above.push(ids[j]);
       const from: string[] = [];
-      for (const [k, name] of ["_", "__", "___"].entries()) {
-        if (!outs.has(name)) continue;
-        const p = above[k];
-        from.push(`${name}=${p ?? ""}`);
-        if (p !== undefined && !childrenOf.get(p)!.has(ids[i]) && !reaches(childrenOf, ids[i], p)) edge(p, ids[i]);
-      }
+      for (const [k, name] of ["_", "__", "___"].entries()) if (outs.has(name)) from.push(`${name}=${above[k] ?? ""}`);
       providers.set(ids[i], from.join(" "));
+      // (the order: after the nearest cells above that showed a value or, not run yet, may show one, as many as the
+      // names it reads reach back: a cell not yet run that shows a value runs first and gives it)
+      for (const p of this.after(ids, i, this.shown, this.unrun)) {
+        if (!childrenOf.get(p)!.has(ids[i]) && !reaches(childrenOf, ids[i], p)) edge(p, ids[i]);
+      }
     }
     this.providers = providers;
     this.order_ = ids;
@@ -396,17 +401,42 @@ export class NotebookGraph {
     this.files = new Map([...files].map(([id, io]) => [id, Object.freeze({ reads: Object.freeze([...io.reads]) as string[], writes: Object.freeze([...io.writes]) as string[] })]));
     this.build();
   }
-  /** The cells that showed a value in their last run (the output names' edges): copied. */
-  setShown(ids: Iterable<string>): void {
+  /**
+   * The cells that showed a value in their last run (the output names' edges), and, if given, the cells not run yet
+   * (a reader runs after those above it that may show one: mayShow): copied.
+   */
+  setShown(ids: Iterable<string>, unrun?: Iterable<string>): void {
     const next = new Set(ids);
-    if (next.size === this.shown.size && [...next].every((id) => this.shown.has(id))) return;
+    const nextUnrun = unrun === undefined ? this.unrun : new Set(unrun);
+    const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id));
+    if (sameSet(next, this.shown) && sameSet(nextUnrun, this.unrun)) return;
+    const prev = this.shown;
+    const prevUnrun = this.unrun;
     this.shown = next;
+    this.unrun = nextUnrun;
     // (the output names' edges are a function of the rest of the graph and each reader's sources: while no reader's
     // sources change, neither does the graph, and it isn't built again; a run notifies this once per cell, and a full
     // build per cell made a large notebook's run cost its size times its cells)
     const now = this.providersUnder(next);
-    if (now.size === this.providers.size && [...now].every(([c, f]) => this.providers.get(c) === f)) return;
+    const same = now.size === this.providers.size && [...now].every(([c, f]) => this.providers.get(c) === f);
+    if (same && this.readerAt.every((i) => this.after(this.order_, i, prev, prevUnrun).join() === this.after(this.order_, i, next, nextUnrun).join())) return;
     this.build();
+  }
+  // The cells the reader at i runs after, under `shown` and `unrun`: its sources (the 1st, 2nd, 3rd nearest above that
+  // showed a value, for the names it reads), and the cells not run yet that may show one, among the nearest above
+  // that showed or may show one, as many as the names it reads reach back.
+  private after(ids: string[], i: number, shown: ReadonlySet<string>, unrun: ReadonlySet<string>): string[] {
+    const outs = this.nodes.get(ids[i])!.analysis!.outputs!;
+    const reach = outs.has("___") ? 3 : outs.has("__") ? 2 : 1;
+    const out: string[] = [];
+    let n = 0, k = 0;
+    for (let j = i - 1; j >= 0 && k < reach; j--) {
+      const may = unrun.has(ids[j]) && !!this.nodes.get(ids[j])!.analysis?.mayShow;
+      if (shown.has(ids[j]) && outs.has(["_", "__", "___"][k++])) out.push(ids[j]);
+      else if (may && n < reach) out.push(ids[j]);
+      if (shown.has(ids[j]) || may) n++;
+    }
+    return out;
   }
   // Each reader's output-name sources under `shown`, exactly as build() records them.
   private providersUnder(shown: ReadonlySet<string>): Map<string, string> {

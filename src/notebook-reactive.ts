@@ -757,7 +757,7 @@ export class Reactive {
       this.files.delete(id);
       this.shown.delete(id);
     }
-    this.graph.setShown(this.shown);
+    this.graph.setShown(this.shown, this.unrun());
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);
     await this.registerAll(sources, cells.filter((c) => present.has(c.id)), eff, versions);
     // (and again once registered: what runs is what the person ran)
@@ -793,7 +793,7 @@ export class Reactive {
       this.shown.delete(id);
       this.host.status(id, { state: "error", errors: errors.get(id)!, ...(submitted.has(id) ? { submitted: true } : {}) });
     }
-    this.graph.setShown(this.shown);
+    this.graph.setShown(this.shown, this.unrun());
     // names another valid cell still defines, as it last ran (#1477's write-only names), stay
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
@@ -1211,17 +1211,26 @@ export class Reactive {
     return this.outRounds < this.graph.ids.length ? outs : new Set();
   }
 
+  // The cells not run yet (none, cancelled; but `ran`, running now): the output names' readers run after those above
+  // them that may show a value (the graph's setShown).
+  private unrun(ran?: string): string[] {
+    return this.graph.ids.filter((id) => id !== ran && (!this.outcome.has(id) || this.outcome.get(id) === "cancelled"));
+  }
+
   // Whether the cell showed a value this time (a kernel that doesn't say: one that completed may have), in the graph's
   // facts.  A cell that starts or stops showing one moves `_`, `__`, `___` for the readers below it, its children or
   // not (a `___` two showing cells further down): every reader whose names now come from other cells and that
   // didn't run after this in the action reruns (a follow-up, as the readers of a file written).
   private noteShown(id: string, r: ExecResult, order: string[], ran: string[], followUp: Set<string>): void {
     const now = r.shown ?? (r.ok && !r.stopped);
-    if (now === this.shown.has(id)) return;
+    if (now === this.shown.has(id)) {
+      this.graph.setShown(this.shown, this.unrun(id));
+      return;
+    }
     const before = this.graph.outputProviders();
     if (now) this.shown.add(id);
     else this.shown.delete(id);
-    this.graph.setShown(this.shown);
+    this.graph.setShown(this.shown, this.unrun(id));
     for (const c of this.movedReaders(before)) {
       if (c !== id && (!order.includes(c) || ran.includes(c)) && !this.errors.has(c)) followUp.add(c);
     }
