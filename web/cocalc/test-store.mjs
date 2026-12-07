@@ -606,5 +606,62 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   t.store.close();
 }
 
+// a review gap B: CONFLICT whose re-read finds exactly what we sent (a lost reply) counts as saved, one write
+{
+  const t = await open();
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (path, bytes, base) => { t.p.calls.push("write"); t.p.text = new TextDecoder().decode(bytes); t.p.ver++; throw Object.assign(new Error("c"), { code: "CONFLICT" }); };
+  t.store.markEdited();
+  const r = await t.store.save(docOf("lost reply"));
+  ok(r === "saved" && t.p.count("write") === 1 && t.last().state === "clean", "B: CONFLICT whose disk is ours: saved, not a dialog, one write");
+  t.p.files.writeIfUnchanged = w;
+  t.store.close();
+}
+// a review gap G: a failed write is requeued only if nothing newer was asked for meanwhile
+{
+  const t = await open();
+  let release; const gate = new Promise((r) => (release = r));
+  const w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await gate; throw Object.assign(new Error("off"), { code: "OFFLINE" }); } return w(...a); };
+  t.store.markEdited();
+  const pa = t.store.save(docOf("older"));
+  await t.c.settle();
+  t.store.markEdited();
+  const pb = t.store.save(docOf("newer"));
+  release(); await t.c.settle();
+  await t.c.advance(1000);
+  await t.c.advance(MIN_GAP);
+  ok((await pb) === "saved" && (await pa) === "saved" && /newer/.test(t.p.text) && !/older/.test(t.p.text), "G: the newer document wins over the failed older one");
+  t.store.close();
+}
+// a review gap R: a placement change reaches the drafts, so a read on the old placement can't confirm a recovery copy (F3)
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("saved here")); await t.c.settle();
+  const before = await kv.get(t.drafts.key);
+  t.c.now += 25 * 3600 * 1000;
+  t.s.rev = "r2"; t.s.emit("placementChanged"); await t.c.settle();
+  const e = await kv.get(t.drafts.key);
+  ok(before?.kind === "recovery" && e?.placementChangedAt === t.c.now && e?.lastPlacement === "r2", "R: placementChanged reaches the drafts (the change and the new placement recorded)");
+  ok(!t.drafts.confirmed({ ...e, confirmations: [{ placement: "r1", at: t.c.now + 1 }] }, "r1"), "R: a match on the old placement after the change doesn't confirm it");
+  t.store.close();
+}
+// S2: a read without a checksum: never a compare-and-swap against null; the edit is kept and retried
+{
+  const t = await open();
+  const r = t.p.files.read;
+  t.p.files.read = async (path) => { const x = await r(path); delete x.sha256; return x; };
+  const fresh = new CocalcProjectStore({ files: t.p.files, session: t.s, path: "hw/lab1.ipynb", env: t.c.env });
+  await fresh.load();
+  const bases = [];
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (path, bytes, base) => { bases.push(base); return w(path, bytes, base); };
+  fresh.markEdited(); fresh.save(docOf("no sha")); await t.c.settle();
+  ok(!bases.includes(null) && !bases.includes(undefined) && fresh.unsynced(), "S2: no checksum: nothing sent with a null base; the edit stays unsynced");
+  fresh.close(); t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

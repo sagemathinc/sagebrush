@@ -170,7 +170,7 @@ export class CocalcProjectStore {
     this.inflight = { text, gen };
     this.lastWrite = this.env.now();
     this.setState("saving");
-    if (this.verifyBeforeRetry || this.hostChanged) {
+    if (this.verifyBeforeRetry || this.hostChanged || !this.diskSha) {
       // (after a transport error or a host change, re-read first: annex §1.8, D3)
       let r;
       try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen); }
@@ -179,6 +179,9 @@ export class CocalcProjectStore {
       this.verifyBeforeRetry = false;
       if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; return this.landed(gen, "saved"); }
       if (disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen); }
+      // (never a compare-and-swap against no checksum: fail closed, keep the edit, and try again later)
+      if (!r.sha256) { this.inflight = null; return this.writeFailed(Object.assign(new Error("the project didn't give the file's checksum"), { code: "OFFLINE" }), text, gen); }
+      this.diskSha = r.sha256;
       this.hostChanged = false;
     }
     let reply;
