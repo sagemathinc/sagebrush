@@ -135,3 +135,46 @@ print(Matrix([[1, 2], [3, 4]])[[1, 1, 0], [0, 0]])
     "",
   ].join("\n"));
 });
+
+test("sympy: symbols() with commas, spaces, ranges and seq, and exact Rational numbers, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import symbols, Rational
+print(symbols("x"), symbols("x,"), symbols("x y"), symbols("x, y,z"), symbols(["x", "y"]))
+print(symbols("b a b"), symbols("x:3"), symbols("x1:4"), symbols("a:d"), symbols("alpha beta"), symbols("x", seq=True))
+print(symbols("x:0"), symbols("x3:3"), symbols("d:a"), symbols("x:0 y"), symbols("y x:0"), symbols("x:1"), symbols("a:a"), symbols("x:0,"))
+print(symbols("x:0, y"), symbols("y, x:0"), symbols("x,", seq=False), symbols("x:3", seq=False), symbols("z:B"), symbols("A:z"), symbols("x(1:3)y"), symbols("u:2, v:0"))
+print(symbols("x:1", seq=False), symbols("a:a", seq=False), symbols("x:0", seq=False), symbols("x:0, y", seq=False), symbols("y", seq=True), symbols("x(1:2)y", seq=False))
+b1, a, b2 = symbols("b a b")
+print(b1 == b2, b1 == a)
+for bad in ("", "x,,y", ",x", "x:"):
+    try:
+        symbols(bad)
+    except ValueError as e:
+        print("ValueError", e)
+print(Rational(1, 10), Rational(3), Rational(6, 4), Rational(1, -3), Rational(-2, 4), Rational(0.5, 2))
+print(Rational(0.1), Rational("0.1"), Rational("1/3"), Rational(1.5), Rational(2**64, 3))
+print(Rational(1, 10) + Rational(1, 5), Rational(1, 3)*3, type(Rational(4, 2)).__name__)
+from fractions import Fraction
+print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Rational(Rational(5, 3), 2), Rational(1, Rational(6, 5)), Rational(Fraction(1, 2), Fraction(3, 5)))
+t = symbols("t")
+print((t + Rational(1, 2))**2, Rational(1, 3)*t)
+`);
+  assert.equal(out, [
+    "x (x,) (x, y) (x, y, z) [x, y]",
+    "(b, a, b) (x0, x1, x2) (x1, x2, x3) (a, b, c, d) (alpha, beta) (x,)",
+    "() () () y y (x0,) (a,) ()",
+    "y y x (x0, x1, x2) (z, A, B) () (x1y, x2y) (u0, u1)",
+    "(x0,) (a,) () y (y,) (x1y,)",
+    "True False",
+    "ValueError no symbols given",
+    "ValueError missing symbol between commas",
+    "ValueError missing symbol between commas",
+    "ValueError missing end range",
+    "1/10 3 3/2 -1/3 -1/2 1/4",
+    "3602879701896397/36028797018963968 1/10 1/3 3/2 18446744073709551616/3",
+    "3/10 1 Integer",
+    "2/3 5/6 5/6 5/6 5/6",
+    "(t + 1/2)**2 t/3",
+    "",
+  ].join("\n"));
+});
