@@ -88,6 +88,13 @@ FROM activity_days WHERE day >= ?1 AND day <= ?2 ORDER BY day, population, clien
 FROM activity_country_days WHERE day >= ?1 AND day <= ?2 GROUP BY country, population ORDER BY country, population`,
   // §4: a refused view, about once an hour per account (best-effort: no unique key) (?1 = now, ?2 = the account,
   // ?3 = not-admin; check-failed in rows written before ADMIN_ACCOUNTS)
+  // /admin/lti's single-use form tokens (migration 0021; lti.ts): expired ones swept, then at most FORM_TOKENS_MAX of an
+  // account's kept (the newest), when the page issues new ones
+  FT_SWEEP: `DELETE FROM admin_form_tokens WHERE expires < ?1`,
+  FT_CAP: `DELETE FROM admin_form_tokens WHERE account_id = ?1 AND form_id NOT IN (SELECT form_id FROM admin_form_tokens WHERE account_id = ?1 ORDER BY expires DESC LIMIT ?2)`,
+  FT_ISSUE: `INSERT INTO admin_form_tokens (form_id, account_id, session, form, expires) VALUES (?1, ?2, ?3, ?4, ?5)`,
+  // (a POST takes its token once: this account's, this session's, this form's, unexpired; nothing else matches)
+  FT_TAKE: `DELETE FROM admin_form_tokens WHERE form_id = ?1 AND account_id = ?2 AND session = ?3 AND form = ?4 AND expires >= ?5 RETURNING form_id`,
   DENIED: `INSERT INTO admin_views (at, admin_id, view, detail)
 SELECT ?1, ?2, 'denied', ?3
 WHERE NOT EXISTS (SELECT 1 FROM admin_views WHERE admin_id = ?2 AND view = 'denied' AND at > ?1 - 3600)`,

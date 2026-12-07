@@ -17,7 +17,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     name: "lti", modules: true, script, compatibilityDate: "2026-10-01",
     bindings: {
-      ENV: "vm-test", LTI_ORIGIN: "https://lti.vmtest", LTI_KEY: process.env.LTI_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1",
+      ENV: "vm-test", LTI_ORIGIN: "https://lti.vmtest", LTI_SYNTHETIC_ENTITLEMENT: "1",
       MAPPING_BACKUP_KEY: process.env.MAPPING_BACKUP_KEY,
     },
     d1Databases: ["LTI_DB", "LTI_AUDIT"],
@@ -29,6 +29,20 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       const r = await fetch(req.url, { method: req.method, headers: Object.fromEntries(req.headers), body, redirect: "manual" });
       return new Response(r.body, { status: r.status, headers: r.headers });
     },
+  }, {
+    // the admin operations' caller (Sagebrush's admin page's place): a service binding to LtiAdmin, served on this
+    // container's loopback only (Caddy proxies :8787 alone), for e2e-*.mjs run in this network namespace
+    name: "admin-caller", modules: true, compatibilityDate: "2026-10-01",
+    serviceBindings: { ADMIN: { name: "lti", entrypoint: "LtiAdmin" } },
+    unsafeDirectSockets: [{ host: "127.0.0.1", port: 8788 }],
+    script: `export default {
+      async fetch(req, env) {
+        const m = new URL(req.url).pathname.slice("/rpc/".length);
+        if (req.method !== "POST" || !/^[a-zA-Z]+$/.test(m) || m === "bundle") return new Response("not found", { status: 404 });
+        const { args } = await req.json();
+        return Response.json(await env.ADMIN[m](...args));
+      },
+    };`,
   }],
 }));
 
@@ -60,4 +74,4 @@ async function migrate(name, dir) {
 await migrate("LTI_DB", join(here, "migrations"));
 await migrate("LTI_AUDIT", join(here, "migrations", "audit"));
 await mf.ready;
-console.log("lti tool listening on :8787 (container-internal)");
+console.log("lti tool listening on :8787 (container-internal); its admin caller on 127.0.0.1:8788");

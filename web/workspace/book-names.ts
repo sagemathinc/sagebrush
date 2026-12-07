@@ -17,12 +17,13 @@ export function badChapterName(name: string): string | null {
   return null;
 }
 
-/** A chapter's file name from its TOC entry: as jupyter-book reads it, "<name>.md" without an extension; null for one
- * with another extension (listed, never read). */
+/** A chapter's file name from its TOC entry: as jupyter-book reads it, "<name>.md" for a name without a source
+ * suffix (a dotted stem, "release.v1", is a name: its file "release.v1.md"); as given for an .md; null for another
+ * source kind (.ipynb, .rst: listed, never read). */
 export function chapterFile(name: string): string | null {
-  const last = name.slice(name.lastIndexOf("/") + 1);
-  if (!last.includes(".")) return name + ".md";
-  return /\.md$/i.test(last) ? name : null;
+  if (/\.md$/i.test(name)) return name;
+  if (/\.(?:ipynb|rst)$/i.test(name)) return null;
+  return name + ".md";
 }
 
 /** A chapter name resolved to a path in the book's folder, or the reason it isn't (D2 → D3 → D4); `open`: a chapter

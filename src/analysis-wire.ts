@@ -14,6 +14,7 @@ export interface AnalysisWire {
   unbinds?: string[];
   outputs?: string[];
   mayShow?: boolean;
+  injects?: string[];
 }
 
 export function analysisToWire(a: CellAnalysis): AnalysisWire {
@@ -26,6 +27,7 @@ export function analysisToWire(a: CellAnalysis): AnalysisWire {
     ...(a.unbinds ? { unbinds: [...a.unbinds] } : {}),
     ...(a.outputs ? { outputs: [...a.outputs] } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
+    ...(a.injects ? { injects: [...a.injects] } : {}),
   };
 }
 
@@ -39,5 +41,6 @@ export function analysisFromWire(w: AnalysisWire): CellAnalysis {
     ...(w.unbinds ? { unbinds: new Set(w.unbinds) } : {}),
     ...(w.outputs ? { outputs: new Set(w.outputs) } : {}),
     ...(w.mayShow !== undefined ? { mayShow: w.mayShow } : {}),
+    ...(w.injects ? { injects: new Set(w.injects) } : {}),
   };
 }

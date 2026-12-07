@@ -1648,7 +1648,8 @@ export function createNotebook(root, opts = {}) {
     const info = await Promise.all(code.map(async (c) => {
       const a = await r.host.analyze(c.ta.value);
       if (!a.error) for (const n of [...a.defs, ...a.refs]) taken.add(n);
-      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), reads: !a.error && a.refs.has(name) };
+      // (soft: a name only var() or function() binds (injects), which the renamer does not start renaming at)
+      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), soft: !a.error && !!a.injects?.has(name), reads: !a.error && a.refs.has(name) };
     }));
     const sources = await opts.analyzer.rename({ name, cells: info, taken: [...taken], mode });
     if (!sources) return null;
@@ -2636,6 +2637,14 @@ export function createNotebook(root, opts = {}) {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
         if ((busy.get(mine)?.seq ?? Infinity) <= seq) busy.delete(mine);
         if (mine.busyError && mine.busySeq <= seq) mine.busyError = null;
+        if (t && typeof t === "object" && t.policy === "ask") {
+          // (a store that asks rather than merges: a notebook opened from a cocalc.ai project, web/cocalc/store.js.
+          //  Nothing is merged and nothing is applied here; the page asks Overwrite / Reload / Cancel (the plan's
+          //  "changed on disk" rule) with the disk's document, and the store keeps this edit until it's answered)
+          if (lastJson === json) lastJson = null;
+          emit("diskChanged", t.conflict ?? null);
+          return;
+        }
         if (t && typeof t === "object" && t.conflict) {
           // (answered, not failed: an older failure of this notebook no longer stands; what it had is merged, or kept)
           saveSucceeded(mine, seq);

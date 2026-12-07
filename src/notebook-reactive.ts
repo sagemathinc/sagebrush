@@ -92,7 +92,7 @@ export interface ReactiveHost {
    * defining cell, each later definition renamed (src/rename.ts
    * renameRedefinitions, with SCOPE_SEP), or null if it cannot be done.
    */
-  rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
+  rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
   /**
    * Remote approval (optional; web/notebook/remote-gate.js): a person's run
    * carries their consent (opaque here), checked before registration
@@ -644,6 +644,9 @@ export class Reactive {
     // (`except E as x` binds x and deletes it: for page-order scoping, a
     // definition, after which x is gone, as in plain Python)
     const definesName = (a: CellAnalysis, n: string) => a.defs.has(n) || !!a.unbinds?.has(n);
+    // (a name only Sage's var() or function() binds (`f(x) = ...`, #5436's injects): a soft definition, which the
+    // renamer does not start renaming at, src/rename.ts)
+    const softName = (a: CellAnalysis, n: string) => !!a.injects?.has(n) && !a.unbinds?.has(n);
     for (const [id, a] of an) {
       for (const n of new Set([...a.defs, ...(a.unbinds ?? [])])) (definers.get(n) ?? definers.set(n, []).get(n)!).push(id);
       for (const n of a.refs) readers.add(n);
@@ -665,7 +668,7 @@ export class Reactive {
     }).map(([n]) => n).sort();
     const scoped = new Map<string, string>();
     for (const name of conflicts) {
-      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
+      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), soft: !!an.get(id) && softName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
       const r = await this.host.rename({ name, cells, taken: [...taken] });
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
@@ -865,11 +868,13 @@ export class Reactive {
     // (the cells the action asked for: those withFamilies adds to them are brought in, and wait as automatic ones do)
     const own = new Set(required);
     optional = this.withFamilies(required, optional);
-    // (a later follow-up: the families it brings in run no cell already run in the action either; those are left
-    // stale, with what depends on them and doesn't run now: followUps)
+    // (a later follow-up (after the action's first one, as followUps has it: a reader that ran before a writer reruns in
+    // the first): the families it brings in run no cell already run in the action either; those are left stale, with
+    // what depends on them and doesn't run now)
     // (the cells it leaves stale: in this round's report too)
     const dropped: string[] = [];
-    if (followAgain) {
+    const later = followAgain && this.laterRound;
+    if (later) {
       const again = optional.filter((id) => this.actionRan.has(id));
       if (again.length) {
         optional = optional.filter((id) => !this.actionRan.has(id));
@@ -1040,6 +1045,7 @@ export class Reactive {
     const more = this.followUps(followUp, outFollow, followAgain, stale);
     if (more.length && !stopped) {
       // (the first round: every reader; later ones: only cells not yet run in the action, so it ends: followUps)
+      this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1163,6 +1169,7 @@ export class Reactive {
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
     const more = this.followUps(followUp, outFollow, followAgain, stale);
     if (more.length && !stopped) {
+      this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1221,6 +1228,8 @@ export class Reactive {
   // would be a loop (a writer and a reader, a value that moves its own output name): those are left stale, never
   // current with what moved.  Each round runs cells not run before it, so the rounds end.
   private actionRan = new Set<string>();
+  // (whether the follow-up round execute() is called for comes after another follow-up: set just before the call)
+  private laterRound = false;
   // Returns the cells to run: the readers and what depends on them (in a later round, none that already ran: those,
   // a reader's or a dependency's, are left stale, and so is everything that depends on them and doesn't run now, so
   // that nothing reading an old value looks current).

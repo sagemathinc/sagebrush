@@ -1,0 +1,535 @@
+// ci: web-runner order=161 runner=bun
+// A notebook's Python onto a cocalc.ai project's files (web/project/project-port.ts), without a page: the file channel's
+// handler (web/shell/file-channel.ts fileHandler) served by the project's port, over an in-memory file-sync service.
+// Lazy, recursive reads; the bounds; local-first writes pushed once by compare-and-swap; the notebook's folder only.
+//   bun web/project/test-project-port.mjs
+import { FakeFileSync } from "./file-sync.ts";
+import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
+import { fileHandler } from "../shell/file-channel.ts";
+
+let failures = 0;
+const ok = (c, msg) => {
+  console.log((c ? "ok   " : "FAIL ") + msg);
+  if (!c) failures++;
+};
+const enc = (s) => new TextEncoder().encode(s);
+const dec = (b) => new TextDecoder().decode(b);
+
+// A session: the service, the port (Python's "/" is the project's home; the notebook in /course/hw1), the handler
+function session(opts = {}) {
+  const fs = new FakeFileSync();
+  const wrote = [], failed = [];
+  const port = projectPort(fs, { writable: "/course/hw1", pushMs: 60_000, wrote: (p) => wrote.push(p), failed: (p, why) => failed.push([p, why]), ...opts });
+  const h = fileHandler(port);
+  // one request, as the worker sends it: the answer's json, bytes, or {error}
+  const req = async (op, args, body) => {
+    const r = await h.handler(body === undefined ? { op, args } : { op, args, length: body.length });
+    if ("admit" in r) return unwrap(await r.admit(body));
+    return unwrap(r);
+  };
+  const unwrap = (r) => ("error" in r ? { error: r.error.code, message: r.error.message } : "bytes" in r ? r.bytes : r.json);
+  // open(path).read() in pieces of `n`
+  const readAll = async (path, n = 7) => {
+    const o = await req("open", { path });
+    if (o.error) return o;
+    const parts = [];
+    for (let pos = 0; ; ) {
+      const b = await req("read", { path, fid: o.fid, pos, max: n });
+      if (b.error) return b;
+      if (!b.length) break;
+      parts.push(...b);
+      pos += b.length;
+    }
+    return dec(new Uint8Array(parts));
+  };
+  // open(path, "w").write(text) in pieces of `n`
+  const writeAll = async (path, text, n = 5) => {
+    const o = await req("openw", { path, create: true, trunc: true, excl: false });
+    if (o.error) return o;
+    let rev = o.rev, pos = 0;
+    const b = enc(text);
+    for (; pos < b.length; pos += n) {
+      const r = await req("write", { path, fid: o.fid, mode: "at", rev, pos }, b.subarray(pos, pos + n));
+      if (r.error) return r;
+      rev = r.rev;
+    }
+    return { rev };
+  };
+  return { fs, port, req, readAll, writeAll, wrote, failed };
+}
+
+// ---- the T10 helper-code example: a module and a data file in subfolders, read lazily
+{
+  const s = session();
+  s.fs.put("/course/hw1/main.ipynb", "{}");
+  s.fs.put("/course/hw1/_code/__init__.py", "");
+  s.fs.put("/course/hw1/_code/helpers.py", "def f(n): return 2**2**n + 1\n");
+  s.fs.put("/course/hw1/data/fermat.txt", "3 5 17 257 65537\n");
+  s.fs.put("/course/big.bin", new Uint8Array(1000));
+  const st = await s.req("stat", { path: "/course/hw1/_code" });
+  ok(st.kind === "folder", "a subfolder is seen (the import search's stat)");
+  const names = await s.req("list", { path: "/course/hw1" });
+  ok(JSON.stringify(names) === JSON.stringify(["_code", "data", "main.ipynb"]), `the notebook's folder lists its subfolders (${JSON.stringify(names)})`);
+  ok((s.fs.calls.read ?? 0) === 0, "listing and stat fetch no bytes");
+  ok((await s.readAll("/course/hw1/_code/helpers.py")) === "def f(n): return 2**2**n + 1\n", "a module in a subfolder is read (the import)");
+  ok((await s.readAll("/course/hw1/data/fermat.txt")) === "3 5 17 257 65537\n", "a data file in a subfolder is read, in pieces");
+  ok(s.fs.calls.read === 2, `each file's bytes fetched once, however many pieces Python reads (${s.fs.calls.read} reads)`);
+  ok((await s.req("stat", { path: "/course/hw1/nope.txt" })).error === "ENOENT", "a missing file: ENOENT");
+  ok((await s.req("open", { path: "/course/hw1/data" })).error === "EISDIR", "a folder opened as a file: EISDIR");
+  ok((await s.readAll("/course/big.bin")).length === 1000, "a file outside the notebook's folder is read (the project is Python's /)");
+}
+
+// ---- the bounds: refused with words, never truncated
+{
+  const s = session({ bounds: { fileBytes: 100, sessionBytes: 150, entries: 3 }, listMs: 0 });
+  s.fs.put("/course/hw1/a.txt", "x".repeat(80));
+  s.fs.put("/course/hw1/b.txt", "y".repeat(80));
+  s.fs.put("/course/hw1/huge.txt", "z".repeat(101));
+  const huge = await s.readAll("/course/hw1/huge.txt");
+  ok(huge.error === "EFBIG" && /more than 100 bytes/.test(huge.message), `a file over the per-file bound: EFBIG (${huge.message})`);
+  ok((await s.readAll("/course/hw1/a.txt")).length === 80, "a file within the bounds is read");
+  const b = await s.readAll("/course/hw1/b.txt");
+  ok(b.error === "EFBIG" && /this session/.test(b.message), `past the session's read bound: EFBIG, in words (${b.message})`);
+  s.fs.put("/course/hw1/c.txt", "c");
+  const l = await s.req("list", { path: "/course/hw1" });
+  ok(l.error === "E2BIG", `a folder of more entries than the bound: E2BIG, not a partial listing (${JSON.stringify(l).slice(0, 80)})`);
+  ok(PROJECT_BOUNDS.fileBytes === 64 * 2 ** 20 && PROJECT_BOUNDS.sessionBytes === 256 * 2 ** 20 && PROJECT_BOUNDS.entries === 10000, "the plan's bounds: 64 MB a file, 256 MB a session, 10,000 entries");
+}
+
+// ---- writes: local first, pushed once, by exclusive create or compare-and-swap
+{
+  const s = session();
+  s.fs.addFolder("/course/hw1");
+  const w = await s.writeAll("/course/hw1/out.csv", "a,b\n1,2\n3,4\n");
+  ok(!w.error, "a new file written in pieces");
+  ok((await s.readAll("/course/hw1/out.csv")) === "a,b\n1,2\n3,4\n", "Python reads back what it wrote before any push");
+  ok(JSON.stringify(await s.req("list", { path: "/course/hw1" })) === JSON.stringify(["out.csv"]), "the new file is listed before its push");
+  ok(!s.fs.get("/course/hw1/out.csv") && !s.fs.calls.create && !s.fs.calls.writeIfUnchanged, "nothing reached the project yet: nothing waits on the server");
+  await s.port.settle();
+  ok(dec(s.fs.get("/course/hw1/out.csv")) === "a,b\n1,2\n3,4\n", "at settle (a cell's end) the file reaches the project");
+  ok(s.fs.calls.create === 1 && !s.fs.calls.writeIfUnchanged, `one exclusive create for a file written in ${Math.ceil(13 / 5)} pieces`);
+  ok(JSON.stringify(s.wrote) === JSON.stringify(["/course/hw1/out.csv"]), "the write is reported for the status line");
+  // over again: one compare-and-swap on the pushed SHA-256
+  await s.writeAll("/course/hw1/out.csv", "x\n");
+  await s.port.settle();
+  ok(dec(s.fs.get("/course/hw1/out.csv")) === "x\n" && s.fs.calls.writeIfUnchanged === 1, "a rewrite: one compare-and-swap");
+  // the push starts on its own after the idle time
+  const t = session({ pushMs: 20 });
+  t.fs.addFolder("/course/hw1");
+  await t.writeAll("/course/hw1/late.txt", "later");
+  await new Promise((r) => setTimeout(r, 80));
+  ok(dec(t.fs.get("/course/hw1/late.txt") ?? new Uint8Array()) === "later", "a write is pushed after its idle time, without a settle");
+}
+
+// ---- a change elsewhere is never overwritten
+{
+  const s = session();
+  s.fs.put("/course/hw1/notes.txt", "v1");
+  ok((await s.readAll("/course/hw1/notes.txt")) === "v1", "read v1");
+  const o = await s.req("openw", { path: "/course/hw1/notes.txt", create: true, trunc: true, excl: false });
+  await s.req("write", { path: "/course/hw1/notes.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("python's"));
+  s.fs.put("/course/hw1/notes.txt", "someone else's");
+  await s.port.settle();
+  ok(dec(s.fs.get("/course/hw1/notes.txt")) === "someone else's", "the other change stays: the compare-and-swap lost");
+  ok(s.failed.length === 1 && s.failed[0][0] === "/course/hw1/notes.txt" && /changed in the project/.test(s.failed[0][1]), `the lost push is reported in words (${s.failed[0]?.[1]})`);
+  ok((await s.readAll("/course/hw1/notes.txt")) === "someone else's", "Python's next read sees the project's file");
+  // exclusive create against a file made meanwhile
+  const c = session();
+  c.fs.addFolder("/course/hw1");
+  await c.writeAll("/course/hw1/new.txt", "mine");
+  c.fs.put("/course/hw1/new.txt", "theirs");
+  await c.port.settle();
+  ok(dec(c.fs.get("/course/hw1/new.txt")) === "theirs" && c.failed.length === 1, "a create that lost to a file made meanwhile: theirs stays, reported");
+}
+
+// ---- only the notebook's folder; never a notebook or a hidden path
+{
+  const s = session();
+  s.fs.put("/course/hw1/main.ipynb", "{}");
+  s.fs.put("/course/other.txt", "x");
+  const out = await s.writeAll("/course/other.txt", "y");
+  ok(out.error === "EACCES" && /notebook's folder/.test(out.message), `a write outside the notebook's folder: EACCES (${out.message})`);
+  ok((await s.writeAll("/course/hw1/main.ipynb", "{}")).error === "EACCES", "a notebook isn't written from Python");
+  ok((await s.writeAll("/course/hw1/.secret", "x")).error === "EACCES", "a hidden path isn't written from Python");
+  ok((await s.writeAll("/course/hw1/../other.txt", "y")).error === "EACCES", "'..' can't step out of the notebook's folder");
+  ok(dec(s.fs.get("/course/other.txt")) === "x" && !s.fs.calls.create && !s.fs.calls.writeIfUnchanged, "nothing outside was changed");
+}
+
+// ---- remove, rename, mkdir, the session's end
+{
+  const s = session();
+  s.fs.put("/course/hw1/a.txt", "a");
+  await s.writeAll("/course/hw1/b.txt", "b");
+  ok((await s.req("rename", { from: "/course/hw1/b.txt", to: "/course/hw1/c.txt" })) === true, "a rename");
+  ok(dec(s.fs.get("/course/hw1/c.txt")) === "b" && !s.fs.get("/course/hw1/b.txt"), "a pending file is pushed before its rename");
+  ok((await s.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false })) === true && s.fs.trashed.includes("/course/hw1/a.txt"), "a removal is a move into Trash");
+  // a folder isn't moved or removed: the notebooks and hidden files in it would go too, unchecked
+  s.fs.put("/course/hw1/sub/inner.ipynb", "{}");
+  s.fs.put("/course/hw1/sub/.git/config", "x");
+  ok((await s.req("rename", { from: "/course/hw1/sub", to: "/course/hw1/sub2" })).error === "EACCES", "a folder's rename: EACCES (its notebooks and hidden files would move unchecked)");
+  ok((await s.req("remove", { path: "/course/hw1/sub", folder: null, recursive: true })).error === "EACCES", "a folder's recursive removal: EACCES");
+  ok((await s.req("remove", { path: "/course/hw1/sub", folder: true, recursive: false })).error !== undefined, "a folder's rmdir: refused");
+  ok(s.fs.get("/course/hw1/sub/inner.ipynb") && s.fs.get("/course/hw1/sub/.git/config") && !s.fs.trashed.includes("/course/hw1/sub"), "…nothing in it moved or trashed");
+  // a notebook's suffix in any case
+  ok((await s.writeAll("/course/hw1/X.IPYNB", "{}")).error === "EACCES", "X.IPYNB isn't written from Python (the suffix in any case)");
+  ok((await s.writeAll("/course/hw1/ipynb.txt", "ok")).error === undefined, "…while a name merely containing ipynb is");
+  ok((await s.req("mkdir", { path: "/course/hw1/new", recursive: false })).error === "EACCES", "a new folder: EACCES, PermissionError in Python (the service has no mkdir yet)");
+  ok((await s.req("mkdir", { path: "/course/hw1", recursive: true })) === true, "makedirs of a folder that is there: fine");
+  // with the service's mkdir (asked of the facade): parents first, one at a time; only in the notebook's folder
+  const m = session();
+  m.fs.withMkdir();
+  m.fs.addFolder("/course/hw1");
+  ok((await m.req("mkdir", { path: "/course/hw1/a/b", recursive: false })).error === "ENOENT", "mkdir without its parent: ENOENT");
+  ok((await m.req("mkdir", { path: "/course/hw1/a/b", recursive: true })) === true && m.fs.calls.mkdir === 2, "makedirs: each missing folder made, parents first");
+  ok(JSON.stringify(await m.req("list", { path: "/course/hw1/a" })) === JSON.stringify(["b"]), "the new folders are listed");
+  ok((await m.writeAll("/course/hw1/a/b/out.txt", "deep")).rev !== undefined, "a file written into a new folder");
+  await m.port.settle();
+  ok(new TextDecoder().decode(m.fs.get("/course/hw1/a/b/out.txt")) === "deep", "and pushed into it");
+  ok((await m.req("mkdir", { path: "/course/x", recursive: true })).error === "EACCES", "a folder outside the notebook's: EACCES");
+  // the session's errors, as errnos with words
+  const e = session();
+  e.fs.read = async () => { throw { code: "PROJECT_NOT_RESIDENT", message: "x" }; };
+  e.fs.put("/course/hw1/a.txt", "a");
+  const r = await e.readAll("/course/hw1/a.txt");
+  ok(r.error === "EIO" && /isn't running/.test(r.message), `a session error, thrown as a plain object: EIO with words (${r.message})`);
+  e.fs.list = async () => { throw { code: "RATE_LIMITED", retryMs: 500 }; };
+  ok((await e.req("list", { path: "/course" })).error === "EBUSY", "RATE_LIMITED: EBUSY");
+  await s.writeAll("/course/hw1/last.txt", "last");
+  await s.port.close();
+  ok(dec(s.fs.get("/course/hw1/last.txt")) === "last", "the session's end pushes what is pending");
+  ok((await s.req("stat", { path: "/course/hw1" })).error === "EBADF", "after the end: EBADF");
+}
+
+// Each change decided on the project as it is now, never on a cached listing or a pending write
+{
+  // (a file Python saw, replaced elsewhere by a folder with a notebook in it: os.remove refuses, the folder stays)
+  const a = session();
+  a.fs.put("/course/hw1/item", "x");
+  ok((await a.req("stat", { path: "/course/hw1/item" })).kind === "file", "a file seen (listed, cached)");
+  await a.fs.trash("course/hw1/item");
+  a.fs.put("/course/hw1/item/main.ipynb", "{}");
+  ok((await a.req("remove", { path: "/course/hw1/item", folder: false, recursive: false })).error === "EACCES", "removing it once a folder replaced it elsewhere: refused (EACCES)");
+  ok(a.fs.get("/course/hw1/item/main.ipynb") !== undefined, "…the folder and its notebook stay");
+  // (a pending create whose name became a folder elsewhere: its push fails, nothing is trashed)
+  const b = session({ listMs: 0 });
+  b.fs.addFolder("/course/hw1");
+  await b.writeAll("/course/hw1/item2", "mine");
+  b.fs.put("/course/hw1/item2/.settings", "s");
+  const r = await b.req("remove", { path: "/course/hw1/item2", folder: false, recursive: false });
+  ok(r.error !== undefined && b.fs.get("/course/hw1/item2/.settings") !== undefined && !b.fs.trashed.includes("/course/hw1/item2"), `a pending file whose name is a folder now: not removed, the folder kept (${r.error})`);
+  // (mkdir under a parent deleted elsewhere since it was listed: ENOENT, the parent not made again)
+  const c = session();
+  c.fs.withMkdir();
+  c.fs.addFolder("/course/hw1/parent");
+  ok((await c.req("stat", { path: "/course/hw1/parent" })).kind === "folder", "a folder seen (cached)");
+  await c.fs.trash("course/hw1/parent");
+  ok((await c.req("mkdir", { path: "/course/hw1/parent/child", recursive: false })).error === "ENOENT", "mkdir under it once deleted elsewhere: ENOENT");
+  ok((await c.fs.list("course/hw1")).every((e) => e.name !== "parent"), "…and the parent isn't made again");
+  c.fs.put("/course/hw1/plain.txt", "p");
+  ok((await c.req("mkdir", { path: "/course/hw1/plain.txt/child", recursive: false })).error === "ENOTDIR", "mkdir under a file: ENOTDIR");
+}
+// A hidden folder as the project's root Python sees: nothing written under it
+{
+  const h = session({ root: "/.mnt" });
+  h.fs.addFolder("/.mnt/course/hw1");
+  const r = await h.writeAll("/course/hw1/a.txt", "a");
+  ok(r.error === "EACCES", `a write under a hidden root: EACCES (${r.error})`);
+}
+// A handle on a file Python removed: never reaches the file made at its name since
+{
+  const s2 = session();
+  s2.fs.put("/course/hw1/old.txt", "old");
+  const o = await s2.req("open", { path: "/course/hw1/old.txt" });
+  const ow = await s2.req("openw", { path: "/course/hw1/old.txt", create: false, trunc: false, excl: false });
+  ok((await s2.req("remove", { path: "/course/hw1/old.txt", folder: false, recursive: false })) === true, "the file removed");
+  await s2.writeAll("/course/hw1/old.txt", "new");
+  const rd = await s2.req("read", { path: "/course/hw1/old.txt", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `a read through the old handle: EBADF, not the new file's bytes (${rd.error ?? dec(rd)})`);
+  const ap = await s2.req("write", { path: "/course/hw1/old.txt", fid: ow.fid, mode: "append" }, enc("+"));
+  ok(ap.error === "EBADF", `an append through the old handle: EBADF (${ap.error})`);
+  await s2.port.settle();
+  ok(dec(s2.fs.get("/course/hw1/old.txt")) === "new", "…the new file is unchanged");
+}
+// A rename or a removal after Python's version failed to save: refused, the project's file where it was
+{
+  for (const op of ["rename", "remove"]) {
+    const s3 = session();
+    s3.fs.put("/course/hw1/f.txt", "orig");
+    await s3.readAll("/course/hw1/f.txt");
+    const o = await s3.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    await s3.req("write", { path: "/course/hw1/f.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+    s3.fs.put("/course/hw1/f.txt", "theirs");
+    const r = op === "rename" ? await s3.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" }) : await s3.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(r.error === "ECONFLICT" && dec(s3.fs.get("/course/hw1/f.txt")) === "theirs" && s3.fs.get("/course/hw1/g.txt") === undefined && !s3.fs.trashed.includes("/course/hw1/f.txt"),
+      `${op} after a failed save: ECONFLICT, the project's file kept in place (${r.error})`);
+  }
+}
+// A new file under a folder that isn't there: refused at open, not lost at its push
+{
+  const s4 = session();
+  s4.fs.addFolder("/course/hw1");
+  ok((await s4.req("openw", { path: "/course/hw1/missing/a", create: true, trunc: true, excl: false })).error === "ENOENT", "a new file under a missing folder: ENOENT at open");
+  s4.fs.put("/course/hw1/plain.txt", "p");
+  ok((await s4.req("openw", { path: "/course/hw1/plain.txt/a", create: true, trunc: true, excl: false })).error === "ENOTDIR", "…under a file: ENOTDIR");
+}
+// A long name (the channel's ids are short whatever the path's length)
+{
+  const s5 = session();
+  const long = "/course/hw1/data/" + "n".repeat(125);
+  s5.fs.put(long, "readable");
+  ok((await s5.readAll(long)) === "readable", "a file with a 125-character name, read");
+  const o = await s5.req("open", { path: long });
+  ok(o.fid.length <= 16, `…its id short, as the channel takes it (${o.fid.length} characters)`);
+}
+// The listings read again when asked (a cell's start)
+{
+  const s6 = session();
+  s6.fs.put("/course/hw1/a.txt", "a");
+  await s6.req("list", { path: "/course/hw1" });
+  s6.fs.put("/course/hw1/new.txt", "n");
+  const before = (await s6.req("list", { path: "/course/hw1" })).length;
+  s6.port.invalidate();
+  const after = (await s6.req("list", { path: "/course/hw1" })).length;
+  ok(after === before + 1, `a file added elsewhere is listed once the listings are read again (${before} -> ${after})`);
+}
+
+// A folder put in the file's place just after the fresh look, before the removal reaches the service: the removal's
+// version condition refuses it (the service checks it with the move); a file changed there, its rename likewise
+{
+  const r = session({ listMs: 0 });
+  r.fs.put("/course/hw1/item", "x");
+  const trash = r.fs.trash.bind(r.fs), rename = r.fs.rename.bind(r.fs);
+  r.fs.trash = async (p, opts) => { r.fs.files.delete("/course/hw1/item"); r.fs.put("/course/hw1/item/main.ipynb", "{}"); return trash(p, opts); };
+  const x = await r.req("remove", { path: "/course/hw1/item", folder: false, recursive: false });
+  ok(x.error === "EACCES" && r.fs.get("/course/hw1/item/main.ipynb") !== undefined && !r.fs.trashed.includes("/course/hw1/item"),
+    `a folder put in the file's place after the look: EACCES, the folder and its notebook kept (${x.error})`);
+  r.fs.put("/course/hw1/f.txt", "one");
+  r.fs.rename = async (a, b, opts) => { r.fs.put("/course/hw1/f.txt", "two"); return rename(a, b, opts); };
+  const y = await r.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" });
+  ok(y.error === "ECONFLICT" && dec(r.fs.get("/course/hw1/f.txt")) === "two" && r.fs.get("/course/hw1/g.txt") === undefined, `a file changed after the look: its rename ECONFLICT, nothing moved (${y.error})`);
+}
+// A listing asked before the listings are read again (a cell's start) isn't kept when it is answered after
+{
+  const l = session();
+  l.fs.addFolder("/course/hw1");
+  const list = l.fs.list.bind(l.fs);
+  let release;
+  const held = new Promise((res) => (release = res));
+  // (the folder's own listing held after its snapshot, as a slow reply)
+  l.fs.list = async (d) => { const out = await list(d); if (d === "course/hw1") await held; return out; };
+  const first = l.req("list", { path: "/course/hw1" });
+  await new Promise((res) => setTimeout(res, 10));
+  l.port.invalidate();
+  l.fs.put("/course/hw1/late2.txt", "l");
+  release();
+  await first;
+  l.fs.list = list;
+  const names = await l.req("list", { path: "/course/hw1" });
+  ok(names.includes("late2.txt"), `a listing answered after the listings were read again isn't kept: the next sees late2.txt (${names})`);
+}
+// A removal while the file's own save is in flight, which then fails: refused, the project's file kept
+{
+  const b = session({ pushMs: 5 });
+  b.fs.put("/course/hw1/item.txt", "orig");
+  await b.readAll("/course/hw1/item.txt");
+  const o = await b.req("openw", { path: "/course/hw1/item.txt", create: false, trunc: false, excl: false });
+  const wiu = b.fs.writeIfUnchanged.bind(b.fs);
+  let release;
+  const held = new Promise((res) => (release = res));
+  let started = false;
+  b.fs.writeIfUnchanged = async (...a) => { started = true; await held; return wiu(...a); };
+  await b.req("write", { path: "/course/hw1/item.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+  for (let i = 0; i < 100 && !started; i++) await new Promise((res) => setTimeout(res, 5));
+  b.fs.put("/course/hw1/item.txt", "theirs");
+  const rm = b.req("remove", { path: "/course/hw1/item.txt", folder: false, recursive: false });
+  await new Promise((res) => setTimeout(res, 10));
+  release();
+  const x = await rm;
+  ok(started && x.error === "ECONFLICT" && dec(b.fs.get("/course/hw1/item.txt")) === "theirs" && !b.fs.trashed.includes("/course/hw1/item.txt"),
+    `a removal while the file's save was in flight and failed: ECONFLICT, theirs kept (${x.error})`);
+}
+
+// An operation given up (a Stop) while it waited on a lookup changes nothing: asked just before each change
+{
+  let stop = false;
+  const c = session({ cancelled: () => stop });
+  c.fs.put("/course/hw1/item.txt", "keep this");
+  const read = c.fs.read.bind(c.fs);
+  c.fs.read = async (p) => { stop = true; return read(p); };
+  const r = await c.req("openw", { path: "/course/hw1/item.txt", create: true, trunc: true, excl: false });
+  await c.port.settle();
+  ok(r.error !== undefined && dec(c.fs.get("/course/hw1/item.txt")) === "keep this" && c.port.pendingCount() === 0, `a truncating open given up during its lookup: refused, the file keeps its content (${r.error})`);
+}
+
+// Python's "/" a folder of the project that is gone, or a file now: a new file directly in it refused at open
+{
+  for (const [how, setup, want] of [["deleted", (fs) => {}, "ENOENT"], ["a file", (fs) => fs.put("/mnt", "x"), "ENOTDIR"]]) {
+    const m = session({ root: "/mnt", writable: "/" });
+    setup(m.fs);
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    ok(r.error === want, `the root folder ${how}: a new file in it is ${want} at open (${r.error})`);
+  }
+}
+// A file removed and made again elsewhere, once seen gone: a handle from before reaches neither
+{
+  const e = session({ listMs: 0 });
+  e.fs.put("/course/hw1/f.txt", "old");
+  const o = await e.req("open", { path: "/course/hw1/f.txt" });
+  e.fs.files.delete("/course/hw1/f.txt");
+  ok((await e.req("stat", { path: "/course/hw1/f.txt" })).error === "ENOENT", "removed elsewhere: ENOENT");
+  e.fs.put("/course/hw1/f.txt", "new");
+  const rd = await e.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `…made again: the old handle's read is EBADF, not the new file's (${rd.error ?? dec(rd)})`);
+  // (a handle whose exclusive create lost to another client's: reaches not the winner's file)
+  const c = session();
+  c.fs.addFolder("/course/hw1");
+  const w = await c.req("openw", { path: "/course/hw1/race.txt", create: true, trunc: true, excl: true });
+  c.fs.put("/course/hw1/race.txt", "winner");
+  await c.port.settle();
+  const ap = await c.req("write", { path: "/course/hw1/race.txt", fid: w.fid, mode: "append" }, enc("+"));
+  await c.port.settle();
+  ok(ap.error === "EBADF" && dec(c.fs.get("/course/hw1/race.txt")) === "winner", `a lost exclusive create's handle: EBADF, the winner's file unchanged (${ap.error})`);
+}
+
+// A rename onto a file whose save is in flight and then fails: EIO, nothing moved
+{
+  const r = session({ pushMs: 5 });
+  r.fs.addFolder("/course/hw1");
+  r.fs.put("/course/hw1/a.txt", "a");
+  let reject, started = false;
+  r.fs.create = (p) => { started = true; return new Promise((_, rej) => (reject = rej)); };
+  await r.writeAll("/course/hw1/b.txt", "draft");
+  for (let i = 0; i < 100 && !started; i++) await new Promise((res) => setTimeout(res, 5));
+  const mv = r.req("rename", { from: "/course/hw1/a.txt", to: "/course/hw1/b.txt" });
+  await new Promise((res) => setTimeout(res, 10));
+  reject({ code: "DISK_FULL" });
+  const x = await mv;
+  ok(started && x.error === "EIO" && dec(r.fs.get("/course/hw1/a.txt")) === "a" && r.fs.get("/course/hw1/b.txt") === undefined,
+    `a rename onto a file whose save in flight then failed: EIO, a.txt kept (${x.error})`);
+}
+// Another file's upload held: a removal and a rename don't wait on it
+{
+  const u = session({ pushMs: 5 });
+  u.fs.addFolder("/course/hw1");
+  u.fs.put("/course/hw1/x.txt", "x");
+  u.fs.put("/course/hw1/y.txt", "y");
+  let started = false;
+  u.fs.create = () => { started = true; return new Promise(() => {}); };
+  await u.writeAll("/course/hw1/slow.txt", "s");
+  for (let i = 0; i < 100 && !started; i++) await new Promise((res) => setTimeout(res, 5));
+  const within = (pr) => Promise.race([pr, new Promise((res) => setTimeout(() => res("waited"), 1000))]);
+  const rm = await within(u.req("remove", { path: "/course/hw1/x.txt", folder: false, recursive: false }));
+  const mv = await within(u.req("rename", { from: "/course/hw1/y.txt", to: "/course/hw1/z.txt" }));
+  ok(started && rm === true && mv === true, `another file's upload held: a removal and a rename go on (${rm}, ${mv})`);
+}
+// A folder deleted elsewhere and a file made again in it: a handle from before reaches neither
+{
+  const d = session({ listMs: 0 });
+  d.fs.put("/course/hw1/d/a", "old");
+  const o = await d.req("open", { path: "/course/hw1/d/a" });
+  d.fs.files.delete("/course/hw1/d/a");
+  d.fs.dirs.delete("/course/hw1/d");
+  ok((await d.req("stat", { path: "/course/hw1/d/a" })).error === "ENOENT", "its folder deleted elsewhere: ENOENT");
+  d.fs.put("/course/hw1/d/a", "new");
+  const rd = await d.req("read", { path: "/course/hw1/d/a", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `…made again in a new folder: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
+}
+
+// The service asking for a pause (RATE_LIMITED): the push is tried again after it, nothing lost
+{
+  const q = session({ pushMs: 5 });
+  q.fs.addFolder("/course/hw1");
+  const create = q.fs.create.bind(q.fs);
+  let inFlight = 0, limited = 0;
+  q.fs.create = async (p, b) => {
+    if (inFlight >= 1) { limited++; throw { code: "RATE_LIMITED", retryMs: 50 }; }
+    inFlight++;
+    try { await new Promise((res) => setTimeout(res, 30)); return await create(p, b); } finally { inFlight--; }
+  };
+  for (let i = 0; i < 5; i++) await q.writeAll(`/course/hw1/f${i}.txt`, `payload-${i}`);
+  await new Promise((res) => setTimeout(res, 20));
+  const failed = await q.port.settle();
+  const saved = [0, 1, 2, 3, 4].filter((i) => q.fs.get(`/course/hw1/f${i}.txt`) && dec(q.fs.get(`/course/hw1/f${i}.txt`)) === `payload-${i}`).length;
+  ok(limited > 0 && saved === 5 && !q.failed.length && q.port.pendingCount() === 0, `five uploads into a service that takes one at a time (RATE_LIMITED otherwise): all five saved (${saved} saved, ${limited} limited, ${q.failed.length} failed)`);
+}
+
+// A folder seen gone itself (not its file): a handle on a file in it reaches no file made there again
+{
+  const g = session({ listMs: 0 });
+  g.fs.put("/course/hw1/d/a.txt", "old");
+  const o = await g.req("open", { path: "/course/hw1/d/a.txt" });
+  g.fs.files.delete("/course/hw1/d/a.txt");
+  g.fs.dirs.delete("/course/hw1/d");
+  ok((await g.req("stat", { path: "/course/hw1/d" })).error === "ENOENT", "the folder deleted elsewhere: its stat is ENOENT");
+  g.fs.put("/course/hw1/d/a.txt", "new");
+  const rd = await g.req("read", { path: "/course/hw1/d/a.txt", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `…a file made again in it: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
+}
+
+// Slow uploads holding the service's slots: the others wait their turn (at most two at once here) and retry a pause
+// for as long as it lasts, not a number of tries
+{
+  const q = session({ pushMs: 5 });
+  q.fs.addFolder("/course/hw1");
+  const create = q.fs.create.bind(q.fs);
+  let inFlight = 0, most = 0;
+  q.fs.create = async (p, b) => {
+    if (inFlight >= 4) throw { code: "RATE_LIMITED", retryMs: 50 };
+    inFlight++;
+    most = Math.max(most, inFlight);
+    try { await new Promise((res) => setTimeout(res, 300)); return await create(p, b); } finally { inFlight--; }
+  };
+  for (let i = 0; i < 5; i++) await q.writeAll(`/course/hw1/s${i}.txt`, `payload-${i}`);
+  await q.port.settle();
+  const saved = [0, 1, 2, 3, 4].filter((i) => q.fs.get(`/course/hw1/s${i}.txt`) && dec(q.fs.get(`/course/hw1/s${i}.txt`)) === `payload-${i}`).length;
+  ok(saved === 5 && most <= 2 && !q.failed.length, `five slow uploads: at most two at once (${most}), all five saved (${saved})`);
+  // (a pause longer than 20 retries' worth: still saved once it ends)
+  const r = session({ pushMs: 5 });
+  r.fs.addFolder("/course/hw1");
+  const until = Date.now() + 1500, create2 = r.fs.create.bind(r.fs);
+  r.fs.create = async (p, b) => { if (Date.now() < until) throw { code: "RATE_LIMITED", retryMs: 50 }; return create2(p, b); };
+  await r.writeAll("/course/hw1/late.txt", "kept");
+  await r.port.settle();
+  ok(r.fs.get("/course/hw1/late.txt") && dec(r.fs.get("/course/hw1/late.txt")) === "kept" && !r.failed.length, "a pause of 1.5 s (about 30 retries): the write is saved once it ends");
+}
+
+// Two other files' uploads held: a file's own removal and rename don't wait on them (its push goes first)
+{
+  const h = session({ pushMs: 5 });
+  h.fs.addFolder("/course/hw1");
+  const create = h.fs.create.bind(h.fs);
+  let held = 0;
+  h.fs.create = (p, b) => (/\/u\d\.txt$/.test(p) ? (held++, new Promise(() => {})) : create(p, b));
+  await h.writeAll("/course/hw1/u1.txt", "1");
+  await h.writeAll("/course/hw1/u2.txt", "2");
+  for (let i = 0; i < 100 && held < 2; i++) await new Promise((res) => setTimeout(res, 5));
+  await h.writeAll("/course/hw1/a.txt", "payload");
+  await h.writeAll("/course/hw1/b.txt", "payload");
+  await new Promise((res) => setTimeout(res, 20));
+  const soon = (pr) => Promise.race([pr, new Promise((res) => setTimeout(() => res("waited"), 1000))]);
+  const rm = await soon(h.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false }));
+  const mv = await soon(h.req("rename", { from: "/course/hw1/b.txt", to: "/course/hw1/c.txt" }));
+  ok(held === 2 && rm === true && mv === true && dec(h.fs.get("/course/hw1/c.txt")) === "payload", `two other uploads held: a removal and a rename of a file just written go on (${rm}, ${mv})`);
+}
+// A pause longer than the wait: the write stays pending (readable) and is saved once the pause ends; a removal meanwhile
+// is refused (EBUSY), nothing lost
+{
+  const waits = [], counts = [];
+  const t = session({ pushMs: 5, waitMs: 200, waiting: (ps) => waits.push(ps), pending: (n) => counts.push(n) });
+  t.fs.addFolder("/course/hw1");
+  const until = Date.now() + 700, create = t.fs.create.bind(t.fs);
+  t.fs.create = async (p, b) => { if (Date.now() < until) throw { code: "RATE_LIMITED", retryMs: 50 }; return create(p, b); };
+  await t.writeAll("/course/hw1/result.txt", "saved");
+  const t0 = Date.now();
+  await t.port.settle();
+  const waited = Date.now() - t0;
+  ok(waited < 500 && t.port.pendingCount() === 1 && (await t.readAll("/course/hw1/result.txt")) === "saved", `a pause longer than the wait: settle returns (${waited} ms), the write still pending and readable`);
+  ok(waits.length === 2 && waits.every((ps) => JSON.stringify(ps) === JSON.stringify(["/course/hw1/result.txt"])) && counts.at(-1) === 1, `…and said, at its first pause and when the wait ended (${JSON.stringify(waits)}), the pending count ${counts.at(-1)}`);
+  const rm = await t.req("remove", { path: "/course/hw1/result.txt", folder: false, recursive: false });
+  ok(rm.error === "EBUSY" && t.port.pendingCount() === 1, `…a removal meanwhile: EBUSY, the write kept (${rm.error})`);
+  await new Promise((res) => setTimeout(res, 900));
+  ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0 && counts.at(-1) === 0, "…saved once the pause ends, nothing reported lost, the pending count back to 0");
+}
+
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);
