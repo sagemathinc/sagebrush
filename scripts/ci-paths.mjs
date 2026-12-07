@@ -607,6 +607,9 @@ outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_requ
 // temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
 if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
+// engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
+// its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
+outputs.engine_clippy = outputs.engine_cpython === true && !prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
 // group always builds it, on all three, and gates the merge.  Every other run builds it as before.  (CI job cuts, cut

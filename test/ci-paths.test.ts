@@ -1135,6 +1135,10 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.notEqual(on.web_groups, "[]");
   // (#5267's case: an engine/py/ test alone keeps engine-cpython; #5449's: a src/ change alone keeps its examples)
   assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "true");
+  // (engine-clippy has its own flag: engine-cpython's selection off light, never under light)
+  assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).engine_clippy, "false");
+  assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, classify(["engine/py/test_remote_fd.py"]).engine_cpython);
+  assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, "true");
   assert.notEqual(classify(["src/rename.ts"], "", { CI_PR_LIGHT: "true" }).examples_ids, "[]");
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "false");
   // (off: unset, "false", "1" or "TRUE" are no switch)
