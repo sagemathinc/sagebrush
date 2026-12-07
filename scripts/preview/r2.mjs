@@ -151,6 +151,13 @@ export class R2 {
     await response.body?.cancel();
     return same;
   }
+  // (an object's signed preview-sha256, or null when it is absent or has none)
+  async storedSha256(key, check) {
+    const response = await this.request('HEAD', key, {}, Buffer.alloc(0), undefined, undefined, check);
+    const value = response.status === 200 ? response.headers.get('x-amz-meta-preview-sha256') : null;
+    await response.body?.cancel();
+    return value;
+  }
   async delete(key) {
     const response = await this.request('DELETE', key);
     await response.body?.cancel();

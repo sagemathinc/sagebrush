@@ -13,9 +13,32 @@ async function pool(items, operation, signal) {
   if (failure) throw failure;
 }
 
-export async function upload(client, name, output, signal) {
+// A sagebrush-agent release tarball (web/build.ts copies the ones in web/agents into dist/agents/): once on a host, kept
+// there for good, never in the stale deletion, so a release something pins (the desktop app's) can't vanish because a
+// later publish's tree lacked it.
+export const RELEASE_TARBALL = /^agents\/sagebrush-agent-(\d+\.\d+\.\d+)\.tgz$/;
+
+// Before anything is written (releases: { sha256: version -> reviewed SHA-256, retired: versions not required }): each
+// tarball in the build is a reviewed release with its reviewed bytes, and each reviewed release not retired is in the
+// build or already on the host with those bytes (its signed preview-sha256).
+export async function checkReleases(client, name, files, previous, { sha256, retired }, signal) {
+  for (const [path, file] of files) {
+    const v = RELEASE_TARBALL.exec(path)?.[1];
+    if (v !== undefined && sha256.get(v) !== file.sha256) throw new Error(`Preview agents: ${path} is not the reviewed sagebrush-agent ${v} (RELEASE_SHA256)`);
+  }
+  const absent = new Set();
+  const wanted = [...sha256].filter(([v]) => !retired.has(v) && !files.has(`agents/sagebrush-agent-${v}.tgz`));
+  await pool(wanted, async ([v, want], check) => {
+    const key = `${name}/agents/sagebrush-agent-${v}.tgz`;
+    if (!previous.has(key) || await client.storedSha256(key, check) !== want) absent.add(v);
+  }, signal);
+  if (absent.size) throw new Error(`Preview agents: reviewed sagebrush-agent releases neither in this build nor on the host with their reviewed bytes: ${[...sha256.keys()].filter((v) => absent.has(v)).join(', ')} (put their tarballs in web/agents)`);
+}
+
+export async function upload(client, name, output, signal, releases) {
   const previous = new Set(await client.list());
   const entries = [...output.files];
+  if (releases) await checkReleases(client, name, output.files, previous, releases, signal);
   const keep = new Set(entries.map(([path]) => `${name}/${path}`));
   let uploaded = 0, skipped = 0;
   const put = async ([path, file], check) => {
@@ -31,7 +54,7 @@ export async function upload(client, name, output, signal) {
   // A full barrier keeps policies/assets ahead of all entry pages.
   await pool(entries.filter(([path]) => !path.endsWith('.html')), put, signal);
   await pool(entries.filter(([path]) => path.endsWith('.html')), put, signal);
-  await pool([...previous].filter(key => !keep.has(key)), key => client.delete(key), signal);
+  await pool([...previous].filter(key => !keep.has(key) && !RELEASE_TARBALL.test(key.slice(name.length + 1))), key => client.delete(key), signal);
   signal.throwIfAborted();
   return { uploaded, skipped };
 }

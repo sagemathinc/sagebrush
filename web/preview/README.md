@@ -111,6 +111,17 @@ an operation into another preview. Assets and CSP sidecars upload before HTML;
 stale objects are deleted only after every PUT succeeds. Nothing outside the
 exact name plus slash prefix is listed for deletion. The final line is the URL.
 
+A sagebrush-agent release tarball (`agents/sagebrush-agent-X.Y.Z.tgz`) is never in
+the stale deletion: once on a host it stays, so a release something pins (the
+desktop app's) can't vanish because a later publish's tree lacked it. Publishing
+`agents` also checks, after the build and before any write, that every reviewed
+release (`web/agents/test-agents-site.mjs` RELEASE_SHA256) is either in the build
+with its reviewed SHA-256 or already on the host with it (its signed
+`preview-sha256`), and that every tarball in the build is a reviewed release with
+its reviewed bytes; otherwise it names them and writes nothing. Releases that
+can't be published again are listed, with a reason, in
+`scripts/preview/releases.mjs` RETIRED_RELEASES.
+
 Remote work uses one pool of at most eight requests in flight. Assets and policies
 finish before HTML starts; every upload/skip finishes before stale deletion.
 The first error stops new work, drains the at-most-eight in-flight operations,

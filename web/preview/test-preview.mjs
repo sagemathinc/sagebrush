@@ -13,7 +13,8 @@ import { mockEnabled } from './mock.js';
 import { checkNoticeBrowser } from './browser-notice.mjs';
 import { prepare, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAULT_CACHE_CONTROL, NO_STORE } from '../../scripts/preview/prepare.mjs';
 import { R2, MAX_PREVIOUS_OBJECTS, ATTEMPTS } from '../../scripts/preview/r2.mjs';
-import { upload, UPLOAD_CONCURRENCY } from '../../scripts/preview/upload.mjs';
+import { upload, UPLOAD_CONCURRENCY, RELEASE_TARBALL } from '../../scripts/preview/upload.mjs';
+import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/preview/releases.mjs';
 
 function bucket(entries) {
   const calls = [];
@@ -496,6 +497,107 @@ test('skip compares current signed object metadata, size and type; missing/legac
     headers = {}; assert.equal(await client.matches('latex/a.js', file), false);
     status = 404; assert.equal(await client.matches('latex/a.js', file), false);
     status = 200; await client.put('latex/a.js', bytes, MIME.js);
+  } finally { globalThis.fetch = original; }
+});
+
+// The agents host's sagebrush-agent tarballs (Dec 7 2026: a publish whose tree lacked the older ones deleted every
+// release before 0.8.17, the desktop app's pinned 0.8.16 among them, and the app's build failed): never deleted, and a
+// publish of agents refuses unless every reviewed release not retired is in the build or on the host, with its bytes.
+const tgz = (v) => `agents/sagebrush-agent-${v}.tgz`;
+const releaseFile = (text) => ({ bytes: Buffer.from(text), type: 'application/gzip', sha256: createHash('sha256').update(text).digest('hex') });
+const fakeHost = (keys, stored = {}) => {
+  const ops = [];
+  return {
+    ops,
+    async list() { return keys; },
+    async matches() { return false; },
+    async storedSha256(key) { ops.push('head:' + key); return stored[key] ?? null; },
+    async put(key) { ops.push('put:' + key); },
+    async delete(key) { ops.push('delete:' + key); },
+  };
+};
+
+test('a stale release tarball is never deleted; other stale objects still are', async () => {
+  const files = new Map([['index.html', { bytes: Buffer.from('h'), type: MIME.html, sha256: 'b'.repeat(64) }]]);
+  const host = fakeHost(['latex/stale.js', `latex/${tgz('0.8.16')}`, `latex/${tgz('0.7.1')}`, 'latex/agents/other.tgz', 'latex/agents/sagebrush-agent-0.8.16.tgz.bak', 'latex/x/agents/sagebrush-agent-0.8.16.tgz']);
+  await upload(host, 'latex', { files }, new AbortController().signal);
+  assert.deepEqual(host.ops.filter((o) => o.startsWith('delete:')).sort(), ['delete:latex/agents/other.tgz', 'delete:latex/agents/sagebrush-agent-0.8.16.tgz.bak', 'delete:latex/stale.js', 'delete:latex/x/agents/sagebrush-agent-0.8.16.tgz']);
+  assert.ok(RELEASE_TARBALL.test(tgz('10.20.30')) && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.tgz') && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.16.tgz/x') && !RELEASE_TARBALL.test('/agents/sagebrush-agent-0.8.16.tgz'));
+});
+
+test("the agents publish: every reviewed release in the build or on the host with its reviewed bytes, else nothing written", async () => {
+  const [a, b, c] = ['A', 'B', 'C'].map(releaseFile);
+  const releases = { sha256: new Map([['0.1.0', a.sha256], ['0.2.0', b.sha256], ['0.3.0', c.sha256]]), retired: new Set(['0.1.0']) };
+  const page = ['index.html', { bytes: Buffer.from('h'), type: MIME.html, sha256: 'b'.repeat(64) }];
+  const run = (files, host) => upload(host, 'agents', { files: new Map(files) }, new AbortController().signal, releases);
+  // (0.2.0 on the host with its bytes, 0.3.0 in the build: published; the retired 0.1.0 needn't be anywhere)
+  {
+    const host = fakeHost([`agents/${tgz('0.2.0')}`], { [`agents/${tgz('0.2.0')}`]: b.sha256 });
+    await run([page, [tgz('0.3.0'), c]], host);
+    assert.ok(host.ops.includes(`put:agents/${tgz('0.3.0')}`) && host.ops.includes('put:agents/index.html') && host.ops.includes(`head:agents/${tgz('0.2.0')}`) && !host.ops.some((o) => o.startsWith('delete:')));
+  }
+  // (refused before any write: 0.2.0 nowhere; 0.2.0 on the host with other bytes or none; 0.3.0 in the build with
+  //  other bytes; an unreviewed release in the build)
+  for (const [what, files, keys, stored, re] of [
+    ['a reviewed release nowhere', [page, [tgz('0.3.0'), c]], [], {}, /neither in this build nor on the host[^:]*: 0\.2\.0 /],
+    ['a reviewed release on the host with other bytes', [page, [tgz('0.3.0'), c]], [`agents/${tgz('0.2.0')}`], { [`agents/${tgz('0.2.0')}`]: a.sha256 }, /: 0\.2\.0 /],
+    ['a reviewed release on the host without its signed digest', [page, [tgz('0.3.0'), c]], [`agents/${tgz('0.2.0')}`], {}, /: 0\.2\.0 /],
+    ['two missing, named in RELEASE_SHA256 order', [page], [], {}, /: 0\.2\.0, 0\.3\.0 /],
+    ['a reviewed release in the build with other bytes', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), a]], [], {}, /agents\/sagebrush-agent-0\.3\.0\.tgz is not the reviewed sagebrush-agent 0\.3\.0/],
+    ['an unreviewed release in the build', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), c], [tgz('0.4.0'), c]], [], {}, /sagebrush-agent-0\.4\.0\.tgz is not the reviewed/],
+    ['a retired release in the build with other bytes', [page, [tgz('0.1.0'), b], [tgz('0.2.0'), b], [tgz('0.3.0'), c]], [], {}, /sagebrush-agent-0\.1\.0\.tgz is not the reviewed/],
+  ]) {
+    const host = fakeHost(keys, stored);
+    await assert.rejects(run(files, host), re, what);
+    assert.ok(!host.ops.some((o) => o.startsWith('put:') || o.startsWith('delete:')), `${what}: nothing written (${host.ops})`);
+  }
+  // (another host's publish has no release check)
+  await upload(fakeHost([]), 'latex', { files: new Map([page]) }, new AbortController().signal);
+});
+
+test("the agents host's releases: RELEASE_SHA256 read whole, the retired ones named in it", () => {
+  const file = new URL('../agents/test-agents-site.mjs', import.meta.url).pathname;
+  const r = agentsReleases(file);
+  assert.equal(r.sha256.get('0.8.16'), '6a5bf14a119388d7806dcbc63891b6974ef786e1eded429cd65d6d176f727613');
+  assert.equal(r.sha256.get('0.8.18'), '4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237');
+  assert.ok(r.sha256.size >= 23 && [...r.retired].every((v) => r.sha256.has(v)) && r.retired.has('0.7.1') && Object.keys(RETIRED_RELEASES).length === r.retired.size);
+  const dir = mkdtempSync(join(tmpdir(), 'releases-'));
+  try {
+    const body = (lines) => `x\nconst RELEASE_SHA256 = {\n${lines.join('\n')}\n};\ny\n`;
+    const ok = [`  "0.7.1": "${'a'.repeat(64)}",`, `  // a comment`, ``, `  "0.8.0": "${'b'.repeat(64)}"`];
+    writeFileSync(join(dir, 'ok.mjs'), body(ok));
+    assert.deepEqual([...readReleases(join(dir, 'ok.mjs'))], [['0.7.1', 'a'.repeat(64)], ['0.8.0', 'b'.repeat(64)]]);
+    for (const [what, text, re] of [
+      ['a line it cannot read', body([...ok, `  ["0.9.0"]: "${'c'.repeat(64)}",`]), /not one version/],
+      ['a short digest', body([`  "0.7.1": "${'a'.repeat(63)}",`]), /not one version/],
+      ['a version twice', body([...ok, `  "0.8.0": "${'c'.repeat(64)}",`]), /not one version/],
+      ['two lists', body(ok) + body(ok), /not one RELEASE_SHA256/],
+      ['no list', 'const OTHER = {};\n', /not one RELEASE_SHA256/],
+      ['an empty list', body([]), /empty/],
+      ['the retired release not in it', body([`  "0.8.0": "${'b'.repeat(64)}",`]), /retired release 0\.7\.1/],
+    ]) {
+      writeFileSync(join(dir, 'x.mjs'), text);
+      assert.throws(() => readReleases(join(dir, 'x.mjs')), re, what);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the publisher checks the agents host\'s releases, and only that host\'s', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const releases = name === 'agents' \? agentsReleases\(join\(root, 'web\/agents\/test-agents-site\.mjs'\)\) : undefined;/);
+  assert.match(src, /await upload\(client, name, output, remoteSignal, releases\);/);
+});
+
+test("storedSha256: the object's signed digest, or null when absent or unsigned", async () => {
+  const original = globalThis.fetch;
+  const client = new R2({ accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) }, 'agents');
+  let headers = { 'x-amz-meta-preview-sha256': 'd'.repeat(64) }, status = 200;
+  globalThis.fetch = async (_url, options) => { assert.equal(options.method, 'HEAD'); return new Response(null, { headers, status }); };
+  try {
+    assert.equal(await client.storedSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), 'd'.repeat(64));
+    headers = {}; assert.equal(await client.storedSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), null);
+    status = 404; assert.equal(await client.storedSha256('agents/agents/sagebrush-agent-0.8.16.tgz'), null);
+    await assert.rejects(client.storedSha256('other/x.tgz'), /outside/);
   } finally { globalThis.fetch = original; }
 });
 
