@@ -121,6 +121,8 @@ export class RunnerWorker {
     this.port = null;
     this.interruptible = false;
     this.closed = false;
+    // (the page's fetches for this runner end with it, retries included: web/stall-fetch.js fetchMovingRetried)
+    this.fetches = new AbortController();
     this.inner = null;
     // (whether the interpreter has said anything: until then, what was sent
     // is kept in the queue too, for a fallback to be given)
@@ -246,7 +248,7 @@ export class RunnerWorker {
       if (this.base && raw === new URL(raw).href && (this.allowed.has(raw) || ix || this.zones.has(raw) || this.mounted.has(raw))) {
         // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a dropped
         // connection, a 5xx or 429: web/stall-fetch.js)
-        const u = await fetchMovingRetried(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+        const u = await fetchMovingRetried(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
         // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
         bytes = u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
         if (bytes && ix) {
@@ -292,6 +294,7 @@ export class RunnerWorker {
   }
   terminate() {
     this.closed = true;
+    this.fetches.abort(new Error("the runner was closed"));
     clearTimeout(this.timer);
     clearTimeout(this.watchdog);
     this.inner?.terminate();

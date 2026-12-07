@@ -2,7 +2,9 @@
 // The sandboxed runner's library chunks tried again for a passing failure (web/stall-fetch.js fetchMovingRetried, by
 // the page for the runner: web/notebook/runner-worker.js fetchFor; plan v3.24 §8.1 item 3, #5398). On the notebook
 // page in the runner (Chromium's default), the first two requests for Sage's sources (lib/sage.src.*.json) are
-// answered 503 by CDP Fetch, as a hub restart window would, and the rest let through: a Sage cell still runs
+// answered 503 by CDP Fetch, as a hub restart window would, with Cache-Control: public, max-age=60 and the browser's
+// cache on (this Chromium doesn't keep them, so the cache bypass itself, cache: "reload" on each try again, is pinned
+// by web/test-stall-fetch-retry.mjs), and the rest let through: a Sage cell still runs
 // (factor(2^32 + 1) is 641 * 6700417), the page having asked again within its one fetch, 250 ms and then 1 s later.
 // Without the retry (checked by building with RETRY_DELAYS_MS empty), the page's fetch answers the worker's first
 // request with a failure at once, and the later requests are the library's own later attempts, not that schedule: the
@@ -45,7 +47,8 @@ try {
       if (SRC.test(new URL(m.params.request.url).pathname)) {
         const fail = seen.length < FAIL_FIRST;
         seen.push({ at: Date.now(), answered: fail ? 503 : "through" });
-        if (fail) return post("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 503, body: "" }, m.sessionId);
+        // (a 503 a cache may keep, as a hub's might be sent: a try again must go past the browser's cache)
+        if (fail) return post("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 503, responseHeaders: [{ name: "Cache-Control", value: "public, max-age=60" }], body: "" }, m.sessionId);
       }
       post("Fetch.continueRequest", { requestId: m.params.requestId }, m.sessionId);
     }
@@ -59,7 +62,7 @@ try {
   const last = `[...document.querySelectorAll('.cell')].filter((c) => c.querySelector('textarea').value.trim()).at(-1)`;
 
   await send("Network.enable");
-  await send("Network.setCacheDisabled", { cacheDisabled: true });
+  // (the browser's cache on, as it is for users: the 503s say they may be kept for a minute)
   await send("Network.setBypassServiceWorker", { bypass: true });
   await send("Page.enable");
   // (background loading off, web/preload.ts: the only Sage requests are the run's)
