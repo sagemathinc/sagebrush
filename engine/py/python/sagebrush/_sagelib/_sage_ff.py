@@ -2317,6 +2317,10 @@ class FiniteField_ext:
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
             return self._reduce([int(GF(self._p)(c)) for c in x])
+        if type(x).__name__ == "Expression":
+            # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
+            # look like a polynomial, and SR(1/2) became 2)
+            raise TypeError("unable to convert %r to %r" % (x, self))
         if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
