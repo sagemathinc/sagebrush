@@ -613,9 +613,16 @@ class iinfo:
         return "iinfo(min=%d, max=%d, dtype=%s)" % (self.min, self.max, self.dtype)
 
 
+_SUBDTYPE_KINDS = []
+
+
 def issubdtype(arg1, arg2):
-    kinds = {number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u", inexact: "fc",
-             floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b", flexible: "U", character: "U", str_: "U"}
+    # (the table made once, at the first call, when every name in it is bound)
+    if not _SUBDTYPE_KINDS:
+        _SUBDTYPE_KINDS.append({number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u",
+                                inexact: "fc", floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b",
+                                flexible: "U", character: "U", str_: "U"})
+    kinds = _SUBDTYPE_KINDS[0]
     k = dtype(arg1).kind
     if arg2 in kinds:
         return k in kinds[arg2]
@@ -3588,6 +3595,140 @@ def concatenate(arrays, axis=0, out=None, dtype=None):
 concat = concatenate
 
 
+def _r_linspace(start, stop, num):
+    """np.r_'s num points from start to stop inclusive, computed as NumPy 2.5.1's linspace computes them, in the
+    endpoints' own float dtype (result_type(start, stop, float)): delta = stop - start, the points
+    arange(num) * (delta / (num - 1)) + start, the last one stop (float32 endpoints: float32 arithmetic throughout,
+    so the points and an overflow, [nan, inf, stop], are NumPy's).  Ported from NumPy 2.5.1
+    (numpy/_core/function_base.py, linspace), BSD 3-Clause."""
+    dt = result_type(start, stop, float(num))
+    s = asarray(start, dtype=dt)
+    e = asarray(stop, dtype=dt)
+    with errstate(over="ignore", invalid="ignore"):
+        delta = e - s
+        y = arange(0, num, dtype=dt)
+        div = num - 1
+        if div > 0:
+            step = delta / div
+            if step == 0:
+                y = y / div
+                y = y * delta
+            else:
+                y = y * step
+        else:
+            y = y * delta
+        y = y + s
+    if num > 1:
+        y[-1] = e
+    return y
+
+
+class _AxisConcatenator:
+    """Translates slice objects to concatenation along an axis: the class of
+    np.r_ and np.c_.  Ported from NumPy 2.5.1's lib/_index_tricks_impl.py
+    (AxisConcatenator), BSD-3-Clause; NOTICE.md.  The 'r' and 'c' directives
+    and a string expression make an np.matrix, which Sagebrush does not have:
+    they raise NotImplementedError."""
+    __slots__ = ("axis", "matrix", "ndmin", "trans1d")
+
+    def __init__(self, axis=0, matrix=False, ndmin=1, trans1d=-1):
+        self.axis, self.matrix, self.trans1d, self.ndmin = axis, matrix, trans1d, ndmin
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            raise NotImplementedError("np.r_ of a string expression makes an np.matrix, which is not in Sagebrush")
+        if not isinstance(key, tuple):
+            key = (key,)
+        trans1d, ndmin, axis = self.trans1d, self.ndmin, self.axis
+        objs, result_type_objs = [], []
+        for k, item in enumerate(key):
+            scalar = False
+            if isinstance(item, slice):
+                start = 0 if item.start is None else item.start
+                step = 1 if item.step is None else item.step
+                if isinstance(step, (complexfloating, complex)):
+                    # (a complex step: that many points from start to stop, inclusive, in NumPy's linspace dtype,
+                    # result_type(start, stop, float): float32 endpoints give float32 points)
+                    for end in (start, item.stop):
+                        # (a 0-d complex array counts as complex: np.array(5j, dtype=complex64))
+                        if isinstance(end, (complexfloating, complex)) or ndim(end) != 0 or \
+                                getattr(getattr(end, "dtype", None), "kind", "") == "c":
+                            raise NotImplementedError("np.r_/np.c_ slice with complex or array endpoints is not in Sagebrush yet")
+                    num = int(abs(step))
+                    newobj = _r_linspace(start, item.stop, num)
+                else:
+                    for end in (start, item.stop):
+                        if isinstance(end, (complexfloating, complex)) or getattr(getattr(end, "dtype", None), "kind", "") == "c":
+                            raise NotImplementedError("np.r_/np.c_ slice with complex endpoints is not in Sagebrush yet")
+                    newobj = arange(start, item.stop, step)
+                if ndmin > 1:
+                    newobj = array(newobj, copy=None, ndmin=ndmin)
+                    if trans1d != -1:
+                        newobj = swapaxes(newobj, -1, trans1d)
+            elif isinstance(item, str):
+                if k != 0:
+                    raise ValueError("special directives must be the first entry.")
+                if item in ("r", "c"):
+                    raise NotImplementedError("np.r_[%r, ...] makes an np.matrix, which is not in Sagebrush" % item)
+                if "," in item:
+                    vec = item.split(",")
+                    try:
+                        axis, ndmin = [int(x) for x in vec[:2]]
+                        if len(vec) == 3:
+                            trans1d = int(vec[2])
+                        continue
+                    except Exception as e:
+                        raise ValueError("unknown special directive %r" % (item,)) from e
+                try:
+                    axis = int(item)
+                    continue
+                except (ValueError, TypeError) as e:
+                    raise ValueError("unknown special directive") from e
+            elif type(item) in (int, float, complex, bool, bytes, memoryview) or isinstance(item, generic):
+                scalar = True
+                newobj = item
+            else:
+                item_ndim = ndim(item)
+                newobj = array(item, copy=None, subok=True, ndmin=ndmin)
+                if trans1d != -1 and item_ndim < ndmin:
+                    # (a lower-dimensional item's own axes moved to trans1d, the new ones around them)
+                    k2 = ndmin - item_ndim
+                    k1 = trans1d
+                    if k1 < 0:
+                        k1 += k2 + 1
+                    defaxes = list(range(ndmin))
+                    newobj = transpose(newobj, defaxes[:k1] + defaxes[k2:] + defaxes[k1:k2])
+            objs.append(newobj)
+            result_type_objs.append(item if scalar else newobj.dtype)
+        if result_type_objs:
+            final_dtype = result_type(*result_type_objs)
+            objs = [array(obj, copy=None, subok=True, ndmin=ndmin, dtype=final_dtype) for obj in objs]
+        return concatenate(tuple(objs), axis=axis)
+
+    def __len__(self):
+        return 0
+
+
+class _RClass(_AxisConcatenator):
+    """np.r_: concatenation along the first axis (slices are ranges)."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, 0)
+
+
+class _CClass(_AxisConcatenator):
+    """np.c_: 1-D items stacked as columns, concatenated along the last axis."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, -1, ndmin=2, trans1d=0)
+
+
+r_ = _RClass()
+c_ = _CClass()
+
+
 def stack(arrays, axis=0, out=None):
     arrs = [asarray(a) for a in arrays]
     if not arrs:
@@ -4299,6 +4440,12 @@ def _interp_end_native(v):
 
 
 def interp(x, xp, fp, left=None, right=None, period=None):
+    # (one float on float64 arrays, the common call: one runtime call, None where the checks below would not take
+    # the native kernel exactly so)
+    if type(x) is float and left is None and right is None and period is None:
+        r = _np.interp_float(x, xp, fp)
+        if r is not None:
+            return r
     import bisect
     xp_a = _floats(xp)
     fp_a = asarray(fp)

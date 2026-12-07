@@ -205,6 +205,30 @@
     ]
   },
   {
+    "name": "Stabiliser",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <RngIntElt> x) -> GrpPerm",
+    "summary": "Stabilizer's other spelling: the subgroup of a permutation group fixing a point.",
+    "examples": [
+      {
+        "code": "#Stabiliser(Sym(6), 2);",
+        "expected": "120\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators), and so is the order of the points within its orbits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Stabilizer",
+      "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
     "name": "IsTransitive",
     "kind": "function",
     "signature": "(<GrpPerm> G) -> BoolElt",

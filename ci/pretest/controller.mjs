@@ -25,6 +25,7 @@ import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } f
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { clean } from "./vm.mjs";
+import { redact } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -33,6 +34,8 @@ export const RESULT_NAME = "result.json";
 // (vm.mjs's limit on each argv word: a long job list is split across repeated --jobs)
 const ARG_MAX = 200;
 export const MAX_RESULT = 1024 * 1024;
+// (worker-run.mjs's ERRORS: where a worker's run stopped before its jobs)
+export const WORKER_ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
 // (the engine jobs run in this order in one shard: engine-wasm rebuilds the engine that the ones after it test)
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
@@ -133,8 +136,13 @@ export function readResult(buf, { tree, shard }) {
   let r;
   try { r = JSON.parse(buf.toString("utf8")); } catch { return { ok: false, why: "not_json" }; }
   if (r === null || typeof r !== "object" || r.v !== 1) return { ok: false, why: "bad_version" };
-  // (the controller decided the merge: a worker's own "conflict" is an error like any other)
-  if (r.error != null) return { ok: false, why: "worker_error" };
+  // (the controller decided the merge: a worker's own "conflict" is an error like any other. Which one is kept, from
+  //  worker-run's own list only, so a run that didn't reach its jobs says where it stopped; anything else is "other")
+  //  The worker's detail, PR-controlled text, is redacted and bounded again here, and goes to runs.jsonl only)
+  if (r.error != null) {
+    const detail = redact(r.detail);
+    return { ok: false, why: `worker_error: ${WORKER_ERRORS.includes(r.error) ? r.error : "other"}`, ...(detail ? { workerDetail: detail } : {}) };
+  }
   if (r.tree !== tree) return { ok: false, why: "tree_mismatch" };
   if (!Array.isArray(r.jobs)) return { ok: false, why: "bad_jobs" };
   // (no prototype: a job may be named like an Object member, constructor or toString)
@@ -223,7 +231,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
-    if (!res.ok) return out("infra", { why: res.why });
+    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}) });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
     if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code });
     return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code });
@@ -255,6 +263,10 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     jobs, seconds,
   };
   if (details.length) Object.defineProperty(line, DETAILS, { value: details, enumerable: false });
+  // (the workers' own details: PR-controlled text, so never in the line itself (a train's check posts it whole) nor in
+  //  the log; only in the runs.jsonl copy, through recorded())
+  const wd = results.flatMap((r, shard) => r.attempts.map((a, attempt) => (a.workerDetail ? { shard, attempt, why: a.why, detail: a.workerDetail } : null))).filter(Boolean).slice(0, 8);
+  if (wd.length) Object.defineProperty(line, WORKER_DETAILS, { value: wd, enumerable: false });
   return line;
 }
 // (an error's words for the log: a VmError's (code set), which are the controller's own and gcpWhy's allowlist; of any
@@ -263,6 +275,9 @@ const detailOf = (e) => (typeof e?.code === "string" ? clean(e.message, 300) : c
 // (a line's attempts' own words: a symbol, never serialized; empty for a line without them)
 const DETAILS = Symbol("details");
 export const detailsOf = (line) => line?.[DETAILS] ?? [];
+// (the line as runs.jsonl keeps it: with the workers' redacted details, which nothing posted ever carries)
+const WORKER_DETAILS = Symbol("worker details");
+export const recorded = (line) => (line?.[WORKER_DETAILS] ? { ...line, worker_details: line[WORKER_DETAILS] } : line);
 
 export function parseArgs(argv) {
   const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
@@ -350,7 +365,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
       const chosen = !got.head && a.expect?.has(pr) ? { head: a.expect.get(pr), chosen: true } : {};
       line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), ...chosen, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
-    appendFileSync(a.out, JSON.stringify(line) + "\n");
+    appendFileSync(a.out, JSON.stringify(recorded(line)) + "\n");
     wrote++;
     if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);

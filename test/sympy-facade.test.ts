@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // lib/sympy: a subset of SymPy's interface over the symbolic engine.  The
 // expected lines are SymPy 1.14's own output for the same programs
@@ -27,6 +30,182 @@ print(m, round(m, 4), float(m) > 0)
     "$\\displaystyle \\frac{1.25 X^{3.2}}{X^{3.2} + 18.7675692809599}$",
     "3*X",
     "0.419365758682269 0.4194 True",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
+  const out = py(`
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+F = Matrix([X*Y, X + Y])
+G = Matrix([[X, Y], [Y, X]])
+for f, a in [(F, np.empty((0, 1), dtype=object)), (F, np.array([], dtype=object)), (F, [[X, Y]]), (F, ((X, Y),)), (F, np.array([[X, Y]], dtype=object)),
+             (F, np.array([X, Y], dtype=object)), (F, [[X, Y], [Y, X]]), (F, np.array([[X, Y], [Y, X]], dtype=object)), (G, [[X, Y], [X]]),
+             (F, [[X, Y], [X]]), (F, iter([X, Y])), (F, {X: 1, Y: 2}), (F, [X, Y]), (F, Matrix([[X], [Y]])), (F, []), (Matrix([]), [X]),
+             (F, np.zeros((1, 1, 2), dtype=object))]:
+    try:
+        print(f.jacobian(a))
+    except Exception as e:
+        print(type(e).__name__, str(e).strip())
+`);
+  assert.equal(out, [
+    "Matrix(2, 0, [])",
+    "Matrix(2, 0, [])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "ValueError mismatched dimensions",
+    "ValueError mismatched dimensions",
+    "TypeError Data type not understood; expecting list of lists or lists of values.",
+    "TypeError Data type not understood; expecting list of lists or lists of values.",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "TypeError X must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
+    "NotImplementedError SymPy supports just 1D and 2D matrices",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: Matrix data is any indexable sequence but a string or a dict (range, deque, array, bytes), as SymPy 1.14's", () => {
+  const out = py(`
+import collections, array
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+class S:
+    def __getitem__(s, i):
+        if i < 2:
+            return i
+        raise IndexError
+    def __len__(s):
+        return 2
+for a in [range(3), range(0), collections.deque([1, 2]), array.array("i", [1, 2]), S(), {1, 2}, b"ab", "ab", iter([1]), {1: 2},
+          (x for x in [1]), [range(2), range(2)], [np.array([1, 2]), np.array([3, 4])], [(X, Y)], [[X], Y]]:
+    try:
+        print(type(a).__name__, Matrix(a).shape)
+    except Exception as e:
+        print(type(a).__name__, type(e).__name__, str(e).strip())
+print(Matrix([X*Y, X]).jacobian(range(0)) if False else Matrix([X*Y, X]).jacobian(collections.deque([X, Y])))
+`);
+  assert.equal(out, [
+    "range (3, 1)",
+    "range (0, 0)",
+    "deque (2, 1)",
+    "array (2, 1)",
+    "S (2, 1)",
+    "set TypeError Data type not understood; expecting list of lists or lists of values.",
+    "bytes (2, 1)",
+    "str TypeError Data type not understood; expecting list of lists or lists of values.",
+    "list_iterator TypeError Data type not understood; expecting list of lists or lists of values.",
+    "dict TypeError Data type not understood; expecting list of lists or lists of values.",
+    "generator TypeError Data type not understood; expecting list of lists or lists of values.",
+    "list (2, 2)",
+    "list (2, 2)",
+    "list (1, 2)",
+    "list ValueError expecting list of lists",
+    "Matrix([[Y, X], [1, 0]])",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a NumPy array's entries reach Matrix as its own elements (float32 refused, a bool no number), and an empty receiver's Jacobian keeps its columns", () => {
+  const out = py(`
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+F = Matrix([X*Y, X + Y])
+print(Matrix(np.empty((0, 1), dtype=object)).jacobian([X, Y]).shape, Matrix(np.empty((1, 0), dtype=object)).jacobian([X, Y]).shape, F.jacobian(np.empty((0, 1), dtype=object)).shape)
+print(Matrix(np.array([1.5, 2], dtype=np.float64)).tolist(), Matrix(np.array([[1, 2], [3, 4]], dtype=np.int64)).tolist())
+from sympy import Symbol
+class TypedSymbol(Symbol):
+    ndim, shape, dtype = 0, (), np.dtype(object)
+    def item(self):
+        return self
+x = TypedSymbol("x")
+class ndarray(Symbol):
+    __module__ = None
+w = ndarray("w")
+class ModuleName(str):
+    def __str__(self):
+        return self.lower()
+class ndarray2(Symbol):
+    __module__ = ModuleName("NumPy")
+ndarray2.__name__ = "ndarray"
+u = ndarray2("u")
+print(Matrix([u]), Matrix([u*Y]).jacobian([u]))
+class LocalType(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            raise RuntimeError("module metadata unavailable")
+        return super().__getattribute__(name)
+class LocalSymbol(Symbol, metaclass=LocalType):
+    pass
+ls = LocalSymbol("ls")
+print(Matrix([ls]), Matrix([ls*Y]).jacobian([ls]))
+print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
+for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
+          lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
+          lambda: Matrix([[np.array(True, dtype=object), np.array(False, dtype=object)]])):
+    try:
+        f()
+    except (NotImplementedError, TypeError) as e:
+        print(type(e).__name__)  # (SymPy: a float32 Float; True and False; entries kept whole, deprecated; a float32; 0-d object arrays kept whole)
+`);
+  assert.equal(out, [
+    "(0, 2) (0, 2) (2, 0)",
+    "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
+    "Matrix([[u]]) Matrix([[Y]])",
+    "Matrix([[ls]]) Matrix([[Y]])",
+    "Matrix([[3], [4]]) [[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
+    "NotImplementedError",
+    "TypeError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a Matrix in a script named numpy.py: the facade never imports numpy for plain entries", () => {
+  // (a check for NumPy arrays among the entries that imported numpy loaded the script itself as numpy)
+  const dir = mkdtempSync(join(tmpdir(), "sympy-numpy-name-"));
+  try {
+    writeFileSync(join(dir, "numpy.py"), 'from sympy import Matrix\nif __name__ == "__main__":\n    print(Matrix([[1, 2], [3, 4]]))\n');
+    const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "numpy.py"], { cwd: dir, encoding: "utf8" });
+    assert.equal(out, "Matrix([[1, 2], [3, 4]])\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sympy: jacobian's arguments checked as SymPy 1.14's: each a row or a column, an empty one refused", () => {
+  const out = py(`
+from sympy import Matrix
+from sympy.abc import X, Y
+print(Matrix([X]).jacobian([X]).shape, Matrix([X*Y, X]).jacobian(Matrix([[X, Y]])).shape, Matrix([[X, Y]]).jacobian((X,)).shape)
+for f, a in ((Matrix([X]), []), (Matrix([X]), ()), (Matrix([X]), Matrix([])), (Matrix([X]), Matrix([[X, Y], [X, Y]])),
+             (Matrix([]), [X]), (Matrix([[X, Y], [Y, X]]), [X])):
+    try:
+        f.jacobian(a)
+    except TypeError as e:
+        print("TypeError", e)
+`);
+  assert.equal(out, [
+    "(1, 1) (2, 2) (2, 1)",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
     "",
   ].join("\n"));
 });
@@ -80,6 +259,56 @@ except TypeError:
   assert.equal(out, "NotImplementedError sympy.solve is not part of Sagebrush's sympy\nTypeError\n");
 });
 
+test("sympy: round's digits argument and constants, Integer's round, and diff's orders checked as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Integer, Float, diff
+from sympy.abc import X, Y
+third, root = Integer(1)/3, (Integer(1)/2)**(Integer(1)/2)
+print(round(third, Integer(2)), round(Integer(17)), type(round(Integer(17))).__name__, round(Integer(17), -1), round(Integer(3)/2, 0), round(Integer(51)/2, -1))
+print(round(root, 4), round(root*10), round((Integer(3)/7)**(Integer(1)/3), 6), round(root/10**6, 9))
+print(diff(3, (X, 2**32)), diff(X**4, (X, 2**32)), diff(X**4, Y, (X, 10**9)), diff(X**4, X, 0), diff(3, (X, 0)), diff(Float(3.5), (X, 0)))
+print(diff(Float(0.0), (X, 0)), diff(X, (X, 0)) is X, diff(X**4, (X, Integer(2))), diff(X**4*Y, X, Y, (X, 2)), diff(True, X))
+r2 = Integer(2)**(Integer(1)/2)
+print(round((r2 - Integer(141421356)/10**8)*10**8, 8), round((r2 - Integer(1414213562373095)/10**15)*10**15, 4), diff(X**2, (X + 1, 0)), diff(X**2, X, (X + 1, 0)))
+print(round((1 + r2)**(-10**6)), round((1 + r2)**1000 / 10**383, 2))
+for f in (lambda: round(third, True), lambda: round(third, 2.0), lambda: diff(X**4, (X, 2), 0), lambda: diff(X**4*Y, X, 2, 2),
+          lambda: diff(X**4, 2), lambda: diff(X**4, (X, -1)), lambda: diff(X**4, X, -1), lambda: diff(X**4, (X, True)),
+          lambda: diff(X, X, Y + 1), lambda: diff(3, X + 1)):
+    try:
+        f()
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, str(e).strip())
+for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0)), lambda: round(root/10**325, 325)):
+    try:
+        f()
+    except NotImplementedError as e:
+        # (SymPy: 1.e-325, which a float can't hold, an unevaluated Derivative, and 1.e-325 again)
+        print(str(e).split(" is not part")[0].split(" digits ")[-1])
+`);
+  assert.equal(out, [
+    "0.33 17 Integer 20 2.00000000000000 30.0000000000000",
+    "0.7071 7 0.753947 7.07e-7",
+    "0 0 0 X**4 3 3.50000000000000",
+    "0.0 True 12*X**2 24*X 0",
+    "0.23730950 0.0488 X**2 2*X",
+    "0 0.60",
+    "ValueError True is not an integer",
+    "ValueError 2.0 is not an integer",
+    "TypeError tuple (X, 2) followed by number 0",
+    "TypeError tuple (X, 2) followed by number 2",
+    "ValueError First variable cannot be a number: 2",
+    "ValueError order of differentiation must be nonnegative",
+    "ValueError order of differentiation must be nonnegative",
+    "TypeError BooleanAtom not allowed in this context.",
+    "ValueError Can't calculate derivative wrt Y + 1.",
+    "ValueError Can't calculate derivative wrt X + 1.",
+    "(a number beyond a float's range)",
+    "a derivative of order 2.0 (SymPy's unevaluated Derivative)",
+    "(a number beyond a float's range)",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: what SymPy computes but this sympy can't is refused, never a different answer (Codex review)", () => {
   // (SymPy gives 16777216.0 for the float32 case, computing at its precision; exact int64 entries beyond 2**53
   // aren't in Sagebrush's NumPy; a dict whose sums of one size SymPy orders by a sort key that isn't here, giving
@@ -112,6 +341,136 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
   ].join("\n"));
 });
 
+test("sympy: subs that divides by zero on the way (a pole: SymPy's zoo or nan) is refused by name, not the engine's division error", () => {
+  const out = py(`
+from sympy import Matrix, Rational
+from sympy.abc import X, Y
+print((X/Y).subs(X, 0), (1/X).subs(X, 1), (X/(X - 1)).subs(X, 2))
+for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2).subs({X: 0}), lambda: (Y/X).subs([(X, 0), (Y, 0)]),
+          lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0),
+          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0),
+          lambda: (X**-0.5).subs(X, Rational(1, 10**400))):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0, 1.00000000000000e+200)
+`);
+  assert.equal(out, [
+    "0 1 2",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a product's sum factors in SymPy's order ((X - 1)*(X + 2)), and a lone sum numerator unparenthesized in LaTeX's \\frac, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Float
+from sympy.abc import X, Y
+for e in ((X+2)*(X-1), (X+Y)*(X-Y), 3*(X+2)*(X-1), (X+2)**2*(X-1), (X-1)*X*(Y+1), (2*X+1)*(X-3), (X**2+1)*(X+1), Y*(X+1), (X+2)*(X-1)/3, (2-X)*(X+2)):
+    print(e)
+for e in ((X + 1)/(Y - 5), 2*(X + 1)/Y, (X + 1)**2/(Y + 1), (X - 1)*(X + 2)/(Y + 3)):
+    print(e._repr_latex_())
+print(Float(1e-5))
+from sympy import Integer, Rational
+from sympy.abc import Z
+for e in ((X*Y)**0.5*(X + 1), (X + 1)**Y*(Z + 1), (X**Y + 1)*(Y + 2), (X + 1)*Integer(2)**Rational(1, 3), Z*X**Y, (X + 1)**(Y + 1)*(X + 2)):
+    print(e)
+f = Y
+for _ in range(8):
+    f = (1 + f)/X
+print(f, f._repr_latex_())
+print(X + Integer(2)**Rational(1, 2), (X + Integer(2)**Rational(1, 2))._repr_latex_())
+str(Z*(X + 0.5000000000000001*Y + 1))
+e = (X + 0.5*Y + 1)*(X + Rational(10000000000000001, 20000000000000000)*Y + 2)
+print(e)
+# (SymPy prints the sum X**Y + Y; the facade's term order is the printer's, unchanged here, and the factors stay in
+# SymPy's order)
+print((Y + X**Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
+print((X + 1)*(X + Integer(2)**Rational(1, 2)), 1/((X + 1)*(X + Integer(2)**Rational(1, 2))))
+g = 0.5*Y
+for _ in range(8):
+    g = (1 + g)/X
+print(g)
+`);
+  assert.equal(out, [
+    "(X - 1)*(X + 2)",
+    "(X - Y)*(X + Y)",
+    "(X - 1)*(3*X + 6)",
+    "(X - 1)*(X + 2)**2",
+    "X*(X - 1)*(Y + 1)",
+    "(X - 3)*(2*X + 1)",
+    "(X + 1)*(X**2 + 1)",
+    "Y*(X + 1)",
+    "(X - 1)*(X + 2)/3",
+    "(2 - X)*(X + 2)",
+    "$\\displaystyle \\frac{X + 1}{Y - 5}$",
+    "$\\displaystyle \\frac{2 X + 2}{Y}$",
+    "$\\displaystyle \\frac{\\left(X + 1\\right)^{2}}{Y + 1}$",
+    "$\\displaystyle \\frac{\\left(X - 1\\right) \\left(X + 2\\right)}{Y + 3}$",
+    "1.00000000000000e-5",
+    "(X*Y)**0.5*(X + 1)",
+    "(X + 1)**Y*(Z + 1)",
+    "(X**Y + 1)*(Y + 2)",
+    "2**(1/3)*(X + 1)",
+    "X**Y*Z",
+    "(X + 1)**(Y + 1)*(X + 2)",
+    "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (Y + 1)/X)/X)/X)/X)/X)/X)/X)/X $\\displaystyle \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{Y + 1}{X}}{X}}{X}}{X}}{X}}{X}}{X}}{X}$",
+    "X + sqrt(2) $\\displaystyle X + \\sqrt{2}$",
+    "(X + 0.5*Y + 1)*(X + 10000000000000001*Y/20000000000000000 + 2)",
+    "(Y + X**Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{Y + X^{Y}}$",
+    "(X + 1)*(X + sqrt(2)) 1/((X + 1)*(X + sqrt(2)))",
+    "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (0.5*Y + 1)/X)/X)/X)/X)/X)/X)/X)/X",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a complex result (SymPy's I) is refused by name, wherever it appears, never left to fail when printed", () => {
+  const out = py(`
+from sympy import Rational, Integer
+from sympy.abc import X, Y
+from sympy import Float
+print((X**Rational(1, 3)).subs(X, -8), (X**1.5).subs(X, 4), Integer(2)**Rational(1, 2), (X**0.5 + Y).subs(X, 4), (X**2).subs(X, -4))
+real = lambda c: (X**Rational(1, 2) - Y**Rational(1, 2) + c).subs([(X, -4), (Y, -4)])
+print(real(0.5), (X**0.5).subs(X, float("nan")), (Y + X**0.5 - X**0.5).subs(X, -4), Integer(4)**0.5, real(1.0) == 1, real(0.5) + 1)
+for f in (lambda: real(1e-200)**2, lambda: round(real(2.675), 2)):
+    try:
+        f()
+    except NotImplementedError:
+        print("NotImplementedError")  # (SymPy: 1.00000000000000e-400, 2.68; refused as before)
+for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4), lambda: (X**1.5).subs(X, -1), lambda: (X**0.5 + Y).subs(X, -4),
+          lambda: (Y*X**Rational(1, 2)).subs(X, -4), lambda: Integer(-4)**0.5, lambda: Float(-4)**0.5, lambda: (-4)**Float(0.5)):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" (in")[0])  # (SymPy: 2.0*I, 2*I, -1.0*I, Y + 2.0*I, 2*I*Y, 2.0*I, 2.0*I, 2.0*I)
+`);
+  assert.equal(out, [
+    "2*(-1)**(1/3) 8.00000000000000 sqrt(2) Y + 2.0 16",
+    "0.500000000000000 nan Y 2.00000000000000 False 1.50000000000000",
+    "NotImplementedError",
+    "NotImplementedError",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "a complex number",
+    "",
+  ].join("\n"));
+});
+
 test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
   // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
   // 5000-entry lists would be 25 million entries, refused before they are built)
@@ -132,6 +491,60 @@ print(Matrix([[1, 2], [3, 4]])[[1, 1, 0], [0, 0]])
     "NotImplementedError subs with a dict of 10 expressions of the same size",
     "MemoryError Matrix indexing would build 5000 x 5000 entries from a 1 x 1 matrix",
     "Matrix([[3, 3], [3, 3], [1, 1]])",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: exact negative integer powers, round of an exact number, diff of a constant and diff's (symbol, order) pairs, and Float's exponent form, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Integer, Float, diff
+from sympy.abc import X, Y
+for v in [1e-4, 1e-5, 9.99e-5, 1.5e-5, 1e15, 1e14, 123456789012345.0, 1e16, 0.0001234]:
+    print(Float(v), X + Float(v))
+print(Integer(3)**-2, Integer(2)**-1, (-2)**Integer(-3), 2**Integer(-2), (X + 1).subs(X, 2)**-2)
+print(round((X/3).subs(X, 1), 4), round((7*X/2).subs(X, 1)), round((5*X/2).subs(X, 1)), round((-X/3).subs(X, 1), 2))
+print(diff(3), diff(3, X), diff(X**4, (X, 2)), diff(X**4, X, X), diff(X**4, (X, 0)), diff(X*Y, (X, 1), (Y, 1)))
+t, f, h = (X/3).subs(X, 1), (5*X/2).subs(X, 1), (X/2).subs(X, 1)
+print(round(t, 0), round(t, -1), round(f, 0), round(f, -1), round(-f, 0), round((X*1234/10**8).subs(X, 1), 6), round(t/10**5, 8))
+print(round((X*996/10**5).subs(X, 1), 3), round((X*9996/10**10).subs(X, 1), 7), round((X*6/10**3).subs(X, 1), 2), round(f*1000, -2))
+for b in (True, False):
+    try:
+        diff(b)
+    except ValueError as e:
+        print("ValueError", str(e).split()[-1], diff(b, X))
+print(round((h + X/10**12).subs(X, 1)), round((h - X/10**12).subs(X, 1)), round((575*X/1000 - X/10**11).subs(X, 1), 2))
+for r, n in (((h + X/10**16).subs(X, 1), None), ((h + X/10**20).subs(X, 1), None), ((h - X/10**18).subs(X, 1), None),
+             ((575*X/1000 + X/10**17).subs(X, 1), 2), ((X*(10**15 + 1)/2).subs(X, 1), None), ((X/3).subs(X, 10**15), 2)):
+    try:
+        print(round(r, n))
+    except NotImplementedError as e:
+        # (SymPy: 0, 0, 0, 0.58, 500000000000000 and 333333333333333.33, by its 16 significant digits)
+        print(str(e).split(", which")[0])
+`);
+  assert.equal(out, [
+    "0.000100000000000000 X + 0.0001",
+    "1.00000000000000e-5 X + 1.0e-5",
+    "9.99000000000000e-5 X + 9.99e-5",
+    "1.50000000000000e-5 X + 1.5e-5",
+    "1.00000000000000e+15 X + 1.0e+15",
+    "100000000000000. X + 100000000000000.0",
+    "123456789012345. X + 123456789012345.0",
+    "1.00000000000000e+16 X + 1.0e+16",
+    "0.000123400000000000 X + 0.0001234",
+    "1/9 1/2 -1/8 1/4 1/9",
+    "0.3333 4 2 -0.33",
+    "0 0 12*X**2 12*X**2 X**4 1",
+    "0.0 0.0 2.00000000000000 0.0 -2.00000000000000 1.2e-5 3.33e-6",
+    "0.01 1.e-6 0.01 2500",
+    "ValueError True 0",
+    "ValueError False 0",
+    "1 0 0.57",
+    "round of 5000000000000001/10000000000000000 to 0 digits",
+    "round of 50000000000000000001/100000000000000000000 to 0 digits",
+    "round of 499999999999999999/1000000000000000000 to 0 digits",
+    "round of 57500000000000001/100000000000000000 to 2 digits",
+    "round of 1000000000000001/2 to 0 digits",
+    "round of 1000000000000000/3 to 2 digits",
     "",
   ].join("\n"));
 });
@@ -177,4 +590,92 @@ print((t + Rational(1, 2))**2, Rational(1, 3)*t)
     "(t + 1/2)**2 t/3",
     "",
   ].join("\n"));
+});
+
+test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import sympify, Rational, Float, Integer, Symbol, diff
+print(sympify("1/10"), sympify("1e-3"), sympify("1e-3", rational=True), sympify("0.5", rational=True), sympify(" 2 "))
+print(sympify("x**2 - 4"), sympify("2*x + 3*y"), sympify("(x+1)/3"), sympify("x^2"), sympify("-x + 2.5"))
+print(sympify("-x**2"), sympify("2**3**2"), sympify("x/2/3"), sympify("2*-x"), sympify("(x+1)**-1"), sympify(".5"), sympify("3e2"))
+for bad in ("import os", "x y", "2**", ""):
+    try:
+        sympify(bad)
+    except ValueError as e:
+        print(type(e).__name__)
+print(Rational(13, 32) < 0, Rational(13, 32) > 0, Rational(1, 3) <= Rational(1, 3), Float(0.5) < Rational(1, 2), Rational(1, 2) >= 0.5, 2 > Rational(1, 3))
+q = Symbol("q")
+r = (q/3 + 1).subs(q, Rational(1, 2))
+print(r, r < r + Rational(1, 10**20), sympify("1/10") < sympify("0.2"))
+X = Symbol("X")
+s = diff((Integer(1)/4)*X*(1 - X/20)*(X/2 - 1), X).subs(X, 3)
+print(s, s < 0)
+print(sympify("3**-1"), sympify("2**-2"), sympify("(-2)**-3"), sympify("3**-1") < Rational(1, 3), sympify("2**-2") == Rational(1, 4), sympify("x**-2"))
+print(Rational(1, 10) < Float(0.1), Float(0.1) > Rational(1, 10), Rational(1, 10) > Float(0.1), Float(0.1) < Rational(1, 10), Rational(1, 10) == Float(0.1))
+print(Rational(1, 10) < 0.1, 0.1 > Rational(1, 10), 0.1 < Rational(1, 10), sympify("0.1", rational=True) < sympify("0.1"))
+print(sympify("alpha + theta*mu"), sympify("x1 + delta"), sympify(" True"), sympify("False"), sympify("None"))
+`);
+  assert.equal(out, [
+    "1/10 0.00100000000000000 1/1000 1/2 2",
+    "x**2 - 4 2*x + 3*y x/3 + 1/3 x**2 2.5 - x",
+    "-x**2 512 x/6 -2*x 1/(x + 1) 0.500000000000000 300.000000000000",
+    "SympifyError",
+    "SympifyError",
+    "SympifyError",
+    "SympifyError",
+    "False True True False True True",
+    "7/6 True True",
+    "13/32 False",
+    "1/3 1/4 -1/8 False True x**(-2)",
+    "True True False False False",
+    "True True False True",
+    "alpha + mu*theta delta + x1 True False None",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a decimal sympify can't hold as a float (more than 15 digits, past the range) is refused, and NaN comparisons raise TypeError, as SymPy 1.14's", () => {
+  const out = py(`
+from sympy import sympify, Rational, Float
+print(sympify("0.1"), sympify("12345678901234.5"), sympify("1.5e300"), sympify("0.000000000000000000001"), sympify("0.0"), sympify("1e-5"))
+print(Rational(1, 2) < float("inf"), Rational(1, 2) > float("-inf"), Float(1.0) < float("inf"))
+for f in (lambda: sympify("1.0000000000000001") > 1, lambda: sympify("1e-400") > 0, lambda: sympify("1e309") != float("inf"), lambda: sympify("1e-310"),
+          lambda: sympify("1.000000000000000"), lambda: Rational(1, 2) < float("nan"), lambda: float("nan") > Rational(1, 2), lambda: Float(float("nan")) <= Rational(1, 3)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        # (SymPy: True, True, True, 1.00000000000000e-310 and 1.000000000000000, its Floats keeping these digits)
+        print("NotImplementedError", str(e).split(",")[0])
+    except TypeError as e:
+        print("TypeError", e)
+`);
+  assert.equal(out, [
+    "0.100000000000000 12345678901234.5 1.50000000000000e+300 1.00000000000000e-21 0.0 1.00000000000000e-5",
+    "True True True",
+    "NotImplementedError sympify of 1.0000000000000001",
+    "NotImplementedError sympify of 1e-400",
+    "NotImplementedError sympify of 1e309",
+    "NotImplementedError sympify of 1e-310",
+    "NotImplementedError sympify of 1.000000000000000",
+    "TypeError Invalid NaN comparison",
+    "TypeError Invalid NaN comparison",
+    "TypeError Invalid NaN comparison",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a comparison with a symbol and sympify of a function call are refused by name", () => {
+  const out = py(`
+from sympy import sympify, Symbol
+for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I")**2, lambda: sympify("x + E"),
+          lambda: sympify("2*pi"), lambda: sympify("gamma + 1"), lambda: sympify("0**-1"), lambda: sympify("x + True")):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])
+`);
+  assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sin(...))",
+    "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
+    "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
+    "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });

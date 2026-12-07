@@ -62,8 +62,9 @@ const row = (db, s) => db.prepare("SELECT expires, last_used, abs_expires, idle_
 // ---- the provider matrix: which kinds count, with and without DEV's gates
 const KINDS = ["legacy", "workos", "dev", "local"];
 const matrix = [
-  { name: "unset", b: {}, want: ["legacy"] },
-  { name: "unset + dev", b: { ...DEV }, want: ["legacy", "dev"] },
+  // (unset: no sign-in provider; an old 'legacy' row, CoCalc's sign-in's, never counts now)
+  { name: "unset", b: {}, want: [] },
+  { name: "unset + dev", b: { ...DEV }, want: ["dev"] },
   { name: "workos", b: { AUTH_PROVIDER: "workos" }, want: ["workos"] },
   { name: "workos + dev", b: { AUTH_PROVIDER: "workos", ...DEV }, want: ["workos", "dev"] },
   { name: "local", b: { AUTH_PROVIDER: "local", DEFAULT_LIMITS: DEFAULT }, want: ["local"] },

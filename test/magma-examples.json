@@ -247,6 +247,8 @@
   "Normalize": "> P<x> := PolynomialRing(Rationals());\n> Normalize(2*x^2 + 4*x + 6);\nx^2 + 2*x + 3",
   "SquarefreeFactorization": "> P<x> := PolynomialRing(Rationals());\n> SquarefreeFactorization((x - 1)^2 * (x + 2)^3);\n[\n    <x - 1, 2>,\n    <x + 2, 3>\n]",
   "Coercion": "> f := Coercion(Integers(), Rationals());\n> f;\nMapping from: Integer Ring to Rational Field\n> f(3);\n3",
-  "Coercion(Str, Str)": "> Coercion(Integers(), GF(7))(10);\n3"
+  "Coercion(Str, Str)": "> Coercion(Integers(), GF(7))(10);\n3",
+  "Stabiliser": "> #Stabiliser(Sym(6), 2);\n120",
+  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12"
  }
 }

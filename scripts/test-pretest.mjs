@@ -106,9 +106,51 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   ok(C.readResult(Buffer.from("{\"v\":1,"), { tree, shard }).why === "not_json", "a result that doesn't parse is refused");
   ok(C.readResult(Buffer.alloc(C.MAX_RESULT + 1, 32), { tree, shard }).why === "too_large", "a result over 1 MB is refused unread");
   ok(C.readResult(null, { tree, shard }).why === "no_result" && C.readResult(res({ v: 2 }), { tree, shard }).why === "bad_version", "no result, or another version, is refused");
-  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error", "a worker that didn't reach its jobs says so");
+  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error: fetch", "a worker that didn't reach its jobs says so, and where it stopped");
+  ok(C.readResult(res({ error: "a\nlong <text> from the PR" }), { tree, shard }).why === "worker_error: other" && C.readResult(res({ error: { x: 1 } }), { tree, shard }).why === "worker_error: other",
+    "... a stop outside worker-run's own list is only \"other\": no text from the worker is kept");
+  {
+    const W = await import("../ci/pretest/worker-run.mjs");
+    ok(JSON.stringify(C.WORKER_ERRORS) === JSON.stringify(W.ERRORS), "the controller's list of worker stops is worker-run's own");
+    ok(W.ERRORS.includes("fetch") && W.ERRORS.includes("merge"), "the git fetch and the merge-tree are separate stops (sec2's D1)");
+    // (the detail: the last line only, controls and escapes stripped, credential-shaped text redacted, at most 2 KB)
+    const tok = "ghp_" + "A".repeat(36), hex = "f".repeat(40);
+    const d = W.redact(`first line\n\x1b[31mfatal:\x07 unable to access 'https://user:pw@github.com/x/' token=abc Authorization: Bearer xyz ${tok} ${hex}\x85end\n\n`);
+    ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted] [redacted] [redacted] end",
+      `the detail is the last line, stripped and redacted (${d})`);
+    // (a compound name hides nothing: api_key=, client_secret=, x_token=, PASSWORD= with a short value (sec2, sync-client))
+    const cd = W.redact("fatal: api_key=sk-short1 client_secret=abc x_token=t1 DB_PASSWORD=pw");
+    ok(cd === "fatal: api_key=[redacted] client_secret=[redacted] x_token=[redacted] DB_PASSWORD=[redacted]", `a compound key= name is redacted too (${cd})`);
+    ok(Buffer.byteLength(W.redact("é".repeat(5000))) <= W.DETAIL_MAX && W.redact(null) === "" && W.redact({ x: 1 }) === "", "... at most 2 KB, whole characters; nothing for a non-string");
+    // (a real worker run whose fetch fails: the stop is "fetch", its detail the redacted last line)
+    const dir = mkdtempSync(join(tmpdir(), "pretest-detail-"));
+    try {
+      spawnSync("git", ["init", "-q", dir]);
+      const r = W.run({ repo: join(dir, "no-such-repo"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: null }, () => {});
+      ok(r.error === "fetch" && typeof r.detail === "string" && r.detail.length > 0 && !/[\x00-\x1f]/.test(r.detail), `a failed fetch stops as "fetch" with a one-line detail (${r.detail})`);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    // (fetched, but no merge: two unrelated roots, so merge-tree refuses: the stop is "merge", not "fetch")
+    const src = mkdtempSync(join(tmpdir(), "pretest-merge-src-")), dst = mkdtempSync(join(tmpdir(), "pretest-merge-dst-"));
+    try {
+      const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+      g(src, "init", "-q"); g(src, "config", "uploadpack.allowAnySHA1InWant", "true");
+      writeFileSync(join(src, "a"), "1"); g(src, "add", "a"); g(src, "commit", "-qm", "a");
+      const A = g(src, "rev-parse", "HEAD").stdout.trim();
+      g(src, "checkout", "-q", "--orphan", "other"); writeFileSync(join(src, "a"), "2"); g(src, "add", "a"); g(src, "commit", "-qm", "b");
+      const B = g(src, "rev-parse", "HEAD").stdout.trim();
+      g(dst, "init", "-q");
+      const r = W.run({ repo: src, master: A, head: B, tree: A, jobs: ["x"], dir: dst, env: null }, () => {});
+      ok(r.error === "merge" && typeof r.detail === "string" && r.detail.length > 0, `fetched, then a merge-tree failure stops as "merge" (${r.error}: ${r.detail})`);
+    } finally { rmSync(src, { recursive: true, force: true }); rmSync(dst, { recursive: true, force: true }); }
+  }
+  // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)
+  {
+    const raw = res({ error: "merge", detail: "merge-tree failed: https://u:p@h/ " + "Z".repeat(50) });
+    const rr = C.readResult(raw, { tree, shard });
+    ok(rr.why === "worker_error: merge" && rr.workerDetail === "merge-tree failed: https://[redacted]@h/ [redacted]", `the controller keeps the stop and a re-redacted detail (${rr.workerDetail})`);
+  }
   // (the controller decided the merge is clean; a worker's "conflict" is an error, not the PR's outcome)
-  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
+  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error: conflict", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
   // (a row with no boolean ok is a failure, never a pass)
   const odd = C.readResult(res({ jobs: [{ name: "a", ok: "yes", seconds: 1 }, { name: "b", seconds: 1 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
   ok(odd.jobs.a === "fail" && odd.jobs.b === "fail" && odd.jobs.c === "pass", "a report row whose ok isn't true is a failure");
@@ -740,6 +782,60 @@ try {
       && l[0].created === Date.parse("2026-12-07T09:07:18.889Z"), "live() gives each pretest-w-* instance's zone, labels and creation time (ms, UTC)");
     ok(Object.keys(l[1].labels).length === 0 && Number.isNaN(l[1].created), "... with no labels, an empty object, and no creation time, NaN");
   } finally { rmSync(d6, { recursive: true, force: true }); }
+}
+
+// ---- a worker's detail reaches runs.jsonl (recorded) only: never the line a train's check posts, nor the log's details
+{
+  const errResult = Buffer.from(JSON.stringify({ v: 1, tree: T, error: "merge", detail: "merge-tree failed: secret-ish " + "Q".repeat(45), failed: true, jobs: [] }));
+  const vm = fakeVm({ fetch: () => errResult });
+  const line = await C.measurePr(vm, { pr: 9, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "9-r" }, Date.now, async () => {});
+  const posted = JSON.stringify(line), kept = JSON.stringify(C.recorded(line));
+  ok(line.outcome === "infra" && !posted.includes("merge-tree failed") && !C.detailsOf(line).some((d) => d.includes("merge-tree")),
+    "a worker's detail is in neither the line (which a train's check posts whole) nor the log's details");
+  ok(kept.includes('"worker_details"') && kept.includes("merge-tree failed: secret-ish [redacted]") && !kept.includes("QQQQ") && JSON.parse(kept).worker_details[0].why === "worker_error: merge",
+    "... only the runs.jsonl copy (recorded) has it, redacted, with its shard, attempt and stop");
+  ok(C.recorded({ v: 1 }).worker_details === undefined, "... and a line without details is recorded as it is");
+}
+
+// ---- boot.sh: the host key is published only once the resolver is ready (three gates, bounded wait, fail closed)
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-bootdns-"));
+  try {
+    const src = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+    const fn = src.slice(src.indexOf('gate=""'), src.indexOf("\nready=0"));
+    ok(fn.includes("dns_ready()") && src.indexOf("dns_ready ||") < src.indexOf("guest-attributes/pretest/hostkey"), "boot.sh waits for the resolver before it publishes the host key");
+    ok(/deadline=\$\(\( \$\(date \+%s\) \+ 90 \)\)/.test(src) && /\[ "\$ready" = 1 \] \|\| \{ echo "[^"]*no host key" >&2; exit 1; \}/.test(src), "... a 90 s wall deadline, then it exits without a host key: fail closed");
+    mkdirSync(join(d7, "bin"));
+    writeFileSync(join(d7, "fn.sh"), fn.replaceAll("/etc/resolv.conf", join(d7, "resolv.conf")));
+    const gate = (resolv, dns, getentRc) => {
+      writeFileSync(join(d7, "resolv.conf"), resolv);
+      writeFileSync(join(d7, "bin", "resolvectl"), `#!/bin/sh\nprintf '%b' '${dns}'\n`, { mode: 0o755 });
+      writeFileSync(join(d7, "bin", "getent"), `#!/bin/sh\nexit ${getentRc}\n`, { mode: 0o755 });
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "${join(d7, "fn.sh")}"; if dns_ready; then echo READY; else echo "NOT: $gate"; fi`],
+        { encoding: "utf8", env: { PATH: `${join(d7, "bin")}:/usr/bin:/bin` } });
+      return r.stdout.trim();
+    };
+    const stub = "nameserver 127.0.0.53\n";
+    // (measured: the whole wait, with a resolver query that hangs, ends at the deadline (shortened here to 3 s), not
+    //  when the query would: every query is bounded by the shared deadline (Codex on #5813))
+    {
+      const block = src.slice(src.indexOf('gate=""'), src.indexOf("\nhk=$(")).replace("+ 90 ))", "+ 3 ))").replaceAll("/etc/resolv.conf", join(d7, "resolv.conf"));
+      writeFileSync(join(d7, "wait.sh"), block);
+      writeFileSync(join(d7, "resolv.conf"), stub);
+      writeFileSync(join(d7, "bin", "resolvectl"), "#!/bin/sh\necho 'Global: 1.1.1.1'\n", { mode: 0o755 });
+      writeFileSync(join(d7, "bin", "getent"), "#!/bin/sh\nsleep 60\n", { mode: 0o755 });
+      const t0 = Date.now();
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "${join(d7, "wait.sh")}"; echo PUBLISHED`], { encoding: "utf8", env: { PATH: `${join(d7, "bin")}:/usr/bin:/bin` }, timeout: 30_000 });
+      const secs = (Date.now() - t0) / 1000;
+      ok(r.status === 1 && !r.stdout.includes("PUBLISHED") && /no host key/.test(r.stderr) && secs < 8, `a hanging query can't hold the wait open: it ends at the deadline without a host key (${secs.toFixed(1)} s, exit ${r.status})`);
+    }
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\nLink 2 (ens4):\\n", 0) === "READY", "the resolver ready: the stub, only the public resolvers, github.com resolving");
+    ok(gate("nameserver 169.254.169.254\n", "Global: 1.1.1.1\\n", 0) === "NOT: resolv.conf isn't the stub", "... not while resolv.conf isn't the stub");
+    ok(gate(stub, "Global:\\nLink 2 (ens4):\\n", 0) === "NOT: no DNS server yet", "... nor before any DNS server is set");
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\nLink 2 (ens4): 169.254.169.254\\n", 0) === "NOT: a DNS server other than the public resolvers", "... nor while a link's DNS is the metadata address");
+    ok(gate(stub, "Global: 1.1.1.1 2606:4700::1111\\n", 0) === "NOT: a DNS server other than the public resolvers", "... nor with any other server");
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\n", 2) === "NOT: github.com doesn't resolve", "... nor before github.com resolves");
+  } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

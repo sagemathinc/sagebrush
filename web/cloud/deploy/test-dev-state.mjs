@@ -227,7 +227,7 @@ test("verify (T1): the live version is ours; the artifact's n; exactly its stamp
   const noStamp = fakeSite({ ...SITES, [V1]: { ...SITES[V1], stamp: false } }, w.state);
   await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: noStamp }), /doesn't answer a stamp/);
   assert.equal((await verify({ decision: decision({}, { versionRoute: false }), release, stamp: null, afterState: A, cf: w.cf, fetchImpl: noStamp })).stamp, null);
-  for (const names of [DEV_SECRETS.slice(1), [...DEV_SECRETS, "COCALC_CLIENT_SECRET"]]) {
+  for (const names of [DEV_SECRETS.slice(1), [...DEV_SECRETS, "UNREVIEWED_SECRET"]]) {
     const v = fakeCf({ names });
     v.deploy(V1, MSG);
     await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: v.cf, fetchImpl: fakeSite(SITES, v.state) }), /secret names aren't exactly the nine/);

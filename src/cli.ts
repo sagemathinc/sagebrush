@@ -21,6 +21,7 @@ import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage,
 import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, looksLikeMagma } from "./matlab";
 import { needsMore, completeIn, helpSyntax, ipythonSyntax } from "./interactive";
+import { matlabPromptTab } from "./matlab-complete";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-syntax";
 import { getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
@@ -30,11 +31,12 @@ import { runNotebookServer, notebookWorker } from "./notebook";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
 import { setDataRoot } from "./runtime/modules";
-import { isRFile, rillBanner, rillRefusal, rillSource } from "./rill";
+import { isRFile, rillBanner, rillRefusal, rillShowsFigures, rillSource } from "./rill";
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
+import { hostLiveData } from "./live-data-node";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -70,8 +72,9 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            id, fetched and verified into ~/.cache/sagebrush/pkg, or a local
            pkgset/<id>.json (scripts/optional-packages.mjs build)
   --figures DIR
-           keep the figures shown (plt.show(), a plot's display) as SVG files
-           in DIR; without it, they are in a directory removed at exit
+           keep the figures shown (plt.show(), a plot's display, R's plot())
+           as SVG files in DIR; without it, they are in a directory removed
+           at exit
   --data-root DIR
            the folder whose .sagebrush-data snapshots urllib.request may
            replay (default: the starting directory); nothing above it is used
@@ -324,6 +327,8 @@ function figurePath(): string {
   return path;
 }
 R.host = {
+  // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+  live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
   display(bundle: Record<string, string>): boolean {
     const svg = bundle["image/svg+xml"];
     if (svg === undefined) return false;
@@ -434,7 +439,13 @@ function moduleNames(): string[] {
 }
 
 function completer(main: any, mode: string) {
-  return (line: string): [string[], string] => completeIn(mode, main, line, moduleNames);
+  return (line: string): [string[], string] => promptComplete(mode, main, line);
+}
+
+/** Tab at the terminal prompt: in MATLAB, inside a literal, a tab (src/matlab-complete.ts matlabPromptTab); else the
+ * session's completions (src/interactive.ts completeIn) */
+function promptComplete(mode: string, main: any, line: string): [string[], string] {
+  return (mode === "matlab" && matlabPromptTab(line)) || completeIn(mode, main, line, moduleNames);
 }
 
 function historyFile(): string | null {
@@ -489,6 +500,7 @@ function repl(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<num
     flushFiles,
   });
   session.start();
+  if (mode === "r") guarded(rillShowsFigures);
   const hist = historyFile();
   let history: string[] = [];
   if (hist) {
@@ -841,6 +853,7 @@ function promptBack(main: any, quiet: boolean, mode: ReplMode = "python"): Promi
     flushFiles,
   });
   session.start();
+  if (mode === "r") guarded(rillShowsFigures);
   R.stdout.flush();
   R.stderr.flush();
   const port = parentPort!;
@@ -864,7 +877,7 @@ function promptBack(main: any, quiet: boolean, mode: ReplMode = "python"): Promi
       if (typeof m.complete === "string") {
         let r: [string[], string] = [[], m.complete];
         try {
-          r = completeIn(mode, main, m.complete, moduleNames);
+          r = promptComplete(mode, main, m.complete);
         } catch {}
         return port.postMessage({ complete: r });
       }
@@ -1333,6 +1346,8 @@ else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);
 else if (workerData?.sagebrushNotebook) notebookWorker(workerData.sagebrushNotebook);
 // (`board run`'s interpreter, src/board-run.ts)
 else if (workerData?.sagebrushBoardRun) import("./board-run").then((m) => m.boardRunWorker(workerData.sagebrushBoardRun));
+// (live data's fetch, for a run waiting on it: src/live-data-node.ts)
+else if (workerData?.sagebrushLiveFetch) import("./live-data-node").then((m) => m.liveFetchWorker(workerData.sagebrushLiveFetch));
 
 /** The file this CLI runs from, its real path (a symlink such as node_modules/.bin/sagebrush followed): the bundle the
  * npm launcher loaded in a worker (the launcher says which: a worker's own main module and argv are none of them), or
