@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
-import { buildBook, type BookCap, type Book } from "../web/myst/book";
-import { bookFolderOf } from "../web/workspace/book-names";
+import { buildBook, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
+import { bookFolderOf, chapterFile } from "../web/workspace/book-names";
 
 // MyST notebooks and books against jupyter-book 1.0.4 (MyST-Parser 3.0.1, sphinx-proof 0.2.1, Jupytext 1.18.1): the
 // silent wrong results of audit B1307, one test each.
@@ -121,4 +121,54 @@ test("B1307 #10: a named admonition is a reference's target", () => {
 test("B1307 #11: a role's content in double backticks", () => {
   const { html } = one("A {math}``x + y`` and {math}`` a`b `` end.\n");
   assert.match(html, /A <span class="math" data-tex="x \+ y">x \+ y<\/span> and <span class="math" data-tex="a`b">a`b<\/span> end\./);
+});
+
+// ---- the P2s and P3s
+
+test("B1307 #12: {tableofcontents} lists a chapter's descendants: the root's are the book, a leaf chapter's none", async () => {
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const files = { "_toc.yml": toc, "intro.md": MYST_FM + "# Intro\n", "a.md": MYST_FM + "# A\n", "b.md": MYST_FM + "# B\n" };
+  const cell = "```{tableofcontents}\n```\n";
+  const leaf = await bookOf(files, "a.ipynb");
+  assert.doesNotMatch(render(cell, { myst: hook(buildIndex([{ id: "a", text: cell }], 0), "a", undefined, leaf) }), /<li>/);
+  const root = await bookOf(files, "intro.ipynb");
+  assert.match(render(cell, { myst: hook(buildIndex([{ id: "a", text: cell }], 0), "a", undefined, root) }), /data-myst-chapter="1">A<\/a>.*data-myst-chapter="2">B<\/a>/s);
+});
+
+test("B1307 #13: a dotted chapter stem is a name, its file <name>.md", async () => {
+  assert.equal(chapterFile("release.v1"), "release.v1.md");
+  assert.equal(chapterFile("dir/a.b.c"), "dir/a.b.c.md");
+  assert.equal(chapterFile("x.md"), "x.md");
+  assert.equal(chapterFile("ch.ipynb"), null);
+  const book = await bookOf({ "_toc.yml": "format: jb-book\nroot: intro\nchapters:\n- file: release.v1\n", "intro.md": MYST_FM + "# I\n", "release.v1.md": MYST_FM + "# Release\n" }, "intro.ipynb");
+  assert.deepEqual([book.chapters[1].present, book.chapters[1].title], [true, "Release"]);
+});
+
+test("B1307 #14: a TOC jupyter-book refuses is refused: no root, a part without chapters, a quoted boolean", () => {
+  for (const t of [
+    "format: jb-book\nchapters:\n- file: a\n",
+    "format: jb-book\nroot: i\nparts:\n- caption: A\n",
+    "format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: 'true'\n  chapters:\n  - file: a\n",
+    'format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: "false"\n  chapters:\n  - file: a\n',
+  ]) assert.ok("refused" in parseToc(t), JSON.stringify(t));
+  assert.ok("toc" in parseToc("format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: true\n  chapters:\n  - file: a\n"));
+});
+
+test("B1307 #15: labels are case-folded, as Sphinx's", () => {
+  const { html } = one("(MixedCase)=\n## Named\n\nSee {ref}`mixedcase` and {ref}`MIXEDCASE`.\n");
+  assert.match(html, /data-myst-ref="mixedcase">Named<\/a> and <a href="#" class="myst-ref" data-myst-ref="MIXEDCASE">Named<\/a>/);
+});
+
+test("B1307 #16: an indented (label)= target names the heading after it", () => {
+  const { html } = one("  (p)=\n## Actual title\n\nSee {ref}`p`.\n");
+  assert.doesNotMatch(html, /\(p\)=/);
+  assert.match(html, /data-myst-ref="p">Actual title<\/a>/);
+});
+
+test("B1307 #17, #18: a heading's text: a literal # kept, its Markdown read as text", () => {
+  assert.equal(titleOf("# C#\n"), "C#");
+  assert.equal(titleOf("# C# ##\n"), "C#");
+  assert.equal(titleOf("# *Named* `C#` [here](x.md)\n"), "Named C# here");
+  const { html } = one("(n)=\n## *Named* C#\n\nSee {ref}`n`.\n");
+  assert.match(html, /data-myst-ref="n">Named C#<\/a>/);
 });
