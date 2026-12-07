@@ -54,3 +54,12 @@ print("barh, (color, alpha) edge", pixels(lambda ax: ax.barh([0.5], [0.8], heigh
 # 0.5-0.9, 0.8 high) both take the first: a red 2-point edge, none blue or 8 points wide
 print("hist, styles per dataset, two bins", pixels(lambda ax: (ax.set_ylim(0, 1.25), ax.hist([0.3, 0.7], bins=[0.1, 0.5, 0.9], color="w", edgecolor=["r", "b"], linewidth=[2, 8])),
                                                   [(50, 30), (50, 70), (50, 90), (50, 86), (50, 13), (50, 10)]))
+# matplotlib's "none" is no color whatever the alpha, alpha= too: a white bar's edge pixel stays white
+print("bar, ('none', alpha) edge and alpha 0.8", pixels(lambda ax: ax.bar([0.5], [0.8], width=0.6, color="w", edgecolor=("none", 0.5), linewidth=8, alpha=0.8), AT))
+# hist's one dataset takes the first width of a list or a range: a None first is rcParams["patch.linewidth"]
+# (2.25 points here) and range(2, 11, 8) is 2 points, both bins; a 10-point edge would cover columns 5 and 95
+HW = [(50, 30), (50, 10), (50, 5), (50, 90), (50, 95)]
+matplotlib.rcParams["patch.linewidth"] = 2.25
+print("hist, a None first width", pixels(lambda ax: (ax.set_ylim(0, 1.25), ax.hist([0.3, 0.7], bins=[0.1, 0.5, 0.9], color="w", edgecolor="b", linewidth=[None, 10, 0])), HW))
+matplotlib.rcParams["patch.linewidth"] = 1.0
+print("hist, a range of widths", pixels(lambda ax: (ax.set_ylim(0, 1.25), ax.hist([0.3, 0.7], bins=[0.1, 0.5, 0.9], color="w", edgecolor="b", linewidth=range(2, 11, 8))), HW))

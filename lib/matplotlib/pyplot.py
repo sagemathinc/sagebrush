@@ -75,7 +75,7 @@ def _bar_edges(edgecolor, kw, alpha):
     each, as _scalar_lw and _lw_each read it, in points (SVG units times 100/72), rcParams["patch.linewidth"] if none
     is given"""
     ec = edgecolor if edgecolor is not None else kw.get("ec")
-    one = lambda c: _opaque(to_color(c)) if alpha is not None else to_color(c)
+    one = lambda c: None if _none_color(c) else _opaque(to_color(c)) if alpha is not None else to_color(c)
     lwv = kw.get("linewidth", kw.get("lw"))
     lw, lws = _scalar_lw(lwv), _lw_each(lwv)
     if lw is None and lws is None:
@@ -109,9 +109,23 @@ def _hist_edges(edgecolor, kw):
         ec = ec[0]
     for k in ("linewidth", "lw"):
         v = kw.get(k)
-        if isinstance(v, (list, tuple)) or hasattr(v, "tolist"):
-            kw[k] = _list(v)[0]
+        if v is None or isinstance(v, str) or _scalar_lw(v) is not None:
+            continue
+        try:
+            items = list(v)
+        except TypeError:
+            continue
+        if items:  # (a None first width is rcParams["patch.linewidth"], as matplotlib's)
+            kw[k] = _patch_lw() if items[0] is None else items[0]
     return ec, kw
+
+
+def _none_color(c):
+    """Whether c is matplotlib's "none" (any case), alone or in a (color, alpha) pair: no color whatever the alpha,
+    alpha= too"""
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[0], str):
+        c = c[0]
+    return isinstance(c, str) and c.lower() == "none"
 
 
 def _opaque(css):
