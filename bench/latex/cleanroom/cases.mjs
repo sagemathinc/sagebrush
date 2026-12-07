@@ -152,6 +152,47 @@ const G_PUNCTUATION_AND_WRAP = String.raw`
 @misc{w2, author = {Ask Me}, title = {Why?}, note = {Really?}, howpublished = {Online!}}
 @book{w3, author = {Q. Mark}, title = {Is it?}, publisher = {P?}, year = 2000}
 `;
+const G_ORGANIZATION_PRECEDENCE = String.raw`
+@proceedings{org, organization = {The Zebra}, key = {A}, title = {T}, year = 2000}
+@proceedings{key, key = {B}, title = {T}, year = 2000}
+@proceedings{editor, editor = {Jo Alpha}, organization = {The Zebra}, title = {T}, year = 2000}
+@manual{author, author = {Jo Alpha}, organization = {The Zebra}, key = {B}, title = {T}, year = 2000}
+@manual{empty, organization = {}, key = {C}, title = {T}, year = 2000}
+@manual{lower, organization = {the Aardvark}, title = {T}, year = 2000}
+@manual{an, organization = {An Armadillo}, title = {T}, year = 2000}
+`;
+const G_CROSSREF_LABEL_BOUNDARIES = String.raw`
+@incollection{key, author = {Jane Doe}, title = {Child}, crossref = {coll}}
+@conference{different, author = {Doe, Jane}, title = {Child}, crossref = {coll}}
+@inbook{volume, author = {Jane Doe}, chapter = 3, volume = 12, crossref = {vol}}
+@inproceedings{etc, author = {Jo Bell}, title = {Child}, crossref = {many}}
+@proceedings{coll, editor = {Jane Doe}, key = {Parent label}, booktitle = {Collection}, title = {Collection}, year = 2000}
+@book{vol, title = {Book}, author = {Jane Doe}, publisher = {Press}, year = 2000}
+@proceedings{many, editor = {Ann van Lane and others}, title = {Proceedings}, booktitle = {Proceedings}, year = 2000}
+`;
+const G_SORT_SPECIAL_GROUPS = String.raw`
+@misc{digits, key = {c123}, title = {T}}
+@misc{accent, key = {{\v C 123}}, title = {T}}
+@misc{ligature, key = {{\v C \ae A}}, title = {T}}
+@misc{letters, key = {caea}, title = {T}}
+@misc{nested, key = {{{\AA}}}, title = {T}}
+@misc{one, key = {a}, title = {T}}
+@misc{two, key = {aa}, title = {T}}
+@misc{symbol, key = {{\v C-A}}, title = {T}}
+@misc{no-space, key = {ca}, title = {T}}
+`;
+const G_NAME_AND_WRAP_BOUNDARIES = String.raw`
+@misc{trailing, author = {Doe, Jr,}, title = {T}}
+@misc{extra, author = {Doe, Jr, John-, Paul}, title = {T}}
+@misc{upper, author = {John Van-Dyke}, title = {T}}
+@misc{lower, author = {John Van-de-Berg}, title = {T}}
+@misc{lower-tie, author = {John a-B}, title = {T}}
+@misc{brace-tie, author = {{\v C} Smith and {C} Smith}, title = {T}}
+@misc{empty-name, author = {Ann Doe and and John Poe}, title = {T}}
+@misc{fits, author = {Long Word}, title = {Wrap}, note = {b ${"x".repeat(66)}}}
+@misc{breaks, author = {Long Word}, title = {Wrap}, note = {b ${"x".repeat(67)}}}
+@misc{long-word, author = {Long Word}, title = {Wrap}, note = {b ${"x".repeat(78)} tail}}
+`;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },
   { id: "all-types-cited-order", bib: ALL_TYPES, cite: ["unpub", "art", "proc", "book", "misc"] },
@@ -167,6 +208,10 @@ export const BIB = [
   { id: "sort-accents", bib: G_SORT_ACCENTS, cite: ["*"] },
   { id: "name-forms", bib: G_NAME_FORMS, cite: ["*"] },
   { id: "punctuation-and-wrap", bib: G_PUNCTUATION_AND_WRAP, cite: ["*"] },
+  { id: "organization-precedence", bib: G_ORGANIZATION_PRECEDENCE, cite: ["*"] },
+  { id: "crossref-label-boundaries", bib: G_CROSSREF_LABEL_BOUNDARIES, cite: ["*"] },
+  { id: "sort-special-groups", bib: G_SORT_SPECIAL_GROUPS, cite: ["*"] },
+  { id: "name-and-wrap-boundaries", bib: G_NAME_AND_WRAP_BOUNDARIES, cite: ["*"] },
 ];
 
 // ---- \the of a dimension: TeX's own printing of a value in pt, for values given exactly in scaled points (sp, 2^-16 pt),

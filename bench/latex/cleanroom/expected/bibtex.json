@@ -114,5 +114,31 @@
    "*"
   ],
   "warnings": []
+ },
+ "organization-precedence": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
+ },
+ "crossref-label-boundaries": {
+  "cite": [
+   "*"
+  ],
+  "warnings": [
+   "Warning--need editor, key, or series for volume to crossref vol"
+  ]
+ },
+ "sort-special-groups": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
+ },
+ "name-and-wrap-boundaries": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
  }
 }
