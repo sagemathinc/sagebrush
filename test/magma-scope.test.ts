@@ -67,9 +67,10 @@ test("function scopes agree with Magma: each statement its own translation (note
 test("function scopes agree with Magma: each case split in two translations", () =>
   check("halves", (n) => (n > 1 ? [Math.floor(n / 2), n - Math.floor(n / 2)] : [n])));
 
-// (Magma 2.30's: a name given a forward's value before its definition is that function once it is defined; Magma
-// 2.18 crashes on it, so the table above can't have it)
-test("a forward's value, once the forward is defined, is the function: cmpeq and eq say so", () => {
+// (the oracle here is Magma 2.30-1, not the 2.18-5 of the table above and of magma-tests: 2.18-5 crashes on this input
+// (an internal error at G := F), so it records no outcome. In 2.30-1 a name given a forward's value before its
+// definition is that function once it is defined)
+test("a forward's value, once the forward is defined, is the function: cmpeq and eq say so (Magma 2.30-1's outcome)", () => {
   const src = "forward F; G := F; function F() return 5; end function;\nprint G cmpeq F, G eq F, F eq G, G cmpne F;\nprint G();\n" +
     "forward A; B := A; print B cmpeq A;\n";
   const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
