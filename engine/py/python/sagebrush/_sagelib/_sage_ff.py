@@ -143,12 +143,13 @@ def _no_coercion(op, a, b):
 
 
 def _is_symbolic(x):
-    """Whether x is Sagebrush's own symbolic Expression (_sage_expr's), not a user's class of that name."""
+    """Whether x is Sagebrush's own symbolic Expression (_sage_expr's), not a user's class of that name (by type(),
+    which a class can't misreport, as it can its __class__)."""
     try:
         from _sage_expr import Expression
     except ImportError:
         return False
-    return isinstance(x, Expression)
+    return issubclass(type(x), Expression)
 
 class IntegerModRing_:
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
