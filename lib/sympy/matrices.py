@@ -10,21 +10,31 @@ class Matrix(object):
     __slots__ = ("rows", "cols", "_m")
 
     def __init__(self, data):
+        cols = None
         if isinstance(data, Matrix):
-            rows = [list(r) for r in data._m]
+            rows, cols = [list(r) for r in data._m], data.cols
+        elif hasattr(data, "ndim") and hasattr(data, "tolist"):
+            # (a NumPy array as SymPy reads one: 1-D a column, (0, 1) when empty; 2-D its rows, its shape kept)
+            if data.ndim not in (1, 2):
+                raise NotImplementedError("SymPy supports just 1D and 2D matrices")
+            rows = [[x] for x in data.tolist()] if data.ndim == 1 else data.tolist()
+            cols = 1 if data.ndim == 1 else data.shape[1]
+        elif not isinstance(data, (list, tuple)):
+            # (an iterator, a dict or a string is no matrix data in SymPy)
+            raise TypeError("\nData type not understood; expecting list of lists or lists of values.")
         else:
             data = list(data)
             if data and all(isinstance(r, (list, tuple)) for r in data):
                 rows = [list(r) for r in data]
             elif data and any(isinstance(r, (list, tuple)) for r in data):
-                raise ValueError("Matrix: mixed rows and entries")
+                raise ValueError("expecting list of lists")
             else:
                 rows = [[x] for x in data]
         if rows and len(set(len(r) for r in rows)) != 1:
-            raise ValueError("Matrix: rows of different lengths")
+            raise ValueError("mismatched dimensions")
         self._m = [[_s.sympify(x) for x in r] for r in rows]
         self.rows = len(rows)
-        self.cols = len(rows[0]) if rows else 0
+        self.cols = cols if cols is not None else len(rows[0]) if rows else 0
 
     @property
     def shape(self):
@@ -71,13 +81,17 @@ class Matrix(object):
     def jacobian(self, X):
         """The Jacobian of this vector of functions with respect to the
         symbols X (a Matrix or a list): row i holds f_i's derivatives."""
-        # (each a row or a column, as SymPy checks them; an empty list is SymPy's 0x0 Matrix, refused too)
+        # (X read as a Matrix first, then each a row or a column, as SymPy checks them: an empty list is a 0x0
+        # Matrix, refused; an empty NumPy vector a 0x1 column, a Jacobian with no columns)
+        if not isinstance(X, Matrix):
+            X = Matrix(X)
         if self.rows != 1 and self.cols != 1:
             raise TypeError("``self`` must be a row or a column matrix")
-        vs = list(X)
-        shape = X.shape if isinstance(X, Matrix) else (len(vs), 1) if vs else (0, 0)
-        if shape[0] != 1 and shape[1] != 1:
+        if X.rows != 1 and X.cols != 1:
             raise TypeError("X must be a row or a column matrix")
+        vs = list(X)
+        if not vs:
+            return _sized([[] for _ in range(len(self))], len(self), 0)
         return Matrix([[_s.diff(f, v) for v in vs] for f in self])
 
     def __eq__(self, other):

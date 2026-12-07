@@ -31,6 +31,44 @@ print(m, round(m, 4), float(m) > 0)
   ].join("\n"));
 });
 
+test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
+  const out = py(`
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+F = Matrix([X*Y, X + Y])
+G = Matrix([[X, Y], [Y, X]])
+for f, a in [(F, np.empty((0, 1), dtype=object)), (F, np.array([], dtype=object)), (F, [[X, Y]]), (F, ((X, Y),)), (F, np.array([[X, Y]], dtype=object)),
+             (F, np.array([X, Y], dtype=object)), (F, [[X, Y], [Y, X]]), (F, np.array([[X, Y], [Y, X]], dtype=object)), (G, [[X, Y], [X]]),
+             (F, [[X, Y], [X]]), (F, iter([X, Y])), (F, {X: 1, Y: 2}), (F, [X, Y]), (F, Matrix([[X], [Y]])), (F, []), (Matrix([]), [X]),
+             (F, np.zeros((1, 1, 2), dtype=object))]:
+    try:
+        print(f.jacobian(a))
+    except Exception as e:
+        print(type(e).__name__, str(e).strip())
+`);
+  assert.equal(out, [
+    "Matrix(2, 0, [])",
+    "Matrix(2, 0, [])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "ValueError mismatched dimensions",
+    "ValueError mismatched dimensions",
+    "TypeError Data type not understood; expecting list of lists or lists of values.",
+    "TypeError Data type not understood; expecting list of lists or lists of values.",
+    "Matrix([[Y, X], [1, 1]])",
+    "Matrix([[Y, X], [1, 1]])",
+    "TypeError X must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
+    "NotImplementedError SymPy supports just 1D and 2D matrices",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: jacobian's arguments checked as SymPy 1.14's: each a row or a column, an empty one refused", () => {
   const out = py(`
 from sympy import Matrix
