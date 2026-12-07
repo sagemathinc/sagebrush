@@ -66,8 +66,10 @@ export class CocalcProjectStore {
     //  and reconnect never end it; only Overwrite, Reload or Save as copy do; and whether the file as last known is a
     //  write of ours, so a save of any other document is sent even when no edit was counted since)
     this.asking = null; this.askProblem = null; this.wrote = false;
-    // (placement changes seen so far: a read or a write reply that began before one confirms nothing)
-    this.moves = 0;
+    // (placement changes seen so far: a read or a write reply that began before one confirms nothing.  moveFrom: the
+    //  revision before a move whose new revision isn't seen yet (the event can come first): until it is, nothing is
+    //  confirmed, and the drafts are told of the move only with its new revision; lastRev, the revision last settled)
+    this.moves = 0; this.moveFrom = null; this.lastRev = null;
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -81,6 +83,7 @@ export class CocalcProjectStore {
       if (!v || v.missing) return this.refuse(base, "this file isn't in the project (deleted or renamed?)", "missing");
       if (v.size > MAX_NOTEBOOK_BYTES) return this.refuse(base, `this notebook is ${(v.size / 2 ** 20).toFixed(0)} MB, too large for Sagebrush: open it in CoCalc`);
       const at = this.placement();
+      if (this.lastRev === null) this.lastRev = at;
       const r = await this.files.read(this.path);
       const text = decode(r.bytes);
       let doc;
@@ -152,11 +155,14 @@ export class CocalcProjectStore {
 
   // (a read of the file whose sha is `sha`, started on placement `at`: recovery copies record or drop; non-matching ones
   //  are offered; on open, other tabs' unsaved drafts too.  A read without a checksum confirms nothing (every copy is
-  //  offered); nor does one whose placement isn't the current one when each copy is decided (drafts.js))
+  //  offered); nor does one when, as each copy is decided (drafts.js), a move is unsettled or the revision isn't the
+  //  read's any more: a Codex review)
   async observed(sha, opening = false, at = this.placement()) {
     if (!this.drafts) return;
     try {
-      const recovery = await this.drafts.observedRead(sha ?? null, at, () => this.placement());
+      this.settleMove();
+      const current = () => (this.moveFrom === null ? this.placement() : null);
+      const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
     } catch {}
@@ -235,6 +241,15 @@ export class CocalcProjectStore {
     this.hostChanged = false; this.wrote = true;
     this.landed(gen, "saved");
     this.checkSoon(0); // (a check right after our own push: plan §2.6)
+  }
+
+  // (a move whose new revision is now seen: settled, and the drafts told, with that revision)
+  settleMove() {
+    if (this.moveFrom !== null && this.placement() !== this.moveFrom) {
+      this.moveFrom = null;
+      this.drafts?.placementChanged(this.placement()).catch(() => {});
+    }
+    if (this.moveFrom === null) this.lastRev = this.placement();
   }
 
   // (whether the project's placement changed since `at` / `moves` were taken)
@@ -426,7 +441,7 @@ export class CocalcProjectStore {
     if (s?.on) {
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
-      this.offs.push(s.on("placementChanged", () => { this.moves++; this.hostChanged = true; this.drafts?.placementChanged(this.placement()).catch(() => {}); this.checkSoon(0); }));
+      this.offs.push(s.on("placementChanged", () => { this.moves++; this.hostChanged = true; this.moveFrom ??= this.lastRev ?? this.placement(); this.settleMove(); this.checkSoon(0); }));
     }
     this.schedule();
   }

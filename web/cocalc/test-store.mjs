@@ -1003,5 +1003,49 @@ for (const [code, sameRev] of [["OFFLINE", false], ["CONFLICT", false], ["OFFLIN
   t.store.close();
 }
 
+// ---- the narrow check after the second round: a placement event that comes before its revision
+// cx-witness: a matching read's cleanup paused across the event (the revision still the old one): the copy survives
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("placementChanged"); t.p.edit(nb("older backup"));   // (the event first; the revision still r1)
+  g.release(); await chk; await t.c.settle();
+  t.s.rev = "r2"; await t.c.advance(0);
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.at(-1)?.recovery.some((o) => o.entry.doc.cells[0].code === "mine"), "event before revision: a paused cleanup confirms nothing; the copy kept and offered");
+  t.store.close();
+}
+// a read made after the event but before the new revision is seen confirms nothing either
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  t.s.emit("placementChanged");                       // (the revision still r1; the old host still answers)
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "event before revision: a matching read before the new revision keeps the copy");
+  t.s.rev = "r2"; t.p.edit(nb("older backup")); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.at(-1)?.recovery.length === 1, "then on the new revision, the backup lacks it: offered");
+  t.store.close();
+}
+// a settled move still confirms: both orders, a matching read on the new revision after 24 h deletes the copy
+for (const eventFirst of [false, true]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  if (eventFirst) { t.s.emit("placementChanged"); t.s.rev = "r2"; } else { t.s.rev = "r2"; t.s.emit("placementChanged"); }
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), `${eventFirst ? "event first" : "revision first"}: kept before 24 h`);
+  t.c.now += 25 * H;
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), `${eventFirst ? "event first" : "revision first"}: a match on the new revision after 24 h confirms it`);
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
