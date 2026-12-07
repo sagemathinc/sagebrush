@@ -158,12 +158,23 @@ def _object_scalar(x):
     is no array.  numpy is never imported for it (a script named numpy.py
     would be)."""
     def numpy_ndarray(t):
-        # (the module's own string value, not its display: a str subclass printing "numpy" is no NumPy)
-        mod = getattr(t, "__module__", None)
-        return t.__name__ == "ndarray" and isinstance(mod, str) and str.split(mod, ".")[0] == "numpy"
-    if not any(numpy_ndarray(t) for t in type(x).__mro__):
+        # (read from the class's own dict, past any metaclass, and its module as its own string value, not its
+        # display; a class whose metadata can't be read at all is no NumPy array)
+        try:
+            name = type.__dict__["__name__"].__get__(t)
+            if type(name) is not str or not str.__eq__(name, "ndarray"):
+                return False
+            d = type.__dict__["__dict__"].__get__(t)
+            mod = d["__module__"] if "__module__" in d else type.__dict__["__module__"].__get__(t)
+        except Exception:
+            return False
+        return type(mod) is str and str.split(mod, ".")[0] == "numpy"
+    try:
+        if not any(numpy_ndarray(t) for t in type.__dict__["__mro__"].__get__(type(x))):
+            return False
+        return getattr(x, "ndim", None) == 0 and getattr(getattr(x, "dtype", None), "kind", None) == "O"
+    except Exception:
         return False
-    return getattr(x, "ndim", None) == 0 and getattr(getattr(x, "dtype", None), "kind", None) == "O"
 
 
 def _sized(rows, nrows, ncols):

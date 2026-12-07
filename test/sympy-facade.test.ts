@@ -139,6 +139,15 @@ class ndarray2(Symbol):
 ndarray2.__name__ = "ndarray"
 u = ndarray2("u")
 print(Matrix([u]), Matrix([u*Y]).jacobian([u]))
+class LocalType(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            raise RuntimeError("module metadata unavailable")
+        return super().__getattribute__(name)
+class LocalSymbol(Symbol, metaclass=LocalType):
+    pass
+ls = LocalSymbol("ls")
+print(Matrix([ls]), Matrix([ls*Y]).jacobian([ls]))
 print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
 for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
           lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
@@ -152,6 +161,7 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
     "(0, 2) (0, 2) (2, 0)",
     "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
     "Matrix([[u]]) Matrix([[Y]])",
+    "Matrix([[ls]]) Matrix([[Y]])",
     "Matrix([[3], [4]]) [[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
     "NotImplementedError",
     "TypeError",
