@@ -1,6 +1,8 @@
 # Content-host configuration
 
-William chose a fresh Sagebrush-only production `.com` / staging `.dev` content pair plus a submission to the PRIVATE section of the Public Suffix List (November 7, 2026). Names remain unconfirmed. Only William checks availability, purchases domains, changes DNS, submits to the PSL or deploys.
+William chose a fresh Sagebrush-only production `.com` / staging `.dev` content pair (November 7, 2026): `sagebrushusercontent.com` and `sagebrushusercontent.dev`, which he owns. There is no Public Suffix List listing, now or later (William, December 6, 2026: it isn't accepted for a new site), so the hosts on a root are one site. Only William changes DNS or deploys.
+
+Besides the files, run and render role hosts, the root carries the option 3 project pages, `p-<k>.<root>` (`<k>` = 26 lower-case base32 characters, reserved): one origin per cocalc.ai project, served by `web/cocalc-entry-worker`. They run people's notebooks, set no cookies, serve no state-changing endpoint, and check `postMessage` origins exactly. So the agent guest (`agentOrigin`) is never on a content root (SEC G-O1, permanent), and `checkContentDomains` refuses it there.
 
 `web/content-domains.mts` is the configuration source. Pending roots and role origins are empty. The files Worker’s routes and the DEV API’s `FILES_ORIGIN` binding continue using the existing compatibility origins. Production sharing stays disabled. No hosted runner or renderer is enabled.
 
