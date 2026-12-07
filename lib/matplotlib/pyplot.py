@@ -108,13 +108,11 @@ def _hist_edges(edgecolor, kw):
     """hist's edge options for its one dataset: a list of colors or widths gives one per dataset, as matplotlib's,
     so the dataset's style (the first) is every bin's"""
     kw = dict(kw)
-    ec = edgecolor if edgecolor is not None else kw.pop("ec", None)
-    if hasattr(ec, "tolist") and getattr(ec, "ndim", 0) >= 1:  # (a NumPy array: its rows or names, as a list's)
-        ec = ec.tolist()
+    ec = _hist_colors(edgecolor if edgecolor is not None else kw.pop("ec", None))
     if ec is not None and _color_list(ec):
         ec = ec[0]
     for k in ("linewidth", "lw"):
-        items = _lw_seq(kw.get(k))
+        items = _lw_seq(kw.get(k), check=False)  # (one dataset reads its width alone, as matplotlib's)
         if items is not None:
             if not items:
                 raise TypeError("linewidth must not be an empty sequence")
@@ -123,7 +121,7 @@ def _hist_edges(edgecolor, kw):
     return ec, kw
 
 
-def _lw_seq(v):
+def _lw_seq(v, check=True):
     """A sequence of edge widths as a list (None entries kept), each checked as matplotlib's: a nested sequence is a
     TypeError, a non-number a ValueError; None for no sequence (none given, a number or a numeric string)"""
     if v is None or isinstance(v, str) or _scalar_lw(v) is not None:
@@ -132,7 +130,7 @@ def _lw_seq(v):
         items = list(v)
     except TypeError:
         return None
-    for w in items:
+    for w in items if check else ():
         if w is not None and (isinstance(w, (list, tuple)) or getattr(w, "ndim", 0) >= 1):
             raise TypeError("linewidth must be a sequence of numbers, not of %s" % type(w).__name__)
         if w is not None:
@@ -141,13 +139,27 @@ def _lw_seq(v):
 
 
 def _lw_once(kw):
-    """kw with an iterator of widths read into a list once, so every later reading sees its values"""
-    out = dict(kw)
+    """kw with an iterator of widths read into a list once, so every later reading sees its values; and whether one
+    was (its widths cycled over the bars as before, not checked against their number)"""
+    out, it = dict(kw), False
     for key in ("linewidth", "lw"):
         v = out.get(key)
         if v is not None and hasattr(v, "__next__"):
-            out[key] = list(v)
-    return out
+            out[key], it = list(v), True
+    return out, it
+
+
+def _hist_colors(ec):
+    """hist's edgecolor as matplotlib reads it: a NumPy array as a list; an empty sequence refused (TypeError); a list
+    of colors (one per dataset) with every color checked, the unused ones too"""
+    if hasattr(ec, "tolist") and getattr(ec, "ndim", 0) >= 1:
+        ec = ec.tolist()
+    if isinstance(ec, (list, tuple)) and not ec:
+        raise TypeError("edgecolor must not be an empty sequence")
+    if _color_list(ec):
+        for c in ec:
+            to_color(c)
+    return ec
 
 
 def _hist_dataset_edges(edgecolor, kw, k):
@@ -156,11 +168,8 @@ def _hist_dataset_edges(edgecolor, kw, k):
     kw = dict(kw)
     if edgecolor is None:
         edgecolor = kw.pop("ec", None)
-    if hasattr(edgecolor, "tolist") and getattr(edgecolor, "ndim", 0) >= 1:
-        edgecolor = edgecolor.tolist()
+    edgecolor = _hist_colors(edgecolor)
     if _color_list(edgecolor):
-        for c in edgecolor:  # (every color checked, as matplotlib's, the unused ones too)
-            to_color(c)
         ec = edgecolor[k % len(edgecolor)]
     else:
         ec = edgecolor
@@ -2272,7 +2281,7 @@ class Axes:
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
             edgecolor=None, tick_label=None, alpha=None, **kw):
-        kw = _lw_once(kw)
+        kw, lw_iter = _lw_once(kw)
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
         bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
@@ -2284,7 +2293,7 @@ class Axes:
         args = [("x", xs), ("height", hs), ("y", bs)]
         # (a list of widths is broadcast with them, as matplotlib's: one for every bar, or one each)
         lws = _lw_each(kw.get("linewidth", kw.get("lw")))
-        if lws is not None:
+        if lws is not None and not lw_iter:
             args.append(("linewidth", lws))
         n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
         sized = [(k, v) for k, v in args if len(v) != 1]
@@ -2328,7 +2337,7 @@ class Axes:
         return _Artist(self._add(p), "container.BarContainer")
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
-        kw = _lw_once(kw)
+        kw, lw_iter = _lw_once(kw)
         ys = list(y) if not isinstance(y, (int, float, str)) else [y]
         ws = _list(width) if not isinstance(width, (int, float)) else [width] * len(ys)
         if ys and isinstance(ys[0], str):
@@ -2341,7 +2350,7 @@ class Axes:
         lws = _lw_each(kw.get("linewidth", kw.get("lw")))
         sized = [(k, v) for k, v in (("width", ws if not isinstance(width, (int, float)) else [width]), ("y", ys))
                  if len(v) != 1]
-        if lws is not None and len(lws) != 1 and sized and len(lws) != len(sized[0][1]):
+        if lws is not None and not lw_iter and len(lws) != 1 and sized and len(lws) != len(sized[0][1]):
             raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
                              "'%s' with shape (%d,) and 'linewidth' with shape (%d,)." % (sized[0][0], len(sized[0][1]), len(lws)))
         if lws == []:  # (an empty list with one bar broadcasts it away, as bar's)
@@ -2356,7 +2365,7 @@ class Axes:
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
         stacked = kw.pop("stacked", False)
-        kw = _lw_once(kw)
+        kw, lw_iter = _lw_once(kw)
         if label is not None:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
             # (as np.asarray reads it: a NumPy array by its dimensions; any other object with a length and
