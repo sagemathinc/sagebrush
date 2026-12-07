@@ -152,7 +152,7 @@ try {
   check(await until(`/wrote out\\.csv to the project/.test(document.querySelector('#saved')?.textContent ?? '')`, 5000), "the status line says it: wrote out.csv to the project");
   check(outside === "PermissionError" && (await projText("/course/shared/x.txt")) === null, `a write outside the notebook's folder: PermissionError, nothing written (${outside})`);
   check(notebook === "PermissionError", `the notebook itself isn't written from Python (${notebook})`);
-  check(makedirs === "PermissionError", `os.makedirs: PermissionError while the service has no mkdir (${makedirs})`);
+  check(makedirs === "PermissionError", `os.makedirs: PermissionError while the service can't make folders: ${makedirs}`);
 } catch (e) {
   check(false, "the test threw: " + (e?.stack ?? e));
 } finally {
