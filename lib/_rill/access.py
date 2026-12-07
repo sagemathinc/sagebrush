@@ -527,8 +527,9 @@ def is_vector(sess, call, args):
 
 SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
 SETTABLE_OPTIONS = ("digits", "scipen", "width", "max.print", "OutDec", "expressions", "warnPartialMatchArgs") + SIGNIF_OPTIONS
-# (R's own options: every name ?options documents and every one a vanilla R 4.5.3 session sets. Each
-# changes what R does, so one Rill doesn't implement is refused, never stored and ignored)
+# (R's own options: every name ?options documents (an item may name two) and every one a vanilla R 4.5.3 session
+# sets, rill-tests/check-option-names.py. Each changes what R does, so one Rill doesn't implement is refused, never
+# stored and ignored)
 R_OPTIONS = frozenset((
     "add.smooth", "askYesNo", "BioC_mirror", "bitmapType", "browser", "browserNLdisabled", "catch.script.errors",
     "CBoundsCheck", "ccaddress", "check.bounds", "checkPackageLicense", "citation.bibtex.max", "conflicts.policy",
@@ -540,12 +541,12 @@ R_OPTIONS = frozenset((
     "keep.parse.data", "keep.parse.data.pkgs", "keep.source", "keep.source.pkgs", "locatorBell", "mailer", "matprod",
     "max.contour.segments", "max.print", "mc.cores", "menu.graphics", "na.action", "Ncpus", "nwarnings", "OutDec",
     "pager", "papersize", "PCRE_limit_recursion", "PCRE_study", "PCRE_use_JIT", "pdfviewer", "pkgType", "printcmd",
-    "prompt", "repos", "rl_word_breaks", "scipen", "setWidthOnResize", "show.coef.Pvalues", "show.error.locations",
-    "show.error.messages", "show.nls.convergence", "show.signif.stars", "showErrorCalls", "showNCalls",
-    "showWarnCalls", "str", "str.dendrogram.last", "texi2dvi", "timeout", "topLevelEnvironment",
-    "traceback.max.lines", "ts.eps", "ts.S.compat", "unzip", "url.method", "useFancyQuotes", "verbose", "warn",
-    "warn.FPU", "warning.expression", "warning.length", "warnPartialMatchArgs", "warnPartialMatchAttr",
-    "warnPartialMatchDollar", "width", "windowsTimeouts"))
+    "prompt", "repos", "rl_word_breaks", "save.defaults", "save.image.defaults", "scipen", "setWidthOnResize",
+    "show.coef.Pvalues", "show.error.locations", "show.error.messages", "show.nls.convergence", "show.signif.stars",
+    "showErrorCalls", "showNCalls", "showWarnCalls", "str", "str.dendrogram.last", "SweaveHooks", "SweaveSyntax",
+    "texi2dvi", "timeout", "topLevelEnvironment", "traceback.max.lines", "ts.eps", "ts.S.compat", "unzip",
+    "url.method", "useFancyQuotes", "verbose", "warn", "warn.FPU", "warning.expression", "warning.length",
+    "warnPartialMatchArgs", "warnPartialMatchAttr", "warnPartialMatchDollar", "width", "windowsTimeouts"))
 # (the Jupyter R kernel's display options, which Rill's notebook display doesn't read: refused like R's own)
 DISPLAY_OPTIONS = ("jupyter.rich_display", "jupyter.plot_mimetypes", "jupyter.plot_scale")
 

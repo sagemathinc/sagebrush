@@ -2219,7 +2219,9 @@ s = Session(out.append, out.append)
 r = {}
 for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)', 'options(never.set = NULL)',
             'options(warn = (b <- 1))', 'options(stay = 1, na.action = (c <- 1))', 'options(repr.plot.width = (d <- 4))',
-            'options(jupyter.rich_display = (e <- FALSE))', 'options(jupyter.pager_classes = "x")'):
+            'options(jupyter.rich_display = (e <- FALSE))', 'options(jupyter.pager_classes = "x")',
+            'options(keep = 1, save.defaults = (f <- 1))', 'options(save.image.defaults = (g <- 1))',
+            'options(SweaveHooks = (h <- 1))', 'options(keep = 1, SweaveSyntax = (i <- 1))'):
     out.clear()
     try:
         for e in parse(src):
@@ -2229,9 +2231,13 @@ for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)
         r[src] = ["error", "".join(out), e.message]
     except NotSupported as e:
         r[src] = ["refused", "".join(out), str(e)]
-r["assigned"] = sorted(k for k in "abcde" if k in s.globals)
+r["assigned"] = sorted(k for k in "abcdefghi" if k in s.globals)
 r["stored"] = sorted(k for k in s.options if k in ("my.flag", "z", "never.set", "warn", "stay", "na.action",
-                                                 "repr.plot.width", "jupyter.rich_display", "jupyter.pager_classes"))
+                                                 "repr.plot.width", "jupyter.rich_display", "jupyter.pager_classes",
+                                                 "keep", "save.defaults", "save.image.defaults", "SweaveHooks",
+                                                 "SweaveSyntax"))
+from _rill.access import R_OPTIONS
+r["r-options"] = len(R_OPTIONS)
 r["flag"] = s.options["my.flag"].data
 print(json.dumps(r))
 `);
@@ -2244,8 +2250,15 @@ print(json.dumps(r))
     "options(repr.plot.width = (d <- 4))": ["refused", "", "options(repr.plot.width =)"],
     "options(jupyter.rich_display = (e <- FALSE))": ["refused", "", "options(jupyter.rich_display =)"],
     'options(jupyter.pager_classes = "x")': ["ok", "", false],
+    // (an item of ?options may name two options: these four were missed once, and stored)
+    "options(keep = 1, save.defaults = (f <- 1))": ["refused", "", "options(save.defaults =)"],
+    "options(save.image.defaults = (g <- 1))": ["refused", "", "options(save.image.defaults =)"],
+    "options(SweaveHooks = (h <- 1))": ["refused", "", "options(SweaveHooks =)"],
+    "options(keep = 1, SweaveSyntax = (i <- 1))": ["refused", "", "options(SweaveSyntax =)"],
     assigned: ["a"],
     stored: ["jupyter.pager_classes", "my.flag"],
+    // (rill-tests/check-option-names.py: R 4.5.3's documented and vanilla option names)
+    "r-options": 106,
     flag: [true],
   });
 });
