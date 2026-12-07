@@ -30,7 +30,8 @@ export function sign({ method, host, path, query = {}, headers = {}, payloadHash
 
 export const KEY = /^(?:lib|engine)\/[A-Za-z0-9._\/-]+$/;
 
-export function makeS3({ endpoint, bucket, accessKeyId, secretAccessKey, region = "auto", fetch = globalThis.fetch, now = () => new Date() }) {
+// (keys: the object keys this client may name; the agent release publisher passes its own, scripts/agent-releases.mjs)
+export function makeS3({ endpoint, bucket, accessKeyId, secretAccessKey, region = "auto", fetch = globalThis.fetch, now = () => new Date(), keys = KEY }) {
   const u = new URL(endpoint);
   if (u.protocol !== "https:" || u.pathname !== "/" || u.search) throw new Error("the S3 endpoint must be https://host/ only");
   if (!/^[a-z0-9-]+$/.test(bucket)) throw new Error("bad bucket name");
@@ -38,7 +39,7 @@ export function makeS3({ endpoint, bucket, accessKeyId, secretAccessKey, region 
   // with its Content-Length: R2 behind Cloudflare compressed a JSON object on the fly for node's default
   // gzip/deflate/br and dropped the length (engine-publish, Nov 22 2026).  Unsigned, as something between may rewrite it)
   async function call(method, key, body = null, extra = {}, unsigned = {}) {
-    if (!KEY.test(key) || key.split("/").some((p) => p === "" || p === "." || p === "..")) throw new Error(`refused object key ${JSON.stringify(key)}`);
+    if (!keys.test(key) || key.split("/").some((p) => p === "" || p === "." || p === "..")) throw new Error(`refused object key ${JSON.stringify(key)}`);
     const path = `/${bucket}/${key}`;
     const payloadHash = sha256hex(body ?? "");
     const amzDate = now().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
