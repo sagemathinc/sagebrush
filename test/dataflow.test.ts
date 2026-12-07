@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { analyzeCell, ImportStarError, mangleLocals } from "../src/dataflow";
+import { NotebookGraph } from "../src/notebook-graph";
 import { parse } from "../pyparse/src/index";
 
 // src/dataflow.ts against marimo itself: test/dataflow-oracle.json is what
@@ -204,3 +205,47 @@ test("a cell's outputs: the output names it reads without binding them (_, __, _
   assert.ok(!a.refs.has("_") && !a.refs.has("__"));
 });
 
+
+// ---- Codex's round 1 on #5436 (audit B1299): var()'s names are soft definitions, reads before its call references
+test("Sage var(): a name var() binds yields to an ordinary definition and to other var()s: no multiple definition (Codex #5436 1, 2)", () => {
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  for (const cells of [
+    ["u = 7", "a = var('u')", "print(a, u)"],
+    ["f(t) = t^2", "g(t) = t + 1", "print(t, f(3), g(3))"],
+    ["u = 7", "a = u\nvar('u v')\nprint(a, u, v)"],
+    ["vals = [u for u in [1, 2]]\nvar('u')\nb = u\nprint(vals, b)", "var('u', domain='real')\nprint('done')"],
+  ]) assert.deepEqual([...g(cells).errors.keys()], [], JSON.stringify(cells));
+  // (one var() alone still defines: a reader in another cell runs after it)
+  assert.ok(g(["a = var('u')", "print(u)"]).parents("c1").has("c0"));
+});
+
+test("Sage var(): which reads are references: before or in the var() statement, as Python scopes them (Codex #5436 2, 3, 5, 9)", () => {
+  const refs = (code: string) => [...analyzeCell(code, "c", { mode: "sage" }).refs].sort();
+  assert.ok(!refs("vals = [u for u in [1, 2]]\nvar('u')\nb = u").includes("u"));
+  assert.ok(refs("a = var('u', domain=u)\nprint(a)").includes("u"));
+  assert.ok(refs("u += [1]\na = var('u')").includes("u"));
+  assert.ok(!refs("var('u')\nb = u").includes("u"));
+  // (linear: 3000 var() statements, each read after)
+  const big = Array.from({ length: 3000 }, (_, i) => `var('u${i}')\na${i} = u${i}`).join("\n");
+  const t = Date.now();
+  const a = analyzeCell(big, "c", { mode: "sage" });
+  assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`);
+  assert.equal(a.defs.size, 6000);
+  assert.deepEqual([...a.refs], ["var"]);
+});
+
+test("Sage var(): a shadowed var binds nothing; annotated assignments and lists of names bind (Codex #5436 4, 6)", () => {
+  const defs = (code: string) => [...analyzeCell(code, "c", { mode: "sage" }).defs].sort();
+  assert.deepEqual(defs("var = str.upper\na = var('u')"), ["a", "var"]);
+  assert.deepEqual(defs("a: object = var('u')"), ["a", "u"]);
+  assert.deepEqual(defs("a = var(['u', 'v'])"), ["a", "u", "v"]);
+});
+
+test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
+  const tree: any = parse("a = var('_u')", "exec");
+  mangleLocals(tree, "abc", { sage: true });
+  const st = tree.body[0];
+  assert.equal(st._type, "Assign");
+  assert.deepEqual(st.targets.map((t: any) => t.id), ["a", "_cell_abc_u"]);
+  assert.equal(st.value.func.attr, "var");
+});

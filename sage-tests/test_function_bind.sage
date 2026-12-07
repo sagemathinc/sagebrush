@@ -1,0 +1,7 @@
+# function() binds its names in the notebook's namespace, assigned or not, and several at once (Codex, #5436)
+a = function('foo')
+print(a(2), foo(2))
+b, c = function('bar baz')
+print(b(1), bar(1), baz(1))
+function('qux')
+print(qux(3))
