@@ -6840,11 +6840,14 @@ newBuiltinModule("_numpy", (m) => {
   // values or a 0-d one, as the list of Python floats asarray, the broadcast of a 0-d one (odeint: its reshape, n = 1)
   // and tolist give; anything else null, for the general path's conversions and errors)
   fn("rhs_floats", (r: any, n: any, odeint: any) => {
-    if (!(r instanceof NDArray) || Obj.typeOf(r) !== A || r.dt !== D.float64 || typeof n !== "number") return null;
-    if (r.shape.length === 1 && r.shape[0] === n) return tolist(r);
-    if (r.shape.length !== 0 || (odeint === true && n !== 1)) return null;
-    const out = new Array(n);
-    for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset);
+    if (!(r instanceof NDArray) || Obj.typeOf(r) !== A || r.dt !== D.float64 || typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) return null;
+    const vec = r.shape.length === 1 && r.shape[0] === n;
+    if (!vec && (r.shape.length !== 0 || (odeint === true && n !== 1))) return null;
+    // (a list whose elements stay boxed: filled with null first, so that V8 never keeps it as an array of doubles,
+    // which may canonicalize a NaN's payload as it stores it)
+    const out = new Array(n).fill(null);
+    const s = vec ? r.strides[0] : 0;
+    for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset + i * s);
     return out;
   });
   // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp

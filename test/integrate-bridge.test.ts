@@ -24,10 +24,17 @@ for r, n in [(np.array([1.5, -0.0]), 2), (np.array(pay), 3), (np.array(2.0), 1),
              (np.arange(6.0)[::2], 3)]:
     for odeint in (False, True):
         got = _numpy.rhs_floats(r, n, odeint)
+        # (every case here is one it takes, but odeint's 0-d for n > 1)
         if got is None:
+            bad += not (odeint and r.ndim == 0 and n > 1)
             continue
         if hx(got) != hx(general(r, n, odeint)) or type(got) is not list or {type(v) for v in got} != {float}:
             bad += 1
+z = np.frombuffer(bytes.fromhex("0000000000000000efbe00000000f87f"), dtype=np.float64)[1:].reshape(())
+v = np.frombuffer(bytes.fromhex("efbe00000000f87f" * 3), dtype=np.float64)
+for _ in range(3000):
+    if hx(_numpy.rhs_floats(z, 3, False)) != ["efbe00000000f87f"] * 3 or hx(_numpy.rhs_floats(v, 3, False)) != ["efbe00000000f87f"] * 3:
+        bad += 1
 print(bad)
 print([_numpy.rhs_floats(r, n, o) for r, n, o in [(np.array([1, 2]), 2, False), (np.array([1.0]), 2, False),
        (np.array([[1.0, 2.0]]), 2, False), (np.array(1.0), 2, True), (np.float64(1.0), 1, False), ([1.0], 1, False)]])
