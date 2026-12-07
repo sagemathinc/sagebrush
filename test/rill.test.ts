@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -3005,6 +3005,102 @@ print(json.dumps({"quiet": [quiet, "".join(out), before], "cell": [cell, after_c
   assert.equal(got.text, 'Plot: "Fuel Efficiency vs Vehicle Weight"; 32 points, line through 2 points; x (Weight (1000 lbs)) from 1.357 to 5.58, y (Miles per Gallon) from 9.46 to 34.84');
   assert.deepEqual(got.ticks, [true, true, true, true]);
   assert.equal(got.red, true);
+});
+
+// #3840: a program run by the command line shows its figures as the other modes' are, each page as R shows each
+// (a page when the next plot() replaces it, the last at the program's end, also after an error), where Rscript writes
+// them all to Rplots.pdf; the run before host_shows_figures, as above, shows none
+test("A5: a program's run shows each page it draws, the last at its end, an error's end too, once the host shows figures", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj.text), True)[1]
+_rill.host_shows_figures()
+out = []
+two = _rill.run('plot(1:3, 4:6)\\ncat("between\\\\n")\\nplot(1:5)\\nabline(1, 1)\\n', out.append, out.append)
+n_two = len(shown)
+err = _rill.run('plot(1:3)\\nstop("boom")\\n', out.append, out.append)
+none = _rill.run('cat(1)\\n', out.append, out.append)
+print(json.dumps({"two": [two, n_two], "err": err, "after_err": len(shown), "none": len(shown), "shown": shown}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.two, [0, 2]);
+  assert.equal(got.err, 1);
+  assert.equal(got.after_err, 3, "the page drawn before the error, shown at the program's end");
+  assert.equal(got.none, 3, "a program that draws nothing shows nothing");
+  assert.match(got.shown[0], /^Plot: 3 points; x \(1:3\)/);
+  assert.match(got.shown[1], /^Plot: 5 points, line through 2 points/);
+});
+
+// (#5308 review) a console keeps its page from one input to the next, as R's does: a later input's points() draws on
+// it and shows it again; and a plot() whose type or style check fails has already started its page, as R's (R 4.5.3:
+// tryCatch(plot(1:5, type = "q"), ...) then points() draws on page 2), a bare one: no axes, box or labels drawn
+test("A5: a console keeps its page between inputs; a plot() failing in plot.xy leaves its new, bare page current", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures(console=True)
+a = _rill.run_cell("plot(1:3)")
+b = _rill.run_cell('points(1, 2, col = "red")')
+c = _rill.run_cell("lines(1:3)")
+d = _rill.run_cell("x <- 1")
+console = [a, b, c, d, [f.text for f in shown]]
+shown.clear()
+out, err = [], []
+st = _rill.run('plot(1:3); tryCatch(plot(1:5, type = "q"), error = function(e) points(1, 2, col = "red"))', out.append, err.append)
+svg2 = shown[1]._repr_mimebundle_()["image/svg+xml"] if len(shown) > 1 else ""
+recover = [st, "".join(err), [f.text for f in shown], ">1<" in svg2 or ">2<" in svg2]
+print(json.dumps({"console": console, "recover": recover}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [a, b, c, d, texts] = got.console;
+  assert.deepEqual([a, b, c, d], [0, 0, 0, 0], "overlays at later inputs draw on the kept page");
+  assert.equal(texts.length, 3, "shown after each input that changed the page, not after one that didn't");
+  assert.match(texts[1], /^Plot: 3 points, 1 point;/);
+  assert.match(texts[2], /^Plot: 3 points, 1 point, line through 3 points;/);
+  const [st, err, rtexts, ticks2] = got.recover;
+  assert.equal(st, 0, err);
+  assert.equal(rtexts.length, 2, "two pages, as R's two PDF pages");
+  assert.match(rtexts[0], /^Plot: 3 points;/);
+  assert.match(rtexts[1], /^Plot: 1 point;/, "the red point on page 2");
+  assert.equal(ticks2, false, "page 2 is bare: plot.xy failed before its axes were drawn");
+});
+
+test("#3840: sagebrush --figures DIR keeps an R program's figures as SVG files, as Python's (-c, a .R file, stdin)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-figures-"));
+  try {
+    const run = (args: string[], input = "") => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", input, timeout: 120000 });
+    writeFileSync(join(dir, "two.R"), 'plot(1:3, 4:6)\nplot(1:5)\ncat("done\\n")\n');
+    for (const [name, args, input] of [
+      ["file", ["--figures", "f1", "two.R"], ""],
+      ["-c", ["--figures", "f2", "--rill", "-c", "plot(1:3, 4:6); plot(1:5)"], ""],
+      ["stdin", ["--figures", "f3", "--rill", "-"], "plot(1:3, 4:6)\nplot(1:5)\n"],
+    ] as const) {
+      mkdirSync(join(dir, args[1]));
+      const r = run([...args], input);
+      assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+      assert.deepEqual(readdirSync(join(dir, args[1])).sort(), ["figure-1.svg", "figure-2.svg"], name);
+      assert.match(readFileSync(join(dir, args[1], "figure-1.svg"), "utf8"), /^<svg [^>]*aria-label="Plot: 3 points/, name);
+      assert.match(r.stdout, new RegExp(`Saved ${args[1]}/figure-1\\.svg \\(Plot: 3 points`), name);
+    }
+    // (without --figures: a directory of the run's own, said so, and removed at exit, as Python's)
+    const r = run(["two.R"]);
+    assert.equal(r.status, 0, r.stderr);
+    const saved = /Saved (\S+figure-1\.svg)/.exec(r.stdout);
+    assert.ok(saved && r.stdout.includes("(figures are removed when sagebrush exits; sagebrush --figures DIR keeps them)"), r.stdout);
+    assert.equal(existsSync(saved![1]), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // A5: what a figure draws that Rscript's output doesn't show: R's colours (col2rgb's values, not CSS's), titles and
