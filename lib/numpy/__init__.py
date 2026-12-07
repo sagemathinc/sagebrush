@@ -4285,10 +4285,39 @@ def _interp_part(v, x0, x1, y0, y1, part=False):
     return r
 
 
+def _interp_end_native(v):
+    """Whether interp's left or right is one the native kernel takes: None, or a real number that float64 holds as
+    the loop below's array(res, float64) does (an int within 2**53), so never an error the loop would raise only
+    where the value is used"""
+    if v is None or type(v) is float:
+        return True
+    # (exactly an int or a NumPy integer type, within 2**53, or exactly a NumPy float type: a double holds it, so no
+    # conversion error the loop would raise, and no method of a subclass's is called; anything else goes to the loop)
+    if type(v) is int or type(v) in (int8, int16, int32, int64, uint8, uint16, uint32, uint64):
+        return -2 ** 53 <= int(v) <= 2 ** 53
+    return type(v) in (float16, float32, float64)
+
+
 def interp(x, xp, fp, left=None, right=None, period=None):
+    # (one float on float64 arrays, the common call: one runtime call, None where the checks below would not take
+    # the native kernel exactly so)
+    if type(x) is float and left is None and right is None and period is None:
+        r = _np.interp_float(x, xp, fp)
+        if r is not None:
+            return r
     import bisect
-    xp_l = _floats(xp).tolist()
+    xp_a = _floats(xp)
     fp_a = asarray(fp)
+    # (real values without a period, the common case: the native kernel, which reads xp and fp in place, a call
+    # O(log n) per value rather than O(n) for the lists below; its values bit for bit the loop's)
+    # (float fp only: an integer fp's values are Python ints in the loop, whose differences are exact where doubles'
+    # may round, and a bool buffer may hold bytes other than 0 and 1; xp of 2**31 values or more, which the loop's
+    # lists refuse with a MemoryError, stays on the loop too)
+    if (period is None and xp_a.ndim == 1 and fp_a.ndim == 1 and fp_a.dtype.kind == "f"
+            and 0 < len(xp_a) == len(fp_a) < 2 ** 31 and _interp_end_native(left) and _interp_end_native(right)):
+        r = _np.interp_f64(_floats(x), xp_a, fp_a, left, right)
+        return r if r.ndim else r[()]
+    xp_l = xp_a.tolist()
     cplx = fp_a.dtype.kind == "c"
     fp_l = fp_a.tolist()
     xs = _floats(x)
@@ -6115,20 +6144,24 @@ class poly1d:
 
 
 def __getattr__(name):
-    # (numpy.polynomial imported when it is first used, as NumPy imports it)
+    # (numpy.polynomial and numpy.dtypes imported when first used: np.dtypes.Float64DType after only `import numpy`,
+    # as NumPy 2.5.1's)
     if name == "polynomial":
         import numpy.polynomial
         return numpy.polynomial
+    if name == "dtypes":
+        import numpy.dtypes
+        return numpy.dtypes
     msg = f"module 'numpy' has no attribute {name!r}"
     raise _missing(msg, name, __name__)
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial"})
+    return list(set(globals()) | {"polynomial", "dtypes"})
 
 
-# (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
+# (so that `from numpy import *` gives polynomial and dtypes too, as NumPy's does: the public names, and the lazy ones)
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes"]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),

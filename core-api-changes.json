@@ -59,6 +59,13 @@
    "upstream": "NumPy 2.5.1",
    "reason": "Never a class upstream: in NumPy, numpy.polynomial.polynomial is a module, and it is now NumPy's own module here (recorded as the module numpy.polynomial.polynomial, its polyval and polyfit kept, widened to NumPy's signatures). The recorded class was Sagebrush's stand-in for that module, a class of two static methods. Every call it took keeps its signature, and now behaves as NumPy's, which is not always as before: polyval(3, []) raises IndexError, as NumPy's does, where the stand-in returned 0.0 (B86).",
    "pr": 2653
+  },
+  {
+   "name": "matplotlib.pyplot.Colorbar.set_label",
+   "old": "(self, label=, labelpad=, **kw=)",
+   "new": "(self, label, *, loc=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Colorbar.set_label signature (3.11.1, inspect.signature: (self, label, *, loc=None, **kwargs)): the label is required, so cb.set_label() is Matplotlib's TypeError instead of silently clearing the label (#5031); loc is keyword-only and checked along the long axis (#5032); labelpad is one of Matplotlib's **kwargs (the axis label's), so a positional labelpad, cb.set_label('v', 10), is refused as Matplotlib refuses it.",
+   "pr": 5064
   }
  ]
 }

@@ -776,7 +776,7 @@ impl<F: Flt> L2<F> {
                 } else {
                     // narrowed when two limbs too wide (not every time
                     // it shrinks: the next operation would widen it again)
-                    if WRow::width_for(mb) + 2 <= w.w {
+                    if WRow::width_for(mb) + 2 <= w.width() {
                         let Row::W(w) = &mut self.basis[i] else { unreachable!() };
                         w.narrow(WRow::width_for(mb));
                     }
@@ -1113,7 +1113,7 @@ impl<F: Flt> L2<F> {
             a.widen(WRow::width_for(need));
             a.sub_mul(src, xi);
             #[cfg(test)]
-            ACTUAL_LIMB_OPS.with(|c| c.set(c.get() + (a.len() * a.w) as u64));
+            ACTUAL_LIMB_OPS.with(|c| c.set(c.get() + (a.len() * a.width()) as u64));
             return;
         }
         if let Row::W(w) = bk {
@@ -1488,7 +1488,7 @@ impl<F: Flt> L2<F> {
     fn row_limbs(&self, k: usize) -> u64 {
         match &self.basis[k] {
             Row::S(a) => a.len() as u64,
-            Row::W(w) => (w.len() * w.w) as u64,
+            Row::W(w) => (w.len() * w.width()) as u64,
             Row::B(b) => b.iter().map(|x| x.bits().div_ceil(64).max(1)).sum(),
         }
     }

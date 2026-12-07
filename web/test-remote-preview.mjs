@@ -240,7 +240,8 @@ try {
       return { figs: figs.map((f) => ({ cls: f.className, viewer: !!f.querySelector('canvas'), framed: !!f.querySelector('sb-host-output'), why: (f.querySelector('.sb3d-why, p')?.textContent ?? '').slice(0, 80) })),
         pageSvg: b.querySelectorAll('svg rect[width="10"], svg[onload]').length, hostImg: b.querySelectorAll('img[src="x"], img[onerror]').length,
         labels: [...b.querySelectorAll('figure span, figure div')].map((e) => e.textContent).filter((t) => /onerror|javascript:/.test(t)).length,
-        latex: (() => { const l = b.querySelector('.latex-out'); return l && { text: l.textContent, katex: !!l.querySelector('.katex'), tex: !!l.querySelector('[data-tex]'), bold: !!l.querySelector('b') }; })(),
+        math: (() => { const h = [...b.querySelectorAll('sb-host-output')].find((e) => e.sbOutputs?.[0]?.kind === 'math'); return h && { text: h.sbBundle?.['text/plain'] ?? null, committed: !!h.sbArea && h.sbArea.state.pending === null && h.sbArea.state.generation > 0,
+          pageKatex: !!b.querySelector('.katex, [data-tex]'), latexOut: !!b.querySelector('.latex-out'), bold: !!b.querySelector('.latex-out b') }; })(),
         hostHeights: [...b.querySelectorAll('sb-host-output')].map((e) => e.sbArea?.state.height ?? null) }; })()`);
     const [sceneF, bigF, graphF, hugeF] = r.figs;
     ok(r.figs.length === 4 && r.figs.every((f) => f.viewer !== f.framed), `each remote scene and graph shows our viewer or, failing that, its picture in the frame, not both (${JSON.stringify(r.figs)})`);
@@ -248,7 +249,7 @@ try {
     ok(r.pageSvg === 0 && r.hostImg === 0, `none of the kernel's SVG and no element of its markup in the page: ${r.pageSvg} of its pictures, ${r.hostImg} of its images`);
     ok(graphF?.viewer || graphF?.framed, `the hostile graph drew (${JSON.stringify(graphF)}); its labels, where shown in the page, as text only (${r.labels} label text(s) holding markup, no element)`);
     ok((await ev("typeof window.__pwned")) === "undefined", "no script from the kernel's scene, graph, labels, titles or pictures ran in the page");
-    ok(r.latex && r.latex.text.includes("one half") && !r.latex.katex && !r.latex.tex && !r.latex.bold, `a remote kernel's math is its text form, typeset nowhere in the page (${JSON.stringify(r.latex)})`);
+    ok(r.math && r.math.committed && /one half/.test(r.math.text ?? "") && !r.math.pageKatex && !r.math.latexOut && !r.math.bold, `a remote kernel's math goes to a math frame of its own (typeset there, #3601), never typeset or put in the page (${JSON.stringify(r.math)})`);
     ok(r.hostHeights.length >= 1 && r.hostHeights.every((h) => h !== null && h > 0 && h < 2000), `a picture sized 100% doesn't grow its frame without end (heights ${JSON.stringify(r.hostHeights)})`);
     ok(/done 6c/.test(o), "and the cell's print came after them");
     // (the cell a remote kernel ran is marked so in its own metadata, which the next rows load back with this browser's
@@ -288,7 +289,7 @@ try {
     await sleep(1500);
     const r = await ev(`(() => { const b = window.__dbox;
       return { hosts: b.querySelectorAll('sb-host-output').length, inline: b.querySelectorAll('.html-out').length, hostd: !!b.querySelector('#hostd'),
-        tex: !!b.querySelector('.katex, [data-tex]'), latex: b.querySelector('.latex-out')?.textContent ?? null, mark: __dcell.metadata?.sagebrush?.hostOutputs ?? null }; })()`);
+        tex: !!b.querySelector('.katex, [data-tex]'), latex: [...b.querySelectorAll('sb-host-output')].find((e) => e.sbOutputs?.[0]?.kind === 'math')?.sbBundle?.['text/plain'] ?? null, mark: __dcell.metadata?.sagebrush?.hostOutputs ?? null }; })()`);
     ok(r.hosts >= 1 && r.inline === 0 && !r.hostd && !r.tex && /one third/.test(r.latex ?? "") && r.mark === true,
       `a remote run that outlives a switch to another notebook and its own (local) interpreter: its HTML isolated, its math as text, its cell marked a host's (${JSON.stringify(r)})`);
     ok((await ev("typeof window.__pwned")) === "undefined", "and nothing it sent ran in the page");
@@ -335,7 +336,7 @@ try {
       await until(`${box} && ${box}.querySelectorAll('figure').length >= 4`, 20000);
       await sleep(1500);
       const r = await ev(look);
-      if (call === "applyRemote") ok(await ev(`/one half \\(synced\\)/.test(${box}.querySelector('.latex-out')?.textContent ?? "")`), "the synced copy's changed outputs were drawn anew (its math's text is the synced one)");
+      if (call === "applyRemote") ok(await ev(`[...${box}.querySelectorAll('sb-host-output')].some((e) => e.sbOutputs?.[0]?.kind === 'math' && /one half \\(synced\\)/.test(e.sbBundle?.['text/plain'] ?? ""))`), "the synced copy's changed outputs were drawn anew (its math's text is the synced one)");
       ok(r.hosts >= 4 && r.inline === 0 && !r.hostc && r.pics === 0 && r.imgs === 0 && !r.katex, `the remote kernel's outputs ${how} with this browser's interpreter: each isolated, none of its markup in the page (${JSON.stringify(r)})`);
     }
     ok((await ev("typeof window.__pwned")) === "undefined", "and no script of the kernel's ran in the page after either");

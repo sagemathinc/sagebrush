@@ -205,4 +205,75 @@ ax.set_title("Title", pad=18)
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (a twin (twinx) in its host's grid cell: its y axis on the right, its tick labels and label right of the box)
+    ("twinx_right_axis", """
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 4, 9])
+ax.set_xlabel("time (s)")
+ax.set_ylabel("speed")
+ax2 = ax.twinx()
+ax2.plot([1, 2, 3], [-12000, 3500, 25000])
+ax2.set_ylabel("dollars")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("twinx_grid", """
+fig, axs = plt.subplots(2, 2)
+for ax in axs.flat:
+    ax.plot([0, 1, 2], [0, 10, 5])
+t = axs[0, 0].twinx()
+t.plot([0, 2], [0, 12345])
+t.set_ylabel("big")
+axs[1, 1].twinx().plot([0, 1], [5, 6])
+fig.tight_layout()
+out = layout(fig)
+"""),
+    # (a twin's hidden right tick labels take no room; its label's pad does)
+    ("twinx_labelright_off", """
+fig, ax = plt.subplots()
+t = ax.twinx()
+t.set_yticks([0, 1], ["a very long label", "another long label"])
+t.tick_params(axis="y", labelright=False)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("twinx_labelpad", """
+fig, ax = plt.subplots()
+t = ax.twinx()
+t.set_yticks([10])
+t.set_ylabel("twin label", labelpad=15)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    # (turned y tick labels, a twin's on the right too: each turned box's width is their room)
+    ("twinx_rotated_yticklabels", """
+fig, ax = plt.subplots()
+ax.set_yticks([0, 1], ["left label", "b"], rotation=60)
+t = ax.twinx()
+t.set_yticks([0, 1], ["a long right label", "c"])
+t.tick_params(axis="y", labelrotation=-35)
+t.set_ylabel("twin")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    # (labelrotation nan (and inf, nan mod 360): the labels left out, as matplotlib's layout leaves them; 1e20 turned
+    # 280, as matplotlib's reports it)
+    ("nonfinite_rotated_yticklabels", """
+fig, axs = plt.subplots(1, 3)
+for ax, rot in zip(axs, [float("nan"), float("inf"), 1e20]):
+    ax.set_yticks([0, 1], ["a wide label", "b"])
+    ax.tick_params(axis="y", labelrotation=rot)
+    ax.set_ylabel("y")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("nonfinite_rotated_xticklabels", """
+fig, axs = plt.subplots(2, 1)
+for ax, rot in zip(axs, [float("nan"), 0]):
+    ax.set_xticks([0, 1], ["a wide label", "b"])
+    ax.tick_params(axis="x", labelrotation=rot)
+    ax.set_xlabel("x label")
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]

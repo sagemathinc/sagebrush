@@ -528,6 +528,11 @@ class Axes3D(Axes):
             if vmin is not None or vmax is not None:
                 polyc.set_clim(vmin, vmax)
             if norm is not None:
+                # (a scale's name, norm="log": its norm, made after the limits set above, so of none, as
+                # matplotlib's set_norm makes it)
+                if isinstance(norm, str):
+                    from matplotlib.pyplot import _norm_for
+                    norm = _norm_for(norm, None, None)
                 polyc.norm = norm
                 polyc.set_array(polyc._A)
         else:

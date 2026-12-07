@@ -144,8 +144,12 @@ def axes_tight_bbox(ax, dpi):
         tx = ax["xtick_len"] * pt if ax["xticks"] and ax["xtick_len"] > 0 and ax["xtick_marks"] else 0.0
         ty = ax["ytick_len"] * pt if ax["yticks"] and ax["ytick_len"] > 0 and ax["ytick_marks"] else 0.0
         sp["bottom"] = (x0, y0 - tx, x1, y0)
-        sp["left"] = (x0 - ty, y0, x0, y1)
-        for name in ("bottom", "left"):
+        # (the y axis on the right (a twin's, yright): its ticks, tick labels and label right of the axes, the label
+        # read upwards, its top towards the axes, as matplotlib's label position 'right')
+        right = ax.get("yright", False)
+        side = "right" if right else "left"
+        sp[side] = (x1, y0, x1 + ty, y1) if right else (x0 - ty, y0, x0, y1)
+        for name in ("bottom", side):
             if ax["spines"].get(name, True) and _sized(sp[name]):
                 out.append(sp[name])
         # x: the tick labels under the axes, centered on their ticks; the label under them (and the bottom spine)
@@ -161,12 +165,20 @@ def axes_tight_bbox(ax, dpi):
             if _sized(b):
                 cx = (b[0] + b[2]) / 2 - 0.5
                 boxes.append((cx, b[1], cx + 1.0, b[3]))
-        # y: the tick labels left of the axes; the label left of them (and the left spine), turned a quarter
-        size, xa = ax["ytick_size"], x0 - (ax["ytick_len"] + ax["ytick_pad"]) * pt
-        yl = [text_box(t, size, dpi, xa, py, "right", "center_baseline", ax["yrot"]) or (xa, py, xa, py)
+        # y: the tick labels left of the axes; the label left of them (and the left spine), turned a quarter (or all
+        # right of the axes, yright)
+        size = ax["ytick_size"]
+        xa = x1 + (ax["ytick_len"] + ax["ytick_pad"]) * pt if right else x0 - (ax["ytick_len"] + ax["ytick_pad"]) * pt
+        yl = [text_box(t, size, dpi, xa, py, "left" if right else "right", "center_baseline", ax["yrot"]) or (xa, py, xa, py)
               for py, t in ax["yticks"]] if ax["ytick_labels"] else []
         ybox = [b for b in yl if _sized(b)]
-        if ax["ylabel"]:
+        if ax["ylabel"] and right:
+            edge = _union(yl + [sp["right"]])[2]
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, edge + ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "top", 90.0, "anchor")
+            if _sized(b):
+                cy = (b[1] + b[3]) / 2 - 0.5
+                ybox.append((b[0], cy, b[2], cy + 1.0))
+        elif ax["ylabel"]:
             left = _union(yl + [sp["left"]])[0]
             b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "bottom", 90.0, "anchor")
             if _sized(b):
@@ -283,16 +295,25 @@ def _layout_input(ax, dpi):
     xtick, ytick = (_pt(o.get("_%stick_size" % a, sizes["tick_size"])) for a in ("x", "y"))
     xlabel, ylabel = (_pt(o.get("_%slabel_size" % a, sizes["label_size"])) for a in ("x", "y"))
     title = o.get("title")
+    # (a twin (twinx): its x axis not shown, its y axis on the right, as matplotlib's)
+    twin = ax.__dict__.get("_twin_host") is not None
+    # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
+    # and the axis label it places from their (nan) boxes with them)
+    xrot, yrot = (float(o.get(a + "tick_rotation") or 0) % 360 for a in ("x", "y"))
+    xticks, yticks = [] if twin else _drawn_ticks(ax, "x", box), _drawn_ticks(ax, "y", box)
+    lost = lambda a, rot, ticks: o.get(a + "tick_labels", True) is not False and not math.isfinite(rot) and any(t for _, t in ticks)
     return dict(
-        box=box, axison=o.get("axes", True) is not False,
-        xticks=_drawn_ticks(ax, "x", box), yticks=_drawn_ticks(ax, "y", box),
-        xtick_labels=o.get("xtick_labels", True) is not False, ytick_labels=o.get("ytick_labels", True) is not False,
+        box=box, axison=o.get("axes", True) is not False, yright=twin,
+        xticks=xticks, yticks=yticks,
+        xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
+        ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
         xtick_marks=True, ytick_marks=True,
         xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
         xtick_size=xtick, ytick_size=ytick,
-        xrot=float(o.get("xtick_rotation") or 0), yrot=float(o.get("_ytick_rotation") or 0),
-        xlabel=o.get("xlabel") or "", ylabel=o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
+        xrot=xrot, yrot=yrot,
+        xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
+        ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
         titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],

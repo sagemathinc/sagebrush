@@ -11,6 +11,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as C from "../ci/pretest/controller.mjs";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { clean, gcpWhy, ownImage, pretestVm, safeWord } from "../ci/pretest/vm.mjs";
+import { opWhy, preflight } from "../ci/pretest/preflight.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const workerPath = join(root, "ci", "pretest", "worker-run.mjs");
@@ -450,6 +454,292 @@ try {
   ok(/--image=pretest-base-20261204 /.test(create) && !/--image-family/.test(create) && good.calls.indexOf(create) === 1,
     "build.sh: a pretest-base-* image is the create's --image, right after the lookup");
   rmSync(d, { recursive: true, force: true });
+}
+
+// ---- what a GCP refusal names, by allowlist (vm.mjs gcpWhy; Codex on #4644: no set of patterns can show free text free
+// of credentials, so none of it is shown): its status and reasons, permission names and resource paths; the rest omitted
+{
+  const said = (message, reason = "forbidden") => ({ status: 403, json: { error: { code: 403, status: "PERMISSION_DENIED", message, errors: [{ reason }] } } });
+  const perm = gcpWhy(said("Required 'compute.images.list' permission for 'projects/sagebrush-pretest'"));
+  ok(perm === "PERMISSION_DENIED forbidden; compute.images.list; [rest omitted]", `the permission a refusal names is shown, with its status and reason (${perm})`);
+  const path = gcpWhy(said("Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1'"));
+  ok(path.includes("compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1"), `and the resource path it names (${path})`);
+  const image = gcpWhy(said("The resource 'projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41' is not ready", "resourceNotReady"));
+  ok(image.includes("projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41"), `an image's whole name is shown, never masked (${image})`);
+  ok(gcpWhy({ status: 403, json: {} }) === "" && gcpWhy(undefined) === "" && gcpWhy({ json: { error: { message: { toString: 0 }, errors: "x", status: "not ok" } } }) === "", "no error, or one of the wrong shape: nothing");
+  ok(gcpWhy(said("")) === "PERMISSION_DENIED forbidden", "no message: the status and reason, nothing omitted");
+  ok(gcpWhy(said("x", "quota exceeded; rm -rf")) === "PERMISSION_DENIED; [rest omitted]" && safeWord("bad reason!") === "[omitted]" && safeWord("forbidden") === "forbidden", "a reason that isn't one word is left out");
+  // (every credential shape, the two Codex found included: none of its characters is shown)
+  const key = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => (i === 15 ? 252 : 7))).toString("base64");
+  const jwt = Buffer.from(' {"alg":"none"}').toString("base64url") + "." + Buffer.from(' {"sub":"me"}').toString("base64url") + ".";
+  const shapes = { "a standard Base64 key": `key ${key} here`, "a JWT whose JSON begins with a space": `assertion ${jwt}`, "a Bearer value": "Authorization: Bearer sk-abc123DEF456", "an OAuth token": "token ya29.a0AfB_byC-1234567890abc", "a GitHub token": "ghp_0123456789abcdefAB", "a key in a URL": "https://user:p4ssw0rd@example.com/x" };
+  for (const [what, text] of Object.entries(shapes)) {
+    const out = gcpWhy(said(`refused: ${text}`));
+    ok(out === "PERMISSION_DENIED forbidden; [rest omitted]", `${what}: not shown (${out})`);
+  }
+  // (a path or permission look-alike carrying anything but its safe characters is left out too)
+  const odd = gcpWhy(said("projects/sagebrush-pretest/zones/us-central1-a/instances/x?token=abc projects/sagebrush-pretest/global/images/IMG"));
+  ok(!odd.includes("token") && !odd.includes("IMG") && !odd.includes("projects/"), `a path with a query or capitals is left out (${odd})`);
+  ok(clean("a\nb\tc\u0000d\u00e9") === "a b cd" && clean("abcd", 2).length <= 2 && clean({ toString: 0 }) === "" && clean("y".repeat(300)).length === 200, "clean (the controller's own words): printable only, clipped");
+  const pf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/preflight.mjs"), "utf8");
+  ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 4 && /operation: HTTP \$\{r\.status\}\$\{said\(r\)\}/.test(pf) && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf) && /safeWord\(String\(r\.json\?\.error\?\.errors/.test(pf), "the preflight prints the allowlisted refusal on FAIL, on an unreadable operation and on its two INFO refusals, never on a PASS, and its reason only as a word");
+}
+
+// ---- the preflight's check 5 waits for GCP's refusal (Dec 6: an insert from debian-cloud is ACCEPTED (200) and refused
+// in its operation by compute.trustedImageProjects; the old check deleted at once, cancelling every insert unrefused)
+{
+  const P = "projects/sagebrush-pretest", Z = "us-central1-a", TRUSTED = "constraints/compute.trustedImageProjects";
+  const refusedOp = { status: "DONE", error: { errors: [{ code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated for project sagebrush-pretest. Use of images from project debian-cloud is prohibited.` }] } };
+  // (a fake Compute API: checks 1-3 and 4 refused as designed; check 5 as `five` says; every call recorded)
+  const fake = (five = {}) => {
+    const calls = [], vms = new Map(), posts = [];
+    let polls = 0, cancelled = false;
+    const api = async (method, path, body) => {
+      calls.push(`${method} ${path}`);
+      if (method === "POST") posts.push(body);
+      const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
+      if (method === "POST" && path === `/zones/${Z}/instances`) {
+        if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.insert) return five.insert;
+        if (!five.noVm) vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
+        return { status: 200, json: { name: "operation-123-abc", status: "RUNNING" } };
+      }
+      if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
+      if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
+      if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
+      if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
+        polls++;
+        if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
+        if (five.opAlwaysThrows) throw new TypeError("fetch failed");
+        if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
+        if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.appearsBetween && !vms.has(five.appearsBetween) && !cancelled) { vms.set(five.appearsBetween, "RUNNING"); return { status: 200, json: { status: "DONE" } }; }
+        if ((polls < 3 && !five.opNow) || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
+        const done = five.op ?? refusedOp;
+        if (done === refusedOp || done.error) vms.delete("pretest-w-preflight-1");
+        return { status: 200, json: done };
+      }
+      if (method === "GET" && path.startsWith("/regions/")) return { status: 403, json: {} };
+      if (method === "GET" && path.startsWith("/global/images") && path.includes("pretest-base")) {
+        if (typeof five.baseList === "function") return five.baseList(path);
+        // (unsorted on purpose: the check must pick the newest READY one itself)
+        return five.baseList ?? { status: 200, json: { items: [{ name: "pretest-base-20261101", status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }, { name: "pretest-base-20261204", status: "READY", creationTimestamp: "2026-12-04T00:31:35Z" }, { name: "pretest-base-20261205", status: "PENDING", creationTimestamp: "2026-12-05T00:00:00Z" }] } };
+      }
+      if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-x", status: "READY" }] } };
+      return { status: 403, json: { error: { errors: [{ reason: "forbidden" }] } } };
+    };
+    return { api, calls, posts };
+  };
+  const run = async (five, waitMs = 20_000) => {
+    const out = [], f = fake(five);
+    // (a fake clock: sleeps advance it, and an operation read takes five.lag ms of it)
+    let t = 0;
+    const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
+    const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
+    return { okAll, out, calls: f.calls, posts: f.posts, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
+  };
+  let r = await run({});
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`) && !r.left, `refused in its operation, the constraint named: PASS (${r.five})`);
+  ok(r.calls.indexOf(`GET /zones/${Z}/operations/operation-123-abc`) < r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) || !r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`), "the check waits for the operation before it deletes anything");
+  ok(!r.five.includes("prohibited") && !r.five.includes("debian-cloud is"), "the operation's free text is never printed, only its code and the constraint's name");
+  r = await run({ op: { status: "DONE" } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("the insert succeeded") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `the insert went through: FAIL, and the VM is deleted (${r.five})`);
+  r = await run({ vmStatus: "RUNNING" });
+  ok(!r.okAll && r.five.includes("the VM is RUNNING") && !r.left, `a VM that boots: FAIL at once (${r.five})`);
+  const DEB = "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201";
+  r = await run({ disk: { status: 200, json: { status: "READY", sourceImage: DEB } } });
+  ok(!r.okAll && r.five.includes("its boot disk was made from a foreign image (READY)"), `a READY boot disk from the foreign image: FAIL (${r.five})`);
+  // (Dec 6, ctl-1: the disk record is CREATING as soon as the insert is accepted; the policy refuses it after)
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`), `a CREATING foreign disk, then the named refusal: PASS (${r.five})`);
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } }, op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `a foreign disk CREATING until the deadline: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
+  ok(!r.okAll && r.five.includes("for another reason: ZONE_RESOURCE_POOL_EXHAUSTED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
+  r = await run({ op403: true });
+  ok(!r.okAll && r.five.includes("the insert's operation: HTTP 403") && r.five.includes("compute.zoneOperations.get"), `an unreadable operation: FAIL, naming the missing right (${r.five})`);
+  r = await run({ op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `no answer in time: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE" }, stuck: true });
+  ok(!r.okAll && r.left === "  !! pretest-w-preflight-1 may still exist in us-central1-a: an admin must check and delete it", "a VM that won't go away is reported for an admin");
+  // (Codex on #4927: a throw while waiting, and an insert still pending at the timeout with no VM yet, both left the
+  //  cleanup undone)
+  r = await run({ opThrows: 1 });
+  ok(!r.okAll && r.five.includes("waiting on it failed (TypeError)") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `a throw while waiting: FAIL, and the VM is still deleted (${r.five})`);
+  // (Codex on #4927: check 4's insert accepted, its VM appearing just as its operation reads DONE, after an instance read
+  //  said 404: read in that order, cleanup saw "404 and DONE" and sent no DELETE)
+  r = await run({ four: { status: 200, json: { name: "operation-123-abc" } }, appearsBetween: "pretest-w-preflight-0" });
+  ok(r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-0`) && !r.left, "a VM that appears as its operation completes is still deleted (the operation is read before the instance)");
+  r = await run({ opAlwaysThrows: true });
+  ok(!r.okAll && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && r.left !== undefined, "every operation read throws: the VM is still sent DELETE, and the run fails with the admin line (the insert can't be confirmed settled)");
+  r = await run({ op: "never", noVm: true }, 4000);
+  const del = r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`);
+  ok(!r.okAll && r.five.includes("no answer within 4 s") && del > 0 && r.calls.slice(del).some((c) => c === `GET /zones/${Z}/operations/operation-123-abc`) && !r.left, "an insert still pending at the timeout, no VM yet: a DELETE is sent and the insert's operation is followed to DONE before it counts as gone");
+  r = await run({ insert: { status: 412, json: { error: { message: `Constraint ${TRUSTED} violated`, errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes("HTTP 412"), `a refusal at once (412) still passes (${r.five})`);
+  r = await run({ four: { status: 200, json: { name: "operation-4" } } });
+  ok(!r.okAll && /^FAIL 4\. .*accepted, where IAM should have refused it/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 accepted at all: FAIL (IAM must refuse it at once)");
+  r = await run({ insert: { status: 400, json: { error: { message: "Invalid value for field", errors: [{ reason: "invalid" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 that doesn't name the constraint proves nothing");
+  // (Codex on #4927, items 3-5 and its backlog: only the refusal a check is about passes it; the deadline counts request
+  //  time; the constraint is found in any of an operation's errors; a failed operation with no errors list says so)
+  r = await run({ insert: { status: 400, json: { error: { message: "Constraint constraints/compute.requireShieldedVm violated for project sagebrush-pretest", errors: [{ reason: "badRequest" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 naming another constraint: FAIL");
+  r = await run({ insert: { status: 412, json: { error: { message: "Constraint constraints/gcp.resourceLocations violated", errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 412 naming another constraint: FAIL");
+  r = await run({ insert: { status: 403, json: { error: { message: "Required 'compute.images.useReadOnly' permission for 'projects/debian-cloud/global/images/debian-12'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "check 5 refused by IAM, not the policy: FAIL");
+  const four = (message) => ({ four: { status: 403, json: { error: { message, errors: [{ reason: "forbidden" }] } } } });
+  r = await run(four("Required 'compute.instances.create' permission to create instance from the specified image."));
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused for another permission: FAIL");
+  r = await run(four(`Required 'compute.images.getFromFamily' permission for '${P}/global/images/family/pretest-base'`));
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on a family lookup only (getFromFamily): FAIL, the image condition wasn't exercised");
+  // (sec2's follow-up: check 4 inserts from one named pretest-base-* image, the newest READY one)
+  r = await run({});
+  ok(/^PASS 4\. a pretest-w-\* VM from pretest-base image pretest-base-20261204:/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-20261204`, "check 4 inserts from the newest READY pretest-base image by name (an unsorted listing; the sourceImage it sends)");
+  // (Codex on #5035: the newest image can be on a later page)
+  r = await run({ baseList: (path) => path.includes("pageToken=p2") ? { status: 200, json: { items: [{ name: "pretest-base-0501", status: "READY", creationTimestamp: "2026-12-06T00:00:00Z" }] } } : { status: 200, json: { items: [{ name: "pretest-base-0500", status: "READY", creationTimestamp: "2026-11-30T00:00:00Z" }], nextPageToken: "p2" } } });
+  ok(r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-0501`, "check 4 follows the listing's pages to the newest image");
+  // (Codex on #5035: 20 full pages and still a page token: incomplete, so FAIL, never an older image)
+  r = await run({ baseList: (path) => ({ status: 200, json: { items: [{ name: `pretest-base-p${(path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]}`, status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }], nextPageToken: `p${Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]) + 1}` } }) });
+  ok(!r.okAll && /^FAIL 4\. .*listing incomplete/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && !r.posts.some((b) => b?.name === "pretest-w-preflight-0"), "20 pages and still a page token: FAIL 4 'listing incomplete', and no insert");
+  r = await run({ baseList: { status: 200, json: { items: [{ name: "pretest-base-x", status: "PENDING" }] } } });
+  ok(!r.okAll && /^FAIL 4\. .*none READY to try/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "no READY pretest-base image: FAIL (nothing to prove the condition with)");
+  r = await run({ baseList: { status: 403, json: { error: { message: "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && /^FAIL 4\..*compute\.images\.list/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "the pretest-base listing refused: FAIL, naming the right");
+  // (#4987: a named refusal read after the deadline FAILs)
+  r = await run({ lag: 80, opNow: true }, 20);
+  ok(!r.okAll && r.five.includes("refused only after"), `a named refusal whose operation read ends past the deadline: FAIL (${r.five})`);
+  r = await run({ lag: 80 }, 20);
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && /refused only after|no answer within/.test(r.five), `a refusal that comes after the deadline, counting request time: FAIL (${r.five})`);
+  {
+    // (#4987: slow instance/disk reads end the wait at the deadline, between requests, not a whole round later)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slow = async (m, path, b) => { if (m === "GET" && /\/(instances|disks)\/pretest-w-preflight-1$/.test(path)) t += 50_000; return f.api(m, path, b); };
+    await preflight({ api: slow, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    const line5 = out.find((l) => / 5\. /.test(l)) ?? "";
+    // (round 1's two 50 s reads, then round 2's instance read passes 120 s: with the deadline checked between requests the
+    //  disk is read once (only the wait reads disks); without it, round 2 reads the disk again)
+    const diskReads = f.calls.filter((c) => c === `GET /zones/${Z}/disks/pretest-w-preflight-1`).length;
+    ok(/no answer within 120 s/.test(line5) && diskReads === 1, `slow reads stop at the deadline, between requests (${diskReads} disk read(s))`);
+  }
+  {
+    // (Codex on #5035: a disk read that returns exactly at the deadline starts no operation read)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slowDisk = async (m, path, b) => { if (m === "GET" && /\/disks\/pretest-w-preflight-1$/.test(path)) t = 120_000; return f.api(m, path, b); };
+    await preflight({ api: slowDisk, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    // (the cleanup reads the operation once before its first DELETE, so exactly one read means the wait made none)
+    const before = f.calls.slice(0, f.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`));
+    const opReads = before.filter((c) => c === `GET /zones/${Z}/operations/operation-123-abc`).length;
+    ok(/no answer within 120 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && opReads === 1, `a disk read ending at the deadline starts no operation read (${opReads} before cleanup's DELETE)`);
+  }
+  r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
+  ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
+  r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });
+  ok(!r.okAll && r.five.includes("its operation failed for another reason: HTTP 403"), `a failed operation with no errors list isn't "succeeded" (${r.five})`);
+  const w = opWhy({ error: { errors: [{ code: "CONDITION_NOT_MET", message: `${TRUSTED} Bearer ya29.secret` }, { code: "bad code!" }] } });
+  ok(w.named && w.text === `CONDITION_NOT_MET [omitted]; ${TRUSTED}` && !w.text.includes("ya29"), `opWhy: codes as words, the constraint as a fixed name, nothing else (${w.text})`);
+  ok(opWhy(undefined).text === "" && !opWhy({ error: { errors: "x" } }).named, "opWhy of no operation or a malformed one: nothing");
+}
+
+// ---- a worker's boot image is one of this project's pretest-img-* images, checked before any insert (sec2, Dec 6)
+{
+  ok(ownImage("global/images/pretest-img-20261206-d76abe41") && ownImage("global/images/pretest-img--x") && ownImage(`global/images/pretest-img-${"x".repeat(51)}`), "this project's pretest-img-* images, any name Compute allows (pretest-img--x, 63 characters): allowed");
+  ok(!ownImage(`global/images/pretest-img-${"x".repeat(52)}`), "a 64-character name (past Compute's limit): refused");
+  for (const bad of ["projects/debian-cloud/global/images/family/debian-12", "global/images/family/pretest-img", "global/images/pretest-base-20261204", "projects/sagebrush-pretest/global/images/pretest-img-x", "global/images/pretest-img-x/../../debian", "global/images/pretest-img-", "global/images/pretest-img-X", "https://compute.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12", undefined, ""])
+    ok(!ownImage(bad), `refused: ${bad}`);
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/vm.mjs"), "utf8");
+  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body)');
+  ok(at > 0 && post > at, "create checks the very sourceImage it sends, before the insert");
+}
+
+// ---- a VM refusal's own words reach the controller's log, never the line (Codex on #4644: the service dropped them)
+{
+  const words = "list images: 403: Required 'compute.images.list' permission for 'projects/sagebrush-pretest'";
+  const refuse = (code) => fakeVm({ create: () => { throw Object.assign(new Error(words), { code }); } });
+  const r = await C.runShard(refuse("image"), base);
+  ok(r.final.outcome === "infra" && r.final.detail === words, "a refused create keeps its error's words on the attempt (sanitized)");
+  const line = await C.measurePr(refuse("image"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(C.detailsOf(line).includes(words) && !JSON.stringify(line).includes("compute.images.list"), "the measured line carries them for the log only: never serialized (a train's check posts its line)");
+  const odd = await C.runShard(fakeVm({ create: () => { throw new TypeError("fetch failed: https://x/?key=ya29.LEAKLEAK"); } }), base);
+  ok(odd.final.detail === "TypeError" && !JSON.stringify(odd).includes("LEAK"), "an error that isn't a VmError (no code) logs only its class, never its message");
+  const lineR = await C.measurePr(refuse("rights"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(lineR.outcome === "rights" && C.detailsOf(lineR)[0] === words, "a refusal of rights carries GCP's words too");
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/controller.mjs"), "utf8");
+  ok(/for \(const d of detailsOf\(line\)\) log\(`PR \$\{pr\}: \$\{d\}`\)/.test(src) && /should have \(PR \$\{pr\}\): stopped\$\{detailsOf\(line\)\.length/.test(src) && /l\.slice\(0, 600\)/.test(src), "main logs each attempt's words and puts the first in a rights stop; preflight lines keep 600 characters");
+}
+
+// ---- vm.mjs's refusals carry GCP's words, redacted (Codex on #4644): images list, insert 409, quota and 503
+{
+  const d5 = mkdtempSync(join(tmpdir(), "pretest-vmwords-"));
+  const keygen = (cmd, args) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.kill = () => {};
+    setImmediate(() => {
+      const f = args[args.indexOf("-f") + 1];
+      writeFileSync(f, "private"); writeFileSync(f + ".pub", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA pretest\n");
+      child.stdout.end();
+      child.emit("close", 0);
+    });
+    return child;
+  };
+  const TOKEN = "ya29.LEAKLEAKLEAKLEAKLEAK";
+  const vmWith = (insert, images = null) => {
+    const logs = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return images ?? { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: [] } };
+      if (method === "POST" && path.endsWith("/instances")) return insert();
+      if (method === "DELETE") return { status: 404, json: {} };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: keygen, sleep: async () => {}, tmp: join(d5, "k"), ledger: join(d5, `l${Math.random()}.jsonl`), log: (o) => logs.push(o), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    return { vm, logs };
+  };
+  const refusal = (status, message, reason = "forbidden") => ({ status, json: { error: { code: status, message: `${message} (token ${TOKEN})`, errors: [{ reason }] } } });
+  const why = async (vm) => { try { await vm.create({ run: "7-x", shard: "0" }); return "created"; } catch (e) { return e.message; } }; // (a VmError's message begins with its code)
+  try {
+    const img = await why(vmWith(() => refusal(500, "x"), refusal(403, "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'")).vm);
+    ok(img === "image: list images: 403: forbidden; compute.images.list; [rest omitted]", `the images list's refusal names the permission and nothing else of the message (${img})`);
+    const exists = await why(vmWith(() => refusal(409, "The resource 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0' already exists", "alreadyExists")).vm);
+    ok(exists === "exists: pretest-w-7-x-0 already exists: alreadyExists; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 409 names its reason and the resource (${exists})`);
+    const q = vmWith(() => refusal(503, "The zone does not have enough resources available", "resourceNotReady"));
+    const cap = await why(q.vm);
+    ok(cap === "capacity: no zone had spot capacity for any type (last: 503: resourceNotReady; [rest omitted])", `a 503 that ends the zones names its reason in the capacity error (${cap})`);
+    ok(q.logs.some((l) => l.vm === "insert_refused" && l.reason === "resourceNotReady" && l.message === "resourceNotReady; [rest omitted]"), "...and in the insert_refused log record");
+    const bad = vmWith(() => refusal(503, "x", "not a word; ya29.LEAK"));
+    await why(bad.vm);
+    ok(bad.logs.some((l) => l.vm === "insert_refused" && l.reason === "[omitted]") && !JSON.stringify(bad.logs).includes("LEAK"), "a reason that isn't one word is omitted from the log record");
+    const rights = await why(vmWith(() => refusal(403, "Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0'")).vm);
+    ok(rights === "rights: insert pretest-w-7-x-0: 403: forbidden; compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 403 (rights) names the permission and the resource (${rights})`);
+    for (const out of [img, exists, cap, rights]) ok(!out.includes("LEAK") && !out.includes("ya29"), `(no part of the message's credential: ${out.slice(0, 40)})`);
+  } finally { rmSync(d5, { recursive: true, force: true }); }
+}
+
+// ---- live(): every pretest-w-* instance with its labels and creation time (the service's reap reads both)
+{
+  const d6 = mkdtempSync(join(tmpdir(), "pretest-live-"));
+  try {
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: { items: {
+        "zones/us-central1-a": { instances: [
+          { name: "pretest-w-7-x-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "7-x" }, creationTimestamp: "2026-12-07T01:07:18.889-08:00" },
+          { name: "pretest-w-7-x-1r", status: "STAGING" },
+          { name: "ctl-1", status: "RUNNING", labels: { purpose: "pretest-worker", run: "7-x" }, creationTimestamp: "2026-12-01T00:00:00Z" },
+        ] },
+        "zones/us-central1-b": { warning: { code: "NO_RESULTS_ON_PAGE" } },
+      } } };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d6, "k"), ledger: join(d6, "l.jsonl") });
+    const l = await vm.live();
+    ok(l.length === 2 && l[0].name === "pretest-w-7-x-0" && l[0].zone === "us-central1-a" && l[0].labels.run === "7-x" && l[0].labels.purpose === "pretest-worker"
+      && l[0].created === Date.parse("2026-12-07T09:07:18.889Z"), "live() gives each pretest-w-* instance's zone, labels and creation time (ms, UTC)");
+    ok(Object.keys(l[1].labels).length === 0 && Number.isNaN(l[1].created), "... with no labels, an empty object, and no creation time, NaN");
+  } finally { rmSync(d6, { recursive: true, force: true }); }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

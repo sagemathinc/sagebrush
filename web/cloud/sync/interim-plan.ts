@@ -2,6 +2,7 @@
 // DEV's fixed plan is DEV's only.  DEV's fixed plan for an account whose WorkOS identity has a stored verified address
 // on SYNC_EMAILS (account.ts emailLimits, planOf).  Cloud-only: web/sync/env.ts stays the core copy, byte for byte.
 import type { SyncEnv } from "../../sync/env.ts";
+import { CLASSES_OF, CLASS_EMAIL_FRESH_S, FREE_STORAGE_BYTES, grantTotals } from "../share/grants.ts";
 
 /** sync's environment with the interim plan's list (a secret, set by hand; production only): comma-separated email
  * addresses.  An account gets DEV's fixed plan while one of its WorkOS identities has a stored verified address on it */
@@ -32,6 +33,28 @@ export async function emailListed(env: InterimEnv, account: string): Promise<"li
     const r = await env.SHARE_DB.prepare("SELECT email FROM identities WHERE account_id = ?1 AND email IS NOT NULL AND email_at > ?2")
       .bind(account, Math.floor(Date.now() / 1000) - EMAIL_FRESH_S).all<{ email: string }>();
     return (r.results ?? []).some((x) => typeof x.email === "string" && list.includes(x.email)) ? "listed" : "not";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Whether `account` is on an active class's list (sagebrush#4142, migration 0020), and if so the storage sync gives it:
+ * exactly the share server's limit for the account (grants.ts grantTotals: the largest of its own grants and its classes,
+ * over the free plan's floor), so one account has one storage budget in sharing and sync (sync design §6.1).  The match
+ * is grants.ts CLASSES_OF (an exact, verified address confirmed within CLASS_EMAIL_FRESH_S).  null when no active class
+ * lists it; "unknown" when D1 can't say (unbound, or a read failed, which includes a deployment where 0020 isn't
+ * applied): the caller then grants nothing new.
+ */
+export async function classStorage(env: InterimEnv, account: string): Promise<number | null | "unknown"> {
+  if (!env.SHARE_DB) return "unknown";
+  try {
+    const t = Math.floor(Date.now() / 1000);
+    const r = await env.SHARE_DB.prepare(`SELECT COUNT(DISTINCT g.id) AS n ${CLASSES_OF("?1", "?3", "?2")}`).bind(account, t, t - CLASS_EMAIL_FRESH_S).first<{ n: number }>();
+    if (!r || !Number.isSafeInteger(r.n)) return "unknown";
+    if (r.n === 0) return null;
+    const g = await grantTotals(env.SHARE_DB, account, t);
+    return Math.max(FREE_STORAGE_BYTES, g.storage_bytes ?? 0);
   } catch {
     return "unknown";
   }

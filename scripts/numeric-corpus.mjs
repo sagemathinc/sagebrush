@@ -1,5 +1,5 @@
 // Check NumPy or SciPy against its live oracle, or record a reviewed baseline.
-// Usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected [--allow-drop]]
+// Usage: node scripts/numeric-corpus.mjs numpy|scipy|scipy-long [--part K/N | --write-expected [--allow-drop]]
 // (--write-expected refuses, writing nothing, when a pinned program now fails or is missing, unless --allow-drop)
 // (--part K/N: only the programs of part K of N, by partOf, each checked against its own expected-pass entries;
 // test/conformance-numpy-{1,2}.test.ts run NumPy's in numpyParts parts so that each stays well inside a node test's timeout)
@@ -62,7 +62,9 @@ export function expectedPass(file, rows, update, write, inScope = () => true, al
 }
 
 function runCorpus(name, write, part, allowDrop) {
-  const dir = join(root, `${name}-tests`);
+  const long = name === "scipy-long";
+  const dir = long ? join(root, "scipy-tests", "long") : join(root, `${name}-tests`);
+  const runner = long ? join(root, "scipy-tests", "run.py") : join(dir, "run.py");
   let programs = [], inScope;
   if (part) {
     inScope = file => partOf(file, part.n) === part.k;
@@ -77,7 +79,7 @@ function runCorpus(name, write, part, allowDrop) {
     // Node's CI shards already parallelize across test files.
     SAGEBRUSH_CPUS: process.env.SAGEBRUSH_CORPUS_CPUS ?? "1",
   };
-  const pins = name === "scipy" ? versions : { numpy: versions.numpy };
+  const pins = name === "scipy" || long ? versions : { numpy: versions.numpy };
   const oracle = spawnSync(python, ["-c", `import importlib.metadata as md, sys
 versions = ${JSON.stringify(pins)}
 actual = {name: md.version(name) for name in versions}
@@ -90,7 +92,7 @@ if sys.implementation.name != 'cpython' or sys.version_info[:3] != (3, 14, 10) o
   const tmp = mkdtempSync(join(tmpdir(), "numeric-corpus-"));
   try {
     const results = join(tmp, "results.json");
-    const run = spawnSync(python, [join(dir, "run.py"), "--results", results, "-v", ...programs], {
+    const run = spawnSync(python, [runner, ...(long ? ["--dir", dir] : []), "--results", results, "-v", ...programs], {
       cwd: root, env, stdio: "inherit",
     });
     if (run.error) throw run.error;
@@ -107,7 +109,7 @@ if sys.implementation.name != 'cpython' or sys.version_info[:3] != (3, 14, 10) o
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // (options in any order; --write-expected records the whole corpus, so it takes no --part)
   const [name, ...args] = process.argv.slice(2);
-  let write = false, allowDrop = false, part = null, bad = !Object.hasOwn(versions, name);
+  let write = false, allowDrop = false, part = null, bad = !(Object.hasOwn(versions, name) || name === "scipy-long");
   for (let i = 0; i < args.length && !bad; i++) {
     if (args[i] === "--write-expected" && !write) write = true;
     else if (args[i] === "--allow-drop" && !allowDrop) allowDrop = true;
@@ -118,7 +120,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else bad = true;
   }
   if (bad || (write && part) || (allowDrop && !write)) {
-    console.error("usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected [--allow-drop]]");
+    console.error("usage: node scripts/numeric-corpus.mjs numpy|scipy|scipy-long [--part K/N | --write-expected [--allow-drop]]");
     process.exitCode = 2;
   } else {
     try {

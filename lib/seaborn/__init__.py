@@ -1,12 +1,18 @@
-"""seaborn: the subset a course's labs call (distribution and categorical plots), drawn with Sagebrush's
-matplotlib.pyplot: set/set_theme/set_style, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot,
-lineplot and jointplot, with seaborn 0.13.2's statistics (NumPy's "auto" bins, Scott's-rule Gaussian KDE, Tukey
-boxes). Anything else raises NotImplementedError naming it; plots look like seaborn's, not pixel for pixel."""
+"""seaborn: the subset a course's labs call (distribution, categorical, relational and matrix plots), drawn with
+Sagebrush's matplotlib.pyplot: set/set_theme/set_style/set_context/set_palette, color_palette, despine,
+reset_defaults, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot (each category's mean
+with seaborn's bootstrap confidence interval, hue side by side), lineplot, scatterplot (a hue variable's levels in
+the color cycle or a palette, a numeric hue along seaborn's cubehelix colormap), jointplot, heatmap (seaborn's rocket
+and icefire colormaps, annotations, a colorbar) and load_dataset (seaborn's example datasets, read from seaborn's data
+repository through the folder's data snapshot), with seaborn 0.13.2's statistics (NumPy's "auto" bins, Scott's-rule
+Gaussian KDE, Tukey boxes). Anything else raises NotImplementedError naming it; plots look like seaborn's, not pixel
+for pixel."""
 
 import builtins as _builtins
 import math as _math
 
 import numpy as np
+import matplotlib as _mpl
 import matplotlib.pyplot as plt
 
 __version__ = "0.13.2"
@@ -27,9 +33,10 @@ _STYLES = {"darkgrid": "seaborn-v0_8-darkgrid", "whitegrid": "seaborn-v0_8-white
 
 
 def _unsupported(name):
-    return NotImplementedError("seaborn.%s is not in Sagebrush yet (what is: set, set_theme, set_style, histplot, "
-                               "displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, lineplot, jointplot)"
-                               % name)
+    return NotImplementedError("seaborn.%s is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, "
+                               "set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, "
+                               "kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, "
+                               "jointplot, heatmap, load_dataset, get_dataset_names)" % name)
 
 
 def __getattr__(name):
@@ -42,7 +49,11 @@ def __getattr__(name):
 
 def set_theme(context="notebook", style="darkgrid", palette="deep", font="sans-serif", font_scale=1, color_codes=True,
               rc=None):
+    # (seaborn's order: the context, the style, the palette, then the overrides)
+    set_context(context, font_scale)
     set_style(style)
+    if palette is not None:
+        set_palette(palette)
     if rc:
         # (set_theme's overrides: every key, after the style, as seaborn applies them)
         plt.rcParams.update(rc)
@@ -68,6 +79,344 @@ def set_style(style=None, rc=None):
         if rc:
             # (set_style's overrides: only the style's own parameters, as seaborn's)
             plt.rcParams.update({k: v for k, v in rc.items() if k in _STYLE_KEYS})
+
+
+# (seaborn 0.13's plotting_context: these sizes at the notebook scale, times the context's scale, the text sizes times
+# font_scale as well)
+_CONTEXT_BASE = {"axes.linewidth": 1.25, "grid.linewidth": 1, "lines.linewidth": 1.5, "lines.markersize": 6,
+                 "patch.linewidth": 1, "xtick.major.width": 1.25, "ytick.major.width": 1.25, "xtick.minor.width": 1,
+                 "ytick.minor.width": 1, "xtick.major.size": 6, "ytick.major.size": 6, "xtick.minor.size": 4,
+                 "ytick.minor.size": 4}
+_CONTEXT_TEXT = {"font.size": 12, "axes.labelsize": 12, "axes.titlesize": 12, "xtick.labelsize": 11,
+                 "ytick.labelsize": 11, "legend.fontsize": 11, "legend.title_fontsize": 12}
+_CONTEXTS = {"paper": 0.8, "notebook": 1.0, "talk": 1.5, "poster": 2.0}
+
+
+def set_context(context=None, font_scale=1, rc=None):
+    """The scale of a plot's text and lines, as seaborn's plotting_context: "paper", "notebook" (seaborn's default),
+    "talk" or "poster", font_scale scaling its text sizes further; or a dict of these parameters; None keeps the
+    current ones. rc overrides any of them (only these, as seaborn's)."""
+    keys = tuple(_CONTEXT_BASE) + tuple(_CONTEXT_TEXT)
+    if context is None:
+        values = {}
+    elif isinstance(context, dict):
+        values = dict(context)
+    else:
+        if context not in _CONTEXTS:
+            raise ValueError("context must be in %s" % ", ".join(_CONTEXTS))
+        scale = _CONTEXTS[context]
+        values = {k: v * scale for k, v in _CONTEXT_BASE.items()}
+        values.update({k: v * scale * font_scale for k, v in _CONTEXT_TEXT.items()})
+    if rc:
+        values.update({k: v for k, v in rc.items() if k in keys})
+    plt.rcParams.update(values)
+
+
+# seaborn's named palettes (its colors, as seaborn/palettes.py lists them)
+_PALETTES = {
+    "deep": _DEEP,
+    "muted": ["#4878d0", "#ee854a", "#6acc64", "#d65f5f", "#956cb4", "#8c613c", "#dc7ec0", "#797979", "#d5bb67",
+              "#82c6e2"],
+    "pastel": ["#a1c9f4", "#ffb482", "#8de5a1", "#ff9f9b", "#d0bbff", "#debb9b", "#fab0e4", "#cfcfcf", "#fffea3",
+               "#b9f2f0"],
+    "bright": ["#023eff", "#ff7c00", "#1ac938", "#e8000b", "#8b2be2", "#9f4800", "#f14cc1", "#a3a3a3", "#ffc400",
+               "#00d7ff"],
+    "dark": ["#001c7f", "#b1400d", "#12711c", "#8c0800", "#591e71", "#592f0d", "#a23582", "#3c3c3c", "#b8850a",
+             "#006374"],
+    "colorblind": ["#0173b2", "#de8f05", "#029e73", "#d55e00", "#cc78bc", "#ca9161", "#fbafe4", "#949494", "#ece133",
+                   "#56b4e9"],
+}
+
+
+def _rgb(c):
+    from matplotlib.colors import to_rgb
+    return tuple(float(v) for v in to_rgb(c))
+
+
+def _desaturate(color, prop):
+    import colorsys
+    r, g, b = _rgb(color)
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return colorsys.hls_to_rgb(h, l, s * prop)
+
+
+# (seaborn's "deep6", "muted6", ...: the six colors of each palette that matplotlib's old six-color cycle had)
+for _k in list(_PALETTES):
+    _PALETTES[_k + "6"] = [_PALETTES[_k][i] for i in (0, 2, 3, 4, 8, 9)]
+del _k
+
+# matplotlib's qualitative colormaps and their sizes, as seaborn's MPL_QUAL_PALS: a palette of n of them is the
+# first n colors (n at most the size), each the colormap at linspace(0, 1, size)[i]
+_MPL_QUAL = {"tab10": 10, "tab20": 20, "tab20b": 20, "tab20c": 20, "Set1": 9, "Set2": 8, "Set3": 12, "Accent": 8,
+             "Paired": 12, "Pastel1": 9, "Pastel2": 8, "Dark2": 8}
+
+# (seaborn's own colormaps: rocket and icefire are here, as seaborn/cm.py lists them; the others not yet)
+_SEABORN_CMAPS = ("rocket", "mako", "flare", "crest", "vlag", "icefire")
+
+
+def _palette_refused(palette):
+    return _unsupported("color_palette(%r) (its palettes here: seaborn's deep, muted, pastel, bright, dark and "
+                        "colorblind (and their 6-color forms), hls, husl, ch: cubehelix strings, light:, dark: and "
+                        "blend: strings, rocket and icefire, matplotlib's colormaps (a name_d form too) and lists of "
+                        "colors; not yet mako, flare, crest or vlag)" % (palette,))
+
+
+def _blend_table(colors, n=256):
+    """matplotlib's LinearSegmentedColormap.from_list(colors) as its table of n RGB colors: each channel linearly
+    interpolated between the colors, evenly spaced over [0, 1] (_create_lookup_table, ported from Matplotlib
+    3.11.1's colors.py, matplotlib License)."""
+    rgb = np.array([_rgb(c) for c in colors], dtype=float)
+    x = np.linspace(0, 1, len(colors)) * (n - 1)
+    xind = (n - 1) * np.linspace(0, 1, n)
+    ind = np.searchsorted(x, xind)[1:-1]
+    distance = (xind[1:-1] - x[ind - 1]) / (x[ind] - x[ind - 1])
+    chans = []
+    for k in range(3):
+        y = rgb[:, k]
+        lut = np.concatenate([[y[0]], distance * (y[ind] - y[ind - 1]) + y[ind - 1], [y[-1]]])
+        chans.append(np.clip(lut, 0.0, 1.0).tolist())
+    return list(zip(*chans))
+
+
+def _mpl_palette(name, n):
+    """seaborn's mpl_palette: n colors of a colormap, the first n of a qualitative one (as _MPL_QUAL), else evenly
+    spaced inside it (linspace(0, 1, n + 2)[1:-1]); name_d is the map's first two colors blended into #333333 (_r_d
+    the other way)."""
+    if name.endswith("_d"):
+        sub = name[:-2]
+        rev = sub.endswith("_r")
+        if rev:
+            sub = sub[:-2]
+        cols = list(color_palette(sub, 2)) + [_rgb("#333333")]
+        cmap = _Cmap(_blend_table(cols[::-1] if rev else cols))
+    else:
+        base = name[:-2] if name.endswith("_r") else name
+        if base in _SEABORN_CMAPS:
+            if base not in ("rocket", "icefire"):
+                raise _palette_refused(name)
+            cmap = _Cmap(_seaborn_cmap(name))
+        else:
+            from matplotlib import colormaps
+            if name not in colormaps:
+                raise ValueError("%r is not a valid palette name" % (name,))
+            from _graphics import cmap_table
+            tab = cmap_table(name)
+            if tab is None:
+                mc = colormaps[name]
+                cmap = lambda t: mc(t)
+            else:
+                cmap = _Cmap([tuple(float(v) for v in c[:3]) for c in tab])
+    if name in _MPL_QUAL:
+        bins = np.linspace(0, 1, _MPL_QUAL[name])[:n]
+    else:
+        bins = np.linspace(0, 1, int(n) + 2)[1:-1]
+    return [tuple(float(v) for v in cmap(float(t))[:3]) for t in bins.tolist()]
+
+
+def _hls_palette(n, h=.01, l=.6, s=.65):
+    """seaborn's hls_palette: n hues evenly spaced from h around the HLS circle, at lightness l and saturation s."""
+    import colorsys
+    hues = np.linspace(0, 1, int(n) + 1)[:-1]
+    hues += h
+    hues %= 1
+    hues -= hues.astype(int)
+    return [tuple(float(v) for v in colorsys.hls_to_rgb(hi, l, s)) for hi in hues.tolist()]
+
+
+# (HUSL, the color space of seaborn's husl, light and dark palettes: the conversions seaborn uses, ported from
+# husl-python 2.1.0 as seaborn 0.13.2 vendors it in seaborn/external/husl.py, MIT License, Copyright (c) 2015
+# Alexei Boronine)
+_HUSL_M = ((3.2406, -1.5372, -0.4986), (-0.9689, 1.8758, 0.0415), (0.0557, -0.2040, 1.0570))
+_HUSL_M_INV = ((0.4124, 0.3576, 0.1805), (0.2126, 0.7152, 0.0722), (0.0193, 0.1192, 0.9505))
+_HUSL_REF_U, _HUSL_REF_V = 0.19784, 0.46834
+
+
+def _husl_max_chroma(L, H):
+    hrad = _math.radians(H)
+    sinH, cosH = _math.sin(hrad), _math.cos(hrad)
+    sub1 = _math.pow(L + 16, 3.0) / 1560896.0
+    sub2 = sub1 if sub1 > 0.008856 else L / 903.3
+    result = float("inf")
+    for m1, m2, m3 in _HUSL_M:
+        top = (0.99915 * m1 + 1.05122 * m2 + 1.14460 * m3) * sub2
+        rbottom = 0.86330 * m3 - 0.17266 * m2
+        lbottom = 0.12949 * m3 - 0.38848 * m1
+        bottom = (rbottom * sinH + lbottom * cosH) * sub2
+        for t in (0.0, 1.0):
+            C = L * (top - 1.05122 * t) / (bottom + 0.17266 * sinH * t)
+            if 0.0 < C < result:
+                result = C
+    return result
+
+
+def _husl_to_rgb(h, s, l):
+    """A HUSL color (hue in degrees, saturation and lightness 0 to 100) as RGB, clipped to [0, 1] as seaborn's."""
+    if l > 99.9999999:
+        L, C = 100, 0.0
+    elif l < 0.00000001:
+        L, C = 0.0, 0.0
+    else:
+        L, C = l, _husl_max_chroma(l, h) / 100.0 * s
+    # (LCh to Luv to XYZ to RGB)
+    hrad = _math.radians(h)
+    U, V = _math.cos(hrad) * C, _math.sin(hrad) * C
+    if L == 0:
+        xyz = [0.0, 0.0, 0.0]
+    else:
+        t = (L + 16.0) / 116.0
+        Y = _math.pow(t, 3.0) if _math.pow(t, 3.0) > 0.008856 else (116.0 * t - 16.0) / 903.3
+        varU = U / (13.0 * L) + _HUSL_REF_U
+        varV = V / (13.0 * L) + _HUSL_REF_V
+        X = 0.0 - (9.0 * Y * varU) / ((varU - 4.0) * varV - varU * varV)
+        Z = (9.0 * Y - (15.0 * varV * Y) - (varV * X)) / (3.0 * varV)
+        xyz = [X, Y, Z]
+    out = []
+    for row in _HUSL_M:
+        c = sum(a * b for a, b in zip(row, xyz))
+        c = 12.92 * c if c <= 0.0031308 else 1.055 * _math.pow(c, 1.0 / 2.4) - 0.055
+        out.append(float(np.clip(c, 0, 1)))
+    return tuple(out)
+
+
+def _rgb_to_husl(r, g, b):
+    """An RGB color as HUSL (hue, saturation, lightness)."""
+    lin = [_math.pow((c + 0.055) / 1.055, 2.4) if c > 0.04045 else c / 12.92 for c in (r, g, b)]
+    X, Y, Z = (sum(a * b for a, b in zip(row, lin)) for row in _HUSL_M_INV)
+    if X == Y == Z == 0.0:
+        L = U = V = 0.0
+    else:
+        varU = (4.0 * X) / (X + (15.0 * Y) + (3.0 * Z))
+        varV = (9.0 * Y) / (X + (15.0 * Y) + (3.0 * Z))
+        L = 116.0 * (_math.pow(Y, 1.0 / 3.0) if Y > 0.008856 else 7.787 * Y + 16.0 / 116.0) - 16.0
+        if L == 0.0:
+            U = V = 0.0
+        else:
+            U, V = 13.0 * L * (varU - _HUSL_REF_U), 13.0 * L * (varV - _HUSL_REF_V)
+    C = _math.pow(_math.pow(U, 2) + _math.pow(V, 2), 1.0 / 2.0)
+    H = _math.degrees(_math.atan2(V, U))
+    if H < 0.0:
+        H = 360.0 + H
+    if L > 99.9999999:
+        return H, 0.0, 100.0
+    if L < 0.00000001:
+        return H, 0.0, 0.0
+    return H, C / _husl_max_chroma(L, H) * 100.0, L
+
+
+def _husl_palette(n, h=.01, s=.9, l=.65):
+    """seaborn's husl_palette: n hues evenly spaced from h around the HUSL circle, at saturation s and lightness l."""
+    hues = np.linspace(0, 1, int(n) + 1)[:-1]
+    hues += h
+    hues %= 1
+    hues *= 359
+    return [_husl_to_rgb(hi, s * 99, l * 99) for hi in hues.tolist()]
+
+
+def _light_dark_table(color, reverse, light):
+    """seaborn's light_palette (light=True) or dark_palette as a colormap's table: color blended from a gray of its
+    hue (HUSL lightness 95 or 15, 15% of its saturation), or the other way with reverse."""
+    rgb = _rgb(color)
+    hue, sat, _ = _rgb_to_husl(*rgb)
+    gray = _husl_to_rgb(hue, .15 * sat, 95 if light else 15)
+    return _blend_table([rgb, gray] if reverse else [gray, rgb])
+
+
+def _light_dark_args(palette):
+    # ("light:<color>" or "dark:<color>", "_r" at the end reversed, as seaborn's color_palette reads them)
+    kind, color = palette.split(":")
+    reverse = color.endswith("_r")
+    return (color[:-2] if reverse else color), reverse, kind == "light"
+
+
+def _cubehelix_palette(n, start=0, rot=.4, gamma=1.0, hue=0.8, light=.85, dark=.15, reverse=False):
+    """seaborn's cubehelix_palette (as a list): n colors of the cubehelix colormap from light to dark."""
+    lut = _cubehelix_lut(start, rot, gamma, hue)
+    pal = [lut[min(255, max(0, int(x * 256)))] for x in np.linspace(light, dark, int(n)).tolist()]
+    return pal[::-1] if reverse else pal
+
+
+def color_palette(palette=None, n_colors=None, desat=None, as_cmap=False):
+    """A list of RGB tuples, as seaborn's: the current color cycle (palette=None), a seaborn palette's name ("deep",
+    ..., "deep6", ...), "hls", "husl", a "ch:" cubehelix, "light:", "dark:" or "blend:" string, seaborn's rocket or
+    icefire, a matplotlib colormap's name (a qualitative one's first colors, another's evenly spaced inside it), or
+    a list of colors; n_colors of them (a named palette's own number, else 6, unless given), cycled, desat times as
+    saturated."""
+    if as_cmap:
+        raise _unsupported("color_palette(as_cmap=True)")
+    if palette is None:
+        cols = [_rgb(c) for c in plt.rcParams["axes.prop_cycle"].by_key()["color"]]
+    elif isinstance(palette, str):
+        if n_colors is None:
+            # (a qualitative palette's own number of colors, else 6, as seaborn's QUAL_PALETTE_SIZES)
+            n_colors = len(_PALETTES[palette]) if palette in _PALETTES else _MPL_QUAL.get(palette, 6)
+        if palette in _PALETTES:
+            cols = [_rgb(c) for c in _PALETTES[palette]]
+        elif palette == "hls":
+            cols = _hls_palette(n_colors)
+        elif palette == "husl":
+            cols = _husl_palette(n_colors)
+        elif palette.startswith(("light:", "dark:")):
+            color, reverse, light = _light_dark_args(palette)
+            tab = _Cmap(_light_dark_table(color, reverse, light))
+            cols = [tuple(tab(t)) for t in np.linspace(0, 1, int(n_colors)).tolist()]
+        elif palette.lower() == "jet":
+            raise ValueError("No.")
+        elif palette.startswith("ch:"):
+            cols = _cubehelix_palette(n_colors, **_cubehelix_args(palette))
+        elif palette.startswith("blend:"):
+            _, spec = palette.split(":")
+            tab = _Cmap(_blend_table(spec.split(",")))
+            cols = [tuple(tab(t)) for t in np.linspace(0, 1, int(n_colors)).tolist()]
+        else:
+            try:
+                cols = _mpl_palette(palette, n_colors)
+            except (ValueError, KeyError):
+                raise ValueError("%r is not a valid palette name" % (palette,)) from None
+    else:
+        cols = [_rgb(c) for c in palette]
+    if n_colors is not None:
+        cols = [cols[i % len(cols)] for i in range(n_colors)]
+    if desat is not None:
+        cols = [_desaturate(c, desat) for c in cols]
+    return _Palette(cols)
+
+
+class _Palette(list):
+    """A list of colors that, as seaborn's, makes itself the color cycle in a with-block and restores the previous
+    one after."""
+
+    def __enter__(self):
+        self._orig = plt.rcParams["axes.prop_cycle"]
+        set_palette(self)
+        return self
+
+    def __exit__(self, *exc):
+        plt.rcParams["axes.prop_cycle"] = self._orig
+        return False
+
+    def as_hex(self):
+        return _Palette(["#%02x%02x%02x" % tuple(int(round(v * 255)) for v in c) for c in self])
+
+
+def set_palette(palette, n_colors=None, desat=None, color_codes=False):
+    """Make palette (anything color_palette takes) the color cycle of the plots that follow."""
+    cols = color_palette(palette, n_colors, desat)
+    plt.rcParams["axes.prop_cycle"] = _mpl.cycler("color", list(cols))
+
+
+def reset_defaults():
+    """matplotlib's own defaults again."""
+    _mpl.rcdefaults()
+
+
+def reset_orig():
+    """The parameters as they were before seaborn changed them: matplotlib's defaults here."""
+    _mpl.rcdefaults()
+
+
+def despine(fig=None, ax=None, top=True, right=True, left=False, bottom=False, offset=None, trim=False):
+    """Accepted; Sagebrush's Axes draw their frame whole, so nothing changes."""
+    return None
 
 
 # ---------------------------------------------------------------- data
@@ -815,6 +1164,1044 @@ def _barh_takes_align():
         return "align" in inspect.signature(plt.Axes.barh).parameters
     except (TypeError, ValueError, AttributeError):
         return False
+
+
+# ---------------------------------------------------------------- variables (barplot, scatterplot, heatmap)
+
+def _is_frame(d):
+    return hasattr(d, "columns") and hasattr(d, "iloc")
+
+
+def _is_series(d):
+    return hasattr(d, "iloc") and not hasattr(d, "columns")
+
+
+def _floats(v):
+    """A vector's values as floats, NaNs and Nones left out."""
+    if _is_series(v):
+        v = v.tolist()
+    elif hasattr(v, "tolist"):
+        v = np.asarray(v, dtype=float).ravel().tolist()
+    out = []
+    for x in v:
+        if x is None:
+            continue
+        x = float(x)
+        if x == x:
+            out.append(x)
+    return out
+
+
+def _name(v):
+    n = getattr(v, "name", None) if _is_series(v) else None
+    return None if n is None else str(n)
+
+
+def _column(data, key):
+    """data[key] for a DataFrame or a dict, or key itself when it is a vector."""
+    if isinstance(key, str) or isinstance(key, int) and data is not None and not hasattr(key, "__len__"):
+        if data is None:
+            raise ValueError("Could not interpret value `%s` for `x`. Value is a string, but `data` was not passed."
+                             % key)
+        try:
+            return data[key]
+        except (KeyError, IndexError, TypeError):
+            raise ValueError("Could not interpret value `%s` for parameter: it is not a column of `data`" % (key,))
+    return key
+
+
+def _wide(data):
+    """Wide-form data as [(label, values)]: one vector, or one group per column, key or row."""
+    if data is None:
+        return []
+    if _is_frame(data):
+        return [(str(c), _floats(data[c])) for c in data.columns]
+    if isinstance(data, dict):
+        return [(str(k), _floats(v)) for k, v in data.items()]
+    if _is_series(data):
+        return [(_name(data), _floats(data))]
+    if hasattr(data, "ndim") and data.ndim == 2:
+        return [(str(i), _floats(data[:, i])) for i in range(data.shape[1])]
+    seq = list(data)
+    if seq and all(hasattr(x, "__len__") and not isinstance(x, str) for x in seq):
+        return [(str(i), _floats(x)) for i, x in enumerate(seq)]
+    return [(None, _floats(seq))]
+
+
+def _variable(data, key):
+    """A variable's values as a list (None when not given), and its name."""
+    if key is None:
+        return None, None
+    v = _column(data, key)
+    name = key if isinstance(key, str) else _name(v)
+    return (v.tolist() if hasattr(v, "tolist") else list(v)), name
+
+
+def _variables(data, **roles):
+    """The variables' values as lists (None for one not given), lined up as seaborn's pandas DataFrame of them lines
+    them up: Series by their index (an index they don't all share: the union of them, sorted, a value one of them
+    lacks NaN), another vector by position; and their names."""
+    keys = list(roles.values())
+    raw = [None if k is None else _column(data, k) for k in keys]
+    if _is_frame(data):
+        for role, v in zip(roles, raw):
+            if v is not None and not _is_series(v) and len(v) and len(v) != len(data):
+                raise ValueError("Length of %s vectors must match length of `data` when both are used, but `data` "
+                                 "has length %d and the vector passed to `%s` has length %d."
+                                 % (type(v).__name__, len(data), role, len(v)))
+    # (a Series' name as seaborn takes it, str() of it: an unnamed one's "None")
+    names = [None if k is None else k if isinstance(k, str) else str(v.name) if _is_series(v) else None
+             for k, v in zip(keys, raw)]
+    series = [v for v in raw if v is not None and _is_series(v)]
+    idx = [list(v.index) for v in series]
+    if not idx or all(ix == idx[0] for ix in idx[1:]):
+        out = [None if v is None else v.tolist() if hasattr(v, "tolist") else list(v) for v in raw]
+        if idx:
+            for v in out:
+                if v is not None and len(v) != len(idx[0]):
+                    raise ValueError("array length %d does not match index length %d" % (len(v), len(idx[0])))
+        return out, names
+    if any(len(_builtins.set(ix)) != len(ix) for ix in idx):
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    union = []
+    for ix in idx:
+        union += [i for i in ix if i not in union]
+    try:
+        union = sorted(union)
+    except TypeError:
+        pass
+    out = []
+    for v in raw:
+        if v is None:
+            out.append(None)
+        elif _is_series(v):
+            got = dict(zip(list(v.index), v.tolist()))
+            out.append([got.get(i, _math.nan) for i in union])
+        else:
+            v = v.tolist() if hasattr(v, "tolist") else list(v)
+            if len(v) != len(union):
+                raise ValueError("array length %d does not match index length %d" % (len(v), len(union)))
+            out.append(v)
+    return out, names
+
+
+def _vertical(orient, x, y):
+    """Whether the categories run along x (the values up y), as seaborn infers it."""
+    if orient is not None:
+        o = str(orient).lower()
+        if o[:1] in ("v", "x"):
+            return True
+        if o[:1] in ("h", "y"):
+            return False
+        raise ValueError("`orient` must start with 'v' or 'h' or be None, but `%r` was passed." % (orient,))
+    return not (x is not None and y is None)
+
+
+def _same_length(*vectors):
+    """Raise seaborn's (pandas') ValueError when the given vectors (None for an absent one) differ in length."""
+    if len({len(v) for v in vectors if v is not None}) > 1:
+        raise ValueError("All arrays must be of the same length")
+
+
+def _xy(vert, pos, val):
+    return (pos, val) if vert else (val, pos)
+
+
+def _ax(ax):
+    return ax if ax is not None else plt.gca()
+
+
+def _hue_title(data, hue):
+    """The legend's title, as seaborn's: the hue variable's name (a column's, or a Series'), if it has one."""
+    name = hue if isinstance(hue, str) else _name(hue) if hue is not None else None
+    return {"title": name} if name else {}
+
+
+def _missing_value(v):
+    return v is None or (isinstance(v, float) and v != v)
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) or type(v).__name__ in (
+        "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float16", "float32", "float64")
+
+
+def _level_order(values, given=None):
+    """seaborn's categorical order for barplot and scatterplot: the given order, else the levels as they first
+    appear, sorted when they are all numbers."""
+    if given is not None:
+        return list(given)
+    out = []
+    for v in values:
+        if not _missing_value(v) and v not in out:
+            out.append(v)
+    if out and all(_is_number(v) for v in out):
+        out.sort()
+    return out
+
+
+# ---------------------------------------------------------------- estimates (barplot)
+
+def _estimate(vals, estimator):
+    """seaborn's estimate of a group's values: "mean" (the default), another name pandas' Series.agg takes (its "std",
+    "var" and "sem" with one degree of freedom less, "count" and "size" the number of values), another NumPy
+    function's name, or a callable."""
+    a = np.asarray(vals, dtype=float)
+    if callable(estimator):
+        return float(estimator(a))
+    if estimator in ("size", "count"):
+        return float(len(a))
+    if estimator in ("std", "var", "sem"):
+        if len(a) < 2:
+            return _math.nan
+        var = float(a.var(ddof=1))
+        return var if estimator == "var" else _math.sqrt(var) / _math.sqrt(len(a)) if estimator == "sem" \
+            else _math.sqrt(var)
+    f = getattr(np, estimator, None)
+    if f is None:
+        raise ValueError("%r is not an estimator Sagebrush's seaborn knows" % (estimator,))
+    return float(f(a))
+
+
+def _interval(vals, estimate, errorbar, estimator, n_boot, seed):
+    """(low, high) of seaborn's error bar for a group's values, or None: ("ci", level) a percentile bootstrap of the
+    estimator, resampled as seaborn does (a new generator from seed for each group); ("pi", level) the values'
+    percentile interval; ("sd", k) and ("se", k) k standard deviations or errors."""
+    if errorbar is None:
+        return None
+    if callable(errorbar):
+        lo, hi = errorbar(np.asarray(vals, dtype=float))
+        return float(lo), float(hi)
+    method, level = (errorbar, None) if isinstance(errorbar, str) else errorbar
+    if level is None:
+        level = {"ci": 95, "pi": 95, "sd": 1, "se": 1}.get(method)
+    if method not in ("ci", "pi", "sd", "se"):
+        raise ValueError("`errorbar` must be one of 'ci', 'pi', 'se', or 'sd', or a callable.")
+    a = np.asarray(vals, dtype=float)
+    n = len(a)
+    if n <= 1:
+        return None
+    if method == "sd":
+        h = float(a.std(ddof=1)) * level
+        return estimate - h, estimate + h
+    if method == "se":
+        h = float(a.std(ddof=1)) / _math.sqrt(n) * level
+        return estimate - h, estimate + h
+    if method == "pi":
+        lo, hi = np.percentile(a[~np.isnan(a)], [50 - level / 2, 50 + level / 2]).tolist()
+        return lo, hi
+    rng = seed if isinstance(seed, np.random.Generator) else np.random.default_rng(seed)
+    f = (lambda s: float(estimator(s))) if callable(estimator) else getattr(np, estimator)
+    boots = []
+    for _ in range(int(n_boot)):
+        idx = rng.integers(0, n, n, dtype=np.intp)
+        boots.append(f(a.take(idx)))
+    b = np.array(boots)
+    lo, hi = np.percentile(b[~np.isnan(b)], [50 - level / 2, 50 + level / 2]).tolist()
+    return lo, hi
+
+
+def barplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, estimator="mean",
+            errorbar=("ci", 95), n_boot=1000, seed=None, units=None, weights=None, orient=None, color=None,
+            palette=None, saturation=.75, fill=True, hue_norm=None, width=.8, dodge="auto", gap=0, log_scale=None,
+            native_scale=False, formatter=None, legend="auto", capsize=0, err_kws=None, ax=None, **kwargs):
+    """Each category's estimate (the mean of its values) as a bar, with an error bar (by default a 95% bootstrap
+    confidence interval, resampled as seaborn resamples it, so a seed gives seaborn's interval), as seaborn's
+    barplot; hue= splits each category's bar into one bar per level, side by side. Returns the Axes."""
+    for k, v in (("units", units), ("weights", weights), ("log_scale", log_scale), ("formatter", formatter)):
+        if v is not None:
+            raise _unsupported("barplot(%s=...)" % k)
+    if estimator is len:
+        estimator = "size"
+    ax = _ax(ax)
+    if hue is not None and not isinstance(hue, str) and hasattr(hue, "__len__") and len(hue) == 0:
+        hue = None  # (an empty vector: no hue, as seaborn leaves it out)
+    wide = redundant = dodge_needed = False
+    # (the categories, the values of each, and the hue levels)
+    if x is None and y is None:
+        groups = _wide(data)
+        vert = _vertical(orient, None, None)
+        cats = [lab if lab is not None else "0" for lab, _ in groups]
+        cells = {(c, None): v for c, (_, v) in zip(cats, groups)}
+        hlev = [None]
+        cn = vn = None
+        wide = True
+    else:
+        # (x, y and hue lined up as seaborn's DataFrame of them: Series by their index)
+        (xs_, ys_, hk), (xn_, yn_, _) = _variables(data, x=x, y=y, hue=hue)
+        if orient is None:
+            # (seaborn's inference: categories along the axis whose variable isn't numeric, else along x)
+            numx = xs_ is not None and all(_is_number(v) or _missing_value(v) for v in xs_)
+            numy = ys_ is not None and all(_is_number(v) or _missing_value(v) for v in ys_)
+            vert = not (numx and not numy) if ys_ is not None else False
+        else:
+            vert = _vertical(orient, x, y)
+        cat = x if vert else y
+        keys, cn = (xs_, xn_) if vert else (ys_, yn_)
+        vals, vn = (ys_, yn_) if vert else (xs_, xn_)
+        if keys is None:
+            keys = [0] * len(vals)
+        cats = _level_order(keys, order if order is not None else _known_order(data, cat))
+        _same_length(keys, vals, hk)
+        hlev = _level_order(hk, hue_order if hue_order is not None else _known_order(data, hue)) \
+            if hk is not None else [None]
+        if hk is not None:
+            # (seaborn's dodge="auto": side by side only when a category has more than one hue level, among all the
+            # rows; its legend="auto": none when the hue is the categories themselves, as strings)
+            pairs = [(k, h) for k, h in zip(keys, hk) if not _missing_value(k)]
+            dodge_needed = len(_builtins.set(k for k, _ in pairs)) != \
+                len(_builtins.set(p for p in pairs if not _missing_value(p[1])))
+            redundant = all(not _missing_value(k) and not _missing_value(h) and h == str(k) for k, h in zip(keys, hk))
+        cells = {}
+        for i, (k, v) in enumerate(zip(keys, vals)):
+            if _missing_value(k) or _missing_value(v) or (hk is not None and _missing_value(hk[i])):
+                continue
+            cells.setdefault((k, hk[i] if hk is not None else None), []).append(float(v))
+    # (the colors: a hue level's from the palette or the color cycle; wide data's columns each their own; else one)
+    if hlev != [None]:
+        if palette is None and color is not None:
+            # (seaborn's color= with hue=: a dark: palette to that color, with its FutureWarning)
+            from matplotlib.colors import to_hex
+            palette = "dark:%s" % (color if isinstance(color, str) else to_hex(color))
+            import warnings
+            warnings.warn("\n\nSetting a gradient palette using color= is deprecated and will be removed in v0.14.0. "
+                          "Set `palette='%s'` for the same effect.\n" % palette, FutureWarning, stacklevel=2)
+        if isinstance(palette, dict):
+            hcols = [_rgb(palette[h]) for h in hlev]
+        elif palette is None and len(hlev) > len(plt.rcParams["axes.prop_cycle"].by_key()["color"]):
+            hcols = list(color_palette("husl", len(hlev)))  # (more levels than the color cycle has: seaborn's husl)
+        else:
+            hcols = list(color_palette(palette, len(hlev)))
+        hcols = [_desaturate(c, saturation) if saturation < 1 and fill else c for c in hcols]
+    elif wide and color is None:
+        hcols = list(color_palette(palette, len(cats)))
+        hcols = [_desaturate(c, saturation) if saturation < 1 and fill else c for c in hcols]
+    else:
+        base = _rgb(color) if color is not None else _rgb(ax._color(None, True))
+        hcols = [_desaturate(base, saturation) if saturation < 1 and fill else base]
+    nh = len(hlev)
+    dodged = dodge_needed if dodge == "auto" else bool(dodge)
+    each = width / nh if dodged else width
+    ek = dict(err_kws or {})
+    ecol = ek.pop("color", ek.pop("c", ".26"))
+    elw = ek.pop("linewidth", ek.pop("lw", 1.5 * plt.rcParams["lines.linewidth"]))
+    cap = capsize / nh if dodged and capsize else capsize
+    for j, h in enumerate(hlev):
+        pos, est, errs = [], [], []
+        for i, c in enumerate(cats):
+            v = cells.get((c, h))
+            if not v:
+                continue
+            e = _estimate(v, estimator)
+            pos.append(i + ((j - (nh - 1) / 2) * each if dodged else 0))
+            est.append(e)
+            errs.append(_interval(v, e, errorbar, estimator, n_boot, seed))
+        if not pos:
+            continue
+        edges = [p - each * (1 - gap) / 2 for p in pos]
+        w = each * (1 - gap)
+        kw = dict(kwargs)
+        if fill:
+            kw.setdefault("color", [hcols[cats.index(c)] for c in cats if cells.get((c, h))] if wide and len(hcols) > 1
+                          else hcols[j])
+        else:
+            kw.setdefault("edgecolor", hcols[j])
+            kw.setdefault("color", "none")
+        if vert:
+            ax.bar(edges, est, width=w, align="edge", label=None if h is None else str(h), **kw)
+        else:
+            ax.barh(pos, est, height=w, label=None if h is None else str(h), **kw)
+        for p, iv in zip(pos, errs):
+            if iv is None:
+                continue
+            lo, hi = iv
+            if cap:
+                cw = cap / 2
+                ps = [p - cw, p + cw, _math.nan, p, p, _math.nan, p - cw, p + cw]
+                vs = [lo, lo, _math.nan, lo, hi, _math.nan, hi, hi]
+            else:
+                ps, vs = [p, p], [lo, hi]
+            px, py = _xy(vert, ps, vs)
+            ax.plot(px, py, color=ecol, linewidth=elw, **ek)
+    pos = list(range(len(cats)))
+    labels = [str(c) for c in cats]
+    if vert:
+        ax.set_xticks(pos, labels)
+        ax.set_xlim(-0.5, len(cats) - 0.5)
+        if cn:
+            ax.set_xlabel(cn)
+        if vn:
+            ax.set_ylabel(vn)
+    else:
+        ax.set_yticks(pos, labels)
+        ax.set_ylim(len(cats) - 0.5, -0.5)
+        if cn:
+            ax.set_ylabel(cn)
+        if vn:
+            ax.set_xlabel(vn)
+    if hlev != [None] and (not redundant if legend == "auto" else legend):
+        ax.legend(**_hue_title(data, hue))
+    return ax
+
+
+# ---------------------------------------------------------------- scatterplot and its hue colors
+
+def _cubehelix_lut(start=0.0, rot=0.4, gamma=1.0, hue=0.8):
+    """The 256 RGB colors of seaborn's cubehelix colormap: the helix sampled as matplotlib samples a colormap made of
+    functions (256 entries at j / 255), each channel clipped to [0, 1]."""
+    def channel(p0, p1, x):
+        xg = x ** gamma
+        a = hue * xg * (1 - xg) / 2
+        phi = 2 * _math.pi * (start / 3 + rot * x)
+        return min(1.0, max(0.0, xg + a * (p0 * _math.cos(phi) + p1 * _math.sin(phi))))
+    return [(channel(-0.14861, 1.78277, j / 255), channel(-0.29227, -0.90649, j / 255), channel(1.97294, 0.0, j / 255))
+            for j in range(256)]
+
+
+def _cubehelix_table(start=0.0, rot=0.4, gamma=1.0, hue=0.8, light=0.85, dark=0.15, reverse=False):
+    """seaborn's cubehelix colormap (as_cmap=True): 256 RGB colors from light to dark, each the colormap's entry
+    floor(256 x) at its x from light to dark."""
+    lut = _cubehelix_lut(start, rot, gamma, hue)
+    xs = np.linspace(light, dark, 256).tolist()
+    if reverse:
+        xs = xs[::-1]
+    return [lut[min(255, max(0, int(x * 256)))] for x in xs]
+
+
+_CUBEHELIX_ARGS = ("start", "rot", "gamma", "hue", "light", "dark")
+
+
+def _cubehelix_args(name):
+    """The arguments of a "ch:" palette string, as seaborn's _parse_cubehelix_args reads them: values in
+    cubehelix_palette's order (start, rot, gamma, hue, light, dark) or as s=, r=, g=, h=, l=, d= (or the full names),
+    "_r" at the end reversed."""
+    s = name[3:] if name.startswith("ch:") else name
+    kw = {}
+    rev = s.endswith("_r")
+    if rev:
+        s = s[:-2]
+    if not s:
+        return {"reverse": rev}
+    parts = s.split(",")
+    keys = {"s": "start", "r": "rot", "g": "gamma", "h": "hue", "l": "light", "d": "dark"}
+    named = {}
+    for part in parts:
+        if "=" in part:
+            k, v = part.split("=")
+            named[keys.get(k.strip(" "), k.strip(" "))] = float(v.strip(" "))
+    for i, part in enumerate(p for p in parts if "=" not in p):
+        if i >= len(_CUBEHELIX_ARGS):
+            raise _unsupported("color_palette's ch: string with more than six values")
+        kw[_CUBEHELIX_ARGS[i]] = float(part.strip(" "))
+    for k, v in named.items():
+        if k == "reverse":
+            kw[k] = v
+            continue
+        if k not in _CUBEHELIX_ARGS:
+            raise TypeError("cubehelix_palette() got an unexpected keyword argument %r" % (k,))
+        if k in kw:
+            raise TypeError("cubehelix_palette() got multiple values for argument %r" % (k,))
+        kw[k] = v
+    if rev:
+        kw["reverse"] = True
+    return kw
+
+
+class _Cmap:
+    """A continuous palette as a table of N RGB colors, looked up as matplotlib's ListedColormap: floor(N t), the
+    first entry below the range and the last above it."""
+
+    def __init__(self, table):
+        self.table = table
+
+    def __call__(self, t):
+        n = len(self.table)
+        return tuple(self.table[0 if t != t or t <= 0 else n - 1 if t >= 1 else min(n - 1, int(t * n))])
+
+
+def _seaborn_cmap(name):
+    """seaborn's own colormap (rocket, icefire, or either reversed with _r) as its table of 256 RGB colors."""
+    from seaborn._cm import TABLES
+    rev = name.endswith("_r")
+    tab = list(TABLES[name[:-2] if rev else name])
+    return tab[::-1] if rev else tab
+
+
+def _continuous(palette):
+    """The colormap a numeric hue (or a heatmap) is drawn with: seaborn's default cubehelix ("ch:"), another "ch:"
+    string, "hls", "husl", a "light:", "dark:" or "blend:" string, seaborn's rocket or icefire, or a matplotlib
+    colormap or its name."""
+    if palette is None:
+        palette = "ch:"
+    if hasattr(palette, "N") and callable(palette):
+        return _Cmap([tuple(float(v) for v in palette(i)[:3]) for i in range(palette.N)])
+    if isinstance(palette, str):
+        if palette.startswith("ch:"):
+            return _Cmap(_cubehelix_table(**_cubehelix_args(palette)))
+        # (seaborn's other palettes as colormaps: hls and husl 256 colors around their circles, light:, dark: and
+        # blend: strings blended over 256)
+        if palette == "hls":
+            return _Cmap(_hls_palette(256))
+        if palette == "husl":
+            return _Cmap(_husl_palette(256))
+        if palette.startswith(("light:", "dark:")):
+            return _Cmap(_light_dark_table(*_light_dark_args(palette)))
+        if palette.startswith("blend:"):
+            return _Cmap(_blend_table(palette.split(":")[1].split(",")))
+        if palette in ("rocket", "icefire", "rocket_r", "icefire_r"):
+            return _Cmap(_seaborn_cmap(palette))
+        from matplotlib import colormaps
+        name, rev = (palette[:-2], True) if palette.endswith("_r") and palette[:-2] in colormaps else (palette, False)
+        if name in colormaps:
+            from _graphics import cmap_table
+            tab = cmap_table(name)
+            if tab is not None:
+                tab = [tuple(float(v) for v in c[:3]) for c in tab]
+                return _Cmap(tab[::-1] if rev else tab)
+        # (a colormap seaborn makes that isn't here yet: refused by name, not called unknown)
+        base = palette[:-2] if palette.endswith("_r") else palette
+        if base in _SEABORN_CMAPS:
+            raise _unsupported("color_palette(%r, as_cmap=True) (its colormaps here: hls, husl, ch: cubehelix, "
+                               "light:, dark: and blend: strings, rocket, icefire and matplotlib's colormaps)"
+                               % (palette,))
+    raise ValueError("%r is not a colormap Sagebrush's seaborn can draw with" % (palette,))
+
+
+def _qualitative(palette):
+    # (seaborn's QUAL_PALETTES: its own palettes and matplotlib's qualitative colormaps, by name)
+    return isinstance(palette, str) and (palette in _PALETTES or palette in _MPL_QUAL)
+
+
+def _bad_or(cmap, t):
+    # (a value the norm masks, a nonpositive one under LogNorm: the colormap's "bad" color, (0, 0, 0, 0))
+    if t is None:
+        return (0.0, 0.0, 0.0, 0.0)
+    try:
+        if np.ma.is_masked(t):
+            return (0.0, 0.0, 0.0, 0.0)
+    except AttributeError:
+        pass
+    t = float(t)
+    return (0.0, 0.0, 0.0, 0.0) if t != t else cmap(t)
+
+
+def _hue_mapping(values, palette=None, order=None, norm=None):
+    """(levels, {level: color}, numeric, color of a value) for a hue variable (all its values, those of rows not
+    drawn too), as seaborn maps it: numbers (unless the palette is qualitative, a list or a dict) along a continuous
+    colormap through hue_norm (a Normalize, LogNorm, ..., or (vmin, vmax); unset bounds from the values), hue_order
+    not used; else one color per level: the color cycle when it has enough colors (else seaborn's husl palette), a
+    named palette, a list (cycled) or a dict (its colors' alpha kept)."""
+    present = [v for v in values if not _missing_value(v)]
+    numeric = bool(present) and all(_is_number(v) for v in present) and not isinstance(palette, (list, tuple, dict)) \
+        and not _qualitative(palette)
+    if numeric:
+        from matplotlib.colors import Normalize
+        levels = sorted(_builtins.set(float(v) if isinstance(v, float) else v for v in present))
+        cmap = _continuous(palette)
+        if norm is None:
+            norm = Normalize()
+        elif isinstance(norm, tuple):
+            norm = Normalize(*norm)
+        elif not (hasattr(norm, "autoscale_None") and callable(norm)):
+            raise ValueError("``hue_norm`` must be None, tuple, or Normalize object.")
+        if not norm.scaled():
+            norm(np.asarray(present))
+        # (the levels normalized together, as seaborn's lookup table; another value, a legend's tick, alone)
+        look = {v: _bad_or(cmap, t) for v, t in zip(levels, np.atleast_1d(norm(np.asarray(levels))).tolist())}
+
+        def color(v):
+            return look[v] if v in look else _bad_or(cmap, norm(v))
+        return levels, look, True, color
+    levels = _level_order(values, order)
+    n = len(levels)
+    if isinstance(palette, dict):
+        missing = [v for v in levels if v not in palette]
+        if missing:
+            raise ValueError("The palette dictionary is missing keys: {%s}" % ", ".join(repr(v) for v in missing))
+        from matplotlib.colors import to_rgba
+        look = {v: tuple(float(c) for c in to_rgba(palette[v])) for v in levels}
+    else:
+        if palette is None:
+            cycle = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+            cols = color_palette(None, n) if n <= len(cycle) else color_palette("husl", n)
+        elif isinstance(palette, (list, tuple)):
+            if len(palette) < n:
+                import warnings
+                warnings.warn("The palette list has fewer values (%d) than needed (%d) and will cycle, which may "
+                              "produce an uninterpretable plot." % (len(palette), n), UserWarning, stacklevel=3)
+            cols = [_rgb(palette[i % len(palette)]) for i in range(n)]
+        else:
+            cols = color_palette(palette, n)
+        # (a level hue_order lists twice takes its last color, as seaborn's dict of them)
+        look = {v: tuple(cols[i]) for i, v in enumerate(levels)}
+    return levels, look, False, None
+
+
+# (matplotlib's MaxNLocator with its default steps, as seaborn's brief legends take it with nbins=6: ported from
+# Matplotlib 3.11.1's ticker.py and transforms.py, matplotlib License)
+_MAXN_STEPS = (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10)
+
+
+def _nonsingular(vmin, vmax, expander=1e-13, tiny=1e-14):
+    # (matplotlib.transforms.nonsingular: a range of no width widened a little each way)
+    if not (_math.isfinite(vmin) and _math.isfinite(vmax)):
+        return -expander, expander
+    if vmax < vmin:
+        vmin, vmax = vmax, vmin
+    maxabs = max(abs(vmin), abs(vmax))
+    if maxabs < (1e6 / tiny) * 2.2250738585072014e-308:  # (the smallest normal double, numpy.finfo(float).tiny)
+        return -expander, expander
+    if vmax - vmin <= maxabs * tiny:
+        if vmax == 0 and vmin == 0:
+            return -expander, expander
+        vmin -= expander * abs(vmin)
+        vmax += expander * abs(vmax)
+    return vmin, vmax
+
+
+def _max_n_ticks(vmin, vmax, nbins=6):
+    """MaxNLocator(nbins=nbins).tick_values(vmin, vmax): the nicest steps of 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times
+    a power of ten giving at most nbins intervals and at least two ticks in the range, ticks just outside it too."""
+    vmin, vmax = _nonsingular(float(vmin), float(vmax))
+    dv = abs(vmax - vmin)
+    meanv = (vmax + vmin) / 2
+    offset = 0 if abs(meanv) / dv < 100 else _math.copysign(10 ** (_math.log10(abs(meanv)) // 1), meanv)
+    scale = 10 ** (_math.log10(dv / nbins) // 1)
+    _vmin, _vmax = vmin - offset, vmax - offset
+    extended = [0.1 * v for v in _MAXN_STEPS[:-1]] + list(_MAXN_STEPS) + [10 * _MAXN_STEPS[1]]
+    steps = [v * scale for v in extended]
+    raw = (_vmax - _vmin) / nbins
+    istep = [i for i, v in enumerate(steps) if v >= raw][0]
+
+    def close(ms, edge, step):
+        # (matplotlib's _Edge_integer.closeto: more slop when the offset is large for the step)
+        if offset:
+            tol = min(0.4999, max(1e-10, 10 ** (_math.log10(abs(offset) / step) - 12)))
+        else:
+            tol = 1e-10
+        return abs(ms - edge) < tol
+    for step in steps[:istep + 1][::-1]:
+        best_vmin = (_vmin // step) * step
+        d, m = divmod(_vmin - best_vmin, step)
+        low = d + 1 if close(m / step, 1, step) else d
+        d, m = divmod(_vmax - best_vmin, step)
+        high = d if close(m / step, 0, step) else d + 1
+        ticks = np.arange(low, high + 1) * step + best_vmin
+        if int(((ticks <= _vmax) & (ticks >= _vmin)).sum()) >= 2:
+            break
+    return (ticks + offset).tolist()
+
+
+def _scalar_labels(locs, limits):
+    """matplotlib's ScalarFormatter(useOffset=False, scientific=False).format_ticks(locs) on an axis viewing
+    limits: every label with the fewest decimals that tell the ticks apart to a thousandth of their range."""
+    if not locs:
+        return []
+    a = np.asarray(list(locs) + ([] if len(locs) >= 2 else list(limits)), dtype=float)
+    rng = float(np.max(a) - np.min(a))
+    if rng == 0:
+        rng = float(np.max(np.abs(a)))
+    if rng == 0:
+        rng = 1
+    if len(locs) < 2:
+        a = a[:-2]
+    oom = int(_math.floor(_math.log10(rng)))
+    sigfigs = max(0, 3 - oom)
+    thresh = 1e-3 * 10 ** oom
+    while sigfigs >= 0:
+        if float(np.abs(a - np.round(a, decimals=sigfigs)).max()) < thresh:
+            sigfigs -= 1
+        else:
+            break
+    sigfigs += 1
+    out = []
+    for x in locs:
+        x = float(x)
+        if abs(x) < 1e-8:
+            x = 0
+        t = "%1.*f" % (sigfigs, x)
+        # (matplotlib's minus sign, axes.unicode_minus)
+        out.append(t.replace("-", "\u2212") if plt.rcParams.get("axes.unicode_minus", True) else t)
+    return out
+
+
+def _brief_levels(levels, integer):
+    """seaborn's brief legend of a numeric variable (locator_to_legend_entries): MaxNLocator(nbins=6)'s ticks over
+    the levels' range, as the variable's type (an integer one's truncated), those inside the range, and their labels
+    as ScalarFormatter writes them."""
+    limits = (min(levels), max(levels))
+    ticks = _max_n_ticks(*limits)
+    if integer:
+        ticks = [int(t) for t in ticks]
+    ticks = [t for t in ticks if limits[0] <= t <= limits[1]]
+    return ticks, _scalar_labels(ticks, limits)
+
+
+class _Handle:
+    """A legend entry's marker: the primitive the legend draws for it."""
+
+    def __init__(self, prim):
+        self._prim = prim
+
+
+def _categories(values):
+    """A variable's levels as seaborn draws a categorical (not numeric) one on an axis, in the order they first
+    come, each at its index; None for a numeric variable."""
+    present = [v for v in values if not _missing_value(v)]
+    if not present or all(_is_number(v) for v in present):
+        return None
+    return _level_order(present)
+
+
+def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, palette=None, hue_order=None,
+                hue_norm=None, sizes=None, size_order=None, size_norm=None, markers=True, style_order=None,
+                legend="auto", ax=None, **kwargs):
+    """y against x as points, as seaborn's scatterplot: one color per hue level (the color cycle, or a palette), or,
+    for a numeric hue, a color along seaborn's cubehelix colormap; white edges on filled markers; strings on an axis
+    as categories, at 0, 1, ... in the order they come. Returns the Axes."""
+    if size is not None or style is not None:
+        raise _unsupported("scatterplot's size and style")
+    ax = _ax(ax)
+    if hue is not None and not isinstance(hue, str) and hasattr(hue, "__len__") and len(hue) == 0:
+        hue = None  # (an empty vector: no hue, as seaborn leaves it out)
+    (xs, ys, hs), (xn, yn, hn) = _variables(data, x=x, y=y, hue=hue)
+    if xs is None and ys is None:
+        raise _unsupported("scatterplot(data) without x= and y=")
+    if xs is None:
+        xs = list(range(len(ys)))
+    if ys is None:
+        ys = list(range(len(xs)))
+    _same_length(xs, ys, hs)
+    xcat, ycat = _categories(xs), _categories(ys)
+    rows = [i for i in range(len(xs)) if not _missing_value(xs[i]) and not _missing_value(ys[i])
+            and (hs is None or not _missing_value(hs[i]))]
+    px = [xcat.index(xs[i]) if xcat else float(xs[i]) for i in rows]
+    py = [ycat.index(ys[i]) if ycat else float(ys[i]) for i in rows]
+    kw = dict(kwargs)
+    s = kw.pop("s", None)
+    s_list = s is not None and not isinstance(s, str) and hasattr(s, "__len__")
+    if s_list:
+        area = float(np.percentile(np.asarray(s, dtype=float), 10)) if len(s) else 0.0
+    else:
+        area = float(s) if s is not None else plt.rcParams["lines.markersize"] ** 2
+    lw = kw.pop("linewidth", kw.pop("linewidths", kw.pop("lw", None)))
+    if lw is None:
+        # (seaborn's: 0.08 times the root of the markers' area, of their 10th percentile for sizes given per point)
+        lw = 0.08 * _math.sqrt(area)
+    marker = kw.pop("marker", None)
+    # (white edges only on a filled marker, as seaborn's, which takes the marker as "o" when not given (the points
+    # are drawn with rcParams["scatter.marker"]): a marker of lines takes its face color, matplotlib's own default,
+    # with no warning; an edge color given is passed on as given)
+    from matplotlib.pyplot import _unfilled
+    ec = kw.pop("edgecolor", kw.pop("edgecolors", kw.pop("ec", None if _unfilled(marker or "o") else "w")))
+    alpha = kw.pop("alpha", None)
+    label = kw.pop("label", None)
+    color = kw.pop("color", None)
+    c = kw.pop("c", None)
+    if isinstance(c, str) and color is None:
+        color, c = c, None
+    if kw:
+        raise _unsupported("scatterplot(%s=...)" % sorted(kw)[0])
+    sz = list(s) if s_list else area
+    from matplotlib.colors import to_hex
+
+    def hexa(col):
+        # (a color with its alpha when it has one below 1, as a dict palette's RGBA colors keep theirs)
+        return to_hex(col, keep_alpha=True) if len(col) == 4 and col[3] < 1 else to_hex(col)
+    look = None
+    if hs is not None:
+        levels, look, numeric, hue_color = _hue_mapping(
+            hs, palette, hue_order if hue_order is not None else _known_order(data, hue), hue_norm)
+        key = (lambda v: float(v) if isinstance(v, float) else v) if numeric else (lambda v: v)
+        # (a value hue_order leaves out is drawn as seaborn draws it: in (0, 0, 0, 0), no face, its edge still drawn;
+        # alpha= replaces that color's alpha as any other's, as matplotlib's, so then it is black)
+        left_out = "none" if alpha is None else "#000000"
+        cols = [hexa(look[key(hs[i])]) if key(hs[i]) in look else left_out for i in rows]
+        ax.scatter(px, py, s=sz, c=cols, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
+    elif c is not None and color is None:
+        # (colors or values per point, passed to matplotlib as seaborn passes them)
+        ax.scatter(px, py, s=sz, c=c, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
+    else:
+        col = _rgb(color) if color is not None else _rgb(ax._color(None, True))
+        ax.scatter(px, py, s=sz, color=col, marker=marker, alpha=alpha, edgecolors=ec, linewidths=lw, label=label)
+    for cats, ticks in ((xcat, ax.set_xticks), (ycat, ax.set_yticks)):
+        if cats:
+            ticks(list(range(len(cats))), [str(v) for v in cats])
+    if xn:
+        ax.set_xlabel(xn)
+    if yn:
+        ax.set_ylabel(yn)
+    if legend and isinstance(legend, str) and legend not in ("auto", "brief", "full"):
+        raise ValueError("`legend` must be 'auto', 'brief', 'full', or a boolean.")
+    if look is not None and legend:
+        # (an entry per level, titled with the hue variable's name; a numeric hue's "brief" legend, as "auto" makes
+        # it for more than six levels, MaxNLocator's ticks over the levels' range instead, seaborn's rule)
+        if numeric and (legend == "brief" or (legend in (True, "auto") and len(levels) > 6)):
+            integer = all(isinstance(hs[i], (int, np.integer)) and not isinstance(hs[i], bool) for i in range(len(hs)))
+            entries, texts = _brief_levels(levels, integer)
+            colors = [hue_color(v) for v in entries]
+        else:
+            texts, colors = [str(v) for v in levels], [look[v] for v in levels]
+        # (one entry per label, where it first comes, in the color of the last with it, as seaborn's legend data
+        # keyed by the label: an integer variable's truncated ticks repeat, as may a level hue_order lists twice)
+        by_label = {}
+        for t, col in zip(texts, colors):
+            by_label[t] = col
+        texts, colors = list(by_label), list(by_label.values())
+        if texts:
+            # (seaborn's legend markers take the plot's keywords: a label among them, or sizes per point, raise there)
+            if label is not None:
+                raise TypeError("seaborn.utils._scatter_legend_artist() got multiple values for keyword argument "
+                                "'label'")
+            if s_list:
+                raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+            from _graphics import Points
+            r = _math.sqrt(area) * (100 / 72) / 2
+            # (each marker's alpha: alpha= if given, else its color's own)
+            handles = [_Handle(Points([], [], marker=marker or "o", size=r,
+                                      color=hexa(tuple(col[:3]) + (alpha,) if alpha is not None else col),
+                                      edgecolor=to_hex(_rgb(ec)) if ec not in (None, "none", "face") else None))
+                       for col in colors]
+            ax.legend(handles, texts, **({"title": hn} if hn else {}))
+    return ax
+
+
+# ---------------------------------------------------------------- example datasets
+
+_DATASET_SOURCE = "https://raw.githubusercontent.com/mwaskom/seaborn-data/master"
+
+
+def load_dataset(name, cache=True, data_home=None, **kws):
+    """One of seaborn's example datasets ("tips", "titanic", "mpg", ...) as a DataFrame, read as seaborn reads it:
+    from seaborn's data repository online, <name>.csv. Sagebrush's Python reaches the network only through the
+    folder's data snapshot (urllib.request), so a dataset that isn't in it raises URLError saying the download
+    couldn't be made. seaborn also makes some columns ordered categoricals (tips' day, for one); here the columns
+    stay strings, and barplot and scatterplot take seaborn's ordered levels for tips, titanic, diamonds and exercise
+    when given the frame returned."""
+    if _is_frame(name):
+        raise TypeError("This function accepts only strings (the name of an example dataset). You passed a pandas "
+                        "DataFrame. If you have your own dataset, it is not necessary to use this function before "
+                        "plotting.")
+    import io
+    import pandas as pd
+    from urllib.request import urlopen
+    from urllib.error import URLError
+    url = "%s/%s.csv" % (_DATASET_SOURCE, name)
+    try:
+        with urlopen(url) as r:
+            text = r.read().decode("utf-8")
+    except URLError as e:
+        raise URLError("seaborn's example dataset %r is downloaded from %s, which Sagebrush can't do here (%s)"
+                       % (name, url, getattr(e, "reason", e))) from None
+    df = pd.read_csv(io.StringIO(text), **kws)
+    if len(df) and all(_missing_value(v) for v in df.iloc[-1].tolist()):  # (a last row of nothing, dropped)
+        df = df.iloc[:-1]
+    orders = _DATASET_ORDERS.get(name)
+    if orders:
+        import weakref
+        _LOADED.append((weakref.ref(df), orders))
+        del _LOADED[:-16]
+    return df
+
+
+# (the ordered levels seaborn's load_dataset gives some datasets' columns, as ordered categoricals there: used here
+# as those columns' order when the frame returned is plotted)
+_DATASET_ORDERS = {
+    "tips": {"day": ["Thur", "Fri", "Sat", "Sun"], "sex": ["Male", "Female"], "time": ["Lunch", "Dinner"],
+             "smoker": ["Yes", "No"]},
+    "exercise": {"time": ["1 min", "15 min", "30 min"], "kind": ["rest", "walking", "running"],
+                 "diet": ["no fat", "low fat"]},
+    "titanic": {"class": ["First", "Second", "Third"], "deck": list("ABCDEFG")},
+    "diamonds": {"color": list("DEFGHIJ"), "clarity": ["IF", "VVS1", "VVS2", "VS1", "VS2", "SI1", "SI2", "I1"],
+                 "cut": ["Ideal", "Premium", "Very Good", "Good", "Fair"]},
+}
+_LOADED = []
+
+
+def _known_order(data, key):
+    """The ordered levels of column key of a frame load_dataset returned, or None."""
+    if not isinstance(key, str) or data is None:
+        return None
+    for ref, orders in _LOADED:
+        if ref() is data:
+            return orders.get(key)
+    return None
+
+
+def get_dataset_names():
+    """The names of seaborn's example datasets: seaborn reads them from its data repository's page online, which
+    Sagebrush can't download here."""
+    from urllib.error import URLError
+    raise URLError("seaborn's dataset names are read from https://github.com/mwaskom/seaborn-data, which "
+                   "Sagebrush can't download here")
+
+
+# ---------------------------------------------------------------- heatmap
+
+def _heat_table(cmap):
+    """A colormap given to heatmap as a table of RGB colors: a matplotlib colormap's name (or name_r), seaborn's
+    rocket or icefire, a "ch:" cubehelix, a list of colors, or a matplotlib.colors colormap."""
+    if isinstance(cmap, (list, tuple)):
+        return [tuple(_rgb(c)) for c in cmap]
+    if isinstance(cmap, str) and (cmap in ("hls", "husl") or cmap.startswith(("light:", "dark:", "blend:"))):
+        # (seaborn's heatmap takes a colormap's name, not these palette strings: matplotlib's KeyError)
+        raise KeyError("%r is not a valid value for colormap." % (cmap,))
+    if isinstance(cmap, str) or (hasattr(cmap, "N") and callable(cmap)):
+        return _continuous(cmap).table
+    raise ValueError("cmap=%r is not a colormap Sagebrush's seaborn can draw" % (cmap,))
+
+
+def _luminance(c):
+    """The relative luminance of an RGB color (WCAG's, as seaborn's relative_luminance)."""
+    lin = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c[:3]]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _ticks_every(n, length_in, fontsize):
+    """seaborn's automatic tick labels: every k-th, so that they fit at one font height each."""
+    most = int(length_in // (fontsize / 72))
+    if most < 1:
+        return 0
+    return n // most + 1
+
+
+class _HeatMappable:
+    """What heatmap's colorbar reads: its colormap and range."""
+
+    def __init__(self, tab, vmin, vmax, ax):
+        from matplotlib.colors import ListedColormap, to_hex
+        self.cmap = ListedColormap([to_hex(c) for c in tab])
+        self._clim, self._ax = (vmin, vmax), ax
+
+    def get_clim(self):
+        return self._clim
+
+    def get_cmap(self):
+        return self.cmap
+
+
+def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False, annot=None, fmt=".2g",
+            annot_kws=None, linewidths=0, linecolor="white", cbar=True, cbar_kws=None, cbar_ax=None, square=False,
+            xticklabels="auto", yticklabels="auto", mask=None, ax=None, **kwargs):
+    """A matrix as a grid of colored cells, as seaborn's heatmap: row i, column j is the cell from (j, i) to
+    (j + 1, i + 1), the first row at the top; the colors span vmin to vmax (the data's range unless given, or its 2nd
+    to 98th percentiles with robust=True), seaborn's rocket colormap unless given (icefire with center=); center= sets
+    the color in the middle; annot=True writes each value (with fmt) in a color that stands out from its cell's; a
+    colorbar beside it. Returns the Axes."""
+    if kwargs:
+        raise _unsupported("heatmap(%s=...)" % sorted(kwargs)[0])
+    if _is_frame(data):
+        rows = [str(v) for v in list(data.index)]
+        cols = [str(v) for v in list(data.columns)]
+        raw = np.asarray(data.to_numpy())
+        values = np.asarray(raw, dtype=float)
+        rname = getattr(data.index, "name", None)
+        cname = getattr(data.columns, "name", None)
+    else:
+        raw = np.asarray(data)
+        values = np.asarray(raw, dtype=float)
+        if values.ndim != 2:
+            raise ValueError("Must pass 2-d input. shape=%s" % (values.shape,))
+        rows = [str(i) for i in range(values.shape[0])]
+        cols = [str(j) for j in range(values.shape[1])]
+        rname = cname = None
+    nr, nc = values.shape
+    hidden = np.isnan(values)
+    if mask is not None:
+        m = np.asarray(mask.to_numpy() if _is_frame(mask) else mask, dtype=bool)
+        if m.shape != values.shape:
+            raise ValueError("Mask must have the same shape as data.")
+        hidden = hidden | m
+    shown = values[~hidden]
+    if vmin is None:
+        vmin = float(np.percentile(shown, 2)) if robust and shown.size else float(shown.min()) if shown.size else 0.0
+    if vmax is None:
+        vmax = float(np.percentile(shown, 98)) if robust and shown.size else float(shown.max()) if shown.size else 1.0
+    vmin, vmax = float(vmin), float(vmax)
+    if cmap is None:
+        tab = _seaborn_cmap("icefire" if center is not None else "rocket")
+    else:
+        tab = _heat_table(cmap)
+    if center is not None:
+        # (as seaborn: the part of the colormap from center - r to center + r, r the larger distance from center to
+        # vmin or vmax, resampled to 256 colors, so that center has the colormap's middle color)
+        base = _Cmap(tab)
+        r = max(vmax - center, center - vmin)
+        lo, hi = center - r, center + r
+        # (no range at all, every value the center: matplotlib's Normalize maps both ends to 0)
+        cmin, cmax = ((vmin - lo) / (hi - lo), (vmax - lo) / (hi - lo)) if hi > lo else (0.0, 0.0)
+        tab = [base(t) for t in np.linspace(cmin, cmax, 256).tolist()]
+    cm = _Cmap(tab)
+    ax = _ax(ax)
+    from matplotlib.colors import to_hex
+    span = vmax - vmin
+    rects, colors, texts = [], [], []
+    for i in range(nr):
+        for j in range(nc):
+            if hidden[i, j]:
+                continue
+            v = float(values[i, j])
+            c = cm((v - vmin) / span if span else 0.0)
+            rects.append((j, i, 1, 1))
+            colors.append(to_hex(c))
+            texts.append((j + 0.5, i + 0.5, c, i, j))
+    from _graphics import Rects
+    edge = to_hex(_rgb(linecolor)) if linewidths else None
+    # (the cells' edges linewidths points wide, as matplotlib's QuadMesh draws them; none at 0)
+    ax._add(Rects(rects, colors=colors, color=colors[0] if colors else None, edgecolor=edge,
+                  linewidth=float(linewidths) if linewidths else None))
+    ax.set_xlim(0, nc)
+    ax.set_ylim(nr, 0)
+    if annot is not None and annot is not False:
+        # (the values as given, integers kept integers, so a "d" format writes them, as seaborn's)
+        labels = raw if annot is True else np.asarray(annot.to_numpy() if _is_frame(annot) else annot)
+        if labels.shape != values.shape:
+            raise ValueError("`data` and `annot` must have same shape.")
+        kws = dict(annot_kws or {})
+        for x, y, c, i, j in texts:
+            val = labels[i, j]
+            val = val.item() if hasattr(val, "item") else val
+            col = kws.get("color", ".15" if _luminance(c) > 0.408 else "w")
+            ax.text(x, y, ("{:" + fmt + "}").format(val), color=col, ha="center", va="center",
+                    fontsize=kws.get("fontsize", kws.get("size", 10)))
+    # (tick labels: every one, every k-th to fit (auto), none (False), every k-th (an int), or the given list)
+    fig = getattr(ax, "figure", None)
+    try:
+        fw, fh = (float(v) for v in fig.get_size_inches())
+    except AttributeError:
+        fw, fh = (float(v) for v in plt.rcParams["figure.figsize"])
+    box = ax.get_position()
+    for axis, labels, given, n, length in (("x", cols, xticklabels, nc, fw * (box.x1 - box.x0)),
+                                           ("y", rows, yticklabels, nr, fh * (box.y1 - box.y0))):
+        if given is True:
+            every = 1
+        elif given is False:
+            every = 0
+        elif isinstance(given, int):
+            every = given
+        elif isinstance(given, str) and given == "auto":
+            every = _ticks_every(n, length, 10)
+        else:
+            # (the labels given: one per row or column from the first, as many as there are, as seaborn's)
+            labels, every = [str(s) for s in given], 1
+            n = len(labels)
+        pos = [k + 0.5 for k in range(0, n, every)] if every else []
+        labs = labels[::every] if every else []
+        if axis == "x":
+            ax.set_xticks(pos, labs)
+        else:
+            ax.set_yticks(pos, labs)
+    if cname is not None:
+        ax.set_xlabel(str(cname))
+    if rname is not None:
+        ax.set_ylabel(str(rname))
+    if square:
+        ax.set_aspect("equal")
+    if cbar:
+        art = _HeatMappable(tab, vmin, vmax, ax)
+        (fig if fig is not None else plt.gcf()).colorbar(art, cax=cbar_ax, ax=None if cbar_ax is not None else ax,
+                                                          **(cbar_kws or {}))
+    return ax
 
 
 # (a FacetGrid's or JointGrid's missing public attribute says it is not in Sagebrush yet; a name the module lacks keeps
