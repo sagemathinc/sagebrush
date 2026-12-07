@@ -135,3 +135,30 @@ print(Matrix([[1, 2], [3, 4]])[[1, 1, 0], [0, 0]])
     "",
   ].join("\n"));
 });
+
+test("sympy: exact negative integer powers, round of an exact number, diff of a constant and diff's (symbol, order) pairs, and Float's exponent form, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Integer, Float, diff
+from sympy.abc import X, Y
+for v in [1e-4, 1e-5, 9.99e-5, 1.5e-5, 1e15, 1e14, 123456789012345.0, 1e16, 0.0001234]:
+    print(Float(v), X + Float(v))
+print(Integer(3)**-2, Integer(2)**-1, (-2)**Integer(-3), 2**Integer(-2), (X + 1).subs(X, 2)**-2)
+print(round((X/3).subs(X, 1), 4), round((7*X/2).subs(X, 1)), round((5*X/2).subs(X, 1)), round((-X/3).subs(X, 1), 2))
+print(diff(3), diff(3, X), diff(X**4, (X, 2)), diff(X**4, X, X), diff(X**4, (X, 0)), diff(X*Y, (X, 1), (Y, 1)))
+`);
+  assert.equal(out, [
+    "0.000100000000000000 X + 0.0001",
+    "1.00000000000000e-5 X + 1.0e-5",
+    "9.99000000000000e-5 X + 9.99e-5",
+    "1.50000000000000e-5 X + 1.5e-5",
+    "1.00000000000000e+15 X + 1.0e+15",
+    "100000000000000. X + 100000000000000.0",
+    "123456789012345. X + 123456789012345.0",
+    "1.00000000000000e+16 X + 1.0e+16",
+    "0.000123400000000000 X + 0.0001234",
+    "1/9 1/2 -1/8 1/4 1/9",
+    "0.3333 4 2 -0.33",
+    "0 0 12*X**2 12*X**2 X**4 1",
+    "",
+  ].join("\n"));
+});

@@ -22,7 +22,8 @@ def _not_covered(name):
 
 
 def _full(x):
-    """A float as SymPy prints a Float on its own: 15 significant digits."""
+    """A float as SymPy prints a Float on its own: 15 significant digits,
+    fixed-point from 1e-4 up to 1e15 and in exponent form outside it."""
     if x != x:
         return "nan"
     if x in (float("inf"), float("-inf")):
@@ -31,7 +32,7 @@ def _full(x):
         return "0.0"
     m, e = ("%.14e" % x).split("e")
     e = int(e)
-    if -5 <= e < 15:
+    if -4 <= e < 15:
         # (15 digits before the point: SymPy's 143051147460938., the point kept)
         return "%.*f" % (14 - e, x) + ("." if e == 14 else "")
     return "%se%+d" % (m, e)
@@ -175,6 +176,11 @@ def _int_op(name):
         if isinstance(other, float):
             r = getattr(float, name)(float(self), other)
             return Integer(0) if r == 0 else Float(r)
+        if name in ("__pow__", "__rpow__"):
+            b, x = (int(self), other) if name == "__pow__" else (other, int(self))
+            if x < 0 and b != 0:
+                # (an integer to a negative integer power is exact, as SymPy's: Integer(3)**-2 is 1/9)
+                return _wrap(_E.SR(b) ** x)
         r = f(int(self), other)
         return r if r is NotImplemented else sympify(r)
     op.__name__ = name
@@ -306,6 +312,18 @@ class Expr(object):
 
     def __hash__(self):
         return hash(str(self._e))
+
+    def __round__(self, n=None):
+        # (an exact number rounds exactly, half to even, as SymPy's: round(Rational(1, 3), 4) is 0.3333 and
+        # round(Rational(5, 2)) is 2; a float as its float)
+        if self._e.variables() or not self._e.is_numeric():
+            raise TypeError("Cannot round symbolic expression")
+        f = _frac(self._e)
+        if f is None:
+            return round(Float(float(self._e)), n)
+        if n is None:
+            return Integer(round(f))
+        return Float(float(round(f, n)), max(n, 0))
 
     def __float__(self):
         if not self._e.is_numeric():
@@ -850,7 +868,7 @@ def _subs_all(e, args):
 
 def diff(f, *symbols):
     """The derivative of f with respect to the given symbols, in order:
-    diff(f, X), diff(f, X, Y), diff(f, X, 2)."""
+    diff(f, X), diff(f, X, Y), diff(f, X, 2), diff(f, (X, 2))."""
     if hasattr(f, "applyfunc"):
         return f.applyfunc(lambda g: diff(g, *symbols))
     e = _engine(f)
@@ -858,17 +876,28 @@ def diff(f, *symbols):
         raise TypeError("diff: %r is not an expression" % (f,))
     args = []
     for s in symbols:
-        if isinstance(s, Expr):
+        if isinstance(s, tuple) and len(s) == 2 and isinstance(s[0], Expr):
+            # (SymPy's (symbol, order) pairs: diff(X**4, (X, 2)) is 12*X**2, and order 0 leaves f as it is)
+            n = s[1]
+            if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+                raise TypeError("diff: the order in %r is not a nonnegative integer" % (s,))
+            args.extend([s[0]._e] * n)
+        elif isinstance(s, Expr):
             args.append(s._e)
         elif isinstance(s, int) and not isinstance(s, bool):
             args.append(s)
         else:
             raise TypeError("diff: %r is not a symbol" % (s,))
-    if not args:
+    if not symbols:
         vs = e.variables()
+        if not vs:
+            # (a constant's derivative is 0, as SymPy's diff(3))
+            return Integer(0)
         if len(vs) != 1:
             raise ValueError("diff of an expression of %d symbols needs the symbol" % len(vs))
         args = [vs[0]]
+    if not args:
+        return _wrap(e)
     return _wrap(_E.diff(e, *args))
 
 
