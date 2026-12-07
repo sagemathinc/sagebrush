@@ -119,6 +119,9 @@ const latexBudgetPaths = [
   // its answers (entry-url.ts, with the code page's languages and address))
   // (the agent pairing chunk's doc-protocol.ts: also a sync path, fullTierPaths, but listed here for latex_budget)
   /^web\/sync-protocol\/doc-protocol\.ts$/,
+  // (the preview's last pass before the page and the rules it shares with the site's other sanitizer: safe-preview.ts,
+  // safe-markup.ts, safe-svg-values.js; also security paths, fullTierPaths)
+  /^web\/safe-(?:preview|markup)\.ts$/, /^web\/safe-svg-values\.js$/,
   /^web\/workspace\/(?:agent-ui|agent-pair|agent-made-tex|pair-link|notebook-edit|notebook-form|agent-grant|agent-schema|verbs|verbs-page|branch-rules|git-branch|view-state|entry-url|image-store)\.ts$/, /^src\/modes\.ts$/,
   /^web\/code\/(?:langs|url)\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
@@ -138,7 +141,7 @@ const fullTierPaths = [
   /^web\/sync\//, /^web\/sync-protocol\//, /^web\/journal\//, /^web\/workspace\/[^/]*sync[^/]*$/,
   /^web\/notebook\/(?:sync-rows|journal|journal-rows|db-merge3|p2c-merge|merge3)[^/]*$/, /^web\/board\/(?:syncdb|journal|merge)\.ts$/,
   // sharing and security
-  /^web\/share\//, /^web\/share-client\//, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/safe-html\.ts$/,
+  /^web\/share\//, /^web\/share-client\//, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/safe-(?:html|preview|markup)\.ts$/, /^web\/safe-svg(?:-values)?\.js$/,
   // (the account at the top right, which reads the share dialog's first check: the share dialog's suite, below)
   /^web\/workspace\/account\.ts$/,
   // (the hosted service's sharing, remotes, log mirror, LTI tool, support Worker, sync server, site and files Worker, fund ledger,
