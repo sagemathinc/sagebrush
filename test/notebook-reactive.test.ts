@@ -1035,3 +1035,17 @@ test("follow-ups: what reads a cell left stale is stale too, not current (Codex 
   assert.ok(nb.log.includes("c2"), JSON.stringify(nb.log));
   assert.ok(nb.r.stale.has("c3") && nb.r.stale.has("c4"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
 });
+
+test("follow-ups: a list updater's family brought into a later round doesn't run again a cell that already ran (Codex final, 09:31)", async () => {
+  // (c3 reads B, written in a later round; it updates items, whose family brings in c4, which ran with c0)
+  const nb = notebook(["ready = 1", "b = 0 # r:A # w2:B", "items = []", "items.append(1) # r:B", "j = ready + items[-1]"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.log.length = 0;
+  nb.set(0, "ready = 2 # w:A");
+  await nb.r.run(["c0"]);
+  assert.ok(nb.log.includes("c3"), JSON.stringify(nb.log));
+  assert.equal(nb.log.filter((c) => c === "c4").length, 1, JSON.stringify(nb.log));
+  assert.ok(nb.r.stale.has("c4"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
+});
