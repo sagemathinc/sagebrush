@@ -59,7 +59,10 @@ const reason = async (t, e, keys) => { const r = await check(t, e, keys); return
   // (another payload under the same signature: the signature fails before the payload is read)
   const p2 = b64u(enc.encode(JSON.stringify(claims({ sub: "user_02OTHER" }))));
   ok((await reason(`${h}.${p2}.${s}`)) === "signature", "A-2: a payload swapped under the signature: signature");
-  ok((await reason(`${h}.${p}.${s.slice(0, -2)}AA`)) !== "ok", "A-2: a changed signature: refused");
+  // (one bit of the signature's first byte flipped: always a change; overwriting its end with "AA" wasn't when the
+  // last byte, S's top byte, was already 0, about one signature in 16)
+  const s2 = Buffer.from(s, "base64url"); s2[0] ^= 1;
+  ok((await reason(`${h}.${p}.${b64u(s2)}`)) === "signature", "A-2: a changed signature: signature");
 }
 
 // ---- A-3: the header: exactly {"alg":"EdDSA","kid":...}, nothing else
