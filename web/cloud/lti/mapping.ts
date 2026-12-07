@@ -3,7 +3,7 @@
 // the registration's `Reg` object, on its SQLite; Reg is the one issuer of
 // every external handle.
 
-import { b64urlDecode, b64urlEncode, hmacHex, LtiError, randomHex, utf8, testGate } from "./util.ts";
+import { b64urlDecode, b64urlEncode, LtiError, randomHex, utf8, testGate } from "./util.ts";
 import type { D1 } from "./db.ts";
 
 export type HandleKind = "person" | "member" | "course";
@@ -13,7 +13,6 @@ export const RECEIPT_MS = 30 * 86_400_000;
 export const FRESH_MS = 25 * 86_400_000;
 export const D1_HWM_MS = 60_000;
 export const ITEMS_PER_WAKE = 50;
-export const PAGE = 200;
 export const MAX_ATTEMPTS = 12;
 
 export interface MappingEnv {
@@ -22,15 +21,16 @@ export interface MappingEnv {
   LTI_AUDIT?: D1;
   LTI_KEY?: string;
   MAPPING_BACKUP_KEY?: string;
-  COCALC_ORIGIN?: string;
   LTI_COURSE?: DurableObjectNamespace<{ eraseMember(memberRef: string, eraseId: string, personRef: string): Promise<{ ok: true } | { ok: false; code: string }> }>;
-  /** the environment's outbound ceiling (§15.4); unbound means no cocalc.ai call is made */
+  /** the environment's outbound ceiling (§15.4) */
   LTI_FLEET?: DurableObjectNamespace<{ reserve(): Promise<boolean> | boolean }>;
 }
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; code: string };
 const no = <T>(code: string): Answer<T> => ({ ok: false, code });
 
+// (erasures.ext_person and erasure_items.ext_state are kept but unused: they tracked cocalc.ai's purge-person
+// acknowledgement, which erasure no longer asks for; a job an older version parked in 'external' still completes)
 export const MAPPING_SCHEMA = `
 CREATE TABLE IF NOT EXISTS mapping (one INTEGER PRIMARY KEY CHECK (one = 1), epoch_id TEXT NOT NULL, seq INTEGER NOT NULL, witnessed INTEGER NOT NULL, last_d1 INTEGER NOT NULL, hold TEXT);
 CREATE TABLE IF NOT EXISTS persons (person_int TEXT PRIMARY KEY, person_ref TEXT NOT NULL UNIQUE, state TEXT NOT NULL, seq INTEGER NOT NULL, created INTEGER NOT NULL);
@@ -85,31 +85,6 @@ export async function unseal(keyText: string, envelope: string): Promise<string 
 /** True only in web/cloud/lti/test-entry.ts's Worker: the test seams below are off in every deployed entry. */
 const testMode = () => (globalThis as { __SAGEBRUSH_LTI_TEST__?: boolean }).__SAGEBRUSH_LTI_TEST__ === true;
 
-/**
- * A response body, decoded, cancelled as soon as it passes `max` bytes, so no
- * more than `max` plus one chunk is ever held (LIMIT-STAGEA2-1).  null if over.
- */
-export async function readCapped(r: Response, max: number): Promise<string | null> {
-  if (!r.body) return "";
-  const reader = r.body.getReader();
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.byteLength;
-    if (n > max) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    parts.push(value);
-  }
-  const all = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) all.set(p, o), (o += p.byteLength);
-  return new TextDecoder("utf-8", { fatal: true }).decode(all);
-}
-
 export class Mapping {
   /** (tests) handle values to hand out before random ones, to inject collisions */
   private forced: string[] = [];
@@ -118,8 +93,6 @@ export class Mapping {
     private env: MappingEnv,
     private rid: () => string,
     private arm: (at: number) => Promise<void>,
-    /** cocalc.ai calls' admission (amendment 1 r6 §4.3: the entitlement envelope), or null when refused; release after */
-    private reserveOut: () => Promise<{ release(): void } | null> = async () => null,
   ) {
     sql.exec(MAPPING_SCHEMA);
     // (a store made before the counters: one recount, once)
@@ -138,9 +111,26 @@ export class Mapping {
     return randomHex(16);
   }
 
-  /** (tests only) force the next handle values; seed admissions or receipts; no effect outside the test entry */
-  testSeam(op: { force?: string[]; admits?: number; receipts?: { n: number; age_ms: number }; tallies?: Record<string, number> }): boolean {
+  /**
+   * (tests only) force the next handle values; seed admissions or receipts; park an open erasure in the 'external'
+   * state an older version left jobs in while it waited on cocalc.ai's purge-person acknowledgement (its ext rows
+   * pending, ext_person 0; with courses_done, its courses erased first, as that version did before moving on); no
+   * effect outside the test entry
+   */
+  async testSeam(op: { force?: string[]; admits?: number; receipts?: { n: number; age_ms: number }; tallies?: Record<string, number>; park?: { erase_id: string; courses_done?: boolean } }): Promise<boolean> {
     if (!testMode()) return false;
+    if (op.park) {
+      const id = op.park.erase_id;
+      const j = row<{ person_ref: string | null }>(this.sql, "SELECT person_ref FROM erasures WHERE erase_id = ?", id);
+      if (!j) return false;
+      if (op.park.courses_done)
+        for (const it of [...this.sql.exec("SELECT course, member_ref FROM erasure_items WHERE erase_id = ? AND course_state = 'pending'", id)] as { course: string; member_ref: string | null }[]) {
+          if (it.member_ref !== null && !(await this.env.LTI_COURSE!.get(this.env.LTI_COURSE!.idFromName(it.course)).eraseMember(it.member_ref, id, j.person_ref ?? "")).ok) return false;
+          this.sql.exec("UPDATE erasure_items SET course_state = 'done' WHERE erase_id = ? AND course = ?", id, it.course);
+        }
+      this.sql.exec("UPDATE erasure_items SET ext_state = 'pending' WHERE erase_id = ?", id);
+      this.sql.exec("UPDATE erasures SET state = 'external', ext_person = 0, attempts = 3, next_at = 0 WHERE erase_id = ?", id);
+    }
     for (const [k, n] of Object.entries(op.tallies ?? {})) this.sql.exec("UPDATE tallies SET n = ? WHERE k = ?", n, k);
     if (op.force) this.forced.push(...op.force);
     if (op.admits !== undefined) this.sql.exec("INSERT INTO erase_admits (day, n) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET n = excluded.n", Math.floor(Date.now() / 86_400_000), op.admits);
@@ -400,7 +390,9 @@ export class Mapping {
   }
 
   /** One alarm wake of erasure work: ≤ 50 items in total, round-robin across jobs (§4.3).  Answers the next wake time, or null. */
-  async step(fetcher: (req: Request) => Promise<Response> = (r) => fetch(r)): Promise<number | null> {
+  async step(): Promise<number | null> {
+    // (tests: hold every wake here, before any job is read, so a test can set a job's stored state first)
+    await testGate("erase_step");
     let budget = ITEMS_PER_WAKE;
     const now = Date.now();
     let progressed = true;
@@ -409,7 +401,7 @@ export class Mapping {
       const jobs = [...this.sql.exec("SELECT * FROM erasures WHERE next_at <= ? ORDER BY started", now)] as Record<string, unknown>[];
       for (const j of jobs) {
         if (budget <= 0) break;
-        const used = await this.stepJob(j, fetcher);
+        const used = await this.stepJob(j);
         if (used > 0) progressed = true;
         budget -= used;
       }
@@ -429,16 +421,16 @@ export class Mapping {
   }
 
   /** Advance one job by at most one item; answers the items used (0 if nothing was due).  State changes cost no item. */
-  private async stepJob(j: Record<string, unknown>, fetcher: (req: Request) => Promise<Response>): Promise<number> {
+  private async stepJob(j: Record<string, unknown>): Promise<number> {
     const id = j.erase_id as string;
     const personRef = j.person_ref as string | null;
     for (;;) {
-      const state = row<{ state: string; ext_person: number }>(this.sql, "SELECT state, ext_person FROM erasures WHERE erase_id = ?", id);
+      const state = row<{ state: string }>(this.sql, "SELECT state FROM erasures WHERE erase_id = ?", id);
       if (!state) return 0;
       if (state.state === "courses") {
         const it = row<{ course: string; member_ref: string | null }>(this.sql, "SELECT course, member_ref FROM erasure_items WHERE erase_id = ? AND course_state = 'pending' LIMIT 1", id);
         if (!it) {
-          this.sql.exec("UPDATE erasures SET state = 'external' WHERE erase_id = ?", id);
+          this.sql.exec("UPDATE erasures SET state = 'journal_pending', attempts = 0 WHERE erase_id = ?", id);
           continue;
         }
         if (it.member_ref !== null) {
@@ -455,19 +447,11 @@ export class Mapping {
         return 1;
       }
       if (state.state === "external") {
-        const page = [...this.sql.exec("SELECT course, member_ref FROM erasure_items WHERE erase_id = ? AND ext_state = 'pending' ORDER BY course LIMIT ?", id, PAGE)] as { course: string; member_ref: string | null }[];
-        if (!page.length && (state.ext_person || personRef === null)) {
-          this.sql.exec("UPDATE erasures SET state = 'journal_pending' WHERE erase_id = ?", id);
-          continue;
-        }
-        const ok = await this.purgePage(id, personRef, page.map((p) => p.member_ref).filter((m): m is string => m !== null), fetcher);
-        if (!ok) {
-          this.fail(id);
-          return 1;
-        }
-        for (const p of page) this.sql.exec("UPDATE erasure_items SET ext_state = 'acked' WHERE erase_id = ? AND course = ?", id, p.course);
-        this.sql.exec("UPDATE erasures SET ext_person = 1, attempts = 0 WHERE erase_id = ?", id);
-        return 1;
+        // a job an older version parked waiting on cocalc.ai's purge-person acknowledgement, which is no longer
+        // asked for: it goes back through 'courses', which finds every course done (that version only moved on
+        // when they were) and moves it to journal_pending; its ext rows are left as they are, unused
+        this.sql.exec("UPDATE erasures SET state = 'courses', attempts = 0 WHERE erase_id = ?", id);
+        continue;
       }
       if (state.state === "journal_pending") {
         // step 5.2: the idempotent journal write, then read back as its acknowledgement
@@ -496,31 +480,6 @@ export class Mapping {
         return 1;
       }
       return 0;
-    }
-  }
-
-  /** cocalc.ai's purge-person, one page, signed; acknowledged only by a 200 with {ok: true} (§4.1 step 4, §4.3's envelope). */
-  private async purgePage(eraseId: string, personRef: string | null, memberRefs: string[], fetcher: (req: Request) => Promise<Response>): Promise<boolean> {
-    if (!this.env.COCALC_ORIGIN || !this.env.LTI_KEY) return false;
-    const path = "/api/v2/sagebrush/lti/purge-person";
-    const body = JSON.stringify({ rid: this.rid(), erase_id: eraseId, person_ref: personRef, member_refs: memberRefs });
-    const t = String(Date.now());
-    const sig = await hmacHex(this.env.LTI_KEY, `POST\n${path}\n${t}\n${body}`);
-    // the entitlement envelope (LIMIT-STAGEA2-1): Reg's shared bucket, the daily outbound budget and Fleet, all
-    // reserved before the fetch; a refusal makes no fetch
-    const lease = await this.reserveOut();
-    if (!lease) return false;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 5000);
-    try {
-      const r = await fetcher(new Request(this.env.COCALC_ORIGIN + path, { method: "POST", headers: { "content-type": "application/json", "x-lti-time": t, "x-lti-signature": sig }, body, redirect: "manual", signal: ctl.signal }));
-      const text = await readCapped(r, 16 * 1024);
-      return r.status === 200 && text !== null && JSON.parse(text)?.ok === true;
-    } catch {
-      return false;
-    } finally {
-      clearTimeout(timer);
-      lease.release();
     }
   }
 
