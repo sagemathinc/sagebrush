@@ -25,3 +25,16 @@ class Expression:
     def __int__(self):
         return int(4)
 print(GF(7)(Expression()), Integers(12)(Expression()))
+# ... and so does one that also has pyobject(): Sage converts it by _integer_, never by pyobject() (Codex, #5351)
+class Expression:
+    def _integer_(self, ring):
+        return ring(4)
+    def __int__(self):
+        return int(4)
+    def pyobject(self):
+        return int(6)
+print(GF(7)(Expression()), Integers(12)(Expression()))
+try:
+    print(k(Expression()))
+except Exception as e:
+    print(type(e).__name__)
