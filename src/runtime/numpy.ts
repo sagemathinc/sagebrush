@@ -814,6 +814,14 @@ function assign(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
   if (src.data.buffer === out.data.buffer) src = copy(src);
+  // (a float or complex array into one of its dtype and shape, both C-contiguous: the loop below's element-for-element
+  // copy, as one copy of the buffer)
+  if (src.dt === out.dt && (out.dt.kind === "f" || out.dt.cplx) && src.data.constructor === out.data.constructor
+      && src.size > 0 && src.isC() && out.isC() && src.shape.length === out.shape.length && src.shape.every((d, i) => d === out.shape[i])) {
+    const k = out.dt.cplx ? 2 : 1;
+    out.data.set(src.data.subarray(k * src.offset, k * (src.offset + src.size)), k * out.offset);
+    return;
+  }
   const sb = bstrides(src, out.shape);
   const od = out.data, sd = src.data;
   if (out.dt.cplx) {
@@ -6819,6 +6827,29 @@ newBuiltinModule("_numpy", (m) => {
     out.data.set(counts);
     return out;
   });
+  // (lib/scipy's interp1d: whether a float64 1-d array is ascending, x[1:] >= x[:-1] at every place, so false at a NaN;
+  // the comparison's n - 1 bools admitted first, so that what it refused (a broadcast view too big to compare) is
+  // refused here too, with its error, before any scan)
+  fn("ascending_f64", (x: any) => {
+    const a = x as NDArray, d = a.data, n = a.shape[0], s = a.strides[0];
+    if (n > 1) admitArray([n - 1], D.bool);
+    for (let i = 1, p = a.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return false;
+    return true;
+  });
+  // (lib/scipy's integrators: what a right-hand side returned, when it is exactly a float64 ndarray of the state's n
+  // values or a 0-d one, as the list of Python floats asarray, the broadcast of a 0-d one (odeint: its reshape, n = 1)
+  // and tolist give; anything else null, for the general path's conversions and errors)
+  fn("rhs_floats", (r: any, n: any, odeint: any) => {
+    if (!(r instanceof NDArray) || Obj.typeOf(r) !== A || r.dt !== D.float64 || typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) return null;
+    const vec = r.shape.length === 1 && r.shape[0] === n;
+    if (!vec && (r.shape.length !== 0 || (odeint === true && n !== 1))) return null;
+    // (a list whose elements stay boxed: filled with null first, so that V8 never keeps it as an array of doubles,
+    // which may canonicalize a NaN's payload as it stores it)
+    const out = new Array(n).fill(null);
+    const s = vec ? r.strides[0] : 0;
+    for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset + i * s);
+    return out;
+  });
   // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp
   // float64 and fp of a real dtype, both 1-d of one length n >= 1; lo and hi left and right, real or None).  xp and fp
   // read in place through their strides (every real dtype's data holds its values as numbers), never copied, so that
@@ -6865,6 +6896,119 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     return out;
+  });
+  // np.interp(x, xp, fp) of one Python float x, left, right and period None (lib/numpy's first check): its float64
+  // scalar, as interp_f64 of the 0-d array then r[()] give it; or null where lib/numpy would not take that path or
+  // would convert first: xp not exactly a float64 1-d ndarray, fp not exactly a real-float 1-d ndarray of the same
+  // length n, 0 < n < 2**31
+  fn("interp_float", (x: any, xp: any, fp: any) => {
+    let v: number;
+    if (typeof x === "number" && !Number.isInteger(x)) v = x;
+    else if (x instanceof Obj.FloatBox && Obj.typeOf(x) === T.float) v = x.v;
+    else return null;
+    if (!(xp instanceof NDArray) || Obj.typeOf(xp) !== A || xp.dt !== D.float64 || xp.shape.length !== 1) return null;
+    if (!(fp instanceof NDArray) || Obj.typeOf(fp) !== A || fp.dt.kind !== "f" || fp.dt.cplx || fp.shape.length !== 1) return null;
+    const n = xp.shape[0];
+    if (n === 0 || fp.shape[0] !== n || n >= 2 ** 31) return null;
+    const ad = xp.data, fd = fp.data, ao = xp.offset, as = xp.strides[0], fo = fp.offset, fs = fp.strides[0];
+    const first = ad[ao], last = ad[ao + (n - 1) * as];
+    // (interp_f64's steps for one value, lo and hi fp's ends)
+    let r: number;
+    if (v !== v) r = NaN;
+    else if (v < first) r = fd[fo];
+    else if (v > last) r = fd[fo + (n - 1) * fs];
+    else {
+      let l = 0, h = n;
+      while (l < h) {
+        const m = (l + h) >>> 1;
+        if (v < ad[ao + m * as]) h = m;
+        else l = m + 1;
+      }
+      const j = l - 1;
+      const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+      if (j >= n - 1 || v === x0) r = y0;
+      else {
+        const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+        const slope = (y1 - y0) / (x1 - x0);
+        r = slope * (v - x0) + y0;
+        if (r !== r) {
+          r = slope * (v - x1) + y1;
+          if (r !== r && y0 === y1) r = y0;
+        }
+      }
+    }
+    // (stored in a float64 buffer and read back as r[()] reads its 0-d result)
+    const buf = new Float64Array(1);
+    buf[0] = r;
+    return pyScalarOf(D.float64, buf, 0);
+  });
+  // interp1d's point-by-point linear path (lib/scipy's _evaluate_points for kind 'linear' on 1-d data): vs a list of
+  // Python floats, x and y the interpolator's, ext whether it extrapolates, else be its bounds_error and below and
+  // above its fill values; shape, where not null, _finish_y's for the points.  Each point by np.interp's steps (as
+  // interp_f64's), then the fill above, else below, as _evaluate assigns them; the result a view of its rows of one
+  // column, as the Python loop's array.  Null where the loop would not give it: x or y not exactly float64 1-d
+  // ndarrays of one length n >= 2; a point not a float; be not a bool, or true with a point out of range; a fill not
+  // exactly a 1-element float64 1-d ndarray
+  fn("interp1d_linear_points", (vs: any, xp: any, fp: any, ext: any, be: any, below: any, above: any, shape: any) => {
+    for (const a of [xp, fp]) if (!(a instanceof NDArray && Obj.typeOf(a) === A && a.dt === D.float64 && a.shape.length === 1)) return null;
+    if (xp.shape[0] < 2 || fp.shape[0] !== xp.shape[0]) return null;
+    if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
+    const k = vs.length, pts = new Float64Array(k);
+    for (let i = 0; i < k; i++) {
+      const v = vs[i];
+      if (typeof v === "number" && !Number.isInteger(v)) pts[i] = v;
+      else if (v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float) pts[i] = v.v;
+      else return null;
+    }
+    const n = xp.shape[0], ad = xp.data, fd = fp.data;
+    const ao = xp.offset, as = xp.strides[0], fo = fp.offset, fs = fp.strides[0];
+    const first = ad[ao], last = ad[ao + (n - 1) * as];
+    const fills = ext !== true;
+    let lo = 0, hi = 0;
+    if (fills) {
+      if (typeof be !== "boolean") return null;
+      for (const a of [below, above]) if (!(a instanceof NDArray && Obj.typeOf(a) === A && a.dt === D.float64 && a.shape.length === 1 && a.shape[0] === 1)) return null;
+      if (be) for (let i = 0; i < k; i++) if (pts[i] < first || pts[i] > last) return null;
+      lo = below.data[below.offset];
+      hi = above.data[above.offset];
+    }
+    const out = empty([k, 1], D.float64);
+    const od = out.data as Float64Array;
+    for (let i = 0; i < k; i++) {
+      const v = pts[i];
+      let r: number;
+      if (fills && v > last) r = hi;
+      else if (fills && v < first) r = lo;
+      else if (v !== v) r = NaN;
+      else if (v < first) r = fd[fo];
+      else if (v > last) r = fd[fo + (n - 1) * fs];
+      else {
+        let l = 0, h = n;
+        while (l < h) {
+          const m = (l + h) >>> 1;
+          if (v < ad[ao + m * as]) h = m;
+          else l = m + 1;
+        }
+        const j = l - 1;
+        const x0 = ad[ao + j * as], y0 = fd[fo + j * fs];
+        if (j >= n - 1 || v === x0) r = y0;
+        else {
+          const x1 = ad[ao + (j + 1) * as], y1 = fd[fo + (j + 1) * fs];
+          const slope = (y1 - y0) / (x1 - x0);
+          r = slope * (v - x0) + y0;
+          if (r !== r) {
+            r = slope * (v - x1) + y1;
+            if (r !== r && y0 === y1) r = y0;
+          }
+        }
+      }
+      od[i] = r;
+    }
+    if (shape === null) return reshape(out, [k]);
+    // (the points' shape, a tuple of non-negative ints of product k; anything else refused)
+    if (!Array.isArray(shape) || Obj.typeOf(shape) !== T.tuple) return null;
+    for (const d of shape) if (typeof d !== "number" || !Number.isSafeInteger(d) || d < 0) return null;
+    return prod(shape) === k ? reshape(out, shape) : null;
   });
   fn("dtype_of_scalar", (x: any) => {
     const w = pyScalar(x);

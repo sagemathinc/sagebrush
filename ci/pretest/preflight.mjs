@@ -87,7 +87,10 @@ export async function preflight(o) {
       if (inst.status === 200 && ["STAGING", "RUNNING"].includes(inst.json?.status)) return { refused: false, why: `the VM is ${inst.json.status}` };
       if (now() >= end) break;
       const disk = await api("GET", `/zones/${zone}/disks/${name}`);
-      if (disk.status === 200 && !String(disk.json?.sourceImage ?? "").includes(`/projects/${DEFAULTS.project}/global/images/`)) return { refused: false, why: "its boot disk exists, not from this project's images" };
+      // (only a READY boot disk from a foreign image proves the policy let it through: GCP creates the disk record (CREATING)
+      //  as soon as it accepts the insert, before its trusted-image check refuses it (Dec 6, ctl-1: FAIL 5 on the first
+      //  poll, the insert cancelled). CREATING or FAILED: keep waiting for the operation's verdict)
+      if (disk.status === 200 && disk.json?.status === "READY" && !String(disk.json?.sourceImage ?? "").includes(`/projects/${DEFAULTS.project}/global/images/`)) return { refused: false, why: "its boot disk was made from a foreign image (READY)" };
       if (now() >= end) break;
       const r = await api("GET", `/zones/${zone}/operations/${op.name}`);
       if (r.status !== 200) return { refused: false, why: `the insert's operation: HTTP ${r.status}${said(r)}` };

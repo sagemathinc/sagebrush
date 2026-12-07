@@ -4,6 +4,7 @@
   "test_apply_unique.py",
   "test_arith.py",
   "test_asarray_dtype.py",
+  "test_assign.py",
   "test_astype.py",
   "test_attrs.py",
   "test_budget.py",

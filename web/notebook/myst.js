@@ -6,9 +6,9 @@
 // Which files are MyST (isMystHead, the 4 KiB rule) and the front matter's closed
 // grammar are in web/notebook/myst-head.ts, re-exported here.
 //
-// Cells (jupytext's MyST format): ```{code-cell} <lang> fences are code cells
-// (option lines ":key: value" or a "---" block at their start: the cell's
-// metadata), ```{raw-cell} raw cells, a "+++" line (with optional JSON: the
+// Cells (jupytext's MyST format): ```{code-cell} <lang> fences (or ~~~) are code
+// cells (option lines ":key: value" or a "---" block at their start: the cell's
+// metadata, its values YAML's: booleans, numbers, lists), ```{raw-cell} raw cells, a "+++" line (with optional JSON: the
 // next Markdown cell's metadata) starts a Markdown cell, and the text between
 // is Markdown.  A fence inside another (a directive's body) is not a boundary.
 // What lies between cells (marker lines, blank lines) is kept in
@@ -33,6 +33,8 @@ export function fromMyst(name, text, cellId) {
   const at = [0];
   for (const l of lines) at.push(at[at.length - 1] + l.length + 1);
   const cells = [], seps = [];
+  // (cell index -> its text as read, for a cell whose code was dedented: mystBody gives the body back)
+  const raw = {};
   let cur = null, sepFrom = 0;
   // a cell's content [from, to) in body offsets; its text is that, leading/trailing newlines moved into the seps
   const push = (c, from, to) => {
@@ -64,30 +66,37 @@ export function fromMyst(name, text, cellId) {
       if (ch === ":") { const o = OPEN.exec(line); if (o && (o[1][0] !== ":" || o[2].startsWith("{"))) fences.push([o[1][0], o[1].length]); }
       continue;
     }
-    const cc = /^(`{3,})\{(code-cell|raw-cell)\}(.*)$/.exec(line);
+    // (its fence indented up to three spaces, as Jupytext reads it)
+    const cc = /^ {0,3}(`{3,}|~{3,})\{(code-cell|raw-cell)\}(.*)$/.exec(line);
     if (cc) {
       closeMd(at[i]);
+      // (an indented fence: its options and body lose up to as many spaces, as Jupytext reads them)
+      const ind = line.length - line.trimStart().length;
+      const dedent = (l) => (ind ? l.replace(new RegExp(`^ {0,${ind}}`), "") : l);
       // its options: ":key: value" lines, or a "---" block, right after the fence line
       let j = i + 1;
       const meta = {};
-      if (lines[j] === "---") {
+      if (j < lines.length && dedent(lines[j]) === "---") {
         let k = j + 1;
-        while (k < lines.length && lines[k] !== "---") k++;
-        if (k < lines.length) { Object.assign(meta, plain(closedYaml(lines.slice(j + 1, k).join("\n")))); j = k + 1; }
+        while (k < lines.length && dedent(lines[k]) !== "---") k++;
+        if (k < lines.length) { Object.assign(meta, cellYaml(lines.slice(j + 1, k).map(dedent))); j = k + 1; }
       } else {
-        while (j < lines.length && /^:[A-Za-z0-9_.-]+:/.test(lines[j])) {
-          const m = /^:([A-Za-z0-9_.-]+):[ \t]*(.*)$/.exec(lines[j]);
+        while (j < lines.length && /^:[A-Za-z0-9_.-]+:/.test(dedent(lines[j]))) {
+          const m = /^:([A-Za-z0-9_.-]+):[ \t]*(.*)$/.exec(dedent(lines[j]));
           meta[m[1]] = optionValue(m[2]);
           j++;
         }
       }
-      const fence = cc[1], closeRe = new RegExp(`^${fence}\`*[ \\t]*$`);
+      const fence = cc[1], closeRe = new RegExp(`^ {0,3}${fence}${fence[0] === "~" ? "~" : "\`"}*[ \\t]*$`);
       let k = j;
       while (k < lines.length && !closeRe.test(lines[k])) k++;
       const c = cc[2] === "raw-cell" ? { type: "raw", code: "" } : { code: "" };
       if (Object.keys(meta).length) c.metadata = meta;
       // (the fence and option lines go into this cell's sep)
       push(c, at[j], k < lines.length ? at[k] : body.length);
+      // (its code dedented; the text as read kept, for mystBody)
+      const code = c.code.split("\n").map(dedent).join("\n");
+      if (code !== c.code) { raw[cells.length - 1] = c.code; c.code = code; }
       // (the closing fence line: into the next sep)
       i = k;
       mdFrom = k < lines.length ? at[k + 1] ?? body.length : body.length;
@@ -120,16 +129,99 @@ export function fromMyst(name, text, cellId) {
   const metadata = {
     jupytext: plain(fm.data.jupytext),
     ...(kernelspec ? { kernelspec } : {}),
-    sagebrush: { myst: { frontMatter: fm.yaml, seps, tail, ...(chapter > 0 ? { chapter } : {}) } },
+    sagebrush: { myst: { frontMatter: fm.yaml, seps, tail, ...(Object.keys(raw).length ? { raw } : {}), ...(chapter > 0 ? { chapter } : {}) } },
   };
   return { name: name.replace(/\.[^.]*$/, ""), mode, cells: cells.length ? cells : [{ type: "markdown", code: "", id: cellId() }], metadata };
 }
 
-// a ":key: value" option's value: [a, b] a list of strings, else the text
+// a ":key: value" option's value, or a "key: value" line's, as PyYAML reads it (Jupytext's options are YAML 1.1):
+// true, false, yes, no, on, off; null, ~; integers (0-led octal, 0x, 0b); floats; quoted strings (a comment after
+// them dropped); [a, b] flow lists of those (quoted items may hold commas); else the text, without its comment.
+// Linear: scans, no regex that backtracks.
 function optionValue(v) {
-  const m = /^\[(.*)\]$/.exec(v.trim());
-  if (!m) return v;
-  return m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  const t = v.trim();
+  if (t[0] === "[") {
+    const r = flowList(t);
+    if (r) return r;
+  }
+  return yamlScalar(t);
+}
+// a quoted scalar at the start of t: [text, the index after its closing quote], or null
+function quoted(t) {
+  const q = t[0];
+  if (q !== '"' && q !== "'") return null;
+  let out = "";
+  for (let i = 1; i < t.length; i++) {
+    const c = t[i];
+    if (q === "'" && c === "'") { if (t[i + 1] === "'") { out += "'"; i++; continue; } return [out, i + 1]; }
+    if (q === '"' && c === '"') return [out, i + 1];
+    if (q === '"' && c === "\\") {
+      const e = t[i + 1], n = e === "x" ? 2 : e === "u" ? 4 : e === "U" ? 8 : 0;
+      if (n && /^[0-9a-fA-F]+$/.test(t.slice(i + 2, i + 2 + n)) && t.slice(i + 2, i + 2 + n).length === n) { out += String.fromCodePoint(parseInt(t.slice(i + 2, i + 2 + n), 16)); i += 1 + n; continue; }
+      const m = { n: "\n", t: "\t", r: "\r", "0": "\0", a: "\x07", b: "\b", e: "\x1b", f: "\f", v: "\v", " ": " ", "/": "/", "\\": "\\", '"': '"', _: "\u00a0", N: "\u0085", L: "\u2028", P: "\u2029" }[e];
+      if (m !== undefined) { out += m; i++; continue; }
+    }
+    out += c;
+  }
+  return null;
+}
+// what follows a value: nothing, or a comment
+const done = (rest) => /^\s*(?:#|$)/.test(rest);
+function flowList(t) {
+  const out = [];
+  let i = 1;
+  for (;;) {
+    while (t[i] === " " || t[i] === "\t") i++;
+    if (t[i] === "]" && out.length === 0) return done(t.slice(i + 1)) ? out : null;
+    let item;
+    const q = quoted(t.slice(i));
+    if (q) { item = q[0]; i += q[1]; }
+    else {
+      let k = i;
+      while (k < t.length && t[k] !== "," && t[k] !== "]") k++;
+      if (k >= t.length) return null;
+      item = yamlScalar(t.slice(i, k).trim());
+      i = k;
+    }
+    out.push(item);
+    while (t[i] === " " || t[i] === "\t") i++;
+    // (a comma, then the end: a trailing comma adds nothing)
+    if (t[i] === ",") { i++; while (t[i] === " " || t[i] === "\t") i++; if (t[i] === "]") return done(t.slice(i + 1)) ? out : null; continue; }
+    if (t[i] === "]") return done(t.slice(i + 1)) ? out : null;
+    return null;
+  }
+}
+function yamlScalar(v) {
+  const q = quoted(v);
+  if (q && done(v.slice(q[1]))) return q[0];
+  const c = v.search(/[ \t]#/);
+  if (c >= 0) v = v.slice(0, c).trimEnd();
+  if (/^(?:true|True|TRUE|yes|Yes|YES|on|On|ON)$/.test(v)) return true;
+  if (/^(?:false|False|FALSE|no|No|NO|off|Off|OFF)$/.test(v)) return false;
+  if (/^(?:null|Null|NULL|~)?$/.test(v)) return null;
+  const sign = v[0] === "-" ? -1 : 1, u = v.replace(/^[-+]/, "").replace(/_/g, "");
+  if (/^0b[01]+$/.test(u)) return sign * parseInt(u.slice(2), 2);
+  if (/^0x[0-9a-fA-F]+$/.test(u)) return sign * parseInt(u.slice(2), 16);
+  if (/^0[0-7]+$/.test(u)) return sign * parseInt(u, 8);
+  if (/^(?:0|[1-9][0-9]*)$/.test(u) && /^[-+]?[0-9][0-9_]*$/.test(v)) return sign * Number(u);
+  if (/^[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?$/.test(v) && /[0-9]/.test(v)) return Number(v.replace(/_/g, ""));
+  if (/^[-+]?\.(?:inf|Inf|INF)$/.test(v)) return v[0] === "-" ? -Infinity : Infinity;
+  if (/^\.(?:nan|NaN|NAN)$/.test(v)) return NaN;
+  return v;
+}
+// a code cell's "---" block: its top-level "key: value" lines (at the block's own indent) with YAML's values
+// (optionValue); a key holding a map, as closedYaml reads it (its values text)
+function cellYaml(lines) {
+  // (a loop, not a spread: a block may have any number of lines)
+  let at = Infinity;
+  for (const l of lines) if (l.trim()) at = Math.min(at, l.length - l.trimStart().length);
+  const body = Number.isFinite(at) ? lines.map((l) => l.slice(Math.min(at, l.length - l.trimStart().length))) : lines;
+  const out = plain(closedYaml(body.join("\n")));
+  for (const l of body) {
+    const m = /^([A-Za-z0-9_.-]+):[ \t]+(.*)$/.exec(l);
+    if (m && !/^[&*!|>{]/.test(m[2])) out[m[1]] = optionValue(m[2]);
+  }
+  return out;
 }
 
 /** The body (the text after the front matter) the cells came from, with the seps
@@ -138,5 +230,5 @@ function optionValue(v) {
 export function mystBody(doc) {
   const m = doc?.metadata?.sagebrush?.myst;
   if (!m || !Array.isArray(m.seps) || m.seps.length !== doc.cells.length) return null;
-  return doc.cells.map((c, i) => m.seps[i] + c.code).join("") + m.tail;
+  return doc.cells.map((c, i) => m.seps[i] + (typeof m.raw?.[i] === "string" ? m.raw[i] : c.code)).join("") + m.tail;
 }

@@ -249,7 +249,7 @@ def _expression(code):
     return code
 
 
-def _fstring(lit):
+def _fstring(lit, raw=False):
     out, i = [], 0
     while i < len(lit):
         c = lit[i]
@@ -281,6 +281,17 @@ def _fstring(lit):
             # (before Python 3.12 a field can't reuse its string's quote: the quotes the preparser adds,
             # ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay as Sage writes them, so a debug
             # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here)
+            debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
+            text = _restore(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
+            if debug and "'" in text and not raw and lit[:3] != "'''":
+                # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
+                # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
+                # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too)
+                esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
+                out.append(esc + "{" + _restore(_expression(debug.group(1)).replace("'", '"'), ls)
+                           + ("!r" if lit[j:j + 1] == "}" else ""))
+                i = j
+                continue
             expr = expr.replace("'", '"')
         out.append("{" + _restore(expr, ls))
         i = j
@@ -297,7 +308,7 @@ def preparse(source):
         prefix, k = m.group(1), int(m.group(2))
         s = lits[k]
         if re.search(r"[fF]", prefix):
-            s = _fstring(s)
+            s = _fstring(s, raw=bool(re.search(r"[rR]", prefix)))
         return prefix + s
 
     return re.sub(r"([rRbBuUfF]*)\0(\d+)\0", lit, code)

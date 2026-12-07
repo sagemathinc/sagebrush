@@ -80,6 +80,56 @@ except TypeError:
   assert.equal(out, "NotImplementedError sympy.solve is not part of Sagebrush's sympy\nTypeError\n");
 });
 
+test("sympy: round's digits argument and constants, Integer's round, and diff's orders checked as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Integer, Float, diff
+from sympy.abc import X, Y
+third, root = Integer(1)/3, (Integer(1)/2)**(Integer(1)/2)
+print(round(third, Integer(2)), round(Integer(17)), type(round(Integer(17))).__name__, round(Integer(17), -1), round(Integer(3)/2, 0), round(Integer(51)/2, -1))
+print(round(root, 4), round(root*10), round((Integer(3)/7)**(Integer(1)/3), 6), round(root/10**6, 9))
+print(diff(3, (X, 2**32)), diff(X**4, (X, 2**32)), diff(X**4, Y, (X, 10**9)), diff(X**4, X, 0), diff(3, (X, 0)), diff(Float(3.5), (X, 0)))
+print(diff(Float(0.0), (X, 0)), diff(X, (X, 0)) is X, diff(X**4, (X, Integer(2))), diff(X**4*Y, X, Y, (X, 2)), diff(True, X))
+r2 = Integer(2)**(Integer(1)/2)
+print(round((r2 - Integer(141421356)/10**8)*10**8, 8), round((r2 - Integer(1414213562373095)/10**15)*10**15, 4), diff(X**2, (X + 1, 0)), diff(X**2, X, (X + 1, 0)))
+print(round((1 + r2)**(-10**6)), round((1 + r2)**1000 / 10**383, 2))
+for f in (lambda: round(third, True), lambda: round(third, 2.0), lambda: diff(X**4, (X, 2), 0), lambda: diff(X**4*Y, X, 2, 2),
+          lambda: diff(X**4, 2), lambda: diff(X**4, (X, -1)), lambda: diff(X**4, X, -1), lambda: diff(X**4, (X, True)),
+          lambda: diff(X, X, Y + 1), lambda: diff(3, X + 1)):
+    try:
+        f()
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, str(e).strip())
+for f in (lambda: round(Integer(1)/10**325, 325), lambda: diff(X**4, (X, 2.0)), lambda: round(root/10**325, 325)):
+    try:
+        f()
+    except NotImplementedError as e:
+        # (SymPy: 1.e-325, which a float can't hold, an unevaluated Derivative, and 1.e-325 again)
+        print(str(e).split(" is not part")[0].split(" digits ")[-1])
+`);
+  assert.equal(out, [
+    "0.33 17 Integer 20 2.00000000000000 30.0000000000000",
+    "0.7071 7 0.753947 7.07e-7",
+    "0 0 0 X**4 3 3.50000000000000",
+    "0.0 True 12*X**2 24*X 0",
+    "0.23730950 0.0488 X**2 2*X",
+    "0 0.60",
+    "ValueError True is not an integer",
+    "ValueError 2.0 is not an integer",
+    "TypeError tuple (X, 2) followed by number 0",
+    "TypeError tuple (X, 2) followed by number 2",
+    "ValueError First variable cannot be a number: 2",
+    "ValueError order of differentiation must be nonnegative",
+    "ValueError order of differentiation must be nonnegative",
+    "TypeError BooleanAtom not allowed in this context.",
+    "ValueError Can't calculate derivative wrt Y + 1.",
+    "ValueError Can't calculate derivative wrt X + 1.",
+    "(a number beyond a float's range)",
+    "a derivative of order 2.0 (SymPy's unevaluated Derivative)",
+    "(a number beyond a float's range)",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: what SymPy computes but this sympy can't is refused, never a different answer (Codex review)", () => {
   // (SymPy gives 16777216.0 for the float32 case, computing at its precision; exact int64 entries beyond 2**53
   // aren't in Sagebrush's NumPy; a dict whose sums of one size SymPy orders by a sort key that isn't here, giving
@@ -112,6 +162,37 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
   ].join("\n"));
 });
 
+test("sympy: subs that divides by zero on the way (a pole: SymPy's zoo or nan) is refused by name, not the engine's division error", () => {
+  const out = py(`
+from sympy import Matrix, Rational
+from sympy.abc import X, Y
+print((X/Y).subs(X, 0), (1/X).subs(X, 1), (X/(X - 1)).subs(X, 2))
+for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2).subs({X: 0}), lambda: (Y/X).subs([(X, 0), (Y, 0)]),
+          lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0),
+          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0),
+          lambda: (X**-0.5).subs(X, Rational(1, 10**400))):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0, 1.00000000000000e+200)
+`);
+  assert.equal(out, [
+    "0 1 2",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "",
+  ].join("\n"));
+});
+
 test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
   // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
   // 5000-entry lists would be 25 million entries, refused before they are built)
@@ -132,6 +213,103 @@ print(Matrix([[1, 2], [3, 4]])[[1, 1, 0], [0, 0]])
     "NotImplementedError subs with a dict of 10 expressions of the same size",
     "MemoryError Matrix indexing would build 5000 x 5000 entries from a 1 x 1 matrix",
     "Matrix([[3, 3], [3, 3], [1, 1]])",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: exact negative integer powers, round of an exact number, diff of a constant and diff's (symbol, order) pairs, and Float's exponent form, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Integer, Float, diff
+from sympy.abc import X, Y
+for v in [1e-4, 1e-5, 9.99e-5, 1.5e-5, 1e15, 1e14, 123456789012345.0, 1e16, 0.0001234]:
+    print(Float(v), X + Float(v))
+print(Integer(3)**-2, Integer(2)**-1, (-2)**Integer(-3), 2**Integer(-2), (X + 1).subs(X, 2)**-2)
+print(round((X/3).subs(X, 1), 4), round((7*X/2).subs(X, 1)), round((5*X/2).subs(X, 1)), round((-X/3).subs(X, 1), 2))
+print(diff(3), diff(3, X), diff(X**4, (X, 2)), diff(X**4, X, X), diff(X**4, (X, 0)), diff(X*Y, (X, 1), (Y, 1)))
+t, f, h = (X/3).subs(X, 1), (5*X/2).subs(X, 1), (X/2).subs(X, 1)
+print(round(t, 0), round(t, -1), round(f, 0), round(f, -1), round(-f, 0), round((X*1234/10**8).subs(X, 1), 6), round(t/10**5, 8))
+print(round((X*996/10**5).subs(X, 1), 3), round((X*9996/10**10).subs(X, 1), 7), round((X*6/10**3).subs(X, 1), 2), round(f*1000, -2))
+for b in (True, False):
+    try:
+        diff(b)
+    except ValueError as e:
+        print("ValueError", str(e).split()[-1], diff(b, X))
+print(round((h + X/10**12).subs(X, 1)), round((h - X/10**12).subs(X, 1)), round((575*X/1000 - X/10**11).subs(X, 1), 2))
+for r, n in (((h + X/10**16).subs(X, 1), None), ((h + X/10**20).subs(X, 1), None), ((h - X/10**18).subs(X, 1), None),
+             ((575*X/1000 + X/10**17).subs(X, 1), 2), ((X*(10**15 + 1)/2).subs(X, 1), None), ((X/3).subs(X, 10**15), 2)):
+    try:
+        print(round(r, n))
+    except NotImplementedError as e:
+        # (SymPy: 0, 0, 0, 0.58, 500000000000000 and 333333333333333.33, by its 16 significant digits)
+        print(str(e).split(", which")[0])
+`);
+  assert.equal(out, [
+    "0.000100000000000000 X + 0.0001",
+    "1.00000000000000e-5 X + 1.0e-5",
+    "9.99000000000000e-5 X + 9.99e-5",
+    "1.50000000000000e-5 X + 1.5e-5",
+    "1.00000000000000e+15 X + 1.0e+15",
+    "100000000000000. X + 100000000000000.0",
+    "123456789012345. X + 123456789012345.0",
+    "1.00000000000000e+16 X + 1.0e+16",
+    "0.000123400000000000 X + 0.0001234",
+    "1/9 1/2 -1/8 1/4 1/9",
+    "0.3333 4 2 -0.33",
+    "0 0 12*X**2 12*X**2 X**4 1",
+    "0.0 0.0 2.00000000000000 0.0 -2.00000000000000 1.2e-5 3.33e-6",
+    "0.01 1.e-6 0.01 2500",
+    "ValueError True 0",
+    "ValueError False 0",
+    "1 0 0.57",
+    "round of 5000000000000001/10000000000000000 to 0 digits",
+    "round of 50000000000000000001/100000000000000000000 to 0 digits",
+    "round of 499999999999999999/1000000000000000000 to 0 digits",
+    "round of 57500000000000001/100000000000000000 to 2 digits",
+    "round of 1000000000000001/2 to 0 digits",
+    "round of 1000000000000000/3 to 2 digits",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: symbols() with commas, spaces, ranges and seq, and exact Rational numbers, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import symbols, Rational
+print(symbols("x"), symbols("x,"), symbols("x y"), symbols("x, y,z"), symbols(["x", "y"]))
+print(symbols("b a b"), symbols("x:3"), symbols("x1:4"), symbols("a:d"), symbols("alpha beta"), symbols("x", seq=True))
+print(symbols("x:0"), symbols("x3:3"), symbols("d:a"), symbols("x:0 y"), symbols("y x:0"), symbols("x:1"), symbols("a:a"), symbols("x:0,"))
+print(symbols("x:0, y"), symbols("y, x:0"), symbols("x,", seq=False), symbols("x:3", seq=False), symbols("z:B"), symbols("A:z"), symbols("x(1:3)y"), symbols("u:2, v:0"))
+print(symbols("x:1", seq=False), symbols("a:a", seq=False), symbols("x:0", seq=False), symbols("x:0, y", seq=False), symbols("y", seq=True), symbols("x(1:2)y", seq=False))
+b1, a, b2 = symbols("b a b")
+print(b1 == b2, b1 == a)
+for bad in ("", "x,,y", ",x", "x:"):
+    try:
+        symbols(bad)
+    except ValueError as e:
+        print("ValueError", e)
+print(Rational(1, 10), Rational(3), Rational(6, 4), Rational(1, -3), Rational(-2, 4), Rational(0.5, 2))
+print(Rational(0.1), Rational("0.1"), Rational("1/3"), Rational(1.5), Rational(2**64, 3))
+print(Rational(1, 10) + Rational(1, 5), Rational(1, 3)*3, type(Rational(4, 2)).__name__)
+from fractions import Fraction
+print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Rational(Rational(5, 3), 2), Rational(1, Rational(6, 5)), Rational(Fraction(1, 2), Fraction(3, 5)))
+t = symbols("t")
+print((t + Rational(1, 2))**2, Rational(1, 3)*t)
+`);
+  assert.equal(out, [
+    "x (x,) (x, y) (x, y, z) [x, y]",
+    "(b, a, b) (x0, x1, x2) (x1, x2, x3) (a, b, c, d) (alpha, beta) (x,)",
+    "() () () y y (x0,) (a,) ()",
+    "y y x (x0, x1, x2) (z, A, B) () (x1y, x2y) (u0, u1)",
+    "(x0,) (a,) () y (y,) (x1y,)",
+    "True False",
+    "ValueError no symbols given",
+    "ValueError missing symbol between commas",
+    "ValueError missing symbol between commas",
+    "ValueError missing end range",
+    "1/10 3 3/2 -1/3 -1/2 1/4",
+    "3602879701896397/36028797018963968 1/10 1/3 3/2 18446744073709551616/3",
+    "3/10 1 Integer",
+    "2/3 5/6 5/6 5/6 5/6",
+    "(t + 1/2)**2 t/3",
     "",
   ].join("\n"));
 });

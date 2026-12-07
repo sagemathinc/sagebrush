@@ -49,7 +49,8 @@ export const SHELL_HASH_FILE = "shell-script-hash";
 function builtShellHashes(): string[] {
   const p = join(here, "dist-output-shell", SHELL_HASH_FILE);
   if (!existsSync(p)) throw new Error(`csp: no ${p}: build first (web/build.ts), so the pages' policies list the output shell's script`);
-  return [readFileSync(p, "utf8").trim()];
+  // (one hash a line: the shell's script, then the math assets' script, issue #3601)
+  return readFileSync(p, "utf8").trim().split("\n");
 }
 
 // The URLs a page is served at.

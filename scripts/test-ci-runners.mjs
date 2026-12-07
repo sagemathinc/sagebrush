@@ -35,13 +35,13 @@ assert.match(spec._pull_request, /^pull_request: this repository's own pull requ
 assert.deepEqual(spec.jobs, [...new Set(spec.jobs)].sort(), "the jobs, sorted, once each");
 n += 5;
 
-const T = "vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master'))";
-const TW = "vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group'";
+const T = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master'))";
+const TW = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group'";
 // (wasm-modules: GitHub's runner on this repository's master push before either variable is read, design/wasm-artifacts.md
 // section 13: that push's modules are the ones published and pinned)
 const MW = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'ubuntu-24.04'";
 // (this repository's own pull request, under the second label; a fork's head repository isn't this one)
-const P = "vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR";
+const P = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR";
 const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
@@ -182,11 +182,14 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${file} ${name}: ${scope}: ${level}`);
     assert.equal(on, RULE[name] ?? RULE.default, `${file} ${name}: its runs-on is the rule, exactly`);
     const notFor = spec.not_for[name] ?? [];
-    for (const [label, [ev, kind]] of Object.entries(EVENTS)) {
-      const moves = kind === "trusted" || (kind === "master" && !notFor.includes("push refs/heads/master"));
+    for (const [label, [ev0, kind]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) {
+      const ev = { ...ev0, repository };
+      // (a fork running this workflow: every event, either switch set, its own CI_RUNNER or GitHub's, never a spot route)
+      const fork = repository !== "sagemathinc/sagebrush";
+      const moves = !fork && (kind === "trusted" || (kind === "master" && !notFor.includes("push refs/heads/master")));
       // (a job not for master's push stays on GitHub's runner there, whatever CI_RUNNER says)
-      const hosted = kind === "master" && notFor.includes("push refs/heads/master");
-      const own = kind === "own";
+      const hosted = !fork && kind === "master" && notFor.includes("push refs/heads/master");
+      const own = !fork && kind === "own";
       assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci" } }), moves ? "sagebrush-ci" : "ubuntu-24.04", `${name}, ${label}, switch on`);
       assert.equal(runner(on, { ...ev }), "ubuntu-24.04", `${name}, ${label}, switch off`);
       assert.equal(runner(on, { ...ev, vars: { CI_RUNNER: "other" } }), hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, CI_RUNNER alone`);
