@@ -41,7 +41,7 @@
 // refused before they authenticate count against a failure limit per IP (SYNC_PREAUTH); authenticated ones against
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
-import { onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
+import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
@@ -256,6 +256,18 @@ onSessionsEnded({
     const failed = r.filter((x) => x.status === "rejected").length;
     if (failed > 0) console.log(JSON.stringify({ code: "sync_revoke_after_end_failed", count: failed }));
   },
+});
+
+// Sharing's account deletion (kind 'admin': one an older deployment recorded from CoCalc's signed purge, which is gone,
+// and which the scheduled job still runs to its end), registered at import: sync's part, the account object's purge of
+// everything it holds, under the purge's own request id, and its D1 record.  A failure throws, so sharing's purge stays
+// running and is retried when its lease ends; a repeat of the same request is one purge to the object.
+onAccountPurge(async (shareEnv, account, rid) => {
+  const env = shareEnv as unknown as Env;
+  if (!env.SYNC_ACCOUNT || !env.SHARE_DB) return;
+  const hash = await accountHash(account);
+  const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
+  await recordPurge(env, hash, r, "admin");
 });
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
@@ -596,10 +608,8 @@ export async function register(env: Env, stub: ReturnType<NonNullable<Env["SYNC_
  * first).  `none`: every generation up to the highest retired, none of which
  * any storage can hold again.  `stale`: nothing.
  */
-async function recordPurge(env: Env, hash: string, r: { state: string; request_id: string; kind?: string; generation?: number; retired?: number }): Promise<void> {
-  // (every purge started here is the account's own, "Delete my synced data"; one the object already runs under an older
-  // kind, an admin purge from before CoCalc's signed purge was removed, keeps that kind)
-  const kind = "self";
+async function recordPurge(env: Env, hash: string, r: { state: string; request_id: string; kind?: string; generation?: number; retired?: number }, kind: "self" | "admin" = "self"): Promise<void> {
+  // (kind: "self" for the account's own "Delete my synced data"; "admin" for sharing's account deletion, onAccountPurge)
   const db = env.SHARE_DB!;
   if (r.state === "deleting" && r.generation !== undefined) {
     await gate(env, "record-deleting");

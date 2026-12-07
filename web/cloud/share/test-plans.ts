@@ -22,3 +22,20 @@ export async function testPlansTable(env: { SHARE_DB?: D1 }, account: string): P
     return undefined;
   }
 }
+
+/**
+ * Tests only: the plans core's dev harness (web/share/serve-dev.mjs startDev({ limits })) seeds for the MIT suites it
+ * runs against this server (run-mit-suite.mjs, e.g. the share dialog's): a limits_cache row per account, fetched far in
+ * the future, as core's own server reads its plans.  This server reads no limits_cache (the table is retired), so the
+ * hosted test entry hands such a seed to the plan seam instead: a row with fetched > now is the harness's, and is the
+ * account's plan; any other row, or none, has no say.
+ */
+export async function devHarnessPlan(env: { SHARE_DB?: D1 }, account: string): Promise<unknown> {
+  if (!env.SHARE_DB) return undefined;
+  try {
+    const r = await env.SHARE_DB.prepare("SELECT limits FROM limits_cache WHERE account_id = ?1 AND fetched > ?2").bind(account, Math.floor(Date.now() / 1000)).first<{ limits: string }>();
+    return r ? JSON.parse(r.limits) : undefined;
+  } catch {
+    return undefined;
+  }
+}

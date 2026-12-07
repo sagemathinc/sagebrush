@@ -3,10 +3,15 @@
 import { handleFiles } from "../../share/files.ts";
 import { holdDb, holdRoute } from "../../share/test-d1-hold.ts";
 import { handleShare, returnPath, scheduled, setPlanSeam, sharePreview, type ShareEnv } from "./server.ts";
-import { testPlansTable } from "./test-plans.ts";
+import { devHarnessPlan, testPlansTable } from "./test-plans.ts";
 
 // (tests only: per-account plans from the test's own test_plans table, test-plans.ts)
-setPlanSeam(testPlansTable);
+// (and, where a test writes none, the plans core's dev harness seeds for the MIT suites run against this server:
+// run-mit-suite.mjs, devHarnessPlan)
+setPlanSeam(async (env, account) => {
+  const t = await testPlansTable(env, account);
+  return t !== undefined ? t : devHarnessPlan(env, account);
+});
 
 export default {
   async fetch(req: Request, env: ShareEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {

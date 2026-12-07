@@ -98,6 +98,7 @@ const N13 = "c6c6c6c6-0013-4c6c-8c6c-c6c6c6c6c613"; // allowlisted; room for exa
 const N14 = "c6c6c6c6-0014-4c6c-8c6c-c6c6c6c6c614"; // allowlisted; a legacy account whose new document's init is refused (CORR-SYNC13-4)
 const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled with no plan to be had
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
+const AP = "5e5e7e7e-00a1-4e5e-8e5e-5e5e7e7e00a1"; // allowlisted; one object synced, then an account deletion's purge recorded before the account object got it
 const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then "Delete my synced data"
 
 let failures = 0;
@@ -127,6 +128,7 @@ const sync = (storage, reads, rows = 8) => ({ storage_bytes: storage, max_file_b
 // lowers it for a moment, by a signed notice)
 plans.set(A, sync(16 << 20, 60_000));
 plans.set(B, sync(1 << 20, 1 << 20));
+plans.set(AP, sync(1 << 20, 1 << 20));
 plans.set(D, sync(1 << 20, 1 << 20));
 plans.set(E, sync(1 << 20, 1 << 20));
 plans.set(F, { ...sync(1000, 1 << 20), issued: 10 });
@@ -184,7 +186,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -1613,6 +1615,34 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(state === "purged" && (await listed(sP(B))) === 0 && recB?.kind === "admin" && recB.request_id === rid, "and it deletes B's synced data, its record (kind admin, its request id) written by the account object: " + JSON.stringify(recB));
   const stB = await (await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: await signIn(B), origin: SITE } })).json();
   ok(stB.available === false && stB.reason === "deleted", "and the account stays deleted: status says so: " + JSON.stringify(stB));
+}
+
+// ---- an account deletion's purge (kind admin) an older deployment recorded in sharing as pending, before the account
+// object ever got it (Codex #5161 r1, item 1): sharing's scheduled job runs it, and delivers sync's part through the
+// internal hook (onAccountPurge: the account object's purge, never an HTTP route), so sync's data goes too
+{
+  const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  const sP = `s/${hashOf(AP).slice(0, 32)}/`;
+  const objects = async () => (await bucket.list({ prefix: sP })).objects.length;
+  const syncRow = async () => db.prepare("SELECT state, kind, request_id FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(AP)).first();
+  const sa = await signIn(AP);
+  ok((await post(sa, "/api/sync/v1/enable", {})).status === 200, "(AP turns sync on)");
+  ok((await put(sa, Buffer.from("AP's one synced object"))).status === 201, "(and uploads one object)");
+  const rid = crypto.randomUUID();
+  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, hashOf(AP), AP, Math.floor(Date.now() / 1000)).run();
+  // (the control: recorded, and nothing has run it yet: sync still active, its object there)
+  ok((await syncRow())?.state === "active" && (await objects()) === 1, "an admin purge recorded as pending, before the account object got it: sync still active, its one object there: " + JSON.stringify(await syncRow()));
+  let st = null;
+  for (let w = 0; w < 80 && st !== "purged"; w++) {
+    await fetchAt(SITE, "/__test/share-scheduled");
+    await new Promise((res) => setTimeout(res, 250));
+    st = (await syncRow())?.state;
+  }
+  const rec = await syncRow();
+  const tomb = await db.prepare("SELECT 1 AS x FROM tombstones WHERE account_hash = ?1").bind(hashOf(AP)).first();
+  const sharing = await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
+  ok(st === "purged" && (await objects()) === 0 && rec?.kind === "admin" && rec.request_id === rid && !!tomb && sharing?.status === "done",
+    "after sharing's scheduled jobs: sync purged (kind admin, the purge's own request id), zero objects, a tombstone, sharing's purge done: " + JSON.stringify({ rec, objects: await objects(), tomb: !!tomb, sharing }));
 }
 
 // ---- "Delete my synced data" of an account with documents, a blob and a shared file (purge kind self; once also the

@@ -2,7 +2,7 @@
 // with sharing's sign-in for sessions, and the two object classes.  It alone
 // turns the test seams on (web/sync/env.ts testMode); no deployed entry does.
 (globalThis as { __SAGEBRUSH_SYNC_TEST__?: boolean }).__SAGEBRUSH_SYNC_TEST__ = true;
-import { disableAccount, handleShare, setPlanSeam } from "../share/server.ts";
+import { disableAccount, handleShare, scheduled as shareScheduled, setPlanSeam } from "../share/server.ts";
 import { handleSync, handleSyncFiles, register, stallCancels, syncScheduled, verifyIO, type Env } from "./server.ts";
 import { accountHash } from "../../sync-protocol/protocol.ts";
 import { setGate } from "../../sync/env.ts";
@@ -150,6 +150,11 @@ export default {
     if (url.pathname === "/__test/stall-cancels") return Response.json({ n: stallCancels.n });
     // (tests only: the bytes verify's reads delivered, and the bodies it cancelled)
     if (url.pathname === "/__test/verify-io") return Response.json(verifyIO);
+    // (tests only: sharing's scheduled job, as the site's scheduled handler runs it beside sync's: its purges run there)
+    if (url.pathname === "/__test/share-scheduled") {
+      await shareScheduled(env);
+      return Response.json({ ok: true });
+    }
     if (url.hostname.endsWith("files.test")) return (await handleSyncFiles(req, env)) ?? new Response("not found", { status: 404 });
     return (await handleSync(req, env, ctx)) ?? (await handleShare(req, env, ctx)) ?? new Response("not the API", { status: 404 });
   },

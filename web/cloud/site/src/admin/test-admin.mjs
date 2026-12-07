@@ -293,11 +293,23 @@ async function T5() {
     if (!r.text.includes("verified-sentinel@example.org")) hit.push(`search ${q}: the verified email missing`);
   }
   c("body", hit.length === 0, "forbidden data in a body: " + hit.join("; "));
+  // (the retired tier cache, limits_cache, CoCalc's tiers: a year-old row is never shown, in the account list, a search
+  // or the account's own page, and no admin query reads the table)
+  await R.db.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3)").bind(id, JSON.stringify({ tier: "sentinel-retired-tier", storage_bytes: 1, max_file_bytes: 1, private_links: false }), T0 - 365 * 86400).run();
+  const tierHit = [];
+  for (const p of [`/admin/account/${id}`, ...["active", "created", "shared", "id"].map((s) => `/admin/accounts?sort=${s}`)]) {
+    const r = await site(p, { cookie: u.cookie });
+    if (r.status !== 200 || r.text.includes("sentinel-retired-tier") || /tier \(cached\)/.test(r.text)) tierHit.push(`${p}: ${r.status}`);
+  }
+  const rs = await search(u, "verified-sentinel@example.org");
+  if (rs.text.includes("sentinel-retired-tier") || /tier \(cached\)/.test(rs.text)) tierHit.push("search");
+  c("tier", tierHit.length === 0, "the retired tier cache shown: " + tierHit.join("; "));
   const { SQL, ORDER, EMAIL_SQL } = await import(pathToFileURL(join(R.dir, FILES.Q)).href);
   const ALLOW = { A1E: ["email"], IDS: ["email", "issuer"], SEARCH: ["email"] };
   const badSql = [...Object.entries(SQL), ...Object.entries(ORDER)].filter(([, q]) => !sqlOk(q)).map(([k]) => k)
     .concat(Object.entries(EMAIL_SQL).filter(([k, q]) => !ALLOW[k] || !sqlOk(q, ALLOW[k])).map(([k]) => k));
   c("sql", badSql.length === 0, "SQL outside the grammar: " + badSql);
+  c("tiersql", ![...Object.values(SQL), ...Object.values(ORDER), ...Object.values(EMAIL_SQL)].some((q) => /limits_cache/.test(q)), "an admin query reads the retired limits_cache");
   const srcBad = [];
   for (const f of readdirSync(join(R.dir, "cloud/site/src/admin")).filter((f) => f.endsWith(".ts") && f !== "test-entry.ts")) {
     const s = readFileSync(join(R.dir, "cloud/site/src/admin", f), "utf8");

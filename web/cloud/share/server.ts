@@ -1737,6 +1737,14 @@ function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
  * rows, and its whole R2 prefix into the outbox, which drain() empties (and
  * then finishes the purge).
  */
+/** Another service's part of an account deletion's purge (kind 'admin'), registered at import: the sync service's
+ * (sync/server.ts).  Called with the purge's own request id, every time the purge runs until it advances. */
+type AccountPurgeHook = (env: ShareEnv, account: string, rid: string) => Promise<void>;
+let accountPurgeHook: AccountPurgeHook | null = null;
+export function onAccountPurge(hook: AccountPurgeHook | null): void {
+  accountPurgeHook = hook;
+}
+
 async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: boolean): Promise<void> {
   const db = env.SHARE_DB!;
   const t = now();
@@ -1754,6 +1762,10 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
     ...(admin ? [db.prepare("INSERT OR IGNORE INTO tombstones (account_hash, created) VALUES (?1, ?2)").bind(h, t)] : []),
     ...grantsPurge(db, account, h, t),
   ]);
+  // (an account deletion's purge, kind 'admin': the sync service's part too, through its registered hook (onAccountPurge,
+  // sync/server.ts), an internal call to the account's object, never an HTTP route; a failure here leaves the purge
+  // running, retried when its lease ends, and the object takes a repeat of the same request as one)
+  if (admin && accountPurgeHook) await accountPurgeHook(env, account, rid);
   // (the account's remotes, web/remote: their enrolled keys, before the purge advances, so a failure here leaves it
   // running, retried when its lease ends; skipped where 0009 isn't applied yet)
   await purgeRemotes(env, account);
