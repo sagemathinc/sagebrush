@@ -362,3 +362,90 @@ test("IPython's line magics and shell lines are kept as written; the code around
   // a `!=` starting a continued line is Python, not a shell line
   assert.equal(renameInCell("x = 1\ny = (x\n     != 2)", "x", "x_2", { from: "definition" }), "x_2 = 1\ny = (x_2\n     != 2)");
 });
+
+test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", () => {
+  // (cells c0 `x = 1`, c1 defining x again, c2 reading it: what each renamed cell becomes, or null where renaming
+  // cannot keep the meaning and the notebook says so instead of printing a wrong value)
+  const P = "\u02b9";
+  const r = (c1: string, c2: string, mode: "python" | "sage" = "python", name = "x") => {
+    const cells = [{ id: "c0", code: `${name}=1`, defines: true, reads: false }, { id: "c1", code: c1, defines: true, reads: true }, { id: "c2", code: c2, defines: false, reads: true }];
+    const m = renameRedefinitions(cells, name, new Set([name]), mode, P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  // 1: a pattern's capture binds the name: renamed with the others
+  assert.deepEqual(r("x=2\nmatch 3:\n    case x: pass", "print(x)"), { c1: `x${P}2=2\nmatch 3:\n    case x${P}2: pass`, c2: `print(x${P}2)` });
+  assert.deepEqual(r("x=2\nmatch [3]:\n    case [*x]: pass", "print(x)")?.c1, `x${P}2=2\nmatch [3]:\n    case [*x${P}2]: pass`);
+  assert.deepEqual(r("x=2\nmatch {}:\n    case {**x}: pass", "print(x)")?.c1, `x${P}2=2\nmatch {}:\n    case {**x${P}2}: pass`);
+  // 2: `global x` in a function inside one with its own x: the module's x
+  assert.deepEqual(r("x=2", "def f(x):\n    def g():\n        global x\n        return x\n    return g()\nprint(f(x))")?.c2, `def f(x):\n    def g():\n        global x${P}2\n        return x${P}2\n    return g()\nprint(f(x${P}2))`);
+  // 3: a class body's own name read before it binds it is the module's, not the enclosing function's
+  assert.deepEqual(r("x=2", "def f(x):\n    class C:\n        print(x)\n        x=3\nf(x)")?.c2, `def f(x):\n    class C:\n        print(x${P}2)\n        x=3\nf(x${P}2)`);
+  // (a name it does not bind is the function's, as before)
+  assert.deepEqual(r("x=2", "def f(x):\n    class C:\n        y = x\n    return C.y")?.c2, "def f(x):\n    class C:\n        y = x\n    return C.y");
+  // 4: a metaclass's namespace may hold the name: refused
+  assert.equal(r("x=2", "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass C(metaclass=M): print(x)"), null);
+  // 5, 7, 18: text spelling a new name (after NFKC, or by an escape) is refused
+  assert.equal(r("x=2", "def f(\uff58\u02b92): return x\nprint(f(9), x)"), null);
+  assert.equal(r("x=2", 'print(f"x\\u02b92 {x}")'), null);
+  assert.equal(r("x=2", 'print(x); raise ValueError("x\\N{MODIFIER LETTER PRIME}2")'), null);
+  // 6: the `global` statement, not the same words in a string before it
+  assert.deepEqual(r("x=2\ndef f(): print('global x'); global x; x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f(): print('global x'); global x${P}2; x${P}2=3\nf()`);
+  // 8: the name reached by a string: refused
+  assert.equal(r("x=2", "print(globals()['x'], x)"), null);
+  assert.equal(r("x=2", "print(eval('x + 1'))"), null);
+  // (a string naming it, without reaching globals, is text: renamed around it)
+  assert.deepEqual(r("x=2", "print('x is', x)")?.c2, `print('x is', x${P}2)`);
+  // 9, 10, 11 (Sage): var('x') under an if, a shadowed var, a symbolic function's argument: refused
+  assert.equal(r("x=2\nif True: var('x')", "print(x)", "sage"), null);
+  assert.equal(r("x=2\nprint((lambda var: var('x'))(len), x)", "print(x)", "sage"), null);
+  assert.equal(r("t=2\nf(t)=t+1", "print(t)", "sage", "t"), null);
+  // (var('x') as a whole assignment's value, or on its own line, is renamed as before)
+  assert.deepEqual(r("x = var('x')", "print(x)", "sage")?.c1, `x${P}2 = SR.var('x')`);
+  // 13: an `as` alias continued on the next line
+  assert.deepEqual(r("from math import sqrt as \\\n x", "print(x(9))")?.c1, `from math import sqrt as \\\n x${P}2`);
+  // (review of 0695ea68) what renames as before: a class with keywords in a function keeps its reads (its namespace may
+  // hold the name); a metaclass class that only stores; a maybe-bound class name in a function; comments, raw strings
+  // and an eval of a local; Sage var() in parentheses or with keywords; a comment spelling Sage's preparse
+  const meta = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\n";
+  assert.deepEqual(r("x=2", meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x)")?.c2, meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x" + P + "2)");
+  assert.deepEqual(r("x=2", "class C(metaclass=type): x=3\nprint(C.x, x)")?.c2, `class C(metaclass=type): x=3\nprint(C.x, x${P}2)`);
+  // (a maybe-bound class name in a function: the module's or the class's depending on the run (choose=True gives 3,
+  // choose=False the module's 2, with the same text): refused, final review 5)
+  assert.equal(r("x=2\nchoose=True", "def f(x):\n    class C:\n        if choose: x=3\n        print(x)\nf(x)"), null);
+  assert.deepEqual(r("x=2", "print(x)  # globals()['x'] and x" + P + "2")?.c2, "print(x" + P + "2)  # globals()['x'] and x" + P + "2");
+  assert.deepEqual(r("x=2", 'print(r"x\\u02b92", x)')?.c2, `print(r"x\\u02b92", x${P}2)`);
+  assert.deepEqual(r("x=2", "def f(x): return eval('x')\nprint(f(5), x)")?.c2, `def f(x): return eval('x')\nprint(f(5), x${P}2)`);
+  assert.deepEqual(r("x = (var('x'))", "print(x)", "sage")?.c1, `x${P}2 = (SR.var('x'))`);
+  assert.deepEqual(r("x = var('x', domain='real')", "print(x)", "sage")?.c1, `x${P}2 = SR.var('x', domain='real')`);
+  assert.deepEqual(r("x=2", 'print(x)  # __tmp__=var("x")', "sage")?.c2, `print(x${P}2)  # __tmp__=var("x")`);
+  // (MATLAB: its own renamer; the Python checks do not apply)
+  const m = renameRedefinitions([{ id: "c0", code: "x=1;", defines: true, reads: false }, { id: "c1", code: "x=2;", defines: true, reads: false }, { id: "c2", code: "fprintf('%d\\n', x); % eval('x') example", defines: false, reads: true }], "x", new Set(["x"]), "matlab", P);
+  assert.notEqual(m, null);
+  // (and what is now renamed or refused: a `global` list with a combining mark; a metaclass class's default; a class
+  // with keywords inside a plain class; a fully escaped new name; globals() by an escaped or a multiline string; Sage
+  // var() binding x from another statement, or by an escape; a notebook's own var)
+  assert.deepEqual(r("x=2\ndef f():\n    global a\u0304x, x\n    x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f():\n    global a\u0304x, x${P}2\n    x${P}2=3\nf()`);
+  assert.equal(r("x=2", meta + "class C(metaclass=M):\n    def f(self, value=x): return value\nprint(C().f(), x)"), null);
+  assert.equal(r("x=2", meta + "class O:\n    class C(metaclass=M):\n        print(x)"), null);
+  assert.equal(r("x=2", 'print(f"\\x78\\u02b92 {x}")'), null);
+  assert.equal(r("x=2", "print(globals()['\\x78'], x)"), null);
+  assert.equal(r("x=2", "print(eval('''(\nx + 1\n)'''), x)"), null);
+  assert.equal(r("x=2\ny=var('x')", "print(x)", "sage"), null);
+  assert.equal(r("x=2\nif True: var('\\x78')", "print(x)", "sage"), null);
+  assert.equal(r("def var(s): return 42\nx=var('x')", "print(x)", "sage"), null);
+  // (final review of dc531b31) renamed as before: a builtin inspected, not called; a keyword class's default reading a
+  // name the class already bound; a comment mentioning var; var() of another name by an escape; and refused: globals()
+  // in a function with its own x, or kept in a variable; Sage var('x') in a reading cell; an annotated var
+  assert.deepEqual(r("x=2", "print(globals.__name__, 'x', x)")?.c2, `print(globals.__name__, 'x', x${P}2)`);
+  assert.deepEqual(r("x=2", "class C(metaclass=type):\n    def x(): return 3\n    def f(self, default=x): return default()\nprint(C().f(), x)")?.c2, `class C(metaclass=type):\n    def x(): return 3\n    def f(self, default=x): return default()\nprint(C().f(), x${P}2)`);
+  assert.deepEqual(r("x=2", "print(x) # var = example", "sage")?.c2, `print(x${P}2) # var = example`);
+  assert.notEqual(r("x=2\ny=var('\\x79')", "print(x)", "sage"), null);
+  assert.equal(r("x=2", "def f(x): return x, globals()['x']\nprint(f(9), x)"), null);
+  assert.equal(r("x=2", "ns=globals()\nprint(ns['x'], x)"), null);
+  assert.equal(r("x=2", "if True: var('x')\nprint(x)", "sage"), null);
+  assert.equal(r("var: object = len\nx=var('x')", "print(x)", "sage"), null);
+  assert.deepEqual(r("x=2\ndef f():\n    global a\u203fx, x\n    x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f():\n    global a\u203fx, x${P}2\n    x${P}2=3\nf()`);
+  // (TESTS review: a string spelling a new name only after NFKC, in eval; globals reached through a module's __dict__)
+  assert.equal(r("x=2", "try: print(eval('ｘʹ2'))\nexcept NameError: print('none')"), null);
+  assert.equal(r("x=2", "print(__import__('__main__').__dict__['x'], x)"), null);
+});
