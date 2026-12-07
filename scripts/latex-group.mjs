@@ -203,10 +203,10 @@ export const LATEX_LAZY = {
 // (323,236 raw / 110,196 gzip: Dec 4 2026, acmart's and IEEEtran's title block with no date, as their \maketitle:
 //  323,172 / 110,132 measured on the shipped build of its merge with master after #2308, with bun 1.4.4 and node
 //  24.21.0 (+73 / +28 over master's 323,099 / 110,104), + 64)
-// (325,188 raw / 111,035 gzip: Dec 7 2026, TikZ's plots, \foreach ranges and \the of a dimension rewritten clean-room
-//  from TeX Live's output (bench/latex/cleanroom): 325,124 / 110,971 measured on its shipped build, with bun 1.4.4 and
-//  node 24.21.0 (+1,941 / +844 over master 1cee5119's 323,183 / 110,127), + 64)
-export const LATEX_CAPS = { raw: 325188, gzip: 111035 };
+// (325,417 raw / 111,127 gzip: Dec 7 2026, TikZ's plots, \foreach ranges and \the of a dimension rewritten clean-room
+//  from TeX Live's output (bench/latex/cleanroom): 325,353 / 111,063 measured on its shipped build, with bun 1.4.4 and
+//  node 24.21.0 (+2,170 / +936 over master 1cee5119's 323,183 / 110,127), + 64)
+export const LATEX_CAPS = { raw: 325417, gzip: 111127 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
