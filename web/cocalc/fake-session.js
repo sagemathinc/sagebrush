@@ -67,6 +67,7 @@ export function fakeSession(o = {}) {
   let tick = 0n;
   const stamp = () => BigInt(clock()) * 1_000_000n + (tick += 1n); // (strictly rising: two writes in one ms differ)
   const versionOf = (f) => `${f.bytes.length}-${f.mtime_ns}-${f.ino}`;
+  const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
   const addFolders = (path) => { for (let p = parentOf(path); p !== "" && !folders.has(p); p = parentOf(p)) folders.add(p); };
   const put = (path, bytes, keepIno) => { const f = { bytes, mtime_ns: stamp(), ino: keepIno ?? ++ino }; disk.set(path, f); return f; };
@@ -107,13 +108,14 @@ export function fakeSession(o = {}) {
     async writeIfUnchanged(path, bytes, baseSha) {
       gate("writeIfUnchanged"); segmentsOf(path); writable();
       if (bytes.length > FILE_MAX) throw fault("TOO_LARGE");
-      const f = disk.get(path);
-      const same = f && (await sha256Hex(f.bytes)) === baseSha;
-      // (the compare and the write are one step: no await between the file's check after hashing and the put, so of two
-      //  writes from one base, or a write racing another writer's touch, exactly the first lands)
+      // (the bytes hashed are a copy; after the hash, the file's bytes now must still be exactly those, checked and put
+      //  with no await between, so of two writes from one base, or a write racing another writer's change (a touch, or
+      //  its bytes edited in place), exactly the first lands, and a change back to the same bytes is still that sha)
+      const snap = disk.get(path)?.bytes.slice();
+      const same = snap !== undefined && (await sha256Hex(snap)) === baseSha;
       const now = disk.get(path);
-      if (!same || now !== f) throw fault("CONFLICT", undefined, { version: now ? versionOf(now) : null });
-      return answer(put(path, bytes.slice(), f.ino));
+      if (!same || !now || !sameBytes(now.bytes, snap)) throw fault("CONFLICT", undefined, { version: now ? versionOf(now) : null });
+      return answer(put(path, bytes.slice(), now.ino));
     },
     async create(path, bytes) {
       gate("create"); segmentsOf(path); writable();

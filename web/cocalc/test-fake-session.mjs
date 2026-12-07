@@ -102,8 +102,32 @@ const enc = new TextEncoder(), dec = new TextDecoder();
   const w = f.files.writeIfUnchanged("a.txt", enc.encode("mine"), r2.sha256);
   f.touch("a.txt", "theirs");
   ok(await code(w) === "CONFLICT" && dec.decode(f.disk.get("a.txt").bytes) === "theirs", "H1: another writer's change while the write is in flight: CONFLICT, theirs kept");
+  // (Codex at c2b8e902) H1 again: a change back to the same bytes is still the base's sha (the write lands); bytes edited
+  // in place while the write is in flight are a change (CONFLICT, the edit kept); a conflict carries the version of what
+  // is there now
+  {
+    const g = fakeSession({ files: { a: "base" } });
+    const base = (await g.files.read("a")).sha256;
+    const w1 = g.files.writeIfUnchanged("a", enc.encode("mine"), base);
+    g.touch("a", "base");
+    ok(await code(w1) === "no error" && dec.decode(g.disk.get("a").bytes) === "mine", "H1: another writer rewrites the same bytes while the write is in flight: the write lands (same sha)");
+    const base2 = (await g.files.read("a")).sha256;
+    const w2 = g.files.writeIfUnchanged("a", enc.encode("again"), base2);
+    g.disk.get("a").bytes.set(enc.encode("edit")); // (the same array, edited in place)
+    ok(await code(w2) === "CONFLICT" && dec.decode(g.disk.get("a").bytes) === "edit", "H1: the file's bytes edited in place while the write is in flight: CONFLICT, the edit kept");
+    const base3 = (await g.files.read("a")).sha256;
+    const w3 = g.files.writeIfUnchanged("a", enc.encode("late"), base3);
+    const outside = g.touch("a", "outside");
+    const e3 = await w3.catch((e) => e);
+    const [now] = await g.files.versions(["a"]);
+    ok(e3?.code === "CONFLICT" && e3.version === `${outside.bytes.length}-${outside.mtime_ns}-${outside.ino}` && now.mtime_ns === String(outside.mtime_ns), "H1: the conflict carries the version of the outside writer's file", e3?.version);
+  }
   // H2: no folder beneath a file
   ok(await code(f.files.mkdir("a.txt/sub")) === "BAD_PATH" && await code(f.files.create("a.txt/sub/x", enc.encode("x"))) === "NOT_FOUND", "H2: mkdir beneath a file is refused, and nothing can be created there");
+  {
+    const g = fakeSession({ files: { "root/file": "kept" } });
+    ok(await code(g.files.mkdir("root/file/sub/leaf")) === "BAD_PATH" && await code(g.files.list("root/file/sub")) === "NOT_FOUND" && await code(g.files.list("root/file")) === "NOT_FOUND" && dec.decode(g.disk.get("root/file").bytes) === "kept", "H2: a file two levels above refuses too, and no folder is made");
+  }
   // H3: no folder renamed into itself
   await f.files.mkdir("d/e");
   ok(await code(f.files.rename("d", "d/e/d2")) === "BAD_PATH" && await code(f.files.rename("d", "d")) === "BAD_PATH" && (await f.files.list("")).some((x) => x.name === "d"), "H3: a folder renamed into itself (or onto itself) is refused, and stays listed");
