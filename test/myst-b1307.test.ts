@@ -281,3 +281,52 @@ test("B1307 review: a heading's text in linear time, whatever its brackets, back
   // (and what it reads stays: snake_case, a lone *, code and links as their text)
   assert.equal(titleOf("# snake_case and a * b, **bold**, `x_y`, [l](u)\n"), "snake_case and a * b, bold, x_y, l");
 });
+
+// ---- Codex's rounds 1 and 2 on #5473
+
+test("B1307 Codex (#5473) 1, 3: a heading's text keeps a lone *, reads links with parentheses, keeps code as written", () => {
+  assert.equal(titleOf("# C++ (*nix)\n"), "C++ (*nix)");
+  assert.equal(titleOf("# [*Go*](a(b).md)\n"), "Go");
+  assert.equal(titleOf("# Match `*.py` files\n"), "Match *.py files");
+  assert.equal(titleOf("# file_name_v1 and `a*b*c` and x_y_z\n"), "file_name_v1 and a*b*c and x_y_z");
+  assert.equal(titleOf("# *Named* **bold** _it_ C#\n"), "Named bold it C#");
+});
+
+test("B1307 Codex (#5473) 2, 4: a target in quoted code or in raw HTML takes no anchor", () => {
+  for (const pre of ["> ```text\n> > ```\n> > (ghost)=\n> > ## Ghost\n> ```\n\n", "<div>\n  (literal)=\n</div>\n\n"]) {
+    const { idx, html } = one(pre + "(real)=\n## Real target\n\nSee {ref}`real`.\n");
+    const a = idx.labels.get("real")!.anchor;
+    assert.match(html, new RegExp(`data-myst-anchor="${a}"`), pre);
+    assert.equal(idx.labels.size, 1, pre);
+  }
+});
+
+test("B1307 Codex (#5473) 5: .myst and .Rmd stems are names too", () => {
+  assert.equal(chapterFile("release.myst"), "release.myst.md");
+  assert.equal(chapterFile("report.Rmd"), "report.Rmd.md");
+  assert.equal(chapterFile("ch.ipynb"), null);
+  assert.equal(chapterFile("x.rst"), null);
+});
+
+test("B1307 Codex (#5473) 13: code-cell YAML's block lists and nested maps keep their types", async () => {
+  const { fromMyst } = await load();
+  const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags:\n- remove-input\n- hide-output\nconfig:\n  enabled: true\n  n: 010\n---\nx\n```\n", newId);
+  assert.deepEqual(d.cells[0].metadata, { tags: ["remove-input", "hide-output"], config: { enabled: true, n: 8 } });
+});
+
+test("B1307 Codex (#5473) backlog: a TOC's numbered as YAML's booleans; a numeric caption refused", () => {
+  for (const v of ["TRUE", "yes", "On"]) {
+    const r = parseToc(`format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: ${v}\n  chapters:\n  - file: a\n`);
+    assert.ok("toc" in r && r.toc.parts[0].numbered, v);
+  }
+  assert.ok("refused" in parseToc("format: jb-book\nroot: i\nparts:\n- caption: 1\n  chapters:\n  - file: a\n"));
+  assert.ok("toc" in parseToc("format: jb-book\nroot: i\nparts:\n- caption: '1'\n  chapters:\n  - file: a\n"));
+});
+
+test("B1307 Codex (#5473) backlog: a label in two chapters is said so whatever the reference's case", async () => {
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n- file: c\n";
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n(Dup)=\n## X\n", "b.md": MYST_FM + "# B\n(dup)=\n## Y\n", "c.md": MYST_FM + "# C\n" }, "c.ipynb");
+  const text = "{ref}`dup` and {ref}`DUP`.\n";
+  const html = render(text, { myst: hook(buildIndex([{ id: "c", text }], 0), "c", undefined, book) });
+  assert.equal(html.match(/label in two chapters/g)?.length, 2, html);
+});
