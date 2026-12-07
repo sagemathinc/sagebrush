@@ -355,9 +355,37 @@ export const LIVENESS_DUE_SQL = `SELECT 1 AS due FROM fleet_host_liveness WHERE 
  * host already marked keeps its row. True if this call wrote the row.
  */
 export async function markHostLiveness(db: D1, d: { fleet: string; host: string; at_ms: number }): Promise<boolean> {
-  const r = await db.prepare("INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) SELECT ?1, ?2, 'gpu-course', ?3" +
-    " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?1 AND revoked = 0) ON CONFLICT DO NOTHING").bind(d.fleet, d.host, d.at_ms).run();
+  const r = await db.prepare(MARK_LIVENESS_SQL).bind(d.fleet, d.host, d.at_ms).run();
   return (r.meta?.changes ?? 0) === 1;
+}
+/** The marker's one statement (?1 fleet, ?2 host, ?3 at_ms): markHostLiveness's, and the attested pairing's (below). */
+const MARK_LIVENESS_SQL = "INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) SELECT ?1, ?2, 'gpu-course', ?3" +
+  " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?1 AND revoked = 0) ON CONFLICT DO NOTHING";
+
+/**
+ * The statements an attested approve adds to its pairing's own batch (writers.ts pairHost `extra`; pairing.ts approve):
+ * the attestation's row (migration 0020: its single use by jti, and the host's G3 record: mch, inc) and the gpu-course
+ * marker (migration 0019). Each is conditioned on the host's row as this pairing writes it (its id, fleet and keys,
+ * unrevoked), so a pairing that wrote nothing records nothing. A jti already spent fails the batch (its primary key):
+ * the approve, its pairing included, is rolled back.
+ */
+export function attestedPairStmts(db: D1, d: { jti: string; fleet: string; host: string; sign_key: string; fingerprint: string; kid: string; mch: string; inc: string; exp_s: number; at_ms: number }): D1Stmt[] {
+  return [
+    db.prepare("INSERT INTO fleet_pair_attestations (jti, fleet, host, kid, mch, inc, exp_s, at_ms) SELECT ?1, ?2, ?3, ?6, ?7, ?8, ?9, ?10" +
+      " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?3 AND fleet = ?2 AND sign_key = ?4 AND fingerprint = ?5 AND revoked = 0)")
+      .bind(d.jti, d.fleet, d.host, d.sign_key, d.fingerprint, d.kid, d.mch, d.inc, d.exp_s, d.at_ms),
+    db.prepare(MARK_LIVENESS_SQL).bind(d.fleet, d.host, d.at_ms),
+  ];
+}
+
+/** Whether an attestation's jti was spent (migration 0020). */
+export async function attestationSpent(db: D1, jti: string): Promise<boolean> {
+  return !!(await db.prepare("SELECT 1 AS x FROM fleet_pair_attestations WHERE jti = ?1").bind(jti).first());
+}
+
+/** A host's attestation record (migration 0020), or null. */
+export async function attestationRow(db: D1, host: string): Promise<{ jti: string; fleet: string; kid: string; mch: string; inc: string; exp_s: number; at_ms: number } | null> {
+  return db.prepare("SELECT jti, fleet, kid, mch, inc, exp_s, at_ms FROM fleet_pair_attestations WHERE host = ?1").bind(host).first();
 }
 
 /**

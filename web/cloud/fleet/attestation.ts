@@ -27,7 +27,7 @@ const JTI = /^[A-Za-z0-9_-]{22}$/;
 const B64URL = /^[A-Za-z0-9_-]*$/;
 
 export type Attestation = Readonly<{ v: 1; kind: "pair-attestation"; jti: string; iat: number; exp: number; mch: string; inc: number | string; code: string; hfp: string; sub: string; aud?: string }>;
-export type AttestCheck = { ok: true; claims: Attestation } | { ok: false; reason: string };
+export type AttestCheck = { ok: true; claims: Attestation; kid: string } | { ok: false; reason: string };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
@@ -48,7 +48,7 @@ export function b64urlDecode(s: string): Uint8Array | null {
  * the pairing's `code` and `hfp`, the approving session's `sub`, at `nowS` (seconds).
  */
 export async function verifyAttestation(token: unknown, keys: Readonly<Record<string, Uint8Array>>,
-  expect: { code: string; hfp: string; sub: string; aud: string; requireAud: boolean; nowS: number }): Promise<AttestCheck> {
+  expect: { code?: string; hfp: string; sub: string; aud: string; requireAud: boolean; nowS: number }): Promise<AttestCheck> {
   const fail = (reason: string): AttestCheck => ({ ok: false, reason });
   // ---- size and shape, before anything is decoded
   if (typeof token !== "string") return fail("not a string");
@@ -89,8 +89,9 @@ export async function verifyAttestation(token: unknown, keys: Readonly<Record<st
   if (typeof c.mch !== "string" || !c.mch || (typeof c.inc !== "number" && typeof c.inc !== "string")) return fail("machine");
   // ---- which environment it's for, then what this approve is: the pairing's code and fingerprint, the approving person
   if (hasAud ? c.aud !== expect.aud : expect.requireAud) return fail("aud");
-  if (c.code !== expect.code) return fail("code");
+  // (the code: exactly, when the caller has it; approve has only the code's hash, and compares the hash of this one)
+  if (typeof c.code !== "string" || (expect.code !== undefined && c.code !== expect.code)) return fail("code");
   if (c.hfp !== expect.hfp) return fail("hfp");
   if (typeof c.sub !== "string" || c.sub !== expect.sub) return fail("sub");
-  return { ok: true, claims: c as unknown as Attestation };
+  return { ok: true, claims: c as unknown as Attestation, kid: m[1]! };
 }

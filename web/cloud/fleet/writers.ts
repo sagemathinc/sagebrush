@@ -4,7 +4,7 @@
 // reaches it only through its installer, in server.ts). A widening batch (an append, a pairing, a grant) carries the
 // chain head it was verified against and writes nothing if the head has moved (§2.4); the caller then re-reads the chain
 // and verifies once more. A revocation only narrows: it needs no head, and nothing ever undoes it.
-import { GATE_OPEN_SQL, type D1 } from "./store.ts";
+import { GATE_OPEN_SQL, type D1, type D1Stmt } from "./store.ts";
 
 /** The parts of the fleet core these writers use (the mirrored core's own functions). */
 export interface WriterCore {
@@ -117,7 +117,7 @@ export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet:
  * certificate may be presented again). Verified against the stored chain, then one batch on that head; a moved head
  * is re-read and verified once more, then a 503 (thrown).
  */
-export async function pairHost(db: D1, core: WriterCore, input: { fleet: string; aud: string; bytes: Uint8Array; authorize?: (chain: unknown) => Promise<void> }, hooks: WriterHooks = {}): Promise<{ ok: true; host: string; created: boolean } | { refused: string; cap?: "live_hosts" | "host_rows" }> {
+export async function pairHost(db: D1, core: WriterCore, input: { fleet: string; aud: string; bytes: Uint8Array; authorize?: (chain: unknown) => Promise<void>; extra?: (b: { host: string; sign_key: string; fingerprint: string }) => D1Stmt[] }, hooks: WriterHooks = {}): Promise<{ ok: true; host: string; created: boolean } | { refused: string; cap?: "live_hosts" | "host_rows" }> {
   // (at most HOSTS_MAX live hosts and HOST_ROWS_MAX rows in a fleet, both counted inside the batch's insert: two
   //  pairings racing for the last slot get one)
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -144,6 +144,9 @@ export async function pairHost(db: D1, core: WriterCore, input: { fleet: string;
       db.prepare("SELECT (SELECT fleet FROM fleet_hosts WHERE host = ?1) AS fleet, (SELECT cert FROM fleet_host_certs WHERE fleet = ?2 AND host = ?1) AS cert," +
         ` (${headCas(2, 3, 4)}) AS head_ok, (SELECT COUNT(*) FROM fleet_hosts WHERE fleet = ?2 AND revoked = 0) AS live,` +
         " (SELECT COUNT(*) FROM fleet_hosts WHERE fleet = ?2) AS hosts").bind(b.host, input.fleet, h.seq, h.hash),
+      // (the caller's own statements, in this same batch, after the read-back: each conditioned by its caller on the
+      //  host's row as this pairing writes it, so they record nothing for a pairing that wrote nothing)
+      ...(input.extra ? input.extra({ host: b.host, sign_key: b.sign_key, fingerprint: b.fingerprint }) : []),
     ]);
     const created = (res[0]?.meta?.changes ?? 0) === 1;
     const row = (res[2]?.results?.[0] ?? null) as { fleet: string | null; cert: string | null; head_ok: number; live: number; hosts: number } | null;
