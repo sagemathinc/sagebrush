@@ -5,6 +5,8 @@
     fig.update_traces(line_width=4, mode="lines+markers", selector=dict(name="a"))
 """
 
+import sys
+
 from plotly.colors import qualitative as _qualitative
 from plotly import _validators as _v
 
@@ -479,17 +481,30 @@ def _json_value(v):
 
 
 def _unchanged(trace, key, value):
-    """whether trace's property key already has the scalar value (None for unset)"""
+    """whether trace's property key already has value by plotly's rule (None for unset)"""
     try:
         current = trace[key]
     except (ValueError, NotImplementedError):
         return False
-    if isinstance(current, _Props) or hasattr(current, "dtype") or hasattr(value, "dtype"):
+    if isinstance(current, _Props):
         return False
     try:
-        return bool(current == value) and type(current) is type(value)
+        return bool(_vals_equal(current, value))
     except Exception:
-        return False
+        return False  # (a value == can't compare: the set validates it and raises plotly's error)
+
+
+def _vals_equal(v1, v2):
+    """plotly's BasePlotlyType._vals_equal (plotly.py 7.1.0, MIT): arrays by numpy's array_equal, lists and tuples
+    (either) and dicts item by item, anything else by ==, so 8 and 8.0, 1 and True, 8 and np.int8(8) are equal"""
+    np = sys.modules.get("numpy")
+    if np is not None and (isinstance(v1, np.ndarray) or isinstance(v2, np.ndarray)):
+        return np.array_equal(v1, v2)
+    if isinstance(v1, (list, tuple)):
+        return isinstance(v2, (list, tuple)) and len(v1) == len(v2) and all(_vals_equal(a, b) for a, b in zip(v1, v2))
+    if isinstance(v1, dict):
+        return isinstance(v2, dict) and set(v1) == set(v2) and all(_vals_equal(v1[k], v2[k]) for k in v1)
+    return v1 == v2
 
 
 def _selector_matches(trace, selector):

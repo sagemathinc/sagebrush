@@ -443,3 +443,17 @@ Did you mean "cmax"?
 None
 == selector-unset-compound-array
 [{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'opacity': 0.5, 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-equal-int-float
+['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-equal-float-int
+['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-equal-int-true
+['True', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': True}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-equal-one-true
+['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-equal-true-one
+['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-equal-int-int8
+['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-equal-int-float64
+['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]

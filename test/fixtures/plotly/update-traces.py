@@ -224,3 +224,12 @@ def color_selector(sel):
 case("color-selector-tuple", lambda: color_selector((1, 2, 3)))
 case("color-selector-list", lambda: color_selector([1, 2, 3]))
 case("selector-unset-compound-array", lambda: up(one, selector={"line.colorbar.tickformatstops": ()}, opacity=0.5))
+# (plotly's _vals_equal: an equal value of another numeric type, a bool for 1, a NumPy scalar is unchanged too)
+def overwrite_equal(before, after):
+    f = one()
+    f.update_traces(line_width=before)
+    f.update_traces({"line_width": after, "line": {"width": 6}}, overwrite=True)
+    return [repr(f.data[0].line.width)] + figure(f)
+for cid, before, after in [("int-float", 8, 8.0), ("float-int", 8.0, 8), ("int-true", 8, True), ("one-true", 1, True),
+                           ("true-one", True, 1), ("int-int8", 8, np.int8(8)), ("int-float64", 8, np.float64(8.0))]:
+    case("overwrite-path-equal-" + cid, lambda: overwrite_equal(before, after))

@@ -905,7 +905,7 @@ from Tavmjong Bah. For further information, contact: tavmjong @ free
 
 `lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
 `BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
-`BasePlotlyType.update` (`plotly/basedatatypes.py`): the selector forms, patch then keywords, every key
+`BasePlotlyType.update` and `_vals_equal` (`plotly/basedatatypes.py`): the selector forms, patch then keywords, every key
 checked before any is set, the merge into a line or marker, `overwrite`. `lib/plotly/_validators.py`
 is ported from its `_plotly_utils/basevalidators.py` (the number, boolean, string, enumeration, flaglist,
 color, data array and compound validators, their messages and the named colors) and
