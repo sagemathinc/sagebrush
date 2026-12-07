@@ -28,6 +28,8 @@ const retryOf = (w) => {
 
 /** A wire refusal (an object with code, a number or a string; or anything thrown) as the contract's error. */
 export function contractError(w) {
+  // (a bare number or string is the code itself)
+  if (typeof w === "number" || typeof w === "string") w = { code: w };
   const raw = w?.code;
   const message = typeof w?.message === "string" ? w.message.slice(0, 300) : undefined;
   const make = (code, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });

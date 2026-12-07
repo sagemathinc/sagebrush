@@ -9,15 +9,19 @@
 // answering the service's reply or throwing its refusal; this module never sees the socket. The wire's shapes become
 // the contract's here: a compare-and-set conflict, a return value on the wire, is thrown as CONFLICT {version}.
 //
+// Every answer that arrives late is weighed against the session's generation (`gen`): sign-out and a completed re-auth
+// each start a new one, and a renew or exchange begun under an older generation changes nothing when it lands.
+//
 //   const r = await openSession({ hub, location, history, storage, fetch, channel, connect, openWindow, ... })
 //   r.handedOff: a re-auth landing that passed its code to the waiting tab (the caller closes the window);
 //   else { files, session } as in the fake, plus session.reauth() (call it inside a click: it opens a window).
 
-import { contractError } from "./errors.js";
+import { contractError, DEFAULT_RETRY_MS, KILL_SWITCH_RETRY_MS } from "./errors.js";
 
 export const RENEW_LEAD_MS = 60_000; // (renew at exp - 60 s, 2.4)
-export const CALL_TIMEOUT_MS = 30_000; // (one timeout per call: OFFLINE past it)
+export const CALL_TIMEOUT_MS = 30_000; // (one deadline per call, retries and renews included: OFFLINE past it)
 export const RENEW_RETRY_MS = [1000, 5000, 15_000, 60_000]; // (a renew that got no answer, then every minute)
+export const REAUTH_WAIT_MS = 10 * 60_000; // (a re-auth with no code by then is given up; Reconnect starts a new one)
 const STORE_KEY = "sb-cocalc-session";
 
 const fault = (code, message, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });
@@ -31,17 +35,51 @@ export function readFragment(hash) {
   return { code, project: p.get("project") ?? "", path: p.get("path") ?? "", reauth: p.get("reauth") === "1" };
 }
 
-/** A fresh re-auth verifier and its challenge, base64url(sha256(verifier)) (2.5 step 1). */
-export async function makeVerifier(c = globalThis.crypto) {
+// (SHA-256 (FIPS 180-4), synchronous, so a click can make its challenge and open its window in the same task: the
+//  browser's digest is asynchronous, and a popup opened after an await is blocked)
+const K = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+  0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+  0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb,
+  0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f,
+  0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+export function sha256(bytes) {
+  const n = bytes.length, total = Math.ceil((n + 9) / 64) * 64, m = new Uint8Array(total);
+  m.set(bytes); m[n] = 0x80;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(total - 8, Math.floor((n * 8) / 2 ** 32)); dv.setUint32(total - 4, (n * 8) >>> 0);
+  const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + 4 * i);
+    for (let i = 16; i < 64; i++) {
+      const s0 = r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  }
+  const out = new Uint8Array(32), ov = new DataView(out.buffer);
+  for (let i = 0; i < 8; i++) ov.setUint32(4 * i, h[i]);
+  return out;
+}
+
+/** A fresh re-auth verifier and its challenge, base64url(sha256(verifier)) (2.5 step 1), made synchronously. */
+export function makeVerifier(c = globalThis.crypto) {
   const v = b64u(c.getRandomValues(new Uint8Array(32)));
-  const cc = b64u(new Uint8Array(await c.subtle.digest("SHA-256", new TextEncoder().encode(v))));
-  return { verifier: v, challenge: cc };
+  return { verifier: v, challenge: b64u(sha256(new TextEncoder().encode(v))) };
 }
 
 /**
  * Lands the page and opens its session. o: { hub (cocalc.ai's origin), location, history, storage (sessionStorage),
- * fetch, channel (name -> a BroadcastChannel), connect ({host, token: () => string, projectId}) -> {call, close},
- * openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto }.
+ * fetch, channel (name -> a BroadcastChannel), connect ({host, token: () => string, projectId}) -> the service's
+ * methods and close(), openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto }.
  */
 export async function openSession(o) {
   const now = o.now ?? (() => Date.now());
@@ -53,6 +91,12 @@ export async function openSession(o) {
   const hostOk = (h) => {
     try { const u = new URL(h?.connect_url); return u.protocol === "https:" && (u.hostname === hubHost || u.hostname.endsWith(`.${hubHost}`)); }
     catch { return false; }
+  };
+  // (a promise bounded by ms: OFFLINE past it, the timer cleared either way)
+  const bounded = (p, ms, what) => {
+    let t;
+    const timeout = new Promise((_, rej) => { t = setTimer(() => rej(fault("OFFLINE", `${what} timed out`, { timedOut: true })), Math.max(0, ms)); });
+    return Promise.race([p, timeout]).finally(() => clearTimer(t));
   };
 
   // (2.2 step 1: the fragment is read and removed before any request)
@@ -67,13 +111,14 @@ export async function openSession(o) {
     return { handedOff: true };
   }
 
+  // (one hub request, bounded like a call, so a request that never answers is retried, not waited on forever)
   const post = async (path, body, bearer) => {
     let res;
     try {
-      res = await o.fetch(`${hub}${path}`, { method: "POST", credentials: "omit", cache: "no-store",
+      res = await bounded(o.fetch(`${hub}${path}`, { method: "POST", credentials: "omit", cache: "no-store",
         headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
-        body: JSON.stringify(body ?? {}) });
-    } catch { throw fault("OFFLINE"); }
+        body: JSON.stringify(body ?? {}) }), CALL_TIMEOUT_MS, path);
+    } catch (e) { throw e?.timedOut ? e : fault("OFFLINE"); }
     let json = null;
     try { json = await res.json(); } catch { /* (no body) */ }
     if (!res.ok) throw contractError({ code: json?.code ?? res.status, message: json?.message, retry_after_ms: json?.retry_after_ms });
@@ -109,13 +154,15 @@ export async function openSession(o) {
     }
   }
   const projectId = cur.project.id;
+  const accountId = cur.account?.account_id;
 
   const listeners = { authLapse: new Set(), reconnected: new Set(), placementChanged: new Set() };
   const emit = (ev, ...a) => { for (const cb of [...listeners[ev]]) { try { cb(...a); } catch { /* (a listener's own error) */ } } };
-  let lapsed = startLapsed, signedOut = false, timer = null, retry = 0;
-  let conn = null;
+  let lapsed = startLapsed, signedOut = false, timer = null, retry = 0, gen = 0, pausedUntil = 0;
   let lapseReason = startLapsed ? startReason : null;
-  const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); };
+  let conn = null, connN = 0; // (connN: one more for each connection made)
+  const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); connN++; };
+  const live = (g) => g === gen && !signedOut;
 
   // (the person must act: a dead sid, no longer a collaborator, exam mode, archived; `reason` says which)
   const lapse = (reason) => {
@@ -124,52 +171,77 @@ export async function openSession(o) {
     if (timer) clearTimer(timer), (timer = null);
     emit("authLapse", { reason: lapseReason });
   };
-  const needsPerson = (e) => e.code === "AUTH_LAPSED" || e.code === "ARCHIVED";
+  const needsPerson = (e) => (e.code === "AUTH_LAPSED" && e.reason !== "TOKEN_EXPIRED") || e.code === "ARCHIVED";
   const schedule = () => {
     if (timer) clearTimer(timer);
     timer = setTimer(renewNow, Math.max(0, cur.exp_ms - RENEW_LEAD_MS - now()));
   };
-  // (one renew; `reconnect` also when the host didn't change: a stale placement on the same host)
+
+  // (one renew at a time, shared by the timer and the calls; the kill switch pauses both for 5 minutes; an answer that
+  //  lands after a sign-out or a re-auth is dropped)
   let renewing = null;
-  const refresh = (reconnect) => (renewing ??= (async () => {
+  const refresh = () => (renewing ??= (async () => {
+    await null; // (so the finally below runs after `renewing` is assigned, even when the first check throws)
+    const g = gen;
     try {
-      const moved = adopt(await post("/api/sagebrush/renew", {}, cur.token), false);
+      if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
+      let r;
+      try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
+        if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
+        throw e;
+      }
+      if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
+      const moved = adopt(r, false);
       retry = 0;
-      if (moved || reconnect) connectNow();
-      if (moved) emit("placementChanged", cur.host.id);
+      if (moved) { connectNow(); emit("placementChanged", cur.host.id); }
       schedule();
     } finally { renewing = null; }
   })());
   async function renewNow() {
     timer = null;
     if (signedOut || lapsed) return;
-    try { await refresh(false); } catch (e) {
+    const g = gen;
+    try { await refresh(); } catch (e) {
+      if (e.superseded || !live(g) || lapsed) return;
       if (needsPerson(e)) return lapse(e.reason);
-      // (no answer, rate-limited or moving: try again, sooner than the token's end while there is time)
+      // (no answer, rate-limited, moving or switched off: try again later)
       const wait = e.retryMs ?? RENEW_RETRY_MS[Math.min(retry++, RENEW_RETRY_MS.length - 1)];
       timer = setTimer(renewNow, wait);
     }
   }
   if (!lapsed) { connectNow(); schedule(); }
 
-  // (one attempt: one timeout, the refusal mapped)
+  // (one attempt on the current connection, the refusal mapped)
   const attempt = async (name, args) => {
-    let t;
-    const timeout = new Promise((_, rej) => { t = setTimer(() => rej(fault("OFFLINE", "timed out")), CALL_TIMEOUT_MS); });
-    try { return await Promise.race([conn[name](...args), timeout]); }
-    catch (e) { throw e?.code === "OFFLINE" && e.message === "timed out" ? e : contractError(e); }
-    finally { clearTimer(t); }
-  };
-  // (each call: an expired token or a stale placement renews (re-resolving the host), reconnects and retries once; the
-  //  call was refused before it ran, so even writeIfUnchanged is safe to send again, and its compare-and-set holds)
-  const call = async (name, args) => {
     if (signedOut || lapsed) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
-    try { return await attempt(name, args); } catch (e) {
-      if (e.reason !== "TOKEN_EXPIRED" && e.reason !== "PLACEMENT_STALE") throw e;
-      try { await refresh(true); } catch (r) { if (needsPerson(r)) lapse(r.reason); throw r; }
-      return attempt(name, args);
-    }
+    try { return await conn[name](...args); } catch (e) { throw contractError(e); }
   };
+  // (each call: one 30 s deadline over everything it does; an expired token or a stale placement renews (re-resolving
+  //  the host), reconnects and retries once (the call was refused before it ran, so even writeIfUnchanged is safe to
+  //  send again, and its compare-and-set holds); a refusal that needs the person lapses the session)
+  const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
+  const call = (name, args) => bounded((async () => {
+    const g = gen;
+    try {
+      const n = connN;
+      try { return await attempt(name, args); } catch (e) {
+        if (!RETRIED.has(e.reason)) throw e;
+        await refresh();
+        if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
+        if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
+        try { return await attempt(name, args); } catch (e2) {
+          if (!RETRIED.has(e2.reason)) throw e2;
+          throw fault("PROJECT_MOVING", e2.message, { reason: e2.reason, retryMs: e2.retryMs ?? DEFAULT_RETRY_MS });
+        }
+      }
+    } catch (e) {
+      if (live(g) && needsPerson(e) && !e.superseded) lapse(e.reason);
+      // (a renew dropped because a re-auth or sign-out came first: signed out, AUTH_LAPSED; re-authenticated, the caller
+      //  may simply call again)
+      if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
+      throw e;
+    }
+  })(), CALL_TIMEOUT_MS, name);
   const conflict = (r) => { if (r?.ok === false) throw fault("CONFLICT", undefined, { version: r.conflict?.version ?? null }); return r; };
   const files = {
     read: (path) => call("read", [path]),
@@ -183,49 +255,68 @@ export async function openSession(o) {
     async unlink(path) { await call("unlink", [path]); },
   };
 
-  // (re-auth in place, 2.5: the verifier is made ahead, so reauth() can open its window inside the click)
-  let pendingV = await makeVerifier(o.crypto);
-  let waiting = null; // {resolve, reject, ch, win, poll}
+  // (re-auth in place, 2.5. Each attempt, a blocked one included, makes a verifier of its own, synchronously, so reauth()
+  //  opens its window inside the click. A popup's `closed` can't be trusted under
+  //  COOP same-origin, so an attempt ends only on an exchange's answer, on sign-out, on REAUTH_WAIT_MS, or when a new
+  //  click replaces it before any code arrived. Codes are taken one at a time, in order: a code another tab's re-auth
+  //  asked for fails its verifier (CODE_INVALID) and this tab goes on waiting for its own.)
+  let attemptNow = null; // {promise, resolve, reject, ch, queue, busy, timer, v}
+  const endAttempt = (a, err) => {
+    if (attemptNow !== a) return;
+    attemptNow = null;
+    a.ch.close(); clearTimer(a.timer);
+    if (err) a.reject(err); else a.resolve();
+  };
+  const pump = async (a) => {
+    if (a.busy || attemptNow !== a) return;
+    const code = a.queue.shift();
+    if (code === undefined) return;
+    a.busy = true;
+    const g = gen;
+    try {
+      const r = await post("/api/sagebrush/exchange", { code, verifier: a.v.verifier });
+      if (attemptNow !== a || !live(g)) return;
+      // (the same project and the same account, by id: wire contract v1.1 returns account.account_id; an answer
+      //  without it is refused, 2.5)
+      const id = r?.account?.account_id;
+      if (r?.project?.id !== projectId || typeof id !== "string" || id !== accountId)
+        return endAttempt(a, fault("AUTH_LAPSED", "another project or account"));
+      const moved = adopt(r, false);
+      gen++; // (a renew begun before this answer is dropped when it lands)
+      lapsed = false; lapseReason = null; retry = 0;
+      connectNow(); schedule(); // (connected before anyone hears of the move)
+      endAttempt(a);
+      if (moved) emit("placementChanged", cur.host.id);
+      emit("reconnected");
+    } catch (e) {
+      if (attemptNow !== a) return;
+      if (e.reason === "CODE_INVALID") return; // (another tab's code, or a stale one: keep waiting)
+      endAttempt(a, fault("AUTH_LAPSED", e.message, { reason: e.reason ?? null }));
+    } finally {
+      a.busy = false;
+      if (attemptNow === a) pump(a);
+    }
+  };
   const reauth = () => {
     if (signedOut) return Promise.reject(fault("AUTH_LAPSED", "signed out"));
-    if (waiting) return waiting.promise;
-    const v = pendingV;
-    const url = `${hub}/sagebrush/open?project=${encodeURIComponent(projectId)}&path=${encodeURIComponent(cur.path ?? "")}&reauth=1&cc=${v.challenge}`;
-    const win = o.openWindow(url);
-    let resolve, reject;
-    const promise = new Promise((a, b) => { resolve = a; reject = b; });
+    // (a code already in hand: that attempt's answer decides; otherwise a click starts afresh)
+    if (attemptNow && (attemptNow.busy || attemptNow.queue.length)) return attemptNow.promise;
+    if (attemptNow) endAttempt(attemptNow, fault("AUTH_LAPSED", "replaced by a new attempt"));
+    const v = makeVerifier(o.crypto);
+    const win = o.openWindow(`${hub}/sagebrush/open?project=${encodeURIComponent(projectId)}&path=${encodeURIComponent(cur.path ?? "")}&reauth=1&cc=${v.challenge}`);
     if (!win) return Promise.reject(fault("AUTH_LAPSED", "the window was blocked"));
-    const ch = o.channel(`sb-cocalc:${projectId}`);
-    const done = (err) => {
-      ch.close(); if (waiting?.poll) clearTimer(waiting.poll);
-      waiting = null;
-      makeVerifier(o.crypto).then((n) => { pendingV = n; });
-      if (err) reject(err); else resolve();
-    };
-    waiting = { promise, poll: null, done };
-    ch.onmessage = async (m) => {
+    let resolve, reject;
+    const promise = new Promise((y, n) => { resolve = y; reject = n; });
+    const a = { promise, resolve, reject, v, queue: [], busy: false, ch: o.channel(`sb-cocalc:${projectId}`), timer: null };
+    a.timer = setTimer(() => { if (!a.busy && !a.queue.length) endAttempt(a, fault("AUTH_LAPSED", "no code arrived")); }, REAUTH_WAIT_MS);
+    a.ch.onmessage = (m) => {
       const d = m?.data;
-      // (only while this re-auth is pending, and only a code for this project, 2.5)
-      if (!waiting || waiting.claimed || d?.kind !== "reauth-code" || d.project !== projectId || typeof d.code !== "string") return;
-      waiting.claimed = true; // (before the exchange's await: a second quick code isn't exchanged too)
-      try {
-        const r = await post("/api/sagebrush/exchange", { code: d.code, verifier: v.verifier });
-        // (the same project and the same account, by id: wire contract v1.1 returns account.account_id; an answer
-        //  without it is refused, 2.5)
-        const id = r?.account?.account_id;
-        if (r?.project?.id !== projectId || typeof id !== "string" || id !== cur.account?.account_id)
-          return done(fault("AUTH_LAPSED", "another project or account"));
-        const moved = adopt(r, false);
-        lapsed = false; lapseReason = null;
-        if (moved) emit("placementChanged", cur.host.id);
-        connectNow(); schedule();
-        done();
-        emit("reconnected");
-      } catch (e) { done(fault("AUTH_LAPSED", e.message, { reason: e.reason ?? null })); }
+      // (only while this attempt is pending, and only a code for this project, 2.5)
+      if (attemptNow !== a || d?.kind !== "reauth-code" || d.project !== projectId || typeof d.code !== "string" || d.code.length > 512) return;
+      a.queue.push(d.code);
+      pump(a);
     };
-    // (the window closed without a code: the re-auth failed, and the bar stays)
-    const check = () => { if (!waiting) return; if (win.closed) return setTimer(() => waiting && done(fault("AUTH_LAPSED", "the window was closed")), 2000); waiting.poll = setTimer(check, 500); };
-    waiting.poll = setTimer(check, 500);
+    attemptNow = a;
     return promise;
   };
 
@@ -243,12 +334,12 @@ export async function openSession(o) {
     cocalcUrl: (path = "") => `${hub}/projects/${projectId}/files/${path.split("/").map(encodeURIComponent).join("/")}`,
     reauth,
     async signOut() {
-      signedOut = true;
+      signedOut = true; gen++;
       if (timer) clearTimer(timer), (timer = null);
       conn?.close(); conn = null;
-      cur = null;
+      cur = { ...cur, token: null }; // (the token gone from memory too; the rest names the project for the page)
       o.storage.removeItem(STORE_KEY);
-      if (waiting) waiting.done(fault("AUTH_LAPSED", "signed out"));
+      if (attemptNow) endAttempt(attemptNow, fault("AUTH_LAPSED", "signed out"));
     },
     get path() { return cur?.path ?? ""; },
     get lapsed() { return lapsed || signedOut; },

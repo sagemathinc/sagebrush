@@ -2,7 +2,7 @@
 // The S2 session (web/cocalc/session.js) against a fake hub, a fake host connection and a manual clock: landing (the
 // fragment gone before any request), exchange and sliding renew, the token kept out of everything but memory and
 // sessionStorage, the calls' refusals as the contract's codes, re-auth in place with its verifier, and sign-out.
-import { openSession, readFragment, RENEW_LEAD_MS, CALL_TIMEOUT_MS } from "./session.js";
+import { openSession, readFragment, sha256, RENEW_LEAD_MS, CALL_TIMEOUT_MS, REAUTH_WAIT_MS } from "./session.js";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail) : "")); if (!c) failures++; };
@@ -44,6 +44,8 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
     w.requests.push({ url, init, body: JSON.parse(init.body) });
     const a = answer(new URL(url).pathname);
     if (a === "offline") throw new TypeError("network");
+    if (a === "hang") return new Promise(() => {});
+    if (a?.defer) { await a.defer; return { ok: a.res.status < 400, status: a.res.status, json: async () => a.res.body }; }
     return { ok: a.status < 400, status: a.status, json: async () => a.body };
   };
   w.channel = (name) => {
@@ -70,7 +72,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.openWindow = (url) => { const win = { url, closed: false }; w.opened.push(win); return w.blockWindows ? null : win; };
   w.open = () => openSession({ hub: "https://cocalc.test", location: w.location, history: w.history,
     storage: { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) },
-    fetch: w.fetch, channel: w.channel, connect: w.connect, openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer });
+    fetch: (...a) => w.fetch(...a), channel: w.channel, connect: w.connect, openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer });
   return w;
 }
 
@@ -291,13 +293,219 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "t-y", exp: 9e12, project: { id: PROJECT }, account: { name: "Student" }, host: w.host } }];
   w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R3", project: PROJECT });
   ok(await p2b === "AUTH_LAPSED" && session.lapsed, "a code that answers with no account id: rejected, still lapsed");
-  // (the window closed with no code)
-  const p3 = code(session.reauth());
+  // (a popup handle that says closed (COOP severs it) doesn't end the attempt: a code arriving later is accepted)
+  const p3 = session.reauth();
   w.opened.at(-1).closed = true;
-  await w.advance(3000);
-  ok(await p3 === "AUTH_LAPSED", "the window closed without a code: reauth rejects AUTH_LAPSED");
+  await w.advance(4500);
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R4", project: PROJECT });
+  const e3 = await p3.then(() => null, (x) => x);
+  ok(e3 === null && !session.lapsed, "a popup reported closed, its code 4.5 s later: accepted", e3 && { code: e3.code, message: e3.message, reason: e3.reason });
+  // (no code at all: given up after REAUTH_WAIT_MS)
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  const p4 = code(session.reauth());
+  await w.advance(REAUTH_WAIT_MS - 1);
+  let early = "pending"; p4.then((x) => { early = x; }); await settle();
+  ok(early === "pending", "no code: still waiting just before REAUTH_WAIT_MS");
+  await w.advance(1);
+  ok(await p4 === "AUTH_LAPSED", "no code by REAUTH_WAIT_MS: AUTH_LAPSED");
   w.blockWindows = true;
+  const nOpened = w.opened.length;
   ok(await code(session.reauth()) === "AUTH_LAPSED", "a blocked window: reauth rejects at once");
+  w.blockWindows = false;
+  await settle();
+  const p5 = code(session.reauth());
+  const ccs = w.opened.slice(nOpened).map((x) => new URL(x.url).searchParams.get("cc"));
+  ok(ccs.length === 2 && ccs[0] !== ccs[1], "a retry after a blocked window: a challenge of its own", ccs);
+  await session.signOut(); await p5;
+}
+
+// ---- the synchronous SHA-256 the challenge uses equals WebCrypto's
+{
+  let same = true;
+  for (const n of [0, 1, 3, 55, 56, 63, 64, 65, 119, 120, 1000]) {
+    const b = crypto.getRandomValues(new Uint8Array(n));
+    const want = Buffer.from(await crypto.subtle.digest("SHA-256", b)).toString("hex");
+    if (Buffer.from(sha256(b)).toString("hex") !== want) same = false;
+  }
+  ok(same && Buffer.from(sha256(new TextEncoder().encode("abc"))).toString("hex") === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256: FIPS 180-4's 'abc', and WebCrypto's digest at every padding edge");
+}
+
+// ---- late answers, deadlines and lapses (Codex round 1)
+{
+  // (sign-out while a renew is in flight: its late answer restores nothing)
+  const w = world();
+  const { files, session } = await w.open();
+  let release; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { release = r; }), res: { status: 200, body: { token: "late", exp: w.now() + 900_000, host: w.host } } }];
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  const pr = code(files.read("a"));
+  await settle();
+  const conns = w.hosts.length;
+  await session.signOut();
+  release(); await settle();
+  ok(!w.storage.has("sb-cocalc-session") && w.hosts.length === conns && await pr === "AUTH_LAPSED", "a renew answering after sign-out: nothing stored, no new connection, the call refused");
+}
+{
+  // (one deadline over the whole call: a stale placement at 25 s, then a retry that never answers)
+  const w = world();
+  const { files } = await w.open();
+  let fire; w.wire.read = [{ err: { code: "PLACEMENT_STALE" } }, { hang: true }];
+  const orig = w.connect; let first = true;
+  const p = code(files.read("a"));
+  await w.advance(CALL_TIMEOUT_MS - 1);
+  let st = "pending"; p.then((x) => { st = x; }); await settle();
+  ok(st === "pending", "a stalled retry: still pending just before 30 s");
+  await w.advance(1);
+  ok(st === "OFFLINE", "…and OFFLINE at 30 s from the call's start, not per attempt", st);
+  // (an expired token, then a renew that never answers: OFFLINE at 30 s too)
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  w.answers["/api/sagebrush/renew"] = ["hang"];
+  let st2 = "pending"; code(files.read("a")).then((x) => { st2 = x; });
+  await w.advance(CALL_TIMEOUT_MS);
+  ok(st2 === "OFFLINE", "an expired token and a renew that never answers: OFFLINE at 30 s", st2);
+}
+{
+  // (a scheduled renew with no HTTP answer at all: timed out, then the backoff)
+  const w = world();
+  await w.open();
+  w.answers["/api/sagebrush/renew"] = ["hang", "hang"];
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  await w.advance(CALL_TIMEOUT_MS + 1000 + CALL_TIMEOUT_MS + 5000);
+  ok(w.requests.filter((r) => r.url.endsWith("/renew")).length === 3, "a renew that never answers: timed out at 30 s, retried after 1 s, then after 5 s");
+}
+{
+  // (the kill switch pauses both renew paths)
+  const w = world();
+  const { files } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 503, body: { code: "SAGEBRUSH_OFF" } }];
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  const n = w.requests.length;
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  const e = await files.read("a").catch((x) => x);
+  ok(w.requests.length === n && e.code === "OFFLINE" && e.reason === "SAGEBRUSH_OFF", "the kill switch seen by the timer: a call's renew 1 ms later isn't sent", e);
+  const w2 = world();
+  const r2 = await w2.open();
+  await w2.advance(900_000 - RENEW_LEAD_MS - 1000); // (the timer's renew is due in 1 s)
+  w2.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  w2.answers["/api/sagebrush/renew"] = [{ status: 503, body: { code: "SAGEBRUSH_OFF" } }];
+  await r2.files.read("a").catch(() => {});
+  const n2 = w2.requests.length;
+  await w2.advance(5 * 60_000 - 1);
+  ok(w2.requests.length === n2, "the kill switch seen by a call: the timer's renew, due 1 s later, isn't sent within 5 minutes");
+  await w2.advance(1);
+  ok(w2.requests.length === n2 + 1, "…and is sent at 5 minutes", w2.requests.slice(-3).map((r) => r.url.split("/").pop()));
+}
+{
+  // (a stale placement during a scheduled renew that keeps the host: a fresh connection for the retry)
+  const w = world();
+  const { files } = await w.open();
+  let release; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { release = r; }), res: { status: 200, body: { token: "t2", exp: w.now() + 1_800_000, host: w.host } } }];
+  await w.advance(900_000 - RENEW_LEAD_MS); // (the timer's renew is now in flight)
+  w.wire.read = [{ err: { code: "PLACEMENT_STALE" } }];
+  const conns = w.hosts.length;
+  const p = files.read("a");
+  await settle(); release();
+  const r = await p;
+  ok(w.hosts.length === conns + 1 && w.hosts.at(-2).closed && r.token === "t2", "PLACEMENT_STALE joined to the timer's renew (same host): reconnected and retried", r);
+}
+{
+  // (two expired-token refusals: PROJECT_MOVING with retryMs, the session not lapsed)
+  const w = world();
+  const { files, session } = await w.open();
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }, { err: { code: "TOKEN_EXPIRED" } }];
+  const e = await files.read("a").catch((x) => x);
+  ok(e.code === "PROJECT_MOVING" && Number.isFinite(e.retryMs) && !session.lapsed, "TOKEN_EXPIRED twice: PROJECT_MOVING with retryMs, not lapsed", e);
+  // (a direct refusal that needs the person: one authLapse, later calls refused locally)
+  const lapses = []; session.on("authLapse", (x) => lapses.push(x));
+  w.wire.read = [{ err: { code: "NOT_COLLABORATOR" } }];
+  const e2 = await files.read("a").catch((x) => x);
+  const n = w.hosts.at(-1); let sent = false; const was = n.read; n.read = async (...a) => { sent = true; return was(...a); };
+  const e3 = await files.read("a").catch((x) => x);
+  ok(e2.code === "AUTH_LAPSED" && lapses.length === 1 && lapses[0].reason === "NOT_COLLABORATOR" && session.lapsed && e3.code === "AUTH_LAPSED" && !sent, "a file call refused NOT_COLLABORATOR: one authLapse with the reason; the next call refused without being sent");
+}
+{
+  // (a renew begun before a re-auth, answering after it, doesn't overwrite the re-auth's session)
+  const w = world();
+  const { files, session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  // (a call's renew in flight while the person re-authenticates onto host-b)
+  session.reauth();
+  const oldHost = { ...w.host };
+  w.host = { id: "host-b", connect_url: "https://host-b.cocalc.test" };
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "RA", project: PROJECT });
+  await settle();
+  ok(session.placementRevision() === "host-b", "re-auth onto host-b");
+  // (now a stale renew from before lands: simulate by a deferred renew begun before the re-auth in a fresh world)
+  const w2 = world();
+  const r2 = await w2.open();
+  let release; w2.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { release = r; }), res: { status: 200, body: { token: "old", exp: w2.now() + 900_000, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" } } } }];
+  w2.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  const pr = r2.files.read("a").catch((x) => x);
+  await settle();
+  // (meanwhile the session lapses and re-authenticates onto host-b)
+  r2.session.reauth().catch(() => {});
+  w2.host = { id: "host-b", connect_url: "https://host-b.cocalc.test" };
+  w2.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "RB", project: PROJECT });
+  await settle();
+  const seen = []; r2.session.on("placementChanged", (h) => seen.push(h));
+  release(); await settle(); await pr;
+  ok(r2.session.placementRevision() === "host-b" && JSON.parse(w2.storage.get("sb-cocalc-session")).host.id === "host-b" && seen.length === 0, "a renew from before the re-auth, answering after it: dropped; host-b stays");
+}
+{
+  // (re-auth that moves the session: connected to the new host before placementChanged is heard)
+  const w = world();
+  const { files, session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  let readHost = null;
+  session.on("placementChanged", () => { files.read("a").then((r) => { readHost = r.host; }); });
+  const p = session.reauth();
+  w.host = { id: "host-c", connect_url: "https://host-c.cocalc.test" };
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "RC", project: PROJECT });
+  await p; await settle();
+  ok(readHost === "host-c", "a read from a placementChanged listener after re-auth goes to the new host", readHost);
+}
+{
+  // (two tabs re-authenticating at once: each finishes with its own code)
+  const w = world();
+  const A = await w.open();
+  const wB = world(); wB.chans = w.chans; wB.channel = w.channel;
+  const B = await wB.open();
+  for (const x of [w, wB]) x.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000); await wB.advance(900_000);
+  const pa = A.session.reauth(), pb = B.session.reauth();
+  const ccA = new URL(w.opened.at(-1).url).searchParams.get("cc"), ccB = new URL(wB.opened.at(-1).url).searchParams.get("cc");
+  // (the hub: a code redeems only with its own verifier; a wrong verifier is CODE_INVALID and doesn't consume it)
+  const codes = { CA: ccA, CB: ccB };
+  for (const x of [w, wB]) {
+    const base = x.fetch;
+    x.fetch = async (url, init) => {
+      const b = JSON.parse(init.body);
+      if (url.endsWith("/exchange") && b.verifier && codes[b.code] && (await sha(b.verifier)) !== codes[b.code]) {
+        x.requests.push({ url, init, body: b });
+        return { ok: false, status: 401, json: async () => ({ code: "CODE_INVALID" }) };
+      }
+      return base(url, init);
+    };
+  }
+  const ch = w.channel(`sb-cocalc:${PROJECT}`);
+  ch.postMessage({ kind: "reauth-code", code: "CA", project: PROJECT });
+  ch.postMessage({ kind: "reauth-code", code: "CB", project: PROJECT });
+  const [ra, rb] = [await code(pa), await code(pb)];
+  const invalid = [...w.requests, ...wB.requests].filter((r) => r.url.endsWith("/exchange") && r.body.verifier).length;
+  ok(ra === "no error" && rb === "no error" && !A.session.lapsed && !B.session.lapsed && invalid >= 3, "two tabs: each completes with its own code; the other's fails its verifier and the tab keeps waiting", [ra, rb, invalid]);
+}
+{
+  // (rename and trash pass ifVersion to the wire)
+  const w = world();
+  const { files } = await w.open();
+  let seen = null; const c = w.hosts.at(-1); const was = c.rename;
+  c.rename = async (...a) => { seen = a; return { ok: true }; };
+  await files.rename("a", "b", { ifVersion: "1:2:3" });
+  let seenT = null; c.trash = async (...a) => { seenT = a; return { ok: true, trashed_as: "t" }; };
+  await files.trash("a", { ifVersion: "4:5:6" });
+  ok(seen?.[2]?.ifVersion === "1:2:3" && seenT?.[1]?.ifVersion === "4:5:6", "rename and trash: ifVersion reaches the wire");
 }
 
 // ---- sign out

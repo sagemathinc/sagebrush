@@ -147,12 +147,46 @@ const enc = new TextEncoder(), dec = new TextDecoder();
   const [vd] = await f.files.versions(["d/b.txt"]);
   f.touch("d/b.txt", "again");
   ok(await code(f.files.rename("d/b.txt", "d/c.txt", { ifVersion: vd.version })) === "CONFLICT" && f.disk.has("d/b.txt"), "rename {ifVersion}, changed meanwhile: CONFLICT, nothing moved");
-  ok(await code(f.files.rename("d/nope.txt", "d/c.txt", { ifVersion: "x" })) === "NOT_FOUND", "rename {ifVersion} of a missing path: NOT_FOUND");
-  ok(await code(f.files.rename("d", "e", { ifVersion: "dir" })) === "no error" && (await f.files.list("")).some((x) => x.name === "e"), "rename {ifVersion} of a folder at its version: moved");
+  const gone = await f.files.rename("d/nope.txt", "d/c.txt", { ifVersion: "x" }).catch((e) => e);
+  ok(gone.code === "CONFLICT" && gone.version === null, "rename {ifVersion} of a path that is gone: CONFLICT, version null", gone);
+  ok(await code(f.files.rename("d/nope.txt", "d/c.txt")) === "NOT_FOUND", "rename of a missing path without ifVersion: NOT_FOUND");
+  const dv = (await f.files.list("")).find((x) => x.name === "d").version;
+  ok(await code(f.files.rename("d", "e", { ifVersion: dv })) === "no error" && (await f.files.list("")).find((x) => x.name === "e")?.version === dv, "rename {ifVersion} of a folder at its version: moved, its version kept");
   f.touch("link.txt", "x"); f.symlink("link.txt");
   ok((await f.files.list("")).find((x) => x.name === "link.txt").isSymlink === true, "a symlink is listed isSymlink");
   ok(await code(f.files.read("link.txt")) === "SYMLINK" && await code(f.files.writeIfUnchanged("link.txt", enc.encode("y"), "s")) === "SYMLINK" && await code(f.files.trash("link.txt")) === "SYMLINK", "read, write and trash of a symlink: SYMLINK");
   ok(contractError({ code: "SYMLINK" }).code === "SYMLINK", "errors.js: SYMLINK is the contract's SYMLINK");
+}
+{
+  // (Codex round 1: removals and folder replacements under ifVersion; symlink identity)
+  const f = fakeSession({ files: { "old/x.txt": "1", "keep.txt": "k" } });
+  const [vk] = await f.files.versions(["keep.txt"]);
+  await f.files.trash("keep.txt");
+  const t = await f.files.trash("keep.txt", { ifVersion: vk.version }).catch((e) => e);
+  ok(t.code === "CONFLICT" && t.version === null, "trash {ifVersion} of a file since removed: CONFLICT, version null", t);
+  const vOld = (await f.files.list("")).find((x) => x.name === "old").version;
+  await f.files.trash("old");
+  await f.files.mkdir("old");
+  const vNew = (await f.files.list("")).find((x) => x.name === "old").version;
+  const r = await f.files.trash("old", { ifVersion: vOld }).catch((e) => e);
+  ok(vNew !== vOld && r.code === "CONFLICT" && r.version === vNew && (await f.files.list("")).some((x) => x.name === "old"), "a folder replaced by another at the same path: the old version is a CONFLICT, nothing trashed", r);
+  // (a folder that is a symlink: no write through it)
+  await f.files.mkdir("lnk"); f.symlink("lnk");
+  ok(await code(f.files.create("lnk/a.txt", enc.encode("x"))) === "SYMLINK" && await code(f.files.mkdir("lnk/sub")) === "SYMLINK", "create and mkdir beneath a symlinked folder: SYMLINK");
+  f.touch("src.txt", "s");
+  ok(await code(f.files.rename("src.txt", "lnk/src.txt")) === "SYMLINK", "rename into a symlinked folder: SYMLINK");
+  // (a folder holding a link moves with it; the link stays a link at its new path, and the old path is gone)
+  await f.files.mkdir("box"); f.touch("box/l", "t"); f.symlink("box/l");
+  await f.files.rename("box", "box2");
+  const listed = await f.files.list("box2");
+  ok(listed.find((x) => x.name === "l")?.isSymlink === true && await code(f.files.read("box2/l")) === "SYMLINK" && await code(f.files.read("box/l")) === "NOT_FOUND", "moving a folder that holds a link: the link moves and stays a link");
+  // (a link registered on its own is listed)
+  f.symlink("solo");
+  ok((await f.files.list("")).find((x) => x.name === "solo")?.isSymlink === true, "a link registered on its own is listed, isSymlink");
+}
+{
+  // (errors.js: a bare number or string is the code)
+  ok(contractError(401).code === "AUTH_LAPSED" && contractError("AUTH_LAPSED").code === "AUTH_LAPSED" && contractError("ENOENT").code === "NOT_FOUND" && contractError(429).code === "RATE_LIMITED", "errors.js: bare 401, \"AUTH_LAPSED\", \"ENOENT\", 429 map as their wrapped forms");
 }
 {
   const f = fakeSession({ files: { "a.txt": "1" } });
