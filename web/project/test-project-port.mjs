@@ -200,5 +200,98 @@ function session(opts = {}) {
   ok((await s.req("stat", { path: "/course/hw1" })).error === "EBADF", "after the end: EBADF");
 }
 
+// Each change decided on the project as it is now, never on a cached listing or a pending write
+{
+  // (a file Python saw, replaced elsewhere by a folder with a notebook in it: os.remove refuses, the folder stays)
+  const a = session();
+  a.fs.put("/course/hw1/item", "x");
+  ok((await a.req("stat", { path: "/course/hw1/item" })).kind === "file", "a file seen (listed, cached)");
+  await a.fs.trash("course/hw1/item");
+  a.fs.put("/course/hw1/item/main.ipynb", "{}");
+  ok((await a.req("remove", { path: "/course/hw1/item", folder: false, recursive: false })).error === "EACCES", "removing it once a folder replaced it elsewhere: refused (EACCES)");
+  ok(a.fs.get("/course/hw1/item/main.ipynb") !== undefined, "…the folder and its notebook stay");
+  // (a pending create whose name became a folder elsewhere: its push fails, nothing is trashed)
+  const b = session({ listMs: 0 });
+  b.fs.addFolder("/course/hw1");
+  await b.writeAll("/course/hw1/item2", "mine");
+  b.fs.put("/course/hw1/item2/.settings", "s");
+  const r = await b.req("remove", { path: "/course/hw1/item2", folder: false, recursive: false });
+  ok(r.error !== undefined && b.fs.get("/course/hw1/item2/.settings") !== undefined && !b.fs.trashed.includes("/course/hw1/item2"), `a pending file whose name is a folder now: not removed, the folder kept (${r.error})`);
+  // (mkdir under a parent deleted elsewhere since it was listed: ENOENT, the parent not made again)
+  const c = session();
+  c.fs.withMkdir();
+  c.fs.addFolder("/course/hw1/parent");
+  ok((await c.req("stat", { path: "/course/hw1/parent" })).kind === "folder", "a folder seen (cached)");
+  await c.fs.trash("course/hw1/parent");
+  ok((await c.req("mkdir", { path: "/course/hw1/parent/child", recursive: false })).error === "ENOENT", "mkdir under it once deleted elsewhere: ENOENT");
+  ok((await c.fs.list("course/hw1")).every((e) => e.name !== "parent"), "…and the parent isn't made again");
+  c.fs.put("/course/hw1/plain.txt", "p");
+  ok((await c.req("mkdir", { path: "/course/hw1/plain.txt/child", recursive: false })).error === "ENOTDIR", "mkdir under a file: ENOTDIR");
+}
+// A hidden folder as the project's root Python sees: nothing written under it
+{
+  const h = session({ root: "/.mnt" });
+  h.fs.addFolder("/.mnt/course/hw1");
+  const r = await h.writeAll("/course/hw1/a.txt", "a");
+  ok(r.error === "EACCES", `a write under a hidden root: EACCES (${r.error})`);
+}
+// A handle on a file Python removed: never reaches the file made at its name since
+{
+  const s2 = session();
+  s2.fs.put("/course/hw1/old.txt", "old");
+  const o = await s2.req("open", { path: "/course/hw1/old.txt" });
+  const ow = await s2.req("openw", { path: "/course/hw1/old.txt", create: false, trunc: false, excl: false });
+  ok((await s2.req("remove", { path: "/course/hw1/old.txt", folder: false, recursive: false })) === true, "the file removed");
+  await s2.writeAll("/course/hw1/old.txt", "new");
+  const rd = await s2.req("read", { path: "/course/hw1/old.txt", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `a read through the old handle: EBADF, not the new file's bytes (${rd.error ?? dec(rd)})`);
+  const ap = await s2.req("write", { path: "/course/hw1/old.txt", fid: ow.fid, mode: "append" }, enc("+"));
+  ok(ap.error === "EBADF", `an append through the old handle: EBADF (${ap.error})`);
+  await s2.port.settle();
+  ok(dec(s2.fs.get("/course/hw1/old.txt")) === "new", "…the new file is unchanged");
+}
+// A rename or a removal after Python's version failed to save: refused, the project's file where it was
+{
+  for (const op of ["rename", "remove"]) {
+    const s3 = session();
+    s3.fs.put("/course/hw1/f.txt", "orig");
+    await s3.readAll("/course/hw1/f.txt");
+    const o = await s3.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    await s3.req("write", { path: "/course/hw1/f.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+    s3.fs.put("/course/hw1/f.txt", "theirs");
+    const r = op === "rename" ? await s3.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" }) : await s3.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(r.error === "ECONFLICT" && dec(s3.fs.get("/course/hw1/f.txt")) === "theirs" && s3.fs.get("/course/hw1/g.txt") === undefined && !s3.fs.trashed.includes("/course/hw1/f.txt"),
+      `${op} after a failed save: ECONFLICT, the project's file kept in place (${r.error})`);
+  }
+}
+// A new file under a folder that isn't there: refused at open, not lost at its push
+{
+  const s4 = session();
+  s4.fs.addFolder("/course/hw1");
+  ok((await s4.req("openw", { path: "/course/hw1/missing/a", create: true, trunc: true, excl: false })).error === "ENOENT", "a new file under a missing folder: ENOENT at open");
+  s4.fs.put("/course/hw1/plain.txt", "p");
+  ok((await s4.req("openw", { path: "/course/hw1/plain.txt/a", create: true, trunc: true, excl: false })).error === "ENOTDIR", "…under a file: ENOTDIR");
+}
+// A long name (the channel's ids are short whatever the path's length)
+{
+  const s5 = session();
+  const long = "/course/hw1/data/" + "n".repeat(125);
+  s5.fs.put(long, "readable");
+  ok((await s5.readAll(long)) === "readable", "a file with a 125-character name, read");
+  const o = await s5.req("open", { path: long });
+  ok(o.fid.length <= 16, `…its id short, as the channel takes it (${o.fid.length} characters)`);
+}
+// The listings read again when asked (a cell's start)
+{
+  const s6 = session();
+  s6.fs.put("/course/hw1/a.txt", "a");
+  await s6.req("list", { path: "/course/hw1" });
+  s6.fs.put("/course/hw1/new.txt", "n");
+  const before = (await s6.req("list", { path: "/course/hw1" })).length;
+  s6.port.invalidate();
+  const after = (await s6.req("list", { path: "/course/hw1" })).length;
+  ok(after === before + 1, `a file added elsewhere is listed once the listings are read again (${before} -> ${after})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
