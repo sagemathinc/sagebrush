@@ -133,6 +133,12 @@ export function createEditor(o: EditorOpts) {
   let lastCheck: { text: string; rev: number; check: any } | null = null;
   const onReply = (r: any) => {
     if (destroyed) return;
+    // (the check of a reply already taken, made exact once the names' chunk came (worker.ts): taken if it is of the
+    //  reply now shown and the source is still that reply's)
+    if (r.checkOnly) {
+      if (lastCheck && lastCheck.rev === r.rev && lastCheck.text === src.value) { lastCheck.check = r.check; setDiags(place(src.value, (r.check?.problems ?? []) as any[])); }
+      return;
+    }
     const tReply = performance.now();
     mark("tex-parse-done", { rev: r.rev });
     dog.stop();

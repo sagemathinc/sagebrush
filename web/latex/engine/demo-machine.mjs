@@ -6,6 +6,7 @@
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
+import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
 
@@ -383,8 +384,17 @@ export class Machine extends CoreMachine {
     P.prim("usepackage", function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
-      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.ts)
-      this.mark({ k: "pkg", names: names.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 64) });
+      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. A
+      //  package beside the .tex (a conference's style file) is the document's own: asked of the host as an \input's
+      //  file is, and said only once the host has looked and it isn't there; "local" while it is, "pending" until then)
+      const list = names.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 64), where = {};
+      for (const n of list) {
+        if (!needsSaying(n)) continue;
+        this.mark({ k: "inref", name: n + ".sty" });
+        const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
+        if (r.key) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
+      }
+      this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
       coreUse.call(this, t);
     });

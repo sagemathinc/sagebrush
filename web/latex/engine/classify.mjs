@@ -15,12 +15,10 @@ function near(a, b) {
   return d[n][m] <= most;
 }
 
-// (the commands no package redefines under a near name: a near miss of one of these is a misspelling, whatever the
-//  document loads)
-const CORE = new Set(["documentclass", "usepackage", "RequirePackage", "newcommand", "renewcommand", "providecommand",
-  "newenvironment", "renewenvironment", "begin", "end", "section", "subsection", "subsubsection", "paragraph", "chapter",
-  "label", "caption", "includegraphics", "maketitle", "tableofcontents", "bibliography", "bibliographystyle", "textbf",
-  "textit", "emph", "footnote", "item", "newline", "newpage", "input", "include", "author", "title", "date"]);
+// (the preamble's own commands: a near miss of one of these is a misspelling, whatever the document loads; any other
+//  command's near miss may be a package's or the document's (\newcommandx is xargs', \gate quantikz's, \Title a
+//  conference class's), so it is said only when nothing unlisted is loaded)
+const CORE = new Set(["documentclass", "usepackage", "RequirePackage"]);
 
 /** The problems made exact with the names: a "package" TeX Live doesn't have becomes "nopkg" (LaTeX's
  * error), one it has "unsupported"; a "command" LaTeX doesn't document, of 4 letters or more, one edit from one it
@@ -29,13 +27,15 @@ const CORE = new Set(["documentclass", "usepackage", "RequirePackage", "newcomma
  * \ncline is no misspelt \cline). Without the names: packages.mjs unclassified. */
 /** @param {{kind: string, name: string}[]} problems @param {{PACKAGES: Set<string>, COMMANDS: Set<string>}} names */
 export function classify(problems, names) {
-  // (any package the preview doesn't draw, said or harmless, may define a command near one of LaTeX's)
+  // (any package the preview doesn't draw, said, harmless, beside the .tex or not looked for yet, or a class other than
+  //  the standard ones, may define a command near one of LaTeX's)
   const others = problems.some((p) => p.kind === "package" || p.kind === "quietpackage");
   return problems.map((p) => {
     if (p.kind === "package") return { ...p, kind: names.PACKAGES.has(p.name) ? "unsupported" : "nopkg" };
     if ((p.kind === "command" || p.kind === "precommand") && p.name.length >= 4 && /^[A-Za-z]+$/.test(p.name) && !names.COMMANDS.has(p.name)) {
-      for (const c of CORE) if (near(p.name, c)) return { ...p, kind: "undefined", near: c };
-      if (!others) for (const c of names.COMMANDS) if (near(p.name, c)) return { ...p, kind: "undefined", near: c };
+      const miss = (c) => near(p.name, c) && p.name.toLowerCase() !== c.toLowerCase();   // (\Title is no misspelt \title)
+      for (const c of CORE) if (miss(c)) return { ...p, kind: "undefined", near: c };
+      if (!others) for (const c of names.COMMANDS) if (miss(c)) return { ...p, kind: "undefined", near: c };
     }
     // (a preamble command not misspelt, and a harmless package: nothing is said, as before)
     return p.kind === "precommand" || p.kind === "quietpackage" ? null : p;

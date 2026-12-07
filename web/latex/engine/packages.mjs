@@ -38,6 +38,8 @@ export const HARMLESS = new Set([
   "etoolbox", "xparse", "calc", "ifthen", "ifxetex", "ifluatex", "ifpdf", "iftex", "kvoptions", "epstopdf", "xkeyval",
   "keyval", "comment", "import", "subfiles", "datetime", "scrhack",
 ]);
+// (LaTeX's standard classes and the ones the preview draws: any other may define commands of its own)
+export const STANDARD_CLASSES = new Set(["article", "report", "book", "letter", "minimal", "proc", "slides", "amsart", "amsbook", "amsproc", "beamer"]);
 // (an environment the preview doesn't draw, and the package it comes from: its placeholder names both)
 export const ENV_PACKAGE = {
   tikzcd: "tikz-cd", psmatrix: "pst-node", pspicture: "pstricks", axis: "pgfplots", circuitikz: "circuitikz",

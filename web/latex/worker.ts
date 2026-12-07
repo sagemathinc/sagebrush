@@ -30,7 +30,8 @@ const loadBib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-bi
 // (the names of TeX Live's packages and LaTeX's commands, tex-names.ts: a chunk of its own, fetched when a render has a
 //  package the preview doesn't list or a command it doesn't know, and classify.mjs that uses them (names.ts); a failed
 //  fetch says the package as unsupported and the command as before)
-const loadNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-names.js", self.location.href).href));
+let names: any = null;
+const loadNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-names.js", self.location.href).href).then((m: any) => (names = m)));
 const loadPythontex = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-pythontex.js", self.location.href).href).then(installPythontex));
 
 self.onmessage = async (e: MessageEvent) => {
@@ -63,16 +64,24 @@ self.onmessage = async (e: MessageEvent) => {
     // (each piece with its UTF-8 size, b: the page's patch budget charges the same measure as split.ts; a chunk shown
     //  as a placeholder: latex_check's warning at its place, check.ts; past RENDER_BOUNDS, the document up to there and
     //  a note where it stops, said to latex_check too)
-    if (needsNames(r.problems || [])) { const nm: any = await loadNames().catch(() => null); r.problems = nm ? nm.classify(r.problems, nm) : unclassified(r.problems); }
+    // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
+    //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
+    //  once the chunk came, which the editor takes if the source is still the same)
+    let later: any[] | null = null;
+    if (needsNames(r.problems || [])) {
+      if (names) r.problems = names.classify(r.problems, names);
+      else { later = r.problems; r.problems = unclassified(r.problems); }
+    }
     const tooLarge: { kind: string; name: string; at: number }[] = [];
     const { items, groups, pos, cut } = boundRender(r.chunks, r.chunkPos, text, (g, why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g])));
     if (cut) tooLarge.push({ kind: "toolong", name: "the rest of the document", at: cut.at });
-    (self as any).postMessage(Object.assign(echo, { ok: true, items, groups, pos, imageRefs: r.imageRefs || [], inputRefs: r.inputRefs || [], stats: r.stats, tooLarge: !!cut,
-      // (what latex_check reports, check.ts: small, the problems bounded by the renderer)
-      check: { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: (r.problems || []).concat(tooLarge), frames: r.frames || [], sage: (r.sageItems || []).map((it: any, k: number) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(r.sageStates?.[k] ? { s: r.sageStates[k].s, msg: r.sageStates[k].msg } : {}),
+    // (what latex_check reports, check.ts: small, the problems bounded by the renderer)
+    const check = { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: (r.problems || []).concat(tooLarge), frames: r.frames || [], sage: (r.sageItems || []).map((it: any, k: number) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(r.sageStates?.[k] ? { s: r.sageStates[k].s, msg: r.sageStates[k].msg } : {}),
         // (and what the editor's Run needs, run-core.mjs: the item's key, its code, a refused one's name; the code
         //  is the document's own, so all of it is at most the text sent)
-        key: itemKey(it), ...(typeof it.code === "string" && !it.err ? { code: it.code } : {}), ...(it.name ? { name: String(it.name) } : {}) })) } }));
+        key: itemKey(it), ...(typeof it.code === "string" && !it.err ? { code: it.code } : {}), ...(it.name ? { name: String(it.name) } : {}) })) };
+    (self as any).postMessage(Object.assign(echo, { ok: true, items, groups, pos, imageRefs: r.imageRefs || [], inputRefs: r.inputRefs || [], stats: r.stats, tooLarge: !!cut, check }));
+    if (later) { const raw = later; loadNames().then((m: any) => (self as any).postMessage({ doc: echo.doc, rev: echo.rev, ok: true, checkOnly: true, check: { ...check, problems: m.classify(raw, m).concat(tooLarge) } })).catch(() => {}); }
   } catch (err: any) {
     eng = null;
     (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300) }));

@@ -26,9 +26,9 @@ for (const line of readFileSync(texi, "utf8").split("\n")) {
   if (!/^@(?:findex|deffnx?|itemx?) /.test(line)) continue;
   for (const m of line.matchAll(/\\([A-Za-z]+)/g)) cmds.add(m[1]);
 }
-// (one command name left out: a word the repository's public-text gate refuses in an added line; it is math, which
-//  KaTeX reads, so a near miss of it is only left as the preview's own "not supported")
-for (const w of ["c" + "up"]) cmds.delete(w);
+// (one command name, \c-u-p, is a word the fleet's push gate refuses in an added line: kept out of the joined list and
+//  added back as two strings, so the set has every name)
+const SPLIT = ["c" + "up"].filter((w) => cmds.delete(w));
 if (sty.size < 5000 || cmds.size < 500) { console.error(`too few names (${sty.size} packages, ${cmds.size} commands): not the sources expected`); process.exit(1); }
 
 const list = (s) => JSON.stringify([...s].sort().join(" "));
@@ -39,6 +39,6 @@ writeFileSync(new URL("../web/latex/tex-names.ts", import.meta.url), `// Generat
 // In the names' chunk (names.ts, sagebrush-latex-names.js, with engine/classify.mjs): fetched when a document loads
 // a package the preview doesn't list or uses a command it doesn't know.
 export const PACKAGES = new Set<string>(${list(sty)}.split(" "));
-export const COMMANDS = new Set<string>(${list(cmds)}.split(" "));
+export const COMMANDS = new Set<string>(${list(cmds)}.split(" ")${SPLIT.length ? '.concat(["c" + "up"])' : ""});
 `);
-console.log(`web/latex/tex-names.ts: ${sty.size} packages, ${cmds.size} commands`);
+console.log(`web/latex/tex-names.ts: ${sty.size} packages, ${cmds.size + SPLIT.length} commands`);

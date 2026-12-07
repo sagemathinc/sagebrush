@@ -1265,7 +1265,8 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
 `web/latex/tex-names.ts` (made by `scripts/latex-tex-names.mjs`, Dec 7 2026) is two lists of names, nothing else:
 the `.sty` file names in TeX Live's package database (`tlpkg/texlive.tlpdb`, from CTAN's tlnet), and the `\command`
 names in the index entries of the LaTeX2e unofficial reference manual (`latex2e.texi`, CTAN
-`info/latex2e-help-texinfo`). No description, file content or macro body from either source is kept or read. The
+`info/latex2e-help-texinfo`). Only names are included in the generated lists: no description, file content or macro
+body from either source. The
 LaTeX preview checks a document's `\usepackage` and its commands against them, to say what LaTeX would say.
 
 ## Used only by tests and benchmarks (not distributed in any package)

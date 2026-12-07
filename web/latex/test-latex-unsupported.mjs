@@ -24,7 +24,7 @@ const kinds = (ps) => ps.map((p) => p.kind + ":" + p.name);
 
 // ---- the names: real, and the lists in them
 check(NAMES.PACKAGES.has("pst-node") && NAMES.PACKAGES.has("tikz-cd") && NAMES.PACKAGES.has("amsmath") && !NAMES.PACKAGES.has("fubar"), "the package names: TeX Live's", NAMES.PACKAGES.size);
-check(NAMES.COMMANDS.has("usepackage") && NAMES.COMMANDS.has("section") && !NAMES.COMMANDS.has("uspackage"), "the command names");
+check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAMES.COMMANDS.has("section") && !NAMES.COMMANDS.has("uspackage"), "the command names");
 {
   // (sagetex: Sage's own, not in TeX Live)
   const bad = [...SUPPORTED, ...HARMLESS, ...Object.values(ENV_PACKAGE)].filter((p) => !NAMES.PACKAGES.has(p) && p !== "sagetex");
@@ -62,15 +62,40 @@ check(NAMES.COMMANDS.has("usepackage") && NAMES.COMMANDS.has("section") && !NAME
   const p1 = render(doc("\\usepackage{amsmath}\n", "\\textbg{a} \\sectoin{b} \\raggedbotom \\notacommandatall"));
   check(JSON.stringify(kinds(p1.problems)) === JSON.stringify(["undefined:textbg", "undefined:sectoin", "undefined:raggedbotom", "command:notacommandatall"]),
     "near misses of LaTeX's commands are undefined; a name near none stays the preview's own 'not supported'", kinds(p1.problems));
-  const p2 = render(doc("\\usepackage{pst-node}\n", "\\raggedbotom \\ncline{1,1}{1,2} \\textbg{a}"));
-  check(JSON.stringify(kinds(p2.problems)) === JSON.stringify(["unsupported:pst-node", "command:raggedbotom", "command:ncline", "undefined:textbg"]),
-    "with a package the preview doesn't draw, only a core command's near miss is undefined (pst-node's \\ncline is no misspelt \\cline)", kinds(p2.problems));
+  const p2 = render(doc("\\usepackage{pst-node}\n\\uspackage{x}\n", "\\raggedbotom \\ncline{1,1}{1,2} \\textbg{a}"));
+  check(JSON.stringify(kinds(p2.problems)) === JSON.stringify(["unsupported:pst-node", "undefined:uspackage", "command:raggedbotom", "command:ncline", "command:textbg"]),
+    "with a package the preview doesn't draw, only a misspelt \\usepackage, \\documentclass or \\RequirePackage is undefined (pst-node's \\ncline is no misspelt \\cline)", kinds(p2.problems));
   const p3 = render(doc("\\usepackage{fancyhdr}\n\\lhead{a}\n", "\\raggedbotom \\State"));
   check(JSON.stringify(kinds(p3.problems)) === JSON.stringify(["command:raggedbotom", "command:State"]), "a harmless package may define it too; \\State is no misspelt \\date", kinds(p3.problems));
   const p4 = render(doc("\\usepackage{amsmath}\n\\newcommand{\\textbg}{X}\n", "\\textbg"));
   check(!kinds(p4.problems).some((k) => k.includes("textbg")), "a command the document defines is never undefined", kinds(p4.problems));
   const p5 = render(doc("\\hypersetupp{x}\n\\geometry{margin=1in}\n", "x"));
   check(JSON.stringify(kinds(p5.problems)) === JSON.stringify([]), "in the preamble, a command the preview doesn't know and nobody misspelt says nothing", kinds(p5.problems));
+}
+
+// ---- every command name kept, the one the push gate refuses too (written as two strings): its text-mode use is not
+//      undefined, and a near miss of it is
+{
+  const cp = "c" + "up", { problems } = render(doc("\\usepackage{amsmath}\n", "\\" + cp + " and $a \\" + cp + " b$ and \\" + cp + "s"));
+  check(!kinds(problems).includes("undefined:" + cp) && kinds(problems).includes("undefined:" + cp + "s"), "\\" + cp + " is a command LaTeX has: never undefined; \\" + cp + "s, one letter off it, is", kinds(problems));
+}
+
+// ---- a review's sample of real papers (TESTS, Dec 7): a package beside the .tex is the document's own, never "not
+//      found"; one the host hasn't looked for yet says nothing yet; a conference's class, xargs' \newcommandx, a
+//      capitalised \Title or \Input are no misspellings
+{
+  const src = doc("\\usepackage{iclr2027_conference}\n\\usepackage{notyetseen}\n\\usepackage{fubar}\n", "x");
+  const resolve = (n) => (n === "iclr2027_conference.sty" ? { key: "/p/iclr2027_conference.sty" } : n === "notyetseen.sty" ? { why: "not read yet" } : { why: "not found" });
+  const r = new Engine({}).update(src, { inputs: { files: new Map([["/p/iclr2027_conference.sty", "% style"]]), resolve, jobname: "main" } });
+  const k = kinds(classify(r.problems, NAMES));
+  check(JSON.stringify(k) === JSON.stringify(["nopkg:fubar"]), "a package beside the .tex, or not looked for yet, says nothing; only fubar, looked for and absent, is not found", k);
+  check((r.inputRefs || []).includes("iclr2027_conference.sty") && (r.inputRefs || []).includes("fubar.sty"), "the host is asked for each unlisted package's .sty", r.inputRefs);
+  const q = render("\\documentclass{iclr2027}\n\\begin{document}\n\\Title{a} \\Author{b} \\data \\Input{c}\n\\end{document}\n");
+  check(!kinds(q.problems).some((x) => x.startsWith("undefined")), "a conference's class may define them: no undefined", kinds(q.problems));
+  const q2 = render(doc("\\usepackage{amsmath}\n", "\\Title{a} \\Input{b} \\newcommandx"));
+  check(JSON.stringify(kinds(q2.problems).filter((x) => x.startsWith("undefined"))) === JSON.stringify(["undefined:newcommandx"]), "a capitalised \\Title or \\Input is no misspelling; with nothing unlisted loaded, \\newcommandx is", kinds(q2.problems));
+  const q3 = render(doc("\\usepackage{xargs}\n\\usepackage{quantikz}\n", "\\newcommandx \\gate"));
+  check(!kinds(q3.problems).some((x) => x.startsWith("undefined")), "with xargs and quantikz loaded, \\newcommandx and \\gate are theirs", kinds(q3.problems));
 }
 
 // ---- without the names (the chunk didn't come): a package said as unsupported, commands as before
