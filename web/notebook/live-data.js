@@ -11,12 +11,18 @@
 // fixed size, however many calls): a key of another tag, or a count not above
 // the highest, is refused, never answered (astra's LIVE691-SEEN-1).
 //
-// The adapter does the fetching: it holds the reader's FRED key (page memory
-// only, design §3.9) and attaches it on the way out, so the key never goes
-// to the worker.  adapter.fetch(op, params, signal) gives the answer's JSON
-// bytes, an async iterable of Uint8Array chunks ({dates, values}), or throws
-// {code} with one of the closed error codes.  No adapter (until the broker
-// and relay exist, step 4): every request is `unavailable`.
+// The adapter does FRED's fetching: it holds the reader's FRED key (page
+// memory only, design §3.9) and attaches it on the way out, so the key never
+// goes to the worker.  adapter.fetch(op, params, signal) gives the answer's
+// JSON bytes, an async iterable of Uint8Array chunks ({dates, values}), or
+// throws {code} with one of the closed error codes.  No adapter (until the
+// broker and relay exist, step 4): every FRED request is `unavailable`.
+//
+// seaborn.dataset needs no key and no adapter: the page fetches the one URL
+// the checked name makes (src/live-data.ts's seabornDatasetUrl), a plain GET
+// with no credentials, no referrer and no redirect followed, cut past
+// SEABORN_MAX_BYTES, and keeps each dataset's text for this LiveCalls' life
+// (the page's session), so a dataset is read once.
 //
 // Each call is bounded: at most LIVE_MAX_BYTES read (the stream is cut, and
 // the call aborted, past it), in at most LIVE_MAX_PIECES pieces, empty ones
@@ -26,7 +32,7 @@
 // interpreter is replaced or closed; an aborted call's late result is
 // dropped, never written.
 
-import { checkParams, checkAnswer, LIVE_ERRORS, LIVE_MAX_BYTES, LIVE_DEADLINE_MS } from "../../src/live-data.ts";
+import { checkParams, checkAnswer, datasetText, seabornDatasetUrl, LIVE_ERRORS, LIVE_MAX_BYTES, LIVE_DEADLINE_MS, SEABORN_MAX_BYTES } from "../../src/live-data.ts";
 
 const KEY = /^[a-z0-9]{1,16}\.[1-9][0-9]{0,8}$/;
 const plain = (o) => o !== null && typeof o === "object" && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
@@ -34,14 +40,49 @@ const UNAVAILABLE = { error: "unavailable" };
 // (the stream's pieces a call reads, empty ones too: past this it is unavailable, so a stream of tiny or empty
 // pieces is bounded in work as its bytes are)
 export const LIVE_MAX_PIECES = 4096;
+// (the datasets a page keeps, at most: past it the oldest is read again when asked)
+export const DATASETS_KEPT = 16;
+
+/** seaborn.dataset's fetch: `fetchFn(url, init)` (the page's fetch; a stub in tests) for the dataset's one URL,
+ * its body as chunks, or {code}: not_found for a 404, unavailable for anything else that isn't a 200. */
+export async function fetchDataset(fetchFn, name, signal) {
+  let r;
+  try {
+    r = await fetchFn(seabornDatasetUrl(name), { method: "GET", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", cache: "default", signal });
+  } catch {
+    throw { code: "unavailable" };
+  }
+  if (r.status === 404) throw { code: "not_found" };
+  if (r.status !== 200 || !r.body) throw { code: "unavailable" };
+  return chunksOf(r.body);
+}
+
+// (a stream's chunks through its reader: WebKit's ReadableStream isn't async iterable; cancelled if not read to its
+// end, a call cut past its bounds)
+async function* chunksOf(stream) {
+  const reader = stream.getReader();
+  let done = false;
+  try {
+    for (;;) {
+      const r = await reader.read();
+      if (r.done) return void (done = true);
+      yield r.value;
+    }
+  } finally {
+    if (!done) reader.cancel().catch(() => {});
+  }
+}
 
 export class LiveCalls {
   /**
    * @param {{fetch(op: string, params: object, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>>} | null} adapter
    * @param {{deadlineMs?: number, maxBytes?: number}} [o]
    */
-  constructor(adapter, { deadlineMs = LIVE_DEADLINE_MS, maxBytes = LIVE_MAX_BYTES, maxPieces = LIVE_MAX_PIECES } = {}) {
+  constructor(adapter, { deadlineMs = LIVE_DEADLINE_MS, maxBytes = LIVE_MAX_BYTES, maxPieces = LIVE_MAX_PIECES, fetch: fetchFn = globalThis.fetch?.bind(globalThis) } = {}) {
     this.adapter = adapter ?? null;
+    this.fetch = fetchFn ?? null;
+    // seaborn.dataset's texts read in this session: name -> text, oldest first
+    this.datasets = new Map();
     this.deadlineMs = deadlineMs;
     this.maxBytes = maxBytes;
     this.maxPieces = maxPieces;
@@ -72,7 +113,9 @@ export class LiveCalls {
     else this.seen.set(w, { tag, high: count });
     const c = checkParams(d.op, d.params);
     if ("refused" in c || !active()) return send(UNAVAILABLE);
-    if (!this.adapter) return send(UNAVAILABLE);
+    const dataset = d.op === "seaborn.dataset";
+    if (dataset ? !this.fetch : !this.adapter) return send(UNAVAILABLE);
+    if (dataset && this.datasets.has(c.params.name)) return send({ ok: { text: this.datasets.get(c.params.name) } });
     // (one call per run: an earlier one of the same run, still open, is over)
     for (const o of this.calls) if (o.worker === w && o.id === m.id) this.finish(o);
     const call = { worker: w, gen, id: m.id, key: d.key, ctrl: new AbortController(), timer: null, done: false };
@@ -87,7 +130,9 @@ export class LiveCalls {
   }
 
   async run(op, params, call) {
-    const body = await this.adapter.fetch(op, params, call.ctrl.signal);
+    const dataset = op === "seaborn.dataset";
+    const body = dataset ? await fetchDataset(this.fetch, params.name, call.ctrl.signal) : await this.adapter.fetch(op, params, call.ctrl.signal);
+    const max = dataset ? Math.min(this.maxBytes, SEABORN_MAX_BYTES) : this.maxBytes;
     // (each piece copied into one buffer as it comes, none kept: the buffer at most doubles past the bytes read,
     // and never past maxBytes)
     let buf = new Uint8Array(0);
@@ -96,17 +141,28 @@ export class LiveCalls {
       if (call.done) throw { code: "unavailable" };
       if (!(chunk instanceof Uint8Array)) throw { code: "unavailable" };
       // (cut as soon as it is over, in bytes or in pieces: no more of it is read or kept)
-      if (++pieces > this.maxPieces || n + chunk.length > this.maxBytes) {
+      if (++pieces > this.maxPieces || n + chunk.length > max) {
         call.ctrl.abort();
         throw { code: "unavailable" };
       }
       if (n + chunk.length > buf.length) {
-        const b = new Uint8Array(Math.min(this.maxBytes, Math.max(n + chunk.length, 2 * buf.length, 4096)));
+        const b = new Uint8Array(Math.min(max, Math.max(n + chunk.length, 2 * buf.length, 4096)));
         b.set(buf.subarray(0, n));
         buf = b;
       }
       buf.set(chunk, n);
       n += chunk.length;
+    }
+    if (dataset) {
+      const text = datasetText(buf.subarray(0, n));
+      if (text === null) throw { code: "unavailable" };
+      const a = checkAnswer({ ok: { text } }, op);
+      if ("ok" in a) {
+        this.datasets.delete(params.name);
+        this.datasets.set(params.name, text);
+        if (this.datasets.size > DATASETS_KEPT) this.datasets.delete(this.datasets.keys().next().value);
+      }
+      return a;
     }
     let ok;
     try {
@@ -114,7 +170,7 @@ export class LiveCalls {
     } catch {
       throw { code: "unavailable" };
     }
-    return checkAnswer({ ok });
+    return checkAnswer({ ok }, op);
   }
 
   finish(call) {

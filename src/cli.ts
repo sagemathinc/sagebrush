@@ -36,6 +36,7 @@ import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
+import { hostLiveData } from "./live-data-node";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -325,6 +326,8 @@ function figurePath(): string {
   return path;
 }
 R.host = {
+  // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+  live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
   display(bundle: Record<string, string>): boolean {
     const svg = bundle["image/svg+xml"];
     if (svg === undefined) return false;
