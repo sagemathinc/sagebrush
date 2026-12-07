@@ -423,9 +423,10 @@ class IntegerModRing_:
             if all(v == 0 for v in x._c[1:]):
                 return self(x._c[0] if x._c else _F(0))
             raise TypeError("Unable to coerce %r to a rational" % (x,))
-        if tn == "Expression":
+        if tn == "Expression" and callable(getattr(x, "pyobject", None)):
             # (a symbolic constant converts by its value, as in Sage: GF(3)(SR(1/2)) is 2, never int()'s
-            # truncation to 0; a non-numeric one, SR(pi), is Sage's TypeError)
+            # truncation to 0; a non-numeric one, SR(pi), is Sage's TypeError; a user's own class of that name,
+            # without pyobject(), converts as any other object)
             try:
                 v = x.pyobject()
             except TypeError:
@@ -2317,7 +2318,7 @@ class FiniteField_ext:
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
             return self._reduce([int(GF(self._p)(c)) for c in x])
-        if type(x).__name__ == "Expression":
+        if type(x).__name__ == "Expression" and callable(getattr(x, "pyobject", None)):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
