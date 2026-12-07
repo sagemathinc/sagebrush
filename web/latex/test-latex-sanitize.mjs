@@ -174,6 +174,23 @@ const inert = (html) => whyActive(html) === null;
   ];
   const off = keep.filter(([h, want]) => S(h) !== want).map(([h, want]) => [h, want, S(h)]);
   check("preview-sanitize-keeps-and-drops", off.length === 0, off);
+  // (each of the pass's own guards pinned by an input it alone refuses, a review's surviving mutants at fc6efeb3)
+  const guard = (name, ok, got) => check("preview-sanitize-guard-" + name, ok, got);
+  // (an in-picture address, #ah, passes every value check but the href rule itself)
+  const g1 = [S('<svg><a href="javascript:alert(1)"><path d="M0 0"/></a></svg>'), S('<svg><path xlink:href="#x" href="https://e.example" d="M0 0"/></svg>'), S('<svg><path href="#ah" xlink:href="#ah" d="M0 0"/></svg>')];
+  guard("svg-href", g1.every((h) => !/href/i.test(h)), g1);
+  // (url(x) passes VALUE, whose characters it is made of: only the url refusal drops it)
+  const g2 = [S('<span style="background:url(https://e.example/t)">x</span>'), S('<span style="background:url(x)">x</span>'), S('<span style="background:url(x);color:red">x</span>')];
+  guard("style-url", g2.every((h) => !/url|e\.example/i.test(h)) && /color:red/.test(g2[2]), g2);
+  const g3 = S('<img src="data:text/html;base64,PHNjcmlwdD4=">');
+  guard("data-html-picture", !/<img|data:text/i.test(g3), g3);
+  const g4 = [S("a<script>alert(1)</script>b"), S("<style>body{color:red}</style>")];
+  guard("script-style-contents", g4[0] === "ab" && g4[1] === "", g4);
+  // (VALUE has no backslash, so it refuses an escape first: the explicit test is the second wall, pinned all the same)
+  const g5 = [S('<span style="color:\\72 ed">x</span>'), S('<span style="color:red;background:\\75 rl(x)">x</span>')];
+  guard("css-escape", !/\\/.test(g5.join("")) && g5[0] === "<span>x</span>" && /color:red/.test(g5[1]), g5);
+  const g6 = [S('<svg><g id="location"><path id="forms" d="M0 0"/></g></svg>'), S('<svg><g id="ah"><path id="tk12" d="M0 0"/></g></svg>')];
+  guard("svg-bare-word-id", !/id=/.test(g6[0]) && /id="ah"/.test(g6[1]) && /id="tk12"/.test(g6[1]), g6);
 }
 
 // ---- a live @interact's output (interact.ts, R0 A2): whole pieces kept within its bound, the oldest dropped, never a
