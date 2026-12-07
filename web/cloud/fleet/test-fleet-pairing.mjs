@@ -217,7 +217,8 @@ let happy;
   const nowS = Math.floor(NOW / 1000);
   const token = async (h, code, over = {}, { key = CK, kid = "k1" } = {}) => {
     const c = { v: 1, kind: "pair-attestation", jti: b64u(crypto.getRandomValues(new Uint8Array(16))), iat: nowS - 10, exp: nowS + 590, mch: "m_gpu7", inc: 2,
-      code: `${code.slice(0, 4)}-${code.slice(4)}`.toUpperCase(), hfp: core.showFingerprint(core.unb64(h.fingerprint, 32)), sub: SUB, ...over };
+      code: `${code.slice(0, 4)}-${code.slice(4)}`.toUpperCase(), hfp: core.showFingerprint(core.unb64(h.fingerprint, 32)), sub: SUB, aud: AUD, ...over };
+    if (over.aud === null) delete c.aud;
     const hd = b64u(enc(JSON.stringify({ alg: "EdDSA", kid }))), pl = b64u(enc(JSON.stringify(c)));
     return { c, t: `${hd}.${pl}.${b64u(new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, enc(`${hd}.${pl}`))))}` };
   };
@@ -264,6 +265,7 @@ let happy;
   await refused("an unpinned kid", async (h, code) => (await token(h, code, {}, { kid: "k9" })).t, {}, "unknown kid");
   await refused("nothing pinned", async (h, code) => (await token(h, code)).t, { keyPin: null }, "unknown kid");
   await refused("another environment's aud", async (h, code) => (await token(h, code, { aud: "https://sagebrush.space" })).t, {}, "aud");
+  await refused("no aud (required on DEV since control sends it)", async (h, code) => (await token(h, code, { aud: null })).t, {}, "aud");
   await refused("expired", async (h, code) => (await token(h, code, { iat: nowS - 700, exp: nowS - 100 })).t, {}, "expired");
   await refused("an attestation that isn't a string", async () => 42, {}, "bad_form");
 }
