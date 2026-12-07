@@ -44,12 +44,16 @@ window.__sbCode = (e) => { codeCalls.push(e.path); return true; };
 const fs = {
   list: async (dir) => {
     calls.list.push(dir);
-    if (window.holdDir === dir) await window.hold;
+    // (the answer as the project is at the call: a held call answers with what was there then)
+    const held = window.holdDir === dir ? window.hold : null;
     if (window.offline) throw Object.assign(new Error("offline"), { code: "OFFLINE" });
+    if (window.forbid === dir) throw Object.assign(new Error("forbidden"), { code: "FORBIDDEN" });
     if (dir !== "" && tree.get(dir) !== null) throw Object.assign(new Error("no such folder"), { code: "NOT_FOUND" });
     const pre = dir === "" ? "" : dir + "/";
-    return [...tree].filter(([p]) => p.startsWith(pre) && p.length > pre.length && !p.slice(pre.length).includes("/"))
-      .map(([p, v]) => ({ name: p.slice(pre.length), isDir: v === null, size: v?.length ?? 0, version: String(v?.length ?? 0) }));
+    const out = [...tree].filter(([p]) => p.startsWith(pre) && p.length > pre.length && !p.slice(pre.length).includes("/"))
+      .map(([p, v]) => ({ name: p.slice(pre.length), isDir: v === null, size: v?.length ?? 0, version: String(v?.length ?? 0) + ":" + p.length + ":" + (v ?? "").slice(0, 8) }));
+    if (held) await held;
+    return out;
   },
   read: async (p) => { calls.read.push(p); const v = tree.get(p); if (typeof v !== "string") throw new Error("not a file"); return { bytes: new TextEncoder().encode(v), version: "1", sha256: "00" }; },
 };
@@ -156,10 +160,8 @@ try {
   check(await ev("!document.querySelector('.frow input') && rows().includes('/b.ipynb')"), "F2 starts no rename, Delete moves nothing");
   check(await ev("rows().every((p) => !row(p).draggable)"), "no row can be dragged");
   check(!(await ev("[...document.querySelectorAll('.ffoot button')].some((x) => x.textContent === 'Trash')")), "no Trash link in the foot");
-  await ev("(document.querySelector('.fh button[aria-label=More]').click(), 1)");
-  const moreMenu = await ev("menu()");
-  check(!moreMenu.some((x) => /Trash|Storage|3D|last modified/.test(x)), "the ⋯ menu offers no Trash, Storage, 3D or sort by time: " + JSON.stringify(moreMenu));
-  await ev("(document.querySelectorAll('.sbfmenu').forEach((m) => m.sbClose?.()), 1)");
+  // (⋯ would offer nothing here (no Trash, Storage, 3D or sort by time; the page adds nothing): not shown)
+  check(await ev("document.querySelector('.fh button[aria-label=More]').hidden"), "no ⋯ button when it would offer nothing");
   const refused = await ev(`(async () => { const out = []; for (const v of ["rename", "mkdir", "createByPerson", "putFile", "duplicate", "remove", "restore", "discard", "emptyTrash"]) { try { await files[v]("/a.ipynb", "/z.ipynb"); out.push(v + ": done"); } catch (e) { out.push(e.code === "invalid" && /can't be changed here/.test(e.message) ? "" : v + ": " + e); } } return out.filter(Boolean); })()`);
   check(refused.length === 0, "every write verb refused, saying why: " + JSON.stringify(refused));
 
@@ -203,6 +205,7 @@ try {
   const big = await ev("(calls.read.length = 0, files.readUpTo('/data/x.csv', 1).then(() => 'read', (e) => e.code + ' reads=' + calls.read.length))");
   check(big === "limit reads=0", "readUpTo refuses a file over its bound before reading it: " + big);
   check((await ev("files.readUpTo('/data/x.csv', 100).then((r) => r.content.length)")) === 4, "…and reads one within it");
+  check((await ev("files.readUpTo('/a.ipynb', 100).then(() => 'read', (e) => e.code)")) === "invalid", "readUpTo refuses a notebook, as the workspace does (data files only)");
 
   // opening a folder reads that folder alone, even with another open
   await ev("(calls.list.length = 0, row('/data').click(), 1)");
@@ -272,6 +275,65 @@ try {
     return { whileHidden, onShow };
   })()`);
   check(hid.whileHidden === 0 && hid.onShow >= 1, "hidden, no check at the visible pace; shown again, one at once: " + JSON.stringify(hid));
+
+  // (final round) a folder closed and opened again while a read inside it was still out: that older read, answering last,
+  // changes nothing; the tree and the change check keep what the newer read saw
+  await ev("(tree.set('docs', null), tree.set('docs/sub', null), tree.set('docs/sub/old.txt', 'o'), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/docs')"));
+  // (docs and sub open, both shown; then docs closed)
+  await ev("(row('/docs').click(), 1)");
+  await until(() => ev("rows().includes('/docs/sub')"));
+  await ev("(row('/docs/sub').click(), 1)");
+  await until(() => ev("rows().includes('/docs/sub/old.txt')"));
+  await ev("(row('/docs').click(), 1)");
+  // (docs reopened with sub's read held: it answers old.txt, later)
+  await ev("(calls.list.length = 0, window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'docs/sub', row('/docs').click(), 1)");
+  await until(() => ev("calls.list.includes('docs/sub')"));
+  // (closed, old.txt replaced by new.txt, reopened: this read answers at once)
+  await ev("(row('/docs').click(), tree.delete('docs/sub/old.txt'), tree.set('docs/sub/new.txt', 'n'), window.holdDir = null, row('/docs').click(), 1)");
+  check(await until(() => ev("rows().includes('/docs/sub/new.txt')")), "the newer read shows new.txt: " + JSON.stringify(await ev("rows()")));
+  // (the older read answers now)
+  await ev("(release(), 1)");
+  await sleep(300);
+  check(!(await ev("rows()")).includes("/docs/sub/old.txt") && (await ev("rows()")).includes("/docs/sub/new.txt"), "a read answering after its folder was closed and reopened changes nothing: " + JSON.stringify(await ev("rows()")));
+  await ev("files.poll()");
+  await sleep(200);
+  check((await ev("rows()")).includes("/docs/sub/new.txt") && !(await ev("rows()")).includes("/docs/sub/old.txt"), "…and the change check keeps the newer: " + JSON.stringify(await ev("rows()")));
+  // (a refresh still reading a folder when it closes: what it read isn't drawn, and the folder isn't checked)
+  await ev("(tree.set('docs/gone.txt', 'g'), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/docs/gone.txt')"));
+  await ev("(window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'docs', window.rp = b.refresh(), 1)");
+  await until(() => ev("calls.list.filter((d) => d === 'docs').length > 0"));
+  await ev("(row('/docs').click(), tree.delete('docs/gone.txt'), window.holdDir = null, release(), 1)");
+  await ev("rp");
+  await ev("(document.querySelector('.fsearch').value = 'gone', document.querySelector('.fsearch').dispatchEvent(new Event('input')), 1)");
+  await sleep(400);
+  check(!(await ev("rows()")).includes("/docs/gone.txt"), "a folder closed while a refresh read it: its file from that read isn't shown (search included): " + JSON.stringify(await ev("rows()")));
+  await ev("(document.querySelector('.fsearch').value = '', document.querySelector('.fsearch').dispatchEvent(new Event('input')), 1)");
+  await sleep(400);
+  await ev("(calls.list.length = 0, files.poll())");
+  check(!(await ev("calls.list")).some((d) => d.startsWith("docs")), "…and the change check doesn't read it: " + JSON.stringify(await ev("calls.list")));
+  // (a folder closed while its opening read was still out: that read, answering after, doesn't put it in the change check)
+  await ev("(window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'deep', row('/deep').click(), 1)");
+  await until(() => ev("calls.list.includes('deep')"));
+  await ev("(row('/deep').click(), window.holdDir = null, release(), 1)");
+  await sleep(300);
+  await ev("(calls.list.length = 0, files.poll())");
+  check(!(await ev("calls.list")).includes("deep"), "a folder closed while its opening read was out isn't read by the change check: " + JSON.stringify(await ev("calls.list")));
+  // (a folder that can't be read inside the tree: its siblings still list and update)
+  await ev("(tree.set('healthy', null), tree.set('healthy/old.txt', 'o'), tree.set('locked', null), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/healthy') && rows().includes('/locked')"));
+  await ev("(row('/healthy').click(), 1)");
+  await until(() => ev("rows().includes('/healthy/old.txt')"));
+  await ev("(window.forbid = 'locked', row('/locked').click(), 1)");
+  await sleep(300);
+  await ev("(tree.delete('healthy/old.txt'), tree.set('healthy/new.txt', 'n'), 1)");
+  await ev("files.poll()");
+  check(await until(() => ev("rows().includes('/healthy/new.txt') && !rows().includes('/healthy/old.txt')")), "a folder that can't be read doesn't stop its sibling updating: " + JSON.stringify(await ev("rows()")));
+  await ev("(window.forbid = null, 1)");
 
   // this browser's own workspace: a time of 0 is a time (Jan 1 1970), shown, and Recent as before
   const reg = await ev(`(async () => {

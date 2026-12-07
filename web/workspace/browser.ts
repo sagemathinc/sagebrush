@@ -339,6 +339,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   moreBtn.setAttribute("aria-label", "More");
   head.append(newBtn, upBtn, moreBtn);
   newBtn.hidden = upBtn.hidden = !writable;
+  // (⋯ offers Trash and Storage (this browser's workspace), else only what the page adds: none, no button)
+  moreBtn.hidden = !ws && !writable && !host.reveal && !host.exportUrl;
   // (the page's side panel: the Files | Agents switch where its ✕ was; the corner toggle hides the panel, William Nov 12.
   // Only where the page gives a way to the agents page: none (the desktop app, which has no agents page yet, #1542),
   // no switch, as no Agents… below)
@@ -472,9 +474,14 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     return refreshing;
   }
   async function refreshOnce() {
-    // (a project's tree: the folders open here only, each read as it opens: toggle)
-    const top = trashView ? TRASH : "/";
-    try { entries = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open })); } catch (e) { fail(e); }
+    // (a project's tree: the folders open here only, each read as it opens: toggle. A folder opened or closed while it
+    //  read: what it read is older than the tree, so it's read again rather than drawn)
+    const top = trashView ? TRASH : "/", g0 = toggles;
+    try {
+      const got = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open }));
+      if (remote && toggles !== g0) { again = true; return; }
+      entries = got;
+    } catch (e) { fail(e); }
     if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) here = await w.contentIds().catch(() => here);
     index();
     render();
@@ -663,14 +670,20 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     else say(text);
   };
 
+  // (each folder's last open or close, numbered: a read that answers after a later one is older than the tree)
+  let toggles = 0;
+  const toggledAt = new Map<string, number>();
   function toggle(p: string) {
     if (open.has(p)) open.delete(p); else open.add(p);
     saveOpen();
+    const at = ++toggles;
+    toggledAt.set(p, at);
     // (a project's folder: read as it opens, that folder (and those open inside it) alone, drawn open at once and its
     //  entries once read; closed, forgotten, so neither the change check nor a search reaches what isn't shown)
     if (remote && open.has(p)) {
       remote.openFolder(p, open).then((got) => {
-        if (!open.has(p)) return void remote.closeFolder(p);
+        // (opened or closed again since, or a folder inside it: a newer read's, or none, stands)
+        if (toggledAt.get(p) !== at || [...toggledAt].some(([q, t]) => t > at && within(q, p))) return;
         entries = entries.filter((e) => e.path === p || !within(e.path, p)).concat(got);
         index();
         render();
