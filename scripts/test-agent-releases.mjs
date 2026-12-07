@@ -8,7 +8,7 @@
 //     through the wasm-publish environment, which installs nothing and runs only the publisher; the build job no secret.
 //   node scripts/test-agent-releases.mjs
 import { createHash } from "node:crypto";
-import { linkSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KEYS, TYPE, file, key, pack, publish, readChecked, s3FromEnv, wanted } from "./agent-releases.mjs";
@@ -114,6 +114,33 @@ for (const [what, setup, re] of [
     err = null;
     try { pack(join(top, "afile"), releases); } catch (e) { err = e.message; }
     ok(/must be absent or an empty directory/.test(err ?? ""), "an output path that is a file: refused");
+    // (the narrow check's inputs: a symbolic link to an empty directory given with a trailing / or ., and a symbolic link
+    //  component followed by .., where the directory checked was empty but the one written held a hard link to another
+    //  file; each refused before anything is fetched, the target untouched)
+    const empty = join(top, "empty"), via = join(top, "via");
+    mkdirSync(empty); symlinkSync(empty, via);
+    for (const given of [via + "/", via + "/."]) {
+      err = null;
+      try { pack(given, releases); } catch (e) { err = e.message; }
+      ok(/absolute, normalized path/.test(err ?? "") && readdirSync(empty).length === 0, `a link given as ${JSON.stringify(given.slice(top.length))}: refused, its target untouched (${err})`);
+    }
+    const victimDir = join(top, "victim"), deep = join(top, "a", "b"), hop = join(top, "hop");
+    mkdirSync(victimDir); mkdirSync(deep, { recursive: true }); mkdirSync(join(deep, "out"));
+    const other = join(top, "other-file");
+    writeFileSync(other, "unrelated bytes");
+    mkdirSync(join(top, "a", "out")); linkSync(other, join(top, "a", "out", file("0.1.0")));
+    symlinkSync(deep, hop);
+    err = null;
+    try { pack(join(top, "hop") + "/../out", releases); } catch (e) { err = e.message; }
+    ok(/absolute, normalized path/.test(err ?? "") && readFileSync(other, "utf8") === "unrelated bytes", `a link component then ..: refused, the unrelated file keeps its bytes (${err})`);
+    // (a dangling link, and a relative path: refused plainly, before anything is fetched)
+    symlinkSync(join(top, "nowhere"), join(top, "dangling"));
+    err = null;
+    try { pack(join(top, "dangling"), releases); } catch (e) { err = e.message; }
+    ok(/must be absent or an empty directory \(not a link\)/.test(err ?? ""), `a dangling link: refused (${err})`);
+    err = null;
+    try { pack("relative/out", releases); } catch (e) { err = e.message; }
+    ok(/absolute, normalized path/.test(err ?? ""), "a relative path: refused");
   } finally { rmSync(top, { recursive: true, force: true }); }
 }
 // the client: only agent keys, credentials from the environment
@@ -155,7 +182,7 @@ for (const [what, setup, re] of [
   ok(/name: agent-releases\n          path: \$\{\{ runner\.temp \}\}\/releases\n/.test(build) && /name: agent-releases\n          path: \$\{\{ runner\.temp \}\}\/releases\n/.test(publishJob) && runs[0].endsWith('"$RUNNER_TEMP/releases"'), "the artifact uploaded from, downloaded to, and published from the same directory");
   ok(publishJob.includes("          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}\n          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}\n          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}\n"), "the credential under the names scripts/agent-releases.mjs reads");
   const src = readFileSync(new URL("./agent-releases.mjs", import.meta.url), "utf8");
-  ok(!/renameSync/.test(src) && src.includes('"--pack-destination", resolve(out)'), "pack writes straight into its output directory (no rename across filesystems)");
+  ok(!/renameSync/.test(src) && src.includes('"--pack-destination", dest]') && src.includes("readChecked(dest, releases)"), "pack writes straight into its one resolved output directory (no rename across filesystems), and checks that same directory");
   ok((wf.match(/persist-credentials: false/g) ?? []).length === 2 && (wf.match(/node-version: "24\.21\.0"/g) ?? []).length === 2, "checkouts keep no token; CI's pinned Node");
   ok([...wf.matchAll(/uses: ([^\s]+)/g)].every((m) => /@[0-9a-f]{40}$/.test(m[1])), "every action pinned by commit");
 }

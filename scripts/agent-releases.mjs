@@ -14,9 +14,9 @@
 // Prints versions, keys and counts, never a credential.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeS3 } from "./engine-s3.mjs";
 import { agentsReleases } from "./preview/releases.mjs";
@@ -53,9 +53,15 @@ export function readChecked(dir, releases) {
 
 export function pack(out, releases = wanted()) {
   // (into an empty directory of its own only, checked before anything else: npm pack writes through an entry already
-  //  there, so a hard or symbolic link left in OUT would have another file overwritten)
-  if (existsSync(out) && (!lstatSync(out).isDirectory() || readdirSync(out).length)) throw new Error(`pack's output directory must be absent or an empty directory (not a link): ${out}`);
-  mkdirSync(out, { recursive: true });
+  //  there, so a hard or symbolic link left in OUT would have another file overwritten. OUT is taken only as an
+  //  absolute, normalized path, so no trailing separator, "." or ".." can make the path checked differ from the path
+  //  written; its parent is resolved once, and that one resolved path is guarded and used for every write)
+  if (!isAbsolute(out) || resolve(out) !== out) throw new Error(`pack's output directory must be an absolute, normalized path (no trailing /, . or ..): ${out}`);
+  const dest = join(realpathSync(dirname(out)), basename(out));
+  let st = null;
+  try { st = lstatSync(dest); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  if (st && (!st.isDirectory() || readdirSync(dest).length)) throw new Error(`pack's output directory must be absent or an empty directory (not a link): ${out}`);
+  if (!st) mkdirSync(dest);
   const work = mkdtempSync(join(tmpdir(), "agent-releases-"));
   try {
     execFileSync("git", ["clone", "--quiet", "--no-checkout", REPO, join(work, "repo")], { stdio: "inherit" });
@@ -63,10 +69,10 @@ export function pack(out, releases = wanted()) {
       const tree = join(work, `v${v}`);
       execFileSync("git", ["-C", join(work, "repo"), "worktree", "add", "--quiet", "--detach", tree, `refs/tags/v${v}`], { stdio: "inherit" });
       // (packed straight into OUT: no rename, which fails across filesystems)
-      execFileSync("npm", ["pack", "--ignore-scripts", "--silent", "--pack-destination", resolve(out)], { cwd: tree, stdio: ["ignore", "ignore", "inherit"] });
+      execFileSync("npm", ["pack", "--ignore-scripts", "--silent", "--pack-destination", dest], { cwd: tree, stdio: ["ignore", "ignore", "inherit"] });
     }
   } finally { rmSync(work, { recursive: true, force: true }); }
-  readChecked(out, releases);
+  readChecked(dest, releases);
   console.log(`packed ${releases.size} reviewed releases, each its reviewed SHA-256`);
 }
 
