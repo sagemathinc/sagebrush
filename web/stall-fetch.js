@@ -46,7 +46,8 @@ export async function fetchMoving(url, init = {}, stallMs = STALL_LIMIT_MS) {
     }
     if (!r.ok) {
       // (its body let go at once: a failed answer whose body stays open would hold a connection a later fetch needs)
-      try { r.body?.cancel(); } catch {}
+      // (its rejection, a body already broken off, handled here: never an unhandled rejection in the page)
+      try { r.body?.cancel()?.catch(() => {}); } catch {}
       ac.abort();
       throw Object.assign(new Error(r.type === "opaqueredirect" ? "redirected" : `HTTP ${r.status}`), { status: r.status });
     }

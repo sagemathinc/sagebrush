@@ -5,6 +5,7 @@
 // stall or a caller's abort is said at once; after three passing failures, the last one is said.
 //   bun web/test-stall-fetch-retry.mjs
 import { readFileSync } from "node:fs";
+import { retriedFetch } from "./notebook/runner-worker.js";
 import { RETRY_DELAYS_MS, abortableSleep, fetchMovingRetried, stalledError, transientFetch } from "./stall-fetch.js";
 
 let n = 0;
@@ -94,10 +95,32 @@ ok(transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status: 
   const ac2 = new AbortController(); ac2.abort(new Error("x"));
   ok(await abortableSleep(10, ac2.signal).then(() => false, (e) => e.message === "x"), "abortableSleep with an aborted signal: rejects with its reason");
 }
+// the review's findings (Codex final round at 3c639566)
+{
+  // (1) a 503 whose body breaks off: its cancel's rejection is handled, never an unhandled rejection
+  const unhandled = [];
+  const on = (e) => unhandled.push(e);
+  process.on("unhandledRejection", on);
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return { ok: false, status: 503, type: "basic", body: { cancel: () => Promise.reject(new TypeError("network error")) } }; };
+  const r = await fetchMovingRetried("https://x.example/a", {}, { sleep: async () => {} }).catch((e) => e);
+  await new Promise((res) => setTimeout(res, 50));
+  process.off("unhandledRejection", on);
+  ok(r?.status === 503 && calls === 3 && unhandled.length === 0, `a broken-off 503 body, three times: HTTP 503, no unhandled rejection (${unhandled.length})`);
+}
+{
+  // (2) a package set's index or chunk, which the service worker answers itself (any failure, a redirect too, as 504):
+  // one try while it controls the page; tried again without one, and every other URL either way
+  const pkg = "https://h.example/pkg/" + "a".repeat(64) + ".json", set = "https://h.example/pkgset/" + "b".repeat(64) + ".json";
+  const lib = "https://h.example/lib/sage.src.0123456789abcdef.json";
+  ok(!retriedFetch(pkg, true) && !retriedFetch(set, true) && retriedFetch(pkg, false) && retriedFetch(set, false) && retriedFetch(lib, true) && retriedFetch(lib, false),
+    "retriedFetch: pkg/ and pkgset/ once under a service worker; tried again otherwise");
+  ok(retriedFetch("https://h.example/pkg/" + "a".repeat(63) + ".json", true) && retriedFetch("https://h.example/pkg/x.json", true) && retriedFetch("https://h.example/pkg/" + "a".repeat(64) + ".json?x", true) === false, "…only an exact pkg/<sha256>.json is the service worker's");
+}
 // (the page's fetch for the runner goes through it, with its options as before, and its fetches end with the runner)
 {
   const src = readFileSync(new URL("./notebook/runner-worker.js", import.meta.url), "utf8");
-  ok(/import \{ fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /await fetchMovingRetried\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal \}\)/.test(src) && !/\bfetchMoving\(/.test(src), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried, credentials omitted, no redirect, with the runner's signal");
+  ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = retriedFetch\(raw, !!globalThis\.navigator\?\.serviceWorker\?\.controller\) \? fetchMovingRetried : fetchMoving;\n\s*const u = await get\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal \}\)/.test(src) && !/\bfetchMoving(Retried)?\(/.test(src), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect, with the runner's signal");
   ok(/terminate\(\) \{\n    this\.closed = true;\n    this\.fetches\.abort\(/.test(src), "…and terminate() aborts the runner's fetches");
 }
 console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);
