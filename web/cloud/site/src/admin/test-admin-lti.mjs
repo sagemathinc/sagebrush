@@ -1,0 +1,387 @@
+// ci: web-sync.11 order=12
+// The admin page's LTI tool section, /admin/lti (web/cloud/site/src/admin/lti.ts), in Miniflare: the site Worker (the
+// admin page and the share API, as test-admin runs them) with a real D1, and the LTI tool's Worker (web/cloud/lti) with
+// its D1s, R2 and objects, the site reaching the tool's LtiAdmin entrypoint over the LTI_ADMIN service binding only.
+// Cases (W1-W6): who may (a listed admin's fresh real session; never a non-admin's, an old one, or DEV's test sign-in);
+// unbound, inert; a write's checks (same-origin, a re-authentication within 5 minutes, a single-use form token of this
+// account, session and form, unexpired); each operation, its success and a refusal; the audit rows on both sides, the
+// site's written before the tool is asked (a failed write: nothing done); /lti/admin/* gone from the tool.
+//   node web/cloud/site/src/admin/test-admin-lti.mjs           the cases, then every control
+//   LTI_ADMIN_CONTROL=K3 node …/test-admin-lti.mjs             the cases, then that control only
+//   LTI_ADMIN_CONTROL=none node …/test-admin-lti.mjs           the cases only
+// Each control is a fixed set of text substitutions (each asserted to match exactly once) in the sources as bun bundles
+// them; the cases that fail must EQUAL its closed set (W3.nothing and W3.reused count what a write that should have been
+// refused issued, so every control that lets one through fails them too).
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { migrations as shareMigrations } from "../../../share/migrations.mjs";
+import { dispatch } from "../../../../miniflare-dispatch.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url)); // web/cloud/site/src/admin
+const web = join(here, "..", "..", "..", "..");
+const require = createRequire(join(web, "site", "package.json"));
+const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+
+const SITE = "https://sagebrush.test", TOOL = "https://lti.vmtest";
+const ADMIN = "ad000000-0000-4000-8000-0000000000a1", ADMIN2 = "ad000000-0000-4000-8000-0000000000a2", NOT_ADMIN = "be000000-0000-4000-8000-000000000001";
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+
+// ---- bundling, with a control's substitutions (each must match exactly once) applied as bun loads the files
+const tmp = mkdtempSync(join(tmpdir(), "admin-lti-"));
+const BUILDER = join(tmp, "build.mjs");
+writeFileSync(BUILDER, `import { readFileSync } from "node:fs";
+const [entry, subsFile, external] = process.argv.slice(2);
+const subs = JSON.parse(readFileSync(subsFile, "utf8"));
+const files = [...new Set(subs.map((s) => s[0]))];
+const esc = (s) => s.replace(/[.*+?^\${}()|[\\]\\\\/]/g, "\\\\$&");
+const plugins = files.length ? [{ name: "subs", setup(b) { b.onLoad({ filter: new RegExp("(" + files.map(esc).join("|") + ")$") }, async (a) => {
+  let t = await Bun.file(a.path).text();
+  for (const [f, find, repl] of subs) if (a.path.endsWith(f)) {
+    const n = t.split(find).length - 1;
+    if (n !== 1) throw new Error("a control's substitution in " + f + " matched " + n + " times: " + find.slice(0, 80));
+    t = t.replace(find, () => repl);
+  }
+  return { contents: t, loader: "ts" };
+}); } }] : [];
+const r = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", external: external ? [external] : [], plugins });
+if (!r.success) { console.error(r.logs.map(String).join("\\n")); process.exit(1); }
+process.stdout.write(await r.outputs[0].text());
+`);
+function bundle(entry, subs, external) {
+  const f = join(tmp, `subs-${randomUUID()}.json`);
+  writeFileSync(f, JSON.stringify(subs));
+  return execFileSync("bun", [BUILDER, entry, f, external ?? ""], { encoding: "utf8", maxBuffer: 1 << 27 });
+}
+const SITE_ENTRY = join(web, "cloud/site/src/admin/test-entry.ts"), LTI_ENTRY = join(web, "cloud/lti/test-entry.ts");
+
+function splitSql(sql) {
+  const out = [];
+  let cur = [], inTrigger = false;
+  for (const line of sql.replace(/--.*$/gm, "").split("\n")) {
+    if (/^\s*CREATE TRIGGER/i.test(line)) inTrigger = true;
+    cur.push(line);
+    if (!inTrigger ? /;\s*$/.test(line) : /^\s*END;\s*$/i.test(line)) {
+      const s = cur.join("\n").replace(/;\s*$/, "").trim();
+      if (s) out.push(s);
+      cur = [];
+      inTrigger = false;
+    }
+  }
+  return out;
+}
+const migrateDir = async (db, dir) => { for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) for (const s of splitSql(readFileSync(join(dir, f), "utf8"))) await db.prepare(s).run(); };
+
+const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
+async function start(subs, { bound = true } = {}) {
+  const siteScript = bundle(SITE_ENTRY, subs.filter((s) => !s[0].startsWith("cloud/lti/")));
+  const ltiScript = bundle(LTI_ENTRY, subs.filter((s) => s[0].startsWith("cloud/lti/")), "cloudflare:workers");
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    workers: [
+      { name: "site", modules: true, script: siteScript, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], routes: ["sagebrush.test/*"],
+        bindings: { SESSION_KEY: "session-key", AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ADMIN_ACCOUNTS: `${ADMIN},${ADMIN2}` },
+        ...(bound ? { serviceBindings: { LTI_ADMIN: { name: "lti", entrypoint: "LtiAdmin" } } } : {}) },
+      { name: "lti", modules: true, script: ltiScript, compatibilityDate: "2026-10-01", routes: ["lti.vmtest/*"], bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, MAPPING_BACKUP_KEY: "backup-test-key" },
+        d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, ratelimits: { LTI_PREAUTH: { namespace_id: "2101", simple: { limit: 100000, period: 60 } } } },
+    ],
+  }));
+  const db = await mf.getD1Database("SHARE_DB", "site");
+  for (const { path: m } of shareMigrations()) for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+  const lti = await mf.getD1Database("LTI_DB", "lti"), audit = await mf.getD1Database("LTI_AUDIT", "lti"), content = await mf.getD1Database("LTI_CONTENT", "lti");
+  await migrateDir(lti, join(web, "cloud/lti/migrations"));
+  await migrateDir(audit, join(web, "cloud/lti/migrations/audit"));
+  await migrateDir(content, join(web, "cloud/lti/migrations/content"));
+  return { mf, db, lti, audit };
+}
+
+// ---- helpers
+let R;
+const results = new Map();
+const notes = [];
+function c(id, cond, what) {
+  if (!results.has(id)) results.set(id, true);
+  if (!cond) { results.set(id, false); notes.push(`${id}: ${what}`); }
+}
+async function site(path, { method = "GET", cookie = "", headers = {}, body } = {}) {
+  const r = await dispatch(R.mf, SITE + path, { method, redirect: "manual", headers: { ...(cookie ? { cookie } : {}), ...headers }, body });
+  return { status: r.status, headers: r.headers, text: await r.text() };
+}
+/** a session for `account`, made a validated WorkOS one (the deployment's real sign-in); `reauth`: re-authenticated now */
+async function signIn(account, { real = true, reauth = true } = {}) {
+  const r = await dispatch(R.mf, SITE + "/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: account }) });
+  const token = r.headers.getSetCookie().find((x) => x.startsWith("__Host-sb_session=")).split(";")[0].split("=")[1];
+  const hash = sha(token), t = Math.floor(Date.now() / 1000);
+  if (real) await R.db.prepare("UPDATE sessions SET kind = 'workos', validated = ?2, abs_expires = ?3 WHERE token_hash = ?1").bind(hash, t, t + 30 * 86400).run();
+  await R.db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(hash, reauth ? Date.now() : null).run();
+  return { cookie: `__Host-sb_session=${token}`, hash, account };
+}
+/** the tokens of `page`'s forms: { op: [token, ...] } */
+async function tokens(u, page = "/admin/lti") {
+  const r = await site(page, { cookie: u.cookie });
+  const out = {};
+  for (const m of r.text.matchAll(/<form method="post" action="\/admin\/lti\/([a-z-]+)"[^>]*>([\s\S]*?)<\/form>/g)) {
+    const t = /name="form_token" value="([0-9a-f]{64})"/.exec(m[2])?.[1];
+    if (t) (out[m[1]] ??= []).push(t);
+  }
+  return { status: r.status, text: r.text, out };
+}
+const SAME = { "sec-fetch-site": "same-origin", "content-type": "application/x-www-form-urlencoded" };
+const post = (u, op, fields, headers = SAME) => site(`/admin/lti/${op}`, { method: "POST", cookie: u.cookie, headers, body: new URLSearchParams(fields).toString() });
+/** one operation from a fresh page: its token, then the POST */
+async function act(u, op, fields, page = "/admin/lti") {
+  const t = (await tokens(u, page)).out[op]?.[0];
+  return post(u, op, { ...fields, form_token: t ?? "" });
+}
+const answer = (r) => {
+  const m = /<pre>([\s\S]*)<\/pre>/.exec(r.text);
+  try { return JSON.parse((m?.[1] ?? "null").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")); } catch { return null; }
+};
+const ltiAudit = async (action) => (await R.audit.prepare("SELECT actor_ref, owner_ref, rid FROM audit WHERE action = ?1 ORDER BY id DESC").bind(action).first()) ?? null;
+const siteAudits = async () => Number((await R.db.prepare("SELECT COUNT(*) AS n FROM admin_views WHERE view = 'lti'").first()).n);
+const POLICY = (n) => JSON.stringify({ issuer: `https://lms.vmtest/${n}`, auth_endpoint: "https://lms.vmtest/auth", jwks_uri: "https://lms.vmtest/jwks", token_endpoint: "https://lms.vmtest/token", service_origins: ["https://lms.vmtest"], framing_origins: ["https://lms.vmtest"], token_deployment_claim: "none", services: { ags: false, nrps: false } });
+
+// ---- the cases
+async function cases() {
+  const a = await signIn(ADMIN);
+  // W1: who may
+  {
+    const r = await site("/admin/lti", { cookie: a.cookie });
+    c("W1.admin", r.status === 200 && /<form method="post" action="\/admin\/lti\/codes"/.test(r.text), `a listed admin's fresh session: ${r.status}`);
+    const n = await signIn(NOT_ADMIN);
+    const rn = await site("/admin/lti", { cookie: n.cookie });
+    const pn = await post(n, "codes", { owner_ref: "o", form_token: "0".repeat(64) });
+    c("W1.not-admin", rn.status === 403 && pn.status === 403, `a non-admin: ${rn.status}, its POST ${pn.status}`);
+    const d = await signIn(ADMIN2, { real: false });
+    const rd = await site("/admin/lti", { cookie: d.cookie });
+    c("W1.dev-session", rd.status === 403, `DEV's test sign-in, of a listed account: ${rd.status}`);
+    const old = await signIn(ADMIN2);
+    await R.db.prepare("UPDATE sessions SET created = created - 13 * 3600 WHERE token_hash = ?1").bind(old.hash).run();
+    const ro = await site("/admin/lti", { cookie: old.cookie });
+    c("W1.old-session", ro.status === 302, `a session older than 12 h signs in again: ${ro.status}`);
+    const rx = await site("/admin/lti");
+    c("W1.no-session", rx.status === 302, `no session: ${rx.status}`);
+  }
+  // W3: a write's checks (each refused before the tool, and nothing issued)
+  {
+    const codesBefore = Number((await R.lti.prepare("SELECT COUNT(*) AS n FROM codes").first()).n);
+    const f = { owner_ref: "ownerW3", owner_kind: "license", preset: "moodle", bootstrap_hosts: "lms.vmtest" };
+    const t1 = (await tokens(a)).out.codes[0];
+    let r = await post(a, "codes", { ...f, form_token: t1 }, { ...SAME, "sec-fetch-site": "cross-site", origin: "https://evil.example" });
+    c("W3.cross-site", r.status === 403, `a cross-site POST: ${r.status}`);
+    const noReauth = await signIn(ADMIN, { reauth: false });
+    const t2 = (await tokens(noReauth)).out.codes[0];
+    r = await post(noReauth, "codes", { ...f, form_token: t2 });
+    c("W3.reauth", r.status === 403 && /sign in again/.test(r.text), `no re-authentication within 5 minutes: ${r.status}`);
+    const staleReauth = await signIn(ADMIN);
+    await R.db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(staleReauth.hash, Date.now() - 6 * 60_000).run();
+    const t2b = (await tokens(staleReauth)).out.codes[0];
+    r = await post(staleReauth, "codes", { ...f, form_token: t2b });
+    c("W3.reauth", r.status === 403, `a re-authentication 6 minutes old: ${r.status}`);
+    r = await post(a, "codes", { ...f });
+    c("W3.no-token", r.status === 403, `no form token: ${r.status}`);
+    const other = await signIn(ADMIN);
+    const t3 = (await tokens(other)).out.codes[0];
+    r = await post(a, "codes", { ...f, form_token: t3 });
+    c("W3.other-session", r.status === 403, `another session's token: ${r.status}`);
+    const t4 = (await tokens(a)).out.manual[0];
+    r = await post(a, "codes", { ...f, form_token: t4 });
+    c("W3.other-form", r.status === 403, `another form's token: ${r.status}`);
+    const t5 = (await tokens(a)).out.codes[0];
+    await R.db.prepare("UPDATE admin_form_tokens SET expires = 1 WHERE form_id = ?1").bind(sha(t5)).run();
+    r = await post(a, "codes", { ...f, form_token: t5 });
+    c("W3.expired", r.status === 403, `an expired token: ${r.status}`);
+    const codesAfter = Number((await R.lti.prepare("SELECT COUNT(*) AS n FROM codes").first()).n);
+    c("W3.nothing", codesAfter === codesBefore, `nothing issued by any refused write (${codesBefore} -> ${codesAfter})`);
+    // (and a token used once is spent: the same form again is refused, the tool asked once)
+    const t6 = (await tokens(a)).out.codes[0];
+    const r1 = await post(a, "codes", { ...f, form_token: t6 }), r2 = await post(a, "codes", { ...f, form_token: t6 });
+    const codesOnce = Number((await R.lti.prepare("SELECT COUNT(*) AS n FROM codes").first()).n);
+    c("W3.reused", r1.status === 200 && r2.status === 403 && codesOnce === codesBefore + 1, `a token used twice: ${r1.status}, then ${r2.status}; codes ${codesBefore} -> ${codesOnce}`);
+    c("W3.no-route", (await dispatch(R.mf, TOOL + "/lti/admin/codes", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status === 404, "the tool has no /lti/admin route");
+  }
+  // W4: each operation, its success and a refusal
+  {
+    const ok = (r) => r.status === 200;
+    let r = await act(a, "codes", { owner_ref: "ownerA", owner_kind: "license", preset: "moodle", bootstrap_hosts: "lms.vmtest" });
+    c("W4.codes", ok(r) && /^[0-9a-f]{64}$/.test(answer(r)?.code ?? ""), `codes: ${r.status} ${r.text.slice(0, 200)}`);
+    r = await act(a, "codes", { owner_ref: "ownerA", owner_kind: "license", preset: "nope", bootstrap_hosts: "lms.vmtest" });
+    c("W4.codes", r.status === 400 && answer(r)?.error === "preset", `codes, a bad preset: ${r.status}`);
+    r = await act(a, "manual", { owner_ref: "ownerA", owner_kind: "organization", client_id: "client-1", deployments: "dep-1\ndep-2", policy: POLICY("a") });
+    const rid = answer(r)?.rid;
+    c("W4.manual", ok(r) && /^[0-9a-f]{32}$/.test(rid ?? ""), `manual: ${r.status} ${r.text.slice(0, 200)}`);
+    r = await act(a, "manual", { owner_ref: "ownerA", owner_kind: "organization", client_id: "client-2", deployments: "dep-1", policy: "{}" });
+    c("W4.manual", r.status === 400, `manual, a bad policy: ${r.status}`);
+    const regsPage = `/admin/lti/registrations?owner=ownerA`;
+    let pg = await tokens(a, regsPage);
+    c("W4.registrations", pg.status === 200 && pg.text.includes(rid) && /approved/.test(pg.text), `the owner's registrations: ${pg.status}`);
+    const none = await tokens(a, `/admin/lti/registrations?owner=nobody`);
+    c("W4.registrations", none.status === 200 && /0 registration/.test(none.text), `another owner's: none (${none.status})`);
+    // policy: a new version, pending again
+    r = await post(a, "policy", { owner_ref: "ownerA", rid, policy: POLICY("b"), form_token: pg.out.policy[0] });
+    const pv = answer(r);
+    c("W4.policy", ok(r) && pv?.state === "pending" && pv.policy_version === 2, `policy: ${r.status} ${JSON.stringify(pv)}`);
+    pg = await tokens(a, regsPage);
+    r = await post(a, "policy", { owner_ref: "ownerA", rid, policy: "{\"issuer\":1}", form_token: pg.out.policy[0] });
+    c("W4.policy", r.status === 400, `policy, a bad one: ${r.status}`);
+    // staff approval of the pending digest, then approval of that version
+    pg = await tokens(a, regsPage);
+    r = await post(a, "staff-approve", { rid, policy_digest: "0".repeat(64), form_token: pg.out["staff-approve"][0] });
+    c("W4.staff-approve", r.status === 409, `staff-approve, another digest: ${r.status}`);
+    pg = await tokens(a, regsPage);
+    const st = (await R.lti.prepare("SELECT policy_version, policy_digest FROM registrations WHERE rid = ?1").bind(rid).first());
+    r = await post(a, "staff-approve", { rid, policy_digest: st.policy_digest, form_token: pg.out["staff-approve"][0] });
+    c("W4.staff-approve", ok(r), `staff-approve: ${r.status} ${r.text.slice(0, 200)}`);
+    pg = await tokens(a, regsPage);
+    r = await post(a, "approve", { owner_ref: "ownerA", rid, policy_version: "1", policy_digest: st.policy_digest, form_token: pg.out.approve[0] });
+    c("W4.approve", r.status === 409, `approve, an old version: ${r.status}`);
+    pg = await tokens(a, regsPage);
+    r = await post(a, "approve", { owner_ref: "ownerA", rid, policy_version: String(st.policy_version), policy_digest: st.policy_digest, form_token: pg.out.approve[0] });
+    c("W4.approve", ok(r) && answer(r)?.state === "approved", `approve: ${r.status} ${r.text.slice(0, 200)}`);
+    // erase: a person with no handles here completes; another owner's registration is missing
+    r = await act(a, "erase", { owner_ref: "ownerA", rid, sub: "person-1" });
+    c("W4.erase", ok(r), `erase: ${r.status} ${r.text.slice(0, 200)}`);
+    r = await act(a, "erase", { owner_ref: "ownerB", rid, sub: "person-1" });
+    c("W4.erase", r.status === 404, `erase, another owner's registration: ${r.status}`);
+    // the restore runbook: hold, a lost handle (as an older version's reconciliation left it) retired, release
+    r = await act(a, "mapping-hold", { rid: "f".repeat(32) });
+    c("W4.mapping-hold", r.status === 404, `mapping-hold, no such registration: ${r.status}`);
+    r = await act(a, "mapping-hold", { rid });
+    c("W4.mapping-hold", ok(r), `mapping-hold: ${r.status} ${r.text.slice(0, 200)}`);
+    const handle = "ab".repeat(16);
+    await dispatch(R.mf, TOOL + `/__test/reconcile?rid=${rid}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handles: [{ seq: 7, handle, kind: "person" }] }) });
+    r = await act(a, "lost-handle", { rid, seq: "8", handle, kind: "person", decision: "retire" });
+    c("W4.lost-handle", r.status === 409, `lost-handle, the wrong seq: ${r.status}`);
+    r = await act(a, "lost-handle", { rid, seq: "7", handle, kind: "person", decision: "retire" });
+    c("W4.lost-handle", ok(r), `lost-handle: ${r.status} ${r.text.slice(0, 200)}`);
+    const reg = await (await dispatch(R.mf, TOOL + `/__test/reg?rid=${rid}`)).json().catch(() => null);
+    const epoch = reg?.mapping?.epoch_id;
+    r = await act(a, "mapping-release", { rid, epoch_id: "0".repeat(32), reported_seq: "7" });
+    c("W4.mapping-release", r.status >= 400 && r.status < 500, `mapping-release, another epoch: ${r.status}`);
+    r = await act(a, "mapping-release", { rid, epoch_id: epoch ?? "", reported_seq: "7" });
+    c("W4.mapping-release", ok(r), `mapping-release (epoch ${epoch}): ${r.status} ${r.text.slice(0, 200)}`);
+    // a bundle, then an assignment from it (the public catalog only with the staff confirmation)
+    const bytes = Buffer.from("synthetic bundle " + randomUUID());
+    const upload = async (owner) => {
+      const t = (await tokens(a)).out.bundle[0];
+      const fd = new FormData();
+      fd.set("owner_ref", owner);
+      fd.set("form_token", t);
+      fd.set("file", new Blob([bytes]), "b.zip");
+      const req = new Request(SITE + "/admin/lti/bundle", { method: "POST", body: fd });
+      const body = Buffer.from(await req.arrayBuffer());
+      return site("/admin/lti/bundle", { method: "POST", cookie: a.cookie, headers: { "sec-fetch-site": "same-origin", "content-type": req.headers.get("content-type"), "content-length": String(body.length) }, body });
+    };
+    for (let i = 0; i < 6; i++) {
+      r = await upload("ownerA");
+      if (r.status !== 429) break;
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+    c("W4.bundle", ok(r) && answer(r)?.sha256 === sha(bytes), `bundle: ${r.status} ${r.text.slice(0, 200)}`);
+    r = await upload("not a ref!");
+    c("W4.bundle", r.status === 400 && answer(r)?.error === "meta", `bundle, a bad owner: ${r.status}`);
+    const asg = { owner_ref: "ownerA", title: "T1", runtime_policy: "browser", max_points: "10", bundle_sha: sha(bytes) };
+    r = await act(a, "assignment", { ...asg, visibility: "public" });
+    c("W4.assignment", r.status === 403 && answer(r)?.error === "staff_required", `assignment, public without the staff confirmation: ${r.status}`);
+    // (the content gate paces its tickets: a 429 asks to come again, a fresh form each time)
+    for (let i = 0; i < 6; i++) {
+      r = await act(a, "assignment", { ...asg, visibility: "public", public_ok: "yes" });
+      if (r.status !== 429) break;
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+    c("W4.assignment", ok(r) && answer(r)?.rev === 1, `assignment, public with it: ${r.status} ${r.text.slice(0, 200)}`);
+    r = await act(a, "content-gate", { op: "nope" });
+    c("W4.content-gate", r.status === 400, `content-gate, no such op: ${r.status}`);
+    r = await act(a, "content-gate", { op: "status" });
+    c("W4.content-gate", ok(r) && answer(r)?.recovery !== undefined, `content-gate status: ${r.status} ${r.text.slice(0, 200)}`);
+    // revoke: only confirmed
+    pg = await tokens(a, regsPage);
+    r = await post(a, "revoke", { owner_ref: "ownerA", rid, form_token: pg.out.revoke[0] });
+    c("W4.revoke", r.status === 400, `revoke, unconfirmed: ${r.status}`);
+    pg = await tokens(a, regsPage);
+    r = await post(a, "revoke", { owner_ref: "ownerA", rid, confirm: "yes", form_token: pg.out.revoke[0] });
+    c("W4.revoke", ok(r) && answer(r)?.state === "revoked", `revoke: ${r.status}`);
+  }
+  // W5: the audit rows, both sides; the site's first (a failed write: the tool never asked)
+  {
+    const before = await siteAudits();
+    const r = await act(a, "codes", { owner_ref: "ownerW5", owner_kind: "license", preset: "moodle", bootstrap_hosts: "lms.vmtest" });
+    const row = await R.db.prepare("SELECT admin_id, detail FROM admin_views WHERE view = 'lti' ORDER BY id DESC").first();
+    c("W5.site", r.status === 200 && (await siteAudits()) === before + 2 && row?.admin_id === ADMIN && /^op=codes&request=[0-9a-f]{32}$/.test(row?.detail ?? ""), `the site's rows (the page, the operation): ${JSON.stringify(row)}`);
+    const l = await ltiAudit("code.issue");
+    c("W5.tool", l?.actor_ref === ADMIN && l.owner_ref === "ownerW5", `the tool's row names the admin: ${JSON.stringify(l)}`);
+    const er = await ltiAudit("person.erase");
+    c("W5.tool", er?.actor_ref === ADMIN, `the tool's erase row names the admin: ${JSON.stringify(er)}`);
+    // (admin_views unwritable: the operation is refused, nothing issued)
+    const t = (await tokens(a)).out.codes[0];
+    const n0 = Number((await R.lti.prepare("SELECT COUNT(*) AS n FROM codes").first()).n);
+    await R.db.prepare("CREATE TRIGGER no_lti_audit BEFORE INSERT ON admin_views WHEN NEW.view = 'lti' BEGIN SELECT RAISE(ABORT, 'no'); END").run();
+    const rf = await post(a, "codes", { owner_ref: "ownerW5", owner_kind: "license", preset: "moodle", bootstrap_hosts: "lms.vmtest", form_token: t });
+    await R.db.prepare("DROP TRIGGER no_lti_audit").run();
+    const n1 = Number((await R.lti.prepare("SELECT COUNT(*) AS n FROM codes").first()).n);
+    c("W5.audit-first", rf.status === 503 && n1 === n0, `the site's audit row can't be written: ${rf.status}, codes ${n0} -> ${n1}`);
+  }
+  // W6: unbound, inert
+  {
+    const subs = R.subs;
+    await R.mf.dispose();
+    R = await start(subs, { bound: false });
+    R.subs = subs;
+    const u = await signIn(ADMIN);
+    const p = await tokens(u);
+    c("W6.unbound", p.status === 200 && /isn&#39;t bound|isn't bound/.test(p.text) && Object.keys(p.out).length === 0, `unbound: the page says so and offers no form (${p.status})`);
+    const r = await post(u, "codes", { owner_ref: "o", form_token: "0".repeat(64) });
+    c("W6.unbound", r.status === 403 || r.status === 404, `unbound: a POST acts nowhere (${r.status})`);
+  }
+}
+
+// ---- the controls: [name, substitutions ([file under web/, find, replace]...), the closed set of cases that fail]
+const L = "cloud/site/src/admin/lti.ts", S = "cloud/site/src/admin/server.ts", Q = "cloud/site/src/admin/queries.ts";
+const CONTROLS = [
+  ["K1", [[L, '  if (!g.sameOrigin) return g.refuse(403, "only from this page");\n', ""]], ["W3.cross-site", "W3.nothing", "W3.reused"]],
+  ["K2", [[L, " || !(g.now() * 1000 - g.who.reauthMs <= LTI_REAUTH_MS)", ""]], ["W3.reauth", "W3.nothing", "W3.reused"]],
+  ["K2b", [[L, "  if (g.who.reauthMs === null || !(g.now() * 1000 - g.who.reauthMs <= LTI_REAUTH_MS)) return", "  if (false) return"]], ["W3.reauth", "W3.nothing", "W3.reused"]],
+  ["K3", [[Q, " AND session = ?3 AND form = ?4", " AND ?3 IS NOT NULL AND form = ?4"]], ["W3.other-session", "W3.nothing", "W3.reused"]],
+  ["K4", [[Q, " AND form = ?4 AND expires >= ?5", " AND ?4 IS NOT NULL AND expires >= ?5"]], ["W3.other-form", "W3.nothing", "W3.reused"]],
+  ["K5", [[Q, " AND expires >= ?5 RETURNING form_id", " AND ?5 IS NOT NULL RETURNING form_id"]], ["W3.expired", "W3.nothing", "W3.reused"]],
+  ["K6", [[Q, "FT_TAKE: `DELETE FROM admin_form_tokens WHERE", "FT_TAKE: `SELECT form_id FROM admin_form_tokens WHERE"], [Q, " AND expires >= ?5 RETURNING form_id`", " AND expires >= ?5`"]], ["W3.reused"]],
+  ["K7", [[L, '  if (!(await audit(`op=${op}&request=${request_id}${rid}`))) return g.refuse(503, "the operation couldn\'t be recorded, so nothing was done");\n', ""]], ["W5.site", "W5.audit-first"]],
+  ["K8", [[S, "who.kind !== adminKind(env) || ", ""]], ["W1.dev-session"]],
+  ["K9", [[L, "  if (!taken) return g.refuse(403, \"this form is no longer valid: open the page again\");\n", ""]], ["W3.no-token", "W3.other-session", "W3.other-form", "W3.expired", "W3.reused", "W3.nothing"]],
+  ["K10", [[L, "body: (f, a) => ({ owner_ref: f.owner_ref, owner_kind: f.owner_kind, preset: f.preset, bootstrap_hosts: list(f.bootstrap_hosts), ...opt(\"expected_issuer\", f.expected_issuer), actor_ref: a })", "body: (f, a) => ({ owner_ref: f.owner_ref, owner_kind: f.owner_kind, preset: f.preset, bootstrap_hosts: list(f.bootstrap_hosts), ...opt(\"expected_issuer\", f.expected_issuer), actor_ref: \"someone\" })"]], ["W5.tool"]],
+  ["K11", [[L, " : a.status >= 500 ? 502 : a.status", " : a.status >= 500 ? 502 : 200"]], ["W4.codes", "W4.bundle", "W4.manual", "W4.policy", "W4.staff-approve", "W4.approve", "W4.erase", "W4.mapping-hold", "W4.lost-handle", "W4.mapping-release", "W4.assignment", "W4.content-gate"]],
+];
+
+async function runWith(subs) {
+  R = await start(subs);
+  R.subs = subs;
+  results.clear();
+  notes.length = 0;
+  try { await cases(); } catch (e) { c("threw", false, String(e?.stack ?? e).slice(0, 600)); }
+  await R.mf.dispose();
+  return [...results].filter(([, v]) => !v).map(([k]) => k).sort();
+}
+let bad = 0;
+const base = await runWith([]);
+console.log(`${base.length ? "FAIL" : "ok  "} the cases: ${results.size}${base.length ? "; failed: " + base.join(", ") : ""}`);
+if (base.length) for (const n of notes) console.log("  " + n.slice(0, 400));
+bad += base.length;
+const which = process.env.LTI_ADMIN_CONTROL;
+if (which !== "none" && !base.length) {
+  for (const [name, subs, want] of CONTROLS) {
+    if (which && which !== name) continue;
+    let f;
+    try { f = await runWith(subs); } catch (e) { console.log(`FAIL ${name}: ${String(e.message).slice(0, 300)}`); bad++; continue; }
+    const w = [...want].sort();
+    const same = f.join() === w.join();
+    if (!same && process.env.SHOW_FAILS) for (const n of notes) console.log("  " + n.slice(0, 300));
+    console.log(`${same ? "ok  " : "FAIL"} ${name}: ${same ? "exactly its set" : "NOT its set"}: failed {${f.join(", ")}}, wanted {${w.join(", ")}}`);
+    if (!same) bad++;
+  }
+}
+rmSync(tmp, { recursive: true, force: true });
+console.log(bad ? `${bad} problems` : "every case passed and every control failed exactly its set");
+process.exit(bad ? 1 : 0);

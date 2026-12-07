@@ -2,7 +2,8 @@
 // limit before anything else (§15.2).  Without every binding the tool is off
 // (404): the bindings are the flag.
 
-import { handleAdmin } from "./admin.ts";
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { adminOp, type AdminEnv } from "./admin.ts";
 import { uploadBundle } from "./bundle.ts";
 import { contentWake } from "./content-wake.ts";
 import { ready, type Env } from "./env.ts";
@@ -35,13 +36,44 @@ export async function handleLti(req: Request, env: Env): Promise<Response> {
     if (p === "/lti/deeplink/pick" && m === "POST") return await pick(req, env);
     if (p === "/lti/deeplink/respond" && m === "POST") return await respond(req, env);
     if (p === "/lti/jwks" && m === "GET") return json(env.TOOL_JWKS ? JSON.parse(env.TOOL_JWKS) : { keys: [] }, 200, { "cache-control": "public, max-age=3600" });
-    if (p === "/lti/admin/bundle" && m === "PUT") return await uploadBundle(req, env);
-    if (p.startsWith("/lti/admin/")) return await handleAdmin(req, env);
+    // (no /lti/admin/* route: the admin operations are LtiAdmin's, below, over a service binding only)
     return fail(404, "not_found");
   } catch (e) {
     if (e instanceof LtiError) return fail(e.status, e.code);
     console.log("lti error", (e as Error)?.name ?? "error");
     return fail(500, "error");
+  }
+}
+
+/**
+ * The tool's admin operations, for Sagebrush's own admin page only (web/cloud/site/src/admin/lti.ts): a named
+ * entrypoint, reached over a service binding (LTI_ADMIN on the site Worker), never from the internet, so the binding is
+ * the authority and there is no key.  One method per operation; each takes the operation's body (its request_id, and
+ * actor_ref / staff_ref: the admin's Sagebrush account id) and answers { status, body }.  Without the tool's bindings,
+ * every call answers 404, as the routes do.
+ */
+export class LtiAdmin extends WorkerEntrypoint<Env> {
+  private op(op: string, body: unknown) {
+    if (!ready(this.env)) return Promise.resolve({ status: 404, body: { error: "not_found" } });
+    return adminOp(this.env as AdminEnv, op, body);
+  }
+  codes(b: unknown) { return this.op("codes", b); }
+  registrations(b: unknown) { return this.op("registrations", b); }
+  approve(b: unknown) { return this.op("approve", b); }
+  staffApprove(b: unknown) { return this.op("staff-approve", b); }
+  policy(b: unknown) { return this.op("policy", b); }
+  manual(b: unknown) { return this.op("manual", b); }
+  revoke(b: unknown) { return this.op("revoke", b); }
+  erase(b: unknown) { return this.op("erase", b); }
+  mappingHold(b: unknown) { return this.op("mapping-hold", b); }
+  lostHandle(b: unknown) { return this.op("lost-handle", b); }
+  mappingRelease(b: unknown) { return this.op("mapping-release", b); }
+  assignment(b: unknown) { return this.op("assignment", b); }
+  contentGate(b: unknown) { return this.op("content-gate", b); }
+  /** the bytes of an assignment bundle, exactly meta.size of them, as a stream (bundle.ts) */
+  bundle(meta: unknown, bytes: ReadableStream<Uint8Array> | null) {
+    if (!ready(this.env)) return Promise.resolve({ status: 404, body: { error: "not_found" } });
+    return uploadBundle(meta, bytes, this.env as never);
   }
 }
 

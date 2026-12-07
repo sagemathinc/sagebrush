@@ -26,7 +26,7 @@ const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: 
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     name: "lti", modules: true, script, compatibilityDate: "2026-10-01",
-    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, LTI_KEY: "lti-test-key", TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key" },
+    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key" },
     d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"],
     outboundService: () => new Response("not found", { status: 404 }),
     ratelimits: { LTI_PREAUTH: { namespace_id: "2101", simple: { limit: 1000000, period: 60 } } },

@@ -25,7 +25,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,20 +51,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hex = (n) => randomBytes(n).toString("hex");
 
 const TOOL = "https://lti.vmtest";
-const LTI_KEY = "lti-test-key";
 const toolKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const TOOL_KEY = JSON.stringify({ ...toolKeys.privateKey.export({ format: "jwk" }), kid: "tool1" });
 
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
+// (the admin caller: POST /rpc/<method> {args} -> env.ADMIN[method](...args); PUT /rpc/bundle?meta=<json> with the raw
+// bytes -> env.ADMIN.bundle(meta, bytes), handed over only when they are meta.size of them, as Sagebrush's page must)
+const CALLER = `export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), m = u.pathname.slice("/rpc/".length);
+    if (m === "bundle") {
+      const meta = JSON.parse(u.searchParams.get("meta"));
+      return Response.json(await env.ADMIN.bundle(meta, req.body && req.headers.get("content-length") === String(meta?.size) ? req.body : null));
+    }
+    const { args } = await req.json();
+    return Response.json(await env.ADMIN[m](...args));
+  },
+};`;
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     name: "lti", modules: true, script, compatibilityDate: "2026-10-01",
-    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key" },
+    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key" },
     d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"],
     outboundService: () => new Response("not found", { status: 404 }),
     ratelimits: { LTI_PREAUTH: { namespace_id: "2101", simple: { limit: 1000000, period: 60 } } },
-  }],
+  },
+  // Sagebrush's admin page's place: a service binding to the tool's LtiAdmin entrypoint (no /lti/admin/* route answers)
+  { name: "caller", modules: true, script: CALLER, compatibilityDate: "2026-10-01", routes: ["admin-rpc.internal/*"], serviceBindings: { ADMIN: { name: "lti", entrypoint: "LtiAdmin" } } }],
 }));
 
 function splitSql(sql) {
@@ -95,18 +109,23 @@ const r2 = await mf.getR2Bucket("LTI_BUNDLES", "lti");
 
 const tool = (path, init) => dispatch(mf, TOOL + path, { redirect: "manual", ...init });
 const j = (r) => r.json();
-async function admin(path, body) {
-  const t = Date.now();
-  const b = JSON.stringify({ request_id: randomUUID().replace(/-/g, ""), ...body });
-  const sig = createHmac("sha256", LTI_KEY).update(`POST\n${path}\n${t}\n${b}`).digest("hex");
-  return tool(path, { method: "POST", headers: { "content-type": "application/json", "x-lti-time": String(t), "x-lti-signature": sig }, body: b });
+// the admin operations: LtiAdmin's methods over the caller's binding (`op`, the former route's name, names the method:
+// content-gate -> contentGate), answered as a Response (status, JSON body), as the routes' were
+const rpcAnswer = async (r) => {
+  if (r.status !== 200) throw new Error(`admin rpc ${r.status} ${await r.text()}`);
+  const { status, body } = await r.json();
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+};
+async function admin(op, body) {
+  const method = op.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  const args = [{ request_id: randomUUID().replace(/-/g, ""), ...body }];
+  return rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ args }) }));
 }
 const sha256hex = (b) => createHash("sha256").update(b).digest("hex");
 async function putBundle(owner, body) {
-  const t = Date.now(), buf = Buffer.from(body);
+  const buf = Buffer.from(body);
   const meta = JSON.stringify({ actor_ref: "a", owner_ref: owner, request_id: randomUUID().replace(/-/g, ""), sha256: sha256hex(buf), size: buf.length });
-  const sig = createHmac("sha256", LTI_KEY).update(`PUT\n/lti/admin/bundle\n${t}\n${meta}`).digest("hex");
-  return tool("/lti/admin/bundle", { method: "PUT", headers: { "x-lti-time": String(t), "x-lti-signature": sig, "x-lti-meta": meta }, body: buf });
+  return rpcAnswer(await dispatch(mf, `https://admin-rpc.internal/rpc/bundle?meta=${encodeURIComponent(meta)}`, { method: "PUT", body: buf }));
 }
 const cgate = async (m, ...args) => j(await tool("/__test/cgate", { method: "POST", body: JSON.stringify({ m, args }) }));
 const seam = (op) => cgate("testSeam", op);
@@ -131,7 +150,7 @@ const issR = async (kind, owner) => {
 const asg = async (body) => {
   for (let i = 0; ; i++) {
     await reset();
-    const r = await admin("/lti/admin/assignment", { actor_ref: "a", title: "T", runtime_policy: "either", max_points: 5, visibility: "institution", ...body });
+    const r = await admin("assignment", { actor_ref: "a", title: "T", runtime_policy: "either", max_points: 5, visibility: "institution", ...body });
     if (r.status !== 429 || i >= 40) return r;
     await sleep(200);
   }
@@ -372,7 +391,7 @@ if (part("1")) {
   await cgate("setMode", "normal");
   // (an operator closes them: here, every key's HEAD finds nothing, as none was ever written)
   for (const it of await cgate("intents")) {
-    const r = await admin("/lti/admin/content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: it.id });
+    const r = await admin("content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: it.id });
     if (r.status !== 200) ok(false, `close-intent ${r.status}`);
   }
   ok((await cgate("intents")).length === 0, "an operator closes an intent after a HEAD of every key finds nothing");
@@ -543,7 +562,7 @@ if (part("1")) {
   await W({ maxScanPages: 0 });
   ok(!(await q("SELECT 1 AS x FROM bundles WHERE token = ?", cr.token)) && (await quota(OW, "bundles")).count === qc0.count - 1, "...and the next wake redoes the delete (already gone, harmless) and deletes the row: no lost or doubled delete");
   // (the deleted-then-failed delete's intent stays unresolved, its key suspect, until an operator closes it after a HEAD)
-  for (const it of await cgate("intents")) await admin("/lti/admin/content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: it.id });
+  for (const it of await cgate("intents")) await admin("content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: it.id });
   ok((await cgate("intents")).length === 0, "(its intent closed by the operator, every key's HEAD finding nothing)");
 }
 
@@ -612,7 +631,7 @@ if (part("1")) {
   ok(f.outcome === "delete_failed" && cf.cursor === "" && (await r2.list({ prefix: `o/${"0".repeat(32)}/` })).objects.length === before, "a scan page whose delete fails writes no cursor: it is listed again");
   const g = await W({ maxSweepPages: 0, orphanAgeMs: 0 });
   // (the failed page's intent: its keys are gone now, so the operator's HEADs find nothing and it closes)
-  for (const it of await cgate("intents")) await admin("/lti/admin/content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: it.id });
+  for (const it of await cgate("intents")) await admin("content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: it.id });
   ok((await cgate("intents")).length === 0, "(the failed page's intent closed after its keys' HEADs found nothing)");
   ok((await r2.list({ prefix: `o/${"0".repeat(32)}/` })).objects.length === 0 && g.keys_deleted >= 2100 && within(g, NORMAL), `...and the next wake deletes every orphan once, within the normal bounds (${g.keys_deleted} deleted, ${g.statements} statements, ${g.r2_calls} R2 calls)`);
   ok(wakes.every((s) => within(s, NORMAL)), `every normal wake so far stayed within §2.5's table, statements per invocation ≤ 82 (max ${Math.max(...wakes.map((s) => s.statements))})`);
@@ -871,9 +890,9 @@ if (part("1")) {
   ok((await cgate("resume")).ok, "(resumed)");
   // an intent closes only when every key's HEAD finds nothing
   const hc = (await cgate("intents")).find((i) => i.keys.includes(Hc.key));
-  const cl1 = await admin("/lti/admin/content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: hc.id });
+  const cl1 = await admin("content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: hc.id });
   await r2.delete(Hc.key);
-  const cl2 = await admin("/lti/admin/content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: hc.id });
+  const cl2 = await admin("content-gate", { staff_ref: "staff1", op: "close-intent", intent_id: hc.id });
   ok(cl1.status === 409 && cl2.status === 200 && !(await cgate("intents")).some((i) => i.id === hc.id), `an intent can be closed only when every key's HEAD finds nothing (${cl1.status}, ${cl2.status})`);
   ok((await ownerKeyed(OR, Hc.sha)).seen_cycle < (await q("SELECT v FROM meta WHERE k = 'valid_cycle'")).v, "...and closing it never makes the suspect row usable");
 
@@ -1221,13 +1240,13 @@ if (part("2")) {
     return { status: r.status, code: r.status === 200 ? "" : (await r.json().catch(() => ({}))).error };
   });
   await mix("all calls failing (each tombstoned)", async (c) => {
-    const r = await admin("/lti/admin/assignment", { owner_ref: `mixF${c}`, actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha: "e".repeat(64) });
+    const r = await admin("assignment", { owner_ref: `mixF${c}`, actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha: "e".repeat(64) });
     return { status: r.status, code: (await r.json().catch(() => ({}))).error };
   });
   const sa = await held("mixA");
   await seam({ seam: { op: "fail_before_send", count: 1_000_000, calls_only: true } });
   await mix("all calls uncertain (each resolved by a tombstone)", async () => {
-    const r = await admin("/lti/admin/assignment", { owner_ref: "mixA", actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha: sa.sha });
+    const r = await admin("assignment", { owner_ref: "mixA", actor_ref: "a", title: "T", runtime_policy: "either", max_points: 1, visibility: "institution", bundle_sha: sa.sha });
     return { status: r.status, code: (await r.json().catch(() => ({}))).error };
   });
   await seam({ clear_seam: true });
