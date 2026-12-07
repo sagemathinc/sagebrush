@@ -13,6 +13,7 @@ Parts of this package are ported from pandas 3.1.0 (https://github.com/pandas-de
 - **`py/pandas/_pd_options.py`:** the options machinery, from:
   - `pandas/_config/config.py`;
   - the validators of `pandas/core/config_init.py`.
+- **`py/pandas/_pd_frame.py`:** `DataFrame.assign`, from `pandas/core/frame.py`.
 
 **Reimplemented, not ported:** `py/pandas/_pd_csv.py`'s tokenizer follows the states of `pandas/_libs/src/parser/tokenizer.c`, and its type inference follows the behaviour of `pandas/_libs/parsers.pyx` as measured on the oracle. Neither file's code is copied.
 

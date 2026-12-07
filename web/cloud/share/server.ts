@@ -1,9 +1,9 @@
 // Shared collections: the API on sagebrush.space (design/sharing.md).
 //
-//   GET  /auth/login?return=/path      sign in with CoCalc (code + PKCE); with AUTH_PROVIDER "workos", with
-//                                      WorkOS AuthKit instead (and CoCalc is then no authority here at all);
-//                                      &reauth=1 (WorkOS only): sign in again, recorded as sessions.reauth_ms
-//   GET  /auth/callback                the provider sends the user back here
+//   GET  /auth/login?return=/path      with AUTH_PROVIDER "workos", sign in with WorkOS AuthKit (code + PKCE);
+//                                      &reauth=1: sign in again, recorded as sessions.reauth_ms.  No other
+//                                      mode has a sign-in here (404)
+//   GET  /auth/callback                WorkOS sends the user back here
 //   POST /auth/logout
 //   POST /auth/dev                     dev only: a session for a test account
 //   GET  /api/share/me                 who you are, your usage and limits
@@ -20,8 +20,6 @@
 //   GET  /api/share/c/<id>[?at=hash]   a collection's (latest) manifest
 //   DELETE /api/share/collections/<id> delete a collection and its files
 //   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
-//   POST /api/admin/purge              CoCalc: an account was deleted (signed)
-//   GET  /api/admin/purge/<request_id> (signed)
 //
 // At the signer origin (signer-session-gate-d1.md), only through the site's SignerGate (web/cloud/keys/signer-gate.ts),
 // under its context (SignerContext), and only with WorkOS:
@@ -50,8 +48,9 @@
 //   finishes.
 // - Deleting an account first marks it deleting (no sessions, no writes, in
 //   the same batch that drops its sessions), then deletes its rows, then
-//   everything under its R2 prefix; an account deleted in CoCalc keeps a
-//   tombstone (by hash) so it never signs in again.
+//   everything under its R2 prefix; an account deleted by an admin purge (an
+//   older kind of purge, no longer started here) keeps a tombstone (by hash)
+//   so it never signs in again.
 //
 // Files are read from the user-content domain (web/share/files.ts) only
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
@@ -89,24 +88,20 @@ export interface ShareEnv {
   /** "on" once migration 0016 (budget_claims) is applied here: a holder (the log mirror) may then write its claim on the
    *  storage budget (claimsWritable).  Counting claims doesn't depend on it: wherever the table exists, they count */
   BUDGET_CLAIMS?: string;
-  /** e.g. https://cocalc.ai; with no origin, sign-in is off */
-  COCALC_ORIGIN?: string;
-  COCALC_CLIENT_SECRET?: string;
   /** signs the sign-in state cookie */
   SESSION_KEY?: string;
-  /** shared with CoCalc: signs admin calls */
-  PURGE_KEY?: string;
   /** where shared files are served, the FILES_ORIGIN binding from web/content-domains.mts */
   FILES_ORIGIN?: string;
   /** dev deployments only: "1" enables /auth/dev and default limits */
   SHARE_DEV?: string;
   DEV_AUTH_TOKEN?: string;
   /**
-   * "workos": sign-in is WorkOS AuthKit's and accounts are Sagebrush's own.  CoCalc is then no
-   * authority here: its sign-in, its purge call, its plan lookups and its tiers are all off, and only this mode's
-   * sessions count.  Unset: CoCalc sign-in, as before.  "local": sessions of kind 'local' only, made by a sign-in this
-   * code doesn't have (a deployment's own, outside this repository); CoCalc is no authority, as with "workos", and
-   * limits are DEFAULT_LIMITS or an account_limits row.  Any other value: no session counts at all (fail closed).
+   * "workos": sign-in is WorkOS AuthKit's and accounts are Sagebrush's own; only this mode's sessions count (and
+   * /auth/dev's, under DEV's gates).  "local": sessions of kind 'local' only, made by
+   * a sign-in this code doesn't have (a deployment's own, outside this repository); limits are DEFAULT_LIMITS or an
+   * account_limits row.  Unset (or ""): no sign-in provider at all: no /auth/login, and no session counts but
+   * /auth/dev's under DEV's gates (limits: DEV_LIMITS with SHARE_DEV "1", else none).  Any other value: no session
+   * counts at all (fail closed).
    */
   AUTH_PROVIDER?: string;
   /** with AUTH_PROVIDER "local": every account's limits unless account_limits has its own row, as JSON
@@ -166,7 +161,6 @@ const DELETION_RECORD_DAYS = 30, ADMIN_RECORD_DAYS = 365, DELETION_RECORDS_MAX =
 const RETIRED_RECEIPTS_MAX = 1000;
 /** the deleted shares' receipts past their days, removed per scheduled run: pages of 500, until none is left or this many */
 const RETIRED_RECEIPT_PAGES = 20;
-const LIMITS_TTL = 600;
 /** how long an upload may take before its reservation is reclaimed */
 const RESERVE_SECONDS = 3600;
 /** a Worker can't take a request body over 100 MB; larger files will go up in parts */
@@ -177,7 +171,7 @@ export const MAX_VERSIONS = 1000;
 // (a version's byline, as its publisher typed it: at most this many characters)
 export const MAX_AUTHOR = 200;
 const DEV_LIMITS: Limits = { tier: "dev", storage_bytes: 1 << 30, max_file_bytes: MAX_PUT, private_links: false };
-/** Sagebrush's own free plan, the only plan with AUTH_PROVIDER "workos" until grants arrive (no CoCalc tier counts) */
+/** Sagebrush's own free plan, with AUTH_PROVIDER "workos" (an account's grants may give more) */
 export const FREE_LIMITS: Limits = { tier: "free", storage_bytes: FREE_STORAGE_BYTES, max_file_bytes: MAX_PUT, private_links: false };
 /**
  * A WorkOS session's life here (identity plan, sessions):
@@ -390,9 +384,9 @@ function touch(env: ShareEnv, ctx: Ctx | undefined, id: string, session: string,
 /**
  * The sessions a lookup accepts, as SQL (?2: now, as readSession binds it): `set`'s (signer.ts kindsSql: SIGNER_KINDS,
  * the signer's 'signer' rows alone; PUBLIC_KINDS, the public path's, below, never 'signer').  The public path's are only
- * its own mode's kinds, in both directions (a WorkOS sign-in's never counts with CoCalc sign-in, nor a CoCalc sign-in's
- * with WorkOS's), /auth/dev's only while DEV's gates are configured, and never one whose account is disabled or that is
- * past its absolute end.
+ * its own mode's kinds (a WorkOS sign-in's only with WorkOS; never an old 'legacy' row, which no mode makes now),
+ * /auth/dev's only while DEV's gates are configured, and never one whose account is disabled or that is past its
+ * absolute end.
  */
 function sessionKinds(env: ShareEnv, set: KindSet): string {
   // (an unknown provider name accepts no session at all, never a fallback to another mode's)
@@ -404,8 +398,9 @@ function sessionKinds(env: ShareEnv, set: KindSet): string {
       // (a 'local' row is valid only whole: a bounded idle limit, its last activity and an absolute end, so its expires
       // is the idle check; a partial or invalid row counts as no session)
       if (localMode(env)) return LOCAL_KINDS;
-      const k = workosMode(env) ? (dev ? "'workos', 'dev'" : "'workos'") : dev ? "'legacy', 'dev'" : "'legacy'";
-      return ` AND s.kind IN (${k}) AND a.disabled IS NULL AND (s.abs_expires IS NULL OR s.abs_expires > ?2)`;
+      // (with no AUTH_PROVIDER, there is no sign-in: only /auth/dev's sessions, under DEV's gates, else none)
+      const k = workosMode(env) ? (dev ? "'workos', 'dev'" : "'workos'") : dev ? "'dev'" : null;
+      return k ? ` AND s.kind IN (${k}) AND a.disabled IS NULL AND (s.abs_expires IS NULL OR s.abs_expires > ?2)` : " AND 0";
     },
   });
 }
@@ -414,10 +409,9 @@ function sessionKinds(env: ShareEnv, set: KindSet): string {
 const devGates = (env: ShareEnv) => env.SHARE_DEV === "1" && !!env.DEV_AUTH_TOKEN && knownProvider(env) && !localMode(env);
 /** AUTH_PROVIDER "local": sessions of kind 'local', made outside this code (see ShareEnv.AUTH_PROVIDER) */
 export const localMode = (env: ShareEnv) => env.AUTH_PROVIDER === "local";
-/** unset (CoCalc's sign-in), "workos" or "local"; anything else is no mode: nothing counts */
+/** unset (no sign-in provider: /auth/dev's sessions alone, under DEV's gates), "workos" or "local"; anything else is no
+ * mode: nothing counts */
 const knownProvider = (env: ShareEnv) => env.AUTH_PROVIDER === undefined || env.AUTH_PROVIDER === "" || env.AUTH_PROVIDER === "workos" || localMode(env);
-/** CoCalc's sign-in, purge call, plan lookups and tiers are authorities only with no AUTH_PROVIDER */
-const cocalcOff = (env: ShareEnv) => workosMode(env) || localMode(env) || !knownProvider(env);
 
 /** Who a request is; with `ctx`, its activity counts toward last_active (not a sign-out's).  "unavailable": a WorkOS
  * session past its grace while WorkOS can't be asked (the caller answers 503, never "signed out"). */
@@ -437,9 +431,9 @@ export type SessionResult =
  * With `ctx`, the request's activity counts toward last_active.  Fails closed: a session that is "unavailable"
  * (see sessionResult) is none here; a caller that can say "retry" uses sessionResult.
  */
-export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string } | null> {
+export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string; reauthMs: number | null } | null> {
   const r = await sessionResult(req, env, ctx);
-  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind } : null;
+  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind, reauthMs: r.reauthMs } : null;
 }
 
 export interface SessionRow {
@@ -664,7 +658,7 @@ async function endFenced(db: D1, fence: () => readonly unknown[], reason: string
   return Number((rs[2] as D1Result<unknown>).meta?.changes ?? 0) === 1 ? "refused" : "raced";
 }
 
-/** A session cookie, and when it ends, or null if the account is being deleted or was deleted in CoCalc.
+/** A session cookie, and when it ends, or null if the account is being deleted or was deleted (a tombstone).
  * `ttl` (seconds): SESSION_DAYS unless given (only /auth/dev, on DEV, gives one). */
 async function startSession(env: ShareEnv, who: { account_id: string; email?: string; name?: string }, ttl = SESSION_DAYS * DAY, ident?: SessionIdentity): Promise<{ cookie: string; expires: number; hash: string } | null> {
   const db = env.SHARE_DB!;
@@ -672,16 +666,18 @@ async function startSession(env: ShareEnv, who: { account_id: string; email?: st
   const t = now();
   const h = await accountHash(who.account_id);
   const hash = await sha256Hex(token);
-  // (with WorkOS, a session needs its identity: a WorkOS sign-in's or /auth/dev's, never one by default)
-  if (workosMode(env)) return ident ? startIdentitySession(env, who.account_id, ttl, ident, token, hash, h, t) : null;
+  // (a session needs its identity: with WorkOS, a WorkOS sign-in's or /auth/dev's; otherwise /auth/dev's alone)
+  if (!ident) return null;
+  if (workosMode(env)) return startIdentitySession(env, who.account_id, ttl, ident, token, hash, h, t);
+  if (ident.kind !== "dev") return null;
   try {
     await db.batch([
       ...guard(db, `NOT EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?1) AND NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2 AND deleting IS NOT NULL)`, h, who.account_id),
       // (active users, r2 §1.1: a new account counts on its day, only while no account row exists yet)
       db.prepare("INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client) DO UPDATE SET new_accounts = new_accounts + 1").bind(periods(Math.floor(touchClock() / 1000)).day, who.account_id),
       db.prepare("INSERT INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(account_id) DO UPDATE SET email = ?2, name = ?3, last_login = ?4").bind(who.account_id, who.email ?? null, who.name ?? null, t),
-      // (reauth_ms: /auth/dev's (DEV only) is now; a CoCalc sign-in's is NULL, since it proves no fresh sign-in)
-      db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, reauth_ms) VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?5 = 'dev' THEN ${D1_NOW_MS} END)`).bind(hash, who.account_id, t, t + ttl, ident?.kind === "dev" ? "dev" : "legacy"),
+      // (only /auth/dev (DEV only) makes a session here, its reauth_ms now; with no identity, none is made)
+      db.prepare(`INSERT INTO sessions (token_hash, account_id, created, expires, kind, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'dev', ${D1_NOW_MS})`).bind(hash, who.account_id, t, t + ttl),
       // (at most SESSIONS_MAX per account: the oldest go, HARD-SHARE-3.  Not through the onSessionsEnded hooks: it's the
       // account's own new sign-in, and an evicted session is gone from D1, so it opens nothing new and its sync sockets end
       // at their next recheck)
@@ -793,7 +789,7 @@ async function startIdentitySession(env: ShareEnv, account: string, ttl: number,
 // ---- sign in with WorkOS AuthKit (AUTH_PROVIDER "workos")
 
 export const workosMode = (env: ShareEnv) => env.AUTH_PROVIDER === "workos";
-/** The WorkOS configuration, or null when any part is missing: sign-in is then unavailable, never CoCalc's. */
+/** The WorkOS configuration, or null when any part is missing: sign-in is then unavailable, never another's. */
 function workosConfig(env: ShareEnv): WorkosConfig | null {
   if (!env.AUTH_ENV || !env.AUTH_ORIGIN || !env.WORKOS_CLIENT_ID || !env.WORKOS_ISSUER || !env.WORKOS_API_KEY || !env.REFRESH_KEYS || !env.SESSION_KEY || !env.SHARE_DB) return null;
   return { env: env.AUTH_ENV, clientId: env.WORKOS_CLIENT_ID, issuer: env.WORKOS_ISSUER, apiKey: env.WORKOS_API_KEY, ...(env.WORKOS_API ? { api: env.WORKOS_API } : {}) };
@@ -1148,54 +1144,26 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: Sig
   return new Response(null, { status: 302, headers: h });
 }
 
-// ---- sign in with CoCalc (authorization code with PKCE)
+// ---- limits
 
-async function login(req: Request, env: ShareEnv): Promise<Response> {
-  if (!env.COCALC_ORIGIN || !env.SESSION_KEY) return err(404, "sign-in is not configured");
-  const url = new URL(req.url);
-  const state = b64url(random(16));
-  const verifier = b64url(random(32));
-  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier))));
-  const payload = b64url(enc.encode(JSON.stringify({ state, verifier, ret: returnPath(url.searchParams.get("return"), url.origin), exp: now() + 600 })));
-  const signed = `${payload}.${await hmac(env.SESSION_KEY, "oauth\n" + payload)}`;
-  const to = new URL("/auth/oauth/authorize", env.COCALC_ORIGIN);
-  for (const [k, v] of Object.entries({ response_type: "code", client_id: "sagebrush", redirect_uri: `${url.origin}/auth/callback`, state, code_challenge: challenge, code_challenge_method: "S256" })) to.searchParams.set(k, v);
-  return new Response(null, { status: 302, headers: { location: to.toString(), "set-cookie": cookie(OAUTH, signed, 600), "cache-control": "no-store" } });
+/**
+ * Tests only: per-account plans, for sharing's limits (with no AUTH_PROVIDER) and sync's plan (on DEV, sync/account.ts),
+ * in place of a plan source this code no longer has.  Only a test entry installs one (with the setter below; they install
+ * test-plans.ts's); no production entry does, so outside the tests seamPlan always answers undefined at once.
+ * web/cloud/site/test-no-probe-in-prod.mjs checks that only this file and test entries (test-*entry.ts) name the setter
+ * and that neither site entry's bundle installs a seam.  A seam answers an account's plan as a test set it (any JSON,
+ * checked by its caller), null for "no plan", or undefined for "no say" (the normal path then decides).
+ */
+type PlanSeam = (env: { SHARE_DB?: D1 }, account: string) => Promise<unknown>;
+let planSeam: PlanSeam | null = null;
+/** Tests only (a test entry, at load): install the plan seam, or remove it with null. */
+export function setPlanSeam(f: PlanSeam | null): void {
+  planSeam = f;
 }
-
-async function callback(req: Request, env: ShareEnv): Promise<Response> {
-  if (!env.COCALC_ORIGIN || !env.SESSION_KEY || !env.COCALC_CLIENT_SECRET || !env.SHARE_DB) return err(404, "sign-in is not configured");
-  const url = new URL(req.url);
-  const raw = cookies(req).get(OAUTH) ?? "";
-  const [payload, sig] = raw.split(".");
-  if (!payload || !sig || !same(sig, await hmac(env.SESSION_KEY, "oauth\n" + payload))) return err(400, "sign-in expired; try again");
-  const st = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
-  const clear = cookie(OAUTH, "", 0);
-  if (st.exp < now() || !same(st.state, url.searchParams.get("state") ?? "")) return err(400, "sign-in expired; try again");
-  // (checked again: the cookie was written by this code, but never trust a path twice removed)
-  const ret = returnPath(st.ret, url.origin);
-  if (url.searchParams.get("error")) return new Response(null, { status: 302, headers: { location: ret, "set-cookie": clear } });
-  const code = url.searchParams.get("code");
-  if (!code) return err(400, "sign-in didn't finish; try again");
-  const r = await fetch(new URL("/api/v2/auth/oauth/token", env.COCALC_ORIGIN), {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", authorization: "Basic " + btoa("sagebrush:" + env.COCALC_CLIENT_SECRET) },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: `${url.origin}/auth/callback`, code_verifier: st.verifier }),
-  });
-  if (!r.ok) return err(502, "CoCalc refused the sign-in");
-  const who = (await r.json()) as { account_id?: string; email?: string; email_verified?: boolean; name?: string };
-  if (typeof who.account_id !== "string" || !who.account_id || who.account_id.length > 100 || who.email_verified !== true) return err(403, "a verified email is required");
-  const session = await startSession(env, who as { account_id: string });
-  if (!session) return err(403, "this account can't sign in to share files");
-  // (active users, r2 §1.1 AU-4: the sign-in counts the account active today; a failed count fails no sign-in)
-  await env.SHARE_DB.batch(activityBatch(env.SHARE_DB, who.account_id, session.hash, touchClock(), country(req))).catch(() => {});
-  const h = new Headers({ location: ret, "cache-control": "no-store" });
-  h.append("set-cookie", clear);
-  h.append("set-cookie", session.cookie);
-  return new Response(null, { status: 302, headers: h });
+/** The plan a test set for `account`: undefined when no seam is installed (always, outside tests) or it has no say. */
+export async function seamPlan(env: { SHARE_DB?: D1 }, account: string): Promise<unknown> {
+  return planSeam ? planSeam(env, account) : undefined;
 }
-
-// ---- limits, from CoCalc's membership tiers
 
 /** With AUTH_PROVIDER "local": the account's own account_limits row, else DEFAULT_LIMITS; neither valid, null (no uploads) */
 async function localLimits(env: ShareEnv, id: string): Promise<Limits | null> {
@@ -1231,62 +1199,17 @@ async function grantLimits(env: ShareEnv, id: string): Promise<Limits> {
   return { tier: "grant", storage_bytes: Math.max(FREE_LIMITS.storage_bytes, g.storage_bytes ?? 0), max_file_bytes: FREE_LIMITS.max_file_bytes, private_links: FREE_LIMITS.private_links || g.private_links };
 }
 
+/** The account's limits: with WorkOS sign-in, Sagebrush's free plan and the account's grants; with "local", the
+ * deployment's own; with no AUTH_PROVIDER, DEV's fixed limits where SHARE_DEV is "1" (or a test's plan, seamPlan above);
+ * otherwise none (no uploads). */
 export async function limits(env: ShareEnv, who: Who): Promise<Limits | null> {
-  // (no CoCalc plan counts with WorkOS sign-in: Sagebrush's free plan and the account's grants)
   if (workosMode(env)) return grantLimits(env, who.id);
   if (localMode(env)) return localLimits(env, who.id);
   if (!knownProvider(env)) return null;
-  const db = env.SHARE_DB!;
-  const c = await db.prepare("SELECT limits, fetched FROM limits_cache WHERE account_id = ?1").bind(who.id).first<{ limits: string; fetched: number }>();
-  if (c && c.fetched > now() - LIMITS_TTL) return JSON.parse(c.limits);
-  if (!env.COCALC_ORIGIN || !env.COCALC_CLIENT_SECRET) return env.SHARE_DEV === "1" ? DEV_LIMITS : null;
-  try {
-    return await fetchLimits(env, who);
-  } catch {
-    // CoCalc is unreachable: keep what we had, never read it as zero
-    return c ? JSON.parse(c.limits) : null;
-  }
-}
-
-/** CoCalc's limits for the account, asked now (and cached while the session is live), or null when CoCalc says there is
- * no such account; throws when CoCalc can't be asked or doesn't answer properly. */
-async function fetchLimits(env: ShareEnv, who: Who): Promise<Limits | null> {
-  const db = env.SHARE_DB!;
-  const u = new URL("/api/v2/sagebrush/limits", env.COCALC_ORIGIN);
-  u.searchParams.set("account_id", who.id);
-  const r = await fetch(u, { headers: { authorization: "Basic " + btoa("sagebrush:" + env.COCALC_CLIENT_SECRET) }, signal: AbortSignal.timeout(5000) });
-  if (r.status === 404) return null; // no such account: no uploads
-  if (!r.ok) throw new Error(String(r.status));
-  const v = (await r.json()) as Limits;
-  if (!Number.isSafeInteger(v.storage_bytes) || !Number.isSafeInteger(v.max_file_bytes)) throw new Error("bad limits");
-  // (a tier only as CoCalc's own string: anything else is no tier, never coerced ("admin" from ["admin"]), so no cached
-  // row holds one authTier() would trust; the quota fields' handling is as before)
-  const l: Limits = { tier: typeof v.tier === "string" ? v.tier : "", storage_bytes: v.storage_bytes, max_file_bytes: v.max_file_bytes, private_links: v.private_links === true };
-  // (cached only while the session is live: never a row for a deleted account)
-  await db.batch([...live(db, who), db.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3) ON CONFLICT(account_id) DO UPDATE SET limits = ?2, fetched = ?3").bind(who.id, JSON.stringify(l), now())]).catch(() => {});
-  return l;
-}
-
-/** The account's CoCalc tier for an authorization decision (web/cloud/remote: who may enroll a computer): from a cache
- * row fetched within LIMITS_TTL, or from CoCalc's own answer now.  Anything else is null: CoCalc unreachable or
- * answering badly, no such account, no tier, CoCalc not configured.  Unlike limits() (whose quota fallback keeps any
- * cached row, however old, while CoCalc can't be asked), an older row never counts, and DEV_LIMITS never does; so a tier
- * CoCalc takes away stops counting within LIMITS_TTL at most.  (at: the time it's judged at, now; a test's own clock) */
-export async function authTier(env: ShareEnv, who: { id: string; session: string }, at: number = now()): Promise<string | null> {
-  // (no CoCalc tier is an authority with WorkOS sign-in)
-  if (!env.SHARE_DB || cocalcOff(env)) return null;
-  const c = await env.SHARE_DB.prepare("SELECT limits, fetched FROM limits_cache WHERE account_id = ?1").bind(who.id).first<{ limits: string; fetched: number }>();
-  let l: Limits | null;
-  if (c && c.fetched > at - LIMITS_TTL) l = JSON.parse(c.limits) as Limits;
-  else {
-    if (!env.COCALC_ORIGIN || !env.COCALC_CLIENT_SECRET) return null;
-    try {
-      l = await fetchLimits(env, who);
-    } catch {
-      return null;
-    }
-  }
-  return l && typeof l.tier === "string" && l.tier !== "" ? l.tier : null;
+  // (tests only: the plan a test entry's seam gives; never in production, where no seam is installed)
+  const t = (await seamPlan(env, who.id)) as Limits | null | undefined;
+  if (t !== undefined) return t && Number.isSafeInteger(t.storage_bytes) && Number.isSafeInteger(t.max_file_bytes) ? { tier: typeof t.tier === "string" ? t.tier : "", storage_bytes: t.storage_bytes, max_file_bytes: t.max_file_bytes, private_links: t.private_links === true } : null;
+  return env.SHARE_DEV === "1" ? DEV_LIMITS : null;
 }
 
 // (SQL: what sharing holds for account ?1, reservations still running at ?2 included; the sync
@@ -1586,7 +1509,7 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
     const again = await replay(env, id, attemptHash, digest);
     if (again) return again;
   }
-  // (after the receipt: a retry's answer needs no limits, and what follows may wait on CoCalc's)
+  // (after the receipt: a retry's answer needs no limits, and what follows may wait on a grants read)
   const lim = await limits(env, who);
   if (!lim) return err(403, "uploads need an account in good standing");
   // every file must be one this account has uploaded, at its stated size
@@ -1809,10 +1732,19 @@ function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
 /**
  * Delete everything of an account's.  First, atomically, mark it deleting
  * (no sessions, no writes from now on) and drop its sessions; for an account
- * deleted in CoCalc, also a tombstone, so it never signs in again.  Then its
+ * deleted by an admin purge (an older kind, still finished if one is recorded, but no longer started: its signed
+ * entry point is gone), also a tombstone, so it never signs in again.  Then its
  * rows, and its whole R2 prefix into the outbox, which drain() empties (and
  * then finishes the purge).
  */
+/** Another service's part of an account deletion's purge (kind 'admin'), registered at import: the sync service's
+ * (sync/server.ts).  Called with the purge's own request id, every time the purge runs until it advances. */
+type AccountPurgeHook = (env: ShareEnv, account: string, rid: string) => Promise<void>;
+let accountPurgeHook: AccountPurgeHook | null = null;
+export function onAccountPurge(hook: AccountPurgeHook | null): void {
+  accountPurgeHook = hook;
+}
+
 async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: boolean): Promise<void> {
   const db = env.SHARE_DB!;
   const t = now();
@@ -1830,6 +1762,10 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
     ...(admin ? [db.prepare("INSERT OR IGNORE INTO tombstones (account_hash, created) VALUES (?1, ?2)").bind(h, t)] : []),
     ...grantsPurge(db, account, h, t),
   ]);
+  // (an account deletion's purge, kind 'admin': the sync service's part too, through its registered hook (onAccountPurge,
+  // sync/server.ts), an internal call to the account's object, never an HTTP route; a failure here leaves the purge
+  // running, retried when its lease ends, and the object takes a repeat of the same request as one)
+  if (admin && accountPurgeHook) await accountPurgeHook(env, account, rid);
   // (the account's remotes, web/remote: their enrolled keys, before the purge advances, so a failure here leaves it
   // running, retried when its lease ends; skipped where 0009 isn't applied yet)
   await purgeRemotes(env, account);
@@ -1842,7 +1778,7 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
     db.prepare("DELETE FROM version_blobs WHERE version IN (SELECT hash FROM versions WHERE owner = ?1)").bind(account),
     db.prepare("DELETE FROM versions WHERE owner = ?1").bind(account),
     db.prepare("DELETE FROM collections WHERE owner = ?1").bind(account),
-    // (an account deleted in CoCalc never comes back: its receipts go; one deleting its own shares
+    // (an account deleted by the admin purge never comes back: its receipts go; one deleting its own shares
     // may sign in again, and a retry of an old attempt then gets 410, not a new share)
     admin
       ? db.prepare("DELETE FROM upload_receipts WHERE owner = ?1").bind(account)
@@ -1892,7 +1828,7 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
       // (the log mirror's objects gone too, before its claim goes in the batch below)
       if (!(await mirrorGone(env, r.account_id!))) continue;
       // done: every purge of this account (they coalesce) is.  An account deleted
-      // in CoCalc (it has a tombstone, whichever purge got here first) is gone;
+      // by the admin purge (it has a tombstone, whichever purge got here first) is gone;
       // one that only deleted its shared data can share again.  (Which one is
       // decided in the batch itself: a tombstone written meanwhile counts,
       // PRIV-SHARE-2.)
@@ -1915,26 +1851,11 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
   }
 }
 
-/** Admin calls are signed: HMAC-SHA256(key, timestamp \n METHOD \n path \n body). */
-async function signed(req: Request, env: ShareEnv, body: string): Promise<boolean> {
-  return signedWith(req, env.PURGE_KEY, body);
-}
-/** The same check with another key (the sync service's plan notices use LIMITS_KEY, design/sync-server.md §6). */
-export async function signedWith(req: Request, key: string | undefined, body: string): Promise<boolean> {
-  if (!key) return false;
-  const ts = req.headers.get("x-sagebrush-timestamp") ?? "";
-  const sig = req.headers.get("x-sagebrush-signature") ?? "";
-  if (!/^\d{1,12}$/.test(ts) || Math.abs(now() - Number(ts)) > 300) return false;
-  const want = "sha256=" + (await hmac(key, `${ts}\n${req.method}\n${new URL(req.url).pathname}\n${body}`));
-  return same(sig, want);
-}
-
 /**
  * Bind a purge's request id to its account, for good: its record, made if
  * there is none (pending: the scheduled job runs a pending purge whatever
  * becomes of this request), and "conflict" if the id already names another
- * account or operation.  The sync service binds through this too, before it
- * touches any account object (design/sync-server.md §7.1, CORR-E9C-1).
+ * account or operation.
  */
 export async function bindPurge(env: ShareEnv, account: string, rid: string, kind: "admin" | "self", who?: Who): Promise<"accepted" | "conflict" | "ended"> {
   const db = env.SHARE_DB!;
@@ -1961,37 +1882,6 @@ async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string,
   if (b !== "accepted") return b;
   ctx.waitUntil(runPurge(env, rid));
   return "accepted";
-}
-
-/**
- * An admin purge's Content-Length, checked before its body is read: 411 for none, an empty one,
- * anything but ASCII digits (no sign, space or other character), or 0, which is what a POST with no
- * body arrives with; 413 for any decimal over 4096, however many digits (a huge one parses to a
- * large number or to Infinity, both > 4096; leading zeros are allowed: "0010" is 10); else null.
- */
-export function adminLength(len: string | null): 411 | 413 | null {
-  if (!len || !/^[0-9]+$/.test(len) || Number(len) === 0) return 411;
-  if (Number(len) > 4096) return 413;
-  return null;
-}
-
-async function adminPurge(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response> {
-  const bad = adminLength(req.headers.get("content-length"));
-  if (bad === 411) return err(411, "a body with its content-length is required");
-  if (bad === 413) return err(413, "too large");
-  const body = await req.text();
-  if (body.length > 4096 || !(await signed(req, env, body))) return err(401, "bad signature");
-  let v: { account_id?: unknown; request_id?: unknown };
-  try { v = JSON.parse(body); } catch { return err(400, "bad request"); }
-  if (typeof v.account_id !== "string" || !v.account_id || v.account_id.length > 100 || typeof v.request_id !== "string" || !/^[0-9a-f-]{8,64}$/i.test(v.request_id)) return err(400, "bad request");
-  if ((await startPurge(env, ctx, v.account_id, v.request_id, "admin")) === "conflict") return err(409, "this request_id was used for another request");
-  return json({ request_id: v.request_id, status: "accepted" }, 202);
-}
-
-async function adminPurgeStatus(req: Request, env: ShareEnv, rid: string): Promise<Response> {
-  if (!(await signed(req, env, ""))) return err(401, "bad signature");
-  const p = await env.SHARE_DB!.prepare("SELECT status, collections, bytes FROM purges WHERE request_id = ?1").bind(rid).first();
-  return p ? json({ request_id: rid, ...p }) : err(404, "no such request");
 }
 
 /**
@@ -2075,7 +1965,7 @@ export async function scheduled(env: ShareEnv): Promise<void> {
   await db.prepare("DELETE FROM admin_grants WHERE expires_at < ?1").bind(t).run();
   // records of finished deletions, after their time (HARD-SHARE-3, HARD-E55-2):
   // a collection's and a self-deletion's after DELETION_RECORD_DAYS; an
-  // account deletion's (CoCalc may ask about it again by its request id)
+  // account deletion's (its caller may ask about it again by its request id)
   // after ADMIN_RECORD_DAYS.  Tombstones stay: they keep a deleted account out.
   await db.prepare("DELETE FROM purges WHERE status = 'done' AND ((kind IN ('collection', 'self') AND finished < ?1) OR (kind = 'admin' AND finished < ?2))").bind(t - DELETION_RECORD_DAYS * DAY, t - ADMIN_RECORD_DAYS * DAY).run();
   // the receipts of deleted shares' attempts, after DELETION_RECORD_DAYS: a later request carrying
@@ -2179,12 +2069,12 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   if (!env.SHARE_DB || !env.SHARE_BUCKET) return err(404, "sharing is not enabled here");
   const m = req.method;
   let g: RegExpMatchArray | null;
-  if (localMode(env) || !knownProvider(env)) {
-    // (sign-in is a deployment's own, outside this code, or there is no valid mode: CoCalc's sign-in and its signed
-    // purge call are gone, and no other mode's is a fallback)
+  if (!workosMode(env)) {
+    // (no AUTH_PROVIDER (no sign-in provider: only /auth/dev, under DEV's gates), "local" (sign-in is a deployment's own,
+    // outside this code), or no valid mode: no sign-in and no admin route here, and no other mode's is a fallback)
     if (p === "/auth/login" || p === "/auth/callback" || p.startsWith("/api/admin/")) return err(404, "not found");
-  } else if (workosMode(env)) {
-    // (CoCalc is no authority here: its sign-in and its signed purge call are gone; never a fallback to them)
+  } else {
+    // (WorkOS's sign-in, and Sagebrush's own admins' grant and class routes)
     if (p === "/auth/login" && m === "GET") return workosLogin(req, env);
     if (p === "/auth/callback" && m === "GET") return workosCallback(req, env, ctx);
     // (the grant routes, Sagebrush's own admins: same-origin for a write, then grants.ts's checks in order)
@@ -2205,12 +2095,6 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
       if (g) return g;
     }
     if (p.startsWith("/api/admin/")) return err(404, "not found");
-  } else {
-    if (p === "/auth/login" && m === "GET") return login(req, env);
-    if (p === "/auth/callback" && m === "GET") return callback(req, env);
-    if (p === "/api/admin/purge" && m === "POST") return adminPurge(req, env, ctx);
-    g = p.match(/^\/api\/admin\/purge\/([0-9a-f-]{8,64})$/i);
-    if (g && m === "GET") return adminPurgeStatus(req, env, g[1]);
   }
   g = p.match(/^\/api\/share\/c\/([a-z2-7]{12})$/);
   if (g && m === "GET") return getCollection(env, g[1], url.searchParams.get("at"));

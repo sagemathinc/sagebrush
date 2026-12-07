@@ -1,0 +1,99 @@
+// ci: web-runner order=596 chrome
+// The per-project CoCalc entry's site in headless Chromium (web/cocalc-entry.mts; plan v3.24 §0, §5, S5): made from
+// web/dist into a temporary directory and served with its own _headers (web/serve.py, SB_DIST), the notebook page
+//   - is cross-origin isolated (COOP/COEP from the entry's _headers) and says it is the entry (its meta tag);
+//   - is sent with frame-ancestors 'none' and X-Frame-Options DENY (a relative SB_DIST too), and the left-out pages
+//     aren't there (404);
+//   - runs Python (the engine and its worker under the entry's headers);
+//   - and with the server gone, the service worker serves this page from its cache, with the entry's headers (its record of the
+//     page made the entry's), not the site's or none.
+// Build web/dist first (bun web/build.ts), then
+//   node web/test-cocalc-entry-page.mjs
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort } from "./test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// (every response's body is read to its end before anything else: a body left unread keeps fetch's parser paused, and a
+//  server that then closes the socket, or is killed, under it crashes Node's fetch, assert(!this.paused), at random)
+const get = async (url) => { const r = await fetch(url); await r.arrayBuffer(); return r; };
+let failures = 0, count = 0;
+const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
+let at = "building the entry";
+setTimeout(() => { console.log(`FAIL the test did not end within 240 s; it was at: ${at}`); process.exit(1); }, 240_000).unref();
+
+const out = mkdtempSync(join(tmpdir(), "sb-entry-page-"));
+execFileSync(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out], { stdio: "inherit" });
+const server = spawn("python3", [join(here, "serve.py"), "0"], { env: { ...process.env, SB_DIST: out }, stdio: ["ignore", "pipe", "ignore"] });
+const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).trim()))));
+const base = `http://127.0.0.1:${port}/`;
+const profile = mkdtempSync(join(tmpdir(), "sb-entry-chrome-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+try {
+  // the headers, as served
+  at = "fetching the page's headers";
+  const res = await get(base);
+  const csp = res.headers.get("content-security-policy") ?? "";
+  ok(/frame-ancestors 'none'/.test(csp) && !/frame-ancestors 'self'/.test(csp) && res.headers.get("x-frame-options") === "DENY", "the page: frame-ancestors 'none', X-Frame-Options DENY");
+  ok(res.headers.get("cross-origin-opener-policy") === "same-origin" && res.headers.get("cross-origin-embedder-policy") === "require-corp", "…cross-origin isolation headers");
+  for (const p of ["agents/", "s/", "frame/board/", "board/", "space/"]) ok((await get(base + p)).status === 404, `${p}: not served (404)`);
+  // (web/serve.py with a relative SB_DIST serves it with its headers too)
+  {
+    const rel = spawn("python3", [join(here, "serve.py"), "0"], { cwd: dirname(out), env: { ...process.env, SB_DIST: basename(out) }, stdio: ["ignore", "pipe", "ignore"] });
+    const relPort = await new Promise((r) => rel.stdout.once("data", (d) => r(Number(String(d).trim()))));
+    const r = await get(`http://127.0.0.1:${relPort}/`);
+    ok(r.headers.get("x-frame-options") === "DENY" && /frame-ancestors 'none'/.test(r.headers.get("content-security-policy") ?? "") && r.headers.get("x-content-type-options") === "nosniff", "a relative SB_DIST: the same headers");
+    rel.kill("SIGKILL");
+  }
+
+  at = "starting Chrome";
+  const cdp = await devtoolsPort(profile);
+  let targets;
+  for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); break; } catch { await sleep(100); } }
+  const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let n = 0; const waiting = new Map();
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
+  const until = async (expr, ms = 90000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
+
+  at = "loading the page";
+  await send("Page.navigate", { url: base });
+  await until("window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready");
+  ok((await ev("globalThis.crossOriginIsolated")) === true, "the page is cross-origin isolated");
+  ok((await ev(`document.querySelector('meta[name="sagebrush-entry"]')?.content`)) === "cocalc", "…and says it is the entry");
+
+  at = "running Python";
+  const k = await ev("sagebrush.kernel.uid");
+  await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
+  await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 15000);
+  await ev(`(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[0], "print(6 * 7)"); return true; })()`);
+  await ev(`(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()`);
+  await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 90000);
+  ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42", "Python runs under the entry's headers");
+
+  at = "the service worker's copy";
+  await until("navigator.serviceWorker.controller !== null || (location.reload(), false)", 60000).catch(() => {});
+  // (with no server, so the page can only come from the service worker's cache: a copy it keeps only if it is the page its
+  // record names, served with the record's headers)
+  await ev("navigator.serviceWorker.ready.then(() => true)");
+  await sleep(2000);
+  // (the server stopped: the browser's offline emulation doesn't reach the service worker's own fetches)
+  server.kill("SIGKILL");
+  await sleep(300);
+  const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
+  ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
+} catch (e) {
+  ok(false, `${at}: ${e?.message ?? e}`);
+} finally {
+  chrome.kill("SIGKILL"); server.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true });
+}
+console.log(failures ? `FAIL: ${failures} of ${count} checks` : `ok: the CoCalc entry's page, ${count} checks`);
+process.exit(failures ? 1 : 0);

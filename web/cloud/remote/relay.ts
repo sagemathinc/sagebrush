@@ -38,7 +38,7 @@
 // while the account's sync is "active": read before each open, and every RELAY_SYNC.everyMs while an engine page is
 // attached (H5, the maximum sync-revocation window).  A definitive answer other than "active", or a change of the sync
 // generation, advances the connection generation: the engine pages end (4412) and a page presenting the old one is
-// refused (409); a failed read or "cocalc_unreachable" refuses new opens and leaves the open pages be.  So does a
+// refused (409); a failed read or a plan that can't be checked now ("plan_unavailable", or core's "cocalc_unreachable") refuses new opens and leaves the open pages be.  So does a
 // disconnect (/disconnect: the workspace switched away from this remote, 4410).  Engine messages may be binary; the
 // generation prefix is then the same ASCII bytes.
 //
@@ -789,7 +789,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   // ---- H5: the account's sync, read before each engine open and every RELAY_SYNC.everyMs while one is attached
   private lastSync: number | undefined; // (the sync generation last read "active", in memory: the accept's final check)
   /** The account's sync status: active with its generation; or not, definitively (off, readonly, registering, deleting,
-   * no binding, not allowed) or transiently (a failed or timed-out read, "cocalc_unreachable"). */
+   * no binding, not allowed) or transiently (a failed or timed-out read, "plan_unavailable" or core's older name for it, "cocalc_unreachable"). */
   private async syncRead(): Promise<SyncRead> {
     const ns = this.env.SYNC_ACCOUNT;
     const name = await this.ctx.storage.get<string>("syncName");
@@ -799,7 +799,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
     try {
       const s = await ns.get(ns.idFromName(name)).status({ account });
       if (s.available && s.state === "active" && Number.isSafeInteger(s.generation)) return { active: true, generation: s.generation as number };
-      if (!s.available && s.reason === "cocalc_unreachable") return { active: false, definitive: false, reason: "sync_unreachable" };
+      if (!s.available && (s.reason === "plan_unavailable" || s.reason === "cocalc_unreachable")) return { active: false, definitive: false, reason: "sync_unreachable" };
       return { active: false, definitive: true, reason: s.available ? `sync_${s.state}` : (s.reason ?? "sync_unavailable") };
     } catch {
       return { active: false, definitive: false, reason: "sync_unreachable" };
