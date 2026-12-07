@@ -531,6 +531,37 @@ out = pair(g)
 g = sns.pairplot(pd.DataFrame(np.array([[1.0, 4.0], [2.0, 3.5], [3.0, 5.0], [4.5, 1.0], [5.0, 2.5]])))
 out = pair(g)
 '''),
+    # (a column of only NaN is numeric, as seaborn's variable_type: kept, its cells empty, its histogram one empty bin)
+    ('pair-all-nan', r'''
+g = sns.pairplot(pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0], "y": [np.nan] * 4}))
+out = pair(g)
+'''),
+    # (the densities' common_norm counts every row with a hue, the levels hue_order leaves out too: A's is 3/8 of it)
+    ('pair-hue-order-part', r'''
+H = pd.DataFrame({"x": [0, 1, 2, 8, 9, 10, 11, 12], "h": ["A"] * 3 + ["B"] * 5})
+g = sns.pairplot(H, hue="h", hue_order=["A"])
+out = pair(g)
+'''),
+    ('pair-diag-common-norm', r'''
+H = pd.DataFrame({"x": [0, 1, 2, 8, 9, 10, 11, 12], "h": ["A"] * 3 + ["B"] * 5})
+g = sns.pairplot(H, hue="h", diag_kws={"common_norm": False})
+out = pair(g)
+'''),
+    ('pair-diag-bw-method', r'''
+H = pd.DataFrame({"x": [0, 1, 2, 8, 9, 10, 11, 12], "h": ["A"] * 3 + ["B"] * 5})
+g = sns.pairplot(H, hue="h", diag_kws={"bw_method": "silverman"})
+out = pair(g)
+'''),
+    ('pair-diag-common-grid', r'''
+H = pd.DataFrame({"x": [0, 1, 2, 8, 9, 10, 11, 12], "h": ["A"] * 3 + ["B"] * 5})
+g = sns.pairplot(H, hue="h", diag_kws={"common_grid": True})
+out = pair(g)
+'''),
+    # (a single variable named by an integer, as by a string)
+    ('pair-x-vars-int', r'''
+g = sns.pairplot(pd.DataFrame({0: [1.0, 3.0, 2.0, 4.0], 1: [5.0, 6.0, 8.0, 10.0]}), x_vars=0)
+out = pair(g)
+'''),
     ('pair-x-vars-only', r'''
 g = sns.pairplot(TIPS[["bill", "tip", "size"]], x_vars="bill")
 out = pair(g)
