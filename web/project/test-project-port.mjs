@@ -435,5 +435,23 @@ function session(opts = {}) {
   ok(rd.error === "EBADF", `…made again in a new folder: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
 }
 
+// The service asking for a pause (RATE_LIMITED): the push is tried again after it, nothing lost
+{
+  const q = session({ pushMs: 5 });
+  q.fs.addFolder("/course/hw1");
+  const create = q.fs.create.bind(q.fs);
+  let inFlight = 0, limited = 0;
+  q.fs.create = async (p, b) => {
+    if (inFlight >= 4) { limited++; throw { code: "RATE_LIMITED", retryMs: 50 }; }
+    inFlight++;
+    try { await new Promise((res) => setTimeout(res, 30)); return await create(p, b); } finally { inFlight--; }
+  };
+  for (let i = 0; i < 5; i++) await q.writeAll(`/course/hw1/f${i}.txt`, `payload-${i}`);
+  await new Promise((res) => setTimeout(res, 20));
+  const failed = await q.port.settle();
+  const saved = [0, 1, 2, 3, 4].filter((i) => q.fs.get(`/course/hw1/f${i}.txt`) && dec(q.fs.get(`/course/hw1/f${i}.txt`)) === `payload-${i}`).length;
+  ok(limited > 0 && saved === 5 && !q.failed.length && q.port.pendingCount() === 0, `five uploads, the fifth asked to wait (RATE_LIMITED): all five saved after it (${saved} saved, ${limited} limited, ${q.failed.length} failed)`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
