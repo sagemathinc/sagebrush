@@ -481,7 +481,9 @@ export class CocalcProjectStore {
       this.backoff = 0;
       // (asking or held: the question stays, about a file that's gone now: no Reload, no Overwrite; Save as copy remains)
       if (this.asking) { if (!this.lastDisk?.missing) { this.askProblem = GONE; this.setState(this.asking, GONE, MISSING); } return; }
-      return this.setState("missing", GONE);
+      // (a save waiting its gap is told now, its edit kept: never left pending while the file is gone, a Codex review)
+      this.setState("missing", GONE);
+      return this.rejectWaiters(notFound());
     }
     // (unchanged: the version last read, or, while asking or held, the one asked about (a review note))
     if (versionKey(v) === (this.asking ? this.lastDisk?.key : this.diskKey)) {

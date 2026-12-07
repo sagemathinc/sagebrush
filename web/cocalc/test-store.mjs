@@ -1047,5 +1047,20 @@ for (const eventFirst of [false, true]) {
   t.store.close();
 }
 
+// a review on an earlier head: a save waiting its gap when polling finds the file deleted is told NOT_FOUND, never left pending
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("one"));
+  t.store.markEdited();
+  const p2 = t.store.save(docOf("two")); await t.c.settle();     // (waits the 5 s gap)
+  t.p.missing = true; await t.store.check(); await t.c.settle();
+  let code = null;
+  try { await pending(t.c, p2); } catch (e) { code = e.code; }
+  await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(code === "NOT_FOUND" && t.store.state === "missing" && t.store.unsynced() && (await kv.get(t.drafts.key))?.doc.cells[0].code === "two", "a waiting save, the file deleted by the next poll: NOT_FOUND, the edit kept and drafted");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
