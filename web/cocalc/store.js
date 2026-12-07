@@ -118,7 +118,7 @@ export class CocalcProjectStore {
    *  project's file (annex §1.11): the page offers them. */
   onOffer(cb) { this.offerListeners.add(cb); return () => this.offerListeners.delete(cb); }
 
-  // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: CX14-12)
+  // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: a plan review finding)
   keepDraft(doc) {
     this.lastDoc = doc;
     if (!this.drafts) return;
@@ -241,7 +241,7 @@ export class CocalcProjectStore {
   // ---- the page's answers to "diskChanged" (S3's dialog; annex §1.7)
 
   /** Overwrite: write `doc` over the disk version just read (a CAS against it, so a third change asks again).  The
-   *  kept document is a new unsaved generation, so it's written even from a clean tab (Codex CX14-06). */
+   *  kept document is a new unsaved generation, so it's written even from a clean tab (a plan review finding). */
   overwrite(doc) {
     const d = this.diskSeen();
     if (!d) return Promise.reject(new Error("nothing to overwrite"));
@@ -376,7 +376,7 @@ export class CocalcProjectStore {
     // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
     if (this.stale(epoch)) return;
     if (!v || v.missing) { this.backoff = 0; return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
-    // (already asking about this very version, or held on it: nothing new to read (tests6's review))
+    // (already asking about this very version, or held on it: nothing new to read (a review note))
     if ((this.state === "diskChanged" || this.state === "held") && versionKey(v) === this.lastDisk?.key) return;
     if (versionKey(v) === this.diskKey) {
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
@@ -393,7 +393,7 @@ export class CocalcProjectStore {
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */
   changed(text, key, sha256 = null) {
-    // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: tests6 P3)
+    // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: review note P3)
     if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
     // (already asking, or held by Cancel: the newest disk version is kept for the dialog; the state stays)
@@ -441,7 +441,7 @@ export class CocalcProjectStore {
   }
 
   setState(state, problem = null, disk) {
-    // (a draft that can't be kept stays said, whatever else happens, until one is kept again: CX14-12)
+    // (a draft that can't be kept stays said, whatever else happens, until one is kept again: a plan review finding)
     this.state = state; this.problem = problem ?? this.draftProblem ?? null;
     if (disk) this.lastDisk = disk;
     for (const cb of [...this.stateListeners]) cb({ state, problem: this.problem, ...(disk ? { disk } : {}) });

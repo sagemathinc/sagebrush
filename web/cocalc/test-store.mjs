@@ -377,7 +377,7 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
   ok(o === "saved" && /mine/.test(t.p.text) && t.last().state === "clean", "S-11: Overwrite writes over the disk version just read");
   t.store.close();
 }
-// S-25 / CX14-06: after a host change a clean tab asks; Keep mine (Overwrite) really writes
+// S-25 / a plan review finding: after a host change a clean tab asks; Keep mine (Overwrite) really writes
 {
   const t = await open();
   t.s.rev = "r2"; t.s.emit("placementChanged");
@@ -385,7 +385,7 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
   await t.c.advance(0);
   ok(t.last().state === "diskChanged", "S-25: clean tab after a host change: asked");
   const o = await t.store.overwrite(docOf("x = 1"));
-  ok(o === "saved" && t.p.count("write") === 1 && /x = 1/.test(t.p.text), "CX14-06: Keep mine from a clean tab writes the kept version");
+  ok(o === "saved" && t.p.count("write") === 1 && /x = 1/.test(t.p.text), "a plan review finding: Keep mine from a clean tab writes the kept version");
   t.store.close();
 }
 // S-12: Overwrite raced by a third write: asks again
@@ -553,16 +553,16 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   ok(t.offers.length === 1 && t.offers[0].drafts.length === 1 && t.offers[0].recovery.length === 1, "on open: the crashed tab's draft and the copy the file lacks are offered");
   t.store.close();
 }
-// CX14-12: a draft that can't be kept is said, persistently
+// a plan review finding: a draft that can't be kept is said, persistently
 {
   const t = await openWithDrafts(memKv(true));
   t.store.markEdited(); t.store.save(docOf("no room"));
   await t.c.settle();
-  ok(/can't be kept in this browser/.test(t.states.at(-1)?.problem ?? ""), "CX14-12: a draft that can't be kept is reported");
+  ok(/can't be kept in this browser/.test(t.states.at(-1)?.problem ?? ""), "a plan review finding: a draft that can't be kept is reported");
   t.store.close();
 }
 
-// tests6 P1: while asking about a disk version, later checks of that same version don't read the file again
+// review note P1: while asking about a disk version, later checks of that same version don't read the file again
 {
   const t = await open();
   t.p.edit(nb("theirs"));
@@ -594,7 +594,7 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
   t.store.close();
 }
 
-// tests6 P3: a host change ends once the new host serves the file as last known; later changes reload silently again
+// review note P3: a host change ends once the new host serves the file as last known; later changes reload silently again
 {
   const t = await open();
   t.s.rev = "r2"; t.s.emit("placementChanged");
