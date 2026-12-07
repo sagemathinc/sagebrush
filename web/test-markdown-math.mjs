@@ -87,6 +87,14 @@ check(render("<pre>a\n \nb</pre>").replace(/&#10;/g, "\n") === "<pre>a\n \nb</pr
   check(maths(h).length === 1 && h.includes("@undefined0undefined@"), "R2 9: a cell using every private-use character: one formula, its text kept", h.slice(0, 200));
 }
 
+// ---- the narrow check of the final round (Codex, a16c822e): each as master renders it
+has("<mailto:?subject=$5> and $x$", [["x", false]], "N 1: an autolink keeps its dollar; the next formula is typeset", (h) => h.includes('<a href="mailto:?subject=$5">'));
+has("\\\\![cost $5](pic.png) and $x$", [["x", false]], "N 2: an image after an escaped backslash keeps its alt (written as text here: no such image)", (h) => h.startsWith("<p>\\cost $5 and "));
+has("- item\n  $$x$$\n  after", [["x", true]], "N 3: an indented displayed formula in a list item stays in it", (h) => /^<ul>\n<li>item[\s\S]*\$\$x\$\$[\s\S]*after<\/li>\n<\/ul>\n$/.test(h));
+has("- a\n\n  $$x$$\n\n  b", [["x", true]], "N 3: after a blank line too, as a block in the item", (h) => /<li>[\s\S]*<div class="math display"[\s\S]*<p>b<\/p>\n<\/li>/.test(h));
+has("left | right\n$$x$$\nafter", [["x", true]], "N 4: a | in prose is no table: the displayed formula is a block of its own", (h) => h === '<p>left | right</p>\n<div class="math display" data-tex="x">$$x$$</div>\n<p>after</p>\n');
+has("# ``one `\n$x$\n# two ``", [["x", false]], "N 5: backticks in two headings are no code span", (h) => /<h1>``one `<\/h1>\n<p><span class="math"/.test(h));
+
 // ---- what stays as it was
 has("$$\nx=1\n$$", [["x=1", true]], "a $$ block on its own lines: a displayed block", (h) => /^<div class="math display"/.test(h));
 has("\\(a\\) and \\[b\\]", [["a", false], ["b", true]], "\\( \\) and \\[ \\] with one backslash");

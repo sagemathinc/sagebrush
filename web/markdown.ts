@@ -64,7 +64,9 @@ function markers(text: string): [string, string] | null {
   return free.length === 2 ? [free[0], free[1]] : null;
 }
 // (code spans as CommonMark reads them: a run of backticks to the next run of the same length, not across a blank
-//  line, an opening run after an odd number of backslashes not one; each protected whole)
+//  line, a heading or a fence (a heading's span ends on its line), an opening run after an odd number of backslashes
+//  not one; each protected whole)
+const BLOCK = /\n {0,3}(?:#{1,6}(?=[ \t\n]|$)|`{3,}|(?:~T){3,})/;
 function guardSpans(t: string): string {
   let out = "", i = 0;
   while (i < t.length) {
@@ -80,7 +82,9 @@ function guardSpans(t: string): string {
         if (b - a === n - j) { close = a; break; }
         k = b;
       }
-      if (close >= 0 && /\n[ \t]*\n/.test(t.slice(n, close))) close = -1;
+      const across = close >= 0 ? t.slice(n, close) : "";
+      if (close >= 0 && (/\n[ \t]*\n/.test(across) || (across.includes("\n") && (BLOCK.test(across)
+        || /^ {0,3}#{1,6}(?=[ \t]|$)/.test(t.slice(t.lastIndexOf("\n", j - 1) + 1, j)))))) close = -1;
     }
     if (close < 0) { out += t.slice(i, n); i = n; continue; }
     out += t.slice(i, j) + guard(t.slice(j, close + n - j), true); i = close + n - j;
@@ -99,8 +103,11 @@ function holdMath(text: string): { text: string; held: Held[]; open: string; clo
     .replace(/<(code|pre|kbd|samp)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (w) => w.replace(/^(<[^>]*>)([\s\S]*?)(<\/[^>]*>)$/, (_m, a, b, c) => guard(a) + guard(b) + c))
     // (a tag as HTML writes one, its attributes name=value: not "<y$ and $z>" between two inequalities)
     .replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][-a-zA-Z0-9_:.]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/g, (w) => guard(w))
-    // (an image's alt, not an escaped "\![": that is a "!" and a link; a link's destination and title, across a line)
-    .replace(/(?<!\\)!\[([^\]\n]*)\]/g, (w) => guard(w))
+    // (an autolink, <scheme:...> or <name@host>, whole)
+    .replace(/<(?:[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*|[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?)>/g, (w) => guard(w))
+    // (an image's alt, not an escaped "\![" (an odd number of backslashes): that is a "!" and a link; a link's
+    //  destination and title, across a line)
+    .replace(/(\\*)!\[([^\]\n]*)\]/g, (w, bs) => bs.length % 2 ? w : bs + guard(w.slice(bs.length)))
     .replace(/\]\(((?:[^()\n]|\n(?![ \t]*\n)|\([^()]*\))*)\)/g, (w) => guard(w))
     .replace(/\]\[([^\]\n]+)\]/g, (w) => guard(w))
     .replace(/^( {0,3}\[)([^\]\n]+)(\]:)/gm, (w) => guard(w));
@@ -143,14 +150,23 @@ function holdMath(text: string): { text: string; held: Held[]; open: string; clo
     // (the end, with a formula left open after one that could close: it ends there, and the search goes on after it)
     if (i + 2 >= blocks.length && start !== null && last !== null) { i = last; take(start, last); start = end = last = null; braces = 0; }
   }
-  // (a displayed formula on a line of its own (indented up to three spaces), outside any quote, list, table or HTML: a
-  //  block of its own, as before; only the line before it is read)
-  const own = new RegExp(`^ {0,3}${open}(\\d+)${close}[ \t]*$`, "gm");
-  text = blocks.join("").replace(own, (w, k, at, all) => {
-    if (!held[+k]?.display) return w;
-    const from = at > 0 ? all.lastIndexOf("\n", at - 2) + 1 : 0, prev = at > 0 ? all.slice(from, at - 1) : "";
-    return /^[ \t]*</.test(prev) || prev.includes("|") ? w : `\n${w.trim()}\n`;
-  });
+  // (a displayed formula on a line of its own (indented up to three spaces), outside a table, HTML or a list item: a
+  //  block of its own, as before (after a blank line its indent kept, for a list item's). A table is a delimiter row
+  //  with | under a row with |, to a blank line; a list from a list item's line to a blank line and a line not
+  //  indented after it; in a list, a formula right under a line of the item stays in it. One pass over the lines.)
+  const own = new RegExp(`^ {0,3}${open}(\\d+)${close}[ \t]*$`);
+  const lines = blocks.join("").split("\n");
+  let table = false, list = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], prev = i ? lines[i - 1] : "", m = own.exec(line);
+    if (/^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(line)) list = true;
+    else if (line.trim() && !prev.trim() && !/^[ \t]/.test(line)) list = false;
+    if (m && held[+m[1]]?.display && !table && !/^[ \t]*</.test(prev) && !(list && prev.trim()))
+      lines[i] = "\n" + (prev.trim() ? line.trim() : line.trimEnd()) + "\n";
+    if (!line.trim()) table = false;
+    else if (!table && prev.includes("|") && line.includes("|") && /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/.test(line)) table = true;
+  }
+  text = lines.join("\n");
   return { text: unguard(text), held, open, close };
 }
 // A held formula's TeX: $$ and \[ (one backslash or two) and environments are displayed.
@@ -168,7 +184,7 @@ function putBack(html: string, held: Held[], open: string, close: string): strin
   const textOf = (s: string) => s.replace(M, (_w, k) => esc(held[+k]?.src ?? ""));
   const math = (h: Held) => `<span class="math${h.display ? " display" : ""}" data-tex="${esc(texOf(h.src).trim())}">${esc(h.src)}</span>`;
   // (a paragraph that is only a displayed formula: a block of its own, as a $$ line was)
-  html = html.replace(new RegExp(`<p>${open}(\\d+)${close}</p>`, "g"), (w, k) => {
+  html = html.replace(new RegExp(`<p>[ \\t]*${open}(\\d+)${close}[ \\t]*</p>`, "g"), (w, k) => {
     const h = held[+k];
     return h?.display ? math(h).replace(/^<span/, "<div").replace(/<\/span>$/, "</div>") : w;
   });
