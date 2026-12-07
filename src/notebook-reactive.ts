@@ -862,9 +862,11 @@ export class Reactive {
     // (the cells the action asked for: those withFamilies adds to them are brought in, and wait as automatic ones do)
     const own = new Set(required);
     optional = this.withFamilies(required, optional);
-    // (a later follow-up: the families it brings in run no cell already run in the action either; those are left
-    // stale, with what depends on them and doesn't run now: followUps)
-    if (followAgain) {
+    // (a later follow-up (after the action's first one, as followUps has it: a reader that ran before a writer reruns in
+    // the first): the families it brings in run no cell already run in the action either; those are left stale, with
+    // what depends on them and doesn't run now)
+    const later = followAgain && this.laterRound;
+    if (later) {
       const again = optional.filter((id) => this.actionRan.has(id));
       if (again.length) {
         optional = optional.filter((id) => !this.actionRan.has(id));
@@ -1035,6 +1037,7 @@ export class Reactive {
     const more = this.followUps(followUp, outFollow, followAgain, stale);
     if (more.length && !stopped) {
       // (the first round: every reader; later ones: only cells not yet run in the action, so it ends: followUps)
+      this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1158,6 +1161,7 @@ export class Reactive {
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
     const more = this.followUps(followUp, outFollow, followAgain, stale);
     if (more.length && !stopped) {
+      this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1216,6 +1220,8 @@ export class Reactive {
   // would be a loop (a writer and a reader, a value that moves its own output name): those are left stale, never
   // current with what moved.  Each round runs cells not run before it, so the rounds end.
   private actionRan = new Set<string>();
+  // (whether the follow-up round execute() is called for comes after another follow-up: set just before the call)
+  private laterRound = false;
   // Returns the cells to run: the readers and what depends on them (in a later round, none that already ran: those,
   // a reader's or a dependency's, are left stale, and so is everything that depends on them and doesn't run now, so
   // that nothing reading an old value looks current).
