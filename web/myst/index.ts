@@ -23,6 +23,9 @@
 import { buildBook, hold, type Book, type BookCap, type BookChapter, type Pending } from "./book";
 
 export const MAX_DEPTH = 8;
+// (quote levels read one at a time by the index; deeper, all at once: each level copies its text, so the bound keeps
+// a cell of thousands of ">" linear)
+const MAX_QUOTES = 64;
 
 /** The boxes' styles, added to the page once with this asset (web/notebook/notebook.js): one box, its kind word
  * always shown, four families of admonition, the notebook's own colours (so its dark theme too). */
@@ -106,15 +109,18 @@ const unquote = yamlText;
 /** A caption or a title as a reader sees it: its Markdown (links, code, emphasis) read as text, its lines one.
  * Linear: no regex that backtracks. */
 export function inlineText(s: string): string {
-  // (code spans, `...`, kept as written, their backticks dropped; Markdown read in the text between them)
-  return s.replace(/\s+/g, " ").trim().split(/(`[^`]*`)/).map((part, i) => i % 2 ? part.slice(1, -1) : part
+  // (code spans, `...`, kept as written: set aside as placeholders (\u0000 n \u0000) while the Markdown around them,
+  // emphasis around a code span included, is read, then put back, their backticks dropped)
+  const code: string[] = [];
+  const t = s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim().replace(/`([^`]*)`/g, (_, c: string) => `\u0000${code.push(c) - 1}\u0000`)
     // (a link or picture: its text; brackets inside it end the try at once; its address may hold one level of
     // parentheses)
     .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/`+/g, "")
-    // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("*nix"), an _ inside
-    // a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
-    .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}])/gu, "$1$3")).join("").trim();
+    // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("C* overview",
+    // "*nix"), an _ inside a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
+    .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}])/gu, "$1$3");
+  return t.replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[+n]).trim();
 }
 // a :name: as docutils keeps it: lower case, its spaces one (fully_normalize_name); a reference finds it in any case
 export const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
@@ -281,8 +287,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
           end = nl2 < 0 ? text.length : nl2 + 1;
         }
         // (one level at a time, as the renderer reads them, so a quoted code sample's own quotes stay in it; past
-        // MAX_DEPTH levels, the rest at once: a cell of thousands of ">" never recurses per level)
-        const strip = quote < MAX_DEPTH ? /^ {0,3}>[ \t]?/ : /^(?: {0,3}>[ \t]?)+/;
+        // MAX_QUOTES levels, the rest at once: a cell of thousands of ">" never recurses per level)
+        const strip = quote < MAX_QUOTES ? /^ {0,3}>[ \t]?/ : /^(?: {0,3}>[ \t]?)+/;
         scan(text.slice(pos, end).split("\n").map((l) => l.replace(strip, "")).join("\n"), cell, depth, quote + 1);
         pos = end;
         continue;
@@ -361,9 +367,10 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
             tokenizer(src: string) {
               // (its content in a run of backticks closed by a run as long, as a code span's: one space each side of
               // it dropped, so that it may start or end with a backtick)
-              // (its content may span lines (each line end a space, as a code span's); at most 2000 characters, so a line of
-              // unclosed roles stays linear)
-              const m = /^\{([A-Za-z][\w:.-]*)\}(`+)(?!`)([^]{0,2000}?)(?<!`)\2(?!`)/.exec(src);
+              // (its content may span lines (each line end a space, as a code span's); in single backticks, any length
+              // (the next backtick ends it: linear); in longer runs, at most 2000 characters, so a line of unclosed roles
+              // stays linear)
+              const m = /^\{([A-Za-z][\w:.-]*)\}(`)(?!`)([^`]*)`(?!`)/.exec(src) ?? /^\{([A-Za-z][\w:.-]*)\}(`{2,})(?!`)([^]{0,2000}?)(?<!`)\2(?!`)/.exec(src);
               if (!m || /\n[ \t]*\n/.test(m[3])) return undefined;
               const c = m[3].replace(/\n/g, " ");
               const t = c.length > 2 && c.startsWith(" ") && c.endsWith(" ") && c.trim() ? c.slice(1, -1) : c;
