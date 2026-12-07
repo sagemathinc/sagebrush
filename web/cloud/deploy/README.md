@@ -75,9 +75,16 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **The files Worker's key, every deploy.** After the smoke checks, `token-check.mjs --files-only` signs a URL for a
   random object with DEV's `SYNC_URL_KEY`. The files Worker must answer "not found" (the signature was accepted) and
   must refuse the same URL with a broken signature. The `token-check` dispatch runs the same check.
-- **D1 stays manual.** A new migration file stops the cycle.  Apply it to DEV by hand, then dispatch mode `deploy`
-  with `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  A changed
-  or removed file is never acknowledged.
+- **D1, a person's OK per file.** A new migration file stops the cycle.  Dispatch mode `deploy` with
+  `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  The deploy job
+  then applies them (`d1-migrate.mjs --mode dev`, after the attempt record and before cf deploy, with the DEV Worker
+  token): each sha256 must be the file's own at M; every file DEV's pending list holds must be named (one applied by
+  hand already isn't pending), or the step stops before applying anything; after the apply the pending list must be
+  `[]`.  With nothing named (a scheduled deploy, or `migrations_applied` empty or `[]`) the step does nothing: no cf
+  call and no token use, since plan's D1 gate already stops a deploy when new migration files arrived unnamed.  The
+  databases come from `web/cloud/site/cloudflare.config.ts`: the share database (web/share's and web/cloud/share's
+  migrations, merged into one flat dir) and the fleet database once its id is set.  A changed or removed file is
+  never acknowledged.
 - **Drift.** A change since the baseline to what shapes a deploy stops the cycle for a person: the deploy machinery,
   the workflows, CODEOWNERS, any cloudflare.config.ts, migrations or lockfile, the keys Worker (`web/cloud/keys`) and
   the site side of the signer (`web/cloud/site/src/{index,prod,dev}.ts`, `web/cloud/share/signer.ts`) (`gates.mjs`,

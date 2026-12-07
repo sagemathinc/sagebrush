@@ -1,0 +1,185 @@
+// The hosted service's D1 migrations, applied by a deploy job before its Workers are deployed: DEV's
+// (cloud-dev.yml's deploy, Environment dev) and PROD's (cloud-prod.yml's deploy, Environment prod, William's approval of
+// the run his OK of each file named).
+//   - an empty input ("" or []): nothing to do.  No database is planned, so the step makes no cf call and never uses its
+//     token: "no migrations named: D1 untouched".  (DEV: plan.mjs's D1 gate already stops a deploy when new migration
+//     files arrived since the baseline unnamed.  PROD: an empty input means PROD's D1 isn't checked at all.)
+// Whenever a file is named, every database of the mode is checked, and each step fails closed:
+//   - the input (MIGRATIONS): "" or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's
+//     migrations_applied; each name a .sql file in one of the migration dirs, each once; each sha256 must be the file's
+//     own at the commit deployed (the job's checkout);
+//   - the databases of the mode, from web/cloud/site/cloudflare.config.ts at that commit: the share database
+//     (SHARE_DB: sagebrush-share-dev, sagebrush-share), migrated from web/share/migrations and
+//     web/cloud/share/migrations merged into one flat dir (one numbering, merged by name, web/cloud/share/migrations.mjs);
+//     the fleet database (FLEET_DB_ID's, from web/cloud/fleet/migrations) only once that mode's id is set: until then a
+//     named fleet file is refused;
+//   - before: cf's list of the database's pending migrations.  PROD: exactly the named files of that database, nothing
+//     more, nothing less (none named: none pending).  DEV: every pending file named (the input is the plan's gate's
+//     migrations_applied, exactly the new files since DEV's baseline: any of them applied by hand already are not
+//     pending); nothing unnamed is ever applied;
+//   - apply: what cf applied, when it prints it, must be named (PROD: exactly the named files); after: the list must be [].
+//   node web/cloud/deploy/d1-migrate.mjs plan --mode dev|prod <dir>    (env MIGRATIONS; run at the repository's root:
+//     writes <dir>/plan.json, and <dir>/<db>/ (the flat migrations dir) and <dir>/<db>.id for each database it migrates:
+//     none when nothing is named)
+//   node web/cloud/deploy/d1-migrate.mjs check <dir> <db> before|apply|after <log>   (cf's output, already scanned)
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { SHARE_MIGRATION_DIRS } from "../auto-dev/git.mjs";
+
+export const MODES = ["dev", "prod"];
+export const FLEET_MIGRATION_DIRS = ["web/cloud/fleet/migrations"];
+export const DB_DIRS = { share: SHARE_MIGRATION_DIRS, fleet: FLEET_MIGRATION_DIRS };
+export const CONFIG = "web/cloud/site/cloudflare.config.ts";
+export const SHARE_NAME = { dev: "sagebrush-share-dev", prod: "sagebrush-share" };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const FILE = /^\d{4}_[A-Za-z0-9_.-]+\.sql$/;
+const base = (p) => p.slice(p.lastIndexOf("/") + 1);
+
+// A mode's database ids, from the site's config text: { share, fleet } (fleet "" until that mode's D1 exists), or
+// { reason }.  DEV's and PROD's are never the same database.
+export function dbIds(config, mode) {
+  if (!MODES.includes(mode)) return { reason: `no mode ${mode} (dev or prod)` };
+  const shareOf = (m) => [...config.matchAll(new RegExp(`SHARE_DB: bindings\\.d1\\(\\{ name: "${SHARE_NAME[m]}", id: "([^"]*)" \\}\\)`, "g"))].map((x) => x[1]);
+  const share = shareOf(mode), other = shareOf(mode === "dev" ? "prod" : "dev");
+  if (share.length !== 1 || !UUID.test(share[0])) return { reason: `${CONFIG} doesn't bind ${mode}'s SHARE_DB (${SHARE_NAME[mode]}) once, by a uuid: ${JSON.stringify(share)}` };
+  if (other.includes(share[0])) return { reason: `${mode}'s SHARE_DB is the other mode's database` };
+  const fleet = [...config.matchAll(/const FLEET_DB_ID: \{ dev: string; prod: string \} = \{ dev: "([^"]*)", prod: "([^"]*)" \};/g)];
+  if (fleet.length !== 1) return { reason: `${CONFIG} doesn't declare FLEET_DB_ID once, as a literal of two strings` };
+  const ids = { dev: fleet[0][1], prod: fleet[0][2] };
+  for (const m of MODES) if (ids[m] !== "" && !UUID.test(ids[m])) return { reason: `FLEET_DB_ID.${m} isn't empty or a uuid: ${JSON.stringify(ids[m])}` };
+  if (ids.dev !== "" && ids.dev === ids.prod) return { reason: "FLEET_DB_ID's dev and prod are the same database" };
+  return { share: share[0], fleet: ids[mode] };
+}
+
+// the database a migration's full path belongs to, or null
+export function dbOf(name) {
+  for (const [db, dirs] of Object.entries(DB_DIRS)) for (const d of dirs) if (name.startsWith(d + "/") && FILE.test(name.slice(d.length + 1))) return db;
+  return null;
+}
+
+// The input: [] for none, else [{name, sha256}], or { reason }.  (cloud-dev.yml's migrations_applied, gates.mjs ackRefusal)
+export function parseNamed(raw) {
+  if (!(raw ?? "").trim()) return { named: [] };
+  let v;
+  try { v = JSON.parse(raw); } catch { return { reason: "the migrations input isn't JSON" }; }
+  if (!Array.isArray(v)) return { reason: "the migrations input isn't a JSON list" };
+  const ok = (m) => m && typeof m === "object" && !Array.isArray(m) && JSON.stringify(Object.keys(m).sort()) === '["name","sha256"]' && typeof m.name === "string" && typeof m.sha256 === "string" && /^[0-9a-f]{64}$/.test(m.sha256);
+  if (!v.every(ok)) return { reason: "the migrations input isn't a list of exactly {name, sha256} (sha256: 64 lowercase hex)" };
+  for (const m of v) if (!dbOf(m.name)) return { reason: `${m.name} isn't a .sql file of a migration dir (${Object.values(DB_DIRS).flat().join(", ")}), by its full path` };
+  const bases = v.map((m) => `${dbOf(m.name)} ${base(m.name)}`);
+  if (new Set(bases).size !== bases.length) return { reason: "the migrations input names a file twice" };
+  return { named: v };
+}
+
+// Each named file at the commit deployed, with the sha256 named: null when all hold, else the reason.  read(path) ->
+// its bytes, or null.  A fleet file while the mode has no fleet database: refused.
+export function filesRefusal(named, read, ids) {
+  for (const m of named) {
+    if (dbOf(m.name) === "fleet" && !ids.fleet) return `${m.name} is a fleet migration, and this mode has no fleet database yet (its FLEET_DB_ID is empty)`;
+    const bytes = read(m.name);
+    if (bytes === null) return `${m.name} isn't in the commit deployed`;
+    const got = createHash("sha256").update(bytes).digest("hex");
+    if (got !== m.sha256) return `${m.name}'s sha256 at the commit deployed is ${got}, not ${m.sha256}`;
+  }
+  return null;
+}
+
+// The migration entries in cf's output: the first JSON list of {Name|name} in it (any text before or after it), as
+// file names; or null when there is none.
+export function parseList(text) {
+  const opens = [...text.matchAll(/\[/g)].map((m) => m.index), closes = [...text.matchAll(/\]/g)].map((m) => m.index).reverse();
+  for (const i of opens) for (const j of closes) {
+    if (j <= i) break;
+    let v;
+    try { v = JSON.parse(text.slice(i, j + 1)); } catch { continue; }
+    if (!Array.isArray(v)) continue;
+    const names = v.map((e) => (e && typeof e === "object" ? (typeof e.name === "string" ? e.name : typeof e.Name === "string" ? e.Name : null) : null));
+    if (names.includes(null)) continue;
+    return names;
+  }
+  return null;
+}
+
+// The pending check, for one database: null when it holds, else the reason.  want: the named files' names (base names,
+// as cf lists them); listed: parseList's result.  prod: the pending set is exactly the named; dev: within it.
+export function pendingRefusal(mode, phase, want, listed) {
+  const sorted = (a) => [...a].sort();
+  const within = (a) => new Set(a).size === a.length && a.every((x) => want.includes(x));
+  const fits = (a) => within(a) && (mode === "dev" || a.length === want.length);
+  const rule = mode === "dev" ? "each one among the files named" : "exactly the files named";
+  if (!MODES.includes(mode)) return `no mode ${mode}`;
+  if (phase === "before") {
+    if (listed === null) return "cf's list of pending migrations isn't a JSON list of {name}: refused (fail closed)";
+    if (!fits(listed)) return `the pending migrations are ${JSON.stringify(sorted(listed))}, not ${rule} ${JSON.stringify(sorted(want))}`;
+    return null;
+  }
+  if (phase === "apply") {
+    // (what cf applied, when it prints it; the list after is what decides)
+    if (listed === null) return null;
+    if (!fits(listed)) return `cf applied ${JSON.stringify(sorted(listed))}, not ${rule} ${JSON.stringify(sorted(want))}`;
+    return null;
+  }
+  if (phase === "after") {
+    if (listed === null) return "cf's list after the apply isn't a JSON list of {name}: refused (fail closed)";
+    if (listed.length) return `pending migrations remain after the apply: ${JSON.stringify(sorted(listed))}`;
+    return null;
+  }
+  return `no phase ${phase}`;
+}
+
+// The plan, at the repository's root: { mode, dbs: { db: { id, files, named } } } or { reason }.  Nothing named: no
+// database at all (dbs {}), so the step calls no cf and uses no token.
+export function plan(root, mode, raw) {
+  const p = parseNamed(raw);
+  if (p.reason) return { reason: p.reason };
+  if (!MODES.includes(mode)) return { reason: `no mode ${mode} (dev or prod)` };
+  if (!p.named.length) return { mode, dbs: {} };
+  const ids = dbIds(readFileSync(join(root, CONFIG), "utf8"), mode);
+  if (ids.reason) return { reason: ids.reason };
+  const read = (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f)) : null);
+  const r = filesRefusal(p.named, read, ids);
+  if (r) return { reason: r };
+  const dbs = {};
+  for (const [db, dirs] of Object.entries(DB_DIRS)) {
+    if (!ids[db]) continue;
+    const files = dirs.flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter((f) => f.endsWith(".sql")).map((f) => `${d}/${f}`) : []));
+    const dup = files.map(base).find((n, i, a) => a.indexOf(n) !== i);
+    if (dup) return { reason: `migration ${dup} is in two of ${dirs.join(", ")}` };
+    dbs[db] = { id: ids[db], files: files.sort((a, b) => (base(a) < base(b) ? -1 : 1)), named: p.named.filter((m) => dbOf(m.name) === db).map((m) => base(m.name)) };
+  }
+  return { mode, dbs };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  try {
+    if (args[0] === "plan" && args[1] === "--mode" && args.length === 4) {
+      const [, , mode, dir] = args;
+      const pl = plan(process.cwd(), mode, process.env.MIGRATIONS ?? "");
+      if (pl.reason) throw new Error(pl.reason);
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      for (const [name, d] of Object.entries(pl.dbs)) {
+        mkdirSync(join(dir, name));
+        for (const f of d.files) copyFileSync(f, join(dir, name, base(f)));
+        writeFileSync(join(dir, `${name}.id`), d.id);
+        console.log(`${mode} ${name} (${d.id}): ${d.files.length} migration files; named: ${d.named.length ? d.named.join(", ") : "none"}`);
+      }
+      writeFileSync(join(dir, "plan.json"), JSON.stringify({ mode, named: Object.fromEntries(Object.entries(pl.dbs).map(([k, d]) => [k, d.named])) }));
+      if (!Object.keys(pl.dbs).length) console.log(`no migrations named: D1 untouched (${mode})`);
+      else if (!pl.dbs.fleet) console.log(`${mode} fleet: no database yet (FLEET_DB_ID.${mode} is empty), skipped`);
+    } else if (args[0] === "check" && args.length === 5) {
+      const [, dir, db, phase, log] = args;
+      const pl = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
+      if (!Array.isArray(pl.named?.[db])) throw new Error(`no database ${db} in the plan`);
+      const r = pendingRefusal(pl.mode, phase, pl.named[db], parseList(readFileSync(log, "utf8")));
+      if (r) throw new Error(`${pl.mode} ${db} ${phase}: ${r}`);
+      console.log(`${pl.mode} ${db} ${phase}: ok`);
+    } else throw new Error("usage: d1-migrate.mjs plan --mode dev|prod <dir> | check <dir> <db> before|apply|after <log>");
+  } catch (e) {
+    console.error(`FAILED: ${e.message}`);
+    process.exit(1);
+  }
+}

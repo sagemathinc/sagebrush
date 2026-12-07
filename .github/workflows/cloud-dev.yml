@@ -2,8 +2,8 @@
 # Nov 21 2026; since the hosted service moved into sagebrush: one repository, no core.lock, no bump).
 # One cycle: plan (no secret) decides whether to deploy master's head M; build (no secret, no environment) makes the
 # release artifact; deploy (Environment dev) runs only web/cloud/deploy's own tools on that artifact: it checks that the
-# artifact's engine is already published (it publishes nothing: no R2 credential), writes down what DEV runs, deploys
-# the artifact to dev.sagebrush.space with `cf deploy --prebuilt` (the cf CLI from web/cloud/site's lockfile, installed
+# artifact's engine is already published (it publishes nothing: no R2 credential), writes down what DEV runs, applies
+# DEV's D1 migrations (below), deploys the artifact to dev.sagebrush.space with `cf deploy --prebuilt` (the cf CLI from web/cloud/site's lockfile, installed
 # with --ignore-scripts), checks it, and on any failure recovers: a rollback only of its own version, verified, which
 # halts the automation until a person clears it; record-stop records a gate's stop once.  Every stop, failure,
 # rollback or unknown outcome comments on the one open issue labelled auto-dev.
@@ -16,8 +16,9 @@
 # goes through this workflow (the one concurrency group is the lock).  PROD is never touched here (cloud-prod.yml).
 #   mode plan-only (the default): the decision only.  build-only: build and rehearse, no secret, no deploy.
 #   deploy: the real cycle.  A schedule event (no inputs) is a deploy cycle.  Its inputs, for a person:
-#     migrations_applied: JSON [{"name": "<full path>", "sha256": "<hex>"}], exactly the new migration files applied to
-#     DEV by hand; ack_drift: JSON ["<path>", ...], exactly the drifted files a drift stop listed (its decision's drift),
+#     migrations_applied: JSON [{"name": "<full path>", "sha256": "<hex>"}], exactly the new migration files since the
+#     baseline (plan's D1 gate); the deploy applies those DEV's D1 still has pending, before cf deploy (one applied by
+#     hand already isn't pending); ack_drift: JSON ["<path>", ...], exactly the drifted files a drift stop listed (its decision's drift),
 #     each reviewed by that person, with resume (the stop was recorded for that commit); ack_sync: JSON ["<path>", ...],
 #     exactly the changed sync-protocol files a sync stop listed (its decision's sync): the deploy then runs the DEV size
 #     probe and purge canary on the version it deployed, and a failure there rolls it back and halts; resume: true clears
@@ -26,6 +27,13 @@
 #     positively that run's own deploy (from the workflow's own records and job log); every gate keeps the real
 #     baseline (gates.mjs adoptionOf, plan.mjs adoptionFor, dev-state.mjs prior).
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
+# DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
+# by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
+# (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
+# migrations named: D1 untouched"); safe, since plan's D1 gate already stops a deploy when new migration files arrived
+# unnamed.  Files named: the databases from web/cloud/site/cloudflare.config.ts at M; each file's sha256 must be its
+# own at M; FAIL CLOSED: every file DEV's pending list (cf d1 migrations list) holds must be named, then cf d1
+# migrations apply, and the list after it must be [].  Nothing unnamed is ever applied.
 # The release n is M's own (web/cloud/deploy/release-id.mjs derive), so every checkout here is a full clone; a deploy
 # never goes below the n DEV serves (gates.mjs): a rollback is a revert on master, deployed forward.
 # Scripts: web/cloud/auto-dev/ (the decision) and web/cloud/deploy/ (build, checks, state, recovery, records).
@@ -39,7 +47,7 @@ on:
         options: [plan-only, build-only, deploy, token-check]
         default: plan-only
       migrations_applied:
-        description: "deploy only: JSON [{name, sha256}], exactly the new migration files applied to DEV by hand"
+        description: "deploy only: JSON [{name, sha256}], exactly the new migration files since the baseline; the deploy applies those DEV still has pending"
         type: string
         default: ""
       ack_drift:
@@ -249,6 +257,32 @@ jobs:
         run: |
           echo attempt-record > "$RUNNER_TEMP/step"
           node web/cloud/deploy/attempt.mjs start "$RUNNER_TEMP/plan/decision.json" "$RUNNER_TEMP/prior.json" "$RUNNER_TEMP/attempt.json"
+      - name: DEV's D1 migrations, only the files named (pending list, apply, pending list []; before cf deploy)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          MIGRATIONS: ${{ inputs.migrations_applied }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          NO_COLOR: "1"
+          CF_SEND_TELEMETRY: "false"
+        run: |
+          set -o pipefail
+          echo d1-migrate > "$RUNNER_TEMP/step"
+          D="$RUNNER_TEMP/d1"
+          node web/cloud/deploy/d1-migrate.mjs plan --mode dev "$D"
+          for db in share fleet; do
+            [ -f "$D/$db.id" ] || continue
+            id=$(cat "$D/$db.id")
+            for phase in before apply after; do
+              verb=list; [ "$phase" != apply ] || verb=apply
+              LOG="$D/$db-$phase.log"
+              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$D/$db" < /dev/null) > "$LOG" 2>&1 || rc=$?
+              node web/cloud/deploy/scan-log.mjs "$LOG"
+              tail -40 "$LOG"
+              [ "$rc" = 0 ] || exit "$rc"
+              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$LOG"
+            done
+          done
       - name: deploy the DEV site (cf deploy --prebuilt; no domains)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}

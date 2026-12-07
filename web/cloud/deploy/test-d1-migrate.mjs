@@ -1,0 +1,220 @@
+// ci: web-sync.11 order=46
+// d1-migrate.mjs: the D1 migrations a deploy applies (DEV's, PROD's), each step failing closed: the input's shape, each
+// file's sha256 at the commit, the databases from the site's config, and the pending set against the files named.
+//   node --test web/cloud/deploy/test-d1-migrate.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { dbIds, dbOf, parseNamed, filesRefusal, parseList, pendingRefusal, plan, CONFIG } from "./d1-migrate.mjs";
+import { PROD } from "./worker-config.mjs";
+
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const config = readFileSync(ROOT + CONFIG, "utf8");
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const H = "a".repeat(64);
+
+test("the databases, read from web/cloud/site/cloudflare.config.ts: each mode's share database, and its fleet database only when set", () => {
+  const prod = dbIds(config, "prod"), dev = dbIds(config, "dev");
+  assert.equal(prod.reason, undefined, prod.reason);
+  assert.equal(dev.reason, undefined, dev.reason);
+  // (the same ids worker-config.mjs checks the Workers' configs against)
+  assert.ok(PROD.d1Ids.includes(prod.share), prod.share);
+  assert.ok(!PROD.d1Ids.includes(dev.share) && dev.share !== prod.share);
+  const fleet = /const FLEET_DB_ID: \{ dev: string; prod: string \} = \{ dev: "([^"]*)", prod: "([^"]*)" \};/.exec(config);
+  assert.ok(fleet);
+  assert.equal(dev.fleet, fleet[1]);
+  assert.equal(prod.fleet, fleet[2]);
+  // (a config without PROD's share binding, with it twice, with DEV's id for PROD, or a fleet id that isn't a uuid: refused)
+  const prodLine = /SHARE_DB: bindings\.d1\(\{ name: "sagebrush-share", id: "[^"]*" \}\)/;
+  assert.match(dbIds(config.replace(new RegExp(prodLine, "g"), "SHARE_DB: x"), "prod").reason, /doesn't bind prod's SHARE_DB/);
+  assert.match(dbIds(config.replaceAll(`id: "${prod.share}"`, `id: "${dev.share}"`), "prod").reason, /other mode's database/);
+  assert.match(dbIds(config.replace(/(FLEET_DB_ID[^=]*= \{ dev: "[^"]*", prod: )"[^"]*"/, '$1"nope"'), "prod").reason, /FLEET_DB_ID\.prod isn't empty or a uuid/);
+  assert.match(dbIds(config.replace(/(FLEET_DB_ID[^=]*= \{ dev: ")([^"]*)(", prod: )"[^"]*"/, '$1$2$3"$2"'), "prod").reason, /same database/);
+  assert.match(dbIds(config, "staging").reason, /no mode/);
+  // (with PROD's fleet id set, PROD migrates its fleet database)
+  const U = "0123abcd-0000-4000-8000-000000000000";
+  assert.equal(dbIds(config.replace(/(FLEET_DB_ID[^=]*= \{ dev: "[^"]*", prod: )"[^"]*"/, `$1"${U}"`), "prod").fleet, U);
+});
+
+test("the input: empty for none, else exactly [{name, sha256}] by full path, each once", () => {
+  for (const raw of ["", "  ", undefined, "[]"]) assert.deepEqual(parseNamed(raw), { named: [] });
+  const ok = [{ name: "web/cloud/share/migrations/0021_x.sql", sha256: H }, { name: "web/cloud/fleet/migrations/0019_y.sql", sha256: H }];
+  assert.deepEqual(parseNamed(JSON.stringify(ok)).named, ok);
+  for (const [raw, re] of [
+    ["{", /isn't JSON/],
+    ['{"name": "x"}', /isn't a JSON list/],
+    ['["web/cloud/share/migrations/0021_x.sql"]', /exactly \{name, sha256\}/],
+    [JSON.stringify([{ name: "web/cloud/share/migrations/0021_x.sql" }]), /exactly \{name, sha256\}/],
+    [JSON.stringify([{ name: "web/cloud/share/migrations/0021_x.sql", sha256: "A".repeat(64) }]), /exactly \{name, sha256\}/],
+    [JSON.stringify([{ name: "web/cloud/share/migrations/0021_x.sql", sha256: H, extra: 1 }]), /exactly \{name, sha256\}/],
+    [JSON.stringify([{ name: "0021_x.sql", sha256: H }]), /by its full path/],
+    [JSON.stringify([{ name: "web/cloud/share/migrations/../x/0021_x.sql", sha256: H }]), /by its full path/],
+    [JSON.stringify([{ name: "web/cloud/share/migrations/0021_x.txt", sha256: H }]), /by its full path/],
+    [JSON.stringify([{ name: "web/cloud/share/migrations/0021_x.sql", sha256: H }, { name: "web/cloud/share/migrations/0021_x.sql", sha256: "b".repeat(64) }]), /names a file twice/],
+    // (one name in both share dirs: the same file of the share database)
+    [JSON.stringify([{ name: "web/cloud/share/migrations/0021_x.sql", sha256: H }, { name: "web/share/migrations/0021_x.sql", sha256: H }]), /names a file twice/],
+  ]) assert.match(parseNamed(raw).reason ?? "", re, raw);
+  assert.equal(dbOf("web/share/migrations/0001_init.sql"), "share");
+  assert.equal(dbOf("web/cloud/fleet/migrations/0001_fleet_leases.sql"), "fleet");
+  assert.equal(dbOf("web/cloud/support/migrations/0001_x.sql"), null);
+});
+
+test("each named file's sha256 is its own at the commit; a fleet file without a fleet database: refused", () => {
+  const files = { "web/cloud/share/migrations/0021_x.sql": Buffer.from("create table x (a);\n") };
+  const read = (f) => files[f] ?? null;
+  const good = [{ name: "web/cloud/share/migrations/0021_x.sql", sha256: sha(files["web/cloud/share/migrations/0021_x.sql"]) }];
+  assert.equal(filesRefusal(good, read, { share: "s", fleet: "" }), null);
+  assert.match(filesRefusal([{ ...good[0], sha256: H }], read, { share: "s", fleet: "" }), /sha256 at the commit deployed is [0-9a-f]{64}, not a{64}/);
+  assert.match(filesRefusal([{ name: "web/cloud/share/migrations/0022_y.sql", sha256: H }], read, { share: "s", fleet: "" }), /isn't in the commit deployed/);
+  const fleet = [{ name: "web/cloud/fleet/migrations/0019_y.sql", sha256: H }];
+  assert.match(filesRefusal(fleet, read, { share: "s", fleet: "" }), /no fleet database yet/);
+});
+
+test("cf's list: the first JSON list of {Name|name}, after any text; none, null", () => {
+  assert.deepEqual(parseList('Migrations to be applied:\n[\n  {"Name": "0021_x.sql"}\n]\n'), ["0021_x.sql"]);
+  assert.deepEqual(parseList('[cf] listing\n[{"name": "0021_x.sql", "status": "✅"}, {"name": "0022_y.sql", "status": "✅"}]\ndone [ok]\n'), ["0021_x.sql", "0022_y.sql"]);
+  assert.deepEqual(parseList("[]\n"), []);
+  assert.deepEqual(parseList("checking\n[]"), []);
+  assert.equal(parseList("No migrations to apply!\n"), null);
+  assert.equal(parseList("[1, 2]"), null);
+  assert.equal(parseList('[{"file": "0021_x.sql"}]'), null);
+  assert.equal(parseList(""), null);
+});
+
+test("the pending check, PROD: exactly the files named, else refused before anything is applied; [] after", () => {
+  const P = (phase, want, listed) => pendingRefusal("prod", phase, want, listed);
+  assert.equal(P("before", ["0021_x.sql"], ["0021_x.sql"]), null);
+  assert.equal(P("before", [], []), null);
+  assert.equal(P("before", ["0021_x.sql", "0022_y.sql"], ["0022_y.sql", "0021_x.sql"]), null);
+  // (more pending than named, fewer, other, none named while one is pending, an unreadable list: refused)
+  assert.match(P("before", ["0021_x.sql"], ["0021_x.sql", "0022_y.sql"]), /not exactly the files named/);
+  assert.match(P("before", ["0021_x.sql", "0022_y.sql"], ["0021_x.sql"]), /not exactly the files named/);
+  assert.match(P("before", ["0021_x.sql"], ["0023_z.sql"]), /not exactly the files named/);
+  assert.match(P("before", [], ["0021_x.sql"]), /not exactly the files named/);
+  assert.match(P("before", ["0021_x.sql"], []), /not exactly the files named/);
+  assert.match(P("before", ["0021_x.sql"], ["0021_x.sql", "0021_x.sql"]), /not exactly/);
+  assert.match(P("before", [], null), /fail closed/);
+  // (what cf applied: exactly the named when it prints it; the list after decides)
+  assert.equal(P("apply", ["0021_x.sql"], ["0021_x.sql"]), null);
+  assert.equal(P("apply", ["0021_x.sql"], null), null);
+  assert.match(P("apply", ["0021_x.sql"], ["0021_x.sql", "0022_y.sql"]), /cf applied/);
+  assert.equal(P("after", ["0021_x.sql"], []), null);
+  assert.match(P("after", ["0021_x.sql"], ["0021_x.sql"]), /remain after the apply/);
+  assert.match(P("after", [], null), /fail closed/);
+  assert.match(P("later", [], []), /no phase/);
+});
+
+test("the pending check, DEV: every pending file named (one applied by hand isn't pending), nothing unnamed; [] after", () => {
+  const D = (phase, want, listed) => pendingRefusal("dev", phase, want, listed);
+  assert.equal(D("before", ["0021_x.sql"], ["0021_x.sql"]), null);
+  assert.equal(D("before", ["0021_x.sql", "0022_y.sql"], ["0022_y.sql"]), null);
+  assert.equal(D("before", ["0021_x.sql"], []), null);
+  assert.equal(D("before", [], []), null);
+  assert.match(D("before", [], ["0021_x.sql"]), /not each one among the files named/);
+  assert.match(D("before", ["0021_x.sql"], ["0021_x.sql", "0022_y.sql"]), /not each one among the files named/);
+  assert.match(D("before", ["0021_x.sql"], null), /fail closed/);
+  assert.match(D("apply", ["0021_x.sql"], ["0022_y.sql"]), /cf applied/);
+  assert.match(D("after", ["0021_x.sql"], ["0021_x.sql"]), /remain after the apply/);
+  assert.match(pendingRefusal("staging", "before", [], []), /no mode/);
+});
+
+const SHARE = ["web/share/migrations", "web/cloud/share/migrations"].flatMap((d) => readdirSync(ROOT + d).filter((f) => f.endsWith(".sql")).map((f) => `${d}/${f}`));
+const LAST = SHARE.sort((a, b) => (a.slice(a.lastIndexOf("/")) < b.slice(b.lastIndexOf("/")) ? -1 : 1)).at(-1), LAST_NAMED = JSON.stringify([{ name: LAST, sha256: sha(readFileSync(ROOT + LAST)) }]);
+test("nothing named (\"\" or []): no database planned in either mode, so no cf call and no token", () => {
+  for (const mode of ["dev", "prod"]) for (const raw of ["", " ", "[]"]) assert.deepEqual(plan(ROOT, mode, raw), { mode, dbs: {} });
+  // (still a bad mode or a bad input: refused)
+  assert.match(plan(ROOT, "staging", "").reason, /no mode/);
+  assert.match(plan(ROOT, "prod", "{").reason, /isn't JSON/);
+});
+test("the plan at this commit: the share database's flat dir is web/share's and web/cloud/share's migrations, merged; the fleet's only when set", () => {
+  for (const mode of ["dev", "prod"]) {
+    const pl = plan(ROOT, mode, LAST_NAMED);
+    assert.equal(pl.reason, undefined, pl.reason);
+    assert.equal(pl.mode, mode);
+    assert.deepEqual([...pl.dbs.share.files].sort(), [...SHARE].sort());
+    assert.deepEqual(pl.dbs.share.named, [LAST.slice(LAST.lastIndexOf("/") + 1)]);
+    // (a named file checks every database of the mode: the fleet's, when it exists, with nothing named in it)
+    assert.equal(!!pl.dbs.fleet, !!dbIds(config, mode).fleet);
+    if (pl.dbs.fleet) assert.deepEqual(pl.dbs.fleet.named, []);
+  }
+  // (a wrong sha256 refuses the whole plan)
+  const named = JSON.parse(LAST_NAMED);
+  assert.match(plan(ROOT, "prod", JSON.stringify([{ ...named[0], sha256: H }])).reason, /sha256 at the commit deployed/);
+  // (PROD has no fleet database while FLEET_DB_ID.prod is empty: a fleet file named is refused)
+  if (!dbIds(config, "prod").fleet) {
+    const fl = readdirSync(ROOT + "web/cloud/fleet/migrations").filter((x) => x.endsWith(".sql"))[0];
+    const name = `web/cloud/fleet/migrations/${fl}`;
+    assert.match(plan(ROOT, "prod", JSON.stringify([{ name, sha256: sha(readFileSync(ROOT + name)) }])).reason, /no fleet database yet/);
+  }
+});
+
+test("the CLI: plan writes the flat dirs, the ids and the named files; check fails closed on cf's output", () => {
+  const dir = mkdtempSync(join(tmpdir(), "d1-migrate-"));
+  const run = (args, env = {}) => spawnSync(process.execPath, [fileURLToPath(new URL("./d1-migrate.mjs", import.meta.url)), ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...env } });
+  try {
+    const D = join(dir, "d1");
+    // (nothing named: the one-line note, plan.json only, no database dir or id for the step's loop to call cf on)
+    for (const MIGRATIONS of ["", "[]"]) {
+      const e = run(["plan", "--mode", "prod", D], { MIGRATIONS });
+      assert.equal(e.status, 0, e.stdout + e.stderr);
+      assert.match(e.stdout, /^no migrations named: D1 untouched/m);
+      assert.deepEqual(readdirSync(D), ["plan.json"]);
+      assert.deepEqual(JSON.parse(readFileSync(join(D, "plan.json"), "utf8")), { mode: "prod", named: {} });
+    }
+    const p = run(["plan", "--mode", "prod", D], { MIGRATIONS: LAST_NAMED });
+    assert.equal(p.status, 0, p.stdout + p.stderr);
+    assert.equal(readFileSync(join(D, "share.id"), "utf8"), dbIds(config, "prod").share);
+    assert.ok(readdirSync(join(D, "share")).includes("0001_init.sql"));
+    const base = LAST.slice(LAST.lastIndexOf("/") + 1);
+    assert.deepEqual(JSON.parse(readFileSync(join(D, "plan.json"), "utf8")), { mode: "prod", named: { share: [base], ...(dbIds(config, "prod").fleet ? { fleet: [] } : {}) } });
+    const log = join(dir, "x.log");
+    const check = (text, phase = "before") => { writeFileSync(log, text); return run(["check", D, "share", phase, log]); };
+    assert.equal(check(`[{"name": "${base}"}]`).status, 0);
+    assert.equal(check("[]").status, 1);
+    assert.equal(check('[{"name": "0021_x.sql"}]').status, 1);
+    assert.equal(check("garbage").status, 1);
+    assert.equal(check("[]", "after").status, 0);
+    assert.equal(run(["check", D, "nope", "before", log]).status, 1);
+    assert.equal(run(["plan", "--mode", "prod", D], { MIGRATIONS: "{" }).status, 1);
+    assert.equal(run(["plan", D]).status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (the step itself, check-workflow.mjs's reviewed script, run with a fake npx that records any call: nothing named, no
+// cf call and no token (none is set, and scan-log.mjs would refuse SCAN_NAMES without it); a file named, cf is called)
+import { d1StepLines } from "./check-workflow.mjs";
+test("the step's script: nothing named makes no cf call and needs no token; a named file calls cf", () => {
+  const dir = mkdtempSync(join(tmpdir(), "d1-step-"));
+  try {
+    const bin = join(dir, "bin"), calls = join(dir, "calls");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "npx"), `#!/bin/bash\necho "$*" >> "${calls}"\necho '[]'\n`, { mode: 0o755 });
+    for (const mode of ["dev", "prod"]) {
+      const step = (MIGRATIONS) => {
+        rmSync(calls, { force: true });
+        const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, MIGRATIONS, SCAN_NAMES: "CLOUDFLARE_API_TOKEN" };
+        delete env.CLOUDFLARE_API_TOKEN;
+        return spawnSync("bash", ["-e", "-c", d1StepLines(mode).map((l) => l.slice(10)).join("\n")], { cwd: ROOT, encoding: "utf8", env });
+      };
+      for (const raw of ["", "[]"]) {
+        const r = step(raw);
+        assert.equal(r.status, 0, r.stdout + r.stderr);
+        assert.match(r.stdout, /no migrations named: D1 untouched/);
+        assert.equal(existsSync(calls), false, `${mode} ${JSON.stringify(raw)}: cf was called`);
+      }
+      // (named: cf's list is called; with no token set, scan-log.mjs then refuses, so the step fails)
+      const r = step(LAST_NAMED);
+      assert.notEqual(r.status, 0);
+      assert.match(readFileSync(calls, "utf8"), /^cf d1 migrations list [0-9a-f-]{36} --dir /);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

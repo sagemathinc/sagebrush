@@ -140,6 +140,8 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml deploy, DEV's prior state: echo to $RUNNER_TEMP/step, node deploy/dev-state.mjs prior (Cloudflare's API, read only), writing $RUNNER_TEMP/prior.json",
   "5e53fe618ebd221a103561dc294cab0f6bff47cdbe2fc7af0f1b472b5aa332bb":
     "the cloud-dev.yml deploy, the attempt record: echo to $RUNNER_TEMP/step, node deploy/attempt.mjs start (a deployment record), writing $RUNNER_TEMP/attempt.json",
+  "cd7234b448dfece18fc76c5ca1f5e6823772bf934f0e30b19cbf76e8d3e50d3b":
+    "the cloud-dev.yml deploy, DEV's D1 migrations: set -o pipefail, echo to $RUNNER_TEMP/step, node deploy/d1-migrate.mjs plan --mode dev (writes the flat migration dirs under $RUNNER_TEMP/d1) and check, for loops, [ ], cat in $( ), npx cf d1 migrations list and apply (the lockfile's cf, in ( ), stdin /dev/null) logged to $RUNNER_TEMP/d1, node deploy/scan-log.mjs, tail",
   "f65f099793b10070f67eb411d4c87e0c4f45ac055269d5f27deab97b67a77853":
     "the cloud-dev.yml deploy, cf deploy: umask, mktemp/trap/rm of a private secrets dir under $RUNNER_TEMP, node deploy/write-secrets.mjs, rm/mkdir/cp of the artifact's output into the site Worker's dir/.cloudflare, echo to $RUNNER_TEMP, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "184326d4e785d00378c33019ae839d32822f329fea6d957209cebf33bbc977f3":
@@ -225,6 +227,7 @@ export const ENV_REVIEWED = {
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs; token-check.mjs --files-only signs one URL with it, for the files Worker's check",
+  MIGRATIONS: "the cloud-dev.yml D1 migrations step: migrations_applied, the files named, read by d1-migrate.mjs plan",
   SCAN_NAMES: "scan-log.mjs: the variables whose values must not appear in cf's log",
   NO_COLOR: "the cf CLI's output without color",
   CF_SEND_TELEMETRY: "the cf CLI's telemetry, off",

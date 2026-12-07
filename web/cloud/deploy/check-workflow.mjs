@@ -27,6 +27,11 @@
 //     succeeded, which nothing needs; it and every step continue on error; it never records, recovers, rolls back or
 //     halts, holds only the DEV Worker token, deploys with no secrets file, and no other job names the keys Worker;
 //     keys-dev.mjs never rolls back, writes a record or opens an issue (checkKeysScript);
+//   - DEV's D1 migrations step (checkD1Step, mode dev): in deploy, after the prior state and the attempt record, before
+//     cf deploy, never skipped, the DEV Worker token only as CLOUDFLARE_API_TOKEN beside SCAN_NAMES, exactly the reviewed
+//     script (each cf output scanned before it's printed; nothing named, no cf call; the pending check fails closed
+//     whenever files are named); migrations_applied reaches
+//     only plan's decision (ACK) and that step (MIGRATIONS);
 //   - the runner policy (runnerPolicy, for this workflow and cloud-selfhost.yml): only the jobs listed in
 //     RUNNER_ALLOWED may leave a fixed GitHub-hosted image (runs-on: ubuntu-<version>), and each of them holds nothing:
 //     no environment, no secret, every permission read or none (comments stripped; any other form refused), and no
@@ -153,9 +158,78 @@ export function check(text, { enabled = false } = {}) {
   const decisionStep = ds < 0 ? [] : pj.slice(ds, de);
   if (lines.filter((l) => /inputs\.adopt_run\b|\bADOPT_RUN\b/.test(l)).length !== 1 || lines.filter((l) => /^\s+MODE:/.test(l)).length !== 1 || !decisionStep.includes(ADOPT) || !decisionStep.includes(MODE)) fail("adopt_run doesn't reach exactly plan's decision step (ADOPT_RUN, with MODE beside it, nowhere else)");
   if (!/^ {4}needs: \[plan, build\]$/m.test(dj.join("\n"))) fail("deploy doesn't need build (whose build-release.sh writes the release it gates)");
+  // (DEV's D1 migrations: after the prior state and the write-ahead attempt, before cf deploy; migrations_applied
+  // reaches only plan's decision (ACK) and this step (MIGRATIONS))
+  for (const x of checkD1Step(dj, { mode: "dev", token: "CF_DEV_WORKER_TOKEN", input: "migrations_applied", after: ["npm ci --ignore-scripts", "dev-state.mjs prior", "attempt.mjs start"] })) fail(x);
+  if (lines.filter((l) => /inputs\.migrations_applied\b/.test(l)).length !== 2 || !pj.includes("          ACK: ${{ inputs.migrations_applied }}")) fail("migrations_applied doesn't reach exactly plan's decision (ACK) and deploy's D1 migrations step (MIGRATIONS)");
   for (const x of checkKeysJob(jobs)) fail(x);
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
   if (deployModes !== paired) fail(`${deployModes - paired} of ${deployModes} inputs.mode == 'deploy' tests don't also take a schedule event (github.event_name == 'schedule' || ...)`);
+  return problems;
+}
+
+// A deploy job's D1 migrations step (d1-migrate.mjs, DEV's in cloud-dev.yml, PROD's in cloud-prod.yml): one step, after
+// every step in `after` (npm ci's, ...) and before cf deploy, with no if: and no continue-on-error; the job's token only
+// as CLOUDFLARE_API_TOKEN, with SCAN_NAMES: CLOUDFLARE_API_TOKEN; the input only as MIGRATIONS; and exactly the
+// reviewed script (d1StepLines): set -o pipefail, echo d1-migrate to the step file, the plan in its mode, then for each
+// database the phases before, apply and after, each cf output logged and scanned by scan-log.mjs before tail prints any
+// of it, cf's failure an exit, then d1-migrate.mjs check of that phase, alone on its line, so nothing (|| true, ;) can
+// swallow it: the pending check fails closed.  Nothing named, the plan has no database and the loop's
+// `[ -f "$D/$db.id" ] || continue` skips every one: no cf call, no token use.  lines: the job's lines.
+export const d1StepLines = (mode) => [
+  "          set -o pipefail",
+  '          echo d1-migrate > "$RUNNER_TEMP/step"',
+  '          D="$RUNNER_TEMP/d1"',
+  `          node web/cloud/deploy/d1-migrate.mjs plan --mode ${mode} "$D"`,
+  "          for db in share fleet; do",
+  '            [ -f "$D/$db.id" ] || continue',
+  '            id=$(cat "$D/$db.id")',
+  "            for phase in before apply after; do",
+  '              verb=list; [ "$phase" != apply ] || verb=apply',
+  '              LOG="$D/$db-$phase.log"',
+  '              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$D/$db" < /dev/null) > "$LOG" 2>&1 || rc=$?',
+  '              node web/cloud/deploy/scan-log.mjs "$LOG"',
+  '              tail -40 "$LOG"',
+  '              [ "$rc" = 0 ] || exit "$rc"',
+  '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$LOG"',
+  "            done",
+  "          done",
+];
+export function checkD1Step(lines, { mode, token, input, after }) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const steps = [];
+  for (const l of lines) {
+    if (/^ {6}- /.test(l)) steps.push([l]);
+    else if (steps.length && !/^ {0,4}\S/.test(l)) steps.at(-1).push(l);
+  }
+  const stepOf = (needle) => steps.findIndex((st) => st.some((l) => l.includes(needle)));
+  const d1 = stepOf(`d1-migrate.mjs plan --mode ${mode} `);
+  if (d1 < 0) return [`the deploy job has no D1 migrations step (d1-migrate.mjs plan --mode ${mode})`];
+  if (steps.filter((st) => st.some((l) => /d1-migrate\.mjs|cf d1 /.test(l))).length !== 1) fail("d1-migrate.mjs or cf d1 runs outside the one D1 migrations step");
+  for (const a of after) { const i = stepOf(a); if (!(i >= 0 && i < d1)) fail(`the D1 migrations step doesn't run after ${a}`); }
+  if (!(stepOf("npx cf deploy") > d1)) fail("the D1 migrations step doesn't run before cf deploy");
+  const st = steps[d1];
+  if (st.some((l) => /^ {8}if:/.test(l) || /continue-on-error/.test(l))) fail("the D1 migrations step can be skipped (if: or continue-on-error)");
+  if (!st.includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}`)) fail(`the D1 migrations step doesn't hold ${token} as CLOUDFLARE_API_TOKEN`);
+  const secrets = st.filter((l) => /secrets\./.test(l));
+  if (secrets.length !== 1) fail(`the D1 migrations step holds ${secrets.length} secrets, not only ${token}`);
+  if (!st.includes("          SCAN_NAMES: CLOUDFLARE_API_TOKEN")) fail("the D1 migrations step has no SCAN_NAMES: CLOUDFLARE_API_TOKEN");
+  if (!st.includes(`          MIGRATIONS: \${{ inputs.${input} }}`)) fail(`the D1 migrations step doesn't take the input ${input} as MIGRATIONS`);
+  const ri = st.indexOf("        run: |");
+  const script = ri < 0 ? [] : st.slice(ri + 1);
+  while (script.length && !script.at(-1).trim()) script.pop();
+  const want = d1StepLines(mode);
+  if (JSON.stringify(script) !== JSON.stringify(want)) {
+    fail("the D1 migrations step's script isn't exactly the reviewed one (d1StepLines: every cf output scanned before it is printed, and the pending check failing closed)");
+    const at = (needle) => script.findIndex((l) => l.includes(needle));
+    if (at('scan-log.mjs "$LOG"') < 0 || !(at('scan-log.mjs "$LOG"') < at('tail -40 "$LOG"'))) fail("the D1 migrations step prints cf's log before scan-log.mjs scans it");
+    const guard = script.indexOf(want[5]);
+    if (guard < 0 || !(guard < at("npx cf d1 migrations"))) fail("the D1 migrations step doesn't skip each database the plan didn't write before any cf call (nothing named: no cf call, no token use)");
+    const chk = script.filter((l) => l.includes("d1-migrate.mjs check"));
+    if (chk.length !== 1 || chk[0] !== want.at(-3)) fail("the D1 migrations step's pending check doesn't fail closed (d1-migrate.mjs check, alone on its line)");
+  }
+  if (st.some((l) => /\$\{?CLOUDFLARE_API_TOKEN\b/.test(l))) fail("the D1 migrations step's script names $CLOUDFLARE_API_TOKEN");
   return problems;
 }
 
