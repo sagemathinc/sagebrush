@@ -236,8 +236,8 @@ def pair(g):
                      "curves": [[[float(v) for v in p.xs], [float(v) for v in p.ys]] for p in _kind(a, "Line")]})
     leg = g._legend
     return {"shape": list(g.axes.shape), "cells": cells, "diag": diag,
-            "legend": [s for _, s in leg._opts.get("legend_entries", [])] if leg is not None else None,
-            "legend_title": (leg._opts.get("legend_title") or "") if leg is not None else None}
+            "legend": [t.get_text() for t in leg.get_texts()] if leg is not None else None,
+            "legend_title": leg.get_title().get_text() if leg is not None else None}
 def scat(ax):
     return {"coll": [coll(p) for p in _kind(ax, "Points")], "frame": frame(ax), "legend": legend(ax)}
 def legface(ax):

@@ -454,7 +454,9 @@ def _vector(data, x, name="x"):
         v = data
     elif data is None:
         v = x
-    elif isinstance(x, str):
+    elif isinstance(x, str) or (isinstance(x, (int, np.integer)) and not isinstance(x, bool) and _is_frame(data)
+                                and x in data.columns):
+        # (a frame's column by its name, an integer one too, as a pandas column can be named)
         v = data[x]
     else:
         v = x
@@ -2273,6 +2275,34 @@ class PairGrid:
         self.figure.savefig(*args, **kwargs)
 
 
+def _pair_densities(ax, data, x, hue, levels, look, kws):
+    """pairplot's diagonal with hue: a Gaussian density of x per hue level, each scaled by its share of the rows
+    (seaborn's common_norm), drawn last level first in the level's color, filled at alpha 0.25 unless fill=False, as
+    seaborn's kdeplot draws them on the grid's diagonal"""
+    xs, hs = data[x].tolist(), data[hue].tolist()
+    groups = []
+    for lev in levels:
+        v = [float(a) for a, h in zip(xs, hs) if h == lev and not _missing_value(a) and _math.isfinite(float(a))]
+        groups.append((lev, v))
+    total = sum(len(v) for _, v in groups)
+    for lev, v in groups[::-1]:
+        if len(v) < 2 or not total:
+            continue
+        gx, gy = _kde(np.asarray(v, dtype=float), int(kws.get("gridsize", 200)), kws.get("cut", 3),
+                      kws.get("bw_adjust", 1.0), kws.get("clip"))
+        if not np.any(gy):
+            continue
+        gx, gy = gx.tolist(), (gy * (len(v) / total)).tolist()
+        col = look[lev]
+        if kws.get("fill", True):
+            ax.fill_between(gx, gy, 0, color=col, alpha=kws.get("alpha", 0.25))
+        ax.plot(gx, gy, color=col, linewidth=kws.get("linewidth", kws.get("lw", 1.5)))
+    ax.set_ylabel("Density")
+    # (the densities' axis starts at 0, a fill's sticky base, as kdeplot's)
+    ax._opts.setdefault("_bars", True)
+    ax._opts.setdefault("_ysticky", []).append(0.0)
+
+
 def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=None, y_vars=None, kind="scatter",
              diag_kind="auto", markers=None, height=2.5, aspect=1, corner=False, dropna=False, plot_kws=None,
              diag_kws=None, grid_kws=None, size=None):
@@ -2314,7 +2344,7 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
     if hue is not None:
         hs = _column(data, hue)
         hs = hs.tolist() if hasattr(hs, "tolist") else list(hs)
-        levels, look, _ = _hue_mapping(hs, palette, _order(hs, hue_order if hue_order is not None else _known_order(data, hue)))
+        levels, look, _, _ = _hue_mapping(hs, palette, _order(hs, hue_order if hue_order is not None else _known_order(data, hue)))
         hue_kw = {"hue_order": levels, "palette": look}
     nr, nc = len(y_vars), len(x_vars)
     fig = plt.figure(figsize=(nc * height * aspect, nr * height))
@@ -2339,7 +2369,10 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
                     histplot(data=data, x=xv, hue=hue, ax=dax, legend=False, **hue_kw, **dk)
                 else:
                     dk.setdefault("fill", True)
-                    kdeplot(data=data, x=xv, hue=hue, ax=dax, legend=False, **hue_kw, **dk)
+                    if hue is None:
+                        kdeplot(data=data, x=xv, ax=dax, legend=False, **hue_kw, **dk)
+                    else:
+                        _pair_densities(dax, data, xv, hue, levels, look, dk)
                 diag.append(dax)
                 twin[(i, j)] = dax
             else:
@@ -2404,7 +2437,7 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
         handles = [_Handle(Points([], [], marker="o", size=r, color=_mpl.colors.to_hex(look[v]))) for v in levels]
         target = axes[0, nc - 1] if axes[0, nc - 1] is not None else axes[nr - 1, nc - 1]
         target.legend(handles, [str(v) for v in levels], **_hue_title(data, hue))
-        g._legend = target
+        g._legend = target.get_legend()
     return g
 
 
