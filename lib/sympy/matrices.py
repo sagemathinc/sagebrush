@@ -19,14 +19,14 @@ class Matrix(object):
                 raise NotImplementedError("SymPy supports just 1D and 2D matrices")
             rows = [[x] for x in data.tolist()] if data.ndim == 1 else data.tolist()
             cols = 1 if data.ndim == 1 else data.shape[1]
-        elif not isinstance(data, (list, tuple)):
-            # (an iterator, a dict or a string is no matrix data in SymPy)
+        elif not _is_sequence(data):
+            # (an iterator, a set, a dict or a string is no matrix data in SymPy; a range or any indexable is)
             raise TypeError("\nData type not understood; expecting list of lists or lists of values.")
         else:
             data = list(data)
-            if data and all(isinstance(r, (list, tuple)) for r in data):
+            if data and all(_is_sequence(r) for r in data):
                 rows = [list(r) for r in data]
-            elif data and any(isinstance(r, (list, tuple)) for r in data):
+            elif data and any(_is_sequence(r) for r in data):
                 raise ValueError("expecting list of lists")
             else:
                 rows = [[x] for x in data]
@@ -135,6 +135,12 @@ class Matrix(object):
 
     def _repr_latex_(self):
         return "$\\displaystyle %s$" % self._latex()
+
+
+def _is_sequence(x):
+    """Whether x is a sequence as SymPy's Matrix reads one: indexable, not a
+    string or a dict (a list, tuple, range, deque, bytes, a 1-D array)."""
+    return hasattr(x, "__getitem__") and not isinstance(x, (str, dict, Matrix))
 
 
 def _sized(rows, nrows, ncols):

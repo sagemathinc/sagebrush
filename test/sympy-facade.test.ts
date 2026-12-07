@@ -69,6 +69,48 @@ for f, a in [(F, np.empty((0, 1), dtype=object)), (F, np.array([], dtype=object)
   ].join("\n"));
 });
 
+test("sympy: Matrix data is any indexable sequence but a string or a dict (range, deque, array, bytes), as SymPy 1.14's", () => {
+  const out = py(`
+import collections, array
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+class S:
+    def __getitem__(s, i):
+        if i < 2:
+            return i
+        raise IndexError
+    def __len__(s):
+        return 2
+for a in [range(3), range(0), collections.deque([1, 2]), array.array("i", [1, 2]), S(), {1, 2}, b"ab", "ab", iter([1]), {1: 2},
+          (x for x in [1]), [range(2), range(2)], [np.array([1, 2]), np.array([3, 4])], [(X, Y)], [[X], Y]]:
+    try:
+        print(type(a).__name__, Matrix(a).shape)
+    except Exception as e:
+        print(type(a).__name__, type(e).__name__, str(e).strip())
+print(Matrix([X*Y, X]).jacobian(range(0)) if False else Matrix([X*Y, X]).jacobian(collections.deque([X, Y])))
+`);
+  assert.equal(out, [
+    "range (3, 1)",
+    "range (0, 0)",
+    "deque (2, 1)",
+    "array (2, 1)",
+    "S (2, 1)",
+    "set TypeError Data type not understood; expecting list of lists or lists of values.",
+    "bytes (2, 1)",
+    "str TypeError Data type not understood; expecting list of lists or lists of values.",
+    "list_iterator TypeError Data type not understood; expecting list of lists or lists of values.",
+    "dict TypeError Data type not understood; expecting list of lists or lists of values.",
+    "generator TypeError Data type not understood; expecting list of lists or lists of values.",
+    "list (2, 2)",
+    "list (2, 2)",
+    "list (1, 2)",
+    "list ValueError expecting list of lists",
+    "Matrix([[Y, X], [1, 0]])",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: jacobian's arguments checked as SymPy 1.14's: each a row or a column, an empty one refused", () => {
   const out = py(`
 from sympy import Matrix
