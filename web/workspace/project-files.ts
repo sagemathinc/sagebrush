@@ -105,7 +105,8 @@ export class ProjectFiles {
     const had = this.records.get(where);
     if ((!had || seq > had.seq) && this.current(where, seq)) {
       const sig = shown ? sigOf(shown) : UNREAD;
-      this.records.set(where, { seq, sig, shown: shown ?? had?.shown ?? [] });
+      // (a folder that couldn't be read shows nothing (never what it held before), until a read of it answers)
+      this.records.set(where, { seq, sig, shown: shown ?? [] });
       if (failure) throw failure;
       return !had || (had.sig !== sig && sig !== UNREAD);
     }
@@ -114,17 +115,28 @@ export class ProjectFiles {
   }
 
   // (a walk from one folder: each folder read, the folders in it too if `recursive` (those in `open` only where it's
-  //  given), within the limits; `show`: each joins the folders shown. Only the first folder failing fails the walk.
-  //  The entries are the records' as they stand once each is read)
+  //  given, and still open when their turn comes), within the limits. `show` (the browser's listing, or a folder it
+  //  opened): each folder read is kept as its record and joins the folders shown, unless it (or one holding it) was
+  //  closed since the walk began; else (a walk read once) the records aren't touched. Only the first folder failing
+  //  fails the walk)
   private async walk(folder: string, where: string, opts: { recursive?: boolean; open?: ReadonlySet<string> }, show: boolean): Promise<Entry[]> {
     const lim = this.opts.limits ?? PROJECT_LIMITS, out: Entry[] = [], queue: [string, string][] = [[folder, where]];
+    const start = ++this.tick;
     let folders = 0;
     while (queue.length && folders < lim.maxFolders && out.length < lim.maxEntries) {
       const [dir, w] = queue.shift()!;
+      if (dir !== folder && opts.open && !opts.open.has(dir)) continue;
+      if (show && !this.current(w, start)) continue;
       folders++;
-      if (show) this.shownFolders.add(w);
-      try { await this.fetch(w); } catch (e) { if (dir === folder) throw e; continue; }
-      for (const x of this.records.get(w)?.shown ?? []) {
+      let listed: Listed[];
+      if (show) {
+        this.shownFolders.add(w);
+        try { await this.fetch(w); } catch (e) { if (dir === folder) throw e; continue; }
+        listed = this.records.get(w)?.shown ?? [];
+      } else {
+        try { listed = shownOf(await this.fs.list(w)); } catch (e) { if ((e as any)?.code === "NOT_FOUND") listed = []; else if (dir === folder) throw e; else continue; }
+      }
+      for (const x of listed) {
         if (out.length >= lim.maxEntries) break;
         const e = this.entry(dir, x);
         out.push(e);
@@ -142,6 +154,8 @@ export class ProjectFiles {
     if (!opts.open) return this.walk(folder, where, opts, false);
     this.shownFolders = new Set();
     await this.walk(folder, where, opts, true);
+    // (a record of a folder this listing didn't reach goes: it isn't shown, nor checked, until it's read again)
+    for (const w of [...this.records.keys()]) if (!this.shownFolders.has(w)) this.records.delete(w);
     return this.tree(folder, opts.open);
   }
 
@@ -162,12 +176,14 @@ export class ProjectFiles {
   }
 
   /** The tree as recorded, from `folder`: each folder's latest kept listing, and those of the folders in `open` inside
-   * it that have one; within PROJECT_LIMITS' entries. Reads nothing. */
+   * it, each only while it's among the folders shown (one the latest listing didn't reach, past the limits, shows
+   * nothing rather than what it held); within PROJECT_LIMITS' entries. Reads nothing. */
   tree(folder: string, open: ReadonlySet<string>): Entry[] {
     const lim = this.opts.limits ?? PROJECT_LIMITS, out: Entry[] = [];
     const queue: [string, string][] = [[folder, folder === TRASH ? PROJECT_TRASH : toProject(folder)]];
     while (queue.length && out.length < lim.maxEntries) {
       const [dir, w] = queue.shift()!;
+      if (!this.shownFolders.has(w)) continue;
       for (const x of this.records.get(w)?.shown ?? []) {
         if (out.length >= lim.maxEntries) break;
         const e = this.entry(dir, x);

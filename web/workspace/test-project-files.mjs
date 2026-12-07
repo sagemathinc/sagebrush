@@ -380,6 +380,64 @@ try {
   await ev("(release(), 1)");
   const older = await ev("pp");
   check(older === false && (await ev("files.tree('/', new Set(['/healthy'])).some((e) => e.path === '/healthy/x2.txt')")), "an older reply answering after a newer one is no change, and the newer listing stays: " + JSON.stringify({ older }));
+  // (a folder that can't be read when the tree is listed: shows nothing of what it held, its sibling updates)
+  await ev("(tree.set('fa', null), tree.set('fa/old.txt', 'o'), tree.set('fb', null), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/fa') && rows().includes('/fb')"));
+  await ev("(row('/fa').click(), row('/fb').click(), 1)");
+  await until(() => ev("rows().includes('/fa/old.txt')"));
+  await ev("(tree.delete('fa/old.txt'), window.forbid = 'fa', tree.set('fb/after.txt', 'a'), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/fb/after.txt')"));
+  await ev("files.poll()");
+  await ev("files.poll()");
+  check(!(await ev("rows()")).includes("/fa/old.txt") && (await ev("rows()")).includes("/fb/after.txt"), "a folder that can't be read shows nothing of what it held; its sibling updates: " + JSON.stringify(await ev("rows()")));
+  await ev("(window.forbid = null, row('/fa').click(), row('/fb').click(), 1)");
+  // (a refresh's read held while another open folder closes: the closed one doesn't join the change check)
+  await ev("(tree.set('ga', null), tree.set('gb', null), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/ga') && rows().includes('/gb')"));
+  await ev("(row('/ga').click(), row('/gb').click(), 1)");
+  await sleep(300);
+  await ev("(window.hold = new Promise((r) => (window.release = r)), window.holdDir = 'ga', window.rpg = b.refresh(), 1)");
+  await until(() => ev("calls.list.filter((d) => d === 'ga').length > 1"));
+  await ev("(row('/gb').click(), window.holdDir = null, release(), 1)");
+  await ev("rpg");
+  await ev("(calls.list.length = 0, files.poll())");
+  check(!(await ev("calls.list")).includes("gb"), "a folder closed while a refresh was held isn't read by the next check: " + JSON.stringify(await ev("calls.list")));
+  await ev("(row('/ga').click(), 1)");
+  // (a walk read once (Move to…'s) leaves the change check's view alone: the next check still sees the change)
+  await ev("(tree.set('gc', null), tree.set('gc/old.txt', 'o'), 1)");
+  await ev("files.poll()");
+  await until(() => ev("rows().includes('/gc')"));
+  await ev("(row('/gc').click(), 1)");
+  await until(() => ev("rows().includes('/gc/old.txt')"));
+  await ev("(tree.delete('gc/old.txt'), tree.set('gc/new.txt', 'n'), 1)");
+  await ev("files.list('/', { recursive: true })");
+  check(await ev("files.poll()"), "after a one-off walk, the next check still reports the change");
+  check(await until(() => ev("rows().includes('/gc/new.txt') && !rows().includes('/gc/old.txt')")), "…and the browser shows it: " + JSON.stringify(await ev("rows()")));
+  // (past the folder cap: a folder the listing doesn't reach shows nothing of what it held)
+  const capped = await ev(`(async () => {
+    const t2 = new Map([["f1", null], ["f2", null], ["target", null], ["target/old.txt", "o"]]);
+    const fs2 = { list: async (dir) => { if (dir !== "" && t2.get(dir) !== null) throw Object.assign(new Error("nf"), { code: "NOT_FOUND" }); const pre = dir === "" ? "" : dir + "/"; return [...t2].filter(([p]) => p.startsWith(pre) && p.length > pre.length && !p.slice(pre.length).includes("/")).map(([p, v]) => ({ name: p.slice(pre.length), isDir: v === null, size: v?.length ?? 0, version: p + ":" + (v ?? "") })); }, read: async () => ({ bytes: new Uint8Array(), version: "1", sha256: "00" }) };
+    const f2 = new ProjectFiles(fs2, { poll: { visible: 3600e3, hidden: 3600e3 }, limits: { maxEntries: 1000, maxFolders: 3 } });
+    localStorage.removeItem("sagebrush-files-open");
+    const box = document.createElement("div"); box.style.cssText = "width:400px;height:400px"; document.body.append(box);
+    const b2 = mountBrowser(box, { ws: f2, open: () => {} });
+    await b2.refresh();
+    const r2 = (p) => box.querySelector('.frow[data-path="' + CSS.escape(p) + '"]');
+    const rows2 = () => [...box.querySelectorAll(".frow[data-sel]")].map((r) => r.dataset.path);
+    const wait = async (f) => { for (let i = 0; i < 50 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); };
+    r2("/f1").click(); r2("/f2").click(); await new Promise((r) => setTimeout(r, 200)); r2("/target").click();
+    await wait(() => rows2().includes("/target/old.txt"));
+    const before = rows2().includes("/target/old.txt");
+    t2.delete("target/old.txt"); t2.set("target/new.txt", "n");
+    await b2.refresh(); await f2.poll(); await f2.poll(); await b2.refresh();
+    const after = rows2();
+    b2.destroy(); localStorage.removeItem("sagebrush-files-open");
+    return { before, stale: after.includes("/target/old.txt") };
+  })()`);
+  check(capped.before && !capped.stale, "a folder past the cap shows nothing of what it held after a listing that didn't reach it: " + JSON.stringify(capped));
 
   // this browser's own workspace: a time of 0 is a time (Jan 1 1970), shown, and Recent as before
   const reg = await ev(`(async () => {
