@@ -114,11 +114,6 @@ export interface CellAnalysis {
    * values shown by the cells above it (ours; src/notebook-graph.ts gives the edges)
    */
   outputs?: Set<string>;
-  /**
-   * whether it may show a value: its last top-level statement is an expression (ours: before a cell has run, the
-   * output names' readers run after the cells above that may show one; src/notebook-graph.ts)
-   */
-  mayShow?: boolean;
 }
 
 const clone = (x: any): any =>
@@ -544,7 +539,6 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     unbinds: new Set([...handlers].filter((n) => !defs.has(n) && !isLocal(n))),
     // (Python and Sage: the languages with IPython's output names; MATLAB's and Magma's translations have none)
     outputs: ipython ? new Set(OUTPUT_NAMES.filter((n) => v.outputReads.has(n))) : new Set<string>(),
-    mayShow: ipython && tree.body.length > 0 && tree.body[tree.body.length - 1]._type === "Expr",
   };
 }
 
