@@ -28,3 +28,28 @@ test("a figure's legend is drawn over the plots at the figure's edges (matplotli
   // figure's edges), the lower left one's left at 6.94 and its bottom at 473.06; the width is Sagebrush's text measure)
   assert.equal(out, "633.06 6.94 2 1 True\n6.94 473.06\n");
 });
+
+test("a figure's legend draws the legend alone, fig.legends is a live list, and a removed legend leaves nothing drawn (Codex on #5606)", () => {
+  // (matplotlib 3.11.1: an axes.facecolor or axes.grid in rcParams stays inside the Axes, and an invisible figure legend
+  // draws nothing; fig.legends is the figure's own list, which legend() appends to and Legend.remove() takes from;
+  // borderaxespad=None is legend.borderaxespad's 0.5, the right edge at 633.06 and the top at 6.94)
+  const out = run([
+    "import re, matplotlib.pyplot as plt",
+    "plt.rcParams['axes.facecolor'] = 'yellow'; plt.rcParams['axes.grid'] = True",
+    "fig, ax = plt.subplots(); ax.plot([0, 1], color='red', label='a'); leg = fig.legend()",
+    "s = fig._svg(); print(repr(s[s.find('<g class=\"sb-overlay\"'):s.find('<g class=\"sb-legend\"')]))",
+    "leg.set_visible(False); print('sb-overlay' in fig._svg())",
+    "plt.rcdefaults()",
+    "fig, ax = plt.subplots(); ax.plot([0, 1], label='a')",
+    "legends = fig.legends; fig.legend(); print(len(legends), legends is fig.legends)",
+    "fig.legends.clear(); print('sb-overlay' in fig._svg())",
+    "fig.legend(); fig.legend()",
+    "for _ in range(101): fig.legend().remove()",
+    "print(len(fig.legends), fig._svg().count('class=\"sb-overlay\"'))",
+    "fig, ax = plt.subplots(); ax.plot([0, 1], label='a'); fig.legend(borderaxespad=None)",
+    "x, y, w = map(float, re.search(r'class=\"sb-legend\"><rect x=\"([-0-9.]+)\" y=\"([-0-9.]+)\" width=\"([0-9.]+)\"', fig._svg()).groups())",
+    "print(round(x + w, 2), round(y, 2))",
+  ].join("\n"));
+  assert.match(out, /^'<g class="sb-overlay"><clipPath id="sbclip\d+"><rect x="0" y="0" width="640" height="480"\/><\/clipPath><g clip-path="url\(#sbclip\d+\)"><\/g>'\n/);
+  assert.equal(out.split("\n").slice(1).join("\n"), "False\n1 True\nFalse\n2 2\n633.06 6.94\n");
+});

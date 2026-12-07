@@ -4295,6 +4295,7 @@ class Figure:
                               ("left", "bottom", "right", "top", "wspace", "hspace")}
         self._suptitle = None
         self._grid = (1, 1)
+        self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -4377,15 +4378,12 @@ class Figure:
         # (an Axes of its own over the whole figure, never in fig.axes: its legend() gathers every Axes' artists)
         over = Axes(self, (0, 0, 1, 1))
         over.__dict__["_legend_handles"] = lambda: [h for ax in self.axes for h in ax._legend_handles()]
-        kw.setdefault("borderaxespad", 0.5)  # (matplotlib's legend.borderaxespad, from the figure's edges)
+        over.__dict__["_legend_figure"] = self  # (Legend.remove takes it out of fig.legends)
+        if kw.get("borderaxespad") is None:
+            kw["borderaxespad"] = 0.5  # (matplotlib's legend.borderaxespad, from the figure's edges)
         leg = over.legend(*args, **kw)
-        self.__dict__.setdefault("_fig_legends", []).append(over)
+        self.legends.append(leg)
         return leg
-
-    @property
-    def legends(self):
-        """The figure's legends (legend()), as matplotlib's fig.legends; one removed is gone from it."""
-        return [g for g in (o.get_legend() for o in self.__dict__.get("_fig_legends", ())) if g is not None]
 
     def suptitle(self, s, **kw):
         self._suptitle = str(s)
@@ -4514,11 +4512,15 @@ class Figure:
         self._align_margins(panels)
         # (the figure's legends (legend()), each over the whole figure, its box the figure's, drawn last: nothing of
         # its Axes but the legend)
-        for over in self.__dict__.get("_fig_legends", ()):
-            if over.get_legend() is not None:
-                p = over._panel()
-                p.options.update(exact=True, axes=False, overlay=True)
-                panels.append((p, (0, 0, 1, 1)))
+        for leg in self.legends:
+            over = getattr(leg, "_ax", None)
+            if over is None or over.get_legend() is not leg or not leg.get_visible():
+                continue
+            p = over._panel()
+            # (the legend alone: none of an Axes' background or grid, which rcParams would give its overlay)
+            p.options.pop("facecolor", None)
+            p.options.update(exact=True, axes=False, overlay=True, grid=False)
+            panels.append((p, (0, 0, 1, 1)))
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
 
     def _align_margins(self, panels):
@@ -4721,7 +4723,7 @@ class Figure:
         self.axes = []
         self._ca = None
         self._gci = None
-        self.__dict__.pop("_fig_legends", None)
+        self.legends = []
 
     clf = clear
 
