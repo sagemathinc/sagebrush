@@ -746,7 +746,7 @@ class Parser {
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
-  // the calls parsed so far (a call's "(", an application's @): Parser.chain
+  // the calls parsed so far (a call's "(", an application's @ or a preimage's @@): Parser.chain
   private callsParsed = 0;
   /** where a chain's operands begin: the witnesses and calls parsed so far */
   chainMark(): ChainMark {
@@ -1822,8 +1822,9 @@ class Parser {
       return `_m._apply(${this.deeper(() => this.tightOperand(true))}, ${e}, (${op.line}, ${op.col}))`;
     }
     if (this.at("@@")) {
-      // y @@ f: the preimage
+      // y @@ f: the preimage (a call of f's inverse, which may be the user's: callsParsed)
       const op = this.next();
+      this.callsParsed++;
       return `_m._preimage(${this.deeper(() => this.tightOperand(true))}, ${e}, (${op.line}, ${op.col}))`;
     }
     return null;

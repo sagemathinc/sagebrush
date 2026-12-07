@@ -415,6 +415,9 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   const rec = py('function f(n)\n    return n eq 0 select "" else ("a:=" cat $$(n-1)' + ' cat ""'.repeat(32) + ");\nend function;\nprint #f(300);");
   assert.doesNotMatch(rec, /_m\._chain/);
   assert.match(py("x := " + Array(35).fill("Abs(1)").join(" + ") + ";"), /_m\._chain\(/);
+  // (a preimage, y @@ g, calls g's inverse, a function of the user's: a call, as an application or a call is)
+  const pre = py('Z := Integers();\nfunction f(n)\n    g := map< Z -> Z | x :-> x, x :-> $$(x-1) >;\n    return n eq 0 select 0 else (#"a:=" + (n @@ g)' + " + 0".repeat(32) + ");\nend function;\nprint f(150);");
+  assert.doesNotMatch(pre, /_m\._chain/);
   // a nested chain counts against the Python's bound as brackets do: 32 operators in 14 parentheses or 74 ifs, one
   // more refused; 33 operators, flat, in 45 parentheses or 89 ifs
   const fate = (s: string) => { const p = py(s); return p.includes(TOO_DEEP) ? "deep" : "py"; };
