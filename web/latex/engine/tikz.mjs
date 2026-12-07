@@ -13,6 +13,7 @@
 // Geometry: the picture's user space is TeX points (1 cm = 72.27/2.54 pt), y up; a path is lines and cubic Béziers in
 // user space, mapped by the current affine transform at the end (an affine map takes a Bézier to a Bézier exactly).
 
+import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
 export const TIKZ_LIMITS = {
   ITEMS: 20000,            // path segments in one picture
   EXPAND: 10000,           // \foreach body expansions in one picture, all loops together
@@ -322,9 +323,8 @@ class Picture {
       if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
       if (key === "every picture" || key === "baseline") return;
       if (key === "transform shape") { st.tshape = true; return; }
-      // (plot's handler: smooth, pgf's curveto handler; sharp plot, lines (the default))
-      if (key === "smooth") { st.plotSmooth = true; return; }
-      if (key === "sharp plot") { st.plotSmooth = false; return; }
+      // (plot's handler, kept as given, in order: tikz-plot.mjs's plotHandler reads them)
+      if (key === "smooth" || key === "sharp plot" || key === "smooth cycle") { st.plotKeys = [...(st.plotKeys ?? []), [key, null]]; return; }
       if (SHAPES.has(key)) { st.shape = key; return; }
       if (Object.hasOwn(PLACES, key)) { this.place(st, key, null); return; }
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
@@ -336,13 +336,9 @@ class Picture {
     }
     const num = () => evalMath(val).v;
     const dim = (unitless = 1) => { const r = evalMath(val); return r.units ? r.v : r.v * unitless; };
-    // (plot's keys, as TikZ's: domain a:b (-5:5), samples (25, at least 2), samples at (a \foreach list), variable (\x),
-    //  tension (0.5): pgf's support points at 0.2775 x tension of the neighbours' difference)
-    if (key === "domain") { const d = /^([^:]+):([^:]+)$/.exec(val); if (!d) fail("a domain the preview can't read: " + val); st.plotDomain = [evalMath(d[1]).v, evalMath(d[2]).v]; st.plotAt = null; return; }
-    if (key === "samples") { st.plotSamples = Math.max(2, num()); st.plotAt = null; return; }
-    if (key === "samples at") { st.plotAt = val; return; }
+    // (plot's keys, kept as written, in order: tikz-plot.mjs reads them; the variable is a macro's name)
+    if (key === "domain" || key === "samples" || key === "samples at" || key === "tension") { st.plotKeys = [...(st.plotKeys ?? []), [key, val]]; return; }
     if (key === "variable") { const v = /^\\([A-Za-z]+)$/.exec(val.trim()); if (!v) fail("a plot variable the preview can't read: " + val); st.plotVar = v[1]; return; }
-    if (key === "tension") { st.plotTension = num(); return; }
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
     if ((m = /^(above|below|left|right) of$/.exec(key))) { st.anchor = "center"; st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return; }
     if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
@@ -630,32 +626,24 @@ class Picture {
         }
         k++;
       } else if (toks[k]?.t === "c") {
-        // (TikZ's samples: \foreach over "start, start + (end - start)/(samples - 1), ..., end", samples at least 2 and not
-        //  rounded, or over samples at; each item written in for the variable as \foreach writes it, so \x^2 at -1 is -1,
-        //  as pgfmath reads -1^2, and samples at={1+2} is 1+2^2 in \x^2)
+        // (the variable's values: tikz-plot.mjs's plotSamples, from the domain, samples and samples at given)
         const v = ps.plotVar ?? "x", text = toks[k].v, re = new RegExp("\\\\" + v + "(?![A-Za-z])", "g");
-        let xs;
-        if (ps.plotAt) xs = expandList(ps.plotAt, TIKZ_LIMITS.ITEMS, "a plot");
-        else {
-          const [a, b] = ps.plotDomain ?? [-5, 5], n = ps.plotSamples ?? 25, d = (b - a) / (n - 1);
-          const A = texNum(toSp(a)), B = texNum(toSp(b));
-          xs = Math.abs(d) < 0.0001 ? [A, B] : expandList(A + "," + texNum(toSp(a + d)) + ",...," + B, TIKZ_LIMITS.ITEMS, "a plot");
-        }
+        const xs = plotSamples((ps.plotKeys ?? []).filter(([key]) => key === "domain" || key === "samples" || key === "samples at"),
+          { num: (t) => evalMath(t).v, fail, expand: (list) => expandList(list, TIKZ_LIMITS.ITEMS, "a plot") });
         for (const x of xs) pts.push(at(this.pointOf(text.replace(re, () => x), ps)));
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
       if (!pts.length) return k;
-      if (lineFirst && cur) { line(pts[0]); placeInline(); } else move(pts[0]);
-      if (!ps.plotSmooth) for (const p of pts.slice(1)) line(p);
-      else if (pts.length > 1) {
-        const T = 0.2775 * (ps.plotTension ?? 0.5);
-        let sup = pts[0];
-        for (let q = 1; q < pts.length - 1; q++) {
-          const d = [T * (pts[q + 1][0] - pts[q - 1][0]), T * (pts[q + 1][1] - pts[q - 1][1])];
-          curve(sup, [pts[q][0] - d[0], pts[q][1] - d[1]], pts[q]); sup = [pts[q][0] + d[0], pts[q][1] + d[1]];
-        }
-        const last = pts[pts.length - 1]; curve(sup, last, last);
+      const cycle = (ps.plotKeys ?? []).reduce((c, [key]) => (key === "smooth cycle" ? true : key === "smooth" || key === "sharp plot" ? false : c), false);
+      if (lineFirst && cur && !cycle) { line(pts[0]); placeInline(); } else move(pts[0]);
+      // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
+      const hd = plotHandler(ps.plotKeys ?? [], { num: (t) => evalMath(t).v, fail });
+      if (hd.kind === "lines") for (const p of pts.slice(1)) line(p);
+      else {
+        const sc = smoothCurve(pts, hd.tension, hd.kind === "smooth cycle");
+        for (const sg of sc.segments) curve(checkPt(sg.c1), checkPt(sg.c2), checkPt(sg.to));
+        if (sc.close) { segs.push(["Z"]); cur = start; this.count(); }
       }
       ref = cur;
       return k;
@@ -1264,40 +1252,9 @@ function outside(text, spans) {
   out.push([a, text.length]);
   return out;
 }
-// (a number as TeX prints a dimension's value in pt, as \foreach writes its "..." items: the shortest decimal that reads
-//  back to the same multiple of 2^-16 pt (tex.web's print_scaled), ".0" dropped)
-export function texNum(sp) {
-  let out = sp < 0 ? "-" : "", v = Math.abs(sp);
-  out += Math.floor(v / 65536); let f = v % 65536;
-  if (f === 0) return out === "-0" ? "0" : out;
-  out += "."; f = 10 * f + 5; let delta = 10;
-  do { if (delta > 65536) f = f + 0x8000 - 50000; out += Math.floor(f / 65536); f = 10 * (f % 65536); delta *= 10; } while (f > delta);
-  return out;
-}
-const toSp = (x) => Math.round(x * 65536);
-/** A \foreach list, its "..." ranges expanded as pgffor does: the step is the last two items' difference (1 or -1 with
- * one item before), in TeX's fixed point (2^-16 pt), added again and again while the value hasn't passed the end, each
- * value written as TeX prints it; the items written out kept as written. At most `limit` items. */
+/** A \foreach list's items, its "..." ranges expanded (tikz-plot.mjs's expandForeach): at most `limit` items. */
 function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
-  const items = splitOptions(text).map(unbrace);
-  const out = [];
-  const push = (x) => { out.push(x); if (out.length > limit) fail(what + " of more than " + limit + " items"); };
-  for (let k = 0; k < items.length; k++) {
-    if (items[k] === "..." || items[k] === "\\ldots") {
-      if (k === 0 || k + 1 >= items.length) fail("a \\foreach range without its ends");
-      const a = toSp(evalMath(items[k - 1]).v), z = toSp(evalMath(items[k + 1]).v);
-      const step = k >= 2 && /^[-+\d.]+$/.test(items[k - 2]) ? a - toSp(evalMath(items[k - 2]).v) : z >= a ? 65536 : -65536;
-      if (step === 0 || Math.sign(step) !== Math.sign(z - a || step)) fail("a \\foreach range that never ends");
-      // (the number of steps first, from the ends: then a loop can't run on)
-      const n = Math.floor((z - a) / step);
-      if (n > limit) fail(what.replace(" list", " range") + " of more than " + limit + " items");
-      for (let j = 1; j <= n; j++) push(texNum(a + j * step));
-      k++;
-      continue;
-    }
-    push(items[k]);
-  }
-  return out;
+  return expandForeach(splitOptions(text).map(unbrace), { num: (t) => evalMath(t).v, fail, limit, what });
 }
 function splitSlash(item, n) {
   if (n === 1) return [item];
