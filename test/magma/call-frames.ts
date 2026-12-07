@@ -32,7 +32,7 @@ test("a loop's condition failing when checked again is said at the loop, and a r
 });
 
 test("a function's frames cost it no nesting: 88 ifs inside a function, or 86 in three nested ones, in a file run as before", () => {
-  // (the frames come from the error's traceback, not a handler around the body, which took one more level)
+  // (a function its handlers would nest past the bound is emitted without them: no frames, the bound master's)
   const { spawnSync } = require("node:child_process");
   const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
   const { join } = require("node:path");
