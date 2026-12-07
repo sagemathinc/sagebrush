@@ -307,6 +307,24 @@ class Polygon(Patch):
         return "Polygon%d((%g, %g) ...)" % ((n,) + self._xy[0]) if self._xy else "Polygon0()"
 
 
+class PathPatch(Patch):
+    """PathPatch(path): the shape of a matplotlib.path.Path, drawn through its vertices (as boxplot's boxes)."""
+
+    def __init__(self, path, **kw):
+        super().__init__(**kw)
+        self._path = path
+
+    def get_path(self):
+        return self._path
+
+    def get_verts(self):
+        return [(float(v[0]), float(v[1])) for v in self._path.vertices.tolist()]
+
+    def __str__(self):
+        return "PathPatch%d((%g, %g) ...)" % ((len(self._path.vertices),) + tuple(self.get_verts()[0])) \
+            if len(self._path.vertices) else "PathPatch0()"
+
+
 def _hypot(a, b):
     # (np.hypot's value to the last bit: the square root corrected by its error, as the C library computes it)
     a, b = abs(a), abs(b)

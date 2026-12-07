@@ -1245,6 +1245,28 @@ class _Artist:
     def __init__(self, prim, kind):
         self._prim, self._kind = prim, kind
 
+    def get_offsets(self):
+        """A polygon or line collection's offsets, as matplotlib's: none set, one zero row."""
+        import numpy as np
+        if self._kind in ("collections.PolyCollection", "collections.LineCollection"):
+            return np.zeros((1, 2))
+        raise AttributeError("'%s' object has no attribute 'get_offsets'" % self._kind.split(".")[-1])
+
+    def get_sizes(self):
+        """A polygon or line collection's sizes, as matplotlib's: none."""
+        import numpy as np
+        if self._kind in ("collections.PolyCollection", "collections.LineCollection"):
+            return np.array([], dtype=float)
+        raise AttributeError("'%s' object has no attribute 'get_sizes'" % self._kind.split(".")[-1])
+
+    def get_label(self):
+        """The label given, else matplotlib's '_child<n>' (n the artists its Axes held when it was added)."""
+        o = self._prim.options
+        given = o.get("label_given", o.get("label"))
+        if given in (None, "") and "_child_label" in self._prim.__dict__:
+            return self._prim._child_label
+        return "" if given is None else str(given)
+
     def set_text(self, s):
         self._prim.string = str(s)
 
@@ -1648,11 +1670,11 @@ class _ArtistList(_Sequence):
     """An Axes' artists of one kind (Axes.patches, Axes.tables): a read-only view of what the Axes holds now, as
     matplotlib's."""
 
-    def __init__(self, ax, kind):
-        self._ax, self._kind = ax, kind
+    def __init__(self, ax, kind, items=None):
+        self._ax, self._kind, self._get = ax, kind, items
 
     def _items(self):
-        return getattr(self._ax, "_" + self._kind)()
+        return self._get() if self._get is not None else getattr(self._ax, "_" + self._kind)()
 
     def __len__(self):
         return len(self._items())
@@ -1950,7 +1972,9 @@ class Axes:
             p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                              "marker": "None" if marker in (None, "", " ", "none") else marker,
                              "linewidth": lw, "markersize": ms, "child_label": self._child()}
-            out.append(Line2D(self._add(p, scalex, scaley)))
+            line = Line2D(self._add(p, scalex, scaley))
+            p._line2d = line  # (the one Line2D of this line: Axes.lines gives it back)
+            out.append(line)
         if not out:
             # (no line made, from no arguments or arrays with no columns: matplotlib's plot still asks each axis it
             # scales to autoscale, which from no data is -0.055 to 0.055)
@@ -2255,7 +2279,9 @@ class Axes:
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
+        p._child_label = self._child()
         art = _Artist(self._add(p), "collections.PathCollection")
+        p._collection = art  # (Axes.collections gives it back)
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
         # byte value), read by the getters)
         if c is not None and color is None:
@@ -2657,7 +2683,10 @@ class Axes:
             g = _given_rgba(given)
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
-        return _Artist(self._add(p), "collections.PolyCollection")
+        p._child_label = self._child()
+        art = _Artist(self._add(p), "collections.PolyCollection")
+        p._collection = art
+        return art
 
     def add_patch(self, p):
         """Draw a matplotlib.patches shape (Rectangle, Circle, Ellipse,
@@ -2731,9 +2760,53 @@ class Axes:
         return tab
 
     def _patches(self):
-        if any(isinstance(q, Rects) or q.options.get("wedge") for q in self._prims):
-            raise NotImplementedError("Axes.patches of bars, histograms or pie wedges is not in Sagebrush yet")
-        return [q._patch for q in self._prims if "_patch" in q.__dict__]
+        if any(q.options.get("wedge") for q in self._prims):
+            raise NotImplementedError("Axes.patches of pie wedges is not in Sagebrush yet")
+        out = []
+        for q in self._prims:
+            if "_patch" in q.__dict__:
+                out.append(q._patch)
+            elif isinstance(q, Rects) and q.options.get("legend_role") == "container":
+                # (each bar its own Rectangle, as matplotlib's bar and hist add them; made once, then kept)
+                if "_rect_patches" not in q.__dict__:
+                    from matplotlib.patches import Rectangle
+                    q._rect_patches = [Rectangle((x, y), w, h) for x, y, w, h in q.rects]
+                out.extend(q._rect_patches)
+        return out
+
+    def get_legend_handles_labels(self, legend_handler_map=None):
+        """The artists a legend would show and their labels, as matplotlib's: the lines, patches and collections in
+        the order added, then the bar containers, each whose label doesn't start with an underscore."""
+        handles, labels, containers = [], [], []
+        for q in self._prims:
+            objs = []
+            if "_line2d" in q.__dict__:
+                objs = [q._line2d]
+            elif "_collection" in q.__dict__:
+                objs = [q._collection]
+            elif "_patch" in q.__dict__:
+                objs = [q._patch]
+            elif isinstance(q, Rects) and q.options.get("legend_role") == "container":
+                lab = q.options.get("label")
+                if lab is not None and not str(lab).startswith("_"):
+                    containers.append((q.__dict__.get("_container") or _Artist(q, "container.BarContainer"), str(lab)))
+            for o in objs:
+                lab = o.get_label()
+                if lab is not None and not str(lab).startswith("_"):
+                    handles.append(o)
+                    labels.append(str(lab))
+        for h, lab in containers:
+            handles.append(h)
+            labels.append(lab)
+        return handles, labels
+
+    def _line_artists(self):
+        """matplotlib's Axes.lines: plot's lines, in the order added"""
+        return [q._line2d for q in self._prims if "_line2d" in q.__dict__]
+
+    def _collection_artists(self):
+        """matplotlib's Axes.collections: scatter's points and fill_between's areas, in the order added"""
+        return [q._collection for q in self._prims if "_collection" in q.__dict__]
 
     def _tables(self):
         return [p.table for p in self._prims if p.kind == "table"]
@@ -2748,6 +2821,16 @@ class Axes:
     def tables(self):
         """The tables added (Axes.table), as matplotlib's ArtistList: a view, kept up to date."""
         return _ArtistList(self, "tables")
+
+    @property
+    def lines(self):
+        """The lines added (plot), as matplotlib's ArtistList: a view, kept up to date."""
+        return _ArtistList(self, "lines", self._line_artists)
+
+    @property
+    def collections(self):
+        """The collections added (scatter, fill_between), as matplotlib's ArtistList: a view, kept up to date."""
+        return _ArtistList(self, "collections", self._collection_artists)
 
     @property
     def transData(self):
