@@ -130,9 +130,10 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
     // (a field, s.x; a function handle, @x, names a function)
     if (isOp(prev, ".") || isOp(prev, "@")) continue;
     // (a name-value argument's name, f(x=3) or f(a, x=3): a label, not the variable (audit B1303))
-    if (depth > 0 && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
-    const inBlock = blocks.length > 0;
     const forVar = (prev?.t === "kw" && (prev.v === "for" || prev.v === "parfor")) || (isOp(prev, "(") && toks[k - 2]?.t === "kw" && (toks[k - 2].v === "for" || toks[k - 2].v === "parfor"));
+    // (but parfor (x = 1:n, m)'s loop variable is the variable)
+    if (depth > 0 && !forVar && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
+    const inBlock = blocks.length > 0;
     const catchVar = prev?.t === "kw" && prev.v === "catch";
     if (forVar || catchVar) { out.push({ tok: k, store: true, partial: true, stmt }); continue; }
     if (startsStmt && isOp(toks[k + 1], "=")) { out.push({ tok: k, store: true, partial: inBlock, stmt }); continue; }
