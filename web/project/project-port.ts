@@ -157,8 +157,17 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null };
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
-  // (a push the service asks to pause (RATE_LIMITED) is tried again, at most this many times in all)
-  const PUSH_TRIES = 20;
+  // (a push the service asks to pause (RATE_LIMITED) is tried again after the pause for up to this long, the write
+  // pending meanwhile; at most PUSH_SLOTS pushes reach the service at once, each path's in order)
+  const PUSH_PATIENCE_MS = 60_000, PUSH_SLOTS = 2;
+  let freeSlots = PUSH_SLOTS;
+  const slotWaiters: (() => void)[] = [];
+  const takeSlot = () => (freeSlots > 0 ? (freeSlots--, Promise.resolve()) : new Promise<void>((res) => slotWaiters.push(res)));
+  const giveSlot = () => {
+    const next = slotWaiters.shift();
+    if (next) next();
+    else freeSlots++;
+  };
   let localN = 0;
   // (each path's pushes, one at a time, in order; another path's never waits on them)
   const pushing = new Map<string, Promise<unknown>>();
@@ -274,18 +283,24 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   function push(pp: string): Promise<string | null> {
     const run = (pushing.get(pp) ?? Promise.resolve()).then(async (): Promise<string | null> => {
       // (the service asking for a pause (RATE_LIMITED): the same push again after it, the write kept pending meanwhile)
-      for (let tries = 1; ; tries++) {
+      const began = Date.now();
+      for (;;) {
         const w = pending.get(pp);
         if (!w) return null;
         if (w.timer) clearTimeout(w.timer);
         w.timer = null;
+        let err: unknown;
+        await takeSlot();
         try {
           return await pushOnce(pp, w);
         } catch (e) {
-          if (failureCode(e) !== "RATE_LIMITED" || tries >= PUSH_TRIES) return pushLost(pp, w, e);
-          const ms = Math.min(5000, Math.max(50, Number((e as { retryMs?: unknown })?.retryMs) || 500));
-          await new Promise((res) => setTimeout(res, ms));
+          err = e;
+        } finally {
+          giveSlot();
         }
+        if (failureCode(err) !== "RATE_LIMITED" || Date.now() - began >= PUSH_PATIENCE_MS) return pushLost(pp, w, err);
+        const ms = Math.min(5000, Math.max(50, Number((err as { retryMs?: unknown })?.retryMs) || 500));
+        await new Promise((res) => setTimeout(res, ms));
       }
     });
     const tail = run.catch(() => {});

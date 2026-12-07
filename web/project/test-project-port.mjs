@@ -443,7 +443,7 @@ function session(opts = {}) {
   const create = q.fs.create.bind(q.fs);
   let inFlight = 0, limited = 0;
   q.fs.create = async (p, b) => {
-    if (inFlight >= 4) { limited++; throw { code: "RATE_LIMITED", retryMs: 50 }; }
+    if (inFlight >= 1) { limited++; throw { code: "RATE_LIMITED", retryMs: 50 }; }
     inFlight++;
     try { await new Promise((res) => setTimeout(res, 30)); return await create(p, b); } finally { inFlight--; }
   };
@@ -451,7 +451,7 @@ function session(opts = {}) {
   await new Promise((res) => setTimeout(res, 20));
   const failed = await q.port.settle();
   const saved = [0, 1, 2, 3, 4].filter((i) => q.fs.get(`/course/hw1/f${i}.txt`) && dec(q.fs.get(`/course/hw1/f${i}.txt`)) === `payload-${i}`).length;
-  ok(limited > 0 && saved === 5 && !q.failed.length && q.port.pendingCount() === 0, `five uploads, the fifth asked to wait (RATE_LIMITED): all five saved after it (${saved} saved, ${limited} limited, ${q.failed.length} failed)`);
+  ok(limited > 0 && saved === 5 && !q.failed.length && q.port.pendingCount() === 0, `five uploads into a service that takes one at a time (RATE_LIMITED otherwise): all five saved (${saved} saved, ${limited} limited, ${q.failed.length} failed)`);
 }
 
 // A folder seen gone itself (not its file): a handle on a file in it reaches no file made there again
@@ -465,6 +465,33 @@ function session(opts = {}) {
   g.fs.put("/course/hw1/d/a.txt", "new");
   const rd = await g.req("read", { path: "/course/hw1/d/a.txt", fid: o.fid, pos: 0, max: 10 });
   ok(rd.error === "EBADF", `…a file made again in it: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
+}
+
+// Slow uploads holding the service's slots: the others wait their turn (at most two at once here) and retry a pause
+// for as long as it lasts, not a number of tries
+{
+  const q = session({ pushMs: 5 });
+  q.fs.addFolder("/course/hw1");
+  const create = q.fs.create.bind(q.fs);
+  let inFlight = 0, most = 0;
+  q.fs.create = async (p, b) => {
+    if (inFlight >= 4) throw { code: "RATE_LIMITED", retryMs: 50 };
+    inFlight++;
+    most = Math.max(most, inFlight);
+    try { await new Promise((res) => setTimeout(res, 300)); return await create(p, b); } finally { inFlight--; }
+  };
+  for (let i = 0; i < 5; i++) await q.writeAll(`/course/hw1/s${i}.txt`, `payload-${i}`);
+  await q.port.settle();
+  const saved = [0, 1, 2, 3, 4].filter((i) => q.fs.get(`/course/hw1/s${i}.txt`) && dec(q.fs.get(`/course/hw1/s${i}.txt`)) === `payload-${i}`).length;
+  ok(saved === 5 && most <= 2 && !q.failed.length, `five slow uploads: at most two at once (${most}), all five saved (${saved})`);
+  // (a pause longer than 20 retries' worth: still saved once it ends)
+  const r = session({ pushMs: 5 });
+  r.fs.addFolder("/course/hw1");
+  const until = Date.now() + 1500, create2 = r.fs.create.bind(r.fs);
+  r.fs.create = async (p, b) => { if (Date.now() < until) throw { code: "RATE_LIMITED", retryMs: 50 }; return create2(p, b); };
+  await r.writeAll("/course/hw1/late.txt", "kept");
+  await r.port.settle();
+  ok(r.fs.get("/course/hw1/late.txt") && dec(r.fs.get("/course/hw1/late.txt")) === "kept" && !r.failed.length, "a pause of 1.5 s (about 30 retries): the write is saved once it ends");
 }
 
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
