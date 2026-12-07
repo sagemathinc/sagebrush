@@ -119,20 +119,23 @@ from sympy.abc import X, Y
 F = Matrix([X*Y, X + Y])
 print(Matrix(np.empty((0, 1), dtype=object)).jacobian([X, Y]).shape, Matrix(np.empty((1, 0), dtype=object)).jacobian([X, Y]).shape, F.jacobian(np.empty((0, 1), dtype=object)).shape)
 print(Matrix(np.array([1.5, 2], dtype=np.float64)).tolist(), Matrix(np.array([[1, 2], [3, 4]], dtype=np.int64)).tolist())
-print(Matrix([np.array(3), np.array(4)]), Matrix([[np.array(3), np.array(X, dtype=object)]]).tolist(), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist())
+print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist())
 for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
-          lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)])):
+          lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
+          lambda: Matrix([[np.array(True, dtype=object), np.array(False, dtype=object)]])):
     try:
         f()
     except (NotImplementedError, TypeError) as e:
-        print(type(e).__name__)  # (SymPy: a float32 Float; True and False; entries kept whole, deprecated; a float32)
+        print(type(e).__name__)  # (SymPy: a float32 Float; True and False; entries kept whole, deprecated; a float32; 0-d object arrays kept whole)
 `);
   assert.equal(out, [
     "(0, 2) (0, 2) (2, 0)",
     "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
-    "Matrix([[3], [4]]) [[3, X]] [[1, 2], [3, 4]]",
+    "Matrix([[3], [4]]) [[1, 2], [3, 4]]",
     "NotImplementedError",
     "TypeError",
+    "NotImplementedError",
+    "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
