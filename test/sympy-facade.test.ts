@@ -347,12 +347,15 @@ t = Float(2.0**-1022) / Rational(3 * 2**54, 5)
 print(v + 1, v - v, v == v, bool(t), t > 0, Rational(t) == 0, Float(t), float(2 * v).hex(), float(v / 3).hex(), float(7 / Float(3.0)).hex())
 import math
 z = Float(2.0**-1022) / 3
-print(round(z), math.trunc(z), math.floor(z), math.ceil(z), math.floor(-z), math.ceil(-z), divmod(z, 1), z % 1, z // 1, -z % 1, -z // 1)
-for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambda: divmod(-z, 1)):
+print(round(z), math.trunc(z), math.floor(z), math.ceil(z), math.floor(-z), math.ceil(-z), divmod(z, 1), z % 1, z // 1, -z % 1, -z // 1, divmod(-z, 1))
+b = Float(2.0**-1022) / 15
+d = divmod(-z, Float(2.0**-1030))
+print(z // b, z % b, divmod(z, b), d[0], float(d[1]).hex(), round(z, 2), z % Rational(1, 3 * 2**1022), divmod(z, Float(2.0**-1022) / 10**15))
+for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambda: divmod(z, 0)):
     try:
         f()
-    except NotImplementedError:
-        print("NotImplementedError")  # (SymPy: 3.45157081893565e+310, 4.95095367581212e-616, (0, 0.0) unlike its // and %)
+    except (NotImplementedError, ZeroDivisionError) as e:
+        print(type(e).__name__)  # (SymPy: 3.45157081893565e+310, 4.95095367581212e-616, ZeroDivisionError)
 `);
   assert.equal(out, [
     "1/10 0.00100000000000000 1/1000 1/2 2",
@@ -374,10 +377,11 @@ for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambd
     "0x0.0000000004000p-1022 0x0.8000000000000p-1022",
     "0x0.ffffffffffffep-1022 2.22507385850720e-308 True 0x0.ffffffffffffep-1022 -2.22507385850720e-308 True",
     "1.00000000000000 0 True True True False 2.05860685767186e-324 0x1.ffffffffffffbp-1022 0x0.5555555555554p-1022 0x1.2aaaaaaaaaaaap+1",
-    "0 0 0 1 -1 0 (0, 7.41691286169067e-309) 7.41691286169067e-309 0 1.00000000000000 -1",
+    "0 0 0 1 -1 0 (0, 7.41691286169067e-309) 7.41691286169067e-309 0 1.00000000000000 -1 (0, 0.0)",
+    "5 0.0 (5, 0.0) -86 0x0.00aaaaaaaaaabp-1022 0.0 7.41691286169067e-309 (333333333333333, 6.17582057301558e-324)",
     "NotImplementedError",
     "NotImplementedError",
-    "NotImplementedError",
+    "ZeroDivisionError",
     "",
   ].join("\n"));
 });

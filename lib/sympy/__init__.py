@@ -240,38 +240,90 @@ for _n in ("__pow__", "__rpow__", "__rmod__", "__rfloordiv__", "__rdivmod__", "s
 del _n
 
 
+def _float53_operand(other):
+    """other as SymPy's Number(other) sees it: ("float", exact value) for a
+    Float or float, ("rational", exact value) for an integer or a rational;
+    None for anything else."""
+    from fractions import Fraction
+    if isinstance(other, _Float53):
+        return "float", other._exact
+    if isinstance(other, float) and not isinstance(other, bool):
+        return ("float", Fraction(other)) if _finite(other) else None
+    if isinstance(other, int):
+        return "rational", Fraction(int(other))
+    if isinstance(other, Expr) and not other._e.variables() and other._e.is_numeric():
+        q = _frac(other._e)
+        return None if q is None else ("rational", q)
+    return None
+
+
+def _float53_quotient(a, kind, b):
+    # (SymPy's Float division self/other: other rounded to 53 bits, the quotient rounded to 53 bits)
+    return _round53(a / (b if kind == "float" else _round53(b)))
+
+
 def _float53_floordiv(self, other):
-    # (floor of the exact quotient, an integer: SymPy's z // 1 is 0, (-z) // 1 is -1)
+    # (floor of the Float quotient, as SymPy's Expr.__floordiv__ (floor(self/other)): z // (z/5) is 5)
     import math
-    b = _float53_value(other)
-    if b is None or b == 0:
+    o = _float53_operand(other)
+    if o is None:
         _float53_refused(self)
-    return Integer(math.floor(self._exact / b))
+    if o[1] == 0:
+        raise ZeroDivisionError("float floor division by zero")
+    return Integer(math.floor(_float53_quotient(self._exact, *o)))
 
 
 def _float53_mod(self, other):
-    # (the exact remainder of the floor quotient, rounded to 53 bits: z % 1 is z, (-z) % 1 is 1.00000000000000)
+    # (ported from SymPy 1.14.0's Float.__mod__ (sympy/core/numbers.py, BSD 3-Clause) and mpmath's mpf_mod:
+    # with a non-integer rational, the exact remainder rounded; with a Float, 0.0 when the rounded quotient is an
+    # integer; else the exact floor remainder, the divisor rounded to 53 bits first, then the remainder)
     import math
-    b = _float53_value(other)
-    if b is None or b == 0:
+    o = _float53_operand(other)
+    if o is None:
         _float53_refused(self)
-    return _float53_from(_round53(self._exact - math.floor(self._exact / b) * b))
+    kind, b = o
+    if b == 0:
+        raise ZeroDivisionError("float modulo")
+    a = self._exact
+    if kind == "rational" and b.denominator != 1:
+        r = a - math.floor(a / b) * b
+    else:
+        if kind == "float" and _float53_quotient(a, kind, b).denominator == 1:
+            return Float(0.0)
+        b = _round53(b)
+        r = a - math.floor(a / b) * b
+    r = _round53(r)
+    return Float(0.0) if r == 0 else _float53_from(r)
 
 
 def _float53_divmod(self, other):
-    # (SymPy's divmod of a positive one by a positive number is (0, it); a negative one's differs from its own //
-    # and %, so it is refused)
-    b = _float53_value(other)
-    if b is None or b <= 0 or self._exact < 0:
+    # (ported from SymPy 1.14.0's Number.__divmod__ (BSD 3-Clause): w from the Float quotient, floored; r = self -
+    # other*w in Float arithmetic; r equal to the divisor carries one more to w and leaves 0, so divmod(-z, 1) is
+    # (0, 0.0) there)
+    import math
+    o = _float53_operand(other)
+    if o is None:
         _float53_refused(self)
-    return (_float53_floordiv(self, other), _float53_mod(self, other))
+    kind, b = o
+    if b == 0:
+        raise ZeroDivisionError("modulo by zero")
+    rat = _float53_quotient(self._exact, kind, b)
+    w = math.trunc(rat) if rat >= 0 else math.trunc(rat) - 1
+    t = b * w if kind == "float" else _round53(b * w)
+    r = _round53(self._exact - _round53(t))
+    if r == (b if kind == "float" else _round53(b)):
+        w, r = w + 1, 0
+    return (Integer(w), Float(0.0) if r == 0 else _float53_from(r))
 
 
 def _float53_round(self, n=None):
-    # (below the normal range, the nearest integer is 0; round(z, n) is refused)
-    if n is not None:
+    # (below the normal range the nearest integer is 0, and so is any rounding to fewer than 307 places, 0.0 as
+    # SymPy's Float; finer roundings are refused)
+    if n is None:
+        return Integer(0)
+    if _ndigits(n) >= 307:
         _float53_refused(self)
-    return Integer(0)
+    return Float(0.0)
 
 
 _Float53.__floordiv__ = _float53_floordiv
