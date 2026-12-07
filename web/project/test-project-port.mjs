@@ -453,5 +453,18 @@ function session(opts = {}) {
   ok(limited > 0 && saved === 5 && !q.failed.length && q.port.pendingCount() === 0, `five uploads, the fifth asked to wait (RATE_LIMITED): all five saved after it (${saved} saved, ${limited} limited, ${q.failed.length} failed)`);
 }
 
+// A folder seen gone itself (not its file): a handle on a file in it reaches no file made there again
+{
+  const g = session({ listMs: 0 });
+  g.fs.put("/course/hw1/d/a.txt", "old");
+  const o = await g.req("open", { path: "/course/hw1/d/a.txt" });
+  g.fs.files.delete("/course/hw1/d/a.txt");
+  g.fs.dirs.delete("/course/hw1/d");
+  ok((await g.req("stat", { path: "/course/hw1/d" })).error === "ENOENT", "the folder deleted elsewhere: its stat is ENOENT");
+  g.fs.put("/course/hw1/d/a.txt", "new");
+  const rd = await g.req("read", { path: "/course/hw1/d/a.txt", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `…a file made again in it: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

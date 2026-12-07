@@ -204,9 +204,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       throw e;
     }
     const x = entries.find((e) => e.name === name);
-    // (nothing there now: a file made at its name later is another, with its own id)
+    // (nothing there now: a file made at its name later is another, with its own id, and so is anything made again
+    // under it, as a folder)
     if (!x) {
-      ids.delete(pp);
+      for (const k of [...ids.keys()]) if (within(k, pp)) ids.delete(k);
       return undefined;
     }
     if (x.isDir) return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: 0 };
