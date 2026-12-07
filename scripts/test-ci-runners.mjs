@@ -239,7 +239,8 @@ for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[
 for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surface"]], ["newest-pins", ["wasm-pins"]], ["newest-stamp", ["core-api-stamp"]]]) {
   const g = ci.jobs[guard];
   assert.equal(g["runs-on"], "ubuntu-24.04", `${guard}: GitHub's runner`);
-  assert.deepEqual(g.permissions, { contents: "read" }, `${guard}: contents: read only`);
+  assert.equal(g.permissions, undefined, `${guard}: no token override (the workflow's contents: read)`);
+  assert.deepEqual(ci.permissions, { contents: "read" });
   assert.ok(!/secrets\./.test(JSON.stringify(g)) && !g.environment, `${guard}: no secret, no environment`);
   assert.match(g.steps.at(-1).run, /if \[ "\$EVENT" != push \]; then echo "newest=true"/);
   assert.match(g.steps.at(-1).run, /if \[ "\$now" = "\$GITHUB_SHA" \]; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);

@@ -2052,8 +2052,7 @@ jobs:
     if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
+    # (the workflow's own token: contents: read, no override)
     outputs:
       newest: ${{ steps.head.outputs.newest }}
     steps:
@@ -2111,8 +2110,7 @@ jobs:
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
+    # (the workflow's own token: contents: read, no override)
     outputs:
       newest: ${{ steps.head.outputs.newest }}
     steps:
@@ -2231,8 +2229,7 @@ jobs:
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.core-api-surface.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
+    # (the workflow's own token: contents: read, no override)
     outputs:
       newest: ${{ steps.head.outputs.newest }}
     steps:
