@@ -13,9 +13,10 @@ async function pool(items, operation, signal) {
   if (failure) throw failure;
 }
 
-// A sagebrush-agent release tarball (web/build.ts copies the ones in web/agents into dist/agents/): once on a host, kept
-// there for good, never in the stale deletion, so a release something pins (the desktop app's) can't vanish because a
-// later publish's tree lacked it.
+// A sagebrush-agent release tarball (web/build.ts copies the ones in web/agents into dist/agents/): once on the agents
+// host (the publish given `releases`), kept there for good, never in the stale deletion, so a release something pins
+// (the desktop app's) can't vanish because a later publish's tree lacked it. Any other preview deletes stale ones as
+// before, so they never pile up there.
 export const RELEASE_TARBALL = /^agents\/sagebrush-agent-(\d+\.\d+\.\d+)\.tgz$/;
 
 // Before anything is written (releases: { sha256: version -> reviewed SHA-256, retired: versions not required }): each
@@ -56,7 +57,7 @@ export async function upload(client, name, output, signal, releases) {
   // A full barrier keeps policies/assets ahead of all entry pages.
   await pool(entries.filter(([path]) => !path.endsWith('.html')), put, signal);
   await pool(entries.filter(([path]) => path.endsWith('.html')), put, signal);
-  await pool([...previous].filter(key => !keep.has(key) && !RELEASE_TARBALL.test(key.slice(name.length + 1))), key => client.delete(key), signal);
+  await pool([...previous].filter(key => !keep.has(key) && !(releases && RELEASE_TARBALL.test(key.slice(name.length + 1)))), key => client.delete(key), signal);
   signal.throwIfAborted();
   return { uploaded, skipped };
 }

@@ -20,8 +20,6 @@ export function readReleases(file) {
   try { value = JSON.parse(text); } catch { throw new Error('Preview agents: web/agents/release-sha256.json is not JSON'); }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Preview agents: web/agents/release-sha256.json is not one object');
   const entries = Object.entries(value);
-  // (JSON.parse keeps the last of a repeated key: a version written twice is refused, not silently one of them)
-  if (entries.length !== (text.match(/"\d+\.\d+\.\d+"\s*:/g) ?? []).length) throw new Error('Preview agents: a version written twice, or a key that is not a version');
   const releases = new Map();
   for (const [v, h] of entries) {
     if (!/^\d+\.\d+\.\d+$/.test(v) || typeof h !== 'string' || !/^[0-9a-f]{64}$/.test(h)) throw new Error('Preview agents: an entry that is not one version and its SHA-256');
@@ -29,6 +27,9 @@ export function readReleases(file) {
   }
   if (!releases.size) throw new Error('Preview agents: the reviewed release list is empty');
   for (const v of Object.keys(RETIRED_RELEASES)) if (!releases.has(v)) throw new Error(`Preview agents: retired release ${v} is not a reviewed one`);
+  // (exactly its canonical form, two-space JSON, one version per line: JSON.parse keeps the last of a repeated key, also
+  //  one spelled with escapes, so any version written twice, in any spelling, makes the text differ and is refused)
+  if (text !== JSON.stringify(value, null, 2) + '\n') throw new Error('Preview agents: web/agents/release-sha256.json is not in its canonical form (a version written twice, an escaped key, or other spacing)');
   return releases;
 }
 

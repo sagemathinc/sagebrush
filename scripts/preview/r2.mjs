@@ -76,6 +76,8 @@ export class R2 {
     if (method === 'PUT') headers['x-amz-meta-preview-sha256'] = digest;
     // (the Cache-Control the Worker sends for this object, as production's _headers give it: signed with the rest)
     if (method === 'PUT' && cacheControl) headers['x-amz-meta-preview-cache-control'] = cacheControl;
+    // (an object read as it is stored, never re-encoded on the way)
+    if (method === 'GET' && key) headers['accept-encoding'] = 'identity';
     const names = Object.keys(headers).sort();
     const signed = names.join(';');
     const canonical = [method, uri, qs, names.map(k => `${k}:${headers[k].trim()}\n`).join(''), signed, digest].join('\n');
@@ -93,7 +95,8 @@ export class R2 {
       if (final) throw new Error('R2 request failed or timed out (no automatic retry)');
       throw again('R2 request failed or timed out');
     }
-    if (!response.ok && !(method === 'HEAD' && response.status === 404)) {
+    // (a HEAD, or an object's GET, that finds nothing is an answer: absent)
+    if (!response.ok && !((method === 'HEAD' || (method === 'GET' && key)) && response.status === 404)) {
       await response.body?.cancel();
       if (final) throw new Error(`R2 ${method} refused (HTTP ${response.status}); no automatic retry`);
       if (response.status === 429 || response.status >= 500) throw again(`R2 ${method} refused (HTTP ${response.status})`);
@@ -165,10 +168,14 @@ export class R2 {
     return value;
   }
   // (an object's SHA-256 from its bytes, read whole (at most a preview file's 16 MiB), for an object stored without the
-  //  publisher's signed digest, as one put there by hand is; the read and its body tried again together, as a listing's)
+  //  publisher's signed digest, as one put there by hand is; the read and its body tried again together, as a listing's.
+  //  null when it is gone, or stored with a Content-Encoding: then what a download gets isn't these bytes, and fetch
+  //  would hand back decoded ones, so no hash of it can stand for the served file)
   async contentSha256(key, check) {
     return this.retrying('GET', key, async () => {
       const response = await this.once('GET', key, {}, Buffer.alloc(0), undefined, undefined, false);
+      const encoding = (response.headers.get('content-encoding') ?? '').trim().toLowerCase();
+      if (response.status === 404 || (encoding !== '' && encoding !== 'identity')) { await response.body?.cancel(); return null; }
       const reader = response.body.getReader();
       const hash = createHash('sha256');
       let size = 0;
