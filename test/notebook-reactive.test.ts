@@ -1058,3 +1058,23 @@ test("follow-ups: a reader that ran before a writer in the same run reruns, its 
   assert.deepEqual(nb.log.filter((e) => !e.startsWith("forget:")), ["c0", "c1", "c0"]);
   assert.equal(rep.ran.length, 3);
 });
+
+test("page-order scoping, Sage, through the page's analysis wire: an ordinary u, var('u'), an except alias, then u (Codex on #5599)", async () => {
+  // (the page's analyses cross src/analysis-wire.ts, unbinds and injects with them; the renamer is the Sage one)
+  const { analysisToWire, analysisFromWire } = await import("../src/analysis-wire");
+  const cells: CellInfo[] = ["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"].map((code, i) => ({ id: `c${i}`, code, manual: false }));
+  const ran: string[] = [];
+  const r = new Reactive({
+    cells: () => cells,
+    analyze: async (code) => analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(analyzeCell(code, "c", { mode: "sage" }))))),
+    execute: async (id) => { ran.push(id); return { ok: true, ms: 1 }; },
+    forget: async () => {},
+    status: () => {},
+    rename: async (q: any) => { const m = renameRedefinitions(q.cells, q.name, new Set(q.taken), "sage", SCOPE_SEP); return m ? [...m] : null; },
+  });
+  r.budget = Infinity;
+  await r.load();
+  const rep = await r.runAll();
+  assert.deepEqual(rep.errors, {});
+  assert.deepEqual(ran, ["c0", "c1", "c2", "c3"]);
+});
