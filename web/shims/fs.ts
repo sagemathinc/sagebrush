@@ -67,7 +67,8 @@ import { listingEpoch } from "../../src/runtime/listing-epoch";
 // any of them: each stat, listing, open, read, write and change is one request on the command's file channel
 // (web/term-sync.ts), and a change succeeds only once the page has committed it.  A descriptor holds the file's
 // identity and revision (fid, rev) and its position, never its bytes, so a refused or failed request changes nothing
-// here.  Notebooks never call mediate(): their shim is the one above and below, unchanged.
+// here.  A notebook calls mediate() only inside a cocalc.ai project (web/worker.ts {projectFiles}, the Jan 4 plan's
+// S10), its files then the project's; any other notebook's shim is the one above and below, unchanged.
 export interface MediatedChannel {
   request(h: { op: string; args: Record<string, unknown> }, opts?: { body?: Uint8Array; max?: number }): { bytes: Uint8Array } | { json: any };
 }
