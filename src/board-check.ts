@@ -329,8 +329,11 @@ export async function boardCheck(argv: string[]): Promise<number> {
     say(`${file}: ${e?.code === "ENOENT" ? "no such file" : e?.message ?? e}`);
     return 1;
   }
-  // (math typeset as `board render` typesets it, for the sizes of notes with formulas)
-  const math = text.includes("$") ? (await import("./board-math")).texSvg : undefined;
+  // (math typeset as `board render` typesets it, for the sizes of notes with formulas: decided, as render decides,
+  //  on the board's decoded strings, so a "$" written \u0024 counts too)
+  let decoded = "";
+  try { decoded = JSON.stringify(JSON.parse(text)); } catch { /* not JSON: checkText says so */ }
+  const math = decoded.includes("$") ? (await import("./board-math")).texSvg : undefined;
   const { problems, doc } = checkText(text, { math });
   // the code items, as the board runs them
   let code: { mode: string; items: any[] } | null = null, notRun: string | null = null;

@@ -357,3 +357,12 @@ test("a stadium or circle whose round ends cut its text at the size it is given:
     "warning nodes[3]: this stadium's text doesn't fit within it at 200 × 203, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider",
   ]);
 });
+
+test("board check: math in a round note typeset as board render typesets it, its \"$\" written as itself or \\u0024 alike", () => {
+  // (a formula taller than its 200 × 60 stadium: cut, said; decided on the board's strings, not the file's bytes)
+  const board = (dollar: string) => `{"format":"sagebrush-board","version":1,"nodes":[{"id":"m","shape":"stadium","w":200,"h":60,"text":"${dollar}\\\\rule{10em}{10em}${dollar}"}]}`;
+  const out = (name: string, dollar: string) => JSON.parse(run(["board", "check", "--no-run", "--json", file(name, board(dollar))]).stdout).problems;
+  const plain = out("plain.board.json", "$"), escaped = out("escaped.board.json", "\\u0024");
+  assert.deepEqual(plain.map((p: any) => p.path), ["nodes[0]"]);
+  assert.deepEqual(escaped, plain);
+});
