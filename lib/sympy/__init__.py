@@ -103,6 +103,24 @@ class Float(float):
         return Float(abs(float(self)))
 
 
+def _round53(f):
+    """A Fraction rounded to 53 significant bits, to nearest with ties to
+    even, with no bound on its exponent (mpmath's rounding of a Float)."""
+    from fractions import Fraction
+    if f == 0:
+        return f
+    a = abs(f)
+    e = a.numerator.bit_length() - a.denominator.bit_length()
+    if Fraction(2) ** e > a:
+        e -= 1
+    scale = Fraction(2) ** (52 - e)
+    q, r = divmod(a.numerator * scale.numerator, a.denominator * scale.denominator)
+    d = a.denominator * scale.denominator
+    if 2 * r > d or (2 * r == d and q % 2):
+        q += 1
+    return (q / scale) if f > 0 else -(q / scale)
+
+
 def _float_op(name):
     f = getattr(float, name)
 
@@ -117,11 +135,14 @@ def _float_op(name):
             return Integer(0) if r == 0 else Float(r)
         if name == "__truediv__" and isinstance(other, Expr) and not other._e.variables() and other._e.is_numeric():
             q = _frac(other._e)
-            if q:
-                # (a Float over a rational divides by the rational's nearest float, as SymPy's Float division:
-                # Float(0.3) / Rational(1, 5) is 1.4999999999999998; SymPy's other mixed operations are exact)
-                r = float(self) / float(q)
-                return Integer(0) if r == 0 else Float(r)
+            if q and float(self) == float(self) and abs(float(self)) != float("inf"):
+                # (a Float over a rational divides by the rational rounded to 53 bits, the quotient rounded to 53
+                # bits, as SymPy's Float division: Float(0.3) / Rational(1, 5) is 1.4999999999999998; SymPy's
+                # other mixed operations are exact.  Outside a float's normal range, the exact path below.)
+                from fractions import Fraction
+                r = _round53(Fraction(float(self)) / _round53(q))
+                if r == 0 or 2.2250738585072014e-308 <= abs(r) <= 1.7976931348623157e308:
+                    return Integer(0) if r == 0 else Float(float(r))
         return NotImplemented
     op.__name__ = name
     return op
