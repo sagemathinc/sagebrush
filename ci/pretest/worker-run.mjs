@@ -41,7 +41,7 @@ export function redact(text, max = DETAIL_MAX) {
   s = s.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
   s = s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
-    .replace(/\b(token|access_token|password|passwd|secret|key)=\S*/gi, "$1=[redacted]")
+    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d))=\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*\S+(\s+\S+)?/gi, "$1: [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
   const b = Buffer.from(s, "utf8");

@@ -20,6 +20,25 @@ printf 'restrict,command="/opt/pretest/ssh-entry.py" %s\n' "$pub" > /etc/ssh/pre
 chown root:pretest /etc/ssh/pretest/authorized_keys
 chmod 0640 /etc/ssh/pretest/authorized_keys
 
+# (the resolver ready before the controller is told the VM is: the controller checks the rules and starts the run as
+#  soon as the host key is published, and on Dec 7 a resolver not yet settled failed both, check-rules' resolver items
+#  and the run's fetch ("Could not resolve host"). Three gates, all of them, waited for at most 90 s: resolv.conf is
+#  resolved's stub, every link and global DNS server is one of the public resolvers bake.sh set (never the metadata
+#  address), and github.com resolves. Otherwise no host key is published, so the controller's ready() times out and
+#  the VM is replaced: fail closed. Which gate failed goes to the console only. check-rules.sh still checks the same
+#  resolver conditions, unchanged, before every run: this waits, it doesn't replace that check)
+gate=""
+dns_ready() {
+  grep -q '^nameserver 127.0.0.53$' /etc/resolv.conf || { gate="resolv.conf isn't the stub"; return 1; }
+  local servers
+  servers=$(resolvectl dns 2>/dev/null | sed 's/^[^:]*://' | tr ' ' '\n' | grep -v '^$' || true)
+  [ -n "$servers" ] || { gate="no DNS server yet"; return 1; }
+  if printf '%s\n' "$servers" | grep -qvE '^(1\.1\.1\.1|8\.8\.8\.8)$'; then gate="a DNS server other than the public resolvers"; return 1; fi
+  getent hosts github.com >/dev/null || { gate="github.com doesn't resolve"; return 1; }
+}
+for _ in $(seq 1 45); do dns_ready && break; sleep 2; done
+dns_ready || { echo "pretest-boot: the resolver wasn't ready in 90 s ($gate): no host key" >&2; exit 1; }
+
 hk=$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)
 curl "${H[@]}" -X PUT --data "$hk" "$MD/guest-attributes/pretest/hostkey" >/dev/null
 echo "pretest-boot: ready"
