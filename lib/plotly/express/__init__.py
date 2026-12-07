@@ -237,9 +237,22 @@ class _Trace:
         self._json_snapshot = tuple(repr(v) for v in (x, y, z))
 
     def update(self, dict1=None, overwrite=False, **kwargs):
-        """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width)."""
-        _update(self, dict1, overwrite)
-        _update(self, kwargs, overwrite)
+        """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
+        overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
+        either, and the paths into it (line_width) are set after, in whatever order they were given."""
+        if not overwrite:
+            _update(self, dict1, False)
+            _update(self, kwargs, False)
+            return self
+        items = [(k, v) for part in (dict1, kwargs) if part is not None for k, v in part.items()]
+        for part in (dict1, kwargs):
+            for key in part or ():
+                _resolve(self, key)
+        first = [i for i, (k, _) in enumerate(items) if isinstance(k, str) and k in _COMPOUNDS]
+        for i in first + [i for i in range(len(items)) if i not in first]:
+            key, value = items[i]
+            holder, name, node, path = _resolve(self, key)
+            _set(holder, name, value, True, path, node)
         return self
 
     @property
