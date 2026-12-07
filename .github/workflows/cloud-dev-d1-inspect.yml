@@ -26,11 +26,13 @@ on:
 
 permissions: {}
 
-# (cloud-dev.yml's own lock, so this can never overlap a deploy's D1 step on the same database; GitHub keeps one pending
-#  run per group, so a dispatch here while a deploy is queued can replace that queued run, which is then dispatched again:
-#  run this only when no cloud-dev run is queued or running; TESTS' HOLD on #5972)
+# (its own group, never cloud-dev's: GitHub keeps one pending run per group, so sharing cloud-dev.yml's lock let a dispatch
+#  here replace a queued deploy (Codex #5972 final round).  The overlap with a deploy's D1 step is closed instead by the
+#  guard in mark-applied: no cloud-dev run may be active (queued, in_progress, waiting, requested, pending, each by its
+#  total_count, as cloud-dev-tick.yml counts them), checked before the bookmark and again right before the write; the
+#  write itself is one batch of seconds, and a deploy reaches its D1 step only after its build.  Inspect only reads.)
 concurrency:
-  group: cloud-dev
+  group: cloud-dev-d1
   cancel-in-progress: false
 
 jobs:
@@ -41,6 +43,7 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -48,6 +51,7 @@ jobs:
       NO_COLOR: "1"
       CF_SEND_TELEMETRY: "false"
       MODE: ${{ inputs.mode }}
+      GH_TOKEN: ${{ github.token }}
       NAMES: ${{ inputs.names }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -68,6 +72,14 @@ jobs:
           # run cf, its output scanned before it is printed; $1: the output's name
           run() { local out="$T/$1"; shift; local rc=0; cf "$@" > "$out" 2> "$out.err" || rc=$?; node web/cloud/deploy/scan-log.mjs "$out" "$out.err"; echo "== $(basename "$out") (rc $rc)"; cat "$out" "$out.err"; return "$rc"; }
           fleet=$(awk '$1 == "fleet" { print $2 }' "$T/ids")
+          # (no cloud-dev run active, so no deploy's D1 step can run beside the write; each status by its total_count)
+          no_deploy() {
+            local s c
+            for s in queued in_progress waiting requested pending; do
+              c=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count)
+              [ "$c" = 0 ] || { echo "::error::a cloud-dev run is $s ($c): mark-applied waits until none is active"; return 1; }
+            done
+          }
           if [ "$MODE" = inspect ]; then
             while read -r db id; do
               run "$db-schema" d1 query "$id" --sql "$(node web/cloud/deploy/d1-inspect.mjs schema-sql)"
@@ -78,6 +90,7 @@ jobs:
           elif [ "$MODE" = mark-applied ]; then
             [ -n "$fleet" ] || { echo "::error::DEV has no fleet database (FLEET_DB_ID.dev is empty)"; exit 1; }
             node web/cloud/deploy/d1-inspect.mjs mark-sql "$NAMES" > "$T/mark.sql"
+            no_deploy
             # (the undo first: a restore to this bookmark puts the database back as it was)
             run fleet-bookmark d1 time-travel get-bookmark "$fleet"
             # (the before check reads only: sqlite_master, then the table's names; cf's own list would create its table)
@@ -91,6 +104,7 @@ jobs:
             fi
             mkdir "$T/files" && cp web/cloud/fleet/migrations/*.sql "$T/files/"
             echo "== the write"; cat "$T/mark.sql"
+            no_deploy
             run fleet-write d1 query "$fleet" --sql "$(cat "$T/mark.sql")"
             run fleet-after d1 migrations list "$fleet" --dir "$T/files"
             node web/cloud/deploy/d1-inspect.mjs mark-check after "$NAMES" "$T/fleet-after"

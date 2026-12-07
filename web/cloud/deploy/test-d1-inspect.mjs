@@ -132,10 +132,18 @@ test("mark-applied after: cf's pending list exactly the files past the names", (
   assert.match(r.stderr, /mark-applied after: pending after is/);
 });
 
-test("the workflow holds cloud-dev.yml's own lock (group cloud-dev, never cancelling), so it can't overlap a deploy's D1 step", () => {
+test("the workflow: its own lock (never cloud-dev's, so it can't replace a queued deploy), and mark-applied's no-deploy guard before the bookmark and right before the write", () => {
   const wf = readFileSync(ROOT + ".github/workflows/cloud-dev-d1-inspect.yml", "utf8");
-  const dev = readFileSync(ROOT + ".github/workflows/cloud-dev.yml", "utf8");
   const lock = /\nconcurrency:\n {2}group: (\S+)\n {2}cancel-in-progress: (\S+)\n/;
-  assert.deepEqual(lock.exec(wf)?.slice(1), ["cloud-dev", "false"]);
-  assert.equal(lock.exec(dev)?.[1], lock.exec(wf)?.[1]);
+  assert.deepEqual(lock.exec(wf)?.slice(1), ["cloud-dev-d1", "false"]);
+  assert.notEqual(lock.exec(wf)?.[1], lock.exec(readFileSync(ROOT + ".github/workflows/cloud-dev.yml", "utf8"))?.[1]);
+  // (the guard counts every active status of cloud-dev.yml's runs and fails on any)
+  assert.match(wf, /for s in queued in_progress waiting requested pending; do\n\s+c=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/actions\/workflows\/cloud-dev\.yml\/runs\?status=\$s&per_page=1" --jq \.total_count\)\n\s+\[ "\$c" = 0 \] \|\| \{/);
+  // (called after mark-sql and before the bookmark, and again on the line right before the write)
+  const mark = wf.slice(wf.indexOf('elif [ "$MODE" = mark-applied ]'));
+  const at = (x) => mark.indexOf(x);
+  assert.ok(at("mark-sql") < at("no_deploy") && at("no_deploy") < at("get-bookmark"), "the guard before the bookmark");
+  assert.match(mark, /\n\s+no_deploy\n\s+run fleet-write d1 query/);
+  assert.match(wf, /\n {6}actions: read\n/);
+  assert.doesNotMatch(wf, /actions: write|contents: write/);
 });
