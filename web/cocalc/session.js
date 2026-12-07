@@ -48,6 +48,12 @@ export async function openSession(o) {
   const setTimer = o.setTimer ?? ((f, ms) => setTimeout(f, ms));
   const clearTimer = o.clearTimer ?? ((t) => clearTimeout(t));
   const hub = o.hub ?? "https://cocalc.ai";
+  // (the token goes to whatever host the hub names, so only an https host under the hub's own domain is accepted)
+  const hubHost = new URL(hub).hostname;
+  const hostOk = (h) => {
+    try { const u = new URL(h?.connect_url); return u.protocol === "https:" && (u.hostname === hubHost || u.hostname.endsWith(`.${hubHost}`)); }
+    catch { return false; }
+  };
 
   // (2.2 step 1: the fragment is read and removed before any request)
   const frag = readFragment(o.location.hash);
@@ -78,6 +84,7 @@ export async function openSession(o) {
   let cur = null; // {token, exp_ms, sid, project, account, host, path}
   const adopt = (r, first) => {
     if (!r || typeof r.token !== "string" || !Number.isFinite(r.exp)) throw fault("OFFLINE", "malformed answer");
+    if (r.host !== undefined && !hostOk(r.host)) throw fault("OFFLINE", "a host outside the hub's domain", { reason: "HOST_REFUSED" });
     // (exp is ms since the epoch; a renew answers only token, exp and host, so the rest carries over)
     const next = { token: r.token, exp_ms: r.exp, sid: r.sid ?? cur?.sid, project: r.project ?? cur?.project,
       account: r.account ?? cur?.account, host: r.host ?? cur?.host, path: first ? r.path ?? frag?.path ?? "" : cur?.path };
@@ -199,10 +206,14 @@ export async function openSession(o) {
     ch.onmessage = async (m) => {
       const d = m?.data;
       // (only while this re-auth is pending, and only a code for this project, 2.5)
-      if (!waiting || d?.kind !== "reauth-code" || d.project !== projectId || typeof d.code !== "string") return;
+      if (!waiting || waiting.claimed || d?.kind !== "reauth-code" || d.project !== projectId || typeof d.code !== "string") return;
+      waiting.claimed = true; // (before the exchange's await: a second quick code isn't exchanged too)
       try {
         const r = await post("/api/sagebrush/exchange", { code: d.code, verifier: v.verifier });
-        if (r?.project?.id !== projectId || (cur.account?.account_id && r?.account?.account_id && r.account.account_id !== cur.account.account_id))
+        // (the same project and the same account, by id: wire contract v1.1 returns account.account_id; an answer
+        //  without it is refused, 2.5)
+        const id = r?.account?.account_id;
+        if (r?.project?.id !== projectId || typeof id !== "string" || id !== cur.account?.account_id)
           return done(fault("AUTH_LAPSED", "another project or account"));
         const moved = adopt(r, false);
         lapsed = false; lapseReason = null;

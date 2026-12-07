@@ -19,7 +19,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const timers = new Map(); let tid = 0;
   const w = {
     log: [], requests: [], hosts: [], opened: [], replaced: [], answers: {}, wire: {},
-    tokenN: 0, host: { id: "host-a", connect_url: "https://host-a.example" },
+    tokenN: 0, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" },
     now: () => t,
     setTimer: (f, ms) => { timers.set(++tid, { f, at: t + ms }); return tid; },
     clearTimer: (id) => timers.delete(id),
@@ -117,7 +117,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(lapses.length === 0 && w.requests.filter((r) => r.url.endsWith("/renew")).length === 4, "renew with no answer: retried after 1 s and 5 s, no lapse");
   // (the host moved: reconnect, and say so)
   const moves = []; session.on("placementChanged", (h) => moves.push(h));
-  w.host = { id: "host-b", connect_url: "https://host-b.example" };
+  w.host = { id: "host-b", connect_url: "https://host-b.cocalc.test" };
   await w.advance(900_000);
   ok(moves[0] === "host-b" && w.hosts.at(-1).host.id === "host-b" && w.hosts.at(-2).closed && session.placementRevision() === "host-b", "renew to another host: placementChanged, the old connection closed, a new one opened", moves);
   // (a dead sid: lapse once, calls refused, nothing renewed further)
@@ -165,7 +165,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const r = await files.read("a");
   ok(w.requests.length === before + 1 && w.requests.at(-1).url.endsWith("/renew") && w.hosts.length === conns + 1 && r.token === `tok-${w.tokenN}`, "TOKEN_EXPIRED: renewed, reconnected, retried once with the new token", r);
   // (a stale placement, and the host moved: the retry goes to the new host)
-  w.host = { id: "host-c", connect_url: "https://host-c.example" };
+  w.host = { id: "host-c", connect_url: "https://host-c.cocalc.test" };
   w.wire.writeIfUnchanged = [{ err: { code: "PLACEMENT_STALE" } }];
   const wr = await files.writeIfUnchanged("a", new Uint8Array([1]), "s0").catch((x) => x);
   ok(w.hosts.at(-1).host.id === "host-c" && w.hosts.at(-2).closed, "PLACEMENT_STALE: renewed to the new host and reconnected", wr);
@@ -205,6 +205,35 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(rn === undefined, "rename: nothing returned");
   const echoed = await w.hosts.at(-1).rename("x", "y", {});
   ok(JSON.stringify(echoed.args) === JSON.stringify(["x", "y", {}]), "rename's wire args: from, to, {ifVersion?}");
+}
+
+// ---- the host the token is sent to: https, under the hub's domain
+{
+  for (const [url, what] of [["http://host-a.cocalc.test", "http"], ["https://evil.example", "another domain"], ["https://cocalc.test.evil.example", "a look-alike suffix"], ["https://evilcocalc.test", "a name ending in the hub's without a dot"], ["not a url", "not a URL"]]) {
+    const w = world();
+    w.host = { id: "h", connect_url: url };
+    const e = await w.open().catch((x) => x);
+    ok(e.code === "OFFLINE" && e.reason === "HOST_REFUSED" && w.hosts.length === 0, `exchange naming ${what}: refused, nothing connects`, e);
+  }
+  const w = world();
+  const { files, session } = await w.open();
+  w.host = { id: "h2", connect_url: "https://evil.example" };
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  ok(w.hosts.length === 1 && !w.hosts[0].closed && session.placementRevision() === "host-a", "a renew naming another domain: not adopted, the connection kept");
+}
+
+// ---- two quick re-auth codes: only the first is exchanged
+{
+  const w = world();
+  const { session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  const p = session.reauth();
+  const ch = w.channel(`sb-cocalc:${PROJECT}`);
+  ch.postMessage({ kind: "reauth-code", code: "Q1", project: PROJECT });
+  ch.postMessage({ kind: "reauth-code", code: "Q2", project: PROJECT });
+  await p;
+  ok(w.requests.filter((r) => r.body.code === "Q1").length === 1 && !w.requests.some((r) => r.body.code === "Q2"), "two codes in quick succession: the first exchanged, the second not");
 }
 
 // ---- the kill switch: renew paused for 5 minutes, not lapsed
@@ -257,9 +286,14 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "t-x", exp: 9e9, project: { id: PROJECT }, account: { account_id: "22222222-2222-4222-8222-222222222222" }, host: w.host } }];
   w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R2", project: PROJECT });
   ok(await code(p2) === "AUTH_LAPSED" && session.lapsed, "a code that answers for another account: rejected, still lapsed");
+  // (an answer with no account id: refused too)
+  const p2b = code(session.reauth());
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "t-y", exp: 9e12, project: { id: PROJECT }, account: { name: "Student" }, host: w.host } }];
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R3", project: PROJECT });
+  ok(await p2b === "AUTH_LAPSED" && session.lapsed, "a code that answers with no account id: rejected, still lapsed");
   // (the window closed with no code)
   const p3 = code(session.reauth());
-  w.opened[2].closed = true;
+  w.opened.at(-1).closed = true;
   await w.advance(3000);
   ok(await p3 === "AUTH_LAPSED", "the window closed without a code: reauth rejects AUTH_LAPSED");
   w.blockWindows = true;
