@@ -13,7 +13,7 @@
 // The approve is a signed write, the signer origin's alone (signer-session-gate-d1.md §3): only under the signer's deps
 // (person.ts PersonDeps.signedWrites); on the public path it is 403 signer_required before its body is read. The lookup binds
 // nothing and stays on both origins.
-import { loadChain, pairHost, type WriterCore } from "./writers.ts";
+import { HOST_ROWS_MAX, HOSTS_MAX, loadChain, pairHost, type WriterCore } from "./writers.ts";
 import { bucket, type D1 } from "./store.ts";
 import { reauthCovers, type PersonDeps, type PersonSession } from "./person.ts";
 
@@ -89,8 +89,8 @@ const json = (status: number, value: unknown) => new Response(JSON.stringify(val
 const refusal = (code: string, extra: Record<string, unknown> = {}) => json(STATUS[code] ?? 500, { error: code, ...extra });
 const bare = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
 const utf8 = new TextEncoder(), utf8d = new TextDecoder("utf-8", { fatal: true });
-class Refused extends Error { constructor(readonly code: string) { super(code); } }
-const no = (code: string): never => { throw new Refused(code); };
+class Refused extends Error { constructor(readonly code: string, readonly extra: Record<string, unknown> = {}) { super(code); } }
+const no = (code: string, extra?: Record<string, unknown>): never => { throw new Refused(code, extra); };
 const codeOf = (e: unknown) => { const c = (e as { code?: unknown })?.code; return typeof c === "string" ? c : null; };
 
 /** Whether `name` is the schema's display name (the approval and certificate carry it). */
@@ -134,7 +134,7 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
     if (path === LOOKUP) return await lookup(db, core, codeKey, now, s.account, (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64), body);
     return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, body);
   } catch (e) {
-    if (e instanceof Refused) return refusal(e.code);
+    if (e instanceof Refused) return refusal(e.code, e.extra);
     const code = codeOf(e);
     if (code && Object.hasOwn(STATUS, code)) return refusal(code, code === "clock_skew" ? { now_ms: now() } : {});
     // (a missing table, a failed batch, a seam's throw: never a 500 with details)
@@ -169,7 +169,7 @@ async function verifySig(core: PairingCore, aud: string, now: number, target: st
 /**
  * Spend a pairing request's nonce: this host's old nonces pruned, then the insert if absent; false: a replay. The same
  * batch refreshes a gpu-course host's liveness (migration 0019), but only when `signKey`, the key the request's signature
- * verified with, is the key the host is paired with: a pair request carries a key of its own choosing, so anyone can
+ * verified with, is the key of the host's live (unrevoked) pairing: a pair request carries a key of its own choosing, so anyone can
  * sign one for any host id, and only the paired key may keep a pairing alive. As in store.ts spendRequestNonce: only a
  * nonce spent now, never an expired row.
  */
@@ -178,7 +178,7 @@ async function spendNonce(db: D1, host: string, nonce: string, now: number, sign
     db.prepare("DELETE FROM fleet_pairing_nonces WHERE host = ?1 AND created_ms < ?2").bind(host, now - NONCE_KEEP_MS),
     db.prepare("INSERT OR IGNORE INTO fleet_pairing_nonces (host, nonce, created_ms) VALUES (?1, ?2, ?3)").bind(host, nonce, now),
     db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?3 WHERE host = ?1 AND expired_ms IS NULL AND seen_ms < ?3" +
-      " AND EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = ?1 AND h.fleet = fleet_host_liveness.fleet AND h.sign_key = ?4)" +
+      " AND EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = ?1 AND h.fleet = fleet_host_liveness.fleet AND h.sign_key = ?4 AND h.revoked = 0)" +
       " AND EXISTS (SELECT 1 FROM fleet_pairing_nonces WHERE host = ?1 AND nonce = ?2 AND created_ms = ?3)").bind(host, nonce, now, signKey),
   ]);
   return (res[1]?.meta?.changes ?? 0) === 1;
@@ -408,7 +408,8 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   if (hooks.afterPair) await hooks.afterPair();
   // 6. the release, only while the claim is still this approve's
   await release(db, claim, p.pairing, "ok" in paired ? fleet : null);
-  if (!("ok" in paired)) no(paired.refused);
+  // (a full fleet says which cap it hit: its live hosts, or every row it has kept, revoked ones included)
+  if (!("ok" in paired)) no(paired.refused, paired.cap ? { cap: paired.cap, max: paired.cap === "live_hosts" ? HOSTS_MAX : HOST_ROWS_MAX } : {});
   return json(200, { host: p.host, fleet });
 }
 

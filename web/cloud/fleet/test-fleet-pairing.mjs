@@ -183,7 +183,26 @@ let happy;
   X.body = () => ({ host: h.host, sign_key: core.b64(X.K.raw), enc_key: core.b64(h.encRaw), fingerprint: X.fingerprint, name: h.name });
   await ask(X);
   ok((await seen()) === old, "LV-3: a pair request for its id under another key refreshes nothing");
+  // (its pairing revoked: its own key's poll refreshes nothing either; restored after, for the rows below that use it)
+  await db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1").bind(h.host).run();
+  await pollOf(h, pairing);
+  ok((await seen()) === old, "LV-4: a revoked pairing's own poll refreshes nothing");
+  await db.prepare("UPDATE fleet_hosts SET revoked = 0 WHERE host = ?1").bind(h.host).run();
   await db.prepare("DELETE FROM fleet_host_liveness WHERE host = ?1").bind(h.host).run();
+}
+
+// ---- HC: a full fleet's approve says which cap it hit: its live hosts, or every row it has kept
+{
+  const f = await fleetOf();
+  const fill = async (n, revoked) => { for (let i = 0; i < n; i++) await db.prepare("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?3, ?4)").bind(core.newId(), f.fleet, core.b64(core.random(32)), revoked).run(); };
+  const approve = async () => { const { h, pairing } = await asked("lab-box"); return approveAs(f, { pairing, approval: await approvalOf(f, h, pairing), cert: await certOf(f, h) }); };
+  await fill(64, 0);
+  let r = await approve();
+  ok(r.json?.error === "limit" && r.json.cap === "live_hosts" && r.json.max === 64, "HC-1: 64 live hosts: limit, cap live_hosts, max 64", r.json);
+  await db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE fleet = ?1").bind(f.fleet).run();
+  await fill(256 - 64, 1);
+  r = await approve();
+  ok(r.json?.error === "limit" && r.json.cap === "host_rows" && r.json.max === 256, "HC-2: 256 rows, none live: limit, cap host_rows, max 256", r.json);
 }
 
 // ---- R: the request
