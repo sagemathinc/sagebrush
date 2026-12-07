@@ -31,7 +31,7 @@ test("a loop's condition failing when checked again is said at the loop, and a r
   assert.match(r.stdout, /after\n$/);
 });
 
-test("a function's frames cost it no nesting: 88 ifs inside a function in a file run as before", () => {
+test("a function's frames cost it no nesting: 88 ifs inside a function, or 86 in three nested ones, in a file run as before", () => {
   // (the frames come from the error's traceback, not a handler around the body, which took one more level)
   const { spawnSync } = require("node:child_process");
   const { mkdtempSync, writeFileSync, rmSync } = require("node:fs");
@@ -44,6 +44,13 @@ test("a function's frames cost it no nesting: 88 ifs inside a function in a file
     const r = spawnSync(process.execPath, [CLI, "--magma", file], { encoding: "utf8", timeout: WALL(60000) });
     assert.equal(r.stdout, "7\n", r.stderr);
     assert.equal(r.status, 0);
+    // (functions defined in functions: their handlers dropped too, not only the outermost one's; Codex on #5585)
+    const nested = join(dir, "nested.m");
+    writeFileSync(nested, "function f1()\nfunction f2()\nfunction f3()\n" + "if true then\n".repeat(86) + "return 7;\n" +
+      "end if;\n".repeat(86) + "end function;\nreturn f3();\nend function;\nreturn f2();\nend function;\nprint f1();\n");
+    const r2 = spawnSync(process.execPath, [CLI, "--magma", nested], { encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r2.stdout, "7\n", r2.stderr);
+    assert.equal(r2.status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
