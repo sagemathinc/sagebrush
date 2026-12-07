@@ -71,11 +71,13 @@ class Matrix(object):
     def jacobian(self, X):
         """The Jacobian of this vector of functions with respect to the
         symbols X (a Matrix or a list): row i holds f_i's derivatives."""
+        # (each a row or a column, as SymPy checks them; an empty list is SymPy's 0x0 Matrix, refused too)
         if self.rows != 1 and self.cols != 1:
-            raise TypeError("jacobian: this Matrix is not a vector")
+            raise TypeError("``self`` must be a row or a column matrix")
         vs = list(X)
-        if isinstance(X, Matrix) and X.rows != 1 and X.cols != 1:
-            raise TypeError("jacobian: the symbols are not a vector")
+        shape = X.shape if isinstance(X, Matrix) else (len(vs), 1) if vs else (0, 0)
+        if shape[0] != 1 and shape[1] != 1:
+            raise TypeError("X must be a row or a column matrix")
         return Matrix([[_s.diff(f, v) for v in vs] for f in self])
 
     def __eq__(self, other):

@@ -31,6 +31,30 @@ print(m, round(m, 4), float(m) > 0)
   ].join("\n"));
 });
 
+test("sympy: jacobian's arguments checked as SymPy 1.14's: each a row or a column, an empty one refused", () => {
+  const out = py(`
+from sympy import Matrix
+from sympy.abc import X, Y
+print(Matrix([X]).jacobian([X]).shape, Matrix([X*Y, X]).jacobian(Matrix([[X, Y]])).shape, Matrix([[X, Y]]).jacobian((X,)).shape)
+for f, a in ((Matrix([X]), []), (Matrix([X]), ()), (Matrix([X]), Matrix([])), (Matrix([X]), Matrix([[X, Y], [X, Y]])),
+             (Matrix([]), [X]), (Matrix([[X, Y], [Y, X]]), [X])):
+    try:
+        f.jacobian(a)
+    except TypeError as e:
+        print("TypeError", e)
+`);
+  assert.equal(out, [
+    "(1, 1) (2, 2) (2, 1)",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError X must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
+    "TypeError ``self`` must be a row or a column matrix",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: Matrix jacobian, subs with a list of pairs, and a NumPy array of the result", () => {
   const out = py(`
 import numpy as np
