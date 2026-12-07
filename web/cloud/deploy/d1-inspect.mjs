@@ -9,8 +9,8 @@
 //   node web/cloud/deploy/d1-inspect.mjs rows-sql <cf stdout> -> one "<table>\t<SELECT>" line per allowlisted table in it
 // And one write, mode mark-applied (fleet2's plan, the coordinator's OK, Dec 7 2026): record fleet migration files as
 // applied in cf's own migrations table, never running a file.  Only DEV's fleet database; only a prefix of the fleet
-// migration files in file order (0001 up to some N), each pending before (cf's list) and the pending list after exactly
-// the files past N.  The statements are cf's own (cf 1.0.0-beta.12: its CREATE TABLE IF NOT EXISTS "d1_migrations" and
+// migration files in file order (0001 up to some N), every fleet file pending before (cf's list; nothing recorded yet)
+// and the pending list after exactly the files past N.  The statements are cf's own (cf 1.0.0-beta.12: its CREATE TABLE IF NOT EXISTS "d1_migrations" and
 // one INSERT INTO "d1_migrations" (name) per file), as one batch.
 //   node web/cloud/deploy/d1-inspect.mjs mark-sql <names JSON>               -> the batch's SQL (refuses a non-prefix)
 //   node web/cloud/deploy/d1-inspect.mjs mark-check before|after <names JSON> <cf list stdout>
@@ -61,15 +61,14 @@ export function markNames(raw, files = fleetFiles()) {
 }
 export const markSql = (names) => [CF_CREATE, ...names.map((n) => `INSERT INTO "${CF_TABLE}" (name) values ('${n}');`)].join("\n");
 
-// before: every named file pending; after: pending exactly the files past the names.  listed: parseList's answer.
+// before: pending exactly every fleet file (nothing recorded yet, so the write's result is known in advance); after:
+// pending exactly the files past the names.  A before that would pass with an after bound to fail is refused before the
+// write (TESTS' HOLD on #5972: pending [0001, 0002, 0004] with names [0001, 0002] passed before, then the after failed
+// with the database already changed).  listed: parseList's answer.
 export function markRefusal(phase, names, listed, files = fleetFiles()) {
   if (listed === null) return "cf's list of pending migrations isn't a JSON list of {name}: refused (fail closed)";
-  if (phase === "before") {
-    const missing = names.filter((n) => !listed.includes(n));
-    return missing.length ? `not pending, so already recorded or unknown: ${JSON.stringify(missing)}` : null;
-  }
-  const want = files.slice(names.length);
-  return JSON.stringify(listed) === JSON.stringify(want) ? null : `pending after is ${JSON.stringify(listed)}, not exactly ${JSON.stringify(want)}`;
+  const want = phase === "before" ? files : files.slice(names.length);
+  return JSON.stringify(listed) === JSON.stringify(want) ? null : `pending ${phase} is ${JSON.stringify(listed)}, not exactly ${JSON.stringify(want)}`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

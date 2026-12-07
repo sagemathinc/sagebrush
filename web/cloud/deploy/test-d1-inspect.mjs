@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,7 +74,12 @@ test("mark-applied SQL: cf's own CREATE TABLE IF NOT EXISTS, then one INSERT per
 test("mark-applied checks: each named pending before; after, pending exactly the rest", () => {
   const names = ["0001_a.sql", "0002_b.sql"];
   assert.equal(markRefusal("before", names, FILES, FILES), null);
-  assert.match(markRefusal("before", names, ["0002_b.sql", "0004_d.sql", "0005_e.sql"], FILES), /not pending.*0001_a\.sql/);
+  assert.match(markRefusal("before", names, ["0002_b.sql", "0004_d.sql", "0005_e.sql"], FILES), /pending before is .*not exactly/);
+  // (TESTS' HOLD: a pending set the after would refuse is refused before the write: a file past N already recorded, or
+  //  an unknown extra)
+  assert.match(markRefusal("before", names, ["0001_a.sql", "0002_b.sql", "0004_d.sql"], FILES), /not exactly/);
+  assert.match(markRefusal("before", names, [...FILES, "0006_f.sql"], FILES), /not exactly/);
+  assert.match(markRefusal("before", names, ["0002_b.sql", "0001_a.sql", "0004_d.sql", "0005_e.sql"], FILES), /not exactly/);
   assert.match(markRefusal("before", names, null, FILES), /fail closed/);
   assert.equal(markRefusal("after", names, ["0004_d.sql", "0005_e.sql"], FILES), null);
   assert.match(markRefusal("after", names, ["0002_b.sql", "0004_d.sql", "0005_e.sql"], FILES), /not exactly/);
@@ -91,4 +96,15 @@ test("mark-applied checks: each named pending before; after, pending exactly the
   const r = cli("mark-check", "after", two, join(d, "before"));
   assert.equal(r.status, 1);
   assert.match(r.stderr, /mark-applied after: pending after is/);
+  const b = cli("mark-check", "before", two, join(d, "after"));
+  assert.equal(b.status, 1);
+  assert.match(b.stderr, /mark-applied before: pending before is/);
+});
+
+test("the workflow holds cloud-dev.yml's own lock (group cloud-dev, never cancelling), so it can't overlap a deploy's D1 step", () => {
+  const wf = readFileSync(ROOT + ".github/workflows/cloud-dev-d1-inspect.yml", "utf8");
+  const dev = readFileSync(ROOT + ".github/workflows/cloud-dev.yml", "utf8");
+  const lock = /\nconcurrency:\n {2}group: (\S+)\n {2}cancel-in-progress: (\S+)\n/;
+  assert.deepEqual(lock.exec(wf)?.slice(1), ["cloud-dev", "false"]);
+  assert.equal(lock.exec(dev)?.[1], lock.exec(wf)?.[1]);
 });

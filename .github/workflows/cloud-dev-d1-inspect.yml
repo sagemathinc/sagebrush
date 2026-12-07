@@ -26,8 +26,11 @@ on:
 
 permissions: {}
 
+# (cloud-dev.yml's own lock, so this can never overlap a deploy's D1 step on the same database; GitHub keeps one pending
+#  run per group, so a dispatch here while a deploy is queued can replace that queued run, which is then dispatched again:
+#  run this only when no cloud-dev run is queued or running; TESTS' HOLD on #5972)
 concurrency:
-  group: cloud-dev-d1
+  group: cloud-dev
   cancel-in-progress: false
 
 jobs:
