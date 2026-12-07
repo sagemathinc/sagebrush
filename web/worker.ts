@@ -87,6 +87,7 @@ import { LIMITS_MAX_BYTES, utf8Bytes, type LimitsText } from "../src/limits";
 import { modeOfFlags } from "../src/modes";
 import { useSet, prefetchFor, onPkgUse, SetUnfetched } from "./pkgset-browser";
 import { runCommand, termMessageOf } from "./term-run";
+import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 
 // The files each run reads and writes (the reactive notebook's file edges):
 // sent with its `done` as {files: {reads, writes}}.  (The runtime's own
@@ -236,29 +237,15 @@ const BROKERED = !!(globalThis as any).__SB_BROKERED__;
 let brokerSet: () => void = () => {};
 const brokered = new Promise<void>((r) => (brokerSet = r));
 let ctrl: Int32Array | null = null, chunk: Uint8Array | null = null;
+let viaBroker: ((url: string) => Uint8Array) | null = null;
 function fetchSync(url: string): Uint8Array {
-  if (!ctrl || !chunk) throw new Error("no broker");
-  const parts: Uint8Array[] = [];
-  let off = 0, total = 0;
-  do {
-    Atomics.store(ctrl, 0, 0);
-    postMessage({ brokerFetch: url, offset: off });
-    Atomics.wait(ctrl, 0, 0);
-    if (ctrl[1] !== 1) throw new Error("could not fetch " + url);
-    const n = ctrl[2];
-    total = ctrl[3];
-    parts.push(chunk.slice(0, n));
-    off += n;
-    if (n === 0 && off < total) throw new Error("could not fetch " + url);
-  } while (off < total);
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) out.set(p, (at += p.length) - p.length);
-  return out;
+  if (!viaBroker) throw new Error("no broker");
+  return viaBroker(url);
 }
 function setBroker(b: { ctrl: SharedArrayBuffer; data: SharedArrayBuffer }) {
   ctrl = new Int32Array(b.ctrl);
   chunk = new Uint8Array(b.data);
+  viaBroker = brokerFetcher(ctrl, chunk, (m) => postMessage(m), (globalThis as any).__sbBrokerWaitMs ?? BROKER_WAIT_MS);
   (globalThis as any).__SAGEBRUSH_FETCH_SYNC__ = fetchSync;
   brokerSet();
 }

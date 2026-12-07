@@ -258,6 +258,19 @@ and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
 `trapezoid`, `cumulative_trapezoid` and `simpson`.
 
+`lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
+(`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
+`cfode`, `stoda`, `prja`, `solsy`, `intdy`, `ewset`, `vmnorm` and `fnorm`).
+Its `odeint` driver, infodict, messages and public wrapper follow SciPy's
+`scipy/integrate/_odepackmodule.c` and `_odepack_py.py`, preserving step
+sequences, evaluation counts and results. The pinned source commit is
+`e4e854eaa8f18d807cd3496028e257e36caa93cc`. The LU follows the documented
+partial-pivoting algorithm in an experimentally pinned arithmetic order;
+no OpenBLAS implementation was ported.
+Sagebrush retains critical-time bounds in both directions and allocates
+dense workspace only upon a switch to BDF; those established behaviors
+take precedence where SciPy's wrapper differs.
+
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
@@ -373,6 +386,17 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+### ODEPACK (public domain)
+
+The LSODA solver that `lib/scipy/_lsoda.py` ports through SciPy is
+A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
+Livermore National Laboratory; the 12 November 2003 version at
+https://netlib.org/odepack/). Work performed under the auspices of the
+U.S. Department of Energy by the Lawrence Livermore National Laboratory
+under contract No. W-7405-Eng-48. LLNL states that ODEPACK's solvers
+"are in the public domain and are freely available"
+(https://computing.llnl.gov/projects/odepack).
 
 ### scikit-learn (BSD 3-Clause)
 
@@ -529,6 +553,45 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### SymPy (BSD 3-Clause)
+
+`lib/sympy`'s `symbols` splits its names as SymPy 1.14.0's `symbols` does, ported from `sympy/core/symbol.py`:
+commas, spaces, the escapes for literal characters, the ranges, and when a tuple is returned.
+
+`lib/sympy`'s `round` of an exact number follows SymPy 1.14.0's `Expr.round` (`sympy/core/expr.py`): the
+significant digits of its result and when it is a whole number's Float, as SymPy computes them.
+
+```
+Copyright (c) 2006-2023 SymPy Development Team
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  a. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  b. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  c. Neither the name of SymPy nor the names of its contributors
+     may be used to endorse or promote products derived from this software
+     without specific prior written permission.
+
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
 ```
 
 ### xsf (BSD 3-Clause, SciPy's special-function library)

@@ -1078,6 +1078,8 @@ class Rects(Primitive):
         if lw is not None and lw == 0:
             edge = None
         lw = 0.8 if lw is None else abs(lw)
+        # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
+        edges = o.get("edgecolors")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
             if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
@@ -1088,10 +1090,11 @@ class Rects(Primitive):
             if a is None or b is None:
                 continue
             c = colors[i % len(colors)] if colors else fill
+            e = edges[i % len(edges)] if edges else edge
+            wd = lws[i % len(lws)] if lws else lw
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
-                ' stroke="%s" stroke-width="%s"' % (_esc(edge), "%g" % (lws[i % len(lws)] if lws else lw))
-                if edge and (lws[i % len(lws)] if lws else lw) != 0 else ""))
+                ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if e and e != "none" and wd != 0 else ""))
         return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
@@ -2107,6 +2110,22 @@ def _mpl_scalar_format(vals, vmin=None, vmax=None):
     return labels, text
 
 
+def _strfmt_labels(fmt, vals):
+    """the labels a format string gives the ticks vals, as matplotlib's colorbar format= makes its formatter: '%'
+    formatting (FormatStrFormatter, its hyphen kept) unless the string can't format 0, then str.format with x and
+    pos (StrMethodFormatter, its minus signs U+2212)"""
+    try:
+        fmt % 0
+    except (TypeError, ValueError):
+        try:
+            from matplotlib import rcParams
+            minus = "\u2212" if rcParams["axes.unicode_minus"] else "-"
+        except Exception:
+            minus = "\u2212"
+        return [fmt.format(x=v, pos=i).replace("-", minus) for i, v in enumerate(vals)]
+    return [fmt % v for v in vals]
+
+
 def _mpl_labels(vals, vmin=None, vmax=None):
     """Tick labels as matplotlib's ScalarFormatter writes them (_mpl_scalar_format), without the offset text"""
     return _mpl_scalar_format(vals, vmin, vmax)[0]
@@ -2397,8 +2416,12 @@ class Panel:
         if positions is not None:
             pos = [float(v) for v in positions]
             self._majors[axis] = pos
+            strfmt = self.options.get(axis + "tick_strfmt")
             if labels is not None:
                 labs = [rich(s) for s in labels]
+            elif strfmt is not None:
+                # (a colorbar's format=: its formatter's labels)
+                labs = [rich(s) for s in _strfmt_labels(strfmt, pos)]
             elif mpl and log:
                 # (matplotlib's LogFormatterSciNotation for the ticks set)
                 labs = [_mathdefault_svg(s) for s in _mpl_log_format(pos, lo, hi)]
@@ -2417,11 +2440,22 @@ class Panel:
             self._majors[axis] = every
             labs = [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
             return [(t, s) for t, s in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
+        strfmt = self.options.get(axis + "tick_strfmt")
+        if log and strfmt is not None and self.options.get(axis + "tick_space") and lo > 0:
+            # (a colorbar's format= on a log axis: its LogLocator's decades, those just outside the view too, as the
+            # getters list them, each labelled by its position among them; those in the view drawn)
+            from matplotlib._axes_geometry import _log_decades
+            every = [10.0 ** k for k in _log_decades(lo, hi, self.options[axis + "tick_space"])]
+            self._majors[axis] = every
+            labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
+            return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log:
             t = _log_ticks(lo, hi)
             if len(t) >= 2:
                 # (every major tick: the decades just outside the view too, as matplotlib's LogLocator gives them)
                 self._majors[axis] = [t[0] / 10.0] + t + [t[-1] * 10.0]
+                if strfmt is not None:
+                    return list(zip(t, (rich(s) for s in _strfmt_labels(strfmt, t))))
                 return [(v, _pow10_label(v)) for v in t]
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
@@ -2432,6 +2466,10 @@ class Panel:
                 # (labels set without ticks: by position among the locator's ticks, as matplotlib's FixedFormatter)
                 labs = [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
                 return [(t, s) for t, s in zip(every, labs) if lo - tol <= t <= hi + tol]
+            if strfmt is not None:
+                # (a colorbar's format=: its formatter's labels, no offset text)
+                labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
+                return [(t, x) for t, x in zip(every, labs) if lo - tol <= t <= hi + tol]
             if mpl:
                 # (formatted as the locator gives them, the ticks just outside the view too, as matplotlib's
                 # formatter sees them: the decimals they need count; then the ones in the view drawn)
@@ -2586,28 +2624,30 @@ class Panel:
             left, right = left - el * over / (el + er), right - er * over / (el + er)
         elif over > el + er and el:
             # (the upright room alone floors the plot, which stays 20 units wide from its left margin: the left extra
-            # pushes it right only by the room the right labels leave on the canvas in master's place (each ends 4
-            # units inside its room, an upright one where its measured width ends), so no label drawn whole there moves
-            # off it; if they overflow there, only as far as brings the turned labels, which end 4 units inside their
-            # room, onto the canvas (4 units in at most; nothing beside the canvas's left edge), and by half the room
-            # the right labels, 6 units out, have on the canvas there at most: the plot stays on the canvas and they
-            # keep half of what they show there. A right extra moves nothing)
-            fig = (getattr(self, "_fig", None) or (math.inf,))[0]
-            reach = max(right - 4, self._twin_right(w, h, top, bottom, reach=True))
-            slack = fig - (x + left - el + 20 + reach)
-            left -= el - min(el, slack if slack >= 0 else max(min(el - x, (fig - (x + left - el + 26)) / 2), 0.0))
+            # pushes it right only by the room the right labels drawn whole on the canvas in master's place leave
+            # there (each ends 4 units inside its room, an upright tick label where its measured width ends), so none
+            # of them moves off it; if any overflows there, only as far as brings the turned labels, which end 4 units
+            # inside their room, onto the canvas (4 units in at most; nothing beside the canvas's left edge), and by
+            # half the room the right labels, 6 units out, have on the canvas there at most: the plot stays on the
+            # canvas and the overflowing ones keep half of what they show there. A right extra moves nothing)
+            room = (getattr(self, "_fig", None) or (math.inf,))[0] - (x + left - el + 20)
+            whole = max(self._twin_right(w, h, top, bottom, reach=True, within=room), right - 4 if right - 4 <= room else 0)
+            move = room - whole
+            if right - 4 > room or self._twin_right(w, h, top, bottom, reach=True) > room:
+                move = min(move, max(el - x, 0.0), (room - 6) / 2)
+            left -= el - min(el, max(move, 0.0))
         return left, right
 
-    def _upright_reach(self, yt, lo, hi, log):
+    def _upright_reach(self, yt, lo, hi, log, within=math.inf):
         # (how far beyond its axis a y axis's upright tick labels (major, and minor ones in the view) end, as drawn: 6
-        # units out, their widths as _text_extent measures them; 0 for none)
+        # units out, their widths as _text_extent measures them; those ending within that far only; 0 for none)
         o = self.options
         ts = float(o.get("tick_size", 10.5))
         labs = [s for _, s in yt] if self._ylabels_shown() and not _tick_angle(o.get("ytick_rotation")) else []
         if o.get("yminor") and o.get("yminor_labels") is not False and _tick_angle(o.get("yminor_rotation")) == 0:
             majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
             labs += [lab for v, lab in self._minor_labels("y", majors, lo, hi, log) if min(lo, hi) <= v <= max(lo, hi)]
-        return max([6 + self._text_extent(s, ts)[0] for s in labs if s] + [0])
+        return max([r for r in (6 + self._text_extent(s, ts)[0] for s in labs if s) if r <= within] + [0])
 
     def _right_room(self, yt, lo=None, hi=None, log=False):
         # (a y axis on the right: its tick labels' room, 4 if a twin's are hidden (labelright=False))
@@ -2683,10 +2723,11 @@ class Panel:
             reach += tw._turned_below(tyt, g[2], g[3], g[5])
         return reach
 
-    def _twin_right(self, w, h, top, bottom, upright=False, reach=False):
+    def _twin_right(self, w, h, top, bottom, upright=False, reach=False, within=math.inf):
         # (the right margin: 14, or the room its twins' y axes (matplotlib's twinx, drawn in this panel's plot area)
         # take there, their tick labels and labels with their pads; upright, their tick labels' room as if upright,
-        # as before rotation counted; reach, how far beyond the plot their upright tick labels end, _upright_reach)
+        # as before rotation counted; reach, how far beyond the plot their upright tick labels end (within that far
+        # only), _upright_reach)
         right = 0 if reach else 14
         for tw in self.options.get("twin_room") or ():
             t = tw.options
@@ -2695,7 +2736,7 @@ class Panel:
             g = tw.ranges(max(w - 70, 50), max(h - top - bottom, 50))
             yt = tw.ticks(g[2], g[3], g[5], t.get("yticks"), t.get("yticklabels"), max(3, int(h / 70)), "y")
             if reach:
-                right = max(right, tw._upright_reach(yt, g[2], g[3], g[5]))
+                right = max(right, tw._upright_reach(yt, g[2], g[3], g[5], within))
                 continue
             r = (tw._yroom(yt, g[2], g[3], g[5])[1] if tw._ylabels_shown(False) else 4) if upright else tw._right_room(yt, g[2], g[3], g[5])
             right = max(right, r + (float(t.get("label_size", 12)) + 6 + float(t.get("ylabel_pad", 0))

@@ -69,8 +69,8 @@ WHERE account_hash = ?1 ORDER BY created DESC LIMIT 20`,
 WHERE account_hash = ?1 ORDER BY rowid DESC LIMIT 20`,
   // §4: the audit row of a view, written before anything is read (?1 = now, ?2 = the admin, ?3 = the view,
   // ?4 = the target's hash or NULL, ?5 = the detail or NULL)
-  // (r1e: with the grant's factor time and freshness deadline the view was admitted under, ?6 and ?7; never a
-  // credential, token, session hash, code or the grant's id)
+  // (?6 and ?7, factor_at and fresh_until: NULL since admission is the ADMIN_ACCOUNTS list, not a cocalc.ai grant;
+  // the columns stay for the rows written before.  Never a credential, token or session hash)
   AUDIT: `INSERT INTO admin_views (at, admin_id, view, target_hash, detail, factor_at, fresh_until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id`,
   // the account browser (r2 §5): the accounts a view showed, by hash, after its read and before its page (?1 = the
   // view's admin_views id, ?2 = a JSON array of the hashes); one statement, so all of them or none
@@ -81,19 +81,14 @@ FROM admin_views v ORDER BY v.id DESC LIMIT ?1 OFFSET ?2`,
   // the access log of one account: the views that showed it (?1 = its hash, ?2 = 50, ?3 = page * 50)
   LOG2: `SELECT v.id, v.at, v.admin_id, v.view FROM admin_view_targets g JOIN admin_views v ON v.id = g.view_id
 WHERE g.target_hash = ?1 ORDER BY v.id DESC LIMIT ?2 OFFSET ?3`,
-  // §1.8: this session's admin grant (?1 = the session's token hash, ?2 = the account)
-  GRANT_GET: `SELECT grant_id, factor_at, expires_at FROM admin_grants WHERE session = ?1 AND account_id = ?2`,
-  // (§1.8's callback grant is written by putAdminGrant in web/share/server.ts: r2, ADM-C2)
   // active users (plan r1 §4, r2): the days in [?1, ?2] (YYYY-MM-DD), whole rows, read through the day-leading key
   ACT1: `SELECT day, population, client, first_day, first_week, first_month, new_accounts
 FROM activity_days WHERE day >= ?1 AND day <= ?2 ORDER BY day, population, client`,
   // the country table (country addendum r2 §3): [?1, ?2] summed per country and population (a range ≤ 366 days)
   ACT2: `SELECT country, population, SUM(first_day) AS first_day, SUM(first_week) AS first_week, SUM(first_month) AS first_month
 FROM activity_country_days WHERE day >= ?1 AND day <= ?2 GROUP BY country, population ORDER BY country, population`,
-  // §1.8: a refused grant goes (?1 = the session's token hash)
-  GRANT_DROP: `DELETE FROM admin_grants WHERE session = ?1`,
   // §4: a refused view, about once an hour per account (best-effort: no unique key) (?1 = now, ?2 = the account,
-  // ?3 = not-admin | check-failed)
+  // ?3 = not-admin; check-failed in rows written before ADMIN_ACCOUNTS)
   DENIED: `INSERT INTO admin_views (at, admin_id, view, detail)
 SELECT ?1, ?2, 'denied', ?3
 WHERE NOT EXISTS (SELECT 1 FROM admin_views WHERE admin_id = ?2 AND view = 'denied' AND at > ?1 - 3600)`,

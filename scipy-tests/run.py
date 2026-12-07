@@ -10,7 +10,7 @@ Each program runs under CPython with the real SciPy and NumPy and under
 sagebrush.  Both must exit with status 0, and their stdout must be identical, except lines
 from check() (scipy-tests/_check.py): those carry numbers and a tolerance,
 for results that agree with SciPy's within a tolerance rather than to the
-last bit (odeint is not LSODA).  Everything else, quad's values and error
+last bit.  Everything else, quad's values and error
 estimates and solve_ivp's steps, is compared exactly.
 """
 import difflib, json, os, subprocess, sys, concurrent.futures as cf
@@ -27,6 +27,8 @@ if "--results" in argv:
     del argv[i:i + 2]
 if "--dir" in argv:
     i = argv.index("--dir")
+    if i + 1 == len(argv) or argv[i + 1].startswith("-"):
+        sys.exit("--dir needs a directory")
     HERE = os.path.abspath(argv[i + 1])
     del argv[i:i + 2]
 args = [a for a in argv if not a.startswith("-")]
