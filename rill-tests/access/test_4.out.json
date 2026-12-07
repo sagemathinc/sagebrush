@@ -59,6 +59,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 42\n"
+  },
+  {
+   "id": "options-front-end-name-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "removed\n"
+  },
+  {
+   "id": "options-strings-as-factors-true",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(stringsAsFactors = TRUE) :\n  'options(stringsAsFactors = TRUE)' is deprecated and will be disabled\n",
+   "stdout": "ran\n"
+  },
+  {
+   "id": "options-strings-as-factors-true-in-function",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(stringsAsFactors = TRUE) :\n  'options(stringsAsFactors = TRUE)' is deprecated and will be disabled\n",
+   "stdout": "ran\n"
+  },
+  {
+   "id": "options-strings-as-factors-true-among-others",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(a = 1, stringsAsFactors = TRUE, b = 2) :\n  'options(stringsAsFactors = TRUE)' is deprecated and will be disabled\n",
+   "stdout": "ran\n"
+  },
+  {
+   "id": "options-strings-as-factors-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ran\n"
+  },
+  {
+   "id": "options-strings-as-factors-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ran\n"
+  },
+  {
+   "id": "options-strings-as-factors-number",
+   "status": 1,
+   "stderr": "Error in options(stringsAsFactors = 1) : \n  invalid value for 'stringsAsFactors'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "options-strings-as-factors-na",
+   "status": 1,
+   "stderr": "Error in options(stringsAsFactors = NA) : \n  invalid value for 'stringsAsFactors'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "options-strings-as-factors-two",
+   "status": 1,
+   "stderr": "Error in options(stringsAsFactors = c(TRUE, FALSE)) : \n  invalid value for 'stringsAsFactors'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "options-par-ask-default",
+   "status": 1,
+   "stderr": "Error in options(par.ask.default = TRUE) : \n  \"par.ask.default\" has been replaced by \"device.ask.default\"\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/access/test_4.R",

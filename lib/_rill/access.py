@@ -547,16 +547,26 @@ R_OPTIONS = frozenset((
     "texi2dvi", "timeout", "topLevelEnvironment", "traceback.max.lines", "ts.eps", "ts.S.compat", "unzip",
     "url.method", "useFancyQuotes", "verbose", "warn", "warn.FPU", "warning.expression", "warning.length",
     "warnPartialMatchArgs", "warnPartialMatchAttr", "warnPartialMatchDollar", "width", "windowsTimeouts"))
-# (the Jupyter R kernel's display options, which Rill's notebook display doesn't read: refused like R's own)
-DISPLAY_OPTIONS = ("jupyter.rich_display", "jupyter.plot_mimetypes", "jupyter.plot_scale")
+# (the Jupyter R kernel's options, jupyter.* and repr.*, change what a notebook shows, which Rill's notebook display
+# doesn't read: refused like R's own; jupyter.pager_classes only when it names a class, _options_checked)
+DISPLAY_PREFIXES = ("jupyter.", "repr.")
 
 
 def option_refused(name):
-    """Whether options(name =) is refused: an R or display option Rill doesn't implement. Any other name
-    (a user's own, or a package's Rill doesn't provide) is only stored, as R stores it."""
-    if name in SETTABLE_OPTIONS:
+    """Whether options(name =) is refused by its name: an R or display option Rill doesn't implement. Any other
+    name (a user's own, or a package's Rill doesn't provide) is only stored, as R stores it."""
+    if name in SETTABLE_OPTIONS or name == "jupyter.pager_classes":
         return False
-    return name in R_OPTIONS or name in DISPLAY_OPTIONS or name.startswith("repr.")
+    return name in R_OPTIONS or name.startswith(DISPLAY_PREFIXES)
+
+
+def _options_checked(args):
+    # (the kernel's pager takes values of the classes jupyter.pager_classes names; with none named, every value
+    # shows inline, as Rill shows it: refused otherwise, before any option is set)
+    for name, v in args:
+        if name == "jupyter.pager_classes" and not (v is NULL or (isinstance(v, RVector) and v.type == "character"
+                                                                  and not v.data)):
+            raise NotSupported("options(jupyter.pager_classes =) naming a class")
 
 
 def options(sess, call, args):
@@ -565,6 +575,7 @@ def options(sess, call, args):
     if not args:
         raise NotSupported("listing every option with options()")
     from .base import _digits_integer, _digits_option
+    _options_checked(args)
     for name, v in args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
@@ -623,6 +634,15 @@ def options(sess, call, args):
             sess.options[name] = v.data[0]
         elif option_refused(name):
             raise NotSupported("options(%s =)" % name)
+        elif name == "par.ask.default":
+            # (R 4.5.3 checks these two when they are set, though ?options names neither)
+            raise RError('"par.ask.default" has been replaced by "device.ask.default"', call)
+        elif name == "stringsAsFactors" and v is not NULL:
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise RError("invalid value for 'stringsAsFactors'", call)
+            if v.data[0]:
+                sess.warn("'options(stringsAsFactors = TRUE)' is deprecated and will be disabled", call)
+            sess.options[name] = v
         elif v is NULL:
             sess.options.pop(name, None)
         else:

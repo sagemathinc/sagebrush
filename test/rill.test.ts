@@ -2220,6 +2220,8 @@ r = {}
 for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)', 'options(never.set = NULL)',
             'options(warn = (b <- 1))', 'options(stay = 1, na.action = (c <- 1))', 'options(repr.plot.width = (d <- 4))',
             'options(jupyter.rich_display = (e <- FALSE))', 'options(jupyter.pager_classes = "x")',
+            'options(keep = 1, jupyter.pager_classes = c("numeric", "matrix"))', 'options(jupyter.pager_classes = character(0))',
+            'options(jupyter.display_mimetypes = (j <- "text/markdown"))', 'options(jupyter.log_level = (k <- 3))',
             'options(keep = 1, save.defaults = (f <- 1))', 'options(save.image.defaults = (g <- 1))',
             'options(SweaveHooks = (h <- 1))', 'options(keep = 1, SweaveSyntax = (i <- 1))'):
     out.clear()
@@ -2231,11 +2233,11 @@ for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)
         r[src] = ["error", "".join(out), e.message]
     except NotSupported as e:
         r[src] = ["refused", "".join(out), str(e)]
-r["assigned"] = sorted(k for k in "abcdefghi" if k in s.globals)
+r["assigned"] = sorted(k for k in "abcdefghijk" if k in s.globals)
 r["stored"] = sorted(k for k in s.options if k in ("my.flag", "z", "never.set", "warn", "stay", "na.action",
                                                  "repr.plot.width", "jupyter.rich_display", "jupyter.pager_classes",
                                                  "keep", "save.defaults", "save.image.defaults", "SweaveHooks",
-                                                 "SweaveSyntax"))
+                                                 "SweaveSyntax", "jupyter.display_mimetypes", "jupyter.log_level"))
 from _rill.access import R_OPTIONS
 r["r-options"] = len(R_OPTIONS)
 r["flag"] = s.options["my.flag"].data
@@ -2249,7 +2251,12 @@ print(json.dumps(r))
     "options(stay = 1, na.action = (c <- 1))": ["refused", "", "options(na.action =)"],
     "options(repr.plot.width = (d <- 4))": ["refused", "", "options(repr.plot.width =)"],
     "options(jupyter.rich_display = (e <- FALSE))": ["refused", "", "options(jupyter.rich_display =)"],
-    'options(jupyter.pager_classes = "x")': ["ok", "", false],
+    // (the kernel's pager would take values of a class named; with none named every value shows inline, as here)
+    'options(jupyter.pager_classes = "x")': ["refused", "", "options(jupyter.pager_classes =) naming a class"],
+    'options(keep = 1, jupyter.pager_classes = c("numeric", "matrix"))': ["refused", "", "options(jupyter.pager_classes =) naming a class"],
+    "options(jupyter.pager_classes = character(0))": ["ok", "", false],
+    'options(jupyter.display_mimetypes = (j <- "text/markdown"))': ["refused", "", "options(jupyter.display_mimetypes =)"],
+    "options(jupyter.log_level = (k <- 3))": ["refused", "", "options(jupyter.log_level =)"],
     // (an item of ?options may name two options: these four were missed once, and stored)
     "options(keep = 1, save.defaults = (f <- 1))": ["refused", "", "options(save.defaults =)"],
     "options(save.image.defaults = (g <- 1))": ["refused", "", "options(save.image.defaults =)"],
