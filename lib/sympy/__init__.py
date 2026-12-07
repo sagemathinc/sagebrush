@@ -1,16 +1,16 @@
 """sympy in Sagebrush: a small subset of SymPy's interface over Sagebrush's
 own symbolic engine.
 
-It covers single-letter symbols (sympy.abc), arithmetic with integer and
-float powers, diff (partial derivatives too), subs, Matrix with jacobian and
-subs, conversion to NumPy arrays, and SymPy's printed and LaTeX forms of
-these expressions.  Anything else is not part of it; solve, for one, raises
-NotImplementedError when called.
+It covers symbols (sympy.abc's letters and symbols()), exact Rational
+numbers, arithmetic with integer and float powers, diff (partial derivatives
+too), subs, Matrix with jacobian and subs, conversion to NumPy arrays, and
+SymPy's printed and LaTeX forms of these expressions.  Anything else is not
+part of it; solve, for one, raises NotImplementedError when called.
 """
 
 import _sage_expr as _E
 
-_COVERED = "symbols from sympy.abc, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)"
+_COVERED = "symbols (sympy.abc and symbols()), Rational, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)"
 
 
 def _not_covered(name):
@@ -239,6 +239,82 @@ def sympify(x):
     if v is not None:
         return Integer(v)
     raise TypeError("sympify: %r is not a number or an expression" % (x,))
+
+
+def Rational(p, q=1):
+    """The exact rational number p/q, as SymPy's Rational: p and q may be
+    integers, floats (taken exactly, so Rational(0.1) is
+    3602879701896397/36028797018963968) or strings ("1/3", "0.1").  An integer
+    value is an Integer, as in SymPy."""
+    from fractions import Fraction
+
+    def exact(v, what):
+        if isinstance(v, Expr):
+            f = _frac(v._e)
+            if f is not None:
+                return f
+        elif isinstance(v, (bool, int, float, str, Fraction)):
+            try:
+                return Fraction(v)
+            except (ValueError, ZeroDivisionError):
+                pass
+        else:
+            n = _number(v)
+            if n is not None:
+                return Fraction(n)
+        raise TypeError("Rational: invalid %s %r" % (what, v))
+
+    if isinstance(p, float) and p != p or isinstance(q, float) and q != q:
+        raise NotImplementedError("Rational of nan is not part of Sagebrush's sympy, which covers %s" % _COVERED)
+    num, den = exact(p, "numerator"), exact(q, "denominator")
+    if den == 0:
+        # (SymPy's zoo, or nan for 0/0: neither is part of this subset)
+        raise NotImplementedError("Rational(%s, 0) (SymPy's %s) is not part of Sagebrush's sympy, which covers %s"
+                                  % (p, "nan" if num == 0 else "zoo", _COVERED))
+    r = num / den
+    return Integer(int(r)) if r.denominator == 1 else _wrap(_sr(r))
+
+
+def _symbol_names(spec):
+    """The names in a symbols() string, as SymPy splits it: commas or spaces,
+    and the ranges x:3 (x0, x1, x2), x1:4 (x1, x2, x3) and a:d (a to d)."""
+    names = []
+    for part in spec.replace(",", " ").split():
+        if ":" not in part:
+            names.append(part)
+            continue
+        lo, _, hi = part.partition(":")
+        if hi.isdigit():
+            j = len(lo)
+            while j > 0 and lo[j - 1].isdigit():
+                j -= 1
+            prefix, start = lo[:j], int(lo[j:]) if j < len(lo) else 0
+            names.extend("%s%d" % (prefix, i) for i in range(start, int(hi)))
+        elif len(lo) == 1 and len(hi) == 1 and lo.isalpha() and hi.isalpha():
+            names.extend(chr(c) for c in range(ord(lo), ord(hi) + 1))
+        else:
+            raise NotImplementedError("the symbols range %r is not part of Sagebrush's sympy, which takes x:3, "
+                                      "x1:4 and a:d" % part)
+    return names
+
+
+def symbols(names, seq=False, **args):
+    """Symbols from a string of names, as SymPy's symbols: one name gives a
+    Symbol, several (or a trailing comma, or seq=True) a tuple; a list or
+    tuple of strings gives a list or tuple of the results."""
+    if args:
+        raise NotImplementedError("symbols(..., %s) is not part of Sagebrush's sympy, which takes the names and seq"
+                                  % ", ".join(sorted(args)))
+    if not isinstance(names, str):
+        out = [symbols(n, seq=seq) for n in names]
+        return type(names)(out) if isinstance(names, (list, tuple)) else out
+    found = _symbol_names(names)
+    if not found:
+        raise ValueError("no symbols given")
+    result = tuple(Symbol(n) for n in found)
+    if len(result) == 1 and not seq and "," not in names and ":" not in names:
+        return result[0]
+    return result
 
 
 # ---------------------------------------------------------------------------
