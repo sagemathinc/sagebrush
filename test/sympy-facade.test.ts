@@ -217,6 +217,11 @@ print(e)
 # (SymPy prints the sum X**Y + Y; the facade's term order is the printer's, unchanged here, and the factors stay in
 # SymPy's order)
 print((Y + X**Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
+print((X + 1)*(X + Integer(2)**Rational(1, 2)), 1/((X + 1)*(X + Integer(2)**Rational(1, 2))))
+g = 0.5*Y
+for _ in range(8):
+    g = (1 + g)/X
+print(g)
 `);
   assert.equal(out, [
     "(X - 1)*(X + 2)",
@@ -244,6 +249,8 @@ print((Y + X**Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
     "X + sqrt(2) $\\displaystyle X + \\sqrt{2}$",
     "(X + 0.5*Y + 1)*(X + 10000000000000001*Y/20000000000000000 + 2)",
     "(Y + X**Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{Y + X^{Y}}$",
+    "(X + 1)*(X + sqrt(2)) 1/((X + 1)*(X + sqrt(2)))",
+    "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (0.5*Y + 1)/X)/X)/X)/X)/X)/X)/X)/X",
     "",
   ].join("\n"));
 });

@@ -1201,6 +1201,13 @@ def _gen_key(g):
     return (2, str(g), 0.0, 0)
 
 
+def _term_gen_key(g):
+    """The order of a sum's generators as SymPy's sort key reads its terms:
+    symbolic ones by the whole sort key (X**Y before Y), numeric ones (sqrt(2))
+    after them, as SymPy keeps a number-valued term with the constant."""
+    return (2 if not g.variables() else 1, _factor_key(g))
+
+
 def _factor_key(g):
     """The order of a product's factors: SymPy's sort key (symbols by name
     and exponent, (X - 1) before (X + 2), (X*Y)**0.5 before (X + 1), 2**(1/3)
@@ -1216,13 +1223,10 @@ def _expr_sort_key(e):
     """SymPy's default_sort_key of e (Expr.sort_key: the class of e without
     its numeric coefficient, its arguments' keys, the exponent's key, the
     coefficient), for numbers, symbols, and sums, products and powers of
-    them; None for anything else (a function).  Memoized by e's printed
-    form, or by its exact form when it has a float."""
-    r = repr(e)
-    if "." in r:
-        # (a float in it: 0.5 and 0.5000000000000001 print alike, so its exact form; integers, rationals and
-        # symbols print exactly)
-        r = _exact_form(e)
+    them; None for anything else (a function).  Memoized by e's exact
+    serialized form."""
+    # (by the engine's own serialized form, exact for floats too: 0.5 and 0.5000000000000001 print alike)
+    r = getattr(e, "_s", None) or repr(e)
     if r in _KEY_CACHE:
         return _KEY_CACHE[r]
     if len(_KEY_CACHE) > 4096:
@@ -1230,24 +1234,6 @@ def _expr_sort_key(e):
     k = _expr_sort_key_of(e)
     _KEY_CACHE[r] = k
     return k
-
-
-def _exact_form(e):
-    """A text that tells apart any two different engine expressions."""
-    if e.is_numeric():
-        try:
-            v = e.pyobject()
-        except TypeError:
-            return "N" + repr(e)
-        if isinstance(v, int) or type(v).__name__ in ("Rational", "Integer"):
-            return "N" + str(v)
-        try:
-            return "F" + float(v).hex()
-        except (TypeError, ValueError, OverflowError):
-            return "N" + repr(e)
-    if e.operator() is None:
-        return "S" + str(e)
-    return "%s(%s)" % (_opname(e), ",".join(_exact_form(o) for o in e.operands()))
 
 
 def _expr_sort_key_of(e):
@@ -1276,7 +1262,7 @@ def _expr_sort_key_of(e):
         if kind == "add":
             # (its terms in SymPy's own order, generators by the whole sort key, X**Y before Y, as its key reads
             # them; the printed order stays the printer's)
-            cls, args = (3, 1, "Add"), [_expr_sort_key(t) for t in _ordered_terms(expr, _factor_key)]
+            cls, args = (3, 1, "Add"), [_expr_sort_key(t) for t in _ordered_terms(expr, _term_gen_key)]
         elif kind == "mul":
             # (a product as a power's base keeps its numbers among its factors, as as_ordered_factors)
             cls, args = (3, 0, "Mul"), _sorted_keys(expr.operands())
