@@ -143,9 +143,9 @@
 == name.Index.sort_values
 !! NotImplementedError: pandas.Index.sort_values is not in Sagebrush's pandas 0.x subset
 == name.pd.unknown-is-AttributeError
-!! AttributeError: module 'pandas' has no attribute 'no_such_name'
+!! AttributeError: module 'pandas' has no attribute 'no_such_name': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == name.DataFrame.unknown-is-AttributeError
-!! AttributeError: 'DataFrame' object has no attribute 'no_such_name'
+!! AttributeError: 'DataFrame' object has no attribute 'no_such_name': pandas.DataFrame.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == cast.astype-float-beyond-int32
 !! NotImplementedError: pandas: astype of float values beyond int32's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int64
@@ -594,3 +594,23 @@
 !! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
 == apply.changing-frame-partial-write-axis1
 !! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
+== qcut.category
+!! NotImplementedError: pandas.qcut of a category column is not in Sagebrush's pandas 0.x subset
+== qcut.datetime
+!! NotImplementedError: pandas.qcut of a datetime64 column is not in Sagebrush's pandas 0.x subset
+== qcut.object
+!! NotImplementedError: pandas.qcut of an object column is not in Sagebrush's pandas 0.x subset
+== qcut.float32
+!! NotImplementedError: pandas.qcut of float32 values is not in Sagebrush's pandas 0.x subset
+== qcut.int32-column
+!! NotImplementedError: pandas.qcut of int32 values is not in Sagebrush's pandas 0.x subset
+== qcut.list-none
+!! NotImplementedError: pandas.qcut of a list or tuple holding None (use NaN) is not in Sagebrush's pandas 0.x subset
+== interval.str-ends
+!! NotImplementedError: pandas.Interval of str and str ends (numbers only) is not in Sagebrush's pandas 0.x subset
+== interval.dtype-new
+!! NotImplementedError: pandas.IntervalDtype(...) is not in Sagebrush's pandas 0.x subset
+== interval.index-new
+!! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-list
+!! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset

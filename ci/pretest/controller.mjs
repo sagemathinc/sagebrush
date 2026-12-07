@@ -24,6 +24,8 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { clean } from "./vm.mjs";
+import { redact } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -32,6 +34,8 @@ export const RESULT_NAME = "result.json";
 // (vm.mjs's limit on each argv word: a long job list is split across repeated --jobs)
 const ARG_MAX = 200;
 export const MAX_RESULT = 1024 * 1024;
+// (worker-run.mjs's ERRORS: where a worker's run stopped before its jobs)
+export const WORKER_ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
 // (the engine jobs run in this order in one shard: engine-wasm rebuilds the engine that the ones after it test)
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
@@ -132,8 +136,13 @@ export function readResult(buf, { tree, shard }) {
   let r;
   try { r = JSON.parse(buf.toString("utf8")); } catch { return { ok: false, why: "not_json" }; }
   if (r === null || typeof r !== "object" || r.v !== 1) return { ok: false, why: "bad_version" };
-  // (the controller decided the merge: a worker's own "conflict" is an error like any other)
-  if (r.error != null) return { ok: false, why: "worker_error" };
+  // (the controller decided the merge: a worker's own "conflict" is an error like any other. Which one is kept, from
+  //  worker-run's own list only, so a run that didn't reach its jobs says where it stopped; anything else is "other")
+  //  The worker's detail, PR-controlled text, is redacted and bounded again here, and goes to runs.jsonl only)
+  if (r.error != null) {
+    const detail = redact(r.detail);
+    return { ok: false, why: `worker_error: ${WORKER_ERRORS.includes(r.error) ? r.error : "other"}`, ...(detail ? { workerDetail: detail } : {}) };
+  }
   if (r.tree !== tree) return { ok: false, why: "tree_mismatch" };
   if (!Array.isArray(r.jobs)) return { ok: false, why: "bad_jobs" };
   // (no prototype: a job may be named like an Object member, constructor or toString)
@@ -208,7 +217,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
       created = await vm.create({ run, shard });
     } catch (e) {
       const code = String(e?.code ?? "create");
-      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20) });
+      return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20), detail: detailOf(e) });
     }
     name = created.name;
     setName(name);
@@ -222,12 +231,12 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
-    if (!res.ok) return out("infra", { why: res.why });
+    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}) });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
     if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code });
     return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code });
   } catch (e) {
-    return out("infra", { why: "error", detail: String(e?.message ?? e).slice(0, 200) });
+    return out("infra", { why: "error", detail: detailOf(e) });
   }
 }
 
@@ -244,14 +253,31 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     : finals.includes("red") ? "red" : "green";
   const jobs = {}, seconds = {};
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
-  return {
+  // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
+  const details = [...new Set(results.flatMap((r) => r.attempts).map((a) => a.detail).filter(Boolean))].slice(0, 5);
+  const line = {
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
     shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
     jobs, seconds,
   };
+  if (details.length) Object.defineProperty(line, DETAILS, { value: details, enumerable: false });
+  // (the workers' own details: PR-controlled text, so never in the line itself (a train's check posts it whole) nor in
+  //  the log; only in the runs.jsonl copy, through recorded())
+  const wd = results.flatMap((r, shard) => r.attempts.map((a, attempt) => (a.workerDetail ? { shard, attempt, why: a.why, detail: a.workerDetail } : null))).filter(Boolean).slice(0, 8);
+  if (wd.length) Object.defineProperty(line, WORKER_DETAILS, { value: wd, enumerable: false });
+  return line;
 }
+// (an error's words for the log: a VmError's (code set), which are the controller's own and gcpWhy's allowlist; of any
+//  other error only its class, as its message may quote anything)
+const detailOf = (e) => (typeof e?.code === "string" ? clean(e.message, 300) : clean(e?.name ?? "error", 60));
+// (a line's attempts' own words: a symbol, never serialized; empty for a line without them)
+const DETAILS = Symbol("details");
+export const detailsOf = (line) => line?.[DETAILS] ?? [];
+// (the line as runs.jsonl keeps it: with the workers' redacted details, which nothing posted ever carries)
+const WORKER_DETAILS = Symbol("worker details");
+export const recorded = (line) => (line?.[WORKER_DETAILS] ? { ...line, worker_details: line[WORKER_DETAILS] } : line);
 
 export function parseArgs(argv) {
   const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
@@ -304,7 +330,8 @@ export function makeVm(vmModule, a) {
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
 export function runPreflight(log = console.log) {
   const r = spawnSync(process.execPath, [new URL("./preflight.mjs", import.meta.url).pathname], { encoding: "utf8", timeout: 15 * 60_000 });
-  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 200)}`);
+  // (600: a check's own text and GCP's message, itself clipped at 200 by vm.mjs clean, both fit)
+  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 600)}`);
   return r.status === 0;
 }
 
@@ -338,12 +365,13 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
       const chosen = !got.head && a.expect?.has(pr) ? { head: a.expect.get(pr), chosen: true } : {};
       line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), ...chosen, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
-    appendFileSync(a.out, JSON.stringify(line) + "\n");
+    appendFileSync(a.out, JSON.stringify(recorded(line)) + "\n");
     wrote++;
     if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
-    // (a refusal of rights means the project isn't as set up: stop, for a person to look)
-    if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
+    for (const d of detailsOf(line)) log(`PR ${pr}: ${d}`);
+    // (a refusal of rights means the project isn't as set up: stop, for a person to look, with GCP's words when it said any)
+    if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped${detailsOf(line).length ? `: ${detailsOf(line)[0]}` : ""}`);
   }
   return wrote;
 }

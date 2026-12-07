@@ -2,6 +2,11 @@
 renderer in _graphics.  Figures display inline in the notebook and save as
 SVG; see matplotlib.pyplot for what is supported."""
 
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 import re as _re
 
 __version__ = "3.10.0+sagebrush"
@@ -283,7 +288,28 @@ class MatplotlibDeprecationWarning(DeprecationWarning):
     """matplotlib's warning for what it deprecated"""
 
 
+_FONTSIZES = ("xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "smaller", "larger")
+
+
+def _v_fontsize(key, v):
+    """A font size as matplotlib's validate_fontsize reads it: a name (any case: stored in lower case) or a
+    number (a float).  Ported from Matplotlib 3.11.1 (rcsetup.validate_fontsize), Matplotlib License
+    (PSF-based)."""
+    s = v.lower() if isinstance(v, str) else v
+    if s in _FONTSIZES:
+        return s
+    try:
+        # (as CPython's float(): a value's own __float__ first, a subclass of bytes too; then bytes-like values as
+        # their ASCII text, b'8' and memoryview(b'8') 8.0)
+        if isinstance(s, (bytes, bytearray, memoryview)) and not hasattr(type(s), "__float__"):
+            return float(bytes(s).decode("ascii"))
+        return float(s)
+    except ValueError:
+        _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
+
+
 _VALIDATE = {
+    "legend.fontsize": _v_fontsize,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,
     "ytick.color": _v_color, "grid.color": _v_color, "figure.facecolor": _v_color,
@@ -385,4 +411,11 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
-    raise AttributeError("module 'matplotlib' has no attribute %r" % name)
+    msg = "module 'matplotlib' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

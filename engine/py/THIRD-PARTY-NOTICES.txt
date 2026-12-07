@@ -18,6 +18,18 @@ axis at a time, without the locator's other options (`integer`,
 `symmetric`, `prune`, other steps) and without its classic or
 round-numbers modes. The named colors of `lib/matplotlib/colors.py`
 (`CSS4_COLORS`) are the CSS Color Module's, as matplotlib lists them.
+`lib/mpl_toolkits/mplot3d/` follows matplotlib's `mpl_toolkits.mplot3d` (3.11.1) so that a 3-D Axes is drawn
+as matplotlib draws it: `_proj.py` is its projection (`proj3d.world_transformation`, `_view_axes`,
+`_view_transformation_uvw`, `_persp_transformation`, `_ortho_transformation`, `Axes3D.get_proj` and
+`set_box_aspect`), the box's panes, axis lines, ticks and labels (`axis3d.Axis._get_coord_info`,
+`_get_axis_line_edge_points`, `_draw_ticks`, `_draw_labels`, `draw_grid`, `active_pane`), and a surface's patches
+and shading (`cbook._array_perimeter`, `art3d._generate_normals`, `_shade_colors`); `axes3d.py` and `art3d.py` its
+`plot_surface`, `plot_wireframe`, autoscaling (`auto_scale_xyz`, `autoscale_view`) and depth order; and
+`lib/_graphics.py`'s `mpl_ticks(three_d=True)` the 3-D step of `MaxNLocator._raw_ticks`. The changes
+made: rewritten in plain Python without NumPy, for a vertical z axis and linear scales only.
+`lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
+set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
+stacked; rewritten in plain Python.
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.
@@ -42,6 +54,18 @@ Cameron Davidson-Pilon, replicated styles from FiveThirtyEight.com"),
 the sixteen `seaborn-v0_8*.mplstyle` files ("Seaborn common parameters",
 "Seaborn deep palette", "Seaborn notebook context" and the like: the
 seaborn styles matplotlib ships, which it renamed `seaborn-v0_8-*` in 3.6).
+`lib/matplotlib/table.py` ports from matplotlib 3.11.1's
+`lib/matplotlib/table.py` (original code copyright 2004 John Gill and John
+Hunter; subsequent changes the Matplotlib development team): the automatic
+font size (`Cell.auto_set_font_size`, `Table._auto_set_font_size`), the
+automatic column width, the cell text position (`Cell._set_text_position`)
+and `table()`'s DataFrame handling and `fontsize=`. Changes: text widths are
+Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
+matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
+`lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
+`font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
+`lib/matplotlib/__init__.py`'s `_v_fontsize` is `validate_fontsize` from matplotlib 3.11.1's
+`lib/matplotlib/rcsetup.py`.
 
 `lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
 four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its

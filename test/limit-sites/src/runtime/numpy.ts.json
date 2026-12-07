@@ -204,6 +204,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact (here: null where a rounded stride's exact value is lost, so the doubles are kept as before)"
  },
+ "src/runtime/numpy.ts :: flatFromPy :: if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: past the array limits, np.array's fast path for a flat list of floats or ints steps aside (null), and the general path refuses as before"
+ },
  "src/runtime/numpy.ts :: fromExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
   "class": "none",
   "owner": "NumPy shim",

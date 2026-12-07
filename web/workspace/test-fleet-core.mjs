@@ -20,7 +20,7 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "7baa093bcc02050c0ac481b9477cf9f7f6d729ed";
+const UPSTREAM = "2b9a9fafaab0cda9ddf2033f22649786fac8d070";
 const PINS = {
   "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "a74ea70c01581f2d0d5e3a09e98307d9ff6fcd96464d8a87888afc6a99314d50"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
@@ -37,8 +37,9 @@ const PINS = {
   "core/fleet-head-service.mjs": ["lib/fleet/core/fleet-head-service.mjs", "20fcf41fa93ee8e8ae8859e2a7d2f09d5fdf2199a7ed6c088f895271a373036f"],
   "core/grant-service.mjs": ["lib/fleet/core/grant-service.mjs", "8027bec36df5fd7604a7e6d41cbd960be9a15e806e716a3aa913ee7f2663ff29"],
   "core/host-message.mjs": ["lib/fleet/core/host-message.mjs", "99b55a17d804410d0908fccfeef13ac0e9051ed0ed55f4c61b05bc8952bd585f"],
+  "core/host-revoke-service.mjs": ["lib/fleet/core/host-revoke-service.mjs", "51c7ec27dc0b9960c972811ece621aa8dd9c17746fe5d2c1139ba97e4d206b54"],
   "core/hpke.mjs": ["lib/fleet/core/hpke.mjs", "38d2ac452098e275b423a8530fb62c2cc113c6f4493cbefa397aa92dd40bf6d1"],
-  "core/index.mjs": ["lib/fleet/core/index.mjs", "2580069e347117ecb6efd377cc742bdd97fa5cbb64bbdd874bca38f79ebd837c"],
+  "core/index.mjs": ["lib/fleet/core/index.mjs", "34564c5d39ce8c1c6c6ff4008772892a9e08c27c70304f244d0d562768c82273"],
   "core/lease-service.mjs": ["lib/fleet/core/lease-service.mjs", "ca270a7a38ab52d4c140de94f0b7bbcf41ea8dee87d86567c49038a5e48ed874"],
   "core/recovery.mjs": ["lib/fleet/core/recovery.mjs", "a636cdaab732d71eeb24c241cd6f0c61b5d1634bafd5992675976083e36a90ff"],
   "core/repo-ids.mjs": ["lib/fleet/core/repo-ids.mjs", "7c1496e8d4d0e233d1c57735fef2524b35bad832433e4d7ce4035325c8ffd4e5"],
@@ -49,13 +50,13 @@ const PINS = {
   "core/source-rate.mjs": ["lib/fleet/core/source-rate.mjs", "a289ba01df6f8c9d25c0b51cba86d3f033bf94c5710a321b00498df199ab87b3"],
   "core/verify.mjs": ["lib/fleet/core/verify.mjs", "4380fd341c633ecadd69ac6cc3066f608c5360a312d301d7d5d8ace5989bff1c"],
   "core/webcrypto.mjs": ["lib/fleet/core/webcrypto.mjs", "4d5cad6661951bd2800bea78892a1df6acc48ec493104de1607db174ef114799"],
-  "channel/frames.mjs": ["lib/fleet/channel/frames.mjs", "a8d8fea5e4012a2ec05d5cc103dce030ce77a7b7f343eb9be11b4bd5909ef18c"],
+  "channel/frames.mjs": ["lib/fleet/channel/frames.mjs", "8e2b278ff987e18036d68f415b28fc55277cc6b973875ba692c7ffaea2e230bd"],
   "channel/link.mjs": ["lib/fleet/channel/link.mjs", "2ecf856a492862de274ab2ee0fe07e056c037183cf6f1dd33eca5d151064ea5c"],
   "channel/message2.mjs": ["lib/fleet/channel/message2.mjs", "d9294df18c6f199f036ddac71cd20fb8948820ea620b956396c33b1e8def4062"],
   "channel/noise-core.mjs": ["lib/fleet/channel/noise-core.mjs", "c9c1a83fabbe23fc14792705b6c0b63a77fc9b709099f61efaf05d2a9287983b"],
   "channel/crypto-noble.mjs": ["lib/fleet/channel/crypto-noble.mjs", "05d47a26b64212c54836444bf4b1b5352168167f0065c477c92330f5891a517e"],
   "channel/prologue.mjs": ["lib/fleet/channel/prologue.mjs", "8731f4210846d676da21ebf83679ffa0090784cf4db7f75cbbb94efcfe69c62b"],
-  "channel/streams.mjs": ["lib/fleet/channel/streams.mjs", "ea1fc677ee8f1a3a86fe1ddf0125865d0cce36b6107945b99e1b380fabcb4ddb"],
+  "channel/streams.mjs": ["lib/fleet/channel/streams.mjs", "0e31da039366df13e89bdf097485af3639ecba9b95c25c6a508d465972b66fed"],
   "client/web-channel.mjs": ["lib/fleet/client/web-channel.mjs", "973e1c5b23ea67b4ea29cd04d8b93943ed53890c7fe08a8d3669a155f7638ba5"],
   "fleet.schema.json": ["schema/fleet/fleet.schema.json", "d7ef3d26514f6bf0c8f5833ed4f5a5f98e56982faf7df060f9965be8de171172"],
   "reasons.json": ["schema/fleet/reasons.json", "2554649100dd0bcbaee264bc4ab8476072e57511afb17c566ad3d38773b7b793"],

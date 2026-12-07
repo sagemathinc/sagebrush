@@ -80,3 +80,28 @@ test("Python and Sage cells still complete Python's names", async () => {
   const [m] = await s.complete("ra", {});
   assert.ok(m.includes("raise") && m.includes("range"), String(m));
 });
+
+test("at the terminal prompt, Tab inside a character vector or string is a tab (audit B1297); outside one, completion", () => {
+  const { matlabPromptTab } = require("../src/matlab-complete");
+  assert.deepEqual(matlabPromptTab("disp(length('x "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("disp('ra"), [["ra\t"], "ra"]);
+  assert.deepEqual(matlabPromptTab('x = "it'), [["it\t"], "it"]);
+  assert.deepEqual(matlabPromptTab("disp('it''s ze"), [["ze\t"], "ze"]);
+  // (a transpose with spaces before it, outside [ ] and { }: the next quote opens a literal (Codex on #5339); inside
+  // [ ] or { }, or after a statement's first word (command syntax), a spaced quote opens one)
+  assert.deepEqual(matlabPromptTab("disp(length('ab') ' + length('x "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("x = a ' + 'c "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("x = [a 'b "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("x = {1 'ab "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("disp 'hello "), [["\t"], ""]);
+  // (and in a command, every later spaced quote opens one too: fprintf '<%s>\n' 'x (Codex round 2 on #5339))
+  assert.deepEqual(matlabPromptTab("fprintf '<%s>\\n' 'zer"), [["zer\t"], "zer"]);
+  assert.deepEqual(matlabPromptTab("fprintf '<%s>\\n' 'x "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("y = 1; disp 'a' 'b "), [["\t"], ""]);
+  // (but a statement starting with a keyword is no command: if 'x' ' == 120 transposes (Codex at 23271674))
+  assert.deepEqual(matlabPromptTab("if 'x' ' == 120 && length('zer"), [["zer\t"], "zer"]);
+  // (and a quote right after a keyword opens a literal: case 'ab (the TESTS review at 0c924be7))
+  for (const line of ["case 'ab", "switch x, case 'ab", "switch x\ncase 'ab", "if 'ab", "while 'x", "elseif 'q", "global 'x"]) assert.deepEqual(matlabPromptTab(line), [[(/\w+$/.exec(line)?.[0] ?? "") + "\t"], /\w+$/.exec(line)?.[0] ?? ""], line);
+  // (outside a literal: a closed one, a transpose, a comment, or nothing typed)
+  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze", "fprintf '%s' 'a'; y = x ' * ze", "while 'a' ' == 97, x = ze", "switch 'a' ' + ze", "elseif 'a' ' == ze", "case 'a' ' * ze", "return 'a' ' ze", "y = x(end)' * ze", "y = x(end') + ze", "y = x(end ') * ze"]) assert.equal(matlabPromptTab(line), null, line);
+});
