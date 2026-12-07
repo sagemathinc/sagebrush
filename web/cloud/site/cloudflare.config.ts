@@ -144,6 +144,10 @@ export default defineConfig({
               REMOTE_CHAL_DERIVE: bindings.text("session-hkdf-v1"),
               REMOTE_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,789c0bf5-f63c-4b9f-981b-5965921775ad"),
               REMOTE_TIERS: bindings.text("admin"),
+              // (who may see /admin (src/admin/server.ts isAdmin): this deployment's own list of Sagebrush account ids,
+              // reviewed here, never a secret; no call to any other service.  The owner's account on DEV, as above.
+              // Production binds none yet, so its /admin admits nobody until its own list is added here)
+              ADMIN_ACCOUNTS: bindings.text("789c0bf5-f63c-4b9f-981b-5965921775ad"),
               // the network relay for Linux in a tab (relay-dev.sagebrush.cloud; src/relay-token.ts mints its tokens):
               // RELAY_HMAC, the relay's key, a secret set by hand from the relay's own copy (never in the deploy's
               // secrets file or this repository: cf deploy inherits it, and refuses to deploy while it's unset);
