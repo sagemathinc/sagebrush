@@ -2134,6 +2134,8 @@ class Axes:
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
+        # (its alpha, a number, as a colorbar's extensions take it)
+        art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
         # byte value), read by the getters)
         if c is not None and color is None:
@@ -4397,7 +4399,7 @@ class Figure:
         p = ax._panel()
         # (a 3-D Axes places itself, its square box from these parameters too: its _draw_rect)
         if self._subplotpars is not None and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
-                and getattr(ax, "name", None) != "3d":
+                and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(ax):
                 bb = position(ax, original=True)
@@ -4410,6 +4412,19 @@ class Figure:
             bb = position(ax)
             p.options["exact"] = True
             return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
+        owner = getattr(ax, "_cb_of", None)
+        if owner is not None and not getattr(ax, "_cb_exact", False):
+            # (a colorbar drawn in its own box (on the right): that box shorter by its extensions' room, at the ends
+            # its view puts them now, as matplotlib's locator shrinks it)
+            from matplotlib._axes_geometry import extend_ends
+            parent, k = owner
+            extend = parent._cbs[k].get("extend")
+            x, y, w, h = ax._draw_rect()
+            if extend not in (None, "neither"):
+                lower, upper = extend_ends(ax, extend, True)
+                n = 1 + 0.05 * (lower + upper)
+                return p, (x, y + 0.05 * upper * h / n, w, h / n)
+            return p, (x, y, w, h)
         return p, ax._draw_rect()
 
     def _frame(self):
@@ -5256,6 +5271,8 @@ class ContourSet:
     def __init__(self, levels, cmap, colors, extend, alpha):
         self.levels = levels
         self.cmap = cmap
+        if colors is not None and not isinstance(colors, str):
+            colors = list(colors)  # (an iterator read once)
         # (its extend, as matplotlib's ContourSet.extend; its colors given, or its colormap's (as it was when made);
         # its alpha)
         self.extend = "neither" if extend is None else extend
@@ -5420,6 +5437,9 @@ class Colorbar:
         alpha = getattr(m, "_alpha", None)
         if alpha is None and hasattr(m, "get_alpha"):
             alpha = m.get_alpha()
+        if alpha is not None:
+            # (an artist's alpha replaces the colors' own, as matplotlib's to_rgba(..., alpha))
+            under, over = tuple(under[:3]) + (1.0,), tuple(over[:3]) + (1.0,)
         self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha))
 
 
@@ -5474,14 +5494,16 @@ def _colorbar(fig, mappable, cax, ax, **kw):
                         "a ScalarMappable), not %s" % type(mappable).__name__)
     # (extend=, a contour set's own over it, as matplotlib's Colorbar takes it: its triangular extensions, checked
     # first, as its _api.check_in_list)
-    extend = kw.get("extend")
-    if extend is None:
-        extend = "neither"
-    elif extend not in {"neither": 0, "both": 0, "min": 0, "max": 0}:
-        raise ValueError("%r is not a valid value for extend. Supported values are 'neither', 'both', 'min', 'max'"
-                         % (extend,))
     if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
+        # (a contour set's own, the keyword not read)
         extend = getattr(mappable, "extend", None) or "neither"
+    else:
+        extend = kw.get("extend")
+        if extend is None:
+            extend = "neither"
+        elif extend not in {"neither": 0, "both": 0, "min": 0, "max": 0}:
+            raise ValueError("%r is not a valid value for extend. Supported values are 'neither', 'both', 'min', "
+                             "'max'" % (extend,))
     g = None
     # (the current Axes kept current, as matplotlib's Figure.colorbar restores it with sca)
     current = fig.gca() if fig.axes else None
@@ -5543,13 +5565,6 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         cax._cb_extend = (extend, cb._long() == "y")
     if g is not None:
         g["extend"] = extend
-        lower, upper = extend in ("both", "min"), extend in ("both", "max")
-        n = 1 + 0.05 * (lower + upper)
-        if n > 1 and not getattr(cax, "_cb_exact", False):
-            # (a bar drawn in its own box, not its geometry's (on the right): that box shorter by the extensions'
-            # room, so the bar and its triangles fill it, as matplotlib's locator shrinks it)
-            x, y, w, h = cax._rect
-            cax._rect = (x, y + 0.05 * upper * h / n, w, h / n)
     cb._add_extends()
     # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
     # sets its locator and formatter)

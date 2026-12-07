@@ -71,3 +71,14 @@ def log_format():
 
 
 case("LogNorm, format= and extend='both'", log_format)
+
+
+def contour_over(value):
+    def f():
+        fig, ax = plt.subplots()
+        return fig.colorbar(ax.contourf([[0, 1], [2, 3]], extend="min"), extend=value).extend
+    return f
+
+
+case("a contour set's extend over extend='ignored'", contour_over("ignored"))
+case("a contour set's extend over extend=[]", contour_over([]))
