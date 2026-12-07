@@ -7367,8 +7367,9 @@ def _assign_gen_names(R, names, pos=None):
     argument types; too many names for the structure, its count.  (A structure named one generator at a
     time is checked by _gen_name instead.)"""
     t = _ext_type(R)
-    if t == type(R).__name__ and callable(R) and not isinstance(R, type):
-        # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own)
+    if t == type(R).__name__ and isinstance(R, (type(lambda: 0), type(len))):
+        # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own; another
+        # value without a Magma type, a rational function over Q, keeps the refusal below)
         t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") else "UserProgram"
     head = t.split("[")[0]
     if (head.endswith("Elt") and head not in _NAMES_TAKEN) or head in _NOT_NAMEABLE:
