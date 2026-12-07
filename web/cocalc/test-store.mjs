@@ -97,6 +97,16 @@ async function open(text = nb("x = 1"), o = {}) {
   const bad = await open("{not json");
   ok(bad.last().state === "refused" && /can't be read as a notebook/.test(bad.doc.cells[0].code), "invalid JSON: refused with the reason");
   ok(bad.c.timers.length === 0, "a refused file isn't checked");
+  {
+    // (a service error's message is remote text: never in the notebook's Markdown, only in the state's problem)
+    const p = project(nb("q")), c = clock(), s = session();
+    p.fail.read = [Object.assign(new Error("<img src=x onerror=alert(1)> [click](javascript:x)"), { code: "OFFLINE" })];
+    const st = new CocalcProjectStore({ files: p.files, session: s, path: "hw/q.ipynb", env: c.env });
+    let last; st.onState((x) => (last = x));
+    const d = await st.load();
+    ok(!/img|javascript|click/.test(d.cells[0].code) && /onerror/.test(last.problem), "a service error's message stays out of the Markdown placeholder (in the state's problem only)");
+    st.close();
+  }
   for (const t of [big, bad]) t.store.close();
 }
 // the cadence (annex §1.6): 10 s visible, 60 s hidden, at once when shown again; an unchanged version means no read
@@ -284,6 +294,28 @@ for (const ev of ["close", "authLapse"]) {
   t.s.emit("authLapse");
   release(); await pending; await t.c.settle();
   ok(t.last().state === "paused", "auth lapse with a read out: the state stays paused");
+  t.store.close();
+}
+// a read left over from before an auth lapse settles after reconnect: dropped; the fresh check publishes the newest (Codex review)
+for (const outcome of ["ok", "AUTH_LAPSED"]) {
+  const t = await open();
+  let release; const gate = new Promise((r) => (release = r));
+  const read = t.p.files.read;
+  let first = true;
+  t.p.files.read = async (path) => {
+    if (first) { first = false; await gate; if (outcome !== "ok") throw Object.assign(new Error("lapsed"), { code: "AUTH_LAPSED" }); return { bytes: new TextEncoder().encode(nb("x = 2")), version: { size: 1, mtime_ns: "old", ino: 7 }, sha256: "old" }; }
+    return read(path);
+  };
+  t.p.edit(nb("x = 2"));
+  const pending = t.c.advance(CHECK_VISIBLE_MS);
+  await t.c.settle();
+  t.s.emit("authLapse");
+  t.p.edit(nb("x = 3"));
+  t.s.emit("reconnected");
+  await t.c.advance(0);
+  release(); await pending; await t.c.settle();
+  ok(t.docs.length === 1 && t.docs[0].cells[0].code === "x = 3", `reconnect with a stale read (${outcome}): only the newest disk version is published`);
+  ok(t.last().state !== "paused", `reconnect with a stale read (${outcome}): not paused again`);
   t.store.close();
 }
 // M1 never writes
