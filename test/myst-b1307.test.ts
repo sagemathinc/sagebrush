@@ -122,3 +122,17 @@ test("B1307 #11: a role's content in double backticks", () => {
   const { html } = one("A {math}``x + y`` and {math}`` a`b `` end.\n");
   assert.match(html, /A <span class="math" data-tex="x \+ y">x \+ y<\/span> and <span class="math" data-tex="a`b">a`b<\/span> end\./);
 });
+
+test("B1307 review: a deeply nested blockquote is indexed without recursing per level; nested boxes still counted", () => {
+  const deep = ">".repeat(6000) + " x\n";
+  assert.doesNotThrow(() => buildIndex([{ id: "a", text: deep }], 0));
+  const { idx } = one(`> > ${lemma("lem-a").trimEnd().split("\n").join("\n> > ")}\n\n${lemma("lem-b")}`);
+  assert.deepEqual(["lem-a", "lem-b"].map((l) => idx.labels.get(l)?.display), ["Lemma 1", "Lemma 2"]);
+});
+
+test("B1307 review: many unclosed double-backtick roles on one line render in linear time", () => {
+  const line = "{math}``a ".repeat(20000) + "\n";
+  const t = Date.now();
+  render(line, { myst: hook(buildIndex([{ id: "a", text: line }], 0), "a") });
+  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+});
