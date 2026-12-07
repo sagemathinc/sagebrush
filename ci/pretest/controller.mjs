@@ -33,6 +33,8 @@ export const RESULT_NAME = "result.json";
 // (vm.mjs's limit on each argv word: a long job list is split across repeated --jobs)
 const ARG_MAX = 200;
 export const MAX_RESULT = 1024 * 1024;
+// (worker-run.mjs's ERRORS: where a worker's run stopped before its jobs)
+export const WORKER_ERRORS = ["bad_args", "env", "fetch", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
 // (the engine jobs run in this order in one shard: engine-wasm rebuilds the engine that the ones after it test)
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
@@ -133,8 +135,9 @@ export function readResult(buf, { tree, shard }) {
   let r;
   try { r = JSON.parse(buf.toString("utf8")); } catch { return { ok: false, why: "not_json" }; }
   if (r === null || typeof r !== "object" || r.v !== 1) return { ok: false, why: "bad_version" };
-  // (the controller decided the merge: a worker's own "conflict" is an error like any other)
-  if (r.error != null) return { ok: false, why: "worker_error" };
+  // (the controller decided the merge: a worker's own "conflict" is an error like any other. Which one is kept, from
+  //  worker-run's own list only, so a run that didn't reach its jobs says where it stopped; anything else is "other")
+  if (r.error != null) return { ok: false, why: `worker_error: ${WORKER_ERRORS.includes(r.error) ? r.error : "other"}` };
   if (r.tree !== tree) return { ok: false, why: "tree_mismatch" };
   if (!Array.isArray(r.jobs)) return { ok: false, why: "bad_jobs" };
   // (no prototype: a job may be named like an Object member, constructor or toString)
