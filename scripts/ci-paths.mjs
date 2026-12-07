@@ -583,7 +583,13 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 // affected-only selections, the ones whose skips turned master red (the coordinator, Dec 7 2026): the examples its
 // changes select (#5449: a src/ change broke a board example), its web-browser groups, and engine-cpython when its
 // own paths changed (#5267: an engine/py/ test).  The rest stay off as before.
-const prLight = event === "pull_request" && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci");
+// A pull request that touches a full-tier path (sync, sharing and security, the hosted service's keys and fleet, data
+// loss, and the sources whose tests run only in the full tier) keeps its full tier under light, as a full-ci label
+// does: those paths never merge untested, and with no merge queue behind a pull request nothing else runs them before
+// master (the coordinator, Dec 7 2026, #5838's gap).  The LaTeX group's inputs are full-tier paths for its size caps,
+// which light keeps in web-artifacts alone (latex_budget, #1702), so they don't count here.
+const lightKeepsFull = fullTierPaths.filter((re) => !latexBudgetPaths.includes(re));
+const prLight = event === "pull_request" && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci") && !matches(lightKeepsFull);
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
