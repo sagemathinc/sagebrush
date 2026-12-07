@@ -51,36 +51,74 @@ const MATHSPLIT = /(\$\$?|\\(?:begin|end)\{[a-z]*\*?\}|\\[{}$]|[{}]|(?:\n\s*)+|\
 // (a protected stretch: ~D for $, ~B for \, ~L for <, ~T for a tilde of the text, while the math is found)
 const guard = (s: string, lt = false) => s.replace(/\$/g, "~D").replace(/\\/g, "~B").replace(lt ? /</g : /(?!)/g, "~L");
 const unguard = (s: string) => s.replace(/~([TDBL])/g, (_w, c) => ({ T: "~", D: "$", B: "\\", L: "<" })[c as "T"]);
-function markers(text: string): [string, string] {
+// (two private-use characters the cell doesn't use, in the Basic Multilingual Plane's area or else planes 15 and 16;
+//  null if it uses them all, and then no math is held)
+function markers(text: string): [string, string] | null {
   const used = new Set<number>();
-  for (const c of text) { const n = c.codePointAt(0)!; if (n >= 0xe000 && n <= 0xf8ff) used.add(n); }
+  const area = (n: number) => (n >= 0xe000 && n <= 0xf8ff) || n >= 0xf0000;
+  for (const c of text) { const n = c.codePointAt(0)!; if (area(n)) used.add(n); }
   for (const m of text.matchAll(/&#(x[0-9a-f]+|\d+);?/gi)) used.add(m[1][0] === "x" || m[1][0] === "X" ? parseInt(m[1].slice(1), 16) : +m[1]);
   const free: string[] = [];
-  for (let n = 0xe000; n <= 0xf8ff && free.length < 2; n++) if (!used.has(n)) free.push(String.fromCharCode(n));
-  return [free[0], free[1]];
+  for (const [a, b] of [[0xe000, 0xf8ff], [0xf0000, 0xffffd], [0x100000, 0x10fffd]])
+    for (let n = a; n <= b && free.length < 2; n++) if (!used.has(n)) free.push(String.fromCodePoint(n));
+  return free.length === 2 ? [free[0], free[1]] : null;
+}
+// (code spans as CommonMark reads them: a run of backticks to the next run of the same length, not across a blank
+//  line, an opening run after an odd number of backslashes not one; each protected whole)
+function guardSpans(t: string): string {
+  let out = "", i = 0;
+  while (i < t.length) {
+    const j = t.indexOf("`", i);
+    if (j < 0) { out += t.slice(i); break; }
+    let n = j; while (t[n] === "`") n++;
+    let bs = 0; for (let k = j - 1; k >= 0 && t[k] === "\\"; k--) bs++;
+    let close = -1;
+    if (bs % 2 === 0) {
+      for (let k = n; k < t.length;) {
+        const a = t.indexOf("`", k); if (a < 0) break;
+        let b = a; while (t[b] === "`") b++;
+        if (b - a === n - j) { close = a; break; }
+        k = b;
+      }
+      if (close >= 0 && /\n[ \t]*\n/.test(t.slice(n, close))) close = -1;
+    }
+    if (close < 0) { out += t.slice(i, n); i = n; continue; }
+    out += t.slice(i, j) + guard(t.slice(j, close + n - j), true); i = close + n - j;
+  }
+  return out;
 }
 function holdMath(text: string): { text: string; held: Held[]; open: string; close: string } {
   const held: Held[] = [];
   text = text.replace(/\r\n?/g, "\n");
-  const [c1, c2] = markers(text), open = "@" + c1, close = c2 + "@";
+  const mk = markers(text);
+  if (!mk) return { text, held, open: "", close: "" };
+  const open = "@" + mk[0], close = mk[1] + "@";
   // (what math is never read in)
-  text = text.replace(/~/g, "~T")
-    .replace(/^( {0,3})(`{3,}|(?:~T){3,})([^`\n]*\n[\s\S]*?)(?:^ {0,3}\2(?:`|~T)*[ \t]*$|(?![\s\S]))/gm, (w) => guard(w, true))
-    .replace(/(^|[^\\`])(`+)((?:[^`\n]|\n(?![ \t]*\n))*?[^`\n])\2(?!`)/gm, (w) => guard(w, true))
+  text = guardSpans(text.replace(/~/g, "~T")
+    .replace(/^( {0,3})(`{3,}|(?:~T){3,})([^`\n]*\n[\s\S]*?)(?:^ {0,3}\2(?:`|~T)*[ \t]*$|(?![\s\S]))/gm, (w) => guard(w, true)))
     .replace(/<(code|pre|kbd|samp)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (w) => w.replace(/^(<[^>]*>)([\s\S]*?)(<\/[^>]*>)$/, (_m, a, b, c) => guard(a) + guard(b) + c))
-    .replace(/<[a-zA-Z][^<>]*>/g, (w) => guard(w))
-    .replace(/!\[([^\]\n]*)\]/g, (w) => guard(w))
-    .replace(/\]\(((?:[^()\n]|\([^()\n]*\))*)\)/g, (w) => guard(w))
+    // (a tag as HTML writes one, its attributes name=value: not "<y$ and $z>" between two inequalities)
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][-a-zA-Z0-9_:.]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/g, (w) => guard(w))
+    // (an image's alt, not an escaped "\![": that is a "!" and a link; a link's destination and title, across a line)
+    .replace(/(?<!\\)!\[([^\]\n]*)\]/g, (w) => guard(w))
+    .replace(/\]\(((?:[^()\n]|\n(?![ \t]*\n)|\([^()]*\))*)\)/g, (w) => guard(w))
     .replace(/\]\[([^\]\n]+)\]/g, (w) => guard(w))
     .replace(/^( {0,3}\[)([^\]\n]+)(\]:)/gm, (w) => guard(w));
   // (a blank line written inside a <pre> would end the HTML block it is in: a line break of its own instead)
-  text = text.replace(/<pre\b[^>]*>[\s\S]*?<\/pre\s*>/gi, (w) => w.replace(/\n[ \t]*\n/g, "\n&#10;"));
+  text = text.replace(/<pre\b[^>]*>[\s\S]*?<\/pre\s*>/gi, (w) => w.replace(/\n([ \t]*)\n/g, "\n$1&#10;"));
   const blocks = text.split(MATHSPLIT);
   const take = (i: number, j: number) => {
     let src = unguard(blocks.slice(i, j + 1).join(""));
-    // (a formula across lines of a quote: the quote's > are the quote's, not the formula's)
-    const before = blocks.slice(0, i).join(""), line = before.slice(before.lastIndexOf("\n") + 1);
-    if (/^[ \t]*(?:>[ \t]?)+[ \t]*$/.test(line)) src = src.replace(/\n[ \t]*(?:>[ \t]?)+/g, "\n");
+    // (a formula across lines of a quote: the quote's > are the quote's, as many as open its first line, and the
+    //  formula's own are its own; the line read back only while it is quote markers, so this costs little)
+    let line = "";
+    for (let k = i - 1; k >= 0; k--) {
+      const b = blocks[k], nl = b.lastIndexOf("\n");
+      line = b.slice(nl + 1) + line;
+      if (nl >= 0 || !/^[ \t>]*$/.test(line)) break;
+    }
+    const depth = /^[ \t]*(?:>[ \t]?)+[ \t]*$/.test(line) ? line.split(">").length - 1 : 0;
+    if (depth) src = src.replace(new RegExp("\\n[ \\t]*" + "(?:>[ \\t]?)".repeat(depth), "g"), "\n");
     const display = /^(?:\$\$|\\\\?\[|\\begin)/.test(src);
     held.push({ src, display });
     for (let k = j; k > i; k--) blocks[k] = "";
@@ -105,12 +143,13 @@ function holdMath(text: string): { text: string; held: Held[]; open: string; clo
     // (the end, with a formula left open after one that could close: it ends there, and the search goes on after it)
     if (i + 2 >= blocks.length && start !== null && last !== null) { i = last; take(start, last); start = end = last = null; braces = 0; }
   }
-  // (a displayed formula on a line of its own, outside any quote, list or HTML: a block of its own, as before)
-  const own = new RegExp(`^${open}(\\d+)${close}$`, "gm");
+  // (a displayed formula on a line of its own (indented up to three spaces), outside any quote, list, table or HTML: a
+  //  block of its own, as before; only the line before it is read)
+  const own = new RegExp(`^ {0,3}${open}(\\d+)${close}[ \t]*$`, "gm");
   text = blocks.join("").replace(own, (w, k, at, all) => {
     if (!held[+k]?.display) return w;
-    const prev = all.slice(0, at).replace(/\n$/, "");
-    return /(^|\n)[ \t]*<[^\n]*$/.test(prev) ? w : `\n${w}\n`;
+    const from = at > 0 ? all.lastIndexOf("\n", at - 2) + 1 : 0, prev = at > 0 ? all.slice(from, at - 1) : "";
+    return /^[ \t]*</.test(prev) || prev.includes("|") ? w : `\n${w.trim()}\n`;
   });
   return { text: unguard(text), held, open, close };
 }

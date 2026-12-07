@@ -71,6 +71,22 @@ has('<abbr title="&#57344;0&#57345;">Title</abbr> $x$', [["x", false]], "R1 13: 
 has("$a_{b$ then **$$y$$**\n\nz", [["a_{b", false], ["y", true]], "R1 14: after a formula left open, the next one is found");
 has("a*$x*y$*b", [["x*y", false]], "R1 15: asterisks either side of a formula stay text, as JupyterLab's", (h) => h.includes("a*<span") && !h.includes("<em>"));
 
+// ---- the review's final round (Codex, b96fb22a): each as master renders it
+has("$x<y$ and $z>w$", [["x&lt;y", false], ["z&gt;w", false]], "R2 1: two inequalities are two formulas, not a tag");
+has("``a ` $5`` and $x$", [["x", false]], "R2 2: a code span with a shorter backtick run in it keeps its dollar", (h) => h.includes("<code>a ` $5</code>"));
+has("| Head |\n| --- |\n$$x$$", [["x", true]], "R2 3: a displayed formula on a table's row stays in the table", (h) => /<td><span class="math display"/.test(h));
+has("> $$\n> x\n> >0\n> $$", [["x\n&gt;0", true]], "R2 4: a quoted formula keeps its own >, only the quote's are taken off");
+has('[price](#item "first\n$5") and $x$', [["x", false]], "R2 5: a link title across a line keeps its dollar", (h) => h.includes('title="first\n$5">price</a>'));
+has("\\![see $x$](#item)", [["x", false]], "R2 6: an escaped ! is no image: the link's formula is typeset", (h) => h.includes('!<a href="#item">see <span'));
+has("intro\n $$x$$\nafter", [["x", true]], "R2 7: an indented $$ line is a block of its own, as before", (h) => h === '<p>intro</p>\n<div class="math display" data-tex="x">$$x$$</div>\n<p>after</p>\n');
+// (as the page shows it: &#10; is the line break it stands for)
+check(render("<pre>a\n \nb</pre>").replace(/&#10;/g, "\n") === "<pre>a\n \nb</pre>", "R2 8: a <pre>'s line of spaces keeps its spaces", render("<pre>a\n \nb</pre>"));
+{
+  let every = ""; for (let n = 0xe000; n <= 0xf8ff; n++) every += String.fromCharCode(n);
+  const h = render("$x$ @undefined0undefined@ " + every);
+  check(maths(h).length === 1 && h.includes("@undefined0undefined@"), "R2 9: a cell using every private-use character: one formula, its text kept", h.slice(0, 200));
+}
+
 // ---- what stays as it was
 has("$$\nx=1\n$$", [["x=1", true]], "a $$ block on its own lines: a displayed block", (h) => /^<div class="math display"/.test(h));
 has("\\(a\\) and \\[b\\]", [["a", false], ["b", true]], "\\( \\) and \\[ \\] with one backslash");
