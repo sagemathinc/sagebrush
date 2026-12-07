@@ -4,15 +4,18 @@
 //   node --test web/cloud/portable/build/test-gate.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gate, OFF_LINE, PACKAGING } from "./gate.mjs";
 
-// a repository of commits, each { path: text }, on one line; returns its dir
+// a repository of commits, each { path: text }, on one line; returns its dir (repoShas: and the commits' shas)
 function repo(commits) {
-  const dir = mkdtempSync(join(tmpdir(), "selfhost-gate-"));
+  return repoShas(commits).dir;
+}
+function repoShas(commits) {
+  const dir = mkdtempSync(join(tmpdir(), "selfhost-gate-")), shas = [];
   const git = (...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8" });
   git("init", "-q", "-b", "master");
   for (const [i, files] of commits.entries()) {
@@ -22,8 +25,9 @@ function repo(commits) {
     }
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", `c${i}`);
+    shas.push(git("rev-parse", "HEAD").trim());
   }
-  return dir;
+  return { dir, shas, git };
 }
 const ok = () => 99;
 const current = () => "current";
@@ -36,13 +40,14 @@ test("the two ordinary refusals skip; every other state builds", async () => {
     // (off master's first-parent line: skipped, with the reason)
     const off = await gate(dir, "pull_request", { derive: () => { throw new Error(OFF); }, pinsState: current });
     assert.equal(off.build, false);
-    assert.match(off.reason, /no release n: .*first-parent line/);
+    assert.match(off.reason, /no release n: .*first-parent line.*rebase it onto master/);
     // (pins pending: skipped)
     const pend = await gate(dir, "push", { derive: ok, pinsState: () => "pending" });
     assert.equal(pend.build, false);
     assert.match(pend.reason, /pins at [0-9a-f]{8} are pending/);
     // (anything else the release n or the pins can say: built, so the build fails red with its own reason)
-    for (const derive of [() => { throw new Error("the clone is shallow: its first-parent count would be wrong"); }, () => { throw new Error(`${OFF} (and more)`); }]) {
+    // (Codex #5762 r1 item 4: the off-line message with any other wording, before or after it, builds)
+    for (const derive of [() => { throw new Error("the clone is shallow: its first-parent count would be wrong"); }, () => { throw new Error(`${OFF} (and more)`); }, () => { throw new Error(`cannot audit release: ${OFF}`); }]) {
       assert.equal((await gate(dir, "push", { derive, pinsState: current })).build, true);
     }
     for (const pinsState of [() => { throw new Error("no SOURCE_PATHS"); }, () => "unknown", () => undefined]) {
@@ -56,30 +61,88 @@ test("the two ordinary refusals skip; every other state builds", async () => {
   }
 });
 
-test("a push of a pin commit builds only after a packaging change since the pin commit before it", async () => {
+test("a push of a pin commit builds only after a packaging change since the last pin-current commit before it", async () => {
   const pin = (n) => ({ "wasm/pins.json": `{"n":${n}}` });
-  for (const [what, between, want] of [
-    ["a portable change", { "web/cloud/portable/server.ts": "x" }, true],
-    ["build-release.sh", { "web/cloud/deploy/build-release.sh": "x" }, true],
-    ["the workflow", { ".github/workflows/cloud-selfhost.yml": "x" }, true],
-    ["an unrelated change", { "web/other.ts": "x" }, false],
+  const PKG = { "web/cloud/portable/server.ts": "x" };
+  // (each case: the commits, which of them are pin-current (by index), and whether the last one builds)
+  for (const [what, commits, current, want] of [
+    ["a portable change", [{ "a.txt": "1" }, PKG, pin(1)], [0, 2], true],
+    ["build-release.sh", [{ "a.txt": "1" }, { "web/cloud/deploy/build-release.sh": "x" }, pin(1)], [0, 2], true],
+    ["the workflow", [{ "a.txt": "1" }, { ".github/workflows/cloud-selfhost.yml": "x" }, pin(1)], [0, 2], true],
+    ["an unrelated change", [{ "a.txt": "1" }, { "web/other.ts": "x" }, pin(1)], [0, 2], false],
+    // (Codex #5762 r1 item 2: a stale pin (itself pending) between the packaging push and the current pin)
+    ["a stale pin after the packaging push", [{ "a.txt": "1" }, PKG, pin(1), pin(2)], [0, 3], true],
+    // (a packaging change at a pin-current commit was built there: not again at the next pin)
+    ["a packaging change already built", [{ "a.txt": "1" }, PKG, pin(1)], [0, 1, 2], false],
+    ["no pin-current commit before it", [{ "a.txt": "1" }, PKG, pin(1)], [2], true],
   ]) {
-    const dir = repo([{ "a.txt": "1" }, pin(1), between, pin(2)]);
+    const { dir, shas } = repoShas(commits);
+    const cur = new Set(current.map((i) => shas[i]));
+    const stateAt = (_, c) => ({ state: cur.has(c) ? "current" : "pending" });
     try {
-      const r = await gate(dir, "push", { derive: ok, pinsState: current });
+      const r = await gate(dir, "push", { derive: ok, pinsState: current.includes(shas.length - 1) ? () => "current" : () => "pending", stateAt });
       assert.equal(r.build, want, `${what}: ${r.reason}`);
       // (the same commit as a pull request's head: no pin-commit rule, built)
-      assert.equal((await gate(dir, "pull_request", { derive: ok, pinsState: current })).build, true, what);
+      assert.equal((await gate(dir, "pull_request", { derive: ok, pinsState: () => "current", stateAt })).build, true, what);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  // (a pin commit with none before it: built)
-  const first = repo([{ "a.txt": "1" }, pin(1)]);
+  // (a pin commit with no parent at all: built)
+  const first = repo([pin(1)]);
   try {
-    assert.equal((await gate(first, "push", { derive: ok, pinsState: current })).build, true);
+    assert.equal((await gate(first, "push", { derive: ok, pinsState: () => "current", stateAt: () => ({ state: "current" }) })).build, true);
   } finally {
     rmSync(first, { recursive: true, force: true });
+  }
+});
+
+test("a pin commit merged with a merge commit reads by its first-parent diff (Codex #5762 r1 item 1)", async () => {
+  const { dir, shas, git } = repoShas([{ "a.txt": "1" }, { "web/other.ts": "x" }]);
+  try {
+    git("checkout", "-q", "-b", "pins", shas[0]);
+    mkdirSync(join(dir, "wasm"), { recursive: true });
+    writeFileSync(join(dir, "wasm/pins.json"), '{"n":1}');
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "pin");
+    git("checkout", "-q", "master");
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "merge", "-q", "--no-ff", "-m", "merge pins", "pins");
+    const cur = new Set([shas[0], shas[1]]);
+    const r = await gate(dir, "push", { derive: ok, pinsState: () => "current", stateAt: (_, c) => ({ state: cur.has(c) ? "current" : "pending" }) });
+    assert.equal(r.build, false, r.reason);
+    assert.match(r.reason, /a pin commit, and the packaging is unchanged/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the workflow's gate step: only a JSON object with a boolean build decides; anything else fails the job (Codex #5762 r1 item 3)", () => {
+  const wf = readFileSync(new URL("../../../../.github/workflows/cloud-selfhost.yml", import.meta.url), "utf8");
+  const m = /      - name: build or skip\n[\s\S]*?        run: \|\n((?:          .*\n|\n)+)/.exec(wf);
+  assert.ok(m, "the gate step's script");
+  const script = m[1].split("\n").map((l) => l.slice(10)).join("\n");
+  for (const [what, file, stdout, want] of [
+    ["a build", '{"build":true,"reason":"r"}', "", { status: 0, out: "build=yes" }],
+    ["a skip", '{"build":false,"reason":"pins pending"}', "", { status: 0, out: "build=no" }],
+    ["a module's line on stdout, a build in the file", '{"build":true,"reason":"r"}', "informational line", { status: 0, out: "build=yes" }],
+    ["not JSON", "informational line\n{\"build\":true}", "", { status: 1, out: "" }],
+    ["a string build", '{"build":"false","reason":"r"}', "", { status: 1, out: "" }],
+    ["no build", '{"reason":"r"}', "", { status: 1, out: "" }],
+    ["an empty file", "", "", { status: 1, out: "" }],
+  ]) {
+    const d = mkdtempSync(join(tmpdir(), "selfhost-step-"));
+    try {
+      mkdirSync(join(d, "bin"));
+      writeFileSync(join(d, "answer"), file);
+      writeFileSync(join(d, "bin/node"), `#!/bin/bash\necho ${JSON.stringify(stdout)}\ncp "${join(d, "answer")}" "$4"\n`, { mode: 0o755 });
+      const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, EVENT: "push", RUNNER_TEMP: d, GITHUB_OUTPUT: join(d, "output") } });
+      assert.equal(r.status === 0 ? 0 : 1, want.status, `${what}: ${r.stdout}${r.stderr}`);
+      let out = "";
+      try { out = readFileSync(join(d, "output"), "utf8").trim(); } catch {}
+      assert.equal(out, want.out, what);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   }
 });
 
