@@ -1,4 +1,19 @@
 {
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), 1); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), 65); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: a_width_written_from_outside_is_read_anew :: assert_eq!(r.max_bits(), scan(&r)); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: an entry's size (max_bits after an outside width write, against a fresh scan); refuses nothing"
+ },
  "engine/poly/src/limbs.rs :: entry_bits :: let m = if (c[c.len() - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",

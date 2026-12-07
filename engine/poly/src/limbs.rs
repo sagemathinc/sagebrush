@@ -7,16 +7,18 @@ use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt};
 use num_traits::Signed;
 
 /// Row entries, w little-endian limbs each, two's complement, with the
-/// largest entry's `entry_bits` kept as the entries change. Every write, the
-/// width's included, goes through these methods (the fields are private: a
-/// width written from outside would reinterpret the limbs under a stale
-/// size). The L^2 row operations ask the size several times a row
-/// operation, where scanning the row cost about as much as the operation.
+/// largest entry's `entry_bits` kept as the entries change (the L^2 row
+/// operations ask it several times a row operation, where scanning the row
+/// cost about as much as the operation). The limbs are written only through
+/// these methods; the kept size records the width it was computed at, so a
+/// width written from outside (which reinterprets the limbs) makes
+/// `max_bits` scan again rather than answer a stale size.
 #[derive(Clone, Debug)]
 pub struct WRow {
-    w: usize,
+    pub w: usize,
     v: Vec<u64>,
     bits: u64,
+    bits_w: usize,
 }
 
 /// Negate a two's complement number in place.
@@ -107,7 +109,7 @@ impl WRow {
             }
         }
         let bits = v.chunks_exact(w).map(entry_bits).max().unwrap_or(0);
-        WRow { w, v, bits }
+        WRow { w, v, bits, bits_w: w }
     }
 
     pub fn from_i64(a: &[i64], w: usize) -> WRow {
@@ -120,7 +122,7 @@ impl WRow {
             }
         }
         let bits = v.chunks_exact(w).map(entry_bits).max().unwrap_or(0);
-        WRow { w, v, bits }
+        WRow { w, v, bits, bits_w: w }
     }
 
     /// The same entries in w2 >= w limbs (sign-extended).
@@ -140,6 +142,7 @@ impl WRow {
         }
         self.w = w2;
         self.v = v;
+        self.bits_w = w2;
     }
 
     /// The number of nonzero entries.
@@ -159,11 +162,17 @@ impl WRow {
         }
         self.w = w2;
         self.v = v;
+        self.bits_w = w2;
     }
 
     /// An upper bound of the bits of the largest |entry|.
     pub fn max_bits(&self) -> u64 {
-        self.bits
+        if self.bits_w == self.w {
+            self.bits
+        } else {
+            // (the width written from outside since: the limbs read anew)
+            self.v.chunks_exact(self.w).map(entry_bits).max().unwrap_or(0)
+        }
     }
 
     pub fn to_big(&self) -> Vec<BigInt> {
@@ -240,6 +249,7 @@ impl WRow {
             bits = bits.max(entry_bits(u));
         }
         self.bits = bits;
+        self.bits_w = w;
     }
 }
 
@@ -393,6 +403,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A width written from outside reinterprets the limbs; the kept size
+    /// does not go stale (the review's case: 1 in one limb of all-zero
+    /// padding, read in two limbs as 2^64).
+    #[test]
+    fn a_width_written_from_outside_is_read_anew() {
+        let mut r = WRow::from_i64(&[0, 1], 1);
+        assert_eq!(r.max_bits(), 1);
+        r.w = 2;
+        assert_eq!(r.to_big(), vec![BigInt::from(1u8) << 64usize]);
+        assert_eq!(r.max_bits(), 65);
+        assert_eq!(r.max_bits(), scan(&r));
     }
 
     /// The largest entry's bits by scanning, against which the kept value is checked.
