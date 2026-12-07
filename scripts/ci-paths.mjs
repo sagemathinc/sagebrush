@@ -152,6 +152,8 @@ const fullTierPaths = [
   // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
   /^web\/cloud\/(?:keys|fleet)\//,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
+  // (the CoCalc session client: its tokens, re-auth, kill switch and file sync)
+  /^web\/cocalc\//,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
   /^web\/workspace\/(?:db|migrate|migrator|file-bytes)\.ts$/,
