@@ -405,6 +405,10 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   assert.match(py('x := "a:=b"' + ' cat "c"'.repeat(34) + ";"), /_m\._chain\("a:=b", _m\._cat, lambda: "c"/);
   assert.match(py('x := "c"' + ' cat "c"'.repeat(20) + ' cat "x := y"' + ' cat "c"'.repeat(13) + ";"), /_m\._chain\("c", [^]*lambda: "x := y"/);
   assert.match(py("x := " + terms(34) + " + (func< | exists(t){t : t in [1, 2] | t gt 1} select 1 else 0 >)();"), /_m\._chain\(1, _m\._add/);
+  // (a witness the parser met in a constructor it then parsed another way, hom< >, binds nothing: the sum stays flat)
+  const hom = py("G := PermutationGroup<2 | (1,2)>;\nprint (true select 1 else hom< (exists(w){i : i in [1] | true} select G else G) -> G | [G.1] >)" + " + 0".repeat(52) + ";");
+  assert.ok(!hom.includes(TOO_DEEP), hom);
+  assert.match(hom, /_m\._chain\(/);
   // a nested chain counts against the Python's bound as brackets do: 32 operators in 14 parentheses or 74 ifs, one
   // more refused; 33 operators, flat, in 45 parentheses or 89 ifs
   const fate = (s: string) => { const p = py(s); return p.includes(TOO_DEEP) ? "deep" : "py"; };

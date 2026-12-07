@@ -961,7 +961,7 @@ class Parser {
       }
     }
     // assignment, op-assignment, procedure call or expression
-    const start = this.i;
+    const start = this.i, startW = this.witnessDepths.length;
     const lhs = this.tryLhsList();
     if (lhs) {
       if (this.at(":=")) {
@@ -986,8 +986,8 @@ class Parser {
         this.store(target, val);
         return;
       }
-      this.i = start;
-    } else this.i = start;
+      this.i = start; this.witnessDepths.length = startW;
+    } else { this.i = start; this.witnessDepths.length = startW; }
     // a call with reference arguments: f(~x, y)
     const e = this.exprStatement();
     if (this.at(",") && !e.refs.length) {
@@ -1017,7 +1017,7 @@ class Parser {
 
   // ---- assignment targets
   tryLhsList(): Target[] | null {
-    const save = this.i, level = this.stmtLevel;
+    const save = this.i, saveW = this.witnessDepths.length, level = this.stmtLevel;
     try {
       return this.lhsList(save);
     } catch (e) {
@@ -1026,7 +1026,7 @@ class Parser {
       // index), ends the statement without parsing it again: the expression would meet it again, and retrying at
       // every level of such nesting would double the work with each level
       if (!(e instanceof MagmaSyntaxError) || e.verbatim || e.level > level) throw e;
-      this.i = save;
+      this.i = save; this.witnessDepths.length = saveW;
       return null;
     }
   }
@@ -1035,11 +1035,11 @@ class Parser {
     const out: Target[] = [];
     while (true) {
       const t = this.tryLhs();
-      if (!t) { this.i = save; return null; }
+      if (!t) { this.i = save; this.witnessDepths.length = saveW; return null; }
       out.push(t);
       if (!this.eat(",")) break;
     }
-    if (!this.at(":=") && !OPAS.some((o) => this.at(o))) { this.i = save; return null; }
+    if (!this.at(":=") && !OPAS.some((o) => this.at(o))) { this.i = save; this.witnessDepths.length = saveW; return null; }
     return out;
   }
 
@@ -1050,7 +1050,7 @@ class Parser {
     const name = t.v;
     // R<x, y> := ...
     if (this.at("<")) {
-      const save = this.i;
+      const save = this.i, saveW = this.witnessDepths.length;
       this.next();
       const gens: string[] = [];
       while (this.peek().t === "id") {
@@ -1059,7 +1059,7 @@ class Parser {
       }
       // (and in a multiple assignment, G<g>, m := ext<F | 3>, the values at their places)
       if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name) };
-      this.i = save;
+      this.i = save; this.witnessDepths.length = saveW;
       return null;
     }
     let target: Target = { kind: "name", py: name === "_" ? "_m_discard" : pyName(name), read: pyName(name), name, tok: t };
@@ -1973,7 +1973,7 @@ class Parser {
     if (t.v === "ext") {
       // ext< F | k, ... >: lib/_magma.py _ext checks the right-hand side
       // (Magma points at the '<')
-      const start = this.i;
+      const start = this.i, startW = this.witnessDepths.length;
       const base = this.expr();
       if (this.eat("|")) {
         const args: string[] = [];
@@ -1983,12 +1983,12 @@ class Parser {
         this.expect(">");
         return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col}))`;
       }
-      this.i = start;
+      this.i = start; this.witnessDepths.length = startW;
     }
     if (t.v === "PermutationGroup" || t.v === "sub") {
       // PermutationGroup< n | g, ... > and sub< G | g, ... > (lib/_magma.py
       // _group_ctor; other forms of them are not implemented yet)
-      const start = this.i;
+      const start = this.i, startW = this.witnessDepths.length;
       const first = this.expr();
       if (this.eat("|")) {
         const gens: string[] = [];
@@ -2013,7 +2013,7 @@ class Parser {
         this.calls.set(e, call);
         return e;
       }
-      this.i = start;
+      this.i = start; this.witnessDepths.length = startW;
     }
     // not implemented yet: skip to the matching '>' (tuples and nested
     // constructors are the only other uses of < and >)
@@ -2034,7 +2034,7 @@ class Parser {
    * forms not implemented yet, such as hom< ... > by images of generators.
    */
   mapCtor(kind: string, pos: string): string | null {
-    const start = this.i;
+    const start = this.i, startW = this.witnessDepths.length;
     const dom = this.expr();
     this.expect("->");
     const cod = this.expr();
@@ -2062,7 +2062,7 @@ class Parser {
       return `_m._map(${JSON.stringify(kind)}, ${dom}, ${cod}, rule=${r}, inv=${inv}, pos=${pos})`;
     }
     if (kind === "hom") {
-      this.i = start;
+      this.i = start; this.witnessDepths.length = startW;
       return null;
     }
     const first = this.expr();
