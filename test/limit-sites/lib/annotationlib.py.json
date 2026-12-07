@@ -1,4 +1,9 @@
 {
+ "lib/annotationlib.py :: ForwardRef.evaluate :: raise NotImplementedError(format) #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "CPython 3.14.10's own typing.py and annotationlib.ForwardRef: the annotate-function protocol's NotImplementedError, typing's own constants, docstring text and refusals (assert_never's repr cut, a NamedTuple's super(), an overload stub called); refuses nothing of Sagebrush's"
+ },
  "lib/annotationlib.py :: call_annotate_function :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Python standard library",

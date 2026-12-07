@@ -26,7 +26,7 @@ const OTHER: Record<string, string[]> = {
     "dataclasses", "datetime", "decimal", "difflib", "encodings", "enum", "errno", "fnmatch", "fractions", "functools", "genericpath", "glob", "hashlib",
     "heapq", "hmac", "html", "importlib", "inspect", "io", "ipaddress", "itertools", "json", "keyword", "locale", "logging", "ntpath", "numbers",
     "operator", "pathlib", "pickle", "platform", "posixpath", "pprint", "pyexpat", "random", "reprlib", "shutil", "ssl", "stat",
-    "statistics", "string", "tempfile", "textwrap", "threading", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zoneinfo"],
+    "statistics", "string", "tempfile", "textwrap", "threading", "typing", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zoneinfo"],
   // (Sagebrush's own modules, and the notebook's display and widgets)
   sagebrush: ["sagebrush", "sage_all", "sage_permgroup", "sage_plot", "sage_plot3d", "sage_plot_fields", "board_checks", "IPython", "ipywidgets", "k3d", "marimo"],
   // (the live-data clients, which refuse by design, and data)

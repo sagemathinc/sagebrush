@@ -1,0 +1,218 @@
+# typing (CPython 3.14.10's, its PEP 695 lines rewritten), _typing, the union, and annotationlib's ForwardRef, as CPython
+# 3.14.10 prints them (test/typing.test.ts; the .out is CPython's, python3 -I).
+import typing, sys, collections.abc, dataclasses
+from typing import (Any, Optional, Union, List, Dict, Tuple, Set, FrozenSet, Callable, Iterable, Iterator, Sequence,
+    Mapping, MutableMapping, TypeVar, Generic, Protocol, runtime_checkable, NamedTuple, TypedDict, Literal, Final,
+    ClassVar, Annotated, NewType, cast, overload, get_overloads, get_type_hints, get_origin, get_args, NoReturn, Never,
+    Self, ParamSpec, Concatenate, TypeVarTuple, Unpack, Required, NotRequired, TypeGuard, TypeIs, LiteralString,
+    AnyStr, SupportsInt, SupportsAbs, IO, TextIO, Type, DefaultDict, Counter, Deque, OrderedDict, ChainMap, Awaitable,
+    final, no_type_check, assert_never, assert_type, TYPE_CHECKING, ForwardRef, is_typeddict, Text)
+
+print(List[int], Dict[str, List[int]], Tuple[int, ...], Tuple[()], Set[str], FrozenSet[int], Type[int])
+print(Optional[int], Union[int, str], Union[int, None, str], Union[int, int], Union[int], int | None)
+print(Optional[int] == Union[int, None], Union[int, str] == Union[str, int], hash(Union[int, str]) == hash(Union[str, int]))
+print(Callable[[int, str], bool], Callable[..., int], Iterable[int], Mapping[str, int], Sequence)
+print(get_origin(List[int]), get_args(Dict[str, int]), get_origin(Optional[int]) is Union, get_args(Optional[int]))
+print(get_origin(Callable[[int], str]), get_args(Callable[[int], str]), get_origin(int), get_args(int))
+print(get_origin(Annotated[int, "m"]), get_args(Annotated[int, "m", 3]), get_origin(Literal[1, "a"]), get_args(Literal[1, "a"]))
+print(list[int] == List[int], List[int] == List[int], List[int] is List[int], isinstance([], List), issubclass(list, Iterable))
+print(Any, Literal[1, 2], Literal[True] == Literal[1], Final[int], ClassVar[int], Annotated[int, "x"], NoReturn, Never, Self)
+try:
+    isinstance([], List[int])
+except TypeError as e:
+    print("TypeError", e)
+try:
+    Union[int]()
+except TypeError as e:
+    print("TypeError", type(e).__name__)
+
+T = TypeVar("T")
+N = TypeVar("N", int, float)
+B = TypeVar("B", bound=collections.abc.Sized)
+C = TypeVar("C", covariant=True)
+print(T, N, B, C, N.__constraints__, B.__bound__, C.__covariant__, T.__name__, T.has_default())
+D = TypeVar("D", default=int)
+print(D, D.__default__, D.has_default())
+try:
+    TypeVar("X", int)
+except TypeError as e:
+    print("TypeError", e)
+
+class Stack(Generic[T]):
+    def __init__(self) -> None:
+        self.items: list[T] = []
+    def push(self, item: T) -> None:
+        self.items.append(item)
+    def pop(self) -> T:
+        return self.items.pop()
+s = Stack[int]()
+s.push(3)
+print(Stack[int], Stack.__parameters__, s.pop(), Stack[int]().__class__, Stack.__orig_bases__, Stack[str].__origin__ is Stack)
+class Pair(Generic[T, N]):
+    pass
+print(Pair[str, int], Pair[str, int].__args__, Pair.__mro__[1:])
+try:
+    Pair[int]
+except TypeError as e:
+    print("TypeError", e)
+class IntStack(Stack[int]):
+    pass
+print(IntStack.__orig_bases__, IntStack.__parameters__, IntStack.__mro__)
+class MyDict(dict[str, T], Generic[T]):
+    pass
+print(MyDict[int], MyDict.__parameters__)
+
+@runtime_checkable
+class Closeable(Protocol):
+    def close(self) -> None: ...
+class F:
+    def close(self): pass
+print(isinstance(F(), Closeable), isinstance(3, Closeable), isinstance(3, SupportsInt), isinstance("x", SupportsInt), isinstance(-2, SupportsAbs))
+class P(Protocol):
+    x: int
+try:
+    isinstance(F(), P)
+except TypeError as e:
+    print("TypeError", e)
+try:
+    Closeable()
+except TypeError as e:
+    print("TypeError", e)
+
+class Point(NamedTuple):
+    x: int
+    y: int = 0
+    def norm(self) -> int:
+        return self.x + self.y
+p = Point(1)
+print(p, p.norm(), Point._fields, Point._field_defaults, Point.__annotations__, p._replace(y=5), p._asdict(), isinstance(p, tuple))
+Emp = NamedTuple("Emp", [("name", str), ("id", int)])
+print(Emp("a", 1), Emp.__annotations__)
+
+class Movie(TypedDict):
+    title: str
+    year: int
+class Movie2(Movie, total=False):
+    rating: float
+m: Movie = {"title": "x", "year": 1}
+print(m, sorted(Movie.__required_keys__), sorted(Movie2.__required_keys__), sorted(Movie2.__optional_keys__), Movie2.__total__, is_typeddict(Movie), is_typeddict(dict))
+class Opt(TypedDict):
+    a: Required[int]
+    b: NotRequired[str]
+print(sorted(Opt.__required_keys__), sorted(Opt.__optional_keys__), get_type_hints(Opt))
+Alt = TypedDict("Alt", {"k": int, "v": str})
+print(Alt(k=1, v="a"), Alt.__annotations__)
+try:
+    isinstance({}, Movie)
+except TypeError as e:
+    print("TypeError", e)
+
+UserId = NewType("UserId", int)
+print(UserId(5), UserId, UserId.__supertype__, type(UserId(5)), UserId.__name__)
+
+@overload
+def f(x: int) -> int: ...
+@overload
+def f(x: str) -> str: ...
+def f(x):
+    return x
+print(f(3), len(get_overloads(f)))
+try:
+    @overload
+    def g(x: int) -> int: ...
+    g(1)
+except NotImplementedError as e:
+    print("NotImplementedError", e)
+
+class Node:
+    def __init__(self, nxt: "Optional[Node]" = None, val: int = 0) -> None:
+        self.nxt = nxt
+    def link(self, other: "Node") -> "Node":
+        return self
+print(get_type_hints(Node.__init__), get_type_hints(Node.link))
+def h(a: Annotated[int, "meta"], b: "List[str]") -> None: pass
+print(get_type_hints(h), get_type_hints(h, include_extras=True))
+print(cast(int, "3"), cast("str", 3), ForwardRef("int"), TYPE_CHECKING)
+
+P_ = ParamSpec("P_")
+def deco(fn: Callable[P_, T]) -> Callable[P_, T]:
+    return fn
+print(P_, P_.args, P_.kwargs, Callable[P_, int], Callable[Concatenate[int, P_], int])
+Ts = TypeVarTuple("Ts")
+class Arr(Generic[Unpack[Ts]]):
+    pass
+print(Ts, Arr[int, str], tuple[int, *Ts], Unpack[Ts])
+
+def guard(x: object) -> TypeGuard[int]:
+    return isinstance(x, int)
+def tis(x: object) -> TypeIs[int]:
+    return isinstance(x, int)
+print(get_type_hints(guard), get_type_hints(tis), LiteralString, AnyStr, AnyStr.__constraints__)
+
+@final
+class Leaf:
+    @final
+    def m(self): pass
+print(Leaf.__final__, Leaf.m.__final__)
+@no_type_check
+def nt(a: "undefined thing") -> 1: return a
+print(nt.__no_type_check__, get_type_hints(nt))
+def never(x: Never) -> NoReturn:
+    assert_never(x)
+try:
+    never(3)
+except AssertionError as e:
+    print("AssertionError", e)
+print(assert_type(3, int))
+
+@dataclasses.dataclass
+class Cfg:
+    count: ClassVar[int] = 0
+    name: str = "n"
+    hidden: typing.ClassVar[str] = "h"
+    later: "ClassVar[int]" = 5
+    rest: list[int] = dataclasses.field(default_factory=list)
+print([fl.name for fl in dataclasses.fields(Cfg)], Cfg.count, Cfg())
+
+print(DefaultDict[str, int], Counter[str], Deque[int], OrderedDict[str, int], ChainMap[str, int], Awaitable[int], IO[str], TextIO, Text)
+print(typing.Iterator[int], typing.Generator[int, None, None], typing.AsyncIterator[int], typing.Pattern, typing.Match[str])
+print(sorted(n for n in typing.__all__ if n[0].isupper())[:12], len(typing.__all__) > 100)
+
+class Shape:
+    def set(self, w: int) -> Self:
+        return self
+print(get_type_hints(Shape.set))
+
+# ---- a generic NamedTuple (its metaclass assigns __bases__)
+class GP(NamedTuple, Generic[T]):
+    item: T
+print(GP(3), GP[int], GP.__bases__, GP.__mro__)
+
+# ---- annotationlib's ForwardRef (CPython's)
+import annotationlib
+fr = annotationlib.ForwardRef("Undefined")
+print(fr.evaluate(format=annotationlib.Format.FORWARDREF) is fr, annotationlib.ForwardRef("List[Undefined]").evaluate(format=annotationlib.Format.FORWARDREF))
+print(annotationlib.ForwardRef("List[int]").evaluate(globals={"List": List}), annotationlib.ForwardRef("x", module="m", is_class=True))
+try:
+    fr.evaluate()
+except NameError as e:
+    print("NameError", e)
+print(annotationlib.ForwardRef("int") == annotationlib.ForwardRef("int"), annotationlib.ForwardRef("int") | None)
+
+# ---- substituting type variables: GenericAlias's and the union's __getitem__ (_typing._subs_parameters)
+import collections.abc
+S = TypeVar("S"); P = ParamSpec("P"); Ts = TypeVarTuple("Ts")
+print(list[T][int], dict[str, T][int], dict[T, list[S]][str, int], tuple[T, ...][int], tuple[T, S][int, str])
+print((T | None)[int], (T | S)[int, int], (T | list[S])[str, int], Optional[T][int], Union[T, int][str])
+print(List[T][int], Dict[T, S][str, int], Callable[[T], S][int, str], Callable[P, T][[int, str], bool])
+print(collections.abc.Callable[[T], S][int, str], collections.abc.Callable[P, T][[int], str], collections.abc.Callable[P, T][..., str])
+print(tuple[*Ts][int, str], tuple[int, *Ts][()], tuple[T, *Ts][int, str, bytes], list[T][list[S]][int])
+class Box(Generic[T]): pass
+print(Box[T][int], list[Box[T]][str], dict[T, Box[S]][int, str])
+for bad in ["list[int][str]", "list[T][int, str]", "dict[T, S][int]", "(int | str)[int]", "(T | None)[int, str]"]:
+    try:
+        print(eval(bad))
+    except TypeError as e:
+        print(bad, "->", e)
+a = list[T][int]
+print(type(a), a.__origin__, a.__args__, a.__parameters__, list[T].__parameters__, (T | S).__parameters__)
