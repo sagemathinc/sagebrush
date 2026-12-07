@@ -11,22 +11,25 @@ test("a 3-D Axes' legend(): its labelled surfaces (a patch of the first face's c
   assert.equal(out, "['s0'] True\n['s', 'w', 'c'] T [8.0, 8.0, 8.0]\nRectangle [0.12, 0.4605, 0.6966, 1.0]\nLine2D (array([1., 0., 0., 1.]), 2.0)\nRectangle [0.1276, 0.5669, 0.5506, 1.0]\n['W', 'S'] ['Line2D', 'Rectangle']\n");
 });
 
-test("a 3-D Axes' legend is placed in the Axes' box (matplotlib's ax.bbox), not the square the box is drawn in: loc and bbox_to_anchor as matplotlib's", () => {
+test("a 3-D Axes' legend is placed in the Axes' box as matplotlib draws it (ax.bbox once drawn: the square the 3-D box is drawn in): loc and bbox_to_anchor as matplotlib's", () => {
   const out = run([
     "import re, numpy as np, matplotlib.pyplot as plt",
     "X, Y = np.meshgrid([0, 1, 2], [0, 1, 2])",
-    "def box(**kw):",
-    "    ax = plt.figure().add_subplot(projection='3d'); ax.plot_surface(X, Y, X + Y, label='s'); ax.legend(**kw)",
+    "def box(figsize=(6.4, 4.8), spec=(1, 1, 1), **kw):",
+    "    ax = plt.figure(figsize=figsize).add_subplot(*spec, projection='3d'); ax.plot_surface(X, Y, X + Y, label='s'); ax.legend(**kw)",
     "    m = re.search(r'class=\"sb-legend\"><rect x=\"([-0-9.]+)\" y=\"([-0-9.]+)\" width=\"([0-9.]+)\" height=\"([0-9.]+)\"', ax.figure._svg())",
     "    plt.close('all'); x, y, w, h = map(float, m.groups()); return x, y, x + w, y + h",
     "x0, y0, x1, y1 = box(); print(round(x1, 2), round(y0, 2))",
     "x0, y0, x1, y1 = box(loc='lower left'); print(round(x0, 2), round(y1, 2))",
     "x0, y0, x1, y1 = box(loc='center left', bbox_to_anchor=(1.0, 0.5)); print(round(x0, 2), round((y0 + y1) / 2, 2))",
     "x0, y0, x1, y1 = box(loc='upper left', bbox_to_anchor=(0.1, 0.2, 0.5, 0.5)); print(round(x0, 2), round(y0, 2))",
+    "x0, y0, x1, y1 = box(spec=(1, 2, 2)); print(round(x1, 2), round(y0, 2))",
+    "x0, y0, x1, y1 = box(figsize=(8, 3)); print(round(x1, 2), round(y0, 2))",
   ].join("\n"));
-  // (matplotlib 3.11.1's legend boxes, from the figure's top left: the default ('best', upper right for surfaces) its
-  // right edge at 569.06 and top at 64.54; lower left at 86.94, 420.26; center left anchored at (1, 0.5) its left edge
-  // at 582.94 and middle at 242.4; upper left in the box (0.1, 0.2, 0.5, 0.5) at 136.54, 175.42. The width is
-  // Sagebrush's text measure)
-  assert.equal(out, "569.06 64.54\n86.94 420.26\n582.94 242.4\n136.54 175.42\n");
+  // (matplotlib 3.11.1's legend boxes after fig.canvas.draw(), from the figure's top left; the 3-D Axes' box is then
+  // the square, (143.2, 52.8, 369.6, 369.6) in a default figure: the default ('best', upper right for surfaces) its
+  // right edge at 505.86 and top at 64.54; lower left at 150.14, 420.26; center left anchored at (1, 0.5) its left edge
+  // at 519.74 and middle at 242.4; upper left in the box (0.1, 0.2, 0.5, 0.5) at 187.1, 175.42; in subplot(1, 2, 2)
+  // the default at 569.06, 136.62; in figsize=(8, 3) at 518.56, 42.94. The width is Sagebrush's text measure)
+  assert.equal(out, "505.86 64.54\n150.14 420.26\n519.74 242.4\n187.1 175.42\n569.06 136.62\n518.56 42.94\n");
 });

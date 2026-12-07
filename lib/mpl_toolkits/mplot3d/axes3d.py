@@ -627,20 +627,10 @@ class Axes3D(Axes):
         for k in ("xlabel", "ylabel", "aspect_ratio", "fit_aspect", "grid", "xticks", "yticks", "xticklabels",
                   "yticklabels", "xminor", "yminor", "xscale", "yscale", "xinvert", "yinvert", "xsticky", "ysticky"):
             o.pop(k, None)
-        # (a legend placed in the Axes' box, as Matplotlib's ax.bbox, not the square the box is drawn in: its loc and
-        # bbox_to_anchor, in fractions of that box, made fractions of the square)
-        if o.get("legend") and o.get("legend_entries") is not None:
-            pb = self._place()
-            def frac(x, y):
-                return ((pb.x0 + x * pb.width - sq.x0) / sq.width, (pb.y0 + y * pb.height - sq.y0) / sq.height)
-            a = o.get("legend_anchor")
-            if a is None:
-                a = (0.0, 0.0, 1.0, 1.0)
-            if len(a) == 2:
-                o["legend_anchor"] = frac(*a)
-            else:
-                (x0, y0), (x1, y1) = frac(a[0], a[1]), frac(a[0] + a[2], a[1] + a[3])
-                o["legend_anchor"] = (x0, y0, x1 - x0, y1 - y0)
+        # (a legend placed in the Axes' box as Matplotlib draws it, ax.bbox once drawn: the square the 3-D box is
+        # drawn in, which is this panel's; given no bbox_to_anchor, that box, legend.borderaxespad in from its edges)
+        if o.get("legend") and o.get("legend_entries") is not None and o.get("legend_anchor") is None:
+            o["legend_anchor"] = (0.0, 0.0, 1.0, 1.0)
         o.update({"exact": True, "axes": False, "frame": False, "margins": 0, "autoscale": None,
                   "plot_ranges": False,
                   "xmin": _VIEW[0], "xmax": _VIEW[1], "ymin": _VIEW[0], "ymax": _VIEW[1]})
