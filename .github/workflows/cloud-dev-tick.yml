@@ -1,0 +1,35 @@
+name: cloud-dev-tick
+# The DEV deploy's schedule (cloud-dev.yml, #5685): every 15 minutes, a deploy cycle of cloud-dev.yml on master, unless
+# a run of it is already queued or running.  cloud-dev.yml's one concurrency group is its lock, and GitHub keeps one
+# pending run per group, cancelling the older pending one: a schedule event there could cancel a person's dispatch
+# queued behind a running cycle.  A tick that finds a run queued or running yields (the next tick decides), so only a
+# seconds-wide window is left between its read and its dispatch.  The tick dispatches mode deploy with tick true, and
+# nothing else: cloud-dev.yml's plan then decides as for a schedule event (never acknowledges, resumes or adopts).
+# On exactly while web/cloud/deploy/auto-dev.config.json is (the workflow lint, web/cloud/deploy/check-workflow.mjs).
+# Its one permission is actions: write (to read cloud-dev.yml's runs and dispatch it); no checkout, no action, no secret.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions: {}
+
+concurrency:
+  group: cloud-dev-tick
+  cancel-in-progress: true
+
+jobs:
+  tick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: a cycle, unless one is queued or running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [[ "$busy" =~ ^[0-9]+$ ]] || { echo "::error::cloud-dev.yml's runs read as '$busy'"; exit 1; }
+          if [ "$busy" != 0 ]; then echo "::notice::$busy run(s) of cloud-dev.yml queued or running: this tick yields"; exit 0; fi
+          gh workflow run cloud-dev.yml --repo "$GITHUB_REPOSITORY" --ref master -f mode=deploy -f tick=true
