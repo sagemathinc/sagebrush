@@ -47,6 +47,9 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list"} | _T_F_DISTRIBUTIONS
 # lookup's error)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
+# builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
+# package by its symbol; packages.py)
+UNEVALUATED = {"library", "require"}
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -196,6 +199,10 @@ class Session:
         self.values = base.VALUES
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
+        # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods)
+        self.attached = []
+        self.namespaces = {}
+        self.s3_methods = {}
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
@@ -1117,6 +1124,8 @@ class Session:
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
+        if name in UNEVALUATED:
+            return self._apply_now(f, e, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
         if name in CALLBACK_DOTS or name == "mapply":
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.

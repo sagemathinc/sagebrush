@@ -125,7 +125,7 @@ def exists(sess, call, args):
     env = _frame(sess)
     binding, _ = sess._binding(n, sess.frame)
     found = n in env or (inherits and (binding is not None or any(n in scope for scope, _ in sess.scopes) or n in sess.globals
-                                       or n in NAMES or n in DATASETS or n in sess.values))
+                                       or n in NAMES or n in DATASETS or n in sess.values or n in sess.builtins))
     return RVector("logical", [found])
 
 

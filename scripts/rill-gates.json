@@ -448,7 +448,7 @@
   },
   "call:getattr": {
    "decision": "internal",
-   "why": "reads the memory guard's own r_bytes field by a constant name, never a name from R code"
+   "why": "reads the memory guard's own r_bytes field, and a package module's optional OBJECTS, FORMALS, CHECKS and METHODS tables, each by a constant name, never a name from R code"
   },
   "gate:cat(file =)": {
    "decision": "refused",
@@ -1125,6 +1125,30 @@
   "import:datetime": {
    "decision": "internal",
    "why": "Gregorian calendar arithmetic on supplied day counts"
+  },
+  "builtin:library": {
+   "decision": "internal",
+   "why": "attaches a package from Rill's own registry (packages.py), or gives R's error for any other name; its package argument is read unevaluated, never run"
+  },
+  "builtin:require": {
+   "decision": "internal",
+   "why": "library()'s attach from Rill's own registry, answering TRUE or FALSE with R's message and warning"
+  },
+  "builtin:search": {
+   "decision": "internal",
+   "why": "lists the session's attached packages: no host effect"
+  },
+  "preflight:library": {
+   "decision": "refused",
+   "why": "every argument but package, character.only, logical.return, quietly and warn.conflicts (lib.loc, pos, help and the rest) is refused before any argument is evaluated"
+  },
+  "preflight:require": {
+   "decision": "refused",
+   "why": "the same refusals as library()'s preflight, before any argument is evaluated"
+  },
+  "import:collections": {
+   "decision": "internal",
+   "why": "ChainMap, the session's search path over its tables: no host effect"
   }
  }
 }

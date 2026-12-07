@@ -171,7 +171,14 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 - `group_by` grouping metadata;
 - tibble printing (`# A tibble: n × m`, type abbreviations, truncation), which is its own printing layer, pinned by recorded outputs.
 
-`library(ggplot2)` and `library(dplyr)` attach our implementations. `library(other)` gives R's own error for a missing package (its exact text, quotes included, recorded from the oracle in the phase PR). `install.packages` explains that Rill provides base, stats, graphics, utils, datasets, ggplot2 and dplyr built in.
+`library(ggplot2)` and `library(dplyr)` attach our implementations. `library(other)` gives R's own error for a missing package (its exact text, quotes included, recorded from the oracle in the phase PR).
+
+**One package registry** (`lib/_rill/packages.py`, in Rill's start) is what `library()` and `require()` attach from:
+- `register(name, load, depends=(), startup=None, version=None)` names a package and its loader: a function in Rill's code that imports the package's `_rill` module with a plain relative import and returns it. Rill imports no module by a computed name. Nothing is imported until the package's first `library()`.
+- The module exports `ENTRIES` (its builtins), and optionally `OBJECTS`, `FORMALS`, `CHECKS` (preflights) and `METHODS` (S3 methods, registered when the package loads).
+- Attaching puts the package's names on the session's search path, newest first. A global still comes first, and the package comes ahead of the default packages, which gives R's masking.
+- `startup` is the text `library()` writes to stderr: a string, or a callable that receives the session, because what a package masks depends on what is attached already.
+- R's default packages are attached from the start. `library()` of one of R's other base packages (`tools`, `grid` and the rest) is refused, not given R's missing-package error. `install.packages` explains that Rill provides base, stats, graphics, utils, datasets, ggplot2 and dplyr built in.
 
 ## 6. Lazy loading and size (daybreak2)
 

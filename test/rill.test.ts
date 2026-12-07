@@ -2207,6 +2207,102 @@ print(json.dumps(r))
   });
 });
 
+// packages.py's registry (design/rill.md §5.8), on two synthetic packages: library() imports a package's module only
+// then, attaches its depends first (announced as R announces them), puts its names ahead of base (a global still
+// comes first), writes its startup text (a string or a callable) unless quietly, and registers its S3 methods when it
+// loads; the package's preflight refuses before an argument runs; another session sees none of it
+// (rill-tests/pkgs/test_1.R: the default packages, a missing one and search() against R)
+test("packages: one registry; attach is lazy, ordered, masks base, per session", () => {
+  const got = py(`
+import json, types
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import packages
+imported = []
+def module(name, entries, **more):
+    m = types.ModuleType(name)
+    m.ENTRIES = entries
+    for k, v in more.items():
+        setattr(m, k, v)
+    return m
+def loader(m):
+    def load():
+        imported.append(m.__name__)
+        return m
+    return load
+def nchar_(sess, call, args):
+    return RVector("character", ["masked"])
+def twice(sess, call, args):
+    return RVector("double", [2 * args[0][1].data[0]])
+def gate(call, plan):
+    if any(n == "gate" for n, _ in call.args):
+        raise NotSupported("twice(gate)")
+dep = module("_rill._t_dep", {"depfun": nchar_})
+pkg = module("_rill._t_pkg", {"nchar": nchar_, "twice": twice}, OBJECTS={"answer": RVector("double", [42.0])},
+             CHECKS={"twice": gate}, METHODS={"print.tpkg": twice})
+packages.register("tdep", loader(dep), startup="tdep says hello\\n")
+packages.register("tpkg", loader(pkg), depends=("tdep",),
+                  startup=lambda sess: "tpkg sees %s\\n" % ",".join(sess.attached))
+r = {}
+out, err = [], []
+s = Session(out.append, err.append)
+def run(src):
+    out.clear(); err.clear()
+    try:
+        v = None
+        for e in parse(src):
+            v = s.evaluate(e)
+        res = v.data if isinstance(v, RVector) else None
+    except (RError, NotSupported) as e:
+        res = "%s: %s" % (type(e).__name__, getattr(e, "message", str(e)))
+    return ["".join(out), "".join(err), res]
+r["before"] = [imported[:], run('exists("twice")'), run("nchar('abc')")]
+r["library"] = run("library(tpkg)")
+r["imported"] = imported[:]
+r["again"] = run("library(tpkg)")
+r["masked"] = run("nchar('abc')")
+r["value"] = run("answer")
+r["call"] = run("twice(4)")
+r["preflight"] = run("twice(gate = (z <- 1))")
+r["z"] = "z" in s.globals
+r["global-first"] = run("nchar <- function(x) 'mine'; nchar('abc')")
+r["search"] = run("search()")[2][:4]
+r["value-of-library"] = run("x <- library(tdep); x")[2][:3]
+r["exists"] = run('exists("twice")')
+r["method"] = packages.s3_method(s, "print", ["other", "tpkg"]) is twice
+r["no-method"] = packages.s3_method(s, "format", ["tpkg"])
+s2 = Session(out.append, err.append)
+r["other-session"] = [s2.attached, "twice" in s2.builtins, packages.s3_method(s2, "print", ["tpkg"])]
+s = Session(out.append, err.append)
+r["require"] = run("require(tpkg)")
+s = Session(out.append, err.append)
+r["quietly"] = run("require(tpkg, quietly = TRUE)")
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    before: [[], ["", "", [false]], ["", "", [3]]],
+    library: ["", "Loading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n",
+              ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    imported: ["_rill._t_dep", "_rill._t_pkg"],
+    again: ["", "", ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    masked: ["", "", ["masked"]],
+    value: ["", "", [42]],
+    call: ["", "", [8]],
+    preflight: ["", "", "NotSupported: twice(gate)"],
+    z: false,
+    "global-first": ["", "", ["mine"]],
+    search: [".GlobalEnv", "package:tpkg", "package:tdep", "package:stats"],
+    "value-of-library": ["tpkg", "tdep", "stats"],
+    exists: ["", "", [true]],
+    method: true,
+    "no-method": null,
+    "other-session": [[], false, null],
+    require: ["", "Loading required package: tpkg\nLoading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n", [true]],
+    quietly: ["", "", [true]],
+  });
+});
+
 // (an engine review of #999) an infinite subscript, scipen, power or colon end reached Python's int(inf), and its
 // OverflowError escaped as a host traceback.  Through the CLI each is R's own answer (rill-tests/access/, the
 // index-inf, options-scipen, power- and colon- rows), and no Python error reaches stderr
