@@ -1716,7 +1716,7 @@ class Parser {
     return b;
   }
 
-  args(close: string): { code: string; refs: Target[]; refPos: number[]; kwFirst?: { name: string; dict: string } } {
+  args(close: string): { code: string; refs: Target[]; refPos: number[] } {
     const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [];
     const kw: [string, string][] = [];
     if (!this.at(close) && !this.at(":")) {
@@ -1738,12 +1738,14 @@ class Parser {
         kw.push([name, v]);
       } while (this.eat(","));
     }
-    // (Magma evaluates a call's parameters before its arguments: where both may do something, the parameters are
-    // evaluated first into a dict, the call made in a lambda given it)
-    const pure = (x: string) => /^(?:[\w.]+|\u0000[rs]\d+\u0000|"[^"\\]*")$/.test(x);
-    if (kw.some(([, v]) => !pure(v)) && pos.some((x) => !pure(x))) {
-      const name = this.fresh("_mkw");
-      return { code: [...pos, `**${name}`].join(", "), refs, refPos, kwFirst: { name, dict: `{${kw.map(([k, v]) => `${JSON.stringify(k)}: ${v}`).join(", ")}}` } };
+    // (Magma evaluates a call's parameters before its arguments, and of a parameter given twice keeps the first:
+    // where the order could show (a literal can't do anything, a name's read can fail) or a name is repeated, the
+    // parameters go first, through _m._kw, a positional argument of nothing, and come back as _m._kwtake())
+    const literal = (x: string) => /^(?:-?\d+|True|False|None|"[^"\\]*")$/.test(x);
+    const repeated = new Set(kw.map(([k]) => k)).size < kw.length;
+    if (repeated || (kw.some(([, v]) => !literal(v)) && pos.some((x) => !literal(x)))) {
+      const pairs = kw.map(([k, v]) => `(${JSON.stringify(k)}, ${v})`).join(", ");
+      return { code: [`*_m._kw(${pairs})`, ...pos, "**_m._kwtake()"].join(", "), refs, refPos };
     }
     return { code: [...pos, ...opts].join(", "), refs, refPos };
   }
@@ -1778,13 +1780,12 @@ class Parser {
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
-        const kwFirst = (c: string) => (a.kwFirst ? `(lambda ${a.kwFirst.name}: ${c})(${a.kwFirst.dict})` : c);
-        if (a.refs.length) e = kwFirst(`_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code})`);
+        if (a.refs.length) e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code})`;
         else {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
           // that isn't a function at its "(", as Magma does)
           const named = oneName && links === 1;
-          const call = kwFirst((located && links === 1) || !named ? `_m._call((${lp.line}, ${lp.col}), ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`);
+          const call = (located && links === 1) || !named ? `_m._call((${lp.line}, ${lp.col}), ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
           e = `_m._first(${call})`;
           this.calls.set(e, call);
         }
@@ -1873,7 +1874,7 @@ class Parser {
       const sf = this.shortSelf[this.shortSelf.length - 1];
       if (sf && sf.fns === this.fns.length) {
         sf.used = true;
-        return sf.name;
+        return `${sf.name}[0]`;
       }
       const fn = this.fns[this.fns.length - 1];
       if (!fn) this.fail("$$ outside a function");
@@ -1946,7 +1947,7 @@ class Parser {
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
         const lam = `(lambda ${sig.join(", ")}: ${body})`;
-        // ($$ in it: the lambda made with its own name bound, _m._short_self)
+        // ($$ in it: the lambda made given a cell, which then holds the lambda itself, _m._short_self)
         return self.used ? `_m._short_self(lambda ${self.name}: ${lam})` : lam;
       }
       this.fail("proc<...> is not supported yet");

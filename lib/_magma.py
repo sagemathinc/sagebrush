@@ -2880,14 +2880,27 @@ def _enclosing_unset(name):
 
 
 def _short_self(make):
-    """A func< > whose body has $$: the function made with $$ bound to itself."""
-    f = None
+    """A func< > whose body has $$: made given a cell, which then holds the function itself ($$ reads it)."""
+    cell = [None]
+    cell[0] = make(cell)
+    return cell[0]
 
-    def me(*a, **k):
-        return f(*a, **k)
 
-    f = make(me)
-    return f
+# a call's parameters evaluated before its arguments (Parser.args): f(*_kw(("P", v), ...), x, **_kwtake()) evaluates
+# them, in order, while _kw's own arguments are, then its positional ones; the first of a name given twice is kept
+_KWARGS = []
+
+
+def _kw(*pairs):
+    d = {}
+    for k, v in pairs:
+        d.setdefault(k, v)
+    _KWARGS.append(d)
+    return ()
+
+
+def _kwtake():
+    return _KWARGS.pop()
 
 
 def _not_supported(what, pos=None):

@@ -76,3 +76,12 @@ test("a forward's value, once the forward is defined, is the function: cmpeq and
   const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
   assert.equal(out, "true true true false\n5\ntrue\n");
 });
+
+// (a call's parameters are evaluated before its arguments, a bare name's read among them, which may fail: Magma 2.18-5
+// prints 2, then the error; its call trace, which Sagebrush doesn't print, keeps this out of magma-tests)
+test("a parameter is evaluated before an argument that reads an unassigned name", () => {
+  const src = "function M(x) print x; return x; end function; function F(x : P := 0) return x; end function;\n" +
+    "function G(b) if b then x := 8; end if; return F(x : P := M(2)); end function;\nprint G(false);\n";
+  const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
+  assert.match(out, /^2\n[\s\S]*Runtime error: Variable 'x' has not been initialized\n/);
+});
