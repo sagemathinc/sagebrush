@@ -2270,6 +2270,7 @@ export function createNotebook(root, opts = {}) {
     for (let i = 2; i + 4 < b.length; ) {
       if (b[i] !== 0xff) return false;
       const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+      if (m === 0xff) { i++; continue; } // (a fill byte before a marker, as JPEG allows)
       if (m === 0xda || m === 0xd9) return false;
       if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") {
         const t = i + 10, le = b[t] === 0x49;
