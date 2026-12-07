@@ -70,21 +70,6 @@ try {
   const w2 = await P.ev(`(() => { const i = ${cellJs}.md.querySelector("img"); return i ? i.decode().then(() => [i.naturalWidth, i.naturalHeight], () => null) : null; })()`);
   ok(img?.src === "blob:" && img.alt === "image" && J(w2) === J([3, 2]), "N2: the cell shows it, from a blob: URL, and it decodes as the 3x2 image pasted", { img, w2 });
 
-  // ---- N2b: a paste on a HiDPI screen (devicePixelRatio 2, a 6x4 PNG): its width over the ratio recorded
-  const PNG2X_JS = `Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAOklEQVR4nBXKQQ0AMAwDscApiIAonMApiIA4WNOeliwkRqyIOPEtM2ZNzBksFCZsSLjws8qULSlX6APR0CSRaRi1VgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))`;
-  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
-  const at2 = await P.ev(`(() => { const c = ${NB}.addCell("Retina:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
-  const cell2Js = `${NB}.cells()[${at2}]`;
-  await give(at2, `[[${PNG2X_JS}, "hi.png", "image/png"]]`);
-  await P.until(`/attachment:/.test(${cell2Js}.ta.value)`, 10000).catch(() => {});
-  const t2 = await P.ev(`${cell2Js}.ta.value`);
-  ok(/^Retina:\n\n<img src="attachment:[0-9a-f]{24}\.png" alt="image" width="3">$/.test(t2), "N2b: a paste at devicePixelRatio 2: the cell records the image's width over the ratio, 6 / 2 = 3", { t2 });
-  await P.ev(`(${NB}.run(${cell2Js}), true)`).catch(() => {});
-  await P.until(`!!${cell2Js}.md.querySelector('img[src^="blob:"]')`, 10000).catch(() => {});
-  const s2 = await P.ev(`(() => { const i = ${cell2Js}.md.querySelector("img"); return i ? i.decode().then(() => ({ shown: i.getBoundingClientRect().width, natural: [i.naturalWidth, i.naturalHeight] }), () => null) : null; })()`);
-  ok(s2?.shown === 3 && J(s2.natural) === J([6, 4]), "N2b: …shown 3 CSS pixels wide (the size copied), decoding as the 6x4 image pasted", { s2 });
-  await P.ev(`(delete window.devicePixelRatio, true)`);
-
   // ---- N3: Download embeds it
   await sleep(500);
   const nbJson = JSON.parse(await P.ev(`${T}.exportIpynb()`));
@@ -260,6 +245,21 @@ try {
   const shown13 = await decoded(P, "#cells .cell img");
   const ex13 = JSON.parse(await P.ev(`${T}.exportIpynb()`));
   ok(shown13.filter((w) => w > 0).length >= 2 && J(ex13.cells[0].attachments) === J(src.cells[0].attachments), "N13: …opened, the copy shows them, and its export has the same attachments, byte for byte", { shown13, att: ex13.cells[0].attachments });
+  // ---- N2b (last, so the extra cell and file change no other case): a paste on a HiDPI screen (devicePixelRatio 2, a 6x4 PNG): its width over the ratio recorded
+  const PNG2X_JS = `Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAOklEQVR4nBXKQQ0AMAwDscApiIAonMApiIA4WNOeliwkRqyIOPEtM2ZNzBksFCZsSLjws8qULSlX6APR0CSRaRi1VgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))`;
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  const at2 = await P.ev(`(() => { const c = ${NB}.addCell("Retina:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  const cell2Js = `${NB}.cells()[${at2}]`;
+  await give(at2, `[[${PNG2X_JS}, "hi.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${cell2Js}.ta.value)`, 10000).catch(() => {});
+  const t2 = await P.ev(`${cell2Js}.ta.value`);
+  ok(/^Retina:\n\n<img src="attachment:[0-9a-f]{24}\.png" alt="image" width="3">$/.test(t2), "N2b: a paste at devicePixelRatio 2: the cell records the image's width over the ratio, 6 / 2 = 3", { t2 });
+  await P.ev(`(${NB}.run(${cell2Js}), true)`).catch(() => {});
+  await P.until(`!!${cell2Js}.md.querySelector('img[src^="blob:"]')`, 10000).catch(() => {});
+  const s2 = await P.ev(`(() => { const i = ${cell2Js}.md.querySelector("img"); return i ? i.decode().then(() => ({ shown: i.getBoundingClientRect().width, natural: [i.naturalWidth, i.naturalHeight] }), () => null) : null; })()`);
+  ok(s2?.shown === 3 && J(s2.natural) === J([6, 4]), "N2b: …shown 3 CSS pixels wide (the size copied), decoding as the 6x4 image pasted", { s2 });
+  await P.ev(`(delete window.devicePixelRatio, true)`);
+
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
