@@ -476,6 +476,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const top = trashView ? TRASH : "/";
     try { entries = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open })); } catch (e) { fail(e); }
     if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) here = await w.contentIds().catch(() => here);
+    index();
+    render();
+    meter(false);
+  }
+  // (each folder's entries from `entries`, sorted; the open document's path)
+  function index() {
     byParent = new Map();
     for (const e of entries) {
       const p = parentOf(e.path);
@@ -483,12 +489,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (!l) byParent.set(p, (l = []));
       l.push(e);
     }
-    const byTime = sortBy() === "modified";
+    const byTime = !remote && sortBy() === "modified";
     for (const l of byParent.values()) l.sort((a, b) => (a.kind === "folder" ? 0 : 1) - (b.kind === "folder" ? 0 : 1) || (byTime && a.kind !== "folder" ? b.updated - a.updated : 0) || a.path.localeCompare(b.path));
     const cur = host.current?.();
     curPath = cur ? entries.find((e) => e.kind === cur.kind && e.ref === cur.ref)?.path : undefined;
-    render();
-    meter(false);
   }
   const children = (folder: string) => byParent.get(folder) ?? [];
   // (the open document's path, as of the latest refresh)
@@ -513,8 +517,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const ic = h("span", { className: "ic", innerHTML: iconOf(e) });
     const name = h("span", { className: "n", textContent: nameOf(e.path) });
     // (the name's hover: why it reads as it does, and its exact last-modified time: row-meta.ts)
-    // (a time not known (a project's file the service gave none for): said so, never as 1970)
-    name.title = fileRowTitle(e, here, (t) => (t ? fmtExact(t) : "not known"));
+    // (a project's files have no times here (its listing gives none): said so, never as 1970)
+    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact);
     if (opts.dir) {
       const d = parentOf(e.path);
       name.classList.add("withdir");
@@ -549,7 +553,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.addEventListener("dragend", () => { dragging = null; tree.querySelectorAll(".drop").forEach((x) => x.classList.remove("drop")); });
     }
     // (its last-modified time, in the folder list: Recent's kind line shows it already)
-    const when = opts.recent ? null : h("span", { className: "t", textContent: e.kind === "folder" || !e.updated ? "" : fmtWhen(e.updated) });
+    const when = opts.recent ? null : h("span", { className: "t", textContent: e.kind === "folder" || remote ? "" : fmtWhen(e.updated) });
     r.append(chev, ic, name, si, meta, ...(when ? [when] : []), more);
     if (!trashView) drawnRows.push({ e, si });
     r.onclick = (ev) => {
@@ -559,9 +563,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (e.kind === "folder") { toggle(e.path); return; }
       if (trashView) return;
       // (a .tex file: the LaTeX editor, in a build with it and when it is on; web/latex/boot.ts)
-      if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && e.kind === "file" && (globalThis as any).__sbTex?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
+      // (both editors open this browser's workspace files: not a project's, whose file the page's own hook, openFile,
+      //  takes if it can)
+      if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && ws && e.kind === "file" && (globalThis as any).__sbTex?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       // (a code or text file: the code page, where the notebook page has installed it; web/code/boot.ts)
-      if (e.kind === "file" && (globalThis as any).__sbCode?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
+      if (ws && e.kind === "file" && (globalThis as any).__sbCode?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       // (U1: a page with an editor of its own for the file, the board page's .tex)
       if (e.kind === "file" && host.openFile?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       if (e.kind === "file") { preview(e); return; }
@@ -574,6 +580,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (ev.button === 1 && e.kind === "file") {
         if (trashView) return;
         const latex = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__, g = globalThis as any;
+        if (!ws) { host.openFile?.(e, true); return; }
         if (!(latex && g.__sbTex?.(e, true)) && !g.__sbCode?.(e, true) && !latex) host.openFile?.(e, true);
         return;
       }
@@ -659,9 +666,21 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   function toggle(p: string) {
     if (open.has(p)) open.delete(p); else open.add(p);
     saveOpen();
+    // (a project's folder: read as it opens, that folder (and those open inside it) alone, drawn open at once and its
+    //  entries once read; closed, forgotten, so neither the change check nor a search reaches what isn't shown)
+    if (remote && open.has(p)) {
+      remote.openFolder(p, open).then((got) => {
+        if (!open.has(p)) return void remote.closeFolder(p);
+        entries = entries.filter((e) => e.path === p || !within(e.path, p)).concat(got);
+        index();
+        render();
+      }, fail);
+    } else if (remote) {
+      remote.closeFolder(p);
+      entries = entries.filter((e) => e.path === p || !within(e.path, p));
+      index();
+    }
     render();
-    // (a project's folder is read as it opens: drawn open at once, its entries once read)
-    if (!ws && open.has(p)) void refresh();
   }
 
   // (while a name is being typed in place, the tree isn't drawn again: a
@@ -688,7 +707,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       for (const e of top) if (!q || nameOf(e.path).toLowerCase().includes(q)) tree.append(row(e, 0));
     } else {
       if (!q) {
-        const recent = entries.filter((e) => e.kind !== "folder" && !e.missing && e.updated).sort((a, b) => b.updated - a.updated).slice(0, recentCount());
+        const recent = remote ? [] : entries.filter((e) => e.kind !== "folder" && !e.missing).sort((a, b) => b.updated - a.updated).slice(0, recentCount());
         if (recent.length > 1) {
           const head = h("button", { className: "fgrp", textContent: "Recent", title: "How many recent files to show" });
           head.setAttribute("aria-haspopup", "menu");
@@ -1102,7 +1121,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   }));
   upBtn.onclick = () => pick("/");
   // (Download everything: the Storage panel's export, offered here too, where a person looks for it)
-  moreBtn.onclick = () => popup(moreBtn, [...(writable ? [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }] as [string, () => unknown]] : []), [sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }], ...(ws ? [["Storage…", () => storage()] as [string, () => unknown]] : []), ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && __SB_SPACE_HOSTS__.includes(location.hostname) ? [["Open all files in 3D", () => void openIn3D(ws, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
+  moreBtn.onclick = () => popup(moreBtn, [...(writable ? [[trashView ? "All files" : "Trash", () => { trashView = !trashView; refresh(); }] as [string, () => unknown]] : []), ...(ws ? [[sortBy() === "modified" ? "Sort by name" : "Sort by last modified", () => { setSortBy(sortBy() === "modified" ? "name" : "modified"); refresh(); }] as [string, () => unknown]] : []), ...(ws ? [["Storage…", () => storage()] as [string, () => unknown]] : []), ...(typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && __SB_SPACE_HOSTS__.includes(location.hostname) ? [["Open all files in 3D", () => void openIn3D(ws, "/").catch(fail)] as [string, () => unknown], ["3D view examples", () => void window.open("/space/", "_blank", "noopener")] as [string, () => unknown]] : []), ...(host.reveal ? [["Show in folder", () => reveal("/")] as [string, () => unknown]] : []), ...(host.exportUrl ? [["Download everything (.zip)…", () => storage(true)] as [string, () => unknown]] : [])]);
   // (the search drawn once typing pauses: LIMIT-0B0-2)
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   search.oninput = () => {
