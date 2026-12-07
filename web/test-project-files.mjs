@@ -29,7 +29,13 @@ for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let n = 0; const waiting = new Map();
-ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+// (a page's dialog is answered at once, accepted, and its kind kept: leaving with project writes pending asks first)
+const dialogs = [];
+ws.onmessage = (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+  if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params.type); ws.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
+};
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
 const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(200); } return false; };
@@ -158,6 +164,10 @@ try {
   await ev(`(() => { window.__proj.set("course/hw1/late.txt", { bytes: new TextEncoder().encode("l"), n: 9999 }); return 1; })()`);
   const third = out((await runAll())[0]);
   check((third.split("|")[4] ?? "").split(",").includes("late.txt"), `a file added in the project since the last run is listed by the next (${third.split("|")[4]})`);
+  // (its out.csv is written again and not pushed yet (a second's idle): leaving the page now asks first)
+  const asked0 = dialogs.length;
+  await go(base);
+  check(dialogs.slice(asked0).includes("beforeunload"), `leaving the page with a project write pending asks first (${dialogs.slice(asked0)})`);
 
   // ---- a page that isn't cross-origin isolated (no shared memory for the worker to wait on): the notebook's files are its
   // workspace's, as without a project, and nothing is asked of the project
