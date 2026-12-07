@@ -66,15 +66,16 @@ export function entryHeaders(site: string): string {
     if (r.path === "/" || r.path === "/index.html") {
       const csp = headers.filter((h) => /^\s+Content-Security-Policy:/i.test(h));
       if (csp.length !== 1) throw new Error(`_headers ${r.path}: not one policy`);
-      // (each directive by its name, its sources exactly as required: framing exactly 'self', connect-src once)
-      const dirs = csp[0].replace(/^\s+Content-Security-Policy:\s*/, "").split(";").map((d) => d.trim()).filter(Boolean);
+      // (header names in any case, as HTTP reads them; each directive by its name, its sources exactly as required:
+      // framing exactly 'self', connect-src once)
+      const dirs = csp[0].replace(/^\s+Content-Security-Policy:\s*/i, "").split(";").map((d) => d.trim()).filter(Boolean);
       const name = (d: string) => d.split(/\s+/)[0].toLowerCase();
       const named = (n: string) => dirs.filter((d) => name(d) === n);
       if (named("frame-ancestors").length !== 1 || named("frame-ancestors")[0] !== "frame-ancestors 'self'") throw new Error(`_headers ${r.path}: framing not exactly frame-ancestors 'self'`);
       if (named("connect-src").length !== 1) throw new Error(`_headers ${r.path}: not one connect-src`);
-      if (headers.filter((h) => /^\s+X-Frame-Options:/i.test(h)).length !== 1 || !headers.some((h) => /^\s+X-Frame-Options: SAMEORIGIN$/.test(h))) throw new Error(`_headers ${r.path}: not one X-Frame-Options: SAMEORIGIN`);
+      if (headers.filter((h) => /^\s+X-Frame-Options:/i.test(h)).length !== 1 || !headers.some((h) => /^\s+X-Frame-Options: SAMEORIGIN$/i.test(h))) throw new Error(`_headers ${r.path}: not one X-Frame-Options: SAMEORIGIN`);
       const policy = dirs.map((d) => (name(d) === "frame-ancestors" ? "frame-ancestors 'none'" : name(d) === "connect-src" && !d.split(/\s+/).includes("wss:") ? `${d} wss:` : d)).join("; ");
-      headers = headers.map((h) => (/^\s+Content-Security-Policy:/.test(h) ? `  Content-Security-Policy: ${policy}` : h.replace(/^(\s+X-Frame-Options:) SAMEORIGIN$/, "$1 DENY")));
+      headers = headers.map((h) => (/^\s+Content-Security-Policy:/i.test(h) ? `  Content-Security-Policy: ${policy}` : h.replace(/^\s+X-Frame-Options: SAMEORIGIN$/i, "  X-Frame-Options: DENY")));
     }
     out.push(...r.lead, r.path, ...headers);
   }
@@ -96,7 +97,7 @@ export function entryServiceWorker(sw: string, page: Uint8Array, headers: string
   const rec = digests["./"];
   if (!rec?.headers?.["Content-Security-Policy"]) throw new Error("sw.js: no record of the notebook page");
   const rule = parseHeaders(headers).rules.find((r) => r.path === "/");
-  const get = (name: string) => rule?.headers.map((h) => new RegExp(`^\\s+${name}: (.*)$`).exec(h)?.[1]).find((v) => v !== undefined);
+  const get = (name: string) => rule?.headers.map((h) => new RegExp(`^\\s+${name}: (.*)$`, "i").exec(h)?.[1]).find((v) => v !== undefined);
   const csp = get("Content-Security-Policy"), xfo = get("X-Frame-Options");
   if (!csp || !xfo) throw new Error("_headers: no policy for /");
   digests["./"] = { ...rec, sha256: createHash("sha256").update(page).digest("hex"), size: page.length, headers: { ...rec.headers, "Content-Security-Policy": csp, "X-Frame-Options": xfo } };

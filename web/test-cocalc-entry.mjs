@@ -63,6 +63,18 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  X-Frame-Options: ALLOWALL"))) ?? ""), "a second X-Frame-Options: refused");
   ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  x-frame-options: ALLOWALL"))) ?? ""), "…in another case too (x-frame-options): refused");
   {
+    // (header names in lower case, as HTTP allows: the page made unframeable and given wss: all the same)
+    // (the policy's name alone, as the security review's probe, and both names)
+    for (const [what, lower] of [["the policy's header name", HEADERS.replace(/^(\/(?:index\.html)?\n)  Content-Security-Policy: /gm, "$1  content-security-policy: ")], ["both header names", HEADERS.replace(/^(\/(?:index\.html)?\n)  Content-Security-Policy: (.*)\n  X-Frame-Options: SAMEORIGIN$/gm, "$1  content-security-policy: $2\n  x-frame-options: SAMEORIGIN")]]) {
+    let lh = "";
+    const err = throws(() => { lh = entryHeaders(lower); });
+    for (const p of ["/", "/index.html"]) {
+      const hs = rule(lh, p)?.headers ?? [];
+      ok(err === null && lower !== HEADERS && hs.some((x) => /^\s+Content-Security-Policy: .*connect-src 'self' https: http: wss:;.*frame-ancestors 'none'$/.test(x)) && !hs.some((x) => /frame-ancestors 'self'/.test(x)) && hs.includes("  X-Frame-Options: DENY") && !hs.some((x) => /SAMEORIGIN/i.test(x)), `${p} with ${what} in lower case: frame-ancestors 'none', wss:, X-Frame-Options DENY${err ? ` (${err})` : ""}`);
+    }
+    }
+  }
+  {
     const p = rule(h, "/").headers.find((x) => /Content-Security-Policy/.test(x));
     ok(/connect-src 'self' https: http: wss:(;|$)/.test(p) && (p.match(/wss:/g) ?? []).length === 1, "the page policy's connect-src admits wss: (the project host's socket), once");
     const again = rule(entryHeaders(HEADERS.replace(/connect-src 'self' https: http:/g, "connect-src 'self' https: http: wss:")), "/").headers.find((x) => /Content-Security-Policy/.test(x));
