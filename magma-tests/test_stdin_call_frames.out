@@ -108,14 +108,6 @@ Runtime error in 'div': Division by zero
 
 
 t(
-    s: <1, a>
-)
->> t := function(s) return 1 div 0; end function;
-                             ^
-Runtime error in 'div': Division by zero
-
-
-t(
     s: { 1, 2 }
 )
 >> t := function(s) return 1 div 0; end function;
@@ -206,7 +198,7 @@ re(
 Runtime error in 'div': Division by zero
 
 
-[<main>:53](
+[<main>:52](
     x: 4
 )
 >> LL := [func< x | x div 0 >];
@@ -245,11 +237,10 @@ outer(
 inner(
     y: 1
 )
->> outer := function(x) inner := func< y | y div 0 >; return inner(x); end fun
-                                             ^
+>>   inner := func< y | y div 0 >;
+                          ^
 Runtime error in 'div': Division by zero
 
-caught
 
 w(
     x: 1

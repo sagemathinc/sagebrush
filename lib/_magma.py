@@ -149,8 +149,11 @@ def _frame_value(v):
             s = "GF(%d)" % q if k == 1 else "GF(%d^%d)" % (p, k)
         elif callable(v) and getattr(v, "__wrapped__", None) is not None and globals().get(getattr(v, "__name__", None)) is v:
             s = "Intrinsic '%s'\n" % v.__name__
+        elif isinstance(v, str):
+            s = v
         else:
-            s = _str(v)
+            # (a value printed over several lines is one line here: [ [ 1, 2 ], [ 3, 4 ] ])
+            s = _re.sub(r"\n\s*", " ", _str(v))
     except Exception:
         s = "<value>"
     s = s.replace("\n", " ")
