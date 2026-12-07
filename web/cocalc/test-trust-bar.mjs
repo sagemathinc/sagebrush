@@ -7,6 +7,7 @@
 //   bun web/cocalc/test-trust-bar.mjs
 import { isCocalcEntry, lapseFor, trustBar, trustText } from "./trust-bar.js";
 import { fakeSession } from "./fake-session.js";
+import { Drafts, DRAFT_EXPIRY_MS, draftKey } from "./drafts.js";
 import { readdirSync, readFileSync } from "node:fs";
 
 let checks = 0;
@@ -91,13 +92,35 @@ const store = (calls, { unsynced = false, pushFails = null } = {}) => ({
   await byText(bar.el, "Sign out of Sagebrush").onclick();
   ok(/socket closed\. This computer's drafts were cleared; try again to finish\./.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "the session's sign-out failing after the drafts went: said as it is, not as nothing cleared");
 }
+// with no notebook open, sign-out still clears the whole origin's drafts, refusing exactly as clearOrigin does (the
+// #5951 security review: earlier notebooks and other tabs leave entries in this origin's IndexedDB)
+const memKv = () => {
+  const m = new Map();
+  return { m, get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined), put: async (k, v) => { m.set(k, structuredClone(v)); },
+    del: async (k) => { m.delete(k); }, keys: async (prefix) => [...m.keys()].filter((k) => k.startsWith(prefix)).sort() };
+};
+const NOW = 100 * DRAFT_EXPIRY_MS;
+const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW });
 {
-  // (with the contract's fake: afterwards every files call is refused, AUTH_LAPSED)
+  // (a leftover unsaved draft of another notebook: refused, the draft and the session kept)
   const f = fakeSession({ files: { "a.ipynb": "{}" } });
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/other.ipynb", "tab9"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW - 1000 });
   const doc = fakeDoc(), root = doc.createElement("div");
-  trustBar({ session: f.session, root, doc });
+  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
   await byText(root, "Sign out of Sagebrush").onclick();
-  ok(f.signedOut && await f.files.read("a.ipynb").then(() => "read", (e) => e.code) === "AUTH_LAPSED", "with the S2 fake and nothing open: signed out, and a later files call is AUTH_LAPSED");
+  const st = all(root).find((e) => e.className === "sb-trust-status").textContent;
+  ok(!f.signedOut && kv.m.size === 1 && /isn't confirmed in CoCalc yet\. Copies not yet confirmed in CoCalc were kept/.test(st), "no notebook open, another notebook's unsaved draft left in this origin: refused, the draft and the session kept, the reason said");
+}
+{
+  // (only an expired draft left: cleared, then signed out; with the contract's fake, a later files call is AUTH_LAPSED)
+  const f = fakeSession({ files: { "a.ipynb": "{}" } });
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/old.ipynb", "tab1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW - DRAFT_EXPIRY_MS - 1 });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(kv.m.size === 0 && f.signedOut && await f.files.read("a.ipynb").then(() => "read", (e) => e.code) === "AUTH_LAPSED", "no notebook open, only an expired draft: the origin cleared, then signed out (a later files call is AUTH_LAPSED)");
 }
 
 // a lapsed sign-in: read at start and on the event; Reconnect only where it can help, called at once in the click

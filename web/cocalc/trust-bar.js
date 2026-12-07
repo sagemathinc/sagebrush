@@ -7,11 +7,15 @@
 //             cocalcUrl(path), signOut(), reauth(), lapsed, lapseReason, on("authLapse" | "reconnected", cb) -> off
 //   store   = the open notebook's CocalcProjectStore (web/cocalc/store.js): unsynced(), push(), clearOrigin()
 //
-// Sign out pushes first, then clears this origin's drafts (store.clearOrigin, which refuses while anything is
-// unsynced), and only then drops the session's token (session.signOut): nothing unsaved is ever lost to it, and a
-// refusal before the drafts are cleared leaves everything as it was, with the reason shown. Reconnect calls session.reauth() at once in
+// Sign out pushes first, then clears this origin's drafts, recovery copies and local history (store.clearOrigin, which
+// refuses while anything is unsynced or a copy isn't confirmed), and only then drops the session's token
+// (session.signOut): nothing unsaved is ever lost to it, and a refusal before the drafts are cleared leaves everything
+// as it was, with the reason shown. With no notebook open (no store) it still clears the origin, over the same drafts
+// database and with the same refusals (Drafts.unconfirmed, then clearAll): earlier notebooks and other tabs leave
+// entries there, and a shared computer's next user must not find them (the #5951 security review). Reconnect calls session.reauth() at once in
 // its click handler, as its popup needs. Every text shown is set as text (textContent), never as HTML: the project's
 // title and the account's name come from CoCalc, a service's error message from the wire.
+import { Drafts, idbKv } from "./drafts.js";
 
 /** Whether this page is the per-project CoCalc entry. */
 export const isCocalcEntry = (doc = globalThis.document) => !!doc?.querySelector?.('meta[name="sagebrush-entry"][content="cocalc"]');
@@ -34,12 +38,13 @@ const LAPSES = {
 export const lapseFor = (reason) => LAPSES[reason] ?? LAPSES.SID_DEAD;
 
 /**
- * @param o.session S2's session; o.store the open notebook's store (or null: nothing open, so nothing to push); o.root
+ * @param o.session S2's session; o.store the open notebook's store (or null: nothing open, so nothing to push); o.drafts
+ * the origin's drafts (with no store: the default, this origin's IndexedDB, web/cocalc/drafts.js); o.root
  * the element the bar goes in; o.doc the document (for createElement); o.path the open file's path in the project (for
  * Open in CoCalc); o.onSignedOut() once signed out
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, root, doc = globalThis.document, path = "", onSignedOut = () => {} }) {
+export function trustBar({ session, store = null, drafts = null, root, doc = globalThis.document, path = "", onSignedOut = () => {} }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
@@ -99,8 +104,15 @@ export function trustBar({ session, store = null, root, doc = globalThis.documen
       if (store) {
         await store.push();
         await store.clearOrigin();
-        cleared = true;
+      } else {
+        // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
+        const d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+        const placement = session.placementRevision?.();
+        const unconfirmed = () => Object.assign(new Error("a copy kept on this computer isn't confirmed in CoCalc yet"), { code: "UNCONFIRMED_RECOVERY" });
+        if (await d.unconfirmed(placement)) throw unconfirmed();
+        if ((await d.clearAll(placement)) > 0) throw unconfirmed();
       }
+      cleared = true;
       await session.signOut();
       status.textContent = "Signed out of Sagebrush on this computer. Your files stay in CoCalc.";
       signOut.hidden = true;
@@ -108,7 +120,8 @@ export function trustBar({ session, store = null, root, doc = globalThis.documen
       onSignedOut();
     } catch (e) {
       const why = e?.code === "UNSYNCED" ? "not everything is saved to CoCalc yet" : String(e?.message ?? e).slice(0, 300);
-      status.textContent = `Not signed out: ${why}. ${cleared ? "This computer's drafts were cleared; try again to finish." : "Nothing was cleared."}`;
+      const left = cleared ? "This computer's drafts were cleared; try again to finish." : e?.code === "UNCONFIRMED_RECOVERY" ? "Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "Nothing was cleared.";
+      status.textContent = `Not signed out: ${why}. ${left}`;
       signOut.disabled = false;
     } finally {
       busy = false;
