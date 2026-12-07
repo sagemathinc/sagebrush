@@ -483,3 +483,40 @@ test("B1303 re-land: a fullwidth spelling of a new name refuses even when the co
   const c = ["x = 1", "x = 2", "a" + "x\u02b92 = 3\nprint(\uff58\u02b92)"];
   assert.equal(renameRedefinitions(cellsOf(c), "x", taken(c), "python", "ʹ"), null);
 });
+
+test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the claims that were cheap to close refuse", () => {
+  const P = "\u02b9";
+  const run = (codes: string[], mode: "python" | "sage" = "python") => {
+    const cells = codes.map((code, i) => { let a; try { a = analyzeCell(code, "c" + i, { mode }); } catch { a = { defs: new Set(), refs: new Set() }; } return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+    const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0])));
+    const m = renameRedefinitions(cells, "x", taken, mode, P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  const meta = "class M(type):\n    @classmethod\n    def __prepare__(m, name, bases): return {'x': 9}\n";
+  // 1: a class with bases may inherit a metaclass whose namespace holds the name: its read keeps the name, as before
+  assert.equal(run(["x=1", "x=2", meta + "class Base(metaclass=M): pass", "def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x)"])?.c3, `def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x${P}2)`);
+  // 2: an escape no code point has (a syntax error in that cell) does not stop the others
+  assert.equal(run(["x=1", "x=2", "print(x)", "var('\\UFFFFFFFF')"], "sage")?.c2, `print(x${P}2)`);
+  // 3: var() over lines, with a keyword holding parentheses, and as a whole statement
+  assert.equal(run(["x=1", "x=var(\n 'x'\n)", "print(x)"], "sage")?.c1, `x${P}2=SR.var(\n 'x'\n)`);
+  assert.equal(run(["x=1", "x=var('x', latex_name='x(t)')", "print(x)"], "sage")?.c1, `x${P}2=SR.var('x', latex_name='x(t)')`);
+  assert.equal(run(["x=1", "var('x')\nx=2", "print(x)"], "sage")?.c1, `x${P}2 = SR.var('x')\nx${P}2=2`);
+  assert.equal(run(["x=1", "var('x y')", "print(x, y)"], "sage")?.c1, `x${P}2, y = SR.var('x y')`);
+  // (inside brackets a line-start var() is an argument or an item, not a statement: refused)
+  assert.equal(run(["x=1", "x=2\nprint(\nvar('x'))", "print(x)"], "sage"), null);
+  // 4: a function's own var is not the notebook's; a function's `global var` is
+  assert.equal(run(["def helper():\n    var=1\n    return var\nx=1", "x=2", "print(x)"], "sage")?.c2, `print(x${P}2)`);
+  assert.equal(run(["def helper():\n    global var\n    var=len\nx=1", "x=2", "print(x)"], "sage"), null);
+  // 5: a cell above the second definition is not renamed: its globals() read is the first definition's
+  assert.deepEqual(run(["x=1", "print(globals()['x'])", "x=2", "print(x)"]), { c2: `x${P}2=2`, c3: `print(x${P}2)` });
+  // 6: an inner class's body is not evaluated in its outer class's metaclass namespace
+  assert.equal(run(["x=1", "x=2", "class Outer(metaclass=type):\n    class Inner:\n        y=x\nprint(Outer.Inner.y)"])?.c2, `class Outer(metaclass=type):\n    class Inner:\n        y=x${P}2\nprint(Outer.Inner.y)`);
+  // 7: a capture spelled as a new name after NFKC
+  assert.equal(run(["x=1", "x=2", "def f(n):\n    match n:\n        case \uff58\u02b92: return x\nprint(f(9), x)"]), null);
+  assert.equal(run(["x=1", "x=2", "def f(\uff58\u02b92): return x\nprint(f(9), x)  # x\u02b920"]), null);
+  // 9: eval of bytes; a comprehension's variable is not the function's
+  assert.equal(run(["x=1", "x=2", "print(eval(b'x'), x)"]), null);
+  assert.equal(run(["x=1", "x=2", "def f():\n    [x for x in [0]]\n    return eval('x')\nprint(f(), x)"]), null);
+  // 11: a `global` list: the whole name, not the start of x\u203fz
+  assert.equal(run(["x=1", "x=2\ndef f():\n    global x\u203fz, x\n    x=3\nf()", "print(x)"])?.c1, `x${P}2=2\ndef f():\n    global x\u203fz, x${P}2\n    x${P}2=3\nf()`);
+});
