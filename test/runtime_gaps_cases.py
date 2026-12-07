@@ -91,3 +91,55 @@ print(pickle.loads(pickle.dumps(NameError("m", name="n"))).args, copy.copy(Attri
 Ex = type("Ex", (), {"__dict__": property(lambda self: {"own": 1}), "v": 2})
 sys._clear_type_descriptors(Ex)
 print("__dict__" in vars(Ex), Ex.v)
+
+# ---- a __bases__ assignment whose new MRO is valid for the class but not for a class below it: refused, everything
+# as it was
+class MA: pass
+class MB: pass
+class MX(MA): pass
+class MY(MB, MX): pass
+try:
+    MX.__bases__ = (MB, MA)
+except TypeError as e:
+    print("TypeError", str(e).split(" for bases")[0])
+print(MX.__bases__, MX.__mro__, MY.__mro__, MA.__subclasses__(), MB.__subclasses__(), issubclass(MX, MB))
+
+# ---- del of a name not bound, and exec's lookups: NameError.name
+def show(code, g=None, l=None):
+    try:
+        if g is None:
+            exec(code)
+        else:
+            exec(code, g, l)
+    except NameError as e:
+        print(repr(code), type(e).__name__, repr(e.name), e)
+show("del never_bound_1")
+show("del never_bound_2", {}, {})
+show("del never_bound_3", {"never_bound_3": 1}, {})
+show("print(never_bound_4)", {}, {})
+show("class K:\n    del never_bound_5")
+show("class K:\n    v = never_bound_6", {}, {})
+show("def f():\n    global never_bound_7\n    del never_bound_7\nf()", {}, {})
+try:
+    del never_bound_8
+except NameError as e:
+    print("module del", repr(e.name))
+class C:
+    try:
+        del never_bound_9
+    except NameError as e:
+        print("class del", repr(e.name))
+def g():
+    global never_bound_10
+    try:
+        del never_bound_10
+    except NameError as e:
+        print("global del", repr(e.name))
+g()
+
+# ---- the keyword hint at CPython's cutoff (Python/suggestions.c)
+for cls, kw in [(NameError, "nm"), (NameError, "nam"), (NameError, "naem"), (NameError, "NAME"), (AttributeError, "ob"), (AttributeError, "o"), (AttributeError, "objct"), (AttributeError, "nme")]:
+    try:
+        cls("m", **{kw: 1})
+    except TypeError as e:
+        print(e)
