@@ -241,7 +241,8 @@ async function hostRevokeRoute(req: Request, url: URL, env: FleetEnv): Promise<R
   };
   const q = {
     method: req.method,
-    target: url.pathname + url.search,
+    // (the request's own target, exactly: rebuilt from pathname + search, a bare "?" would vanish and pass the core's exact check)
+    target: req.url.slice(url.origin.length),
     scheme: url.protocol === "https:" ? "https" : url.protocol.replace(/:$/, ""),
     source: sourceOf(req.headers.get("cf-connecting-ip")),
     header: req.headers.get("sagebrush-sig"),

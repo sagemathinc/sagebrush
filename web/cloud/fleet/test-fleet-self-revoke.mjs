@@ -49,12 +49,12 @@ const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const hostOf = (id) => db.prepare("SELECT fleet, sign_key, fingerprint, revoked FROM fleet_hosts WHERE host = ?1").bind(id).first();
 
 /** A fleet with its genesis appended by the writers; host() pairs a host in it through pairHost, as the pairing route does. */
-async function fleetOf() {
+async function fleetOf(account = core.newId()) {
   const fleet = core.newId(), N = await key(), nId = core.newId(), R = await key();
   const sN = { kind: "device", id: nId, alg: "ed25519", key: N.key };
   const genesis = await core.seal("sb.device-chain.v1", sN, { fleet, aud: AUD, seq: 0, prev: "", op: "genesis", at_ms: NOW, auth_time_ms: NOW,
     device: { id: nId, alg: "ed25519", key: core.b64(N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(R.raw) } }, N);
-  const g = await W.appendChainEntry(db, core, { fleet, aud: AUD, bytes: genesis, now: NOW, account: core.newId() });
+  const g = await W.appendChainEntry(db, core, { fleet, aud: AUD, bytes: genesis, now: NOW, account });
   if (!g.ok) throw new Error(`genesis: ${JSON.stringify(g)}`);
   /** A certificate for `id` (new by default) under a new key, and its pairing's answer. */
   const pair = async (id = core.newId()) => {
@@ -66,7 +66,7 @@ async function fleetOf() {
     return { host: id, H, encKey, fleet, bytes, paired, cert: await core.verifyHostCert(bytes, { aud: AUD, fleet, chain }), signer: { kind: "host", id, alg: "ed25519", key: H.key } };
   };
   const host = async () => { const h = await pair(); if (!h.paired.ok) throw new Error(`pair: ${JSON.stringify(h.paired)}`); return h; };
-  return { fleet, host, pair };
+  return { fleet, account, host, pair };
 }
 
 /** A signed request as a host would send it: `as` names the header's host (default h's own), signed with h's key. */
@@ -166,6 +166,8 @@ const revoke = async (h, o) => send(await signed(h, o));
   ok(r.status === 405, "V-5: GET: 405", r);
   r = await revoke(A, { target: `${core.HOST_REVOKE_ROUTE}?x=1` });
   ok(r.status === 404, "V-5: a query: 404", r);
+  r = await revoke(A, { target: `${core.HOST_REVOKE_ROUTE}?` });
+  ok(r.status === 404, "V-5: an empty query (a bare \"?\"): 404, the target is the request's own", r);
   const U = { host: core.newId(), H: await key() };
   r = await revoke(U);
   ok(r.status === 401 && r.error === "unknown_host", "V-5: an unpaired host: unknown_host", r);
@@ -183,6 +185,20 @@ const revoke = async (h, o) => send(await signed(h, o));
     [{ audience: "browser", kind: "tunnel", addr: "wss://h1.agents.sagebrush.dev", proto: "wss" }], [], A.signer, A.H);
   const r = await send(await signed(A, { method: "PUT", target: core.CANDIDATES_ROUTE, body: list }));
   ok(r.status === 403 && r.error === "host_revoked", "V-6: its candidate list: host_revoked", r);
+}
+
+// ---- V-8: the person's host list shows the service's view: a self-revoked host as revoked, with its receipt
+{
+  const F = await fleetOf(), A = await F.host(), B = await F.host(), C = await F.host();
+  ok((await revoke(A)).json?.revoked === true, "V-8: A revoked itself");
+  await exec("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1", B.host);
+  const r = await dispatch(mf, `${SITE}/api/fleet/v1/hosts`, { headers: { "x-test-account": F.account } });
+  const rows = r.status === 200 ? Object.fromEntries((await r.json()).hosts.map((h) => [h.host, h])) : {};
+  const rc = await S.selfRevocationRow(db, F.fleet, A.host);
+  ok(rows[A.host]?.revoked === true && rows[A.host].self_revocation?.gen === 1 && rows[A.host].self_revocation.at_ms === rc.at_ms && rows[A.host].revocation === null,
+    "V-8: A: revoked, its own stop's receipt (no signed revocation)", rows[A.host]);
+  ok(rows[B.host]?.revoked === true && rows[B.host].self_revocation === null, "V-8: B, revoked otherwise: revoked, no receipt", rows[B.host]);
+  ok(rows[C.host]?.revoked === false && rows[C.host].self_revocation === null, "V-8: C: live", rows[C.host]);
 }
 
 // ---- V-7: the per-host rate: a stop retried past HOST_REVOKE_RATE is refused rate
