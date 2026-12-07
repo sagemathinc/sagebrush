@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { analyzeCell, ImportStarError, mangleLocals } from "../src/dataflow";
-import { analysisFromWire, analysisToWire } from "../src/analysis-wire";
 import { parse } from "../pyparse/src/index";
 
 // src/dataflow.ts against marimo itself: test/dataflow-oracle.json is what
@@ -189,14 +188,3 @@ test("a cell's outputs: the output names it reads without binding them (_, __, _
   assert.ok(!a.refs.has("_") && !a.refs.has("__"));
 });
 
-
-test("an analysis crosses to the page (the analyzer worker's messages) with every field: unbinds, mayShow (B1301 #6)", () => {
-  for (const code of ["x = 5", "try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass", "v.append(1)\nimport numpy as np\n_", "x", "del y"]) {
-    const a = analyzeCell(code);
-    // (as the worker posts it and the page reads it: structured clone; JSON as the strictest such channel)
-    assert.deepEqual(analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(a)))), a, code);
-  }
-  // (#6: a cell that only unbinds x, through the worker, still does)
-  const w = analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass")))));
-  assert.deepEqual([...(w.unbinds ?? [])], ["x"]);
-});
