@@ -102,7 +102,7 @@ const SP_PER_PT = 65536;
 const DIMENSION = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([a-z]{2})$/;
 const POINT_DECIMAL = /^((?:[+-]\s*)*)(\d+(?:[.,]\d*)?|[.,]\d+)\s*pt$/i;
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-const LETTER = /^[A-Za-z]$/;
+const STARTS_WITH_LETTER = /^[A-Za-z]/;
 const toSp = (n) => Math.sign(n) * Math.round(Math.abs(n) * SP_PER_PT);
 
 // SPEC.md §4.3: foreach drops the .0 on integers (int-up), and writes the rounded fraction otherwise (dec-step).
@@ -143,7 +143,8 @@ export function expandForeach(items, h) {
       return text.slice(prefix.length, text.length - suffix.length);
     };
     const read = (value) => {
-      if (LETTER.test(value)) return { raw: value.charCodeAt(0), letter: true };
+      // word-then-range and word-then-range-2: use the first letter's code when a word supplies a stride.
+      if (STARTS_WITH_LETTER.test(value)) return { raw: value.charCodeAt(0), letter: true };
       const dim = DIMENSION.exec(value);
       if (dim) {
         // unit-like: use TeX's dimension precision before taking the step, leaving explicit items as written.
@@ -162,6 +163,7 @@ export function expandForeach(items, h) {
     if (previousItem !== null) previousItem = stripContext(previousItem);
     const last = read(lastItem), end = read(stripContext(items[i + 1]));
     const prev = previousItem === null ? null : read(previousItem);
+    const letters = last.letter || end.letter || prev?.letter;
     const fixed = [last, end, ...(prev ? [prev] : [])].every(({ raw }) => Number.isSafeInteger(toSp(raw)));
     const valueOf = (v) => fixed ? toSp(v.raw) : v.raw;
     const from = valueOf(last), stop = valueOf(end);
@@ -172,8 +174,12 @@ export function expandForeach(items, h) {
     checkLength(out.length + count);
     for (let j = 1; j <= count; j++) {
       const value = from + j * step;
-      const text = last.letter ? String.fromCharCode(fixed ? value / SP_PER_PT : value)
-        : fixed ? pointText(value) : String(value);
+      let text;
+      if (letters) {
+        const code = Math.trunc(fixed ? value / SP_PER_PT : value);
+        const letter = code >= 65 && code <= 122 ? String.fromCharCode(code) : "";
+        text = STARTS_WITH_LETTER.test(letter) ? letter : "?";
+      } else text = fixed ? pointText(value) : String(value);
       out.push(prefix + text + suffix);
     }
     i++; // the upper or lower bound is only emitted when the stride reaches it

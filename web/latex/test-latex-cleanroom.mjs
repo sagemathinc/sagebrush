@@ -44,6 +44,34 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     try { got = segsOf(renderTikz("\\fill (0,0) rectangle (1pt,1pt);\n" + c.source, {}, { problem() {}, colors: {}, idn: 0 })); } catch (e) { err = String(e?.why ?? e?.message ?? e); }
     check(got && same(got, c.paths), "tikz " + id + ": the paths TeX Live draws", { source: c.source, err, got, want: c.paths });
   }
+
+  // TeX Live 2025 probes of a plot-local transform and of r with a product, group or signed exponent.
+  const probes = [
+    ["shifted cycle continuation", String.raw`\draw[shift={(2pt,3pt)}] plot[smooth cycle,xshift=1pt] coordinates {(2pt,3pt) (7pt,11pt) (13pt,17pt)} -- ++(2pt,4pt);`,
+      [["M", 10.0022, 13.9977], ["L", 17.001, 23.9998]], 2],
+    ["product sample before radians and power", String.raw`\draw plot[samples at={2*0.5,2*1}] ({(\x)*10pt},{(\x r^2/100)*10pt});`,
+      [["M", 10.0022, 5.7284], ["L", 20.0005, 22.9177]]],
+    ["grouped sample before radians", String.raw`\draw plot[samples at={1+1,1+2}] ({(\x)*10pt},{(sin((\x) r))*10pt});`,
+      [["M", 20.0005, 9.0926], ["L", 30.0028, 1.4115]]],
+    ["signed sample exponent before radians", String.raw`\draw plot[samples at={2^-2,2^-1}] ({(\x)*10pt},{(\x r^2/100)*10pt});`,
+      [["M", 2.5015, 2.0428], ["L", 5.0031, 6.7283]]],
+  ];
+  const paths = (source) => segsOf(renderTikz("\\fill (0,0) rectangle (1pt,1pt);\n" + source, {}, { problem() {}, colors: {}, idn: 0 }));
+  for (const [id, source, want, tail] of probes) {
+    let got = null, err = null;
+    try {
+      const result = paths(source);
+      got = tail ? result?.map((p) => p.slice(-tail)) : result;
+    } catch (e) { err = e.why ?? e.message; }
+    check(got && same(got, [want]), "tikz " + id, { source, got, err, want });
+  }
+
+  const source = "\\draw[" + Array(30000).fill("smooth").join(",") + "] plot coordinates {(0,0) (1,1) (2,0)};";
+  const start = performance.now();
+  const got = paths(source);
+  const elapsed = performance.now() - start;
+  check(elapsed <= 1000, "tikz 30,000 plot options: within 1 s", { elapsed });
+  check(got && same(got, cases["coords-three-tdefault"].paths), "tikz 30,000 plot options: same curve", { got });
 }
 
 // ---- \foreach: each list's values, as \foreach writes them (spaces around a value aside: the preview writes it as text)
@@ -74,11 +102,16 @@ const expand = (list, limit = 10000) => expandForeach(splitOptions(list).map((x)
     ["context prefix", () => expand("2^1,2^...,2^7"), [1, 2, 3, 4, 5, 6, 7].map((i) => "2^" + i)],
     ["context suffix", () => expand("A_1,..._1,H_1"), [..."ABCDEFGH"].map((s) => s + "_1")],
     ["literal pairs", () => expand("(1,2), (3,4)"), ["(1,2)", "(3,4)"]],
+    ["pair before a range", () => expand("(1,2),2,3,...,6"), ["(1,2)", "2", "3", "4", "5", "6"]],
+    ["word before a letter range", () => expand("intro,e,...,a"), ["intro", "e", "a"]],
+    ["letters and numbers in a range", () => expand("q,110,...,95"), ["q", "110", "k", "h", "e", "b", "?"]],
+    ["words with the same first letter", () => expand("ab,ad,...,al"), "a \\foreach range that never ends"],
     ["exact item limit", () => expand("1,...,2", 2), ["1", "2"]],
     ["item limit", () => expand("1,...,100000", 4), "a \\foreach range of more than 4 items"],
     ["later sharp handler", () => plotHandler([["tension", "1"], ["smooth cycle", null], ["sharp plot", null]], { num, fail }), { kind: "lines", tension: 1 }],
     ["plot path move", () => commands("\\draw (0,0) -- (1,0) plot coordinates {(2,0) (3,0)};"), "MLML"],
     ["plot path line", () => commands("\\draw (0,0) -- plot coordinates {(2,0) (3,0)};"), "MLL"],
+    ["plot handler stays local", () => commands("\\draw[smooth] plot coordinates {(0,0) (1,1) (2,0)} plot[sharp plot] coordinates {(3,0) (4,1) (5,0)} plot coordinates {(6,0) (7,1) (8,0)};"), "MCCMLLMCC"],
     ["later domain", () => plotSamples([["samples", "3"], ["samples at", "3,4,5"], ["domain", "0:1"]], { num, fail, expand }), ["0", "0.5", "1"]],
     ["later samples", () => plotSamples([["domain", "0:1"], ["samples at", "3,4,5"], ["samples", "2"]], { num, fail, expand }), ["0", "1"]],
     ["later samples at", () => plotSamples([["domain", "0:1"], ["samples", "2"], ["samples at", "1+2,4"]], { num, fail, expand }), ["1+2", "4"]],

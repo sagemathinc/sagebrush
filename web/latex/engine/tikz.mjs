@@ -323,8 +323,8 @@ class Picture {
       if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
       if (key === "every picture" || key === "baseline") return;
       if (key === "transform shape") { st.tshape = true; return; }
-      // (plot's handler, kept as given, in order: tikz-plot.mjs's plotHandler reads them)
-      if (key === "smooth" || key === "sharp plot" || key === "smooth cycle") { st.plotKeys = [...(st.plotKeys ?? []), [key, null]]; return; }
+      // (SPEC.md §1.2–1.3: keep plot options in order and local to this option state. Prepend to shared history.)
+      if (key === "smooth" || key === "sharp plot" || key === "smooth cycle") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
       if (SHAPES.has(key)) { st.shape = key; return; }
       if (Object.hasOwn(PLACES, key)) { this.place(st, key, null); return; }
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
@@ -337,7 +337,7 @@ class Picture {
     const num = () => evalMath(val).v;
     const dim = (unitless = 1) => { const r = evalMath(val); return r.units ? r.v : r.v * unitless; };
     // (plot's keys, kept as written, in order: tikz-plot.mjs reads them; the variable is a macro's name)
-    if (key === "domain" || key === "samples" || key === "samples at" || key === "tension") { st.plotKeys = [...(st.plotKeys ?? []), [key, val]]; return; }
+    if (key === "domain" || key === "samples" || key === "samples at" || key === "tension") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
     if (key === "variable") { const v = /^\\([A-Za-z]+)$/.exec(val.trim()); if (!v) fail("a plot variable the preview can't read: " + val); st.plotVar = v[1]; return; }
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
     if ((m = /^(above|below|left|right) of$/.exec(key))) { st.anchor = "center"; st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return; }
@@ -600,15 +600,17 @@ class Picture {
     let inlined = [];
     const inline = (k) => { while (isWord(toks, k, "node")) { const [spec, j] = this.nodeSpec(toks, k + 4, toks.length, "node"); inlined.push(spec); k = j; } return k; };
     const placeInline = () => { for (const spec of inlined) pending.push({ spec, cur, seg: lastSeg, sg: segs[segs.length - 1], mid: true }); inlined = []; };
-    // (plot, as TikZ's: [options] then coordinates {(a) (b) ...} or a point of the variable, (\x, {f(\x)}), taken at each
-    //  sample of the domain (the value written in for \x as \foreach writes it, so \x^2 at -1 is -1, as pgfmath reads
-    //  -1^2); its first point a move, or a line after --; smooth as pgf's curveto handler, else lines)
+    // (SPEC.md §1.1–1.3: inline points or a function at each sample, joined by lines or a smooth curve)
     const plot = (k, lineFirst) => {
       let ps = st;
       if (toks[k]?.t === "o") { ps = this.options(toks[k].v, { ...st, arrows: { ...st.arrows } }); k++; }
+      const keys = [];
+      for (let opt = ps.plotKeys; opt; opt = opt.prev) keys.push([opt.key, opt.val]);
+      keys.reverse();
       // (the plot's own options transform its points (plot[yshift=1cm]); the path is drawn in the enclosing one's space)
       const local = ps.m === st.m ? null : mul(inverse(st.m), ps.m);
-      const at = (p) => checkPt(local ? apply(local, p) : p);
+      let lastPoint;
+      const at = (p) => { lastPoint = p; return checkPt(local ? apply(local, p) : p); };
       const pts = [];
       if (isWord(toks, k, "coordinates")) {
         k += 11;
@@ -628,19 +630,27 @@ class Picture {
       } else if (toks[k]?.t === "c") {
         // (the variable's values: tikz-plot.mjs's plotSamples, from the domain, samples and samples at given)
         const v = ps.plotVar ?? "x", text = toks[k].v, re = new RegExp("\\\\" + v + "(?![A-Za-z])", "g");
-        // (fn-sin-*: a sample followed by the radians suffix uses evalMath's degree conversion)
-        const radians = new RegExp("\\\\" + v + "\\s+r(?![A-Za-z])", "g");
-        const xs = plotSamples((ps.plotKeys ?? []).filter(([key]) => key === "domain" || key === "samples" || key === "samples at"),
+        const radians = /(?:^|[^A-Za-z])r(?![A-Za-z])/.test(text);
+        const xs = plotSamples(keys,
           { num: (t) => evalMath(t).v, fail, expand: (list) => expandList(list, TIKZ_LIMITS.ITEMS, "a plot") });
-        for (const x of xs) pts.push(at(this.pointOf(text.replace(radians, () => "deg(" + x + ")").replace(re, () => x), ps)));
+        // (fn-at-sum-square and fn-at-neg-square: the sample is written in as text before applying operators)
+        for (const x of xs) {
+          const expr = text.replace(re, () => x);
+          pts.push(at(this.pointOf(radians ? plotRadians(expr) : expr, ps)));
+        }
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
       if (!pts.length) return k;
       // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
-      const hd = plotHandler(ps.plotKeys ?? [], { num: (t) => evalMath(t).v, fail });
+      const hd = plotHandler(keys, { num: (t) => evalMath(t).v, fail });
       const cycle = hd.kind === "smooth cycle";
-      if (cycle && pts.length < 3) return k;
+      // (cycle2-then-line, line-cycle2-line: two points make no curve, but its second point starts the next line)
+      if (cycle && pts.length < 3) {
+        if (pts.length === 2 && k < toks.length) move(pts[1]);
+        ref = lastPoint;
+        return k;
+      }
       if (hd.kind === "smooth" && pts.length === 1 && !(lineFirst && cur) && k === toks.length) return k;
       // (the closed curve starts at the second point, as in the coords-*-cycle corpus cases)
       if (lineFirst && cur && !cycle) { line(pts[0]); placeInline(); } else move(pts[cycle ? 1 : 0]);
@@ -648,9 +658,13 @@ class Picture {
       else {
         const sc = smoothCurve(pts, hd.tension, hd.kind === "smooth cycle");
         for (const sg of sc.segments) curve(checkPt(sg.c1), checkPt(sg.c2), checkPt(sg.to));
-        if (sc.close) { segs.push(["Z"]); cur = start; this.count(); }
+        if (sc.close) {
+          segs.push(["Z"]); cur = start; this.count();
+          // (cycle-then-abs and cycle-then-rel: draw from the second point, resolve offsets from the last)
+          if (k < toks.length) move(start);
+        }
       }
-      ref = cur;
+      ref = cycle ? lastPoint : cur;
       return k;
     };
     while (i < toks.length) {
@@ -1260,6 +1274,53 @@ function outside(text, spans) {
 /** A \foreach list's items, its "..." ranges expanded (tikz-plot.mjs's expandForeach): at most `limit` items. */
 function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
   return expandForeach(splitOptions(text).map(unbrace), { num: (t) => evalMath(t).v, fail, limit, what });
+}
+/** In the fn-at-sum-radians* cases, r ends the base of a following power. Convert the resulting term
+ *  to degrees, keeping earlier addends outside it. A product before r belongs to that base too. */
+function plotRadians(text) {
+  const parents = [], edits = new Map(), suffixes = new Set();
+  const newTerm = (start) => ({ start, base: start, radians: 0 });
+  let term = newTerm(0), needsValue = true;
+  const insert = (at, s) => edits.set(at, (edits.get(at) ?? "") + s);
+  const finish = (end) => {
+    if (term.radians) {
+      insert(term.start, "deg(");
+      insert(term.base, "(deg(".repeat(term.radians - 1) + "(");
+      insert(end, ")");
+    }
+  };
+  // A group or function argument has its own terms. Keep signs after an operator and in a number's exponent.
+  for (const { 0: token, index } of text.matchAll(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[a-z]+|\S/gi)) {
+    if (token === "r" && !needsValue) {
+      suffixes.add(index);
+      insert(index, term.radians ? "))" : ")");
+      term.radians++;
+    } else if (token === "(" || token === "{") {
+      parents.push(term);
+      term = newTerm(index + 1);
+      needsValue = true;
+    } else if (token === ")" || token === "}") {
+      finish(index);
+      term = parents.pop() ?? newTerm(index + 1);
+      needsValue = false;
+    } else if (/^[,:?<>=&|]$/.test(token) || (!needsValue && (token === "+" || token === "-"))) {
+      finish(index);
+      term = newTerm(index + 1);
+      needsValue = true;
+    } else {
+      if (!term.radians && (token === "+" || token === "-")) {
+        term.start = index;
+        term.base = index + 1;
+      }
+      needsValue = /^[+*/^!-]$/.test(token);
+    }
+  }
+  finish(text.length);
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    out += (edits.get(i) ?? "") + (suffixes.has(i) ? "" : text[i]);
+  }
+  return out + (edits.get(text.length) ?? "");
 }
 function splitSlash(item, n) {
   if (n === 1) return [item];
