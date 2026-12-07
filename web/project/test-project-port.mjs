@@ -436,6 +436,37 @@ function session(opts = {}) {
   ok(rd.error === "EBADF", `…made again in a new folder: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
 }
 
+// The service asking for a pause (RATE_LIMITED): the push is tried again after it, nothing lost
+{
+  const q = session({ pushMs: 5 });
+  q.fs.addFolder("/course/hw1");
+  const create = q.fs.create.bind(q.fs);
+  let inFlight = 0, limited = 0;
+  q.fs.create = async (p, b) => {
+    if (inFlight >= 4) { limited++; throw { code: "RATE_LIMITED", retryMs: 50 }; }
+    inFlight++;
+    try { await new Promise((res) => setTimeout(res, 30)); return await create(p, b); } finally { inFlight--; }
+  };
+  for (let i = 0; i < 5; i++) await q.writeAll(`/course/hw1/f${i}.txt`, `payload-${i}`);
+  await new Promise((res) => setTimeout(res, 20));
+  const failed = await q.port.settle();
+  const saved = [0, 1, 2, 3, 4].filter((i) => q.fs.get(`/course/hw1/f${i}.txt`) && dec(q.fs.get(`/course/hw1/f${i}.txt`)) === `payload-${i}`).length;
+  ok(limited > 0 && saved === 5 && !q.failed.length && q.port.pendingCount() === 0, `five uploads, the fifth asked to wait (RATE_LIMITED): all five saved after it (${saved} saved, ${limited} limited, ${q.failed.length} failed)`);
+}
+
+// A folder seen gone itself (not its file): a handle on a file in it reaches no file made there again
+{
+  const g = session({ listMs: 0 });
+  g.fs.put("/course/hw1/d/a.txt", "old");
+  const o = await g.req("open", { path: "/course/hw1/d/a.txt" });
+  g.fs.files.delete("/course/hw1/d/a.txt");
+  g.fs.dirs.delete("/course/hw1/d");
+  ok((await g.req("stat", { path: "/course/hw1/d" })).error === "ENOENT", "the folder deleted elsewhere: its stat is ENOENT");
+  g.fs.put("/course/hw1/d/a.txt", "new");
+  const rd = await g.req("read", { path: "/course/hw1/d/a.txt", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `…a file made again in it: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
+}
+
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
   const fs = new FakeFileSync();

@@ -157,6 +157,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null };
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
+  // (a push the service asks to pause (RATE_LIMITED) is tried again, at most this many times in all)
+  const PUSH_TRIES = 20;
   let localN = 0;
   // (each path's pushes, one at a time, in order; another path's never waits on them)
   const pushing = new Map<string, Promise<unknown>>();
@@ -202,9 +204,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       throw e;
     }
     const x = entries.find((e) => e.name === name);
-    // (nothing there now: a file made at its name later is another, with its own id)
+    // (nothing there now: a file made at its name later is another, with its own id, and so is anything made again
+    // under it, as a folder)
     if (!x) {
-      ids.delete(pp);
+      for (const k of [...ids.keys()]) if (within(k, pp)) ids.delete(k);
       return undefined;
     }
     if (x.isDir) return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: 0 };
@@ -270,43 +273,55 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // or exclusive create.  Later writes to the same file stay pending, on the pushed SHA-256.
   function push(pp: string): Promise<string | null> {
     const run = (pushing.get(pp) ?? Promise.resolve()).then(async (): Promise<string | null> => {
-      const w = pending.get(pp);
-      if (!w) return null;
-      if (w.timer) clearTimeout(w.timer);
-      w.timer = null;
-      try {
-        const r = w.base === null ? await client.create(pp, w.bytes) : await client.writeIfUnchanged(pp, w.bytes, w.base);
-        shas.set(`${pp}\0${revOf(pp, r.version)}`, r.sha256);
-        listings.delete(parentOf(pp));
-        if (pending.get(pp) === w) {
-          pending.delete(pp);
-          // (the revision Python holds is the pushed version's now)
-          revs.get(pp)!.set(r.version, w.rev);
-          shas.set(`${pp}\0${w.rev}`, r.sha256);
-        } else pending.get(pp)!.base = r.sha256;
-        pushFailed.delete(pp);
-        pushesDone++;
-        o.wrote?.(w.p);
-        return null;
-      } catch (e) {
-        if (pending.get(pp) === w) pending.delete(pp);
-        // (Python's file wasn't saved: its handles reach no other)
-        ids.delete(pp);
-        listings.delete(parentOf(pp));
-        const code = failureCode(e);
-        const why = code === "CONFLICT" || code === "EEXIST"
-          ? "it changed in the project since Python read it, so Python's version wasn't saved"
-          : `the project didn't take it (${ERRNO[code ?? ""]?.[1] ?? String((e as any)?.message ?? e).slice(0, 120)})`;
-        o.failed?.(w.p, why);
-        const errno = code === "CONFLICT" || code === "EEXIST" ? "ECONFLICT" : "EIO";
-        pushFailed.set(pp, { at: ++pushesDone, code: errno });
-        return errno;
+      // (the service asking for a pause (RATE_LIMITED): the same push again after it, the write kept pending meanwhile)
+      for (let tries = 1; ; tries++) {
+        const w = pending.get(pp);
+        if (!w) return null;
+        if (w.timer) clearTimeout(w.timer);
+        w.timer = null;
+        try {
+          return await pushOnce(pp, w);
+        } catch (e) {
+          if (failureCode(e) !== "RATE_LIMITED" || tries >= PUSH_TRIES) return pushLost(pp, w, e);
+          const ms = Math.min(5000, Math.max(50, Number((e as { retryMs?: unknown })?.retryMs) || 500));
+          await new Promise((res) => setTimeout(res, ms));
+        }
       }
     });
     const tail = run.catch(() => {});
     pushing.set(pp, tail);
     void tail.then(() => { if (pushing.get(pp) === tail) pushing.delete(pp); });
     return run;
+  }
+  async function pushOnce(pp: string, w: Pending): Promise<null> {
+    const r = w.base === null ? await client.create(pp, w.bytes) : await client.writeIfUnchanged(pp, w.bytes, w.base);
+    shas.set(`${pp}\0${revOf(pp, r.version)}`, r.sha256);
+    listings.delete(parentOf(pp));
+    if (pending.get(pp) === w) {
+      pending.delete(pp);
+      // (the revision Python holds is the pushed version's now)
+      revs.get(pp)!.set(r.version, w.rev);
+      shas.set(`${pp}\0${w.rev}`, r.sha256);
+    } else pending.get(pp)!.base = r.sha256;
+    pushFailed.delete(pp);
+    pushesDone++;
+    o.wrote?.(w.p);
+    return null;
+  }
+  // (a push the project refused for good: Python's write is lost, said in the status line)
+  function pushLost(pp: string, w: Pending, e: unknown): string {
+    if (pending.get(pp) === w) pending.delete(pp);
+    // (Python's file wasn't saved: its handles reach no other)
+    ids.delete(pp);
+    listings.delete(parentOf(pp));
+    const code = failureCode(e);
+    const why = code === "CONFLICT" || code === "EEXIST"
+      ? "it changed in the project since Python read it, so Python's version wasn't saved"
+      : `the project didn't take it (${ERRNO[code ?? ""]?.[1] ?? String((e as any)?.message ?? e).slice(0, 120)})`;
+    o.failed?.(w.p, why);
+    const errno = code === "CONFLICT" || code === "EEXIST" ? "ECONFLICT" : "EIO";
+    pushFailed.set(pp, { at: ++pushesDone, code: errno });
+    return errno;
   }
   // Every pending write at or under project path `pp` pushed now: the errno of the first that wasn't saved, or null
   async function settleUnder(pp: string): Promise<string | null> {
