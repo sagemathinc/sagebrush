@@ -502,8 +502,8 @@ def Rational(p, q=1):
 
 
 def _symbol_names(names):
-    """The names a symbols() string spells and whether it asks for a tuple,
-    as SymPy 1.14's symbols splits it (ported from SymPy 1.14.0's
+    """The names a symbols() string spells, whether it ends with a comma and
+    whether a range made names, as SymPy 1.14's symbols splits it (ported from SymPy 1.14.0's
     sympy/core/symbol.py, BSD 3-Clause): commas, then spaces, \\, \\: and
     \\  for literal characters, and the ranges x:3 (x0, x1, x2), x1:4 and
     a:d (inclusive; an empty range gives no names and no tuple)."""
@@ -564,7 +564,7 @@ def _symbol_names(names):
         else:
             ranged = True
             out.extend(literal("".join(t)) for t in product(*lists))
-    return out, as_seq or ranged
+    return out, as_seq, ranged
 
 
 def symbols(names, seq=None, **args):
@@ -577,11 +577,12 @@ def symbols(names, seq=None, **args):
     if not isinstance(names, str):
         out = [symbols(n, seq=seq) for n in names]
         return type(names)(out) if isinstance(names, (list, tuple)) else out
-    found, as_seq = _symbol_names(names)
+    found, as_seq, ranged = _symbol_names(names)
     result = tuple(Symbol(n) for n in found)
     # (a single result is itself unless seq, a trailing comma or a range asks for a tuple, as SymPy's: seq=False
-    # overrides the comma, "x," with seq=False is x; "x:0, y" is y, "x:1" is (x0,) and "x:0" is ())
-    if not (as_seq if seq is None else seq) and len(result) <= 1:
+    # overrides the comma, "x," with seq=False is x, but not a range, "x:1" with seq=False is (x0,); "x:0, y" is
+    # y and "x:0" is ())
+    if not (ranged or (as_seq if seq is None else seq)) and len(result) <= 1:
         return result[0] if result else ()
     return result
 
