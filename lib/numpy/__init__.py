@@ -4299,6 +4299,12 @@ def _interp_end_native(v):
 
 
 def interp(x, xp, fp, left=None, right=None, period=None):
+    # (one float on float64 arrays, the common call: one runtime call, None where the checks below would not take
+    # the native kernel exactly so)
+    if type(x) is float and left is None and right is None and period is None:
+        r = _np.interp_float(x, xp, fp)
+        if r is not None:
+            return r
     import bisect
     xp_a = _floats(xp)
     fp_a = asarray(fp)
