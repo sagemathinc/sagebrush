@@ -324,8 +324,9 @@ class Item {
   }
 }
 
-// Long lines break at spaces, with two spaces of indentation. An individual word
-// (including any ties) stays intact (journals and all-types).
+// Long lines break at spaces, with two spaces of indentation (SPEC.md §3.4).
+// The break needs at least three bytes before it, counting indentation
+// (wrap-first-word). If no such space fits, use the next space, if any.
 function wrapLine(line: string): string {
   const lines: string[] = [];
   let start = 0;
@@ -333,7 +334,7 @@ function wrapLine(line: string): string {
   let length = 0, lastSpace = -1, lengthAtSpace = 0;
   for (let i = 0; i < line.length; i++) {
     const code = line.codePointAt(i)!;
-    if (line[i] === " ") {
+    if (line[i] === " " && length >= 3) {
       if (length > 79 && lastSpace < 0) {
         lines.push((start ? "  " : "") + line.slice(start, i));
         start = i + 1;

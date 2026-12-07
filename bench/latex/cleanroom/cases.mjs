@@ -200,6 +200,12 @@ const G_WRAP_FIRST_WORD = String.raw`
 @misc{w3, key = {w3}, note = {abcd xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
 @misc{w4, key = {w4}, note = {b xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
 @misc{w5, key = {w5}, note = {a b xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+@misc{w6, key = {w6}, note = {b ${"x".repeat(80)} tail}}
+@misc{w7, key = {w7}, title = {Lead}, note = {a ${"x".repeat(67)}}}
+@misc{w8, key = {w8}, note = {${"z".repeat(79)} a ${"x".repeat(74)}}}
+@misc{w9, key = {w9}, note = {${"z".repeat(79)} a ${"x".repeat(75)}}}
+@misc{wa, key = {wa}, note = {${"é"} ${"x".repeat(78)}}}
+@misc{wb, key = {wb}, note = {${"漢"} ${"x".repeat(75)}}}
 `;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },
