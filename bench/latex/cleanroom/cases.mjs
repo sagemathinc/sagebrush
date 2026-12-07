@@ -30,6 +30,11 @@ PLOTS.push({ id: "cycle-then-abs", body: "\\draw plot[smooth cycle] coordinates 
 PLOTS.push({ id: "cycle2-then-line", body: "\\draw plot[smooth cycle] coordinates {(1,1) (2,2)} -- (3,3);" });
 PLOTS.push({ id: "line-cycle2-line", body: "\\draw (0,0) -- (0,1) -- plot[smooth cycle] coordinates {(1,1) (2,2)} -- (3,3);" });
 PLOTS.push({ id: "line-cycle-line", body: "\\draw (0,0) -- (0,1) -- plot[smooth cycle] coordinates {(1,1) (2,2) (3,1)} -- ++(1,0);" });
+// (after a closed smooth plot whose last point is relative: where the continuation starts)
+PLOTS.push({ id: "cycle-rel-last-then-rel", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) (10pt,10pt) +(10pt,10pt)} -- ++(5pt,2pt);" });
+PLOTS.push({ id: "cycle-rel-last-then-abs", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) (10pt,10pt) +(10pt,10pt)} -- (30pt,5pt);" });
+PLOTS.push({ id: "cycle-relrel-then-rel", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) ++(10pt,10pt) ++(10pt,-5pt)} -- ++(5pt,2pt);" });
+PLOTS.push({ id: "smooth-rel-last-then-rel", body: "\\draw plot[smooth] coordinates {(0pt,0pt) (10pt,10pt) +(10pt,10pt)} -- ++(5pt,2pt);" });
 // (sampled functions: domain, samples, variable, samples at, and the defaults)
 const FN = [
   ["x2-d02-s5", "plot[smooth, domain=0:2, samples=5] (\\x,{\\x*\\x})"],
@@ -73,6 +78,11 @@ const FN = [
   ["at-sum-radians-sq", "plot[samples at={1+1,1+2}] (\\x,{\\x r^2/100})"],
   ["at-sum-square", "plot[samples at={1+1,0-2}] (\\x,{\\x^2/4})"],
   ["at-neg-square", "plot[samples at={-1,-2}] (\\x,{\\x^2/4})"],
+  // (a unary minus right after an operator, in an expression under "r")
+  ["at-radians-neg-div", "plot[samples at={1,2}] (\\x,{sin(\\x r/-\\x r)})"],
+  ["at-radians-neg-mul", "plot[samples at={1,2}] (\\x,{sin(\\x r*-\\x r)/10})"],
+  ["at-neg-div", "plot[samples at={1,2}] (\\x,{\\x/-\\x})"],
+  ["at-neg-pow", "plot[samples at={1,2}] (\\x,{2^-\\x})"],
 ];
 for (const [id, p] of FN) PLOTS.push({ id: "fn-" + id, body: id === "scope-samples" ? `\\draw${p};` : `\\draw ${p};` });
 
