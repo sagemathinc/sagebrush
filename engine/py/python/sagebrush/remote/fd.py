@@ -277,10 +277,15 @@ def main(argv=None):
         sys.stderr.write("sagebrush.remote.fd: %s\n" % e)
         return 2
     if cwd:
-        # (resolved once, before the chdir: the kernel child is started in cwd too, so a relative --dir applied again
-        #  from inside it would name a directory below itself)
-        cwd = os.path.abspath(cwd)
-        os.chdir(cwd)
+        # (the directory os.chdir reaches, as the filesystem resolves it (a symlink then "..", a missing or non-directory
+        #  component refused as chdir refuses it), and the kernel child is started in that same resolved directory: a
+        #  relative --dir is never applied a second time from inside it, nor collapsed lexically before resolution)
+        try:
+            os.chdir(cwd)
+        except OSError as e:
+            sys.stderr.write("sagebrush.remote.fd: --dir %s: %s\n" % (cwd, e.strerror or e))
+            return 2
+        cwd = os.getcwd()
     return asyncio.run(serve_fd(sock, cwd=cwd))
 
 

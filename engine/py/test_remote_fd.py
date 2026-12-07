@@ -203,6 +203,49 @@ def test_relative_dir_runs_there():
         shutil.rmtree(base, ignore_errors=True)
 
 
+def test_dir_resolved_as_chdir_resolves_it():
+    """--dir is the directory os.chdir reaches: a symlink then ".." follows the link (as CPython's chdir does), and a
+    missing or non-directory component is refused (exit 2), never collapsed lexically to a directory beside it."""
+    if not need_node():
+        return
+    import tempfile
+    root = tempfile.mkdtemp(prefix="sb-fd-dir2-")
+    launch, target = os.path.join(root, "launch"), os.path.join(root, "target")
+    for d, mark in [(launch, "launch-work"), (target, "target-work")]:
+        os.makedirs(os.path.join(d, "work"))
+        with open(os.path.join(d, "work", "marker"), "w") as f:
+            f.write(mark)
+    os.makedirs(os.path.join(target, "sub"))
+    os.symlink("../target/sub", os.path.join(launch, "link"))
+    open(os.path.join(launch, "regular"), "w").close()
+    try:
+        sg, k = Signer(), Kernel("--dir", "link/../work", cwd=launch)
+        try:
+            k.send(hello(sg))
+            r = k.recv()["result"]
+            page = Page(k, sg, r["token"], r["nonce"])
+            page.answer(page.request("g.bind", {}, {}))
+            payload = {"code": "print(open('marker').read())", "mode": "python"}
+            st, a = page.answer(page.request("g.run", {"b": "b1"}, {"request": "r1", "epoch": 1, "payload": payload}))
+            assert st == 202, (st, a)
+            ev = page.events(page.request("g.events", {"b": "b1", "r": "r1", "after": 0}))
+            text = "".join(e.get("text", "") for e in ev if e["type"] == "stream")
+            assert ev[-1]["type"] == "terminal" and ev[-1]["outcome"]["status"] == "ok", ev
+            assert text.strip() == "target-work", text
+        finally:
+            k.end()
+            sg.close()
+        for bad in ["missing/../work", "regular/../work"]:
+            sg, k = Signer(), Kernel("--dir", bad, cwd=launch)
+            try:
+                assert k.wait() == 2, bad
+            finally:
+                k.end()
+                sg.close()
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_hello_refusals_close_the_stream():
     """A code or session hello is refused on the host's channel (1008), as is a wrong purpose; a first message that
     isn't the hello is a protocol error (1002)."""
