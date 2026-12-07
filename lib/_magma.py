@@ -77,12 +77,98 @@ def _source(name, text, mode=None):
     _src[0], _src[1], _src[2] = name, text.split("\n"), mode
 
 
-def _where(line, col):
+def _where(line, col, frames=""):
     """The source line with a caret under column `col`, after Magma's
-    'In file' header (which a session leaves out)."""
+    'In file' header (which a session leaves out), and before both the
+    frames of the user calls an error ended (_frames_text)."""
     text = _src[1][line - 1] if 0 < line <= len(_src[1]) else ""
     head = "" if _src[2] == "session" else 'In file "%s", line %d, column %d:\n' % (_src[0], line, col)
-    return "\n%s>> %s\n%s^\n" % (head, text, " " * (col + 2))
+    return "\n%s%s>> %s\n%s^\n" % (frames, head, text, " " * (col + 2))
+
+
+# ------------------------------------------------------------------ call frames
+
+# Magma 2.18-5 lists the user calls a runtime error ends before its source line, outermost first: each as name(,
+# a line "    p: value" per parameter (comma-separated; its value then, printed at Magma's Minimal level on one line,
+# at most 60 characters and then "..."), and ")"; the source line is then the one in the innermost body where the
+# error happened.  An error statement's (error "...") lists none.  A function's name is the variable an
+# assignment of it named (h := function ...), or the name it was defined with; one never named is [file:line],
+# the line its definition starts on (in a session, <main> and that line counted without the empty ones).
+
+def _frame(e, label, line, names, values, pos):
+    """e leaving a call of a user function (its def's handler, or _func's): its frame put first among those e
+    has met (the innermost first met, so outermost first in the end); the innermost also gives where in its
+    body the error happened (pos: the statement's start, for an error without a place of its own)."""
+    if isinstance(e, _UserError):
+        return
+    frames = getattr(e, "_mframes", None)
+    if frames is None:
+        frames = []
+        try:
+            e._mframes = frames
+            e._mbody = pos
+        except AttributeError:
+            return  # (an exception that takes no attributes: no frames)
+    frames.insert(0, (label, line, names, values))
+
+
+def _func(f, label, line, names):
+    """func< params | body >: the lambda, its calls' frames given as a function's are (_frame)."""
+    n = len(names)
+
+    def call(*args, **kw):
+        if len(args) != n:
+            return f(*args, **kw)  # (a call with the wrong arguments never starts: no frame)
+        try:
+            return f(*args, **kw)
+        except Exception as e:
+            _frame(e, label, line, names, args, None)
+            raise
+    return _fninfo(call, names, False)
+
+
+def _fninfo(f, names, procedure):
+    """A user function's parameters, for printing it as Magma's Minimal level does."""
+    f._mparams = tuple(names)
+    f._mproc = procedure
+    return f
+
+
+def _frame_value(v):
+    """v as a frame shows it: Magma's Minimal printing, its lines joined, cut at 60 characters."""
+    try:
+        if getattr(v, "_mparams", None) is not None:
+            kind = "procedure" if v._mproc else "function"
+            s = "%s(%s) ... end %s" % (kind, ", ".join(v._mparams), kind)
+        elif isinstance(v, _MFinField):
+            q = int(v.K.order())
+            p = int(v.K.characteristic())
+            k = 0
+            while p ** k < q:
+                k += 1
+            s = "GF(%d)" % q if k == 1 else "GF(%d^%d)" % (p, k)
+        elif callable(v) and getattr(v, "__wrapped__", None) is not None and globals().get(getattr(v, "__name__", None)) is v:
+            s = "Intrinsic '%s'\n" % v.__name__
+        else:
+            s = _str(v)
+    except Exception:
+        s = "<value>"
+    s = s.replace("\n", " ")
+    return s if len(s) <= 60 else s[:60] + "..."
+
+
+def _frames_text(e):
+    """The frames an error ended, as Magma prints them before its source line, or ""."""
+    out = []
+    for label, line, names, values in getattr(e, "_mframes", None) or ():
+        if label is None:
+            if _src[2] == "session":
+                label = "[<main>:%d]" % sum(1 for t in _src[1][:line] if t.strip())
+            else:
+                label = "[%s:%d]" % (_src[0], line)
+        params = ",\n".join("    %s: %s" % (n, _frame_value(v)) for n, v in zip(names, values))
+        out.append("%s(\n%s%s)\n" % (label, params, "\n" if params else ""))
+    return "".join(out)
 
 
 def _undeclared(name, line, col):
@@ -215,10 +301,11 @@ def _report(e, line, col):
             msg = str(e) if isinstance(e, MagmaError) else _unsupported_call(e) or "%s: %s" % (type(e).__name__, e)
         where = getattr(e, "where", None)
         blank = "\n" if getattr(e, "blank", True) else ""
-        line, col = getattr(e, "pos", None) or (line, col)
+        # (an error inside a user function: where in its body, the error's own place or its statement's)
+        line, col = getattr(e, "pos", None) or getattr(e, "_mbody", None) or (line, col)
         # Magma wraps the message at 80 columns, as it prints values
         text = "Runtime error%s: %s" % (" in " + where if where else "", msg)
-        _sys.stdout.write("%s%s\n%s" % (_where(line, col), _wrap(text, 0, 0), blank))
+        _sys.stdout.write("%s%s\n%s" % (_where(line, col, _frames_text(e)), _wrap(text, 0, 0), blank))
     if _src[2] != "session":
         raise SystemExit(1)
 

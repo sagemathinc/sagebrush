@@ -674,6 +674,8 @@ class Parser {
   statements(ends: string[]) {
     while (!ends.some((e) => this.at(e))) {
       if (this.peek().t === "eof") this.fail(`expected '${ends[0]}'`);
+      // (in a function's body, where its statement starts: a frame's place for an error with none of its own)
+      if (this.fns.length) this.emit(`_mpos = (${this.peek().line}, ${this.peek().col})`);
       this.statement(false);
     }
   }
@@ -739,6 +741,8 @@ class Parser {
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
+  // the function literal an assignment names (its token's index and the variable's Magma name)
+  private fnLabel: { i: number; name: string } | null = null;
   private ruleDepth = 0; // map rules being parsed (capturing counts functions too)
   private uses: { name: string; bound: boolean; kind: "r" | "a" | "s" | "w" | "p" | "l" | "d"; tok?: Tok; done?: boolean; res?: string; post?: string }[] = [];
   private assigned: string[] = [];
@@ -1116,7 +1120,11 @@ class Parser {
       this.nameGens(lhs[0], `_m._first(${e})`);
       return;
     }
+    // (h := function(u) ... end function, or func< >: Magma names the function h, as its frames show it)
+    if (lhs.length === 1 && lhs[0].kind === "name" && lhs[0].name && (this.at("function") || this.at("procedure") || this.at("func")))
+      this.fnLabel = { i: this.i, name: lhs[0].name };
     const e = this.exprStatement();
+    this.fnLabel = null;
     this.expect(";");
     if (lhs.length === 1) {
       this.store(lhs[0], `_m._first(${this.all(e.code)})`);
@@ -1310,12 +1318,14 @@ class Parser {
   }
 
   // ---- functions
-  params(close: string): { py: string[]; refs: string[]; opts: string[]; optNames: string[] } {
-    const py: string[] = [], refs: string[] = [], opts: string[] = [], optNames: string[] = [];
+  params(close: string): { py: string[]; refs: string[]; opts: string[]; optNames: string[]; names: string[] } {
+    const py: string[] = [], refs: string[] = [], opts: string[] = [], optNames: string[] = [], names: string[] = [];
     if (!this.at(close) && !this.at(":")) {
       do {
         const ref = this.eat("~");
-        const name = pyName(this.ident());
+        const magmaName = this.ident();
+        names.push(magmaName);
+        const name = pyName(magmaName);
         // typed parameters: x :: RngIntElt (a Sagebrush extension: Magma 2.18-5 takes them only in an intrinsic's
         // signature), written as one token or as two :s
         if (this.eat("::")) this.ident();
@@ -1332,7 +1342,7 @@ class Parser {
         opts.push(`${name}=${this.expr()}`);
       } while (this.eat(","));
     }
-    return { py, refs, opts, optNames };
+    return { py, refs, opts, optNames, names };
   }
 
   /** Names declared by `forward` and not defined yet: a function reads
@@ -1348,7 +1358,7 @@ class Parser {
    * made.  `own` is the function's Magma name, which its body reads as the
    * function itself (recursion).
    */
-  functionBody(kind: "function" | "procedure", name: string, own?: string) {
+  functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame) {
     this.expect("(");
     const p = this.params(")");
     this.expect(")");
@@ -1368,10 +1378,21 @@ class Parser {
     this.localsOpen = true;
     try {
       this.block(() => {
-        // value semantics: arguments are the callee's own copies
-        for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
-        this.statements(["end"]);
-        if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
+        // (the call's frame, for Magma's list of the calls being made when an error ends them: the parameters'
+        // values then, and where in the body it happened, _mpos, set before each statement: _m._frame)
+        this.emit("_mpos = None");
+        this.emit("try:");
+        this.block(() => {
+          // value semantics: arguments are the callee's own copies
+          for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
+          this.statements(["end"]);
+          if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
+        });
+        this.emit("except Exception as _mfe:");
+        this.block(() => {
+          this.emit(`_m._frame(_mfe, ${frameLabel(frame)}, ${frame.line}, ${JSON.stringify(p.names)}, (${p.py.map((v) => v + ", ").join("")}), _mpos)`);
+          this.emit("raise");
+        });
       });
     } finally {
       this.capturing--;
@@ -1405,6 +1426,8 @@ class Parser {
     const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
+    // (how the function prints in a frame: function(x) ... end function)
+    lines.push(`_m._fninfo(${name}, ${JSON.stringify(p.names)}, ${fn.procedure ? "True" : "False"})`);
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
     return lines;
@@ -1429,7 +1452,7 @@ class Parser {
     const def = this.fresh("_mf");
     // (its own name, read in its body, is the function: a call not wrapped)
     this.bind(name, "fn");
-    const lines = this.functionBody(kind, def, name);
+    const lines = this.functionBody(kind, def, name, { label: t.v, line: t.line });
     this.expect(";");
     lines.push(`_m._named(${def}, ${JSON.stringify(name)})`);
     // fills the cell of a forward of this name declared in the same scope;
@@ -1871,6 +1894,7 @@ class Parser {
       return `_m._reduce(${JSON.stringify(op.v)}, ${s}, (${amp.line}, ${amp.col}))`;
     }
     if (this.at("func") || this.at("proc")) {
+      const frame: Frame = { label: this.fnLabel?.i === this.i ? this.fnLabel.name : null, line: this.peek().line };
       const kind = this.next().v;
       this.expect("<");
       const p = this.params("|");
@@ -1895,15 +1919,16 @@ class Parser {
         if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
-        return `(lambda ${sig.join(", ")}: ${body})`;
+        return `_m._func((lambda ${sig.join(", ")}: ${body}), ${frameLabel(frame)}, ${frame.line}, ${JSON.stringify(p.names)})`;
       }
       this.fail("proc<...> is not supported yet");
     }
     if (this.at("function") || this.at("procedure")) {
       const ft = this.peek();
+      const frame: Frame = { label: this.fnLabel?.i === this.i ? this.fnLabel.name : null, line: ft.line };
       const kind = this.next().v as "function" | "procedure";
       const name = this.fresh("_mf");
-      const lines = this.functionBody(kind, name);
+      const lines = this.functionBody(kind, name, undefined, frame);
       if (this.ruleDepth) {
         // its definition would be hoisted out of the rule and read later
         // globals: refuse rather than capture wrongly
@@ -2358,6 +2383,14 @@ const MAX_CHAIN = 40;
 
 /** A step of an assignment target: x`f (code: the field name's Python) or x[i]. */
 type PathEl = { kind: "attr"; code: string; line: number; col: number } | { kind: "idx"; code: string; tok: Tok; multi?: boolean };
+
+/** A user function's frame, as Magma lists the calls being made: its name (null: none, Magma's [file:line]) and the
+ * line its definition starts on. */
+interface Frame {
+  label: string | null;
+  line: number;
+}
+const frameLabel = (f: Frame) => (f.label === null ? "None" : JSON.stringify(f.label));
 
 interface Target {
   kind: "name" | "path" | "gens";
