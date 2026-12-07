@@ -1289,14 +1289,206 @@ def _beeswarm(v, d_val, d_cat):
 
 # ---------------------------------------------------------------- relational and joint
 
+def _unique_dashes(n):
+    """seaborn's style dashes for n levels (utils.unique_dashes): solid, then four patterns, then combinations of
+    long and short dashes"""
+    import itertools
+    out = ["", (4, 1.5), (1, 1), (3, 1.25, 1.5, 1.25), (5, 1, 1, 1)]
+    p = 3
+    while len(out) < n:
+        a = itertools.combinations_with_replacement([3, 1.25], p)
+        b = itertools.combinations_with_replacement([4, 1], p)
+        for segments in itertools.chain(*zip(list(a)[1:-1][::-1], list(b)[1:-1])):
+            gap = min(segments)
+            out.append(tuple(itertools.chain(*((seg, gap) for seg in segments))))
+        p += 1
+    return out[:n]
+
+
+def _line_style_mapping(values, markers=None, dashes=True, order=None):
+    """(levels, {level: marker or None}, {level: dashes or None}) for a line plot's style variable, as seaborn's
+    StyleMapping: markers and dashes each True (seaborn's cycles), a list, a dict, or none"""
+    from matplotlib.pyplot import _unfilled
+    levels = _level_order([v for v in values if not _missing_value(v)], order)
+
+    def attrs(arg, defaults, name):
+        if arg is True:
+            return dict(zip(levels, defaults))
+        if isinstance(arg, dict):
+            missing = _builtins.set(levels) - _builtins.set(arg)
+            if missing:
+                raise ValueError("These `%s` levels are missing values: %s" % (name, missing))
+            return dict(arg)
+        if isinstance(arg, (list, tuple)):
+            return dict(zip(levels, _list_length(levels, list(arg), name)))
+        if arg:
+            raise ValueError("This `%s` argument was not understood: %s" % (name, arg))
+        return {}
+    mk = attrs(markers, _unique_markers(len(levels)), "markers")
+    ds = attrs(dashes, _unique_dashes(len(levels)), "dashes")
+    filled = [not _unfilled(mk[v]) for v in levels if v in mk]
+    if any(filled) and not all(filled):
+        raise ValueError("Filled and line art markers cannot be mixed")
+    return levels, mk, ds
+
+
+def _dash_css(spec, lw):
+    """a line's dashes as SVG draws them: matplotlib's pattern (points), scaled by the line width (lines.scale_dashes)
+    and in SVG units; None for a solid line"""
+    if spec in (None, "", ()) or isinstance(spec, str):
+        return None
+    k = lw if plt.rcParams.get("lines.scale_dashes", True) else 1.0
+    return ",".join("%.12g" % (float(v) * k * 100 / 72) for v in spec)
+
+
 def lineplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, units=None, weights=None, palette=None,
              hue_order=None, hue_norm=None, sizes=None, size_order=None, size_norm=None, dashes=True, markers=None,
              style_order=None, estimator="mean", errorbar=("ci", 95), n_boot=1000, seed=None, orient="x", sort=True,
              err_style="band", err_kws=None, legend="auto", ci="deprecated", ax=None, **kwargs):
-    """A line through y against x, or a sequence's values against their index: one value per x (repeated x values,
-    which seaborn averages with a confidence band, are not in Sagebrush)."""
-    if hue is not None or size is not None or style is not None or units is not None:
-        raise _unsupported("lineplot's hue, size, style and units")
+    """y against x as lines, as seaborn's lineplot: a line per level of hue (its color), size (its width) and style
+    (its dashes and markers), each sorted along x; where an x has several values, their estimate (the mean by
+    default) and its error band (a 95% bootstrap confidence interval, errorbar=) as a band (err_style="band") or
+    bars; units= draws a line per unit (with estimator=None). A sequence's values against their index too.
+    Returns the Axes."""
+    import warnings
+    if ci != "deprecated":
+        errorbar = None if ci is None else "sd" if ci == "sd" else ("ci", ci)
+        warnings.warn("\n\nThe `ci` parameter is deprecated. Use `errorbar=%r` for the same effect.\n" % (errorbar,),
+                      FutureWarning, stacklevel=2)
+    if weights is not None:
+        raise _unsupported("lineplot(weights=...)")
+    if x is None and y is None and hue is None and size is None and style is None and units is None:
+        return _lineplot_flat(data, orient, sort, ax, kwargs)
+    ax = _ax(ax)
+    if orient not in ("x", "y"):
+        raise ValueError("`orient` must be either 'x' or 'y', not %r." % (orient,))
+    if err_style not in ("band", "bars", None):
+        raise ValueError("`err_style` must be 'band' or 'bars', not %s" % (err_style,))
+    if legend and isinstance(legend, str) and legend not in ("auto", "brief", "full"):
+        raise ValueError("`legend` must be 'auto', 'brief', 'full', or a boolean.")
+    (xs, ys, hs, ss, sts, us), (xn, yn, hn, sn, stn, un) = _variables(data, x=x, y=y, hue=hue, size=size, style=style,
+                                                                     units=units)
+    if xs is None or ys is None:
+        raise _unsupported("lineplot with only one of x= and y=")
+    _same_length(xs, ys, hs, ss, sts, us)
+    kw = dict(kwargs)
+    color = kw.pop("color", kw.pop("c", None))
+    lw_given = kw.pop("linewidth", kw.pop("lw", None))
+    marker_given = kw.pop("marker", None)
+    for k in ("markeredgewidth", "mew", "markeredgecolor", "mec"):
+        kw.pop(k, None)
+    label = kw.pop("label", None)
+    hue_map = _hue_mapping(hs, palette, hue_order if hue_order is not None else _known_order(data, hue), hue_norm) \
+        if hs is not None else None
+    size_map = _size_mapping(ss, sizes, size_order if size_order is not None else _known_order(data, size),
+                             size_norm, default=tuple(v * plt.rcParams["lines.linewidth"] for v in (0.5, 2))) \
+        if ss is not None else None
+    style_map = _line_style_mapping(sts, markers, dashes,
+                                    style_order if style_order is not None else _known_order(data, style)) \
+        if sts is not None else None
+    # (rows missing any variable are not drawn, as seaborn drops them)
+    rows = [i for i in range(len(xs)) if all(v is None or not _missing_value(v[i]) for v in (xs, ys, hs, ss, sts, us))]
+    other = "y" if orient == "x" else "x"
+    groups = []
+    hl = hue_map[0] if hue_map else [None]
+    sl = size_map[0] if size_map else [None]
+    tl = style_map[0] if style_map else [None]
+    hkey = (lambda v: float(v) if isinstance(v, float) else v)
+    for h in hl:
+        for z in sl:
+            for t in tl:
+                g = [i for i in rows if (hs is None or hkey(hs[i]) == h) and (ss is None or ss[i] == z)
+                     and (sts is None or sts[i] == t)]
+                if g:
+                    groups.append((h, z, t, g))
+    agg = estimator is not None
+    # (no hue and no color given: the cycle's next color, taken once, for every line, as seaborn's default color)
+    if hue_map is None and color is None:
+        color = ax._color(None, True)
+    for h, z, t, g in groups:
+        pos = {"x": [float(xs[i]) for i in g], "y": [float(ys[i]) for i in g]}
+        units_of = [us[i] for i in g] if us is not None else None
+        order = list(range(len(g)))
+        if sort:
+            order.sort(key=lambda k: ((units_of[k],) if units_of is not None else ()) + (pos[orient][k], pos[other][k]))
+        a = [pos[orient][k] for k in order]
+        b = [pos[other][k] for k in order]
+        u = [units_of[k] for k in order] if units_of is not None else None
+        lo = hi = None
+        if agg and len(_builtins.set(a)) < len(a):
+            if units is not None:
+                raise ValueError("estimator must be None when specifying units")
+            keys = sorted(_builtins.set(a)) if sort else list(dict.fromkeys(a))
+            est, lo, hi = [], [], []
+            for key in keys:
+                vals = [b[k] for k in range(len(a)) if a[k] == key]
+                e = _estimate(vals, estimator)
+                iv = _interval(vals, e, errorbar, estimator, n_boot, seed)
+                est.append(e)
+                lo.append(iv[0] if iv else _math.nan)
+                hi.append(iv[1] if iv else _math.nan)
+            a, b = keys, est
+        line_color = None
+        if hue_map is not None:
+            line_color = hue_map[3](h) if hue_map[2] else hue_map[1][h]
+        lw = size_map[3](z) if size_map is not None else (lw_given if lw_given is not None else
+                                                           plt.rcParams["lines.linewidth"])
+        mk = style_map[1].get(t) if style_map is not None else None
+        mk = marker_given if mk is None else mk
+        ds = style_map[2].get(t) if style_map is not None else None
+        pieces = [(a, b)] if u is None else [([a[k] for k in range(len(a)) if u[k] == v],
+                                              [b[k] for k in range(len(a)) if u[k] == v]) for v in sorted(_builtins.set(u), key=_sort_key)]
+        for pa, pb in pieces:
+            px, py = (pa, pb) if orient == "x" else (pb, pa)
+            # (with a hue, each line takes the cycle's next color, as matplotlib's plot does with none given, then the
+            # hue's replaces it)
+            col = color if color is not None else ax._color(None, True)
+            if line_color is not None:
+                col = line_color
+            opts = dict(kw, color=col, linewidth=lw)
+            if mk is not None:
+                opts["marker"] = mk
+            if label is not None:
+                opts["label"] = label
+            line, = ax.plot(px, py, **opts)
+            dash = _dash_css(ds, lw)
+            if dash:
+                line._prim.options["dash"] = dash
+            _layer(ax, kind="line", x=list(px), y=list(py))
+        if agg and errorbar is not None and lo is not None:
+            if err_style == "band":
+                if orient == "y":
+                    raise _unsupported("lineplot(orient='y') with an error band")
+                ekw = dict(err_kws or {})
+                ekw.setdefault("alpha", .2)
+                ax.fill_between(a, lo, hi, color=col, **ekw)
+            elif err_style == "bars":
+                ekw = dict(err_kws or {})
+                err = ([bb - l for bb, l in zip(b, lo)], [hh - bb for bb, hh in zip(b, hi)])
+                ax.errorbar(*((a, b) if orient == "x" else (b, a)), **{("yerr" if orient == "x" else "xerr"): err},
+                            linestyle="", color=col, **ekw)
+    _labels(ax, xn, yn)
+    if legend and (hue_map is not None or size_map is not None or style_map is not None):
+        hue_entries = _hue_legend_entries(hs, hue_map[0], hue_map[1], hue_map[2], hue_map[3], legend) \
+            if hue_map is not None else None
+        default = None if hue_map is not None else color
+        handles, texts, title = _relational_entries(
+            legend, (hn, hue_entries), (sn, ss, size_map), (stn, style_map), default, kw.get("alpha"),
+            lw_given if lw_given is not None else plt.rcParams["lines.linewidth"], marker_given, None, 0, kind="line")
+        if handles:
+            # (the entries artists of the Axes and the legend of every labelled artist, as seaborn's)
+            _on_axes(ax, handles, texts)
+            ax.legend(loc=plt.rcParams["legend.loc"], **({"title": title} if title else {}))
+    return ax
+
+
+def _sort_key(v):
+    return (0, v) if _is_number(v) else (1, str(v))
+
+
+def _lineplot_flat(data, orient, sort, ax, kwargs):
+    """lineplot(data) of a sequence or Series: its values against their index"""
+    x = y = None
     if ax is None:
         ax = plt.gca()
     if x is None and y is None:
@@ -2125,7 +2317,7 @@ def _cat_levels(values, order=None):
     return out
 
 
-def _size_mapping(values, sizes=None, order=None, norm=None, categorical=False):
+def _size_mapping(values, sizes=None, order=None, norm=None, categorical=False, default=None):
     """(levels, {level: area}, numeric, area of a value, the norm of a numeric one) for a size variable, as seaborn's SizeMapping for scatter
     plots: numbers (unless sizes is a list or a dict) linearly through size_norm (a Normalize or (vmin, vmax); unset
     bounds from the levels, clipped) onto the sizes tuple's range of areas, rcParams' lines.markersize squared times
@@ -2133,7 +2325,9 @@ def _size_mapping(values, sizes=None, order=None, norm=None, categorical=False):
     level."""
     from matplotlib.colors import Normalize
     present = [v for v in values if not _missing_value(v)]
-    default = tuple(float(v) * plt.rcParams["lines.markersize"] ** 2 for v in (0.5, 2))
+    # (the range of sizes when none is given: the plot's, a line plot's widths; else marker areas)
+    if default is None:
+        default = tuple(float(v) * plt.rcParams["lines.markersize"] ** 2 for v in (0.5, 2))
     if norm is not None:
         numeric = True
     elif isinstance(sizes, (dict, list)):
@@ -2249,13 +2443,14 @@ def _relational_legend(ax, legend, hue, size, style, default_color, alpha, area,
         ax.legend(loc=plt.rcParams["legend.loc"], **({"title": title} if title else {}))
 
 
-def _relational_entries(legend, hue, size, style, default_color, alpha, area, marker, edge, lw):
+def _relational_entries(legend, hue, size, style, default_color, alpha, area, marker, edge, lw, kind="scatter"):
     """(handles, texts, title) of seaborn's legend of a scatter plot (VectorPlotter.add_legend_data): the hue's,
     the size's and the style's entries in that order, one entry per variable and label (a hue and a style of one
     variable share theirs: its color and its marker); titled with the variable's name when there is one variable,
     else each variable's entries under a row of its name; an entry's color its hue's, else the plot's color when
     there is no hue, else dark gray (".2"), its area its size's, else `area` (s as given, else the default), its
-    marker its style's, else the plot's, edges as the points'"""
+    marker its style's, else the plot's, edges as the points'.  kind="line": a line plot's (a Line2D each), its size
+    a width (`area` then the line width), its style a marker and dashes."""
     from matplotlib.colors import to_hex
     from matplotlib.pyplot import _unfilled
     from _graphics import Points
@@ -2301,13 +2496,29 @@ def _relational_entries(legend, hue, size, style, default_color, alpha, area, ma
     if style_map is not None:
         head(stn)
         for v in style_map[0]:
-            update((stn, str(v)), str(v), marker=style_map[1][v])
+            if kind == "line":
+                update((stn, str(v)), str(v), marker=style_map[1].get(v), dashes=style_map[2].get(v))
+            else:
+                update((stn, str(v)), str(v), marker=style_map[1][v])
     neutral = default_color if default_color is not None else ".2"
     handles, texts = [], []
     for key in keys:
         text, kw = attrs[key]
         if kw.get("title"):
             prim = Points([], [], legend_r=0)
+        elif kind == "line":
+            from _graphics import Line
+            rgba = _rgb(kw.get("color", neutral))
+            if alpha is not None:
+                rgba = tuple(rgba[:3]) + (alpha,)
+            w = kw.get("s", area)
+            m = kw.get("marker", marker)
+            prim = Line([], [], color=to_hex(rgba, keep_alpha=True) if len(rgba) == 4 and rgba[3] < 1 else to_hex(rgba),
+                        thickness=w * 100 / 72, **({"marker": m, "markersize": plt.rcParams["lines.markersize"] * 100 / 72 / 2}
+                                                   if m not in (None, "", "None") else {}))
+            dash = _dash_css(kw.get("dashes"), w)
+            if dash:
+                prim.options["dash"] = dash
         else:
             spec = kw.get("color", neutral)
             r = _math.sqrt(kw.get("s", area)) * (100 / 72) / 2
@@ -2604,13 +2815,17 @@ def relplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, units
         plot_kws.update(palette=dict(hue_map[1]), hue_order=list(hue_map[0]))
     if ss is not None:
         size_map = _size_mapping(ss, sizes, size_order if size_order is not None else _known_order(data, size),
-                                 size_norm)
+                                 size_norm, default=None if kind == "scatter" else
+                                 tuple(v * plt.rcParams["lines.linewidth"] for v in (0.5, 2)))
         plot_kws.update(sizes=dict(size_map[1]), size_order=list(size_map[0]), size_norm=size_map[4])
     if sts is not None and kind == "scatter":
         style_map = _style_mapping(sts, markers, style_order if style_order is not None else _known_order(data, style))
         plot_kws.update(markers=dict(style_map[1]), style_order=list(style_map[0]))
-    elif kind == "line":
-        plot_kws.update(dashes=dashes, markers=markers, style_order=style_order)
+    elif sts is not None:
+        style_map = _line_style_mapping(sts, markers, dashes,
+                                        style_order if style_order is not None else _known_order(data, style))
+        plot_kws.update(markers=dict(style_map[1]) or None, dashes=dict(style_map[2]) or None,
+                        style_order=list(style_map[0]))
     plot_kws.update(kwargs)
     facet_kws = {} if facet_kws is None else dict(facet_kws)
     g = FacetGrid(data, row=row, col=col, col_wrap=col_wrap, row_order=row_order, col_order=col_order,
@@ -2626,12 +2841,15 @@ def relplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, units
         if hue_map is not None:
             hue_entries = _hue_legend_entries(hs, hue_map[0], hue_map[1], hue_map[2], hue_map[3], legend)
         color = kwargs.get("color", kwargs.get("c"))
-        s = kwargs.get("s")
-        area = float(s) if s is not None and not hasattr(s, "__len__") else plt.rcParams["lines.markersize"] ** 2
+        if kind == "scatter":
+            s = kwargs.get("s")
+            area = float(s) if s is not None and not hasattr(s, "__len__") else plt.rcParams["lines.markersize"] ** 2
+        else:
+            area = float(kwargs.get("linewidth", kwargs.get("lw", plt.rcParams["lines.linewidth"])))
         handles, texts, title = _relational_entries(
             legend, (hn, hue_entries), (sn, ss, size_map), (stn, style_map), color if isinstance(color, str) or
             isinstance(color, tuple) else None, kwargs.get("alpha"), area, kwargs.get("marker", kwargs.get("m")),
-            kwargs.get("edgecolor", kwargs.get("ec")), kwargs.get("linewidth", kwargs.get("lw", 0)))
+            kwargs.get("edgecolor", kwargs.get("ec")), kwargs.get("linewidth", kwargs.get("lw", 0)), kind=kind)
         if handles:
             data_ = {(i, t): h for i, (t, h) in enumerate(zip(texts, handles))}
             g._legend_data = data_

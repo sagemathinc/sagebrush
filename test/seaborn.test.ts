@@ -25,7 +25,7 @@ test("seaborn: what is not in the subset raises NotImplementedError naming it", 
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import seaborn as sns
 for f in (lambda: sns.catplot, lambda: sns.histplot([1.0, 2.0], hue=[1, 2]), lambda: sns.displot([1.0, 2.0], col="a"),
-          lambda: sns.lineplot(x=[1, 1, 2], y=[1, 2, 3])):
+          lambda: sns.lineplot(x=[1, 1, 2], y=[1, 2, 3], weights=[1, 1, 1])):
     try:
         f()
         print("no error")
@@ -36,7 +36,7 @@ for f in (lambda: sns.catplot, lambda: sns.histplot([1.0, 2.0], hue=[1, 2]), lam
     "NotImplementedError seaborn.catplot",
     "NotImplementedError seaborn.histplot(hue=...)",
     "NotImplementedError seaborn.displot(col=...)",
-    "NotImplementedError seaborn.lineplot with repeated x values (its mean and confidence band)",
+    "NotImplementedError seaborn.lineplot(weights=...)",
     "",
   ].join("\n"));
 });
