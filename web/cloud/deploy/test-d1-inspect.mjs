@@ -22,13 +22,23 @@ test("the read-only SQL: the schema only, never a row of a data table", () => {
   assert.equal(rowsSql("d1_migrations"), 'SELECT * FROM "d1_migrations" ORDER BY 1');
 });
 
-test("migrations tables: names containing 'migrations', each a plain identifier, else refused", () => {
-  const out = JSON.stringify([{ results: [{ type: "table", name: "fleet_leases" }, { type: "table", name: "d1_migrations" }, { type: "table", name: "Migrations_old" }, { type: "index", name: "d1_migrations" }] }]);
-  assert.deepEqual(migrationTables(out), ["Migrations_old", "d1_migrations"]);
-  assert.deepEqual(migrationTables("[]"), []);
-  for (const bad of ['x"; DROP TABLE y; --migrations', "migrations table", "migrations;", "1migrations"]) {
-    assert.throws(() => migrationTables(JSON.stringify([{ name: bad }])), /isn't a plain identifier/, bad);
+test("migrations tables: rows only from cf's own d1_migrations; any other *migrations* table is named, never read", () => {
+  const out = JSON.stringify([{ results: [{ type: "table", name: "fleet_leases" }, { type: "table", name: "d1_migrations" }, { type: "table", name: "fleet_migrations_requests" }, { type: "table", name: "Migrations_old" }, { type: "index", name: "d1_migrations" }] }]);
+  assert.deepEqual(migrationTables(out), { read: ["d1_migrations"], unread: ["Migrations_old", "fleet_migrations_requests"] });
+  assert.deepEqual(migrationTables("[]"), { read: [], unread: [] });
+  // (a quote inside a name can't hide it, nor make it read)
+  assert.deepEqual(migrationTables(JSON.stringify([{ name: 'x"; DROP TABLE y; --migrations' }])), { read: [], unread: ['x"; DROP TABLE y; --migrations'] });
+  for (const bad of ["fleet_migrations_requests", "D1_MIGRATIONS", "d1_migrations_old", 'd1_migrations"; DROP TABLE x; --']) {
+    assert.throws(() => rowsSql(bad), /isn't an allowlisted migrations table/, bad);
   }
+  // (the CLI: a non-allowlisted table gets no SELECT, only a note on stderr)
+  const d = mkdtempSync(join(tmpdir(), "d1-inspect-"));
+  writeFileSync(join(d, "schema"), out);
+  const r = cli("rows-sql", join(d, "schema"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'd1_migrations\tSELECT * FROM "d1_migrations" ORDER BY 1\n');
+  assert.match(r.stderr, /not read .*"Migrations_old"/);
+  assert.match(r.stderr, /not read .*"fleet_migrations_requests"/);
 });
 
 test("the ids: DEV's, from the site's config (the share DB, and the fleet DB once set)", () => {

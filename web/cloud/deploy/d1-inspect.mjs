@@ -3,10 +3,10 @@
 // deciding how a database's migration record matches its schema (DEV's fleet DB listed every fleet migration as pending,
 // Dec 7 2026, the queue's DEV deploy record).  DEV only: the ids come from d1-migrate.mjs's dbIds(config, "dev"), which
 // refuses a config it can't read and any DEV id that is also a PROD one.  The SQL is fixed here: two SELECTs, the second
-// over a table name that sqlite_master gave and that must be a plain identifier containing "migrations".
+// only over cf's own migrations table (MIGRATION_TABLES), when sqlite_master names it.
 //   node web/cloud/deploy/d1-inspect.mjs ids                  -> "share <uuid>" and "fleet <uuid>" lines (fleet only when set)
 //   node web/cloud/deploy/d1-inspect.mjs schema-sql           -> the schema SELECT
-//   node web/cloud/deploy/d1-inspect.mjs rows-sql <cf stdout> -> one "<table>\t<SELECT>" line per migrations table in it
+//   node web/cloud/deploy/d1-inspect.mjs rows-sql <cf stdout> -> one "<table>\t<SELECT>" line per allowlisted table in it
 // And one write, mode mark-applied (fleet2's plan, the coordinator's OK, Dec 7 2026): record fleet migration files as
 // applied in cf's own migrations table, never running a file.  Only DEV's fleet database; only a prefix of the fleet
 // migration files in file order (0001 up to some N), each pending before (cf's list) and the pending list after exactly
@@ -20,10 +20,12 @@ import { dbIds, FLEET_MIGRATION_DIRS, parseList } from "./d1-migrate.mjs";
 
 export const CONFIG = "web/cloud/site/cloudflare.config.ts";
 export const SCHEMA_SQL = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY type, name";
-const IDENT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
-// The migrations tables a schema answer names: table names containing "migrations", each a plain identifier (any other
-// name is refused, never quoted into SQL).  text: cf's stdout for SCHEMA_SQL.
+// The migrations tables a schema answer names, split in two.  The job's log is public (a public repository), so rows are
+// read only from cf's own bookkeeping table (MIGRATION_TABLES: names and timestamps); any other table whose name contains
+// "migrations" is only named, never read (the SEC lane's HOLD on #5972: a DEV table such as fleet_migrations_requests holds
+// accounts and ids).  text: cf's stdout for SCHEMA_SQL.  -> { read: [allowlisted], unread: [the other names] }
+export const MIGRATION_TABLES = ["d1_migrations"];
 export function migrationTables(text) {
   const names = new Set();
   // (each "name" field's whole JSON string, escapes and all, so a quote inside a name can't hide it)
@@ -31,14 +33,13 @@ export function migrationTables(text) {
     const n = JSON.parse(m[1]);
     if (/migrations/i.test(n)) names.add(n);
   }
-  const out = [];
-  for (const n of [...names].sort()) {
-    if (!IDENT.test(n)) throw new Error(`a migrations table named ${JSON.stringify(n)} isn't a plain identifier: refused`);
-    out.push(n);
-  }
-  return out;
+  const all = [...names].sort();
+  return { read: all.filter((n) => MIGRATION_TABLES.includes(n)), unread: all.filter((n) => !MIGRATION_TABLES.includes(n)) };
 }
-export const rowsSql = (table) => `SELECT * FROM "${table}" ORDER BY 1`;
+export function rowsSql(table) {
+  if (!MIGRATION_TABLES.includes(table)) throw new Error(`${JSON.stringify(table)} isn't an allowlisted migrations table (${MIGRATION_TABLES.join(", ")}): its rows are never read`);
+  return `SELECT * FROM "${table}" ORDER BY 1`;
+}
 
 // cf's migrations table and its row, verbatim from cf 1.0.0-beta.12 (web/cloud/site's lockfile)
 export const CF_TABLE = "d1_migrations";
@@ -80,7 +81,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`share ${ids.share}`);
       if (ids.fleet) console.log(`fleet ${ids.fleet}`);
     } else if (cmd === "schema-sql") console.log(SCHEMA_SQL);
-    else if (cmd === "rows-sql" && arg) for (const t of migrationTables(readFileSync(arg, "utf8"))) console.log(`${t}\t${rowsSql(t)}`);
+    else if (cmd === "rows-sql" && arg) {
+      const t = migrationTables(readFileSync(arg, "utf8"));
+      for (const n of t.unread) console.error(`not read (not an allowlisted migrations table; schema above only): ${JSON.stringify(n)}`);
+      for (const n of t.read) console.log(`${n}\t${rowsSql(n)}`);
+    }
     else if (cmd === "mark-sql" && arg) {
       const m = markNames(arg);
       if (m.reason) throw new Error(m.reason);
