@@ -287,7 +287,7 @@ const G = { ci: String(ci.concurrency.group), app: String(app.concurrency.group)
 const GROUP_EVENTS = [
   [{ event_name: "pull_request", ref: "refs/pull/7/merge", pr: 7 }, { ci: "ci-7-pr", app: "app-7" }],
   [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-7-abc" }, { ci: "ci-refs/heads/gh-readonly-queue/master/pr-7-abc-merge_group", app: "app-refs/heads/gh-readonly-queue/master/pr-7-abc" }],
-  [{ event_name: "push", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-push", app: "app-refs/heads/master" }],
+  [{ event_name: "push", ref: "refs/heads/master", run_id: 4343 }, { ci: "ci-master-push-4343", app: "app-refs/heads/master" }],
   [{ event_name: "push", ref: "refs/heads/feature" }, { ci: "ci-refs/heads/feature-push", app: "app-refs/heads/feature" }],
   [{ event_name: "push", ref: "refs/tags/app-v0.9.0" }, { ci: "ci-refs/tags/app-v0.9.0-push", app: "app-refs/tags/app-v0.9.0" }],
   [{ event_name: "schedule", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-schedule", app: "app-refs/heads/master" }],
@@ -298,9 +298,10 @@ for (const [ctx, want] of GROUP_EVENTS) {
   for (const w of ["ci", "app"]) {
     assert.equal(group(G[w], ctx), want[w], `${w}: the group of ${JSON.stringify(ctx)}`);
     // (only a track push's group depends on its run; only a dispatch's on its commit, in ci.yml)
-    const track = ctx.event_name === "push" && ctx.ref.startsWith("refs/heads/track/");
+    // (and in ci.yml a master push's: under batch merging every batch's run must finish, Dec 7)
+    const track = ctx.event_name === "push" && (ctx.ref.startsWith("refs/heads/track/") || (w === "ci" && ctx.ref === "refs/heads/master"));
     const other = group(G[w], { ...ctx, run_id: 9999, sha: "b".repeat(40) });
-    if (track) assert.notEqual(other, want[w], `${w}: two track pushes never share a group`);
+    if (track) assert.notEqual(other, want[w], `${w}: two track (or ci.yml master) pushes never share a group`);
     else assert.equal(other === want[w], !(w === "ci" && ctx.event_name === "workflow_dispatch"), `${w}: ${ctx.event_name} groups as before`);
     n += 2;
   }
@@ -316,6 +317,16 @@ for (const w of ["ci", "app"]) {
     }
   }
   assert.ok(group(G[w], { event_name: "push", ref: "refs/heads/track/r" }).startsWith(`${w}-track-push-`));
+  // (no other event, nor a branch named like it, joins a master push's group in ci.yml)
+  if (w === "ci") {
+    const mp = group(G.ci, { event_name: "push", ref: "refs/heads/master", run_id: 1 });
+    assert.equal(mp, "ci-master-push-1");
+    for (const event_name of ["workflow_dispatch", "push", "schedule", "merge_group"]) for (const ref of ["refs/heads/master-push-1", "refs/heads/track/master-push-1", "refs/heads/master"]) {
+      if (event_name === "push" && ref === "refs/heads/master") continue;
+      assert.notEqual(group(G.ci, { event_name, ref, run_id: 1 }), mp, `ci: ${event_name} on ${ref} never joins a master push's group`);
+      n++;
+    }
+  }
   n += 2;
 }
 // (cancel-in-progress is unchanged: never on master or a track)

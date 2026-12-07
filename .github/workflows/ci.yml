@@ -38,10 +38,11 @@ permissions:
 # groups of their own, so a merge never displaces them; a dispatch's group is
 # its commit's, so a dispatch on another commit (a release's, say) doesn't either.
 concurrency:
-  # (a push to a track/* branch gets a group of its own, named by its run: GitHub keeps one pending run per group and
-  # cancels the older pending one whatever cancel-in-progress says, so in a merge wave most track merges were never
-  # tested in full; every other group starts with a pull request's number or refs/, so none can be that group)
-  group: ci-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || format('{0}-{1}{2}', github.event.pull_request.number || github.ref, github.event_name == 'pull_request' && 'pr' || github.event_name, github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '') }}
+  # (a push to master or to a track/* branch gets a group of its own, named by its run: GitHub keeps one pending run per
+  # group and cancels the older pending one whatever cancel-in-progress says, so in a merge wave most track merges were
+  # never tested in full, and under batch merging 11 of 15 master runs on Dec 7 were cancelled, their batches never
+  # tested; every other group starts with a pull request's number or refs/, so none can be either group)
+  group: ci-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('master-push-{0}', github.run_id) || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || format('{0}-{1}{2}', github.event.pull_request.number || github.ref, github.event_name == 'pull_request' && 'pr' || github.event_name, github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '') }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 # The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; @sagebrush's ruling on astra4's review
