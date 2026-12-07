@@ -7,12 +7,14 @@ use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt};
 use num_traits::Signed;
 
 /// Row entries, w little-endian limbs each, two's complement, with the
-/// largest entry's `entry_bits` kept as the entries change (every write goes
-/// through these methods; the L^2 row operations ask it several times a row
-/// operation, where scanning the row cost about as much as the operation).
+/// largest entry's `entry_bits` kept as the entries change. Every write, the
+/// width's included, goes through these methods (the fields are private: a
+/// width written from outside would reinterpret the limbs under a stale
+/// size). The L^2 row operations ask the size several times a row
+/// operation, where scanning the row cost about as much as the operation.
 #[derive(Clone, Debug)]
 pub struct WRow {
-    pub w: usize,
+    w: usize,
     v: Vec<u64>,
     bits: u64,
 }
@@ -34,20 +36,28 @@ fn negate(c: &mut [u64]) {
 fn mul_add_wide(a: u64, b: u64, c: u64) -> (u64, u64) {
     #[cfg(target_arch = "wasm32")]
     {
-        let (a0, a1, b0, b1) = (a & 0xffff_ffff, a >> 32, b & 0xffff_ffff, b >> 32);
-        let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
-        // the middle column: each term below 2^64, their sum below 3 * 2^32 * 2^32
-        let mid = (p00 >> 32) + (p01 & 0xffff_ffff) + (p10 & 0xffff_ffff);
-        let lo = (p00 & 0xffff_ffff) | (mid << 32);
-        let hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
-        let (lo, carry) = lo.overflowing_add(c);
-        (lo, hi + carry as u64)
+        mul_add_split(a, b, c)
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let p = a as u128 * b as u128 + c as u128;
         (p as u64, (p >> 64) as u64)
     }
+}
+
+/// `mul_add_wide`'s wasm32 arithmetic, compiled on every target so that the
+/// host's tests check the very code wasm32 runs.
+#[inline(always)]
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+fn mul_add_split(a: u64, b: u64, c: u64) -> (u64, u64) {
+    let (a0, a1, b0, b1) = (a & 0xffff_ffff, a >> 32, b & 0xffff_ffff, b >> 32);
+    let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+    // the middle column: each term below 2^64, their sum below 3 * 2^32 * 2^32
+    let mid = (p00 >> 32) + (p01 & 0xffff_ffff) + (p10 & 0xffff_ffff);
+    let lo = (p00 & 0xffff_ffff) | (mid << 32);
+    let hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+    let (lo, carry) = lo.overflowing_add(c);
+    (lo, hi + carry as u64)
 }
 
 /// An upper bound of the bits of |c| (exact for c >= 0, one more for c < 0).
@@ -70,6 +80,11 @@ impl WRow {
 
     pub fn len(&self) -> usize {
         self.v.len() / self.w
+    }
+
+    /// The limbs an entry takes.
+    pub fn width(&self) -> usize {
+        self.w
     }
 
     pub fn is_empty(&self) -> bool {
@@ -352,19 +367,12 @@ mod tests {
 
     /// sub_mul, widen, shifted and the conversions agree with big integers
     /// on random rows of mixed signs, widths and multipliers.
-    /// The wasm32 formula of `mul_add_wide`, run here on the host against u128
-    /// arithmetic: the edge words and random ones.
+    /// `mul_add_split`, the arithmetic wasm32's `mul_add_wide` runs, checked
+    /// here on the host against u128 arithmetic: the edge words and random
+    /// ones (u64::MAX * 1 + 1 carries into the high word), and `mul_add_wide`
+    /// itself on this target.
     #[test]
-    fn mul_add_wide_split_agrees_with_u128() {
-        fn split(a: u64, b: u64, c: u64) -> (u64, u64) {
-            let (a0, a1, b0, b1) = (a & 0xffff_ffff, a >> 32, b & 0xffff_ffff, b >> 32);
-            let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
-            let mid = (p00 >> 32) + (p01 & 0xffff_ffff) + (p10 & 0xffff_ffff);
-            let lo = (p00 & 0xffff_ffff) | (mid << 32);
-            let hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
-            let (lo, carry) = lo.overflowing_add(c);
-            (lo, hi + carry as u64)
-        }
+    fn mul_add_split_agrees_with_u128() {
         let edge = [0u64, 1, 2, 0xffff_ffff, 1 << 32, u64::MAX - 1, u64::MAX, 1 << 63, (1 << 63) - 1];
         let mut seed = 0x9e37_79b9_7f4a_7c15u64;
         let mut words: Vec<u64> = edge.to_vec();
@@ -374,12 +382,14 @@ mod tests {
             seed ^= seed << 17;
             words.push(seed);
         }
+        assert_eq!(mul_add_split(u64::MAX, 1, 1), (0, 1));
         for &a in &words {
             for &b in &words[..40] {
                 for &c in &edge {
                     let p = a as u128 * b as u128 + c as u128;
-                    assert_eq!(split(a, b, c), (p as u64, (p >> 64) as u64), "{a} {b} {c}");
-                    assert_eq!(mul_add_wide(a, b, c), (p as u64, (p >> 64) as u64));
+                    let want = (p as u64, (p >> 64) as u64);
+                    assert_eq!(mul_add_split(a, b, c), want, "{a} {b} {c}");
+                    assert_eq!(mul_add_wide(a, b, c), want);
                 }
             }
         }
