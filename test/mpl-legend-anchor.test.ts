@@ -96,3 +96,37 @@ except NotImplementedError as e:
     "",
   ].join("\n"));
 });
+
+test("a legend given no loc goes where rcParams' legend.loc says, 'best' by default, as matplotlib's; a figure's, upper right", () => {
+  // (the expected sides are where Matplotlib 3.11.1 puts each legend for the same program)
+  const out = py(`
+import re
+import matplotlib
+import matplotlib.pyplot as plt
+def side(fig):
+    svgs = re.findall(r'class="sb-legend"><rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', fig._repr_svg_())
+    x, y, w, h = [float(v) for v in svgs[-1]]
+    vx, vy, vw, vh = [float(v) for v in re.search(r'viewBox="([^"]*)"', fig._repr_svg_()).group(1).split()]
+    return ("upper" if y + h / 2 < vy + vh / 2 else "lower") + " " + ("right" if x + w / 2 > vx + vw / 2 else "left")
+fig, ax = plt.subplots()
+ax.plot([0, 1, 2, 3], [0, 1, 2, 3], label="up")
+ax.scatter([2.5, 3, 2.8], [2.9, 3, 2.6], label="pts")
+ax.legend()
+print("default", side(fig))
+matplotlib.rcParams["legend.loc"] = "lower right"
+ax.legend()
+print("rc", side(fig))
+matplotlib.rcParams["legend.loc"] = "best"
+ax.legend(loc="upper right")
+print("given", side(fig))
+ax.get_legend().remove()
+fig.legend()
+print("fig", side(fig))
+try:
+    fig.legend(loc="best")
+except ValueError as e:
+    print("ValueError", e)
+`);
+  assert.equal(out, "default upper left\nrc lower right\ngiven upper right\nfig upper right\n" +
+    "ValueError Automatic legend placement (loc='best') not implemented for figure legend\n");
+});

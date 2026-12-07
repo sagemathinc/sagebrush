@@ -3836,6 +3836,12 @@ class Axes:
                 names = miss[0] if len(miss) == 1 else " and ".join(miss) if len(miss) == 2 else ", ".join(miss[:-1]) + ", and " + miss[-1]
                 raise TypeError("Bbox.from_bounds() missing %d required positional argument%s: %s"
                                 % (len(miss), "" if len(miss) == 1 else "s", names))
+        if loc is None:
+            # (none given: rcParams' legend.loc, "best" by default, as matplotlib's Legend; a figure's legend, which
+            # can't be placed by the data, "upper right" for "best")
+            loc = rcParams.get("legend.loc", "best")
+            if self.__dict__.get("_legend_figure") is not None and loc in ("best", 0) and not isinstance(loc, bool):
+                loc = "upper right"
         if loc is not None:
             # (as matplotlib checks it; "best" placed where it covers the least data)
             if isinstance(loc, str):
