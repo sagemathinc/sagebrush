@@ -1138,5 +1138,82 @@ for (const eventFirst of [false, true]) {
   t.store.close();
 }
 
+// a tests review, H1: a check whose version answer is held while this tab saves: no offer of the copy being replaced
+for (const poll of ["confirm", "change"]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const gv = gated(), v = t.p.files.versions;
+  let holdV = true;
+  t.p.files.versions = async (ps) => { const x = await v(ps); if (holdV) { holdV = false; await gv.gate; } return x; };
+  const gw = gated(), w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { const x = await w(...a); await gw.gate; return x; };
+  if (poll === "change") t.p.touch();                   // (the held answer shows a new version: the ordinary read path)
+  const chk = t.store.check(); await t.c.settle();
+  t.store.markEdited(); const p = t.store.save(docOf("second")); await t.c.advance(MIN_GAP); await t.c.settle();
+  const offers = t.offers.length;
+  gv.release(); await chk; await t.c.settle();
+  ok(t.offers.length === offers, `H1 (${poll}): a read while this tab's write is out offers nothing`);
+  gw.release(); await p; await t.c.settle();
+  ok(/second/.test(t.p.text) && (await kv.get(t.drafts.recoveryKey))?.doc.cells[0].code === "second", `H1 (${poll}): the save lands; the copy is the new one`);
+  t.store.close();
+}
+// a tests review: the confirming read finds the file changed between the version check and the read: handled as a change
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const r = t.p.files.read;
+  t.p.files.read = async (path) => { t.p.text = nb("outside"); return r(path); };   // (changed just before the read)
+  await t.store.check(); await t.c.settle();
+  ok(t.docs.at(-1)?.cells[0].code === "outside", "a change seen by the confirming read reloads it (nothing unsaved)");
+  t.store.close();
+}
+// a tests review: no confirming read while asking
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.store.markEdited(); t.p.edit(nb("theirs")); await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.store.state === "diskChanged", "asking");
+  t.c.now += 25 * H;
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(t.p.count("read") === reads, "no confirming read while asking");
+  t.store.close();
+}
+// a tests review: a confirming read answered after a sign-in lapse decides nothing
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  const g = gated(), r = t.p.files.read;
+  t.p.files.read = async (path) => { const x = await r(path); await g.gate; return x; };
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("authLapse");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a confirming read answered after a lapse confirms nothing");
+  t.store.close();
+}
+// a tests review: a conflict re-read's NOT_FOUND from before a move decides nothing (re-read on the new placement)
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  const g = gated(), r = t.p.files.read;
+  let hold = false;
+  t.p.files.read = async (path) => { if (hold) { hold = false; await g.gate; throw Object.assign(new Error("gone"), { code: "NOT_FOUND" }); } return r(path); };
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { try { return await w(...a); } catch (e) { hold = true; throw e; } };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged");
+  g.release(); await t.c.settle(); await t.c.advance(0);
+  ok(t.store.state !== "missing" && t.store.unsynced() && (await pending(t.c, p))?.policy === "ask", "a pre-move NOT_FOUND isn't taken as gone: re-read on the new placement, asked");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

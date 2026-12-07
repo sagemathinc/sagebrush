@@ -163,7 +163,9 @@ export class CocalcProjectStore {
   //  offered); nor does one when, as each copy is decided (drafts.js), a move is unsettled or the revision isn't the
   //  read's any more: a Codex review)
   async observed(sha, opening = false, at = this.placement()) {
-    if (!this.drafts) return;
+    // (a write of ours pending or on the wire: the file may be ours already, or about to be; a read now confirms nothing
+    //  and offers no copy this tab is replacing: a tests review)
+    if (!this.drafts || (!opening && (this.inflight || this.pending))) return;
     try {
       this.settleMove();
       const current = () => (this.pendingMoves === 0 ? this.placement() : null);
@@ -504,7 +506,7 @@ export class CocalcProjectStore {
       //  made on, so a different file there asks first)
       if (this.state === "missing") { this.restoreState(); this.pump(); }
       this.settleMove(); // (a move's new revision is seen here too, with no read)
-      if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking) return this.confirmRead(epoch);
+      if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
       return;
     }
     const at = this.placement();
