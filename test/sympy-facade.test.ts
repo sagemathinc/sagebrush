@@ -148,6 +148,11 @@ print(diff(3), diff(3, X), diff(X**4, (X, 2)), diff(X**4, X, X), diff(X**4, (X, 
 t, f, h = (X/3).subs(X, 1), (5*X/2).subs(X, 1), (X/2).subs(X, 1)
 print(round(t, 0), round(t, -1), round(f, 0), round(f, -1), round(-f, 0), round((X*1234/10**8).subs(X, 1), 6), round(t/10**5, 8))
 print(round((X*996/10**5).subs(X, 1), 3), round((X*9996/10**10).subs(X, 1), 7), round((X*6/10**3).subs(X, 1), 2), round(f*1000, -2))
+for b in (True, False):
+    try:
+        diff(b)
+    except ValueError as e:
+        print("ValueError", str(e).split()[-1], diff(b, X))
 print(round((h + X/10**12).subs(X, 1)), round((h - X/10**12).subs(X, 1)), round((575*X/1000 - X/10**11).subs(X, 1), 2))
 for r, n in (((h + X/10**16).subs(X, 1), None), ((h + X/10**20).subs(X, 1), None), ((h - X/10**18).subs(X, 1), None),
              ((575*X/1000 + X/10**17).subs(X, 1), 2), ((X*(10**15 + 1)/2).subs(X, 1), None), ((X/3).subs(X, 10**15), 2)):
@@ -172,6 +177,8 @@ for r, n in (((h + X/10**16).subs(X, 1), None), ((h + X/10**20).subs(X, 1), None
     "0 0 12*X**2 12*X**2 X**4 1",
     "0.0 0.0 2.00000000000000 0.0 -2.00000000000000 1.2e-5 3.33e-6",
     "0.01 1.e-6 0.01 2500",
+    "ValueError True 0",
+    "ValueError False 0",
     "1 0 0.57",
     "round of 5000000000000001/10000000000000000 to 0 digits",
     "round of 50000000000000000001/100000000000000000000 to 0 digits",

@@ -936,6 +936,10 @@ def diff(f, *symbols):
     if not symbols:
         vs = e.variables()
         if not vs:
+            if isinstance(f, bool):
+                # (True and False are SymPy's booleans, not numbers: no derivative without a variable)
+                raise ValueError("\nSince there are no variables in the expression, the variable(s) of\n"
+                                 "differentiation must be supplied to differentiate %s" % f)
             # (a constant's derivative is 0, as SymPy's diff(3))
             return Integer(0)
         if len(vs) != 1:
