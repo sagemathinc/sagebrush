@@ -1049,3 +1049,27 @@ test("follow-ups: a list updater's family brought into a later round doesn't run
   assert.equal(nb.log.filter((c) => c === "c4").length, 1, JSON.stringify(nb.log));
   assert.ok(nb.r.stale.has("c4"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
 });
+
+// ---- #5587: follow-ups to #5451
+test("output names: an edited cell's showing a value is unknown again: a reader below it waits for it and ends current (#5587 1)", async () => {
+  const nb = notebook(["w = 1", "y = _", "v = 2"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.set(0, "v");
+  nb.log.length = 0;
+  await nb.r.runAll();
+  const log = nb.log.filter((e) => !e.startsWith("forget:"));
+  assert.ok(log.lastIndexOf("c1") > log.indexOf("c0"), JSON.stringify(log));
+  assert.ok(!nb.r.stale.has("c1"), JSON.stringify([...nb.r.stale]));
+});
+
+test("follow-ups: a family cell a later round drops is in the report's stale list (#5587 2)", async () => {
+  const nb = notebook(["ready = 1", "b = 0 # r:A # w2:B", "items = []", "items.append(1) # r:B", "j = ready + items[-1]"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.set(0, "ready = 2 # w:A");
+  const rep = await nb.r.run(["c0"]);
+  assert.ok(nb.r.stale.has("c4") && rep.stale.includes("c4"), JSON.stringify({ stale: [...nb.r.stale], rep: rep.stale }));
+});
