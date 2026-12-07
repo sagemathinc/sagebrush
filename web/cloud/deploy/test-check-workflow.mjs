@@ -86,11 +86,67 @@ test("the tick (cloud-dev-tick.yml, #5685): one job, actions: write only, no act
   tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          ${TICK_DISPATCH}\n`), /the dispatch isn't exactly once/);
   tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh run cancel 1\n`), /a gh call besides/);
   tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh api -X POST repos/x/dispatches\n`), /a gh call besides/);
-  tickRefuses(tick.replace(/          busy=\$\(gh api [^\n]*\n/, "          busy=0\n"), /doesn't read cloud-dev\.yml's runs/);
+  tickRefuses(t1("for s in queued in_progress waiting requested pending; do", "for s in in_progress; do"), /doesn't read cloud-dev\.yml's runs in every active status/);
+  tickRefuses(tick.replace(/ +c=\$\(gh api [^\n]*\n/, "              c=0\n"), /doesn't read cloud-dev\.yml's runs in every active status/);
   tickRefuses(t1("jobs:\n  tick:\n", "jobs:\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n  tick:\n"), /its jobs aren't exactly tick/);
   // (cloud-dev.yml: the input tick only as plan's EVENT)
   refuses(once("          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}\n", "          EVENT: ${{ github.event_name }}\n"), /the input tick isn't used exactly once/);
   refuses(once("          MODE: ${{ inputs.mode }}\n", "          MODE: ${{ inputs.mode }}\n          TICK: ${{ inputs.tick }}\n"), /the input tick isn't used exactly once/);
+});
+
+test("the tick's step, run against a fake gh: it counts every active status, yields to any active run, asks again right before it dispatches (the narrow check's items 1 and 2)", () => {
+  const m = /      - name: a cycle, unless one is queued or running\n[\s\S]*?        run: \|\n((?: {10}.*\n|\n)+)/.exec(tick);
+  assert.ok(m, "the tick's script");
+  const script = m[1].split("\n").map((l) => l.slice(10)).join("\n");
+  // (each case: the counts gh answers per status, by read (1st, 2nd), and whether the tick dispatches)
+  const zero = { queued: 0, in_progress: 0, waiting: 0, requested: 0, pending: 0 };
+  for (const [what, reads, want] of [
+    ["idle", [zero, zero], { dispatch: true, reads: 10 }],
+    // (the narrow check's item 2: an active run that a page of 50 completed runs would have hidden)
+    ["one in_progress past any page", [{ ...zero, in_progress: 1 }], { dispatch: false, reads: 5 }],
+    ["a queued person's dispatch", [{ ...zero, queued: 1 }], { dispatch: false, reads: 5 }],
+    ...["waiting", "requested", "pending"].map((st) => [`one ${st}`, [{ ...zero, [st]: 1 }], { dispatch: false, reads: 5 }]),
+    // (item 1: a run queued between the two reads: the second read sees it, no dispatch)
+    ["queued between the reads", [zero, { ...zero, queued: 1 }], { dispatch: false, reads: 10 }],
+  ]) {
+    const d = mkdtempSync(join(tmpdir(), "cloud-dev-tick-"));
+    try {
+      mkdirSync(join(d, "bin"));
+      writeFileSync(join(d, "reads.json"), JSON.stringify(reads));
+      // (a fake gh: api answers the status's count for the current read (5 statuses per read); workflow run is recorded)
+      writeFileSync(join(d, "bin/gh"), `#!/usr/bin/env node
+const fs = require("fs"); const a = process.argv.slice(2); const log = ${JSON.stringify(join(d, "calls"))};
+fs.appendFileSync(log, JSON.stringify(a) + "\\n");
+if (a[0] === "api") {
+  const n = fs.readFileSync(log, "utf8").trim().split("\\n").filter((l) => JSON.parse(l)[0] === "api").length - 1;
+  const reads = JSON.parse(fs.readFileSync(${JSON.stringify(join(d, "reads.json"))}, "utf8"));
+  const st = /[?&]status=([a-z_]+)&/.exec(a[1])[1];
+  console.log(String((reads[Math.floor(n / 5)] ?? reads.at(-1))[st]));
+}
+`, { mode: 0o755 });
+      const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
+      assert.equal(r.status, 0, `${what}: ${r.stdout}${r.stderr}`);
+      const calls = readFileSync(join(d, "calls"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      const api = calls.filter((c) => c[0] === "api"), runs = calls.filter((c) => c[0] === "workflow");
+      assert.equal(api.length, want.reads, `${what}: reads`);
+      for (const c of api) assert.match(c[1], /^repos\/o\/r\/actions\/workflows\/cloud-dev\.yml\/runs\?status=(queued|in_progress|waiting|requested|pending)&per_page=1$/, what);
+      assert.deepEqual(new Set(api.slice(0, 5).map((c) => /status=([a-z_]+)/.exec(c[1])[1])), new Set(Object.keys(zero)), `${what}: every active status`);
+      assert.deepEqual(runs, want.dispatch ? [["workflow", "run", "cloud-dev.yml", "--repo", "o/r", "--ref", "master", "-f", "mode=deploy", "-f", "tick=true"]] : [], `${what}: dispatch`);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+  // (a count that isn't a number: the tick fails, it never dispatches on it)
+  const d = mkdtempSync(join(tmpdir(), "cloud-dev-tick-"));
+  try {
+    mkdirSync(join(d, "bin"));
+    writeFileSync(join(d, "bin/gh"), `#!/bin/bash\necho "$*" >> "${join(d, "calls")}"\n[ "$1" = api ] && echo null\nexit 0\n`, { mode: 0o755 });
+    const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
+    assert.notEqual(r.status, 0);
+    assert.ok(!readFileSync(join(d, "calls"), "utf8").includes("workflow run"), "no dispatch on an unreadable count");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
 });
 
 test("deploy's npm ci with install scripts, an input inside a script: refused", () => {

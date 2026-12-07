@@ -240,7 +240,7 @@ export function checkTick(text, { enabled = false } = {}) {
   const dispatches = code.split("\n").filter((l) => /gh workflow run/.test(l));
   if (dispatches.length !== 1 || dispatches[0].trim() !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
   if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
-  if (!/gh api "repos\/\$GITHUB_REPOSITORY\/actions\/workflows\/cloud-dev\.yml\/runs\?per_page=\d+"/.test(code)) fail("tick doesn't read cloud-dev.yml's runs before it dispatches");
+  if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
   return problems;
 }
 
