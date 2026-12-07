@@ -20,6 +20,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   const globals = new Map<string, string>();
   const states = new Map<string, CellState>();
   const log: string[] = [];
+  const toggles = new Map<string, number>();
   let n = 0;
   const r = new Reactive({
     cells: () => cells,
@@ -42,10 +43,15 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
       if (!outs) return { ok: true, ms };
       // (outputs mode: a cell shows a value when its last line is a bare expression, not print(...); `__ or None`
       // shows one only when the cell has a `__` source now, as its value is that output or None)
-      const last = code.trim().split("\n").pop()!;
-      let shown = !/^\w+\s*=|^print\(|^del\b|^import\b/.test(last);
+      const last = code.trim().split("\n").pop()!.replace(/\s*# [rw]:.*$/, "");
+      let shown = !/^\w+\s*=|^print\(|^del\b|^import\b|^None$|;$/.test(last);
       if (/__ or None/.test(last)) shown = /(^| )__=c/.test(r.graph.outputProviders().get(id) ?? "");
-      return { ok: true, ms, shown };
+      // (`# toggle`: shows a value every other run, as `10 if x else None` with x flipping)
+      if (/# toggle/.test(code)) shown = (toggles.set(id, (toggles.get(id) ?? 0) + 1).get(id)! % 2) === 1;
+      // (files: `# r:F` reads F, `# w:F` writes it, `# w:F if _=cK` only when its _ comes from cK)
+      const reads = [...code.matchAll(/# r:(\w+)/g)].map((m) => m[1]);
+      const writes = [...code.matchAll(/# w:(\w+)(?: if _=(c\d+))?/g)].filter((m) => !m[2] || new RegExp(`(^| )_=${m[2]}( |$)`).test(r.graph.outputProviders().get(id) ?? "")).map((m) => m[1]);
+      return { ok: true, ms, shown, ...(reads.length || writes.length ? { files: { reads, writes } } : {}) };
     },
     forget: async (names) => {
       for (const k of names) globals.delete(k);
@@ -923,4 +929,77 @@ test("mutation tracking: moving updaters reruns the family in the new order, and
   nb.move(2, 1);
   const rep = await nb.r.reordered();
   assert.deepEqual(rep.ran, ["c0", "c2", "c1", "c3"]);
+});
+
+// ---- Codex's round 1 on B1301 (#5451)
+
+test("output names: a reader's order after a cell that may show a value is order only: that cell failing doesn't cancel it (Codex #1)", async () => {
+  const nb = notebook(["10", "x = 1\nraise", "x", "print(repr(_))"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  const rep = await nb.r.runAll();
+  assert.ok(nb.log.includes("c3") && !rep.cancelled.includes("c3"), JSON.stringify({ log: nb.log, rep }));
+});
+
+test("output names: running a reader alone runs no unrelated cell above it (Codex #3)", async () => {
+  const nb = notebook(["print('manual side effect')", "print(repr(_))"], [0], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c1"]);
+  assert.deepEqual(nb.log, ["c1"]);
+});
+
+test("output names: Run All runs a reader after every cell above it that may show a value, once (Codex #4)", async () => {
+  for (const second of ["None", "99;"]) {
+    const nb = notebook(["x", second, "print(repr(_))", "x = 5"], [], false, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    await nb.r.runAll();
+    assert.equal(nb.log.filter((c) => c === "c2").length, 1, `${second}: ${JSON.stringify(nb.log)}`);
+  }
+});
+
+test("mutation tracking: an updater brought in with its family waits for a stale manual input (Codex #5)", async () => {
+  const nb = notebook(["a = 1", "m = a", "v = []", "w = []", "v.append(1)", "v.append(2)\nw.append(2)", "w.append(m)\nprint(w)"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.set(0, "a = 9");
+  await nb.r.run(["c0"]);
+  assert.ok(nb.r.stale.has("c1"));
+  nb.log.length = 0;
+  await nb.r.run(["c4"]);
+  assert.ok(!nb.log.includes("c6") && nb.r.stale.has("c6"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
+});
+
+test("follow-ups: a file an output-name follow-up writes reruns its reader, or leaves it stale (Codex #6)", async () => {
+  const nb = notebook(["x = 0 # w:audit", "1", "__ or None", "z = 1 # w:audit if _=c2", "print(1) # r:audit"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.log.length = 0;
+  nb.set(0, "2");
+  await nb.r.run(["c0"]);
+  assert.ok(nb.log.includes("c3"), JSON.stringify(nb.log));
+  assert.ok(nb.log.lastIndexOf("c4") > nb.log.lastIndexOf("c3") || nb.r.stale.has("c4"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
+});
+
+test("follow-ups: output-name feedback with no fixed point stops, the reader stale, not current (Codex #7)", async () => {
+  const nb = notebook(["10 if x else None # toggle", "x = not bool(_)\nprint(x)"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.ok(nb.log.filter((c) => c === "c1").length <= 2, JSON.stringify(nb.log));
+  assert.ok(nb.r.stale.has("c1") || nb.r.stale.has("c0"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
+});
+
+test("output names: a run tells the graph what showed only when it changes, not after every cell (Codex #8)", async () => {
+  const nb = notebook(Array.from({ length: 200 }, () => "pass"), [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  let calls = 0;
+  const g = nb.r.graph, orig = g.setShown.bind(g);
+  g.setShown = (...a: Parameters<typeof orig>) => { calls++; return orig(...a); };
+  await nb.r.runAll();
+  assert.ok(calls <= 5, `${calls} setShown calls for 200 cells that show nothing`);
 });
