@@ -146,6 +146,8 @@ def _lw_once(kw):
         v = out.get(key)
         if v is not None and hasattr(v, "__next__"):
             out[key], it = list(v), True
+            if not out[key]:  # (an empty or used-up iterator: no width given, the bars drawn as before)
+                del out[key]
     return out, it
 
 
