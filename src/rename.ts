@@ -1504,7 +1504,7 @@ export function renameRedefinitions(
   // renamed cell (a symbolic function's argument, a var() call rebinding it) does not count there, B1303 re-land)
   const defs = cells.map((c, i) => (c.defines ? i : -1)).filter((i) => i >= 0);
   const renamedFrom = defs.length > 1 ? defs[1] : cells.length;
-  if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom))) return null;
+  if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom, taken))) return null;
   // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)
@@ -1687,7 +1687,7 @@ const isStmt = (n: any) => STATEMENTS.has(n._type);
 //   `__dict__` or `__globals__`, `__main__`, `sys.modules`) and has a string naming it (8);
 // - Sage: a symbolic function's definition `f(x) = ...` binds x itself, by var (11).
 // Python and Sage only: MATLAB's renamer is its own.
-function renameUnsafe(code: string, name: string, mode: Mode, reached = true): boolean {
+function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: ReadonlySet<string> = new Set()): boolean {
   if (mode !== "python" && mode !== "sage") return false;
   let tree: any;
   try {
@@ -1701,9 +1701,10 @@ function renameUnsafe(code: string, name: string, mode: Mode, reached = true): b
   // (an identifier that spells a name the renamer may make (xʹ2): a refusal only when NFKC makes it so, its text
   // written otherwise (ｘʹ2); one written as it is (xʹ20) is among the notebook's names, `taken`, which the
   // renamer never makes, B1303 re-land)
-  // (whole tokens, as the scheduler's `taken` reads them: a longer token holding the name (ax\u02b92) is not it)
+  // (whole tokens, as the scheduler's `taken` reads them: a longer token holding the name (ax\u02b92) is not it; and the
+  // names `taken` has from the other cells, which the renamer never makes either, Codex round 2, 12)
   const tokens = new Set([...code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0]));
-  const spellsNew = (id: string): boolean => { const n = id.normalize("NFKC"); return spells.test(n) && !tokens.has(n); };
+  const spellsNew = (id: string): boolean => { const n = id.normalize("NFKC"); return spells.test(n) && !tokens.has(n) && !taken.has(n); };
   const REFLECT = new Set(["globals", "vars", "locals", "eval", "exec"]);
   // (spelled: anywhere; reflects and named: within one statement, its own expressions)
   let spelled = false, reflects = false, named = false, unsafe = false, callsGlobals = false, namedAnywhere = false;
