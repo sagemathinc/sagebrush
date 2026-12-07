@@ -36,6 +36,11 @@ import { fetchMoving, fetchMovingRetried } from "../stall-fetch.js";
 const SW_PACKAGE = /\/(?:pkg|pkgset)\/[0-9a-f]{64}\.json$/;
 /** Whether the page's fetch of `raw` for the runner is tried again; `controlled`: a service worker controls the page. */
 export const retriedFetch = (raw, controlled) => !(controlled && SW_PACKAGE.test(new URL(raw).pathname));
+/** Whether a service worker controls this page: false where reading navigator.serviceWorker throws (a sandboxed
+ *  frame's opaque origin, SecurityError), as no service worker can control one there. */
+export function swControlled() {
+  try { return !!globalThis.navigator?.serviceWorker?.controller; } catch { return false; }
+}
 
 // the files the runner may have the page fetch for its worker, exactly (G-10): the engine and the PNG module
 // with their ?h=, the Python library's chunks (web/lib-lazy.ts) and the pinned zone data's index, as the build
@@ -256,7 +261,7 @@ export class RunnerWorker {
       if (this.base && raw === new URL(raw).href && (this.allowed.has(raw) || ix || this.zones.has(raw) || this.mounted.has(raw))) {
         // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a dropped
         // connection, a 5xx or 429, unless the service worker answers it: retriedFetch, web/stall-fetch.js)
-        const get = retriedFetch(raw, !!globalThis.navigator?.serviceWorker?.controller) ? fetchMovingRetried : fetchMoving;
+        const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
         const u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
         // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
         bytes = u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
