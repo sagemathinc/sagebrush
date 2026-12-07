@@ -311,6 +311,31 @@ export async function putCandidates(db: D1, d: { fleet: string; host: string; ce
   return same ? "same" : "stale";
 }
 
+/**
+ * The core's revokeHost (host-revoke-service.mjs), for a host's own self-revoke: ONE batch. The UPDATE revokes the host's
+ * pairing only when its row still holds the key that authenticated the request (sign_key, base64url) and isn't revoked;
+ * a host id's keys never change (writers.ts pairHost never rebinds an id), so the key names the pairing. The receipt
+ * (migration 0018) records the first such request, idempotently. The read-back answers: "revoked" (this request did
+ * it), "already" (that pairing was revoked before), "stale" (no pairing of this host holds that key).
+ */
+export async function revokeHostSelf(db: D1, d: { fleet: string; host: string; sign_key: string; gen: number; at_ms: number }): Promise<"revoked" | "already" | "stale"> {
+  const res = await db.batch([
+    db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1 AND fleet = ?2 AND sign_key = ?3 AND revoked = 0").bind(d.host, d.fleet, d.sign_key),
+    db.prepare("INSERT OR IGNORE INTO fleet_host_self_revocations (fleet, host, sign_key, gen, at_ms) SELECT ?2, ?1, ?3, ?4, ?5" +
+      " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?1 AND fleet = ?2 AND sign_key = ?3 AND revoked = 1)")
+      .bind(d.host, d.fleet, d.sign_key, d.gen, d.at_ms),
+    db.prepare("SELECT revoked FROM fleet_hosts WHERE host = ?1 AND fleet = ?2 AND sign_key = ?3").bind(d.host, d.fleet, d.sign_key),
+  ]);
+  if ((res[0]?.meta?.changes ?? 0) === 1) return "revoked";
+  const row = (res[2]?.results?.[0] ?? null) as { revoked: number } | null;
+  return row && row.revoked === 1 ? "already" : "stale";
+}
+
+/** The receipt of a host's own revocation (migration 0018), or null. */
+export async function selfRevocationRow(db: D1, fleet: string, host: string): Promise<{ sign_key: string; gen: number; at_ms: number } | null> {
+  return db.prepare("SELECT sign_key, gen, at_ms FROM fleet_host_self_revocations WHERE fleet = ?1 AND host = ?2").bind(fleet, host).first();
+}
+
 /** The certificate a host's current, unrevoked pairing in `fleet` holds, its exact signed text, or null. */
 export async function hostCertBytes(db: D1, fleet: string, host: string): Promise<string | null> {
   return (await db.prepare("SELECT c.bytes AS bytes FROM fleet_host_certs c JOIN fleet_hosts h ON h.host = c.host AND h.fleet = c.fleet" +
