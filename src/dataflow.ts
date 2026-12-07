@@ -45,13 +45,23 @@ class Block {
   // (ours) how many conditional constructs (if, loops, try with handlers, match, `and`/`or`, `a if c else b`) the
   // code being visited is inside, in this block; and, for each open branch, the names it surely assigns
   cond = 0;
-  branches: Set<string>[] = [];
+  branches: Path[] = [];
+  // (ours) for each construct being visited, the paths through it closed so far: what a path unbound (a handler's
+  // cleanup) leaves the branch around the construct once the construct ends, not before (Codex round 1 item 6)
+  closed: Path[][] = [];
   // (ours) a class body's own names (any it binds anywhere in its body): read before it binds them, they are the
   // class's or the module's, never an enclosing function's (CPython's class-scope lookup)
   classLocals: Set<string> | null = null;
   // (ours) the names a class body surely binds: by its own simple statements, not under a branch (final round 3)
   classSure: Set<string> | null = null;
+  // (ours) the names only a comprehension's `:=` binds here (so far): a binding made only if its iterable isn't empty
+  byComprehension = new Set<string>();
   constructor(public scope: Scope = Scope.Module) {}
+}
+
+// (ours) a path through a conditional construct: the names it surely binds, and those it unbinds and doesn't bind again
+class Path extends Set<string> {
+  gone = new Set<string>();
 }
 
 interface RefData {
@@ -227,6 +237,8 @@ class Visitor {
     // (a lazy definition marks the name lazy unless a sure one came before;
     // a sure one clears it)
     const sure = block.defs.has(name) && !block.lazyDefs.has(name);
+    if (this.inComprehension && !block.defs.has(name)) block.byComprehension.add(name);
+    else if (!this.inComprehension) block.byComprehension.delete(name);
     block.defs.add(name);
     if (lazy && !sure) block.lazyDefs.add(name);
     else if (!lazy) block.lazyDefs.delete(name);
@@ -253,8 +265,8 @@ class Visitor {
     return this.blocks[i];
   }
   // (ours) visit what runs only if a condition holds, in a branch of its own: the names it surely binds
-  branch(block: Block, nodes: unknown[] | (() => void), seed: string[] = []): Set<string> {
-    const names = new Set<string>(seed);
+  branch(block: Block, nodes: unknown[] | (() => void), seed: string[] = []): Path {
+    const names = new Path(seed);
     block.cond++;
     block.branches.push(names);
     if (typeof nodes === "function") nodes();
@@ -265,7 +277,21 @@ class Visitor {
       }
     block.branches.pop();
     block.cond--;
+    block.closed[block.closed.length - 1]?.push(names);
     return names;
+  }
+  // (ours) a name a path through a construct just ended unbound and didn't bind again: the branch around it no longer
+  // surely binds it; outside any, it is bound only maybe
+  settle(block: Block, paths: Path[]): void {
+    for (const p of paths)
+      for (const n of p.gone) {
+        if (p.has(n)) continue;
+        const outer = block.branches[block.branches.length - 1];
+        if (outer) {
+          outer.delete(n);
+          outer.gone.add(n);
+        } else if (block.defs.has(n)) block.lazyDefs.add(n);
+      }
   }
   // (ours) names bound on every path through a construct that goes on after it (a path whose statements end in a
   // raise, return, break or continue does not): sure in the branch around it, or, outside any, sure again
@@ -330,11 +356,17 @@ class Visitor {
     this.visit(node.subject);
     // (a pattern that always matches binds its captures whether its guard holds or not, for the cases after it too)
     // (only the first case's: a later one is reached only when the ones before it don't match, final round 6)
-    const paths = node.cases.map((c: Node, i: number) =>
-      i === 0 && irrefutable(c.pattern)
-        ? (this.matchPattern(c.pattern), this.branch(b, () => { this.visit(c.guard); for (const st of c.body) this.visit(st); }))
-        : this.branch(b, [c]),
-    );
+    // (a later case is reached past one that always matches only when its guard failed: its captures are bound there,
+    // Codex round 1 item 7)
+    let seed: string[] = [];
+    const paths = node.cases.map((c: Node, i: number) => {
+      const path =
+        i === 0 && irrefutable(c.pattern)
+          ? (this.matchPattern(c.pattern), this.branch(b, () => { this.visit(c.guard); for (const st of c.body) this.visit(st); }))
+          : this.branch(b, [c], seed.filter((n) => b.defs.has(n)));
+      if (i > 0 && irrefutable(c.pattern)) seed = [...seed, ...captureNames(c.pattern)];
+      return path;
+    });
     const last = node.cases[node.cases.length - 1];
     if (last && !last.guard && irrefutable(last.pattern)) this.bound(b, paths, node.cases.map((c: Node) => c.body));
   }
@@ -342,8 +374,11 @@ class Visitor {
   visit(node: any): void {
     if (node === null || typeof node !== "object" || typeof node._type !== "string") return;
     const f = (this as any)["visit_" + node._type];
+    const b = this.strict ? null : this.current();
+    b?.closed.push([]);
     if (f) f.call(this, node);
     else this.genericVisit(node);
+    if (b) this.settle(b, b.closed.pop()!);
   }
   // Python's ast.NodeVisitor.generic_visit: every child, in field order
   children(node: Node): void {
@@ -425,15 +460,20 @@ class Visitor {
       }
       this.bound(b, paths, [[...node.body, ...node.orelse], ...node.handlers.map((h: Node) => h.body)]);
       // (the class's x, if it had one, is gone once a handler binding it has run: a later read may be the module's,
-      // and the branch the try is in no longer surely binds it (final round 8); in the finally clause after any
-      // handler, one that raises too, as the handler's cleanup runs first (final round 7); after the try, not by one
-      // that raises, which goes no further, B1299 review 4)
+      // and the branch the try is in no longer surely binds it (final round 8), nor, once their constructs end, the
+      // branches around it, not a sibling arm (Codex round 1 item 6); in the finally clause after any handler, one
+      // that raises too, as the handler's cleanup runs first (final round 7); after the try, not by one that raises,
+      // which goes no further, B1299 review 4)
       const unbound: string[] = [];
       for (const h of node.handlers) {
         if (!h.name || b.scope !== Scope.Class || !b.defs.has(h.name)) continue;
         if (!b.lazyDefs.has(h.name)) unbound.push(h.name);
         b.lazyDefs.add(h.name);
-        if (!ends(h.body)) for (const r of b.branches) r.delete(h.name);
+        const r = b.branches[b.branches.length - 1];
+        if (!ends(h.body) && r) {
+          r.delete(h.name);
+          r.gone.add(h.name);
+        }
       }
       for (const s of node.finalbody) this.visit(s);
       for (const name of unbound)
@@ -644,9 +684,15 @@ class Visitor {
       this.addRef(node.id, true);
     } else if (!this.strict && ctx === "Del" && this.blocks[this.blocks.length - 1].scope === Scope.Class && !this.blocks[this.blocks.length - 1].outside) {
       // (ours: in a class body, `del x` of the class's x: later reads of x
-      // are the global's again; and the branch it is in no longer binds it)
-      this.blocks[this.blocks.length - 1].defs.delete(node.id);
-      for (const r of this.blocks[this.blocks.length - 1].branches) r.delete(node.id);
+      // are the global's again; and the branch it is in no longer binds it, nor, once their constructs end, those
+      // around it)
+      const cb = this.blocks[this.blocks.length - 1];
+      cb.defs.delete(node.id);
+      const r = cb.branches[cb.branches.length - 1];
+      if (r) {
+        r.delete(node.id);
+        r.gone.add(node.id);
+      }
     } else if (isLocal(node.id)) {
       // a local resolves against the top-level block (marimo's mangling)
       const mangled = this.mangle(node.id, true);
@@ -852,7 +898,9 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     defs.delete("ans");
     for (const n of ["ans", "globals", "locals", "BaseException"]) refs.delete(n);
   }
-  if (!opts.strict) for (const n of top.lazyDefs) if (defs.has(n) && refs.has(n)) maybeDefs.add(n);
+  // (only a comprehension's: a name a branch or a loop may bind stays a definition, scoped in page order as plain
+  // Python runs it, Codex round 1 items 1-3)
+  if (!opts.strict) for (const n of top.lazyDefs) if (defs.has(n) && refs.has(n) && top.byComprehension.has(n)) maybeDefs.add(n);
   return {
     defs,
     refs,
@@ -876,6 +924,14 @@ function irrefutable(p: Node | null | undefined): boolean {
   if (p._type === "MatchAs") return !p.pattern || irrefutable(p.pattern);
   if (p._type === "MatchOr") return p.patterns.some(irrefutable);
   return false;
+}
+// The names a match pattern captures (an or-pattern's alternatives all bind the same ones).
+function captureNames(p: any): string[] {
+  if (!p || typeof p !== "object") return [];
+  if (Array.isArray(p)) return p.flatMap(captureNames);
+  if (p._type === "MatchOr") return captureNames(p.patterns[0]);
+  const own = (p._type === "MatchAs" || p._type === "MatchStar") && p.name ? [p.name] : p._type === "MatchMapping" && p.rest ? [p.rest] : [];
+  return [...own, ...Object.keys(p).filter((k) => k !== "_type").flatMap((k) => captureNames(p[k]))];
 }
 // Whether a loop body has a break of its own (not in loops, functions or classes nested in it).
 function breaks(body: Node[]): boolean {
@@ -918,8 +974,9 @@ function sureWalrus(n: any, truthy = false): string[] {
 // The names a class body binds (CPython's class locals): what it assigns, deletes, defines, imports or captures, at
 // its own level (into the parts of nested definitions evaluated there, not their bodies), less its `global` and
 // `nonlocal` names.
-// The names a class body surely binds: its own top-level simple statements' (assignments, definitions, imports),
-// not a branch's, a loop's, a try's, a with's or a match's, which may not run.
+// The names a class body surely binds: its own simple statements' (assignments, definitions, imports), at its top
+// level or in every arm of an if that goes on after it (Codex round 1 item 5); not a loop's, a try's, a with's (whose
+// manager may suppress what stops it) or a match's, which may not run.
 function classSure(body: Node[]): Set<string> {
   const out = new Set<string>();
   const target = (t: any): void => {
@@ -932,7 +989,12 @@ function classSure(body: Node[]): Set<string> {
     if (st._type === "Assign") st.targets.forEach(target);
     else if ((st._type === "AnnAssign" && st.value) || st._type === "AugAssign") target(st.target);
     else if (["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(st._type)) out.add(st.name);
-    else if (st._type === "Import" || st._type === "ImportFrom") for (const a of st.names) if (a.name !== "*") out.add(a.asname ?? a.name.split(".")[0]);
+    else if (st._type === "Import" || st._type === "ImportFrom") {
+      for (const a of st.names) if (a.name !== "*") out.add(a.asname ?? a.name.split(".")[0]);
+    } else if (st._type === "If") {
+      const arms = [st.body, st.orelse].filter((a: Node[]) => !ends(a)).map(classSure);
+      if (arms.length) for (const n of arms[0]) if (arms.every((a) => a.has(n))) out.add(n);
+    }
   }
   return out;
 }
@@ -997,6 +1059,11 @@ function exceptNames(tree: Node, strict = false): Set<string> {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) return n.forEach(calls);
     if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(n._type)) return;
+    // (nor one that may not run: an `and`'s or `or`'s later operands, an if-expression's arms, a comprehension's body
+    // after its first iterable, Codex round 1 item 8)
+    if (n._type === "BoolOp") return calls(n.values[0]);
+    if (n._type === "IfExp") return calls(n.test);
+    if (["ListComp", "SetComp", "DictComp", "GeneratorExp"].includes(n._type)) return calls(n.generators?.[0]?.iter);
     if (n._type === "Call" && n.func?._type === "Name") called.add(n.func.id);
     for (const k of Object.keys(n)) if (k !== "_type") calls(n[k]);
   };

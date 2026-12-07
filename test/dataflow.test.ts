@@ -272,6 +272,9 @@ test("ours: the reads, definitions and unbindings CPython's evaluation order and
     ["class C:\n    def f(self, x: x): pass\n    x = int", "D=C R=int unbinds= imports= outputs="],
     ["def f(a=(x := 1)) -> x: pass", "D=f,x R= unbinds= imports= outputs="],
     ["def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass", "D=cleanup R=ValueError unbinds= imports= outputs="],
+    // (a call under a compound statement may not run: no unbinding; the plain top-level call unbinds x)
+    ["def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass\nif False: cleanup()", "D=cleanup R=ValueError unbinds= imports= outputs="],
+    ["def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass\ncleanup()", "D=cleanup R=ValueError unbinds=x imports= outputs="],
     ["class C[_T]:\n    def f(self): return _T", "D=C R= unbinds= imports= outputs="],
     ["match (2, 7):\n    case (x, x.real): y = x\n    case _: y = -1", "D=x,y R=x unbinds= imports= outputs="],
     ["if flag:\n    def x(): return 1\ny = x()", "D=x,y R=flag,x unbinds= imports= outputs="],

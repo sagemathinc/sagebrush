@@ -344,16 +344,23 @@ export class NotebookGraph {
       if (hard.length > 1) definers.set(name, hard);
       else nearest.add(name);
     }
-    // (a maybe-definition: with one sure one in a cell below it, the cell is a reader, after that cell (an edge the
-    // readers' give), and the other readers come after it too, as its binding, when made, is the last; otherwise a
-    // definer, as page-order scoping takes it)
+    // (a maybe-definition (a comprehension's `:=`): in a cell above the first sure one, the cell is a reader, after
+    // that cell (an edge the readers' give); such cells run in page order, and the other readers after them, as a
+    // binding, when made, is the last: edges found by the analysis's guess, so, as for files, one that would close a
+    // cycle is left out (Codex round 1 items 1, 3). Below it, or with no sure definer, a definer, as page-order
+    // scoping takes it (item 2); and so too above a sure one that reads the name itself (`x += 1`), which needs the
+    // value before it)
+    const maybeEdges: [string, string][] = [];
     for (const [name, ms] of maybeDefiners) {
-      const sure = definers.get(name) ?? [];
-      if (sure.length !== 1 || !ms.every((m) => ids.indexOf(m) < ids.indexOf(sure[0]))) {
-        for (const m of ms) push(definers, name, m);
-        continue;
+      const first = [...(definers.get(name) ?? [])].sort((a, b) => page.get(a)! - page.get(b)!)[0];
+      const at = first !== undefined && !(readers.get(name) ?? []).includes(first) ? page.get(first)! : -1;
+      const above = ms.filter((m) => page.get(m)! < at).sort((a, b) => page.get(a)! - page.get(b)!);
+      if (above.length < ms.length) {
+        for (const m of ms) if (!above.includes(m)) push(definers, name, m);
+        definers.get(name)!.sort((a, b) => page.get(a)! - page.get(b)!);
       }
-      for (const m of ms) for (const r of readers.get(name) ?? []) if (!ms.includes(r)) edge(m, r);
+      for (let i = 0; i + 1 < above.length; i++) maybeEdges.push([above[i], above[i + 1]]);
+      for (const m of above) for (const r of readers.get(name) ?? []) if (!above.includes(r)) maybeEdges.push([m, r]);
     }
     for (const [name, ds] of definers) {
       const rs = readers.get(name);
@@ -390,6 +397,7 @@ export class NotebookGraph {
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
       }
     }
+    for (const [m, r] of maybeEdges) if (m !== r && !childrenOf.get(m)!.has(r) && !reaches(childrenOf, r, m)) edge(m, r);
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
       if (scc.length > 1) for (const id of scc) addError(id, { kind: "cycle", cells: scc });
     }

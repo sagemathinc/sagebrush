@@ -27,14 +27,27 @@ const FIXTURES: { name: string; cells: string[]; want?: string[] }[] = [
   //  value before; a cell that may define a name and reads it, above the cell that surely defines it, reads it from
   //  there)
   { name: "final round 1: an empty comprehension's walrus in a default", cells: ["items = []", "def f(a=[(x := i) for i in items]): pass\nprint(x)", "x = 7"], want: ["", "7\n", ""] },
-  { name: "final round 1: a branch that may not bind, above the definition", cells: ["b = False", "if b: x = 1\ny = x\nprint(y)", "x = 5"], want: ["", "5\n", ""] },
+  // (below the first sure definition it stays a definition to scope)
+  { name: "final round 1: a comprehension's walrus that binds, below the definition", cells: ["items = [1]\nx = 5", "def f(a=[(x := 6) for i in items]): pass\nprint(x)", "print(x)"], want: ["", "6\n", "6\n"] },
   { name: "final round 2: a private name bound in an augmented target's index", cells: ["_i = 0\na = [10, 20]\na[(_i := 1)] += 2\nprint(_i, a)"], want: ["1 [10, 22]\n"] },
   { name: "final round 3: a method annotation's global, the class binding it only in a branch", cells: ["flag = False", "class C:\n    def f(self, v: x): pass\n    if flag: x = str\nprint(C.f.__annotations__['v'] is int)", "x = int"], want: ["", "True\n", ""] },
-  { name: "final round 4: a cleanup call that doesn't run", cells: ["x = 7", "def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass\nif False: cleanup()", "print(x)"], want: ["", "", "7\n"] },
+  { name: "final round 4: a cleanup call that doesn't run", cells: ["x = 7", "def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass\nif False: cleanup()", "def tag(a: 'x'): pass\nprint(x)"], want: ["", "", "7\n"] },
   { name: "final round 5: a short-circuited walrus", cells: ["ready = True\nshortcut = True", "class C:\n    if ready and (shortcut or (len := lambda _: 9)):\n        result = len([0])\nprint(C.result)", "len = lambda _: 7"], want: ["", "7\n", ""] },
   { name: "final round 6: a later case's capture, an earlier case matching", cells: ["class C:\n    match 0:\n        case 0: pass\n        case len: pass\n    result = len([0])\nprint(C.result)", "len = lambda _: 7"], want: ["7\n", ""] },
   { name: "final round 7: a re-raising handler's name, gone in the finally clause", cells: ["try:\n    class C:\n        len = lambda _: 9\n        try: raise ValueError\n        except ValueError as len: raise\n        finally: print(len([0]))\nexcept ValueError: pass", "len = lambda _: 7"], want: ["7\n", ""] },
   { name: "final round 8: a handler's cleanup in a branch", cells: ["flag = True", "class C:\n    if flag:\n        len = lambda _: 9\n        try: raise ValueError\n        except ValueError as len: pass\n    else: len = lambda _: 2\n    result = len([0])\nprint(C.result)", "len = lambda _: 7"], want: ["", "7\n", ""] },
+  // (the second cycle's round 1, each as CPython prints it with the providers run first)
+  { name: "round 1 item 1: a maybe-definer's reads order it, not its write", cells: ["items = []", "def f(a=[(x := i) for i in items]): pass\nprint(x, y)", "y = x + 1", "x = 7"], want: ["", "7 8\n", "", ""] },
+  { name: "round 1 item 2: a maybe-definer above the definition, another below it", cells: ["items = []", "def f(a=[(x := i) for i in items]): pass\nprint(x)", "x = 7", "if False: x = 9\nprint(x)"], want: ["", "7\n", "", "7\n"] },
+  { name: "round 1 item 3: two maybe-definers above the definition, in page order", cells: ["if flag: x = 9\nprint('first', x)", "if False: x = 2\nprint('second', x)", "x = 7", "flag = True"], want: ["first 9\n", "second 9\n", "", ""] },
+  { name: "round 1 item 5: a method annotation's name the class binds in both arms", cells: ["flag = True", "class C:\n    def f(self, x: x): pass\n    if flag: x = int\n    else: x = str\nprint(C.f.__annotations__['x'] is int)\ny = 1", "x = y"], want: ["", "True\n", ""] },
+  { name: "round 1 item 6: a handler's cleanup, a sibling arm still bound", cells: ["flag = True\ncleanup = False", "class C:\n    if flag:\n        x = 1\n        if cleanup:\n            try: raise ValueError\n            except ValueError as x: pass\n        else: result = x\ny = C.result\nprint(y)", "x = y"], want: ["", "1\n", ""] },
+  { name: "round 1 item 7: a failed guard's capture, bound for the next case", cells: ["class C:\n    match 1:\n        case 0: raise ValueError\n        case x if False: pass\n        case _: result = x\ny = C.result\nprint(y)", "x = y"], want: ["1\n", ""] },
+  { name: "round 1 item 8: a short-circuited cleanup call", cells: ["x = 7", "def cleanup():\n    global x\n    try: raise ValueError\n    except ValueError as x: pass\nignored = False and cleanup()", "def tag(a: 'x'): pass\nprint(x)"], want: ["", "", "7\n"] },
+  { name: "round 1: a loop's binding above a definition stays a definition, in page order", cells: ["for y in range(1):\n    pass\nx = y", "y = 9", "print(y, x)"], want: ["", "", "9 0\n"] },
+  { name: "round 1: a reader below a comprehension's walrus reads its binding, when made", cells: ["items = [1]", "def f(a=[(x := 6) for i in items]): pass\nprint(x, w)", "print(x)", "x = 7", "w = 1"], want: ["", "6 1\n", "6\n", "", ""] },
+  { name: "round 1: two comprehensions' walruses above the definition, in page order", cells: ["items = [1]", "def f(a=[(x := 9) for i in items if flag]): pass\nprint('first', x)", "def g(a=[(x := 2) for i in items if False]): pass\nprint('second', x)", "x = 7", "flag = True"], want: ["", "first 9\n", "second 9\n", "", ""] },
+  { name: "round 1: a definition that reads the name keeps the walrus above it a definition", cells: ["items = [1]", "def f(a=[(z := 3) for i in items]): pass\nprint(z)", "z += 1\nprint(z)"], want: ["", "3\n", "4\n"] },
 ];
 
 // (through board run: one board, its items in one column, in order)
@@ -69,6 +82,20 @@ test("reactive-session: the shared semantics fixtures give the same output throu
       if (f.want) assert.deepEqual(mine.out, f.want, `${f.name}: the expected output`);
     } finally { await interp.close(); }
   }
+});
+
+test("reactive-session: a deleted cell's maybe-binding is undone: the definition reruns, then its readers (round 1 item 4)", async () => {
+  const interp = await startInterpreter({ mode: "python" });
+  try {
+    const out: string[] = [];
+    const cells = ["items = [1]", "def f(a=[(x := i) for i in items]): pass\nprint(x)", "x = 7", "print(x)"].map((code, i) => ({ key: "c" + i, code }));
+    const r = await runCells(interp, cells, { mode: "python", seedOf: () => "0".repeat(64), timeoutMs: 20_000, onMessage: (k, m) => { if (m.stream === "stdout") out.push(`${k}:${m.text}`); } });
+    assert.deepEqual(out, ["c1:1\n", "c3:1\n"]);
+    out.length = 0;
+    const rep = await r.reactive.remove(["c1"]);
+    assert.deepEqual(rep.ran, ["c2", "c3"]);
+    assert.deepEqual(out, ["c3:7\n"]);
+  } finally { await interp.close(); }
 });
 
 test("reactive-session: only a cell asked for runs, with its stale ancestors; not unrelated cells, not its descendants", async () => {

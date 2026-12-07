@@ -898,9 +898,9 @@ The review of that change refined it. In each case below, CPython reads only wha
 
 The final round of that review found eight more cases, each now as CPython runs it (the providers before their
 readers):
-- A cell that may define a name and also reads it, above the one cell that surely defines it, reads it from that cell:
-  it runs after it and is not a second definition (`maybeDefs`; the graph and page-order scoping both). Below that
-  cell, it stays a definition to scope, whose store that may not run starts from the value before it.
+- A cell whose comprehension's `:=` may define a name, and which also reads it, above the first cell that surely
+  defines it, reads it from that cell: it runs after it and is not a second definition (`maybeDefs`; the graph and
+  page-order scoping both). Below that cell, it stays a definition to scope.
 - A `+=` target's index is visited once, so a private name it binds is the cell's one name.
 - A method's annotation sees only the names its class binds surely (by its own simple statements), else the module's.
 - A cleanup function unbinds the module's name only when a simple top-level statement calls it, not one under a
@@ -911,3 +911,18 @@ readers):
 - A class's `except … as x` clears x before the `finally` clause, also when the handler re-raises, and takes x out of
   the branch the `try` is in.
 
+
+The fresh review cycle's first round found eight more, each now as CPython runs it:
+- Only a comprehension's `:=` makes a `maybeDefs` reader. A name a branch or a loop may bind stays a definition,
+  scoped in page order as before. A sure definer that reads the name itself (`x += 1`) keeps the cells above it as
+  definitions, since it needs their value.
+- `maybeDefs` readers run in page order, and the other readers of the name after them. These edges, like the files'
+  and the output names', are left out where they would close a cycle.
+- A cell that is deleted or changed, or now has an error, has its possible binding undone: the name's one definer
+  reruns with its readers, as for an unbinding.
+- A cleanup call that may not run (in an `and`'s or `or`'s later operand, an if-expression's arms, or a
+  comprehension's body) unbinds nothing.
+- A method's annotation sees a name its class binds on every arm of an `if`.
+- A class's `except … as x`, and its `del x`, take x out of the branch the statement is in. They take it out of the
+  branches around that one only when those constructs end, so a sibling arm still has x.
+- A later case, reached past one whose pattern always matches, has that pattern's captures bound (its guard failed).
