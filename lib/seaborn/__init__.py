@@ -1057,7 +1057,8 @@ def _cat_axes(ax, labels, axis, names=(None, None)):
         else:
             ax.set_xticks([])
     else:
-        ax.set_ylim(*lim)
+        # (categories down the y axis run from the top, as seaborn's _adjust_cat_axis: the axis inverted)
+        ax.set_ylim(lim[1], lim[0])
         if labels != [None]:
             ax.set_yticks(list(range(n)))
             ax.set_yticklabels(labels)
@@ -1096,28 +1097,43 @@ def boxplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, 
     face = _DEEP[0] if color is None else color
     edge = "#3f3f3f" if linecolor == "auto" else linecolor
     lw = 1.25 if linewidth is None else linewidth
+    from matplotlib.path import Path
+    from matplotlib.patches import PathPatch
+    import warnings
+    from matplotlib import MatplotlibDeprecationWarning
+    # (seaborn 0.13.2 draws its boxes with matplotlib's bxp(vert=...), which Matplotlib 3.11 warns of)
+    warnings.warn("vert: bool was deprecated in Matplotlib 3.11 and will be removed in 3.13. Use orientation: "
+                  "{'vertical', 'horizontal'} instead.", MatplotlibDeprecationWarning, stacklevel=2)
     for i, v in enumerate(groups):
         if v.size == 0:
             continue
         st = _box_stats(v, whis)
         a, b = i - width / 2, i + width / 2
-        if axis == "y":
-            ax.fill_between([a, b], [st["q1"], st["q1"]], [st["q3"], st["q3"]], color=face if fill else "none",
-                            alpha=1.0 if fill else None)
-            ax.plot([a, b, b, a, a], [st["q1"], st["q1"], st["q3"], st["q3"], st["q1"]], color=edge, linewidth=lw)
-        else:
-            ax.fill_between([st["q1"], st["q3"]], [a, a], [b, b], color=face if fill else "none")
-            ax.plot([st["q1"], st["q3"], st["q3"], st["q1"], st["q1"]], [a, a, b, b, a], color=edge, linewidth=lw)
-        _cross(ax, axis, a, b, st["med"], color=edge, linewidth=lw)
-        _seg(ax, axis, i, st["whislo"], st["q1"], color=edge, linewidth=lw)
-        _seg(ax, axis, i, st["q3"], st["whishi"], color=edge, linewidth=lw)
         cw = width / 4
-        _cross(ax, axis, i - cw, i + cw, st["whislo"], color=edge, linewidth=lw)
-        _cross(ax, axis, i - cw, i + cw, st["whishi"], color=edge, linewidth=lw)
-        if st["fliers"] and showfliers:
-            pts = [i] * len(st["fliers"])
-            xs, ys = (pts, st["fliers"]) if axis == "y" else (st["fliers"], pts)
-            ax.plot(xs, ys, linestyle="none", marker="d", markersize=fliersize or 5, color=edge)
+
+        def xy(pos, val):
+            # (a point along the categories at pos, the values at val, on the plot's axes)
+            return (pos, val) if axis == "y" else (val, pos)
+
+        def seg(p0, v0, p1, v1):
+            (x0, y0), (x1, y1) = xy(p0, v0), xy(p1, v1)
+            ax.plot([x0, x1], [y0, y1], color=edge, linewidth=lw, label="_nolegend_")
+        # (as matplotlib's bxp, which seaborn's boxplot draws with: the box, a patch closed on its first corner, then
+        # the two whiskers from the box out, the two caps, the median, and the fliers (a line of markers, empty
+        # when there are none), each its own artist, none in a legend)
+        corners = [xy(a, st["q1"]), xy(b, st["q1"]), xy(b, st["q3"]), xy(a, st["q3"]), xy(a, st["q1"])]
+        box = Path(corners + [corners[0]], [Path.MOVETO] + [Path.LINETO] * 4 + [Path.CLOSEPOLY])
+        ax.add_patch(PathPatch(box, facecolor=face if fill else "none", edgecolor=edge, linewidth=lw,
+                               label="_nolegend_"))
+        seg(i, st["q1"], i, st["whislo"])
+        seg(i, st["q3"], i, st["whishi"])
+        seg(i - cw, st["whislo"], i + cw, st["whislo"])
+        seg(i - cw, st["whishi"], i + cw, st["whishi"])
+        seg(a, st["med"], b, st["med"])
+        if showfliers:
+            fl = list(st["fliers"])
+            xs, ys = ([i] * len(fl), fl) if axis == "y" else (fl, [i] * len(fl))
+            ax.plot(xs, ys, linestyle="none", marker="d", markersize=fliersize or 5, color=edge, label="_nolegend_")
         _layer(ax, kind="box", pos=i, **dict(st, fliers=st["fliers"] if showfliers else []))
     _cat_axes(ax, labels, axis, names)
     return ax
@@ -1370,6 +1386,7 @@ def lineplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, unit
                                                                      units=units)
     if xs is None or ys is None:
         raise _unsupported("lineplot with only one of x= and y=")
+    _palette_without_hue(hs, palette)
     _same_length(xs, ys, hs, ss, sts, us)
     kw = dict(kwargs)
     color = kw.pop("color", kw.pop("c", None))
@@ -1475,6 +1492,7 @@ def lineplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, unit
         handles, texts, title = _relational_entries(
             legend, (hn, hue_entries), (sn, ss, size_map), (stn, style_map), default, kw.get("alpha"),
             lw_given if lw_given is not None else plt.rcParams["lines.linewidth"], marker_given, None, 0, kind="line")
+        handles = _on_axes(ax, handles, texts)
         if handles:
             ax.legend(handles, texts, loc=plt.rcParams["legend.loc"], **({"title": title} if title else {}))
     return ax
@@ -2372,6 +2390,31 @@ def _size_mapping(values, sizes=None, order=None, norm=None, default=None):
     return levels, look, False, lambda v: look[v], None
 
 
+def _palette_without_hue(hs, palette):
+    """seaborn's warning for a palette given with no hue (or a hue with no values): it is not used"""
+    if palette is not None and (hs is None or not any(not _missing_value(v) for v in hs)):
+        import warnings
+        warnings.warn("Ignoring `palette` because no `hue` variable has been assigned.", UserWarning, stacklevel=3)
+
+
+def _on_axes(ax, handles, texts):
+    """The legend's entries as seaborn adds them (ax.add_artist): artists of the Axes with no data, each its label,
+    in Axes.lines and get_legend_handles_labels as matplotlib's, drawing nothing and scaling nothing; the Line2D of
+    each, the legend's handles"""
+    from matplotlib.pyplot import Line2D
+    out = []
+    for h, t in zip(handles, texts):
+        prim = h._prim
+        prim.options["label"] = prim.options["label_given"] = str(t)
+        prim._style_spec = {"child_label": ax._child(), "label_set": True}
+        prim._legend_artist = True  # (a legend's entry, not data: what reads the plot's points passes it by)
+        ax._prims.append(prim)
+        line = Line2D(prim)
+        prim._line2d = line
+        out.append(line)
+    return out
+
+
 def _hue_legend_entries(hs, levels, look, numeric, hue_color, legend):
     """[(text, color), ...] of a hue variable's legend: each level, or for a numeric hue's "brief" legend (as "auto"
     makes it for more than six levels) MaxNLocator's ticks over the levels' range, seaborn's rule"""
@@ -2389,6 +2432,7 @@ def _relational_legend(ax, legend, hue, size, style, default_color, alpha, area,
     if s_list:
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
     handles, texts, title = _relational_entries(legend, hue, size, style, default_color, alpha, area, marker, edge, lw)
+    handles = _on_axes(ax, handles, texts)
     if handles:
         # (at rcParams' legend.loc, "best", where matplotlib puts a legend given no loc)
         ax.legend(handles, texts, loc=plt.rcParams["legend.loc"], **({"title": title} if title else {}))
@@ -2526,6 +2570,7 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
     if hue is not None and not isinstance(hue, str) and hasattr(hue, "__len__") and len(hue) == 0:
         hue = None  # (an empty vector: no hue, as seaborn leaves it out)
     (xs, ys, hs, ss, sts), (xn, yn, hn, sn, stn) = _variables(data, x=x, y=y, hue=hue, size=size, style=style)
+    _palette_without_hue(hs, palette)
     if xs is None and ys is None:
         raise _unsupported("scatterplot(data) without x= and y=")
     if xs is None:
@@ -2537,6 +2582,9 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
     # (a row missing any variable it has is not drawn, as seaborn drops it)
     rows = [i for i in range(len(xs)) if not _missing_value(xs[i]) and not _missing_value(ys[i])
             and all(v is None or not _missing_value(v[i]) for v in (hs, ss, sts))]
+    if not rows:
+        # (nothing to draw: seaborn draws nothing, no labels or legend either, and the Axes keep their limits)
+        return ax
     px = [xcat.index(xs[i]) if xcat else float(xs[i]) for i in rows]
     py = [ycat.index(ys[i]) if ycat else float(ys[i]) for i in rows]
     kw = dict(kwargs)
@@ -2644,6 +2692,7 @@ def scatterplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, p
                                       color=hexa(tuple(col[:3]) + (alpha,) if alpha is not None else col),
                                       edgecolor=to_hex(_rgb(ec)) if ec not in (None, "none", "face") else None))
                        for col in colors]
+            handles = _on_axes(ax, handles, texts)
             ax.legend(handles, texts, **({"title": hn} if hn else {}))
     return ax
 
@@ -2722,6 +2771,7 @@ def relplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, units
             legend, (hn, hue_entries), (sn, ss, size_map), (stn, style_map), color if isinstance(color, str) or
             isinstance(color, tuple) else None, kwargs.get("alpha"), area, kwargs.get("marker", kwargs.get("m")),
             kwargs.get("edgecolor", kwargs.get("ec")), kwargs.get("linewidth", kwargs.get("lw", 0)), kind=kind)
+        handles = _on_axes(g.axes.flat[0], handles, texts)
         if handles:
             data_ = {(i, t): h for i, (t, h) in enumerate(zip(texts, handles))}
             g._legend_data = data_

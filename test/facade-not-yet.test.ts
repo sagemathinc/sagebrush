@@ -151,20 +151,20 @@ test("matplotlib's Axes, Figure and pyplot, and the 3-D Axes: a name of lib/matp
 import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
 ax3 = plt.figure().add_subplot(projection="3d")
-for f in (lambda: ax.lines, lambda: fig.ginput, lambda: plt.xkcd, lambda: ax.sagebrush_no_such_name, lambda: plt.sagebrush_no_such_name,
-          lambda: ax3.lines, lambda: ax3.sagebrush_no_such_name):
+for f in (lambda: ax.images, lambda: fig.ginput, lambda: plt.xkcd, lambda: ax.sagebrush_no_such_name, lambda: plt.sagebrush_no_such_name,
+          lambda: ax3.images, lambda: ax3.sagebrush_no_such_name):
     try:
         f()
     except AttributeError as e:
         print(e)
 `);
   const tail = (n: string) => ` is not in Sagebrush yet (to find what is: sagebrush --search ${n} --mode python, or the search box)`;
-  assert.equal(out, [`'Axes' object has no attribute 'lines': matplotlib's Axes.lines${tail("lines")}`,
+  assert.equal(out, [`'Axes' object has no attribute 'images': matplotlib's Axes.images${tail("images")}`,
     `'Figure' object has no attribute 'ginput': matplotlib's Figure.ginput${tail("ginput")}`,
     `module 'matplotlib.pyplot' has no attribute 'xkcd': matplotlib's pyplot.xkcd${tail("xkcd")}`,
     `'Axes' object has no attribute 'sagebrush_no_such_name': matplotlib.axes.Axes.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
     `module 'matplotlib.pyplot' has no attribute 'sagebrush_no_such_name': matplotlib.pyplot.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
-    `'Axes3D' object has no attribute 'lines': matplotlib's Axes.lines${tail("lines")}`,
+    `'Axes3D' object has no attribute 'images': matplotlib's Axes.images${tail("images")}`,
     `'Axes3D' object has no attribute 'sagebrush_no_such_name': mpl_toolkits.mplot3d.axes3d.Axes3D.sagebrush_no_such_name${tail("sagebrush_no_such_name")}`,
     ""].join("\n"));
 });

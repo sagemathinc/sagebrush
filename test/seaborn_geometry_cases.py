@@ -211,7 +211,8 @@ def _rgba(c):
         return [r / 255, g / 255, b / 255, a]
     return [float(v) for v in matplotlib.colors.to_rgba(c)]
 def _kind(ax, k):
-    return [p for p in ax._prims if type(p).__name__ == k]
+    # (the plot's own primitives, not seaborn's legend entries, which matplotlib keeps out of ax.collections)
+    return [p for p in ax._prims if type(p).__name__ == k and not p.__dict__.get("_legend_artist")]
 def coll(p):
     o = p.options
     cols = o.get("colors") or [o.get("color")]
