@@ -239,3 +239,49 @@ test("B1307 review: a code cell's metadata block of 200000 lines opens (no sprea
   const doc = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\n" + block + "\n---\nx\n```\n", newId);
   assert.equal(doc.cells[0].metadata.k199999, 199999);
 });
+
+// ---- Codex's last round on #5471 (coordinator ruling: all block)
+
+test("B1307 last round 1: a YAML options block of 150000 comment lines opens", async () => {
+  const { fromMyst } = await load();
+  const doc = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\n" + "# note\n".repeat(150000) + "editable: false\n---\nx = 1\n```\n", newId);
+  assert.deepEqual([doc.cells[0].code, doc.cells[0].metadata], ["x = 1", { editable: false }]);
+});
+
+test("B1307 last round 2: a quoted code sample nested 9 quote levels deep counts no box", () => {
+  const sample = "> ```text\n> > ```\n> > ```{prf:lemma}\n> > :label: hidden\n> > This is literal.\n> > ```\n> ```";
+  const deep = sample.split("\n").map((l) => "> ".repeat(8) + l).join("\n") + "\n\n";
+  const { idx, html } = one(deep + lemma("visible") + "\nSee {prf:ref}`visible`.\n");
+  assert.equal(idx.labels.get("visible")?.display, "Lemma 1");
+  assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("visible")!.anchor}"`));
+});
+
+test("B1307 last round 3: long single-backtick inline math stays math", () => {
+  const tex = "x+".repeat(1050) + "x";
+  assert.match(one("A {math}`" + tex + "` end.\n").html, new RegExp(`<span class="math" data-tex="${tex.replace(/\+/g, "\\+")}">`));
+});
+
+test("B1307 last round 4: a trailing comma in a flow list adds nothing", async () => {
+  const { fromMyst } = await load();
+  const doc = fromMyst("t.md", MYST_FM + "```{code-cell} python\n:tags: [skip-execution,]\nx\n```\n", newId);
+  assert.deepEqual(doc.cells[0].metadata, { tags: ["skip-execution"] });
+});
+
+test("B1307 last round 5: a lone * in a caption stays, emphasis around code is read", () => {
+  const { html } = one("```{table} C* overview\n:name: t\n| a |\n|---|\n| 1 |\n```\n\n```{table} **Run `pip install` now**\n:name: u\n| a |\n|---|\n| 1 |\n```\n\n{ref}`t`, {ref}`u`.\n");
+  assert.match(html, /data-myst-ref="t">C\* overview<\/a>, <a href="#" class="myst-ref" data-myst-ref="u">Run pip install now<\/a>/);
+});
+
+test("B1307 last round 6: an indented code cell's options and body lose the fence's indent; the body reads back", async () => {
+  const { fromMyst, mystBody } = await load();
+  const body = "  ~~~{code-cell} python\n  ---\n  editable: false\n  ---\n  x = 1\n    y = 2\n  ~~~\n\nAfter.\n";
+  const doc = fromMyst("t.md", MYST_FM + body, newId);
+  assert.deepEqual(doc.cells.map((c: any) => [c.type ?? "code", c.code, c.metadata]), [["code", "x = 1\n  y = 2", { editable: false }], ["markdown", "After.", undefined]]);
+  assert.equal(mystBody(doc), body);
+});
+
+test("B1307 last round 7: YAML's escapes in code-cell metadata", async () => {
+  const { fromMyst } = await load();
+  const doc = fromMyst("t.md", MYST_FM + '```{code-cell} python\n---\nnote: "a\\N b\\_ c\\e"\n---\nx\n```\n', newId);
+  assert.equal(doc.cells[0].metadata.note, "a\u0085 b  c\u001b");
+});
