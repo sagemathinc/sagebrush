@@ -393,6 +393,36 @@ print(sympify("alpha + theta*mu"), sympify("x1 + delta"), sympify(" True"), symp
   ].join("\n"));
 });
 
+test("sympy: a decimal sympify can't hold as a float (more than 15 digits, past the range) is refused, and NaN comparisons raise TypeError, as SymPy 1.14's", () => {
+  const out = py(`
+from sympy import sympify, Rational, Float
+print(sympify("0.1"), sympify("12345678901234.5"), sympify("1.5e300"), sympify("0.000000000000000000001"), sympify("0.0"), sympify("1e-5"))
+print(Rational(1, 2) < float("inf"), Rational(1, 2) > float("-inf"), Float(1.0) < float("inf"))
+for f in (lambda: sympify("1.0000000000000001") > 1, lambda: sympify("1e-400") > 0, lambda: sympify("1e309") != float("inf"), lambda: sympify("1e-310"),
+          lambda: sympify("1.000000000000000"), lambda: Rational(1, 2) < float("nan"), lambda: float("nan") > Rational(1, 2), lambda: Float(float("nan")) <= Rational(1, 3)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        # (SymPy: True, True, True, 1.00000000000000e-310 and 1.000000000000000, its Floats keeping these digits)
+        print("NotImplementedError", str(e).split(",")[0])
+    except TypeError as e:
+        print("TypeError", e)
+`);
+  assert.equal(out, [
+    "0.100000000000000 12345678901234.5 1.50000000000000e+300 1.00000000000000e-21 0.0 1.00000000000000e-5",
+    "True True True",
+    "NotImplementedError sympify of 1.0000000000000001",
+    "NotImplementedError sympify of 1e-400",
+    "NotImplementedError sympify of 1e309",
+    "NotImplementedError sympify of 1e-310",
+    "NotImplementedError sympify of 1.000000000000000",
+    "TypeError Invalid NaN comparison",
+    "TypeError Invalid NaN comparison",
+    "TypeError Invalid NaN comparison",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: a comparison with a symbol and sympify of a function call are refused by name", () => {
   const out = py(`
 from sympy import sympify, Symbol
