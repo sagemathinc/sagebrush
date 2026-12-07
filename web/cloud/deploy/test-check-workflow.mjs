@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { check, checkTick, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED, TICK_DISPATCH } from "./check-workflow.mjs";
+import { check, checkTick, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED, TICK_DISPATCH, TICK_SCRIPT } from "./check-workflow.mjs";
 import { enabledFrom } from "../auto-dev/flag.mjs";
 
 const real = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8");
@@ -89,6 +89,21 @@ test("the tick (cloud-dev-tick.yml, #5685): one job, actions: write only, no act
   tickRefuses(t1("for s in queued in_progress waiting requested pending; do", "for s in in_progress; do"), /doesn't read cloud-dev\.yml's runs in every active status/);
   tickRefuses(tick.replace(/ +c=\$\(gh api [^\n]*\n/, "              c=0\n"), /doesn't read cloud-dev\.yml's runs in every active status/);
   tickRefuses(t1("jobs:\n  tick:\n", "jobs:\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n  tick:\n"), /its jobs aren't exactly tick/);
+  // (#5784: the step script verbatim, so the fix of #5685's finding can't be edited away: the TESTS review's mutants, each refused)
+  const script = /isn't exactly one step whose script is TICK_SCRIPT/;
+  tickRefuses(tick.replace(/          if \[ "\$n" != 0 \]; then echo [^\n]*\n/, ""), script);
+  tickRefuses(tick.replace('          if [ "$n" != 0 ]; then', '          if [ "$n" = 0 ]; then'), script);
+  tickRefuses(t1("for s in queued in_progress waiting requested pending; do", "for s in queued in_progress; do"), script);
+  tickRefuses(t1('[[ "$c" =~ ^[0-9]+$ ]] || ', ""), script);
+  tickRefuses(tick.replace(/          # \(again, right before the dispatch[\s\S]*?(?=          gh workflow run)/, ""), script);
+  tickRefuses(t1("    steps:\n", "    steps:\n      - run: true\n"), script);
+  tickRefuses(t1("set -euo pipefail\n", "set -euo pipefail\n          sleep 1\n"), script);
+  assert.ok(tick.includes(TICK_SCRIPT.split("\n").map((l) => (l ? `          ${l}` : l)).join("\n")), "the real tick's script is TICK_SCRIPT");
+  // (Codex #5685 narrow item 3: the tick in the deploy's lock, or not cancelling, or a job-level group: refused)
+  const conc = /its concurrency isn't exactly group cloud-dev-tick/;
+  tickRefuses(t1("  group: cloud-dev-tick\n", "  group: cloud-dev\n"), conc);
+  tickRefuses(t1("  cancel-in-progress: true\n", "  cancel-in-progress: false\n"), conc);
+  tickRefuses(t1("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    concurrency:\n      group: cloud-dev\n"), conc);
   // (cloud-dev.yml: the input tick only as plan's EVENT)
   refuses(once("          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}\n", "          EVENT: ${{ github.event_name }}\n"), /the input tick isn't used exactly once/);
   refuses(once("          MODE: ${{ inputs.mode }}\n", "          MODE: ${{ inputs.mode }}\n          TICK: ${{ inputs.tick }}\n"), /the input tick isn't used exactly once/);
@@ -604,6 +619,17 @@ test("PROD: permissions other than {}, a cancelling or renamed concurrency group
   refusesProd(pOnce("cancel-in-progress: false", "cancel-in-progress: true"), /concurrency isn't group cloud-prod/);
   refusesProd(pOnce("  group: cloud-prod\n", "  group: cloud-dev\n"), /concurrency isn't group cloud-prod/);
   for (const t of ["pull_request_target", "workflow_run"]) refusesProd(pOnce("on:\n  workflow_dispatch:\n", `on:\n  ${t}:\n  workflow_dispatch:\n`), /pull_request_target or workflow_run/);
+});
+test("the CLI's checks (cliProblems) include checkTick: a broken tick is a cloud-dev-tick.yml problem (#5784)", () => {
+  const tickFile = ".github/workflows/cloud-dev-tick.yml";
+  const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+  assert.deepEqual(cliProblems(reader({})), []);
+  for (const broken of [tick.replace("  group: cloud-dev-tick\n", "  group: cloud-dev\n"), tick.replace('          if [ "$n" != 0 ]; then', '          if [ "$n" = 0 ]; then'), tick.replace("      actions: write\n", "      actions: write\n      contents: write\n")]) {
+    assert.ok(broken !== tick);
+    assert.ok(cliProblems(reader({ [tickFile]: broken })).some((x) => x.startsWith("cloud-dev-tick.yml: ")), broken.slice(0, 40));
+  }
+  // (the switch on and the tick missing: a problem too)
+  if (ENABLED) assert.ok(cliProblems(reader({ [tickFile]: null })).some((x) => /cloud-dev-tick\.yml: .*no cloud-dev-tick\.yml/.test(x)));
 });
 test("the CLI's checks (cliProblems) include checkProd: a cloud-prod.yml with permissions: {} removed is a cloud-prod.yml problem", () => {
   const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
