@@ -807,19 +807,20 @@ class Points(Primitive):
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
-                        o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"))
+                        o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"), o.get("markers"))
 
     def describe(self):
         n = len(self.xs)
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
-def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None):
-    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
+def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, markers=None):
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; markers: one per point, as a collection's
+    # paths set per point (seaborn's style), else marker for all)
     ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
-    plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    plain = not many and sizes is None and markers is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
     pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -875,7 +876,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None)
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew))
+            out.append(_marker(marker if markers is None else markers[i % len(markers)], p[0], p[1], rr, c, edge, ew))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -986,6 +987,11 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8):
     shapes = {"^": [(0, -1.2), (1.05, 0.6), (-1.05, 0.6)], "v": [(0, 1.2), (1.05, -0.6), (-1.05, -0.6)],
               "D": [(0, -1.2), (1.2, 0), (0, 1.2), (-1.2, 0)], "d": [(0, -1.2), (0.8, 0), (0, 1.2), (-0.8, 0)],
               "<": [(-1.2, 0), (0.6, -1.05), (0.6, 1.05)], ">": [(1.2, 0), (-0.6, -1.05), (-0.6, 1.05)]}
+    outline = _marker_outline(m)
+    if outline is not None:
+        # (matplotlib's own outline of the marker, in units of its size: a radius r is half the size, y up)
+        d = "M" + "L".join("%s %s" % (_fmt(x + 2 * r * a), _fmt(y - 2 * r * b)) for a, b in outline) + "Z"
+        return '<path d="%s" fill="%s"%s/>' % (d, c, st)
     if m == "*":
         pts = []
         for k in range(10):
@@ -996,6 +1002,33 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8):
         pts = shapes.get(m, shapes["D"])
     d = "M" + "L".join("%s %s" % (_fmt(x + r * a), _fmt(y + r * b)) for a, b in pts) + "Z"
     return '<path d="%s" fill="%s"%s/>' % (d, c, st)
+
+
+# Filled markers drawn as matplotlib's outlines (Matplotlib 3.11.1's markers.py, matplotlib License): "X" and "P",
+# and the tuples (numsides, style, angle) of a regular polygon (style 0) or star (style 1), rotated angle degrees;
+# seaborn's style markers are among them.  Each outline's vertices in units of the marker's size, y up.
+_X_FILLED = [(-1, -2), (0, -1), (1, -2), (2, -1), (1, 0), (2, 1), (1, 2), (0, 1), (-1, 2), (-2, 1), (-1, 0), (-2, -1)]
+_P_FILLED = [(-1, -3), (1, -3), (1, -1), (3, -1), (3, 1), (1, 1), (1, 3), (-1, 3), (-1, 1), (-3, 1), (-3, -1), (-1, -1)]
+
+
+def _marker_outline(m):
+    """the outline matplotlib draws for marker m, [(x, y), ...] in units of its size, or None for one drawn otherwise"""
+    if m == "X":
+        return [(a / 4, b / 4) for a, b in _X_FILLED]
+    if m == "P":
+        return [(a / 6, b / 6) for a, b in _P_FILLED]
+    if isinstance(m, tuple) and len(m) in (2, 3) and m[1] in (0, 1) and isinstance(m[0], int) and m[0] >= 2:
+        n, angle = m[0], (m[2] if len(m) == 3 else 0)
+        k = n * (1 + m[1])
+        rot = math.radians(angle)
+        pts = []
+        for i in range(k):
+            t = 2 * math.pi / k * i + math.pi / 2
+            rad = 0.5 * (0.5 if m[1] == 1 and i % 2 else 1.0)
+            x, y = rad * math.cos(t), rad * math.sin(t)
+            pts.append((x * math.cos(rot) - y * math.sin(rot), x * math.sin(rot) + y * math.cos(rot)))
+        return pts
+    return None
 
 
 class Polygon(Primitive):
@@ -3186,6 +3219,11 @@ class Panel:
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
                     out.append(_marker(p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))
+            elif p.kind == "points" and p.options.get("legend_r") is not None:
+                # (a marker of its own size and edge, as seaborn's legend entries for size and style)
+                if p.options["legend_r"] > 0:
+                    out.append(_marker(p.options.get("marker", "o"), lx + 18 * k, cy, p.options["legend_r"], to_color(p.options.get("color"), "#1f77b4"),
+                                       to_color(p.options.get("edgecolor")), p.options.get("linewidth") or 0))
             elif p.kind == "points":
                 out.append(_marker(p.options.get("marker", "o"), lx + 18 * k, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
             else:
