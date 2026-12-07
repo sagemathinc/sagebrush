@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { checkParams, checkAnswer, datasetText, seabornDatasetUrl, waitForAnswer, writeAnswer, LIVE_MAX_BYTES, LIVE_MAX_POINTS, SEABORN_MAX_BYTES } from "../src/live-data";
-import { hostLiveData, nodeLiveData } from "../src/live-data-node";
+import { fetchWith, hostLiveData, nodeLiveData } from "../src/live-data-node";
+import { Worker } from "node:worker_threads";
+import { join } from "node:path";
+import * as net from "node:net";
 import { INTR, INTR_GRADING } from "../src/runtime/interrupt";
 
 // src/live-data.ts, the bridge's closed grammar and its wait (design-data-access r3.1 §1; grader's four edges
@@ -146,4 +149,82 @@ test("the command line's seaborn.dataset: the one URL, once per name, its errors
     Atomics.and(INTR, 0, ~INTR_GRADING);
   }
   assert.deepEqual(urls, []);
+});
+
+test("the answers' edges (review round 1): C1 controls, the JSON past the buffer at the byte cap, not_found only a dataset's", () => {
+  // (U+0085, NEL, among the C1 controls: refused as the C0 ones are)
+  for (const c of ["\u0085", "\u0080", "\u009f"]) {
+    assert.equal(datasetText(new TextEncoder().encode(`a,"x${c}y"\n`)), null, c.codePointAt(0)!.toString(16));
+    assert.deepEqual(checkAnswer({ ok: { text: `a${c}` } }, "seaborn.dataset"), { error: "unavailable" });
+  }
+  // (a file within the byte cap whose escapes make its JSON larger than the bridge's buffer: unavailable, on every side)
+  const quotes = "x\n" + '"'.repeat(SEABORN_MAX_BYTES - 2);
+  assert.equal(new TextEncoder().encode(quotes).length, SEABORN_MAX_BYTES);
+  assert.ok(datasetText(new TextEncoder().encode(quotes)) !== null);
+  assert.deepEqual(checkAnswer({ ok: { text: quotes } }, "seaborn.dataset"), { error: "unavailable" });
+  assert.deepEqual(nodeLiveData("seaborn.dataset", { name: "q_" + Math.random().toString(36).slice(2) }, () => new TextEncoder().encode(quotes)), { error: "unavailable" });
+  // (FRED's answers never say not_found)
+  assert.deepEqual(checkAnswer({ error: "not_found" }), { error: "unavailable" });
+  assert.deepEqual(checkAnswer({ error: "not_found" }, "fred.series_observations"), { error: "unavailable" });
+  assert.deepEqual(checkAnswer({ error: "not_found" }, "seaborn.dataset"), { error: "not_found" });
+});
+
+test("the command line keeps every dataset of a session: the first again after seventeen others, not fetched again", () => {
+  const tag = Math.random().toString(36).slice(2, 8);
+  let n = 0;
+  const csv = (u: string) => (n++, new TextEncoder().encode(`url\n${u}\n`));
+  for (let i = 0; i < 18; i++) assert.ok("ok" in nodeLiveData("seaborn.dataset", { name: `k${tag}_${i}` }, csv));
+  assert.equal(n, 18);
+  const again = nodeLiveData("seaborn.dataset", { name: `k${tag}_0` }, () => ({ error: "unavailable" }));
+  assert.deepEqual(again, { ok: { text: `url\nhttps://raw.githubusercontent.com/mwaskom/seaborn-data/master/k${tag}_0.csv\n` } });
+});
+
+// (an HTTP server in a thread of its own: the test's thread is blocked while the run waits, as Python's is)
+function server(): Promise<{ port: number; worker: Worker }> {
+  const w = new Worker(`
+    const http = require("node:http");
+    const { parentPort } = require("node:worker_threads");
+    const s = http.createServer((req, res) => {
+      if (req.url === "/tips.csv") { res.writeHead(200, { "content-type": "text/csv" }); res.end("total_bill,tip\\n1,2\\n"); }
+      else if (req.url === "/moved.csv") { res.writeHead(302, { location: "/tips.csv" }); res.end(); }
+      else if (req.url === "/stall.csv") { res.writeHead(200); res.write("a"); }
+      else { res.writeHead(404); res.end("404: Not Found"); }
+    });
+    s.listen(0, "127.0.0.1", () => parentPort.postMessage(s.address().port));`, { eval: true });
+  return new Promise((ok) => w.once("message", (port) => ok({ port, worker: w })));
+}
+
+test("the command line's fetch runs in a worker of the CLI's own entry: a body, a 404, a redirect refused, a deadline, a Ctrl-C", async () => {
+  const entry = join(__dirname, "..", "src", "cli.js");
+  const { port, worker } = await server();
+  try {
+    const at = (p: string) => `http://127.0.0.1:${port}${p}`;
+    const got = fetchWith(at("/tips.csv"), { entry });
+    assert.ok(got instanceof Uint8Array);
+    assert.equal(new TextDecoder().decode(got as Uint8Array), "total_bill,tip\n1,2\n");
+    assert.deepEqual(fetchWith(at("/nope.csv"), { entry }), { error: "not_found" });
+    assert.deepEqual(fetchWith(at("/moved.csv"), { entry }), { error: "unavailable" });
+    // (a body that never ends: past the deadline, a timeout, the run going on)
+    const t0 = Date.now();
+    assert.deepEqual(fetchWith(at("/stall.csv"), { entry, deadlineMs: 1500 }), { error: "timeout" });
+    assert.ok(Date.now() - t0 < 5000);
+    // (a Ctrl-C while it waits, set from another thread as the CLI's front sets it: interrupted at once)
+    const { INTR } = require("../src/runtime/interrupt") as { INTR: Int32Array };
+    assert.ok(INTR.buffer instanceof SharedArrayBuffer, "the interrupt word is shared memory here");
+    {
+      const ctrl = new Worker(`const { workerData } = require("node:worker_threads"); setTimeout(() => Atomics.or(new Int32Array(workerData), 0, 1), 300);`, { eval: true, workerData: INTR.buffer });
+      const t1 = Date.now();
+      try {
+        assert.equal(hostLiveData("seaborn.dataset", '{"name":"stalled_' + port + '"}', (u) => fetchWith(at("/stall.csv"), { entry })), '{"error":"interrupted"}');
+        assert.ok(Date.now() - t1 < 5000, `${Date.now() - t1} ms`);
+        assert.equal(Atomics.load(INTR, 0) & 1, 0, "the Ctrl-C consumed: it is the one KeyboardInterrupt");
+      } finally {
+        await ctrl.terminate();
+      }
+    }
+    // (no entry to start a worker from: unavailable)
+    assert.deepEqual(fetchWith(at("/tips.csv"), { entry: null }), { error: "unavailable" });
+  } finally {
+    await worker.terminate();
+  }
 });

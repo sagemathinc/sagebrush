@@ -48,8 +48,8 @@ export const SEABORN_MAX_BYTES = 4 << 20;
 const DATASET_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 /** The one URL seaborn.dataset reads for a checked name. */
 export const seabornDatasetUrl = (name: string) => `${SEABORN_DATA}${name}.csv`;
-/** A dataset's bytes as its answer: UTF-8 text without other control characters than tab, newline and carriage
- * return (so its JSON stays at most about the file's size), within SEABORN_MAX_BYTES; else null. */
+/** A dataset's bytes as its answer: UTF-8 text without control characters (C0 but tab, newline and carriage return;
+ * DEL; C1), within SEABORN_MAX_BYTES; else null. */
 export function datasetText(bytes: Uint8Array): string | null {
   if (bytes.length > SEABORN_MAX_BYTES) return null;
   let text: string;
@@ -58,7 +58,7 @@ export function datasetText(bytes: Uint8Array): string | null {
   } catch {
     return null;
   }
-  return /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text) ? null : text;
+  return /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text) ? null : text;
 }
 
 const SERIES_ID = /^[A-Za-z0-9_]{1,64}$/;
@@ -106,12 +106,15 @@ export function checkAnswer(a: unknown, op: LiveOp = "fred.series_observations")
   if (!plain(a)) return { error: "unavailable" };
   const keys = Object.keys(a);
   if (keys.length !== 1) return { error: "unavailable" };
-  if (keys[0] === "error") return isError(a.error) ? { error: a.error as LiveError } : { error: "unavailable" };
+  // (not_found is the dataset's only: no FRED answer says it)
+  if (keys[0] === "error") return isError(a.error) && (a.error !== "not_found" || op === "seaborn.dataset") ? { error: a.error as LiveError } : { error: "unavailable" };
   if (keys[0] !== "ok" || !plain(a.ok)) return { error: "unavailable" };
   const ok = a.ok;
   if (op === "seaborn.dataset") {
     const t = ok.text;
     if (Object.keys(ok).length !== 1 || typeof t !== "string" || t.length > SEABORN_MAX_BYTES || datasetText(new TextEncoder().encode(t)) === null) return { error: "unavailable" };
+    // (and the answer as JSON within the bridge's buffer, its escapes counted: else no side could pass it on)
+    if (new TextEncoder().encode(JSON.stringify({ ok: { text: t } })).length > LIVE_MAX_BYTES) return { error: "unavailable" };
     return { ok: { text: t } };
   }
   if (op !== "fred.series_observations") return { error: "unavailable" };

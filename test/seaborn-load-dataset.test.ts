@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -47,6 +48,10 @@ ax = sns.barplot(data=tips, x="day", y="tip", errorbar=None)
 print([t.get_text() for t in ax.get_xticklabels()])`), "(4, 7) ['total_bill', 'tip', 'sex', 'smoker', 'day', 'time', 'size'] [1.0, 2.0, 3.5, 1.5]\n['Thur', 'Fri', 'Sat', 'Sun']\n");
     assert.deepEqual(page.requests.map((r) => [r.op, r.params]), [["seaborn.dataset", { name: "tips" }]]);
     assert.ok(page.requests.every((r) => Object.keys(r).sort().join() === "id,op,params,target"));
+    // (a str subclass, as seaborn takes it: asked for by its text)
+    page.requests = [];
+    assert.equal(await run(`class Name(str):\n    pass\nprint(sns.load_dataset(Name("tips")).shape)`), "(4, 7)\n");
+    assert.deepEqual(page.requests.map((r) => r.params), [{ name: "tips" }]);
 
     // a name the repository doesn't have, and names no file could have (refused here, nothing asked): seaborn's error
     page.requests = [];
@@ -70,6 +75,23 @@ print([t.get_text() for t in ax.get_xticklabels()])`), "(4, 7) ['total_bill', 't
     // a Stop while it waited: KeyboardInterrupt
     page.answer = { error: "interrupted" };
     assert.equal(await run(tryLoad('"tips"', "KeyboardInterrupt").replace("print(type(e).__name__, e)", "print('stopped')")), "stopped\n");
+
+    // a dataset pinned in the folder's data snapshot is read from it, as seaborn reads its local cache: no download
+    // (the made-up tips.csv's 4 rows, not the repository's 244)
+    const dir = mkdtempSync(join(out, "data-"));
+    const body = Buffer.from(TIPS);
+    const sha = createHash("sha256").update(body).digest("hex");
+    const snap = join(dir, ".sagebrush-data");
+    mkdirSync(join(snap, "blobs", "sha256", sha.slice(0, 2)), { recursive: true });
+    writeFileSync(join(snap, "blobs", "sha256", sha.slice(0, 2), sha), body);
+    const entry = { endpoint: "import", url, method: "GET", status: 200, fetched_at: "2026-11-23T00:00:00Z", sha256: sha,
+      size: body.length, content_type: "text/csv", via: "import", source: "raw.githubusercontent.com", terms: "test",
+      recorded_by: "test" };
+    writeFileSync(join(snap, "snapshot.json"), JSON.stringify({ format: "sagebrush-data", version: 1, revision: 1,
+      entries: { ["GET " + url]: entry } }));
+    const cli = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--pkgset", join(out, "pkgset", S + ".json"),
+      "--data-root", dir, "-c", "import seaborn as sns\nprint(sns.load_dataset('tips').shape)"], { encoding: "utf8", cwd: dir });
+    assert.equal(cli, "(4, 7)\n");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

@@ -40,8 +40,9 @@ const UNAVAILABLE = { error: "unavailable" };
 // (the stream's pieces a call reads, empty ones too: past this it is unavailable, so a stream of tiny or empty
 // pieces is bounded in work as its bytes are)
 export const LIVE_MAX_PIECES = 4096;
-// (the datasets a page keeps, at most: past it the oldest is read again when asked)
-export const DATASETS_KEPT = 16;
+// (the datasets' text a page keeps, at most, in UTF-16 units: more than all of seaborn's datasets together, so a
+// session reads each once; past it the oldest is read again when asked)
+export const DATASETS_KEPT = 64 << 20;
 
 /** seaborn.dataset's fetch: `fetchFn(url, init)` (the page's fetch; a stub in tests) for the dataset's one URL,
  * its body as chunks, or {code}: not_found for a 404, unavailable for anything else that isn't a 200. */
@@ -81,8 +82,9 @@ export class LiveCalls {
   constructor(adapter, { deadlineMs = LIVE_DEADLINE_MS, maxBytes = LIVE_MAX_BYTES, maxPieces = LIVE_MAX_PIECES, fetch: fetchFn = globalThis.fetch?.bind(globalThis) } = {}) {
     this.adapter = adapter ?? null;
     this.fetch = fetchFn ?? null;
-    // seaborn.dataset's texts read in this session: name -> text, oldest first
+    // seaborn.dataset's texts read in this session: name -> text, oldest first, and their length together
     this.datasets = new Map();
+    this.datasetsLength = 0;
     this.deadlineMs = deadlineMs;
     this.maxBytes = maxBytes;
     this.maxPieces = maxPieces;
@@ -158,9 +160,14 @@ export class LiveCalls {
       if (text === null) throw { code: "unavailable" };
       const a = checkAnswer({ ok: { text } }, op);
       if ("ok" in a) {
+        this.datasetsLength += text.length - (this.datasets.get(params.name)?.length ?? 0);
         this.datasets.delete(params.name);
         this.datasets.set(params.name, text);
-        if (this.datasets.size > DATASETS_KEPT) this.datasets.delete(this.datasets.keys().next().value);
+        for (const [k, v] of this.datasets) {
+          if (this.datasetsLength <= DATASETS_KEPT || k === params.name) break;
+          this.datasets.delete(k);
+          this.datasetsLength -= v.length;
+        }
       }
       return a;
     }

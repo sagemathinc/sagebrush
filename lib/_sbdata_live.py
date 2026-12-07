@@ -38,9 +38,10 @@ def fred_series_observations(params):
 def seaborn_dataset(name):
     """The text of seaborn's example dataset `name` (<name>.csv in seaborn's data repository), from the page;
     LiveDataError otherwise (not_found: no such dataset), and KeyboardInterrupt for a Stop while it waited."""
-    if type(name) is not str:
+    if not isinstance(name, str):
         raise TypeError("seaborn_dataset: the name must be a str")
-    return _ask("seaborn.dataset", {"name": name})["text"]
+    # (a str subclass's text, as a plain str: json writes it as its characters)
+    return _ask("seaborn.dataset", {"name": "".join((name,))})["text"]
 
 
 def _ask(op, params):

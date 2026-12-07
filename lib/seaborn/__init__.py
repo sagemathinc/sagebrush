@@ -1974,8 +1974,9 @@ _DATASET_SOURCE = "https://raw.githubusercontent.com/mwaskom/seaborn-data/master
 def load_dataset(name, cache=True, data_home=None, **kws):
     """One of seaborn's example datasets ("tips", "titanic", "mpg", ...) as a DataFrame, read as seaborn reads it:
     from seaborn's data repository online, <name>.csv, fetched by the page (on the command line, with this
-    computer's network) and kept for the session; cache and data_home have nothing to keep on disk here. Offline, or
-    where the page can't reach the repository, it raises URLError saying so. seaborn also makes some columns ordered
+    computer's network) and kept for the session; a dataset pinned in the folder's data snapshot (urllib.request's)
+    is read from it instead, as seaborn reads its local cache (cache=True); data_home has nothing to keep on disk
+    here. Offline, or where the page can't reach the repository, it raises URLError saying so. seaborn also makes some columns ordered
     categoricals (tips' day, for one); here the columns stay strings, and barplot and scatterplot take seaborn's
     ordered levels for tips, titanic, diamonds and exercise when given the frame returned."""
     if _is_frame(name):
@@ -1993,8 +1994,18 @@ def load_dataset(name, cache=True, data_home=None, **kws):
     unknown = ValueError("'%s' is not one of the example datasets." % (name,))
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
         raise unknown
+    text = None
+    if cache:
+        # (the folder's snapshot first, where it pins the URL: urlopen replays it, never the network)
+        from urllib.request import urlopen
+        try:
+            with urlopen(url) as r:
+                text = r.read().decode("utf-8")
+        except (URLError, OSError, UnicodeDecodeError):
+            text = None
     try:
-        text = _sbdata_live.seaborn_dataset(name)
+        if text is None:
+            text = _sbdata_live.seaborn_dataset(name)
     except _sbdata_live.LiveDataError as e:
         if e.code == "not_found":
             raise unknown from None

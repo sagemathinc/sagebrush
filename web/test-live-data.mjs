@@ -488,6 +488,9 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
     ["huge", () => new Response(new Uint8Array((4 << 20) + 1).fill(97)), "unavailable"],
     ["latin", () => new Response(new Uint8Array([0x61, 0xff])), "unavailable"],
     ["ctrl", () => new Response("a\u0000b"), "unavailable"],
+    ["nel", () => new Response('a,"x\u0085y"\n'), "unavailable"],
+    // (within the byte cap, but its JSON, the quotes escaped, past the bridge's buffer)
+    ["quotes", () => new Response("x\n" + '"'.repeat((4 << 20) - 2)), "unavailable"],
   ];
   for (const [name, r, want] of cases) {
     reply = r;
@@ -521,4 +524,23 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   deliver(m);
   await tick(80);
   ok(answerOf(m.buffer)?.error === "timeout" && signal?.aborted === true, "past the deadline: timeout, the fetch aborted");
+}
+
+// every dataset of a session kept: the first again after seventeen others, not fetched again
+{
+  const fetches = [];
+  const fetch = async (url) => (fetches.push(url), new Response(`u\n${url}\n`));
+  const { run, deliver } = kernel(null, { fetch });
+  const id = run();
+  await tick();
+  const ask1 = (key, name) => ({ ...ask(id, key), liveData: { op: "seaborn.dataset", params: { name }, key } });
+  for (let i = 0; i < 18; i++) {
+    const m = ask1(`kk.${i + 1}`, `d${i}`);
+    deliver(m);
+    await tick(10);
+  }
+  const m = ask1("kk.19", "d0");
+  deliver(m);
+  await tick(10);
+  ok(fetches.length === 18 && answerOf(m.buffer)?.ok?.text === "u\nhttps://raw.githubusercontent.com/mwaskom/seaborn-data/master/d0.csv\n", `the first of 18 datasets kept (${fetches.length} fetches)`);
 }

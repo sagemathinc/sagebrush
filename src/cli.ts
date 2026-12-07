@@ -1343,6 +1343,8 @@ else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);
 else if (workerData?.sagebrushNotebook) notebookWorker(workerData.sagebrushNotebook);
 // (`board run`'s interpreter, src/board-run.ts)
 else if (workerData?.sagebrushBoardRun) import("./board-run").then((m) => m.boardRunWorker(workerData.sagebrushBoardRun));
+// (live data's fetch, for a run waiting on it: src/live-data-node.ts)
+else if (workerData?.sagebrushLiveFetch) import("./live-data-node").then((m) => m.liveFetchWorker(workerData.sagebrushLiveFetch));
 
 /** The file this CLI runs from, its real path (a symlink such as node_modules/.bin/sagebrush followed): the bundle the
  * npm launcher loaded in a worker (the launcher says which: a worker's own main module and argv are none of them), or
