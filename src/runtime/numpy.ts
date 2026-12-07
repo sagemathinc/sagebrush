@@ -814,6 +814,14 @@ function assign(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
   if (src.data.buffer === out.data.buffer) src = copy(src);
+  // (a float or complex array into one of its dtype and shape, both C-contiguous: the loop below's element-for-element
+  // copy, as one copy of the buffer)
+  if (src.dt === out.dt && (out.dt.kind === "f" || out.dt.cplx) && src.data.constructor === out.data.constructor
+      && src.size > 0 && src.isC() && out.isC() && src.shape.length === out.shape.length && src.shape.every((d, i) => d === out.shape[i])) {
+    const k = out.dt.cplx ? 2 : 1;
+    out.data.set(src.data.subarray(k * src.offset, k * (src.offset + src.size)), k * out.offset);
+    return;
+  }
   const sb = bstrides(src, out.shape);
   const od = out.data, sd = src.data;
   if (out.dt.cplx) {
@@ -6817,6 +6825,29 @@ newBuiltinModule("_numpy", (m) => {
     }
     const out = empty([N], D.int64);
     out.data.set(counts);
+    return out;
+  });
+  // (lib/scipy's interp1d: whether a float64 1-d array is ascending, x[1:] >= x[:-1] at every place, so false at a NaN;
+  // the comparison's n - 1 bools admitted first, so that what it refused (a broadcast view too big to compare) is
+  // refused here too, with its error, before any scan)
+  fn("ascending_f64", (x: any) => {
+    const a = x as NDArray, d = a.data, n = a.shape[0], s = a.strides[0];
+    if (n > 1) admitArray([n - 1], D.bool);
+    for (let i = 1, p = a.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return false;
+    return true;
+  });
+  // (lib/scipy's integrators: what a right-hand side returned, when it is exactly a float64 ndarray of the state's n
+  // values or a 0-d one, as the list of Python floats asarray, the broadcast of a 0-d one (odeint: its reshape, n = 1)
+  // and tolist give; anything else null, for the general path's conversions and errors)
+  fn("rhs_floats", (r: any, n: any, odeint: any) => {
+    if (!(r instanceof NDArray) || Obj.typeOf(r) !== A || r.dt !== D.float64 || typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) return null;
+    const vec = r.shape.length === 1 && r.shape[0] === n;
+    if (!vec && (r.shape.length !== 0 || (odeint === true && n !== 1))) return null;
+    // (a list whose elements stay boxed: filled with null first, so that V8 never keeps it as an array of doubles,
+    // which may canonicalize a NaN's payload as it stores it)
+    const out = new Array(n).fill(null);
+    const s = vec ? r.strides[0] : 0;
+    for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset + i * s);
     return out;
   });
   // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp

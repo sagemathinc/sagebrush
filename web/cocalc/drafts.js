@@ -1,0 +1,183 @@
+// Drafts and recovery copies for a notebook opened from a cocalc.ai project (the plan's document-layer annex §1.11, with
+// Codex's final-round F3): the page's own copy of what it hasn't saved yet, and of what it saved recently, kept in this
+// origin's IndexedDB (the per-project origin, so one project's drafts never meet another's).
+//
+//   draft    {kind: "draft", doc, baseSha, editGen, time}: edits not yet in the project; written on every save the
+//            notebook asks for (500 ms after a change) and on pagehide
+//   recovery {kind: "recovery", doc, savedSha, savedAt, placementAtSave, confirmations: [{placement, at}]}: what a
+//            save put in the project, kept until it's confirmed there, because a save can land on a project's old host
+//            after a move's final backup (the move fence, G2, is deferred)
+//
+// A recovery copy is confirmed only when BOTH hold: 24 h have passed since the save, and a read that matches it was
+// made on the current placement after the last placement change and after those 24 h.  A matching read never deletes
+// it; it only records a confirmation.  Only a confirmed copy may be deleted or evicted.
+//
+// Keys: sb-cocalc-draft:<project>:<path>:<tab> for a tab's draft, and the same with "~recovery" for its recovery copy
+// (two entries: a new draft never replaces a copy that isn't confirmed yet).  `kv` is {get, put, del, keys(prefix),
+// update(key, f)}: idbKv() below, or a Map in tests; update applies f(entry) in one transaction (f returns the new entry,
+// null to delete it, undefined to leave it), so a decision made on an entry applies to that entry, never to one another
+// tab wrote meanwhile.  One tab's own operations run in the order they're asked for.
+
+export const RECOVERY_KEEP_MS = 24 * 60 * 60 * 1000;
+/** Unsaved drafts expire after this; an unconfirmed recovery copy never expires by age alone. */
+export const DRAFT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
+
+const PREFIX = "sb-cocalc-draft:";
+export const draftKey = (project, path, tab) => `${PREFIX}${project}:${path}:${tab}`;
+const RECOVERY = "~recovery";
+const pathPrefix = (project, path) => `${PREFIX}${project}:${path}:`;
+
+export class Drafts {
+  /** @param o.kv storage; o.project, o.path, o.tab ids; o.now clock (ms) */
+  constructor({ kv, project, path, tab, now = () => Date.now() }) {
+    this.kv = kv; this.project = project; this.path = path; this.tab = tab; this.now = now;
+    this.key = draftKey(project, path, tab);
+    this.recoveryKey = this.key + RECOVERY;
+    this.queue = Promise.resolve();
+  }
+
+  // (this tab's operations, one after another: a draft kept after a save landed is never removed by that save's cleanup)
+  run(f) {
+    const p = this.queue.then(f);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  /** This tab's unsaved edits, as of now. */
+  writeDraft(doc, baseSha, editGen) {
+    return this.run(() => this.kv.put(this.key, { kind: "draft", doc, baseSha, editGen, time: this.now() }));
+  }
+
+  /** A save holding generation `gen` landed: a recovery copy of what was saved is kept (never deleted here), and this
+   *  tab's draft is dropped if it holds nothing newer. */
+  saved(doc, savedSha, placement, gen = Infinity, savedAt = this.now()) {
+    return this.run(async () => {
+      await this.kv.put(this.recoveryKey, { kind: "recovery", doc, savedSha, savedAt, placementAtSave: placement, placementChangedAt: null, confirmations: [] });
+      await update(this.kv, this.key, (e) => (e?.kind === "draft" && e.editGen <= gen ? null : undefined));
+    });
+  }
+
+  /** Discard this tab's draft (the page's Reload: the user discarded those changes). */
+  dropDraft() { return this.run(() => this.kv.del(this.key)); }
+
+  /** A read of the file: records confirmations on recovery copies whose save it matches, deletes the ones now confirmed,
+   *  and returns the copies a non-matching read leaves unconfirmed elsewhere (for the page to offer).  `sha` null (a
+   *  read without a checksum, or one whose placement changed while it was out): nothing is confirmed, every copy is
+   *  offered.  `current()`, the placement now: checked again as each copy is decided, so a move while this runs
+   *  confirms nothing (a Codex review). */
+  observedRead(sha, placement, current = () => placement) {
+    return this.run(async () => {
+      const offers = [];
+      for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+        let offer = null;
+        await update(this.kv, key, (e) => {
+          if (e?.kind !== "recovery") return undefined;
+          if (!sha || e.savedSha !== sha || current() !== placement) { offer = { key, entry: e }; return undefined; }
+          const n = { ...e, confirmations: [...(e.confirmations ?? []), { placement, at: this.now() }] };
+          return this.confirmed(n, placement) ? null : n;
+        });
+        if (offer) offers.push(offer);
+      }
+      return offers;
+    });
+  }
+
+  /** The placement changed: confirmations from before it no longer count (recorded on every copy of this path). */
+  placementChanged(placement) {
+    return this.run(async () => {
+      for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+        await update(this.kv, key, (e) => (e?.kind === "recovery" ? { ...e, placementChangedAt: this.now(), lastPlacement: placement } : undefined));
+      }
+    });
+  }
+
+  /** Whether a recovery copy is confirmed on `placement` now (both conditions of F3). */
+  confirmed(e, placement) {
+    const due = e.savedAt + RECOVERY_KEEP_MS;
+    if (this.now() < due) return false;
+    const after = Math.max(due, e.placementChangedAt ?? e.savedAt);
+    // (on the CURRENT placement: the one the last change moved it to, else the one the caller is on)
+    const current = e.lastPlacement ?? placement;
+    return (e.confirmations ?? []).some((c) => c.placement === current && c.at >= after);
+  }
+
+  /** On open: the unsaved drafts of this path from tabs that aren't live (any age up to the expiry), and the
+   *  recovery copies (handled by observedRead).  Expired drafts are dropped. */
+  async offers(isLive = async () => false) {
+    const out = [];
+    for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+      if (key === this.key) continue;
+      const e = await this.kv.get(key);
+      if (!e || e.kind !== "draft") continue;
+      if (this.expired(e)) { await update(this.kv, key, (x) => (x?.kind === "draft" && this.expired(x) ? null : undefined)); continue; }
+      if (await isLive(key.slice(key.lastIndexOf(":") + 1))) continue;
+      out.push({ key, entry: e });
+    }
+    return out;
+  }
+
+  /** Drop one draft (Discard, or a draft whose content equals the file). */
+  drop(key) { return this.kv.del(key); }
+
+  expired(e) { return e.kind === "draft" && this.now() - e.time > DRAFT_EXPIRY_MS; }
+  // (what sign-out must not clear: a draft not yet expired, or a recovery copy not yet confirmed)
+  keep(e, placement) { return e?.kind === "draft" ? !this.expired(e) : e?.kind === "recovery" && !this.confirmed(e, placement); }
+
+  /** Whether any copy in this origin isn't confirmed (sign-out must not clear it silently). */
+  async unconfirmed(placement) {
+    for (const key of await this.kv.keys(PREFIX)) if (this.keep(await this.kv.get(key), placement)) return true;
+    return false;
+  }
+
+  /** Sign-out, after the store has checked unsynced() and unconfirmed(): each entry is deleted only if, read in the
+   *  same transaction, it may be; an entry another tab wrote since the check is kept.  Returns how many were kept. */
+  async clearAll(placement) {
+    let kept = 0;
+    for (const key of await this.kv.keys(PREFIX)) await update(this.kv, key, (e) => (this.keep(e, placement) ? (kept++, undefined) : null));
+    return kept;
+  }
+}
+
+// (f applied to the entry at `key` in one transaction when the storage can, as idbKv; else read then write)
+async function update(kv, key, f) {
+  if (kv.update) return kv.update(key, f);
+  const r = f(await kv.get(key));
+  if (r === null) await kv.del(key);
+  else if (r !== undefined) await kv.put(key, r);
+}
+
+/** The browser's storage: one IndexedDB object store, `drafts`, in database `sagebrush-cocalc`. */
+export function idbKv(dbName = "sagebrush-cocalc") {
+  let dbp = null;
+  const db = () => (dbp ??= new Promise((resolve, reject) => {
+    const r = indexedDB.open(dbName, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("drafts");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  }));
+  const tx = async (mode, f) => {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+      const t = d.transaction("drafts", mode);
+      const req = f(t.objectStore("drafts"));
+      t.oncomplete = () => resolve(req?.result);
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error);
+    });
+  };
+  return {
+    get: (k) => tx("readonly", (s) => s.get(k)),
+    put: (k, v) => tx("readwrite", (s) => s.put(v, k)),
+    del: (k) => tx("readwrite", (s) => s.delete(k)),
+    keys: async (prefix) => ((await tx("readonly", (s) => s.getAllKeys(IDBKeyRange.bound(prefix, prefix + "￿")))) ?? []),
+    // (read and write in one readwrite transaction: f runs synchronously in the get's success, before the commit)
+    update: (k, f) => {
+      let out;
+      return tx("readwrite", (s) => {
+        const g = s.get(k);
+        g.onsuccess = () => { out = f(g.result); if (out === null) s.delete(k); else if (out !== undefined) s.put(out, k); };
+        return null;
+      }).then(() => out);
+    },
+  };
+}

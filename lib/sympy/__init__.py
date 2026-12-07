@@ -2,15 +2,17 @@
 own symbolic engine.
 
 It covers symbols (sympy.abc's letters and symbols()), exact Rational
-numbers, arithmetic with integer and float powers, diff (partial derivatives
-too), subs, Matrix with jacobian and subs, conversion to NumPy arrays, and
-SymPy's printed and LaTeX forms of these expressions.  Anything else is not
-part of it; solve, for one, raises NotImplementedError when called.
+numbers, sympify of a string, comparisons of numbers, arithmetic with integer
+and float powers, diff (partial derivatives too), subs, Matrix with jacobian
+and subs, conversion to NumPy arrays, and SymPy's printed and LaTeX forms of
+these expressions.  Anything else is not part of it; solve, for one, raises
+NotImplementedError when called.
 """
 
 import _sage_expr as _E
 
-_COVERED = "symbols (sympy.abc and symbols()), Rational, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)"
+_COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
+            "subs and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -116,6 +118,9 @@ def _float_op(name):
             r = f(float(self), other)
             if r is NotImplemented:
                 return r
+            if isinstance(r, complex):
+                # (Float(-4)**0.5, (-4)**Float(0.5): SymPy's 2.0*I)
+                raise _complex_refused(r)
             return Integer(0) if r == 0 else Float(r)
         return NotImplemented
     op.__name__ = name
@@ -182,6 +187,9 @@ def _int_op(name):
                 return NotImplemented
         if isinstance(other, float):
             r = getattr(float, name)(float(self), other)
+            if isinstance(r, complex):
+                # (Integer(-4)**0.5: SymPy's 2.0*I)
+                raise _complex_refused(r)
             return Integer(0) if r == 0 else Float(r)
         if name in ("__pow__", "__rpow__"):
             b, x = (int(self), other) if name == "__pow__" else (other, int(self))
@@ -297,17 +305,269 @@ def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
     if e.is_numeric():
-        v = e.pyobject()
+        try:
+            v = e.pyobject()
+        except TypeError:
+            v = None
         if isinstance(v, int):
             return Integer(v)
         name = type(v).__name__
+        if name.startswith("Complex") and v.imag() == 0:
+            # (a complex value with no imaginary part, 2*I - 2*I + 0.5: no complex number, kept as the engine's
+            # value, as before, which prints 0.500000000000000 and keeps its own range and rounding checks)
+            return Expr(e)
         if name in ("RealNumber", "RealNumberMP", "RealDoubleElement") or isinstance(v, float):
             return Integer(0) if float(v) == 0 else Float(float(v))
+        if _has_complex(e):
+            raise _complex_refused(e)
+    elif _has_complex(e):
+        raise _complex_refused(e)
     return Expr(e)
 
 
-def sympify(x):
-    """x as a SymPy value (an Expr, an int or a Float)."""
+def _exact_value(x):
+    """x as an exact number for a comparison (a Fraction, the binary value of
+    a float exactly), None for a symbolic expression, NotImplemented for
+    anything else."""
+    from fractions import Fraction
+
+    def exact(v):
+        # (a NaN compares as SymPy's and Python's do, a TypeError; an infinity as itself, above every number)
+        if isinstance(v, float) and v != v:
+            raise TypeError("Invalid NaN comparison")
+        return v if isinstance(v, float) and abs(v) == float("inf") else Fraction(v)
+    if isinstance(x, Expr):
+        e = x._e
+        if not e.variables() and e.is_numeric():
+            f = _frac(e)
+            return f if f is not None else exact(float(e))
+        return None
+    v = _number(x)
+    if v is None:
+        return NotImplemented
+    return exact(v)
+
+
+# The names SymPy 1.14's sympify reads as a constant, function or class (I, E, pi, oo,
+# gamma, sqrt, Matrix, ...), not a Symbol: a string naming one is refused, not read as a symbol.
+_RESERVED = frozenset("""
+Abs AccumBounds Add Adjoint AlgebraicField AlgebraicNumber And AppliedPredicate Array AssumptionsContext
+Atom AtomicExpr BasePolynomialError Basic BlockDiagMatrix BlockMatrix CC CRootOf Catalan Chi Ci Circle
+CoercionFailed Complement ComplexField ComplexRegion ComplexRootOf Complexes ComputationFailed
+ConditionSet Contains CosineTransform Curve DeferredVector DenseNDimArray Derivative Determinant
+DiagMatrix DiagonalMatrix DiagonalOf Dict DiracDelta DisjointUnion Domain DomainError DotProduct Dummy E
+E1 EPath EX EXRAW Ei Eijk Ellipse EmptySequence EmptySet Eq Equality Equivalent EulerGamma
+EvaluationFailed ExactQuotientFailed Expr ExpressionDomain ExtraneousFactors FF FF_gmpy FF_python
+FallingFactorial FiniteField FiniteSet FlagError Float FourierTransform FractionField Function
+FunctionClass FunctionMatrix GF GMPYFiniteField GMPYIntegerRing GMPYRationalField Ge GeneratorsError
+GeneratorsNeeded GeometryError GoldenRatio GramSchmidt GreaterThan GroebnerBasis Gt HadamardPower
+HadamardProduct HankelTransform Heaviside HeuristicGCDFailed HomomorphismFailed I ITE Id Identity Idx
+ImageSet ImmutableDenseMatrix ImmutableDenseNDimArray ImmutableMatrix ImmutableSparseMatrix
+ImmutableSparseNDimArray Implies Indexed IndexedBase Integer IntegerRing Integers Integral Intersection
+Interval Inverse InverseCosineTransform InverseFourierTransform InverseHankelTransform
+InverseLaplaceTransform InverseMellinTransform InverseSineTransform IsomorphismFailed KroneckerDelta
+KroneckerProduct LC LM LT Lambda LambertW LaplaceTransform Le LessThan LeviCivita Li Limit Line Line2D
+Line3D Lt MatAdd MatMul MatPow Matrix MatrixBase MatrixExpr MatrixPermute MatrixSlice MatrixSymbol Max
+MellinTransform Min Mod Monomial Mul MultivariatePolynomialError MutableDenseMatrix MutableDenseNDimArray
+MutableMatrix MutableSparseMatrix MutableSparseNDimArray N NDimArray Nand Naturals Naturals0 Ne
+NonSquareMatrixError Nor Not NotAlgebraic NotInvertible NotReversible Number NumberSymbol O OmegaPower
+OneMatrix OperationNotSupported OptionError Options Or Order Ordinal POSform Parabola Permanent
+PermutationMatrix Piecewise Plane Point Point2D Point3D PoleError PolificationFailed Poly Polygon
+PolynomialDivisionFailed PolynomialError PolynomialRing Pow PowerSet PrecisionExhausted Predicate Product
+ProductSet PurePoly PythonFiniteField PythonIntegerRing PythonRational Q QQ QQ_I QQ_gmpy QQ_python
+Quaternion RR Range Rational RationalField Rationals Ray Ray2D Ray3D RealField RealNumber Reals
+RefinementFailed RegularPolygon Rel Rem RisingFactorial RootOf RootSum S SOPform Segment Segment2D
+Segment3D SeqAdd SeqFormula SeqMul SeqPer Set ShapeError Shi Si Sieve SineTransform SingularityFunction
+SparseMatrix SparseNDimArray StrPrinter StrictGreaterThan StrictLessThan Subs Sum Symbol
+SymmetricDifference SympifyError TableForm Trace Transpose Triangle TribonacciConstant Tuple Unequality
+UnevaluatedExpr UnificationFailed Union UnivariatePolynomialError UniversalSet Wild WildFunction Xor Ynm
+Ynm_c ZZ ZZ_I ZZ_gmpy ZZ_python ZeroMatrix Znm abundance acos acosh acot acoth acsc acsch adjoint airyai
+airyaiprime airybi airybiprime all_roots andre apart apart_list appellf1 apply_finite_diff approximants
+are_similar arg arity asec asech asin asinh ask assemble_partfrac_list assoc_laguerre assoc_legendre
+assuming atan atan2 atanh banded bell bernoulli besseli besselj besselk besselsimp bessely beta betainc
+betainc_regularized binomial binomial_coefficients binomial_coefficients_list block_collapse blockcut
+bool_map bottom_up bspline_basis bspline_basis_set cacheit cancel capture carmichael cartes casoratian
+catalan cbrt ccode ceiling centroid chebyshevt chebyshevt_poly chebyshevt_root chebyshevu chebyshevu_poly
+chebyshevu_root check_assumptions checkodesol checkpdesol checksol classify_ode classify_pde
+closest_points cofactors collect collect_const combsimp comp compose composite compositepi conjugate
+construct_domain content continued_fraction continued_fraction_convergents continued_fraction_iterator
+continued_fraction_periodic continued_fraction_reduce convex_hull convolution cos cosh cosine_transform
+cot coth count_ops count_roots covering_product csc csch cse cxxcode cycle_length cyclotomic_poly
+decompogen decompose default_sort_key deg degree degree_list denom derive_by_array det det_quick diag
+diagonalize_vector dict_merge diff difference_delta differentiate_finite digamma diophantine dirichlet_eta
+discrete_log discriminant div divisor_count divisor_sigma divisors doctest dotprint dsolve
+egyptian_fraction elliptic_e elliptic_f elliptic_k elliptic_pi epath erf erf2 erf2inv erfc erfcinv erfi
+erfinv euler euler_equations evaluate exp exp_polar expand expand_complex expand_func expand_log
+expand_mul expand_multinomial expand_power_base expand_power_exp expand_trig expint exptrigsimp exquo eye
+factor factor_list factor_nc factor_system factor_terms factorial factorial2 factorint factorrat
+failing_assumptions false farthest_points fcode ff fft fibonacci field field_isomorphism filldedent
+finite_diff_weights flatten floor fourier_series fourier_transform fps frac fraction fresnelc fresnels fu
+fwht galois_group gamma gammasimp gcd gcd_list gcd_terms gcdex gegenbauer genocchi
+get_contraction_structure get_indices gff gff_list glsl_code grevlex grlex groebner ground_roots group
+gruntz hadamard_product half_gcdex hankel1 hankel2 hankel_transform harmonic has_dups has_variety hermite
+hermite_poly hermite_prob hermite_prob_poly hessian hn1 hn2 homogeneous_order horner hyper hyperexpand
+hypersimilar hypersimp idiff ifft ifwht igcd igrevlex igrlex ilcm ilex im imageset init_printing
+init_session integer_log integer_nthroot integrate interactive_traversal interpolate interpolating_poly
+interpolating_spline intersecting_product intersection intervals intt inv_quick inverse_cosine_transform
+inverse_fourier_transform inverse_hankel_transform inverse_laplace_transform inverse_mellin_transform
+inverse_mobius_transform inverse_sine_transform invert is_abundant is_amicable is_carmichael is_convex
+is_decreasing is_deficient is_increasing is_mersenne_prime is_monotonic is_nthpow_residue is_perfect
+is_primitive_root is_quad_residue is_strictly_decreasing is_strictly_increasing is_zero_dimensional
+isolate isprime itermonomials jacobi jacobi_normalized jacobi_poly jacobi_symbol jn jn_zeros jordan_cell
+jscode julia_code kronecker_product kronecker_symbol kroneckersimp laguerre laguerre_poly lambdify
+laplace_correspondence laplace_initial_conds laplace_transform latex lcm lcm_list legendre legendre_poly
+legendre_symbol lerchphi lex li limit limit_seq line_integrate linear_eq_to_matrix linsolve list2numpy ln
+log logcombine loggamma lowergamma lucas maple_code marcumq mathematica_code mathieuc mathieucprime
+mathieus mathieusprime mathml matrix2numpy matrix_multiply_elementwise matrix_symbols maximum meijerg
+mellin_transform memoize_property mersenne_prime_exponent minimal_polynomial minimum minpoly mobius
+mobius_transform mod_inverse monic motzkin multigamma multiline_latex multinomial_coefficients
+multiplicity n_order nan nextprime nfloat nonlinsolve not_empty_in npartitions nroots nsimplify nsolve
+nth_power_roots_poly nthroot_mod ntt num_digits numbered_symbols numer octave_code ode_order ones oo ord0
+ordered pager_print parallel_poly_from_expr parse_expr partition pde_separate pde_separate_add
+pde_separate_mul pdiv pdsolve per perfect_power periodic_argument periodicity permutedims pexquo pi
+piecewise_exclusive piecewise_fold plot plot_implicit plot_parametric polar_lift polarify pollard_pm1
+pollard_rho poly poly_from_expr polygamma polylog posify postfixes postorder_traversal powdenest powsimp
+pprint pprint_try_use_unicode pprint_use_unicode pquo prefixes prem preorder_traversal pretty pretty_print
+preview prevprime prime prime_decomp prime_valuation primefactors primenu primeomega primepi primerange
+primitive primitive_element primitive_root primorial principal_branch print_ccode print_fcode print_glsl
+print_gtk print_jscode print_latex print_maple_code print_mathml print_python print_rcode print_tree prod
+product proper_divisor_count proper_divisors public pycode python quadratic_congruence quadratic_residues
+quo rad radsimp randMatrix random_poly randprime rational_interpolate ratsimp ratsimpmodprime rcode
+rcollect re real_root real_roots reduce_abs_inequalities reduce_abs_inequality reduce_inequalities reduced
+reduced_totient refine refine_root register_handler rem remove_handler reshape residue resultant rf
+riemann_xi ring root rootof roots rot_axis1 rot_axis2 rot_axis3 rot_ccw_axis1 rot_ccw_axis2 rot_ccw_axis3
+rot_givens rotations round_two rsolve rsolve_hyper rsolve_poly rsolve_ratio rust_code satisfiable sec sech
+separatevars sequence series seterr sfield shape sift sign signsimp simplify simplify_logic sin sinc
+sine_transform singularities singularityintegrate sinh smtlib_code solve solve_linear solve_linear_system
+solve_linear_system_LU solve_poly_inequality solve_poly_system solve_rational_inequalities
+solve_triangulated solve_undetermined_coeffs solve_univariate_inequality solveset sqf sqf_list sqf_norm
+sqf_part sqrt sqrt_mod sqrt_mod_iter sqrtdenest srepr sring sstr sstrrepr stationary_points stieltjes
+sturm subfactorial subresultants subsets substitution summation swinnerton_dyer_poly symarray symbols
+symmetric_poly symmetrize sympify take tan tanh tensorcontraction tensordiagonal tensorproduct terms_gcd
+test textplot threaded timed to_cnf to_dnf to_nnf to_number_field together topological_sort total_degree
+totient trace trailing transpose tribonacci trigamma trigsimp true trunc unbranched_argument unflatten
+unpolarify uppergamma use var variations vectorize vfield viete vring wronskian xfield xring xthreaded yn
+zeros zeta zoo
+""".split())
+
+
+class SympifyError(ValueError):
+    """A string sympify can't read, as SymPy's SympifyError."""
+
+
+def _sympify_str(text, rational):
+    """The SymPy value a string spells: numbers, names (symbols), + - * / **
+    (^ as **, as SymPy reads it) and parentheses, read by a small parser,
+    never evaluated as Python.  ** binds tighter than a sign on its left
+    (-x**2 is -(x**2)) and groups to the right, as in Python."""
+    import re
+    src = text.strip().replace("^", "**")
+    # (True, False and None on their own are Python's, as SymPy reads them; in an expression, refused below)
+    if src in ("True", "False", "None"):
+        return {"True": True, "False": False, "None": None}[src]
+    toks = re.findall(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)|([A-Za-z_]\w*)|(\*\*|[-+*/()]))", src)
+    if "".join(n + w + o for n, w, o in toks) != re.sub(r"\s+", "", src) or not toks:
+        raise SympifyError("Sympify of expression 'could not parse %r' failed" % text)
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else ("", "", "")
+
+    def take():
+        t = peek()
+        pos[0] += 1
+        return t
+
+    def fail():
+        raise SympifyError("Sympify of expression 'could not parse %r' failed" % text)
+
+    def atom():
+        num, name, op = take()
+        if num:
+            if re.fullmatch(r"\d+", num):
+                return Integer(int(num))
+            # (rational=True: a decimal as its text, so 0.1 is 1/10, as SymPy's)
+            if rational:
+                return Rational(num)
+            # (SymPy's Float of a decimal keeps all its digits, and a value past a double's normal range: more than
+            # 15 significant digits, 1.0000000000000001, or 1e-400 and 1e309, are refused, never rounded into a
+            # double that compares differently)
+            v = float(num)
+            digits = re.sub(r"[eE].*", "", num).replace(".", "").lstrip("0")
+            if len(digits) > 15 or (digits and not 2.2250738585072014e-308 <= abs(v) <= 1.7976931348623157e308):
+                raise NotImplementedError("sympify of %s, a decimal with more digits than a float holds or past its "
+                                          "range (SymPy's Float keeps them), is not part of Sagebrush's sympy, which "
+                                          "covers %s" % (num, _COVERED))
+            return Float(v)
+        if name:
+            if peek()[2] == "(":
+                raise NotImplementedError("sympify of a function call (%s(...)) is not part of Sagebrush's sympy, "
+                                          "which covers %s" % (name, _COVERED))
+            if name in _RESERVED or name in ("True", "False", "None"):
+                raise NotImplementedError("sympify of %r (a SymPy constant, function or class) is not part of "
+                                          "Sagebrush's sympy, which covers %s" % (name, _COVERED))
+            try:
+                return Symbol(name)
+            except ValueError:
+                # (a Python keyword, as in 'import os': not an expression, SymPy's SympifyError)
+                fail()
+        if op == "(":
+            v = add()
+            if take()[2] != ")":
+                fail()
+            return v
+        fail()
+
+    def power():
+        base = atom()
+        if peek()[2] == "**":
+            take()
+            x = unary()
+            if isinstance(base, int) and isinstance(x, int) and x < 0:
+                # (an integer to a negative integer power is the exact rational, 3**-1 is 1/3, as SymPy's)
+                if base == 0:
+                    raise NotImplementedError("sympify of 0 to a negative power (SymPy's zoo) is not part of "
+                                              "Sagebrush's sympy, which covers %s" % _COVERED)
+                return _wrap(_E.SR(int(base)) ** int(x))
+            return base ** x
+        return base
+
+    def unary():
+        op = peek()[2]
+        if op in ("-", "+"):
+            take()
+            v = unary()
+            return -v if op == "-" else v
+        return power()
+
+    def mul():
+        v = unary()
+        while peek()[2] in ("*", "/"):
+            op = take()[2]
+            r = unary()
+            v = v * r if op == "*" else v / r
+        return v
+
+    def add():
+        v = mul()
+        while peek()[2] in ("+", "-"):
+            op = take()[2]
+            r = mul()
+            v = v + r if op == "+" else v - r
+        return v
+
+    v = add()
+    if pos[0] != len(toks):
+        fail()
+    return sympify(v)
+
+
+def sympify(x, rational=False):
+    """x as a SymPy value (an Expr, an int or a Float); a string is read as
+    an expression ("1/10" is the rational 1/10, "x**2 - 4" an expression in
+    the symbol x), with rational=True reading its decimals exactly."""
+    if isinstance(x, str):
+        return _sympify_str(x, rational)
     if isinstance(x, (Expr, Float, Integer)):
         return x
     v = _number(x)
@@ -316,6 +576,30 @@ def sympify(x):
     if v is not None:
         return Integer(v)
     raise TypeError("sympify: %r is not a number or an expression" % (x,))
+
+
+def _complex_refused(e):
+    # (a complex number, (X**0.5).subs(X, -4): SymPy's 2.0*I, and this subset has no I)
+    return NotImplementedError("a complex number (in %s; SymPy's I) is not part of Sagebrush's sympy, which covers %s"
+                               % (e, _COVERED))
+
+
+def _has_complex(e):
+    """Whether a number in engine expression e is complex (a float one, or an
+    exact one such as 2*I), anywhere in it."""
+    if e.is_numeric():
+        try:
+            v = e.pyobject()
+        except TypeError:
+            return not e.imag_part().is_zero()
+        if not type(v).__name__.startswith("Complex"):
+            return False
+        # (a nonzero imaginary part; a zero one is a real number, a NaN one is SymPy's nan, not a complex number)
+        im = v.imag()
+        return not (im == 0 or im != im)
+    if e.operator() is None:
+        return False
+    return any(_has_complex(o) for o in e.operands())
 
 
 def Rational(p, q=1):
@@ -503,6 +787,29 @@ class Expr(object):
 
     def __hash__(self):
         return hash(str(self._e))
+
+    def _order(self, other, op):
+        # (a comparison of two numbers is a bool, as SymPy's: exact for rationals, and a float exactly as its
+        # binary value; with a symbol SymPy makes a Relational, which this subset doesn't have)
+        a, b = _exact_value(self), _exact_value(other)
+        if a is NotImplemented or b is NotImplemented:
+            return NotImplemented
+        if a is None or b is None:
+            raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
+                                      "sympy, which covers %s" % _COVERED)
+        return op(a, b)
+
+    def __lt__(self, other):
+        return self._order(other, lambda a, b: a < b)
+
+    def __le__(self, other):
+        return self._order(other, lambda a, b: a <= b)
+
+    def __gt__(self, other):
+        return self._order(other, lambda a, b: a > b)
+
+    def __ge__(self, other):
+        return self._order(other, lambda a, b: a >= b)
 
     def __round__(self, n=None):
         # (an exact number rounds half to even, as SymPy's: round(Rational(1, 3), 4) is 0.3333 and
@@ -1189,8 +1496,8 @@ def _neg(x):
 
 
 def _gen_key(g):
-    """The order of generators: symbols and powers of a symbol by the
-    symbol's name and the exponent, then anything else."""
+    """The order of generators in a sum's terms: symbols and powers of a
+    symbol by the symbol's name and the exponent, then anything else."""
     if g.is_symbol():
         return (1, str(g), 1.0, 0)
     if _opname(g) == "pow":
@@ -1199,6 +1506,85 @@ def _gen_key(g):
             v = _num(x)
             return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
     return (2, str(g), 0.0, 0)
+
+
+def _term_gen_key(g):
+    """The order of a sum's generators as SymPy's sort key reads its terms:
+    symbolic ones by the whole sort key (X**Y before Y), numeric ones (sqrt(2))
+    after them, as SymPy keeps a number-valued term with the constant."""
+    return (2 if not g.variables() else 1, _factor_key(g))
+
+
+def _factor_key(g):
+    """The order of a product's factors: SymPy's sort key (symbols by name
+    and exponent, (X - 1) before (X + 2), (X*Y)**0.5 before (X + 1), 2**(1/3)
+    first), then anything without one by its text."""
+    k = _expr_sort_key(g)
+    return (1, k) if k is not None else (2, str(g))
+
+
+_KEY_CACHE = {}
+
+
+def _expr_sort_key(e):
+    """SymPy's default_sort_key of e (Expr.sort_key: the class of e without
+    its numeric coefficient, its arguments' keys, the exponent's key, the
+    coefficient), for numbers, symbols, and sums, products and powers of
+    them; None for anything else (a function).  Memoized by e's exact
+    serialized form."""
+    # (by the engine's own serialized form, exact for floats too: 0.5 and 0.5000000000000001 print alike)
+    r = getattr(e, "_s", None) or repr(e)
+    if r in _KEY_CACHE:
+        return _KEY_CACHE[r]
+    if len(_KEY_CACHE) > 4096:
+        _KEY_CACHE.clear()
+    k = _expr_sort_key_of(e)
+    _KEY_CACHE[r] = k
+    return k
+
+
+def _expr_sort_key_of(e):
+    k = _kind(e)
+    if k == "num":
+        return _sort_key(e)
+    coeff, factors = 1, [e]
+    if k == "mul":
+        factors = [f for f in e.operands() if _kind(f) != "num"]
+        c = _mul_coeff(e)
+        if c is not None:
+            coeff = _sort_key(c)[3]
+    x = _ONE_KEY
+    if len(factors) == 1:
+        expr = factors[0]
+        if _kind(expr) == "pow":
+            expr, ex = expr.operands()
+            x = _expr_sort_key(ex)
+            if x is None:
+                return None
+        kind = _kind(expr)
+        if kind in ("num", "sym"):
+            # (an atom: its name, 2**(1/3) by '2' as a Number, X by 'X')
+            cls = (1, 0, "Number") if kind == "num" else (2, 0, "Symbol")
+            return (cls, (1, (str(expr),)), x, coeff)
+        if kind == "add":
+            # (its terms in SymPy's own order, generators by the whole sort key, X**Y before Y, as its key reads
+            # them; the printed order stays the printer's)
+            cls, args = (3, 1, "Add"), [_expr_sort_key(t) for t in _ordered_terms(expr, _term_gen_key)]
+        elif kind == "mul":
+            # (a product as a power's base keeps its numbers among its factors, as as_ordered_factors)
+            cls, args = (3, 0, "Mul"), _sorted_keys(expr.operands())
+        else:
+            return None
+    else:
+        cls, args = (3, 0, "Mul"), _sorted_keys(factors)
+    if args is None or None in args:
+        return None
+    return (cls, (len(args), tuple(args)), x, coeff)
+
+
+def _sorted_keys(factors):
+    ks = [_expr_sort_key(f) for f in factors]
+    return None if None in ks else sorted(ks)
 
 
 def _monomial(t):
@@ -1239,14 +1625,15 @@ def _monomial(t):
     return m
 
 
-def _ordered_terms(e):
+def _ordered_terms(e, gen_key=None):
     terms = list(e.operands())
     mons = [_monomial(t) for t in terms]
     gens = {}
     for m in mons:
         for s, (g, k) in m.items():
             gens[s] = g
-    order = sorted(gens, key=lambda s: _gen_key(gens[s]))
+    gen_key = gen_key or _gen_key
+    order = sorted(gens, key=lambda s: gen_key(gens[s]))
     keyed = [(tuple(m[s][1] if s in m else 0 for s in order), i) for i, m in enumerate(mons)]
     keyed.sort(key=lambda p: p[0], reverse=True)
     out = [terms[i] for _, i in keyed]
@@ -1376,8 +1763,8 @@ class _Printer(object):
                         den.append((b, x))
                         continue
             num.append((b, x))
-        num.sort(key=lambda p: _gen_key(p[0]))
-        den.sort(key=lambda p: _gen_key(p[0]))
+        num.sort(key=lambda p: _factor_key(p[0]))
+        den.sort(key=lambda p: _factor_key(p[0]))
         return c, num, den
 
     def factor_str(self, item):
@@ -1414,7 +1801,12 @@ class _Printer(object):
             cn, cd = c
         else:
             cn, cd = c, 1
-        nums = [self.factor_str(f) for f in num]
+        if self.latex and den and len(num) == 1 and _is_one(num[0][1]) and _is_one(cn):
+            # (a lone numerator needs no parentheses in \\frac, as SymPy's: \\frac{X + 1}{Y - 5}, as its
+            # denominator; rendered once)
+            nums = [self.expr(num[0][0])]
+        else:
+            nums = [self.factor_str(f) for f in num]
         if self.latex and len(den) == 1 and _is_one(den[0][1]) and cd == 1:
             dens = [self.expr(den[0][0])]
         else:

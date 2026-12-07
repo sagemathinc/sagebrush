@@ -148,6 +148,25 @@ try {
     git(["checkout", "-q", "-f", "master"]);
     reset();
   }
+  // 5b. newest-wins (#5763): an older run touches nothing; a lease lost to a newer run stops as superseded; a lease lost
+  // to an older run, while still the head, pushes again
+  {
+    reset();
+    const NEWER = "9".repeat(40);
+    const { gh, calls } = ghWith([]);
+    const before = branch();
+    const r = stampCommit({ root: repo, env, git, gh, stamp: level8, master: () => NEWER });
+    ok(r.action === "superseded" && calls.length === 0 && branch() === before && git(["rev-parse", "HEAD"]) === sha, "no longer master's head: superseded, nothing stamped, called or pushed");
+    const moveOnce = (to) => { let moved = false; return (args) => { if (!moved && args[0] === "push" && args.some((a) => a.startsWith("--force-with-lease="))) { moved = true; git(["push", "-q", "--force", "origin", `${to}:refs/heads/${STAMP_BRANCH}`]); } return git(args); }; };
+    reset();
+    let n = 0;
+    const r2 = stampCommit({ root: repo, env, git: moveOnce(sha), gh: ghWith([]).gh, stamp: level8, master: () => (n++ < 1 ? sha : NEWER) });
+    ok(r2.action === "superseded" && branch() === sha, "the lease lost to a newer run: superseded, the newer write stays");
+    reset();
+    const r3 = stampCommit({ root: repo, env, git: moveOnce(sha), gh: ghWith([]).gh, stamp: level8, master: () => sha });
+    const mine = git(["rev-parse", "HEAD"]);
+    ok(r3.action === "queued" && branch() === mine, "the lease lost to an older run while still the head: pushed again, this run's stamp stays");
+  }
   // 6. refusals
   reset();
   refused(() => stampCommit({ root: repo, env: { ...env, GITHUB_EVENT_NAME: "pull_request" }, git, gh: ghWith([]).gh, stamp: level8 }), /only on a push to master/, "another event is refused");

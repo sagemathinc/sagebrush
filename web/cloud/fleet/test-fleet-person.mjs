@@ -48,7 +48,7 @@ const worker = (d1, bindings = { FLEET_AUD: AUD }, src = script) => new Miniflar
 const entry = execFileSync("bun", ["build", join(here, "worker.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const deployed = (d1, bindings = { FLEET_AUD: AUD, AUTH_PROVIDER: "local" }) => worker(d1, bindings, entry);
 const run = async (d, files) => { for (const f of files) for (const stmt of readFileSync(f, "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await d.prepare(stmt).run(); };
-const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"].map((m) => join(here, "migrations", m));
+const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0018_fleet_host_self_revocations.sql", "0019_fleet_host_liveness.sql"].map((m) => join(here, "migrations", m));
 const mf = worker(["FLEET_DB"]);
 const db = await mf.getD1Database("FLEET_DB");
 await run(db, FLEET_MIGRATIONS);
@@ -238,20 +238,20 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const expired = await sessionRow({ expires: nowS - 1 });
   ok((await real(live2, expired.token, "/api/fleet/v1/fleet")).status === 401, "P-1r: an expired session row: 401");
   // (and a session with no idle limit, whose end only the primary's own read checks, as no idle touch re-reads it: a
-  // 'legacy' session, counted where no provider is set)
+  // DEV /auth/dev ('dev') session, counted where no provider is set while DEV's gates are bound)
   {
-    const leg = deployed(["FLEET_DB", "SHARE_DB"], { FLEET_AUD: AUD });
+    const leg = deployed(["FLEET_DB", "SHARE_DB"], { FLEET_AUD: AUD, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" });
     await run(await leg.getD1Database("FLEET_DB"), FLEET_MIGRATIONS);
     const ldb = await leg.getD1Database("SHARE_DB");
     await run(ldb, shareMigrations().map((m) => m.path));
-    const legacyRow = async (expires) => {
+    const devRow = async (expires) => {
       const account = crypto.randomUUID(), token = randomBytes(32).toString("base64url");
       await ldb.prepare("INSERT INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, 'X', ?3, ?3)").bind(account, `${account}@example.com`, nowS).run();
-      await ldb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind) VALUES (?1, ?2, ?3, ?4, 'legacy')").bind(sha(token), account, nowS, expires).run();
+      await ldb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind) VALUES (?1, ?2, ?3, ?4, 'dev')").bind(sha(token), account, nowS, expires).run();
       return token;
     };
-    ok((await real(leg, await legacyRow(nowS - 1), "/api/fleet/v1/fleet")).status === 401, "P-1r: an expired session with no idle limit: 401");
-    const fresh = await real(leg, await legacyRow(nowS + 86400), "/api/fleet/v1/fleet");
+    ok((await real(leg, await devRow(nowS - 1), "/api/fleet/v1/fleet")).status === 401, "P-1r: an expired session with no idle limit: 401");
+    const fresh = await real(leg, await devRow(nowS + 86400), "/api/fleet/v1/fleet");
     ok(fresh.status === 404 && fresh.json?.error === "no_fleet", "P-1r: control, the same session unexpired: authenticated", fresh);
     await leg.dispose();
   }
@@ -474,6 +474,28 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const race = await Promise.all([pairOf(g), pairOf(g)]);
   ok(race.filter((p) => p.r.ok).length === 1 && race.filter((p) => p.r.refused === "limit").length === 1
     && (await all("SELECT COUNT(*) AS n FROM fleet_hosts WHERE fleet = ?1", g.fleet))[0].n === 64, "P-7: two pairings racing for the 64th slot: exactly one", race.map((p) => p.r));
+}
+
+// ---- P-7b: HOST_ROWS_MAX rows, each as large as a valid row can be, fit under FLEET_HOSTS_BYTES: the schema bounds a
+// certificate's text (fixed fields, a 32-byte name, the longest audience, the largest counts) and a revocation's (its
+// reason, 200 characters, each a control character, the costliest once escaped twice); the grant generation and the
+// self-revocation receipt at their largest. So a full fleet's host list is served, never a store fault.
+{
+  const f = await created(core.newId());
+  const MAX = Number.MAX_SAFE_INTEGER, LONG_AUD = "https://dev.sagebrush.space";
+  ok(AUD.length <= LONG_AUD.length, "P-7b: (no audience is longer than the one used here)");
+  for (let i = 0; i < W.HOST_ROWS_MAX; i++) {
+    const host = core.newId(), K = rand(32);
+    const cert = await core.seal("sb.host-cert.v1", f.sN, { fleet: f.fleet, aud: LONG_AUD, chain_seq: MAX, host, sign_key: K, enc_key: K, fingerprint: K, name: "a".repeat(32), at_ms: MAX }, f.N);
+    const rev = await core.seal("sb.revocation.v1", f.sN, { fleet: f.fleet, aud: LONG_AUD, chain_seq: MAX, what: "host", id: host, host, gen: MAX, at_ms: MAX, reason: "\u0001".repeat(200) }, f.N);
+    await exec("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?3, 1)", host, f.fleet, K);
+    await exec("INSERT INTO fleet_host_certs (fleet, host, cert, bytes) VALUES (?1, ?2, ?3, ?4)", f.fleet, host, rand(32), text(cert));
+    await exec("INSERT INTO fleet_revocations (fleet, kind, id, bytes) VALUES (?1, 'host', ?2, ?3)", f.fleet, host, text(rev));
+    await exec("INSERT INTO fleet_grants (fleet, host, gen, hash, bytes) VALUES (?1, ?2, ?3, ?4, '{}')", f.fleet, host, MAX, rand(32));
+    await exec("INSERT INTO fleet_host_self_revocations (fleet, host, sign_key, gen, at_ms) VALUES (?1, ?2, ?3, ?4, ?4)", f.fleet, host, K, MAX);
+  }
+  const r = await as(f.account, "/api/fleet/v1/hosts");
+  ok(r.status === 200 && r.json?.hosts?.length === W.HOST_ROWS_MAX && r.bytes.length < 1_048_576, `P-7b: ${W.HOST_ROWS_MAX} rows of the largest valid size: served (${r.bytes.length} bytes of 1048576)`, [r.status, r.bytes.length]);
 }
 
 // ---- P-8: /hosts/<id>/grants: the lineage, its cursors, and an in-order verification on the page's side

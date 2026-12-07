@@ -18,7 +18,7 @@ const hour = (v: unknown) => (v == null ? "–" : esc(new Date(Number(v) * 1000)
 const STYLE = "body{font:14px system-ui,sans-serif;margin:24px;color:#222}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:right}td.l,th.l{text-align:left}nav a{margin-right:12px}footer{margin-top:24px;color:#777;font-size:12px}";
 
 export function page(title: string, body: string, rowsRead: number | null): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)} · Sagebrush admin</title><style>${STYLE}</style></head><body><nav><a href="/admin">Overview</a><a href="/admin/accounts">Accounts</a><a href="/admin/activity">Activity</a><a href="/admin/health">Health</a><a href="/admin/log">Access log</a></nav><h1>${esc(title)}</h1>${body}<footer>No content or file names. Every page that shows an email is recorded in the access log.${rowsRead === null ? "" : ` D1 rows read for this page: ${num(rowsRead)}.`}</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)} · Sagebrush admin</title><style>${STYLE}</style></head><body><nav><a href="/admin">Overview</a><a href="/admin/accounts">Accounts</a><a href="/admin/activity">Activity</a><a href="/admin/health">Health</a><a href="/admin/log">Access log</a><a href="/admin/lti">LTI tool</a></nav><h1>${esc(title)}</h1>${body}<footer>No content or file names. Every page that shows an email is recorded in the access log.${rowsRead === null ? "" : ` D1 rows read for this page: ${num(rowsRead)}.`}</footer></body></html>`;
 }
 
 /** A refusal or a failure: no data at all. */
@@ -47,27 +47,27 @@ export interface AccountRow extends Row { account_id: string }
 export interface Who { emails: Map<string, string[]>; labels: Map<string, string[]> }
 const emailsOf = (who: Who, id: string) => { const e = who.emails.get(id) ?? []; return e.length ? e.map(esc).join("<br>") : "–"; };
 const labelsOf = (who: Who, id: string) => (who.labels.get(id) ?? []).map(esc).join("<br>");
-const accountRows = (rows: AccountRow[], sync: Map<string, Row>, tiers: Map<string, Row>, who: Who) => rows.map((r) => {
-  const s = sync.get(r.account_id), t = tiers.get(r.account_id);
-  return [`<a href="/admin/account/${esc(r.account_id)}">${esc(r.account_id)}</a>`, emailsOf(who, r.account_id), labelsOf(who, r.account_id), esc(t?.tier ?? "–"), r.deleting == null ? "active" : "deleting", time(r.created), time(r.last_login), hour(r.last_active), num(r.sessions), num(r.shares), bytes(r.shared_bytes), esc(s ? `${s.state} (gen ${s.generation})` : "off"), s ? bytes(s.claim_bytes) : "–"];
+const accountRows = (rows: AccountRow[], sync: Map<string, Row>, who: Who) => rows.map((r) => {
+  const s = sync.get(r.account_id);
+  return [`<a href="/admin/account/${esc(r.account_id)}">${esc(r.account_id)}</a>`, emailsOf(who, r.account_id), labelsOf(who, r.account_id), r.deleting == null ? "active" : "deleting", time(r.created), time(r.last_login), hour(r.last_active), num(r.sessions), num(r.shares), bytes(r.shared_bytes), esc(s ? `${s.state} (gen ${s.generation})` : "off"), s ? bytes(s.claim_bytes) : "–"];
 });
-const ACCOUNT_HEAD = ["account", "verified email", "labels", "tier (cached)", "state", "created", "last sign-in", "last active (UTC hour)", "sessions", "shares", "sharing bytes", "sync", "sync claim"];
+const ACCOUNT_HEAD = ["account", "verified email", "labels", "state", "created", "last sign-in", "last active (UTC hour)", "sessions", "shares", "sharing bytes", "sync", "sync claim"];
 /** The search form: POST only, so what is typed is never in a URL (r2 §4). `q` is echoed back escaped, never stored. */
 export function searchForm(q = "", page = 0): string {
   return `<form method="post" action="/admin/accounts/search"><label>Email contains <input name="q" maxlength="254" value="${esc(q)}"></label><input type="hidden" name="page" value="${esc(page)}"> <button>Search</button></form>`;
 }
 
-export function accounts(rows: AccountRow[], sync: Map<string, Row>, tiers: Map<string, Row>, who: Who, sort: string, pageNo: number, more: boolean): string {
+export function accounts(rows: AccountRow[], sync: Map<string, Row>, who: Who, sort: string, pageNo: number, more: boolean): string {
   const link = (k: string, label: string) => (k === sort ? `<b>${esc(label)}</b>` : `<a href="/admin/accounts?sort=${esc(k)}">${esc(label)}</a>`);
   const nav = `${pageNo > 0 ? `<a href="/admin/accounts?sort=${esc(sort)}&amp;page=${pageNo - 1}">previous</a> ` : ""}${more ? `<a href="/admin/accounts?sort=${esc(sort)}&amp;page=${pageNo + 1}">next</a>` : ""}`;
-  return `${searchForm()}<p>Sort: ${link("active", "last active")} ${link("created", "created")} ${link("shared", "sharing bytes")} ${link("id", "id")}</p>${table(ACCOUNT_HEAD, accountRows(rows, sync, tiers, who), 3)}<p>${nav}</p>`;
+  return `${searchForm()}<p>Sort: ${link("active", "last active")} ${link("created", "created")} ${link("shared", "sharing bytes")} ${link("id", "id")}</p>${table(ACCOUNT_HEAD, accountRows(rows, sync, who), 3)}<p>${nav}</p>`;
 }
 
 /** A page of search results (r2 §4): the next and previous pages are the same form again, with another page. */
-export function search(q: string, rows: AccountRow[], sync: Map<string, Row>, tiers: Map<string, Row>, who: Who, pageNo: number, more: boolean): string {
+export function search(q: string, rows: AccountRow[], sync: Map<string, Row>, who: Who, pageNo: number, more: boolean): string {
   const again = (p: number, label: string) => `<form method="post" action="/admin/accounts/search" style="display:inline"><input type="hidden" name="q" value="${esc(q)}"><input type="hidden" name="page" value="${esc(p)}"><button>${esc(label)}</button></form>`;
   const nav = `${pageNo > 0 ? again(pageNo - 1, "previous") + " " : ""}${more ? again(pageNo + 1, "next") : ""}`;
-  return `${searchForm(q)}${rows.length ? table(ACCOUNT_HEAD, accountRows(rows, sync, tiers, who), 3) : "<p>No account has a verified email containing that.</p>"}<p>${nav}</p>`;
+  return `${searchForm(q)}${rows.length ? table(ACCOUNT_HEAD, accountRows(rows, sync, who), 3) : "<p>No account has a verified email containing that.</p>"}<p>${nav}</p>`;
 }
 
 /** The access log (r2 §5): views, by whom and when, and how many accounts each showed; or the views that showed one
@@ -80,11 +80,11 @@ export function log(rows: Row[], account: string | null, pageNo: number, more: b
   return `${account ? `<p>The views that showed account ${esc(account)}.</p>` : ""}${rows.length ? table(head, body, 3) : "<p>Nothing recorded.</p>"}<p>${nav}</p>`;
 }
 
-export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row | null, tier: Row | null, usage: Row | null, purges: Row[], syncReqs: Row[], usageNote: string): string {
+export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row | null, usage: Row | null, purges: Row[], syncReqs: Row[], usageNote: string): string {
   const ret = usage?.retention as Row | undefined;
   const signIns = ids.length ? table(["provider", "verified email", "added", "last used"], ids.map((i) => [esc(provider(i.issuer)), esc(i.email ?? "–"), time(i.created), time(i.last_used)])) : "<p>No sign-in method recorded.</p>";
   return `${table(["", "value"], [
-    ["account", esc(r.account_id)], ["labels", labels.length ? labels.map(esc).join("<br>") : "–"], ["tier (cached)", tier ? `${esc(tier.tier ?? "–")} at ${time(tier.fetched)}` : "–"], ["state", r.deleting == null ? "active" : "deleting"],
+    ["account", esc(r.account_id)], ["labels", labels.length ? labels.map(esc).join("<br>") : "–"], ["state", r.deleting == null ? "active" : "deleting"],
     ["created", time(r.created)], ["last sign-in", time(r.last_login)], ["last active (UTC hour)", hour(r.last_active)], ["live sessions", num(r.sessions)],
     ["shares", num(r.shares)], ["sharing bytes", bytes(r.shared_bytes)], ["sync", sync ? esc(`${sync.state} (gen ${sync.generation})`) : "off"], ["sync claim", sync ? bytes(sync.claim_bytes) : "–"],
   ])}<h2>Sign-in methods</h2>${signIns}<h2>Sync usage</h2>${usage ? table(["", "value"], [

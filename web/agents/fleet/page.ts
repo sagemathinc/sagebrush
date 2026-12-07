@@ -41,6 +41,11 @@ const T = {
   revocationBad: (code: string) => `A revocation of this host was given but didn't verify (${code}). Nothing about this host is shown.`,
   tooLarge: "The fleet service sent more than this page reads. Nothing here was trusted.",
   revoked: "revoked",
+  // (the service's own word that a host is gone, unsigned: shown grey, with why in its tooltip)
+  expired: "expired",
+  goneExpired: (at: string) => `The fleet service revoked this host on ${at}: it had made no signed request for more than 24 hours. Pairing it again needs your approval. (The service's word, not a signed revocation.)`,
+  goneStopped: (at: string) => `This host revoked its own pairing when it stopped, on ${at}. (The service's word, not a signed revocation.)`,
+  goneService: "The fleet service says this host's pairing is revoked. (The service's word, not a signed revocation.)",
   grantBad: (code: string) => `its grant didn't verify (${code})`,
   newerBad: (code: string) => `a newer grant didn't verify (${code})`,
   newerTier: "a newer grant, signed by a browser device, can't be checked under your fleet's current rule that widening needs the Sagebrush app",
@@ -140,6 +145,8 @@ type HostView = Readonly<{
   name: string;
   fingerprint: string;
   revoked: boolean;
+  /** No verified revocation, but the service says the pairing is revoked: why, and when (unsigned). */
+  gone: { why: "expired" | "stopped" | "service"; at: number | null } | null;
   grant: { gen: number; notBefore: number; notAfter: number | null; agents: readonly any[] } | null;
   grantRefused: string | null;
   /** The grants couldn't all be read (a page that failed to load, or more than this page reads): unresolved. */
@@ -182,7 +189,7 @@ function startOf(text: string): number {
 }
 
 async function verifyHost(ctx: FleetCtx, chain: Chain, h: HostRow): Promise<HostView> {
-  const base = { host: h.host, cert: null, certRefused: null, name: "", fingerprint: "", revoked: false, grant: null, grantRefused: null, grantUnresolved: false, ackGen: null, narrowing: false, anchoredAt: null, refusedWhat: "cert" as const };
+  const base = { host: h.host, cert: null, certRefused: null, name: "", fingerprint: "", revoked: false, gone: null, grant: null, grantRefused: null, grantUnresolved: false, ackGen: null, narrowing: false, anchoredAt: null, refusedWhat: "cert" as const };
   let cert: HostCert;
   try { cert = await verifyHostCert(ctx, chain, h.cert); } catch (e) { return { ...base, certRefused: codeOf(e) }; }
   const body = cert.body as { host: string; name: string };
@@ -192,6 +199,8 @@ async function verifyHost(ctx: FleetCtx, chain: Chain, h: HostRow): Promise<Host
   if (h.revocation) {
     try { await verifyHostRevocation(ctx, chain, h.host, h.revocation); v.revoked = true; } catch (e) { return { ...base, certRefused: codeOf(e), refusedWhat: "revocation" }; }
   }
+  // (the service's unsigned word that the pairing is gone: it can only mark a host as gone, never vouch for one)
+  if (!v.revoked && h.revoked) v.gone = h.expired_ms !== null ? { why: "expired", at: h.expired_ms } : h.stopped_ms !== null ? { why: "stopped", at: h.stopped_ms } : { why: "service", at: null };
   // (the host's accepted grants, read whole (oldest first), then verified as the host accepted them, from an ANCHOR: the
   //  newest grant that verifies on its own (against nothing: typically the regrant a device's removal makes, or any
   //  grant a native device signed). From there each next grant is verified against the previous VERIFIED one, so a
@@ -284,6 +293,13 @@ const tabs = (on: "device" | "hosts" | "submit", fleet = true) => el("nav", { cl
 // ---- Submit a signed entry: read the line, verify it against the fleet as this page knows it, show it from its typed
 //  fields, and post its exact bytes only when the person confirms, after checking it once more against a fresh load
 const whyText = (code: string) => T.why[code] ?? T.notVerified(code);
+/** The grey label for a host the service says is gone, its reason in the tooltip. */
+const goneLabel = (h: HostView, tag: "span" | "p") => {
+  if (!h.gone) return null;
+  const at = h.gone.at === null ? "" : new Date(h.gone.at).toLocaleString();
+  const title = h.gone.why === "expired" ? T.goneExpired(at) : h.gone.why === "stopped" ? T.goneStopped(at) : T.goneService;
+  return el(tag, { className: "gone", textContent: h.gone.why === "expired" ? T.expired : T.revoked, title });
+};
 const when = (t: number) => { const m = Math.round((src.now() - t) / 60_000); return m <= 0 ? "just now" : `${m} min ago`; };
 function summary(s: Submittable) {
   const tier = (t: string) => (t === "native" ? T.tierNative : T.tierBrowser);
@@ -462,7 +478,7 @@ function hostsView(l: Loaded) {
     list.append(el("li", { className: "host" },
       el("a", { href: `#host/${h.host}`, className: "name", textContent: V.bounded(h.name) }), " ",
       el("code", { className: "fp", textContent: h.fingerprint }), " ",
-      h.revoked ? el("span", { className: "revoked", textContent: T.revoked }) : null,
+      h.revoked ? el("span", { className: "revoked", textContent: T.revoked }) : goneLabel(h, "span"),
       el("p", { className: "grant", textContent: grantLine(h) })));
     (list.lastElementChild as HTMLElement).dataset.host = h.host;
   }
@@ -484,7 +500,7 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   const r = V.readHostReport(raw, id, now);
   const head = el("div", { className: "card" },
     el("h2", { textContent: V.bounded(h.name) }), el("code", { className: "fp", textContent: h.fingerprint }),
-    h.revoked ? el("p", { className: "revoked", textContent: T.revoked }) : null,
+    h.revoked ? el("p", { className: "revoked", textContent: T.revoked }) : goneLabel(h, "p"),
     el("p", { className: "grant", textContent: grantLine(h) }),
     reportBox(r, row("health", V.healthShown(r)), ...(r.kind === "report" && !r.stale && r.reasons.length ? [row("reasons", r.reasons.join(", "))] : [])));
   const agents = el("ul", { className: "agents" });
