@@ -482,6 +482,12 @@ try {
     await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
     await click("Save outline");
     ok(await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000), "...until a save of it is written");
+    // (A's template left open as the page shows B: Save outline writes nothing into B and says why)
+    const beforeB = await saved();
+    await show("doc-b");
+    await click("Save outline");
+    t = await noteT();
+    ok(/Not saved: the page now shows another notebook/.test(t) && !/Saved in this notebook/.test(t) && (await saved()) === beforeB, `a template left open as the page shows another notebook saves nothing into it, and says so: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
   }

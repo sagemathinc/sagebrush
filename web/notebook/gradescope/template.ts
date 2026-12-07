@@ -186,6 +186,12 @@ export async function openTemplate(host: Host): Promise<void> {
       draw();
       return false;
     }
+    if (nb.store !== mineStore) {
+      // (the page shows another document than this dialog's: its outline would be written into that one)
+      problem = "Not saved: the page now shows another notebook. Open the Gradescope template again from it.";
+      draw();
+      return false;
+    }
     failed.delete(mine);
     nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
     const key = {};
