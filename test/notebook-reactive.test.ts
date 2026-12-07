@@ -914,3 +914,13 @@ test("a reader whose other input is a stale manual cell waits for it: kept, and 
   assert.deepEqual(nb.log.filter((e) => !e.startsWith("forget:")), ["c1", "c3"]);
   assert.ok(!nb.r.stale.has("c3"));
 });
+
+test("mutation tracking: moving updaters reruns the family in the new order, and the readers (B1301 #5)", async () => {
+  const nb = notebook(["v = []", "v.append(1)", "v.append(2)", "print(v)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  nb.move(2, 1);
+  const rep = await nb.r.reordered();
+  assert.deepEqual(rep.ran, ["c0", "c2", "c1", "c3"]);
+});
