@@ -523,7 +523,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   v.visit(tree);
   const top = v.blocks[0];
   // (a cell that binds var or function itself calls its own, which binds nothing)
-  const injectedAt = opts.mode === "sage" ? sageInjected(tree, new Set(["var", "function"].filter((n) => top.defs.has(n)))) : new Map<string, number>();
+  const injectedAt = opts.mode === "sage" ? sageInjected(tree) : new Map<string, number>();
   const injected = [...injectedAt.keys()];
   const defs = new Set([...top.defs].filter((n) => !isLocal(n)));
   // (the names only var() or function() binds: soft definitions, which yield to an ordinary one in another cell and
@@ -692,13 +692,17 @@ const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 // sets no global) it binds the cell's own _x, renamed as the cell's other
 // private names are.  In place, in pyparse's tree.
 function privateVars(tree: Node): void {
-  tree.body = tree.body.map((st: any) => {
+  // (a var the cell binds itself, from that statement on, is the cell's own: not rewritten)
+  let shadowed = false;
+  tree.body = tree.body.flatMap((st: any) => {
+    const was = shadowed;
+    if (topBinds(st).has("var")) shadowed = true;
     // (the call alone, or its value assigned: the private names bound too, as the cell's own)
     const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
-    if (call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return st;
-    if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return st;
+    if (was || call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return [st];
+    if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
     const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
-    if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return st;
+    if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
     const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
     const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
     const target = names.length === 1 ? name(names[0]) : { _type: "Tuple", elts: names.map(name), ctx: { _type: "Store" }, ...pos };
@@ -706,20 +710,49 @@ function privateVars(tree: Node): void {
     // (one string: SR.var('a b') gives a tuple for several names; keywords
     // such as domain= kept)
     const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
-    const targets = st._type === "Assign" ? [...st.targets, target] : st._type === "AnnAssign" ? [st.target, target] : [target];
-    return { _type: "Assign", targets, value: { ...call, func, args: [arg] }, type_comment: null, ...pos };
+    const value = { ...call, func, args: [arg] };
+    // (annotated: the names bound first, then the annotated target from them, its annotation kept)
+    if (st._type === "AnnAssign") {
+      const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
+      const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
+      return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
+    }
+    const targets = st._type === "Assign" ? [...st.targets, target] : [target];
+    return [{ _type: "Assign", targets, value, type_comment: null, ...pos }];
   });
+}
+
+// The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
+// or function, from the statement that binds it on.
+function topBinds(st: Node): Set<string> {
+  const out = new Set<string>();
+  const target = (t: Node): void => {
+    if (!t) return;
+    if (t._type === "Name") out.add(t.id);
+    else if (t._type === "Tuple" || t._type === "List") t.elts.forEach(target);
+    else if (t._type === "Starred") target(t.value);
+  };
+  if (st._type === "Assign") st.targets.forEach(target);
+  else if (st._type === "AnnAssign" || st._type === "AugAssign") target(st.target);
+  else if (st._type === "FunctionDef" || st._type === "AsyncFunctionDef" || st._type === "ClassDef") out.add(st.name);
+  else if (st._type === "Import" || st._type === "ImportFrom") for (const a of st.names) out.add(a.asname ?? a.name.split(".")[0]);
+  else if (st._type === "For" || st._type === "AsyncFor") target(st.target);
+  return out;
 }
 
 // The names a Sage cell's top-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
 // bind in the notebook's namespace, with the index of the first statement that binds each: the call alone, or its
 // value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or
-// function the cell binds itself (`shadowed`).
-function sageInjected(tree: Node, shadowed: Set<string>): Map<string, number> {
+// function the cell has bound itself in an earlier statement.
+function sageInjected(tree: Node): Map<string, number> {
   const out = new Map<string, number>();
+  // (a var or function the cell binds itself, from that statement on: its own, binding nothing)
+  const shadowed = new Set<string>();
   tree.body.forEach((st: Node, i: number) => {
     const call = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
-    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || shadowed.has(call.func.id)) return;
+    const was = new Set(shadowed);
+    for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
+    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || was.has(call.func.id)) return;
     const strs = call.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
     for (const a of strs) {
       if (a._type !== "Constant" || typeof a.value !== "string") continue;

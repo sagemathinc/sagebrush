@@ -319,19 +319,33 @@ export class NotebookGraph {
       childrenOf.get(p)!.add(c);
       parentsOf.get(c)!.add(p);
     };
-    // (ours: a name only Sage's var() or function() binds in a cell (its analysis's injects) is a soft definition: it
-    // yields to an ordinary definition in another cell, which alone defines the name then, and soft ones never
-    // conflict with each other, as running the cells in page order rebinds the name each time)
+    // (ours: a name only Sage's var() or function() binds in a cell (its analysis's injects) is a soft definition:
+    // with at most one ordinary definition beside it, nothing conflicts, and each reader takes the name from the
+    // nearest definer above it on the page, as running the cells in page order rebinds it each time (none above:
+    // from the ordinary one, else from all); beside two ordinary ones, it yields to them)
     const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
+    const page = new Map(ids.map((id, i) => [id, i]));
+    const nearest = new Set<string>();
     if (!this.strict) for (const [name, ds] of definers) {
+      if (!ds.some((d) => soft(d, name))) continue;
       const hard = ds.filter((d) => !soft(d, name));
-      if (hard.length && hard.length < ds.length) definers.set(name, hard);
+      if (hard.length > 1) definers.set(name, hard);
+      else nearest.add(name);
     }
     for (const [name, ds] of definers) {
       const rs = readers.get(name);
+      if (nearest.has(name)) {
+        for (const r of rs ?? []) {
+          let best: string | undefined;
+          for (const d of ds) if (d !== r && page.get(d)! < page.get(r)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
+          const hard = ds.filter((d) => !soft(d, name) && d !== r);
+          for (const d of best !== undefined ? [best] : hard.length ? hard : ds) edge(d, r);
+        }
+        continue;
+      }
       // (ours: the same import in several cells defines the same thing)
       const what = ds.map((d) => this.nodes.get(d)!.analysis?.imports?.get(name));
-      const sameImport = !this.strict && ((what[0] !== undefined && what.every((w) => w === what[0])) || ds.every((d) => soft(d, name)));
+      const sameImport = !this.strict && what[0] !== undefined && what.every((w) => w === what[0]);
       if (ds.length > 1 && (this.strict || rs) && !sameImport) {
         for (const d of ds) addError(d, { kind: "multiple-definition", name, cells: ds.filter((x) => x !== d) });
         // #1477: and on the cells reading it, which may be the ones that made it an error

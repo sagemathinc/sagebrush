@@ -19,4 +19,3 @@ foo3 = function('foo3')
 marker = foo3
 op = foo3(t).operator()
 print(foo3 is marker)
-

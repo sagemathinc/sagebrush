@@ -5079,9 +5079,11 @@ def function(name, nargs=None, latex_name=None, **kwds):
                 return _one("fun", _n, *[_expr(a)._s for a in args])
             f.__name__ = n
         out.append(f)
+    # (bound in __main__ only when the notebook's own code calls it, as Sage's interactive function() does: the
+    # library's own calls (an unevaluated laplace(), an operator()) bind nothing there)
     import sys
     main = sys.modules.get("__main__")
-    if main is not None:
+    if main is not None and sys._getframe(1).f_globals.get("__name__") == "__main__":
         for n, f in zip(names, out):
             if isinstance(n, str) and n.isidentifier():
                 setattr(main, n, f)
