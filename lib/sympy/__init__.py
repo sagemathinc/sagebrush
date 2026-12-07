@@ -71,10 +71,18 @@ class Float(float):
 
     def __new__(cls, x, digits=None, text=None):
         if cls is Float and isinstance(x, _Float53) and text is None:
-            if digits is not None and digits < 15:
-                # (SymPy's Float(z, n) holds z to n digits, a precision this Float doesn't model)
-                raise NotImplementedError("Float(%s, %s), a 53-bit Float at fewer digits, is not part of Sagebrush's "
-                                          "sympy, which covers %s" % (x, digits, _COVERED))
+            if digits is not None:
+                # (SymPy's digits: a string read as an integer ("15" is 15, "" refused), then the precision they
+                # make, mpmath's dps_to_prec; z held to any other than its 53 bits is a precision this Float
+                # doesn't model)
+                if isinstance(digits, str):
+                    if digits == "":
+                        raise ValueError("The null string can only be used when the number to Float is passed as "
+                                         "a string or an integer.")
+                    digits = int(digits)
+                if max(1, int(round((int(digits) + 1) * 3.3219280948873626))) != 53:
+                    raise NotImplementedError("Float(%s, %s), a 53-bit Float at another precision, is not part of "
+                                              "Sagebrush's sympy, which covers %s" % (x, digits, _COVERED))
             return x  # (its value whole; SymPy's Float(z, 15) is z)
         self = float.__new__(cls, x)
         self._digits = digits
@@ -258,14 +266,31 @@ def _float53_subs(self, *args):
         pairs = list(args[0])
     else:
         raise TypeError("subs takes (old, new), a list of (old, new) pairs or a dict")
+    if len(args) == 1 and isinstance(args[0], (dict, set, frozenset)):
+        # (SymPy's order for a dict: more nodes first, a Float counting half of one, so every other key comes first
+        # (none equal to a Float, each leaves z as it is), then the Float keys by value; an infinite new value
+        # first. z.subs({z: x, x: 2}) is x)
+        def value(o):
+            v = _float53_value(o) if isinstance(o, float) else None
+            return (0, v) if v is not None else (1, 0)
+        floats = sorted((p for p in pairs if isinstance(p[0], float)), key=lambda p: value(p[0]))
+        pairs = [p for p in pairs if not isinstance(p[0], float)] + floats
+        pairs = [p for p in pairs if _illegal_new(p[1])] + [p for p in pairs if not _illegal_new(p[1])]
     v = self
     for k, (old, new) in enumerate(pairs):
         if not isinstance(v, _Float53):
-            # (replaced already: the rest substituted into the new value, as SymPy chains them)
-            return v.subs(pairs[k:]) if hasattr(v, "subs") else v
+            # (replaced already: the rest substituted into the new value, as SymPy chains them; a 53-bit Float
+            # old is never in it, and is skipped: z.subs([(z, x), (z, y)]) is x)
+            rest = [p for p in pairs[k:] if not isinstance(p[0], _Float53)]
+            return v.subs(rest) if rest and hasattr(v, "subs") else v
         if v == old:
             v = sympify(new)
     return v
+
+
+def _illegal_new(new):
+    """Whether new is one SymPy's dict subs moves first: oo, -oo or nan (an infinite or NaN float here)."""
+    return isinstance(new, float) and not _finite(new)
 
 
 _Float53.subs = _float53_subs
@@ -618,7 +643,12 @@ def _int_op(name):
                 from fractions import Fraction
                 a, b = Fraction(int(self)), Fraction(other)
                 if name == "__floordiv__":
-                    return Integer(math.floor(a / b))
+                    # (w floored, then r = self - other*w in Float arithmetic: r equal to other carries one more,
+                    # Integer(2**1023 + 1) // Float(-2.0**1023) is -1)
+                    w = math.floor(a / b)
+                    if _round53(_round53(a) - _round53(b * _round53(Fraction(w)))) == b:
+                        w += 1
+                    return Integer(w)
                 r = _round53(a - math.floor(a / b) * b)
                 return Float(0.0) if r == 0 else _float53_from(r)
             try:

@@ -396,11 +396,12 @@ print(2**1024 / Float(2.0**1023), Float(2.0**1023) / 2**1024, z % 0, Float(Float
 ainf, xs2 = Float(float("inf")), Symbol("xs2")
 dz = divmod(Rational(1, 5*2**1022), Float(t)/5)
 print(z.subs([(z, xs2), (xs2, 2)]), Float(0.4) % 0, ainf % z, divmod(ainf, z), Integer(2**1024) % Float(3), Integer(2**1024) // Float(2.0**1023), dz[0], dz[1], ainf // z)
-for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambda: divmod(z, 0), lambda: Integer(2) * Float(1.7e308), lambda: z % Float(0), lambda: Float(0.5) % 0, lambda: Float(z, 1)):
+print(z.subs({z: xs, xs: 2}), z.subs({xs: 2, z: xs}), z.subs([(z, xs), (z, xs2)]), z.subs({z: 1.5, 1.5: ainf}), Integer(2**1023 + 1) // Float(-2.0**1023), Integer(3 * 2**1022 + 1) // Float(-2.0**1023), Float(z, "15") * Float(2.0**1023), Float(z, 15.5) == z)
+for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambda: divmod(z, 0), lambda: Integer(2) * Float(1.7e308), lambda: z % Float(0), lambda: Float(0.5) % 0, lambda: Float(z, 1), lambda: Float(z, "16"), lambda: Float(z, ""), lambda: Float(z, "x")):
     try:
         f()
-    except (NotImplementedError, ZeroDivisionError) as e:
-        print(type(e).__name__)  # (SymPy: 3.45157081893565e+310, 4.95095367581212e-616, ZeroDivisionError, 3.4e+308, ZeroDivisionError, ZeroDivisionError, 0.664062500000000)
+    except (NotImplementedError, ZeroDivisionError, ValueError) as e:
+        print(type(e).__name__)  # (SymPy: 3.45157081893565e+310, 4.95095367581212e-616, ZeroDivisionError, 3.4e+308, ZeroDivisionError, ZeroDivisionError, 0.664062500000000, 7.416912861690671e-309, ValueError, ValueError)
 `);
   assert.equal(out, [
     "1/10 0.00100000000000000 1/1000 1/2 2",
@@ -428,6 +429,7 @@ for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambd
     "0 2 True 4.34584737989688e-311 7.41691286169067e-309 6.58754194454995e-324",
     "2.00000000000000 0.500000000000000 7.41691286169067e-309 1.64688548613749e-324 True 0x1.4924924924924p-1 0x1.2aaaaaaaaaaaap+1",
     "2 0.400000000000000 nan (nan, nan) 1.00000000000000 2 0 4.45014771701440e-309 oo",
+    "xs xs xs 1.50000000000000 -1 -2 0.666666666666667 True",
     "NotImplementedError",
     "NotImplementedError",
     "ZeroDivisionError",
@@ -435,6 +437,9 @@ for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: v**2, lambd
     "ZeroDivisionError",
     "ZeroDivisionError",
     "NotImplementedError",
+    "NotImplementedError",
+    "ValueError",
+    "ValueError",
     "",
   ].join("\n"));
 });
