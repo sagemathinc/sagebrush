@@ -141,6 +141,16 @@ def _no_coercion(op, a, b):
     raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, _parent_name(a), _parent_name(b)))
 
 
+
+def _is_symbolic(x):
+    """Whether x is Sagebrush's own symbolic Expression (_sage_expr's), not a user's class of that name (by type(),
+    which a class can't misreport, as it can its __class__)."""
+    try:
+        from _sage_expr import Expression
+    except ImportError:
+        return False
+    return issubclass(type(x), Expression)
+
 class IntegerModRing_:
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -423,6 +433,15 @@ class IntegerModRing_:
             if all(v == 0 for v in x._c[1:]):
                 return self(x._c[0] if x._c else _F(0))
             raise TypeError("Unable to coerce %r to a rational" % (x,))
+        if tn == "Expression" and _is_symbolic(x):
+            # (a symbolic constant converts by its value, as in Sage: GF(3)(SR(1/2)) is 2, never int()'s
+            # truncation to 0; a non-numeric one, SR(pi), is Sage's TypeError; a user's own class of that name
+            # converts as any other object, by its _integer_ even if it has a pyobject())
+            try:
+                v = x.pyobject()
+            except TypeError:
+                raise TypeError("unable to convert %r to an element of %r" % (x, self))
+            return self(v)
         if hasattr(x, "lift") and not isinstance(x, (list, tuple)):
             return self(x.lift())
         if isinstance(x, float) or type(x).__name__ in ("RealNumberMP", "_RealLiteralMP"):
@@ -2309,6 +2328,10 @@ class FiniteField_ext:
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
             return self._reduce([int(GF(self._p)(c)) for c in x])
+        if type(x).__name__ == "Expression" and _is_symbolic(x):
+            # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
+            # look like a polynomial, and SR(1/2) became 2)
+            raise TypeError("unable to convert %r to %r" % (x, self))
         if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
