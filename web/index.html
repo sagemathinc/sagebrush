@@ -818,6 +818,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
+import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";

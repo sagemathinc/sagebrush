@@ -18,7 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
-import { PixelBudget, dataUrl, imageSize, pictureKey } from "../image-size.ts";
+import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
@@ -2214,9 +2214,11 @@ export function createNotebook(root, opts = {}) {
     const files = dt ? [...dt.files] : [];
     if (!files.length) return;
     if (!(e.type === "paste" && dt.getData("text/plain"))) { e.preventDefault(); e.stopPropagation(); }
-    void addImages(cell, files);
+    // (a paste's screen scale, read when it is made: a screenshot has that many pixels per CSS pixel; a dropped file
+    //  isn't a screenshot of this screen and keeps its pixel size)
+    void addImages(cell, files, e.type === "paste" ? (window.devicePixelRatio || 1) : 1);
   }
-  async function addImages(cell, files) {
+  async function addImages(cell, files, scale = 1) {
     if (files.length > IMAGES_AT_ONCE) return images.say(IMAGE_COPY.tooMany);
     const lines = [];
     // (the cell pasted into still shown, still Markdown: another document loaded takes it out of the page)
@@ -2235,12 +2237,57 @@ export function createNotebook(root, opts = {}) {
       const name = r.path.slice(r.path.lastIndexOf("/") + 1);
       imageUrls.put(r.path, u);
       cell.attachments = { ...(cell.attachments ?? {}), [name]: { [FILE_KEY]: r.path } };
-      lines.push(`![image](attachment:${name})`);
+      lines.push(imageLine(name, r.path, u, scale));
     }
     // (the cell may have gone, or stopped being Markdown, while the images were saved: the files stay, nothing is
     //  written into another cell)
     if (!lines.length || !still()) return;
     insertMd(cell, lines.join("\n\n"));
+  }
+  // The Markdown for a pasted image: Jupyter's `![image](attachment:<name>)`, or for a paste made on a HiDPI screen
+  // (scale, its devicePixelRatio when pasted, above 1) `<img src="attachment:<name>" alt="image" width="<w>">`, w its
+  // pixel width over that scale, so a screenshot shows at the size it was copied at on any screen (on a 2x screen it
+  // has twice the pixels of what was seen). Jupyter takes that form too. The width is read from the file's header,
+  // never decoded (so the decode limits hold and pastes keep their order); a header that can't be read keeps the
+  // plain form. (The pasted bytes don't say which screen they were captured on: a 1x screenshot pasted on a 2x screen
+  // shows at half its size, inherent to this rule, as the coordinator ruled; a PNG's pHYs density, which could tell,
+  // rarely survives the clipboard.)
+  function imageLine(name, path, bytes, scale) {
+    if (scale > 1) {
+      const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+      const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
+      const size = type ? imageSizeOf(type, bytes) : null;
+      // (a JPEG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored height)
+      const w = size && type === "image/jpeg" && jpegTurned(bytes) ? size.h : size?.w;
+      if (w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(w / scale))}">`;
+    }
+    return `![image](attachment:${name})`;
+  }
+  // Whether a JPEG's EXIF orientation (APP1 "Exif", tag 0x0112) turns it a quarter turn (values 5 to 8), as browsers
+  // draw it; false for none or anything that can't be read.
+  function jpegTurned(b) {
+    if (b[0] !== 0xff || b[1] !== 0xd8) return false;
+    for (let i = 2; i + 4 < b.length; ) {
+      if (b[i] !== 0xff) return false;
+      const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+      if (m === 0xff) { i++; continue; } // (a fill byte before a marker, as JPEG allows)
+      if (m === 0xda || m === 0xd9) return false;
+      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") {
+        const t = i + 10, le = b[t] === 0x49;
+        const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+        const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
+        const ifd = u32(4);
+        if (t + ifd + 2 > b.length) return false;
+        for (let k = 0, n = u16(ifd); k < n; k++) {
+          const e = ifd + 2 + k * 12;
+          if (t + e + 10 > b.length) return false;
+          if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 5 && v <= 8; }
+        }
+        return false;
+      }
+      i += 2 + len;
+    }
+    return false;
   }
   // Markdown put into a cell as the person would type it: at the caret of the block or editor being written in, else
   // after the cell's text (kept as it is, every space of it), then drawn; an input event, so it is saved and recorded.

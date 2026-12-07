@@ -102,6 +102,8 @@ function evaluate(cond, ctx) {
   const strings = [];
   e = e.replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'")) - 1}__`);
   e = e.replace(/needs\.changes\.outputs\.([a-z_]+)/g, (_, k) => `o(${JSON.stringify(k)})`)
+    // (the newest-* guards (#5763): this run's commit is master's head, as with one push at a time)
+    .replace(/needs\.newest-[a-z]+\.outputs\.newest/g, "'true'")
     .replace(/needs\.([a-z][a-z0-9-]*)\.result/g, (_, j) => `r(${JSON.stringify(j)})`)
     .replace(/github\.(event_name|ref|repository)/g, (_, k) => `g(${JSON.stringify(k)})`)
     .replace(/vars\.CI_RUNNER/g, '""')
@@ -144,9 +146,9 @@ function paths(event, files, env = {}) {
   return Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 }
 const github = (event_name) => ({ event_name, ref: event_name === "merge_group" ? "refs/heads/gh-readonly-queue/master/pr-1-x" : "refs/heads/master", repository: REPO });
-const PUSH_ONLY = new Set(["wasm-publish"]);
+const PUSH_ONLY = new Set(["wasm-publish", "newest-publish"]);
 // (web-sync: the deploy gate's seven shards only, the ones the DEV deploy requires of master's own run)
-const LIGHT = ["changes", "ci", "size-gate", "wasm-modules", "wasm-publish", "web-sync"];
+const LIGHT = ["changes", "ci", "newest-publish", "size-gate", "wasm-modules", "wasm-publish", "web-sync"];
 const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
 // (sample pushes: the runtime, web, the engine, a mode suite, prose, the CPython package's Python, a mix)
 for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/src/lib.rs"], ["magma-tests/x.m"], ["design/x.md"],

@@ -36,6 +36,7 @@ import { exitStatus } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
 import { rillCellSource, rillIsIncomplete } from "./rill";
+import { hostLiveData } from "./live-data-node";
 
 export type Mode = KernelMode;
 
@@ -531,6 +532,8 @@ export function kernelWorker(mode: Mode) {
     figures: () => figureMode,
     // (MATLAB: a function file, name.m, found on the path, as Python)
     ...matlabHostOps(),
+    // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+    live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
     display(bundle: Record<string, string>) {
       if (current === null) return false;
       flush();

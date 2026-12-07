@@ -22,7 +22,9 @@ export const AGENT = {
   version: "0.8.18",
   sha256: "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
 };
-export const agentUrl = (version) => `https://agents.sagebrush.cloud/agents/sagebrush-agent-${version}.tgz`;
+// (from sagebrush-releases, a bucket with no expiry, where scripts/agent-releases.mjs keeps every reviewed release: the
+//  agents host's copies sit in the preview bucket, whose 14-day lifecycle expired the pinned 0.8.16 on Dec 7 2026)
+export const agentUrl = (version) => `https://get.sagebrush.space/agent/sagebrush-agent-${version}.tgz`;
 // (the release's tarball as committed for the engine's remote-agent tests: used before any download, so the app's build
 //  doesn't depend on the agents host still serving it; checked against AGENT.sha256 like a download)
 export const agentFixture = (version) => fileURLToPath(new URL(`../../engine/py/fixtures/sagebrush-agent-${version}.tgz`, import.meta.url));
@@ -101,7 +103,8 @@ export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
     const part = archive + ".part";
     const fixture = agentFixture(AGENT.version);
     if (existsSync(fixture)) cpSync(fixture, part);
-    else execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
+    // (https only, also on a redirect: the SHA-256 check below is what makes the bytes safe, this keeps the transfer private)
+    else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
     const got = sha256(readFileSync(part));
     if (got !== AGENT.sha256) {
       rmSync(part, { force: true });

@@ -421,6 +421,32 @@ try {
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 5; }\n");
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: edited }), { root: repo, env: { ...run, GITHUB_SHA: edited }, gh }), /uncommitted changes/, "a checkout with another change: refused before writing");
 
+  // (#5763: each master push's run is its own, so an older run's wasm-pins can overlap a newer one's)
+  writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 35; }\n");
+  git("commit", "-qam", "an engine change, run 5");
+  git("push", "-q", "origin", "HEAD:refs/heads/master");
+  const shaL = git("rev-parse", "HEAD"), NEWER = "9".repeat(40);
+  const runL = { ...run, GITHUB_SHA: shaL, GITHUB_RUN_ID: "45" };
+  // (its commit no longer master's head at the start: superseded, nothing committed, called or pushed)
+  hub.calls = [];
+  hub.enableFails = false;
+  const branchBefore = gitIn(remote)("rev-parse", "refs/heads/pins/auto");
+  const s1 = pinCommit(artifact(runL), { root: repo, env: runL, gh, master: () => NEWER });
+  ok(s1.action === "superseded" && hub.calls.length === 0 && git("rev-parse", "HEAD") === shaL && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === branchBefore, "no longer master's head at the start: superseded, nothing committed, no GitHub call, pins/auto untouched");
+  // (a newer run writes pins/auto between this run's lease and its push; this run's commit is then no longer the head:
+  // its leased push fails, it stops as superseded, and the newer write stays)
+  const moveOnce = (to) => { let moved = false; return (args) => { if (!moved && args[0] === "push" && args.some((a) => a.startsWith("--force-with-lease="))) { moved = true; gitIn(repo)("push", "-q", "--force", "origin", `${to}:refs/heads/pins/auto`); } return gitIn(repo)(...args); }; };
+  let heads = 0;
+  const s2 = pinCommit(artifact(runL), { root: repo, env: runL, gh, git: moveOnce(sha3), master: () => (heads++ < 2 ? shaL : NEWER) });
+  ok(s2.action === "superseded" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === sha3 && s2.lines.some((l) => /moved and .* is no longer master's head.*superseded/.test(l)), "the lease lost to a newer run: superseded, the newer write stays on pins/auto");
+  git("reset", "-q", "--hard", shaL);
+  // (an older run moved pins/auto, and this run is still master's head: it reads the branch again and pushes again)
+  const s3 = pinCommit(artifact(runL), { root: repo, env: runL, gh, git: moveOnce(pin3), master: () => shaL });
+  const pinL = git("rev-parse", "HEAD");
+  ok(s3.action === "queued" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pinL && hub.prs[0].queued === pinL, "the lease lost to an older run while still the head: pushed again, this run's pin stays and is queued");
+  // (the head unreadable: proceeds as master did, its push still leased)
+  ok(String(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "master-newest.mjs"), "utf8")).includes("--force-with-lease=refs/heads/${branch}:${lease}"), "the push holds a lease on the branch head read at the check");
+
   // master is never pushed: neither this script nor the wasm-pins job has a push to master (C2)
   const here = dirname(fileURLToPath(import.meta.url));
   const script = readFileSync(join(here, "wasm-pin-commit.mjs"), "utf8");
