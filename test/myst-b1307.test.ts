@@ -160,4 +160,26 @@ test("B1307 #17, #18: a heading's text: a literal # kept, its Markdown read as t
   assert.equal(titleOf("# *Named* `C#` [here](x.md)\n"), "Named C# here");
   const { html } = one("(n)=\n## *Named* C#\n\nSee {ref}`n`.\n");
   assert.match(html, /data-myst-ref="n">Named C#<\/a>/);
+test("B1307 review: a deeply nested blockquote is indexed without recursing per level; nested boxes still counted", () => {
+  const deep = ">".repeat(6000) + " x\n";
+  assert.doesNotThrow(() => buildIndex([{ id: "a", text: deep }], 0));
+  const { idx } = one(`> > ${lemma("lem-a").trimEnd().split("\n").join("\n> > ")}\n\n${lemma("lem-b")}`);
+  assert.deepEqual(["lem-a", "lem-b"].map((l) => idx.labels.get(l)?.display), ["Lemma 1", "Lemma 2"]);
+});
+
+test("B1307 review: many unclosed double-backtick roles on one line render in linear time", () => {
+  const line = "{math}``a ".repeat(20000) + "\n";
+  const t = Date.now();
+  render(line, { myst: hook(buildIndex([{ id: "a", text: line }], 0), "a") });
+  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+});
+
+test("B1307 review: a heading's text in linear time, whatever its brackets, backticks, stars, spaces and hashes", () => {
+  for (const h of ["[".repeat(160000) + "](", "`".repeat(100000) + "a", "*".repeat(100000) + "a", "_a ".repeat(60000), " ".repeat(200000) + "x", "a" + " #".repeat(100000) + "x"]) {
+    const t = Date.now();
+    titleOf("# " + h + "\n");
+    assert.ok(Date.now() - t < 1000, `${JSON.stringify(h.slice(0, 6))}: ${Date.now() - t} ms`);
+  }
+  // (and what it reads stays: snake_case, a lone *, code and links as their text)
+  assert.equal(titleOf("# snake_case and a * b, **bold**, `x_y`, [l](u)\n"), "snake_case and a * b, bold, x_y, l");
 });
