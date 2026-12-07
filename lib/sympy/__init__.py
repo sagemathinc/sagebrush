@@ -904,6 +904,16 @@ def _subs1(e, o, n):
 
 def _subs_all(e, args):
     """Engine expression e with subs(*args) applied, as SymPy's subs."""
+    try:
+        return _subs_pairs(e, args)
+    except ValueError as x:
+        if "division by zero" not in str(x):
+            raise
+        # (a value at a pole: SymPy's zoo, (1/X).subs(X, 0), or its nan, (Y/X).subs([(X, 0), (Y, 0)]))
+        raise _subs_refused("at a pole (SymPy's zoo or nan)") from None
+
+
+def _subs_pairs(e, args):
     import itertools
     unordered = False
     if len(args) == 2:

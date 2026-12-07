@@ -112,6 +112,31 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
   ].join("\n"));
 });
 
+test("sympy: subs at a pole (SymPy's zoo or nan) is refused by name, not the engine's division error", () => {
+  const out = py(`
+from sympy import Matrix, Rational
+from sympy.abc import X, Y
+print((X/Y).subs(X, 0), (1/X).subs(X, 1), (X/(X - 1)).subs(X, 2))
+for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2).subs({X: 0}), lambda: (Y/X).subs([(X, 0), (Y, 0)]),
+          lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0)):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])
+`);
+  assert.equal(out, [
+    "0 1 2",
+    "subs at a pole (SymPy's zoo or nan)",
+    "subs at a pole (SymPy's zoo or nan)",
+    "subs at a pole (SymPy's zoo or nan)",
+    "subs at a pole (SymPy's zoo or nan)",
+    "subs at a pole (SymPy's zoo or nan)",
+    "subs at a pole (SymPy's zoo or nan)",
+    "subs at a pole (SymPy's zoo or nan)",
+    "",
+  ].join("\n"));
+});
+
 test("sympy facade: a dict's tied orders and Matrix index lists are bounded before any work (SEC review of b97f93e5)", () => {
   // (ten sums of one size would be 10! orders, refused before any is built; a 1 x 1 matrix indexed by two
   // 5000-entry lists would be 25 million entries, refused before they are built)
