@@ -97,6 +97,19 @@ test("updaters: cells mutating another cell's object run between its definer and
   assert.deepEqual(h.order(h.ids), ["c1", "c0", "c2"]);
 });
 
+test("a cell whose comprehension may define a name, and reads it: a reader above the first sure definer, a definer below it", () => {
+  // (above: after the sure definer, no conflict; below: a definition, as page-order scoping takes it)
+  const g = build(["items = []", "def f(a=[(x := i) for i in items]): pass\ny = x", "x = 5"], false);
+  assert.deepEqual(g.definers.get("x"), ["c2"]);
+  assert.equal(g.errors.size, 0);
+  const h = build(["items = []\nx = 5", "def f(a=[(x := i) for i in items]): pass\ny = x", "print(x)"], false);
+  assert.deepEqual(h.definers.get("x"), ["c0", "c1"]);
+  assert.deepEqual(h.errors.get("c2"), [{ kind: "multiple-definition", name: "x", cells: ["c0", "c1"], reading: true }]);
+  // (above a sure definer that reads the name itself, `z += 1`: a definition too, whose value it needs)
+  const k = build(["items = [1]", "def f(a=[(z := 3) for i in items]): pass\nprint(z)", "z += 1"], false);
+  assert.deepEqual(k.definers.get("z"), ["c1", "c2"]);
+});
+
 test("the same import in several cells is not a multiple definition", () => {
   const g = build(["import numpy as np", "import numpy as np\nx = np.zeros(3)", "print(np.pi)"], false);
   assert.equal(g.errors.size, 0);

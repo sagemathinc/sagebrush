@@ -150,6 +150,7 @@ export interface AnalysisView {
   readonly outputs?: SetView<string>;
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
+  readonly maybeDefs?: SetView<string>;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -165,6 +166,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.maybeDefs ? { maybeDefs: new SetView(a.maybeDefs) } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -298,6 +300,7 @@ export class NotebookGraph {
     const errorsOf = new Map<string, CellError[]>();
     const definers = new Map<string, string[]>();
     const readers = new Map<string, string[]>();
+    const maybeDefiners = new Map<string, string[]>();
     const deleters = new Map<string, string[]>();
     const updatersOf = new Map<string, string[]>();
     const addError = (id: string, e: CellError) => {
@@ -314,7 +317,9 @@ export class NotebookGraph {
       if (node.error) errorsOf.set(id, [node.error]);
       const a = node.analysis;
       if (!a) continue;
-      for (const n of a.defs) push(definers, n, id);
+      // (ours: a def the cell may not bind and reads, maybeDefs: set apart, a definition only where no cell surely
+      // defines it)
+      for (const n of a.defs) push(!this.strict && a.maybeDefs?.has(n) ? maybeDefiners : definers, n, id);
       // (ours: `except E as x` binds x, then deletes it: a definition, after
       // which x is gone, as in plain Python)
       if (!this.strict) for (const n of a.unbinds ?? []) if (!a.defs.has(n)) push(definers, n, id);
@@ -338,6 +343,24 @@ export class NotebookGraph {
       const hard = ds.filter((d) => !soft(d, name));
       if (hard.length > 1) definers.set(name, hard);
       else nearest.add(name);
+    }
+    // (a maybe-definition (a comprehension's `:=`): in a cell above the first sure one, the cell is a reader, after
+    // that cell (an edge the readers' give); such cells run in page order, and the other readers after them, as a
+    // binding, when made, is the last: edges found by the analysis's guess, so, as for files, one that would close a
+    // cycle is left out (Codex round 1 items 1, 3). Below it, or with no sure definer, a definer, as page-order
+    // scoping takes it (item 2); and so too above a sure one that reads the name itself (`x += 1`), which needs the
+    // value before it)
+    const maybeEdges: [string, string][] = [];
+    for (const [name, ms] of maybeDefiners) {
+      const first = [...(definers.get(name) ?? [])].sort((a, b) => page.get(a)! - page.get(b)!)[0];
+      const at = first !== undefined && !(readers.get(name) ?? []).includes(first) ? page.get(first)! : -1;
+      const above = ms.filter((m) => page.get(m)! < at).sort((a, b) => page.get(a)! - page.get(b)!);
+      if (above.length < ms.length) {
+        for (const m of ms) if (!above.includes(m)) push(definers, name, m);
+        definers.get(name)!.sort((a, b) => page.get(a)! - page.get(b)!);
+      }
+      for (let i = 0; i + 1 < above.length; i++) maybeEdges.push([above[i], above[i + 1]]);
+      for (const m of above) for (const r of readers.get(name) ?? []) if (!above.includes(r)) maybeEdges.push([m, r]);
     }
     for (const [name, ds] of definers) {
       const rs = readers.get(name);
@@ -374,6 +397,7 @@ export class NotebookGraph {
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
       }
     }
+    for (const [m, r] of maybeEdges) if (m !== r && !childrenOf.get(m)!.has(r) && !reaches(childrenOf, r, m)) edge(m, r);
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
       if (scc.length > 1) for (const id of scc) addError(id, { kind: "cycle", cells: scc });
     }

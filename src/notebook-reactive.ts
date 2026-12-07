@@ -659,7 +659,19 @@ export class Reactive {
     // says; still renamed if a later definition reads the one before it,
     // as `x += 1` does, which marimo's analysis does not count as a read)
     const unread = new Set<string>();
-    const conflicts = [...definers].filter(([n, ds]) => {
+    // (ours: the cells above the first one surely defining a name that may define it (a comprehension's `:=`) and
+    // read it are its readers, after it, not definitions to scope (the graph's maybeDefs), final round 1; one below
+    // it stays a definition to scope, whose store that may not run starts from the value before it, Codex round 1
+    // item 2)
+    const readsFirst = new Map<string, Set<string>>();
+    const order = [...sources.keys()];
+    const conflicts = [...definers].filter(([n, all]) => {
+      if (all.length < 2) return false;
+      const first = all.find((d) => !an.get(d)!.maybeDefs?.has(n));
+      // (not above one that reads the name itself, `x += 1`: it needs the value before it, as the graph has it)
+      const above = first !== undefined && !an.get(first)!.refs.has(n) ? all.filter((d) => order.indexOf(d) < order.indexOf(first)) : [];
+      if (above.length) readsFirst.set(n, new Set(above));
+      const ds = all.filter((d) => !above.includes(d));
       if (ds.length < 2) return false;
       const what = ds.map((d) => an.get(d)!.imports?.get(n));
       if (what[0] !== undefined && what.every((w) => w === what[0])) return false;
@@ -668,7 +680,7 @@ export class Reactive {
     }).map(([n]) => n).sort();
     const scoped = new Map<string, string>();
     for (const name of conflicts) {
-      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), soft: !!an.get(id) && softName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
+      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name) && !readsFirst.get(name)?.has(id), soft: !!an.get(id) && softName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
       const r = await this.host.rename({ name, cells, taken: [...taken] });
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
@@ -722,7 +734,8 @@ export class Reactive {
     // (the cells whose names go: remote approval forgets what was computed with them)
     const forgetCells = new Set<string>();
     const changed = new Set<string>();
-    // the names whose objects changed or deleted cells mutated, or deleted
+    // the names whose objects changed or deleted cells mutated, or deleted (or, ours, may have rebound: a maybeDefs
+    // reader's binding, which only its definer's rerun undoes, Codex round 1 item 4)
     const oldMutations = new Set<string>();
     // cells deleted elsewhere (no longer on the page) go as removed ones do
     for (const id of this.registered.keys()) if (!present.has(id) && !remove.includes(id)) remove = [...remove, id];
@@ -748,7 +761,7 @@ export class Reactive {
       if (!prev || prev.code === eff.get(id)) continue;
       changed.add(id);
       for (const c of this.graph.children(id)) oldChildren.add(c);
-      for (const n of [...(prev.analysis?.mutations ?? []), ...(prev.analysis?.deleted ?? []), ...(prev.analysis?.unbinds ?? [])]) oldMutations.add(n);
+      for (const n of [...(prev.analysis?.mutations ?? []), ...(prev.analysis?.deleted ?? []), ...(prev.analysis?.unbinds ?? []), ...(prev.analysis?.maybeDefs ?? [])]) oldMutations.add(n);
       // its old names go (unless it had an error, and so never ran this code)
       if (!this.errors.has(id)) for (const n of this.defsOf(id)) { forgetNow.add(n); forgetCells.add(id); }
     }
@@ -756,7 +769,7 @@ export class Reactive {
       if (!this.registered.has(id)) continue;
       changed.add(id);
       for (const c of this.graph.children(id)) oldChildren.add(c);
-      for (const n of [...(this.registered.get(id)!.analysis?.mutations ?? []), ...(this.registered.get(id)!.analysis?.deleted ?? []), ...(this.registered.get(id)!.analysis?.unbinds ?? [])]) oldMutations.add(n);
+      for (const n of [...(this.registered.get(id)!.analysis?.mutations ?? []), ...(this.registered.get(id)!.analysis?.deleted ?? []), ...(this.registered.get(id)!.analysis?.unbinds ?? []), ...(this.registered.get(id)!.analysis?.maybeDefs ?? [])]) oldMutations.add(n);
       if (!this.errors.has(id)) for (const n of this.defsOf(id)) { forgetNow.add(n); forgetCells.add(id); }
       this.registered.delete(id);
       this.stale.delete(id);
@@ -815,7 +828,7 @@ export class Reactive {
     // in place or deleted when it last ran is undone, as for a removed one)
     for (const id of transitioned) {
       const a = this.registered.get(id)?.analysis;
-      for (const n of [...(a?.mutations ?? []), ...(a?.deleted ?? []), ...(a?.unbinds ?? [])]) oldMutations.add(n);
+      for (const n of [...(a?.mutations ?? []), ...(a?.deleted ?? []), ...(a?.unbinds ?? []), ...(a?.maybeDefs ?? [])]) oldMutations.add(n);
     }
     const roots = new Set(ids.filter((id) => !errors.has(id)));
     const auto = new Set<string>([...oldChildren, ...noLongerErrors, ...rescoped]);
