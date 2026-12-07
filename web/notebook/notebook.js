@@ -24,6 +24,7 @@ import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
+import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
@@ -1487,7 +1488,7 @@ export function createNotebook(root, opts = {}) {
             analyses.set(key, opts.analyzer.analyze(code, mode).then((a) => {
               // (the analyzer failed, not the code: not kept, so that the next run asks again)
               if (a.error?.kind === "analyzer") analyses.delete(key);
-              return a.error ? a : { defs: new Set(a.defs), refs: new Set(a.refs), deleted: new Set(a.deleted), mutations: new Set(a.mutations ?? []), imports: new Map(a.imports ?? []), outputs: new Set(a.outputs ?? []), injects: new Set(a.injects ?? []) };
+              return a.error ? a : analysisFromWire(a);
             }));
           }
           return analyses.get(key);
@@ -1647,7 +1648,8 @@ export function createNotebook(root, opts = {}) {
     const info = await Promise.all(code.map(async (c) => {
       const a = await r.host.analyze(c.ta.value);
       if (!a.error) for (const n of [...a.defs, ...a.refs]) taken.add(n);
-      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), reads: !a.error && a.refs.has(name) };
+      // (soft: a name only var() or function() binds (injects), which the renamer does not start renaming at)
+      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), soft: !a.error && !!a.injects?.has(name), reads: !a.error && a.refs.has(name) };
     }));
     const sources = await opts.analyzer.rename({ name, cells: info, taken: [...taken], mode });
     if (!sources) return null;
