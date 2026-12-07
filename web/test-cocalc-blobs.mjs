@@ -73,8 +73,9 @@ for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.pn
 // #5398 item 2: CoCalc's site given as the page's own origin is never fetched from (crossorigin="anonymous" sends a
 // same-origin request's cookies): a placeholder, as off the entry
 {
-  const had = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const had = Object.getOwnPropertyDescriptor(globalThis, "location"), hadOrigin = Object.getOwnPropertyDescriptor(globalThis, "origin");
   const at = (origin) => Object.defineProperty(globalThis, "location", { configurable: true, value: { origin } });
+  const realm = (origin) => Object.defineProperty(globalThis, "origin", { configurable: true, value: origin });
   const pic = `/blobs/a.png?uuid=${U}`;
   at(CC);
   const own = cocalcBlobUrl(pic, CC), ownSpelled = cocalcBlobUrl(pic, "https://COCALC.ai:443");
@@ -83,7 +84,17 @@ for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.pn
   const other = cocalcBlobUrl(pic, CC);
   at("null");
   const opaque = cocalcBlobUrl(pic, CC);
+  // (Codex at 9db08993) the document's own origin decides, not its URL's: an about:blank or srcdoc frame of a page on
+  // CoCalc's origin has that origin (self.origin) under an about: URL; a document sandboxed by its own CSP is opaque
+  // ("null") under an https: URL
+  at("null"); realm(CC);
+  const inherited = cocalcBlobUrl(pic, CC);
+  at(CC); realm("null");
+  const sandboxed = cocalcBlobUrl(pic, CC);
+  if (hadOrigin) Object.defineProperty(globalThis, "origin", hadOrigin); else delete globalThis.origin;
   if (had) Object.defineProperty(globalThis, "location", had); else delete globalThis.location;
+  ok(inherited === null, "a frame that inherited CoCalc's origin (self.origin, under an about: URL): not fetched");
+  ok(sandboxed === `${CC}/blobs/a.png?uuid=${U}`, "a document sandboxed to an opaque origin (self.origin \"null\") under CoCalc's URL: shown, as before this change");
   ok(cocalcBlobUrl(pic, "https://cocalc.ai:99999") === null, "a CoCalc site whose port is out of range: not used, never a throw");
   ok(own === null && ownSpelled === null, "cocalcBlobs equal to the page's own origin (also spelled with case or :443): not fetched");
   ok(imgs(h).length === 0 && /class="cocalc-blob"/.test(h), "…the Markdown picture is CoCalc's placeholder there");

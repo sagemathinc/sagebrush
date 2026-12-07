@@ -93,11 +93,14 @@ const COCALC_BLOB = /^\/blobs\/(?!\.+\?)([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a
 const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
 // (whether `origin` is this page's own, as the browser compares them: by its parsed origin, so a case or default-port
 // spelling of the same one is the same; false outside a page; true for one that doesn't parse, a port over 65535, so
-// it is never used)
+// it is never used. "This page's own" is the document's actual origin, self.origin, not its URL's: an about:blank or
+// srcdoc frame has its parent's origin, and a document sandboxed by its own CSP an opaque one, "null", whatever its
+// URL says; location.origin only where there is no self.origin)
 const sameOrigin = (origin: string) => {
   let parsed: string;
   try { parsed = new URL(origin).origin; } catch { return true; }
-  const here = globalThis.location?.origin;
+  const own = (globalThis as { origin?: unknown }).origin;
+  const here = typeof own === "string" ? own : globalThis.location?.origin;
   return typeof here === "string" && here !== "null" && parsed === here;
 };
 /** A CoCalc pasted picture's address on CoCalc's site (`cocalcBlobs`), or null: not such a picture, or not on the entry,
