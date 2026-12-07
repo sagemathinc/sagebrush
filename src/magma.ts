@@ -1913,13 +1913,14 @@ class Parser {
         }
         const b1 = this.uses.length;
         const free = this.classify(b0, b1, [...p.py, ...p.optNames], "fn");
-        // (all of a call's values first: its text as the call was emitted)
+        // (all of a call's values first: its text as the call was emitted; the lambda bare in _m._func's
+        // arguments, so a func< > nests no deeper than its lambda alone)
         body = this.resolveUses(this.all(body), b0, b1);
         const caps = free.map((n) => this.capture(n, b0, b1));
         if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
-        return `_m._func((lambda ${sig.join(", ")}: ${body}), ${frameLabel(frame)}, ${frame.line}, ${JSON.stringify(p.names)})`;
+        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${JSON.stringify(p.names)})`;
       }
       this.fail("proc<...> is not supported yet");
     }
