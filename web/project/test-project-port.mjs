@@ -525,7 +525,7 @@ function session(opts = {}) {
   await t.port.settle();
   const waited = Date.now() - t0;
   ok(waited < 500 && t.port.pendingCount() === 1 && (await t.readAll("/course/hw1/result.txt")) === "saved", `a pause longer than the wait: settle returns (${waited} ms), the write still pending and readable`);
-  ok(JSON.stringify(waits) === JSON.stringify([["/course/hw1/result.txt"]]) && counts.at(-1) === 1, `…and said: still pending (${JSON.stringify(waits)}), the pending count ${counts.at(-1)}`);
+  ok(waits.length === 2 && waits.every((ps) => JSON.stringify(ps) === JSON.stringify(["/course/hw1/result.txt"])) && counts.at(-1) === 1, `…and said, at its first pause and when the wait ended (${JSON.stringify(waits)}), the pending count ${counts.at(-1)}`);
   const rm = await t.req("remove", { path: "/course/hw1/result.txt", folder: false, recursive: false });
   ok(rm.error === "EBUSY" && t.port.pendingCount() === 1, `…a removal meanwhile: EBUSY, the write kept (${rm.error})`);
   await new Promise((res) => setTimeout(res, 900));
