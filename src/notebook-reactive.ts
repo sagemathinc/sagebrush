@@ -789,8 +789,11 @@ export class Reactive {
     for (const id of errors.keys()) {
       if (!errorsBefore.has(id) && before.has(id) && !changed.has(id)) for (const n of this.defsOf(id)) if (!keepAlive.has(n)) { forgetNow.add(n); forgetCells.add(id); }
       this.stale.delete(id);
+      // (nor does it show a value: `_` below it comes from the cells that do, and its readers move: movedReaders)
+      this.shown.delete(id);
       this.host.status(id, { state: "error", errors: errors.get(id)!, ...(submitted.has(id) ? { submitted: true } : {}) });
     }
+    this.graph.setShown(this.shown);
     // names another valid cell still defines, as it last ran (#1477's write-only names), stay
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
@@ -907,6 +910,8 @@ export class Reactive {
     const forgetLater: string[] = [];
     const forgetLaterCells: string[] = [];
     const followUp = new Set<string>();
+    // (readers of `_`, `__`, `___` whose sources moved: noteShown)
+    const outFollow = new Set<string>();
     for (const id of order) {
       const isAuto = !required.has(id);
       if (stopped) {
@@ -980,7 +985,7 @@ export class Reactive {
           if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
         }
       }
-      this.noteShown(id, r, order, ran, followUp);
+      this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
       if (r.stopped) {
@@ -1005,11 +1010,18 @@ export class Reactive {
     }
     if (forgetLater.length) await this.host.forget(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
-    if (followUp.size && !stopped && !followAgain) {
-      // (one round: what it writes in turn is not followed again)
-      const more = [...this.graph.closure(followUp)].filter((id) => !this.errors.has(id));
-      const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
-      return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
+    const follow = this.followUps(followUp, outFollow, followAgain);
+    if (follow.size && !stopped) {
+      // (files: one round, what it writes in turn is not followed again; output names: again while their sources
+      //  move, which is always down the page, so it ends: followUps)
+      const more = [...this.graph.closure(follow)].filter((id) => !this.errors.has(id));
+      this.outRounds++;
+      try {
+        const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
+        return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
+      } finally {
+        this.outRounds--;
+      }
     }
     return this.report(ran, [...stale], failed, cancelled);
   }
@@ -1077,6 +1089,8 @@ export class Reactive {
     budget: number, all: boolean, followAgain: boolean): Promise<RunReport> {
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
     const followUp = new Set<string>();
+    // (readers of `_`, `__`, `___` whose sources moved: noteShown)
+    const outFollow = new Set<string>();
     let autoMs = 0, stopped = false;
     for (let k = 0; k < order.length; k++) {
       const id = order[k];
@@ -1109,7 +1123,7 @@ export class Reactive {
           if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
         }
       }
-      this.noteShown(id, r, order, ran, followUp);
+      this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
       if (r.stopped) {
@@ -1127,10 +1141,16 @@ export class Reactive {
       if (!r.ok) failed.push(id);
     }
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
-    if (followUp.size && !stopped && !followAgain) {
-      const more = [...this.graph.closure(followUp)].filter((id) => !this.errors.has(id));
-      const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
-      return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
+    const follow = this.followUps(followUp, outFollow, followAgain);
+    if (follow.size && !stopped) {
+      const more = [...this.graph.closure(follow)].filter((id) => !this.errors.has(id));
+      this.outRounds++;
+      try {
+        const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
+        return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
+      } finally {
+        this.outRounds--;
+      }
     }
     return this.report(ran, [...stale], failed, cancelled);
   }
@@ -1180,6 +1200,15 @@ export class Reactive {
 
   private cancelDescendants(id: string, block: { by: string; why: "exception" | "error" | "interrupted" }, blockedBy: Map<string, typeof block>, order: string[]): void {
     for (const d of this.graph.closure([id], { inclusive: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
+  }
+
+  // The cells a run's follow-up round runs: in the action's first round, the readers of files it wrote and of output
+  // names whose sources moved; in a follow-up round, output names' readers only (a reader's sources are the cells
+  // above it, so each round's readers are further down: it ends; the bound is a guard).
+  private outRounds = 0;
+  private followUps(files: Set<string>, outs: Set<string>, followAgain: boolean): Set<string> {
+    if (!followAgain) return new Set([...files, ...outs]);
+    return this.outRounds < this.graph.ids.length ? outs : new Set();
   }
 
   // Whether the cell showed a value this time (a kernel that doesn't say: one that completed may have), in the graph's
