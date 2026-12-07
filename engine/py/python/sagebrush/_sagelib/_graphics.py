@@ -3125,8 +3125,13 @@ class Panel:
         mk = o.get("markup")
         title = o.get("legend_title")
         th = 18 if title else 0  # (a title's line above the entries)
-        w = max([len(mk.plain(s) if mk else str(s)) * 6.6 + 40 for _, s in items] + ([len(str(title)) * 6.6 + 16] if title else []))
-        h = len(items) * 18 + 8 + th
+        # (the entries scaled by their font size, legend(fontsize=...): their text, rows, swatches and gaps, as
+        # matplotlib's legend measures them in its font size; the title at its own)
+        k = float(o.get("legend_fontsize") or 10) / 10
+        if not math.isfinite(k * 1e6):
+            return ""  # (a size that isn't finite, or so large its geometry overflows: no legend, never a non-finite coordinate)
+        w = max([(len(mk.plain(s) if mk else str(s)) * 6.6 + 40) * k for _, s in items] + ([len(str(title)) * 6.6 + 16] if title else []))
+        h = len(items) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
@@ -3138,7 +3143,7 @@ class Panel:
             bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
             bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
             by = P.top + (1 - anchor[1]) * P.h - bh
-            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72)
+            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k)  # (borderaxespad in font sizes: the legend's)
 
             def place_in(loc):
                 return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
@@ -3152,7 +3157,7 @@ class Panel:
             # (the legend centred on the axes in the directions its loc
             # doesn't name: "center right" is halfway up, "upper center"
             # halfway across)
-            pad = o.get("legend_pad", 8)
+            pad = o.get("legend_pad", 8 * k)
 
             def place(loc):
                 return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
@@ -3167,19 +3172,19 @@ class Panel:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="11">%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13), mk.svg(str(title), 11) if mk else _rich(str(title))))
         for i, (p, s) in enumerate(items):
-            cy = ly + 13 + th + i * 18
+            cy = ly + 13 * k + th + i * 18 * k
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
             if p.options.get("hidden"):
                 pass  # (an artist not drawn: its text, no swatch)
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
-                out.append('<path d="M%s %sh22" stroke="%s" stroke-width="%s"%s%s/>' % (
-                    _fmt(lx + 7), _fmt(cy), c, _fmt(p.options.get("thickness", 1.5)), ' stroke-dasharray="%s"' % dash if dash else "",
+                out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
+                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("thickness", 1.5)), ' stroke-dasharray="%s"' % dash if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
-                    out.append(_marker(p.options["marker"], lx + 18, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))
+                    out.append(_marker(p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))
             elif p.kind == "points":
-                out.append(_marker(p.options.get("marker", "o"), lx + 18, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
+                out.append(_marker(p.options.get("marker", "o"), lx + 18 * k, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
             else:
                 # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
@@ -3188,11 +3193,12 @@ class Panel:
                 if al is not None:
                     # (the artist's alpha replaces a color's own, as matplotlib's: not applied on top of it)
                     ec, fc = _without_alpha(ec), _without_alpha(fc)
-                out.append('<rect x="%s" y="%s" width="22" height="10" fill="%s"%s%s/>' % (
-                    _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
+                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
+                    _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
-            out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="11">%s</text>' % (_fmt(lx + 35), _fmt(cy), mk.svg(s, 11) if mk else _rich(s)))
+            out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s">%s</text>' % (
+                _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), mk.svg(s, 11 * k) if mk else _rich(s)))
         out.append("</g>")
         return "".join(out)
 

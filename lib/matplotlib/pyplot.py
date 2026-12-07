@@ -3791,7 +3791,9 @@ class Axes:
         """A legend of the labelled artists (labels starting with _ left out),
         or legend(labels), legend(handles, labels), legend(handles=...),
         as matplotlib's; its entries are those of the moment it is called,
-        each artist as it is then.  Returns the Legend (matplotlib.legend)."""
+        each artist as it is then.  fontsize= (points or a named size) or
+        prop={'size': ...} sizes the entries.  Returns the Legend
+        (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
             labels = args[0]
@@ -3812,6 +3814,10 @@ class Axes:
         else:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
+        fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
+        if prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
+            # (font properties other than the size: refused, rather than drawn without them)
+            kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
         # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
@@ -3839,11 +3845,18 @@ class Axes:
                 raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
         # (every value made before the Axes changes: a title whose str() fails leaves the legend there was)
         title = None if title is None else str(title)
-        pad = None if pad is None else float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
+        # (the entries' size as matplotlib's Legend takes it: prop's size over fontsize; a prop without one, and no
+        # fontsize, rcParams["legend.fontsize"]; points or a name, at least 1)
+        from matplotlib.text import _font_size
+        if prop is not None:
+            size = _font_size(prop["size"] if "size" in prop else rcParams.get("legend.fontsize", "medium"))
+        else:
+            size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
+        pad = None if pad is None else float(pad) * size * PT  # (in font sizes: the legend's own)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad)
+                     None if anchor is None else tuple(anchor), pad, size)
         self.__dict__["_legend_obj"] = leg
         return leg
 
