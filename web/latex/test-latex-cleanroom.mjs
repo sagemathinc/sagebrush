@@ -105,6 +105,31 @@ const expand = (list, limit = 10000) => expandForeach(splitOptions(list).map((x)
     let got = null; try { got = TP.dimenText?.(TP.dimenSp?.(text)); } catch (e) { got = "error: " + (e?.message ?? e); }
     check(got === want, "dimen " + text + ": \\the writes " + want, { got, want });
   }
+
+  // Additional TeX Live probes. Check the scanner in sp via \number\dimen0 to pin ties and negative zero directly.
+  for (const [sp, want] of [[1024, "0.01563"], [-1024, "-0.01563"]]) {
+    const got = TP.dimenText(sp);
+    check(got === want, "dimen formatter tie " + sp + "sp", { got, want });
+  }
+  for (const [text, want] of [
+    ["0.0000076293945312499pt", 0],
+    ["0.00000762939453125pt", 1],
+    ["-0.00000762939453125pt", -1],
+    ["-0.0pt", 0],
+    ["0.99999999999999999pt", 65536],
+    [" 3 PT ", 196608],
+    ["1,5pt", 98304],
+    ["- + - .5pt", 32768],
+    ["16383.99999237060546874pt", 1073741823],
+  ]) {
+    let got; try { got = TP.dimenSp(text); } catch (e) { got = e.name; }
+    check(Object.is(got, want), "dimen scanner " + JSON.stringify(text), { got: Object.is(got, -0) ? "-0" : got, want });
+  }
+  for (const [text, want] of [["16383.99999237060546875pt", "RangeError"], ["1", "SyntaxError"]]) {
+    // TeX reports "Dimension too large" and "Illegal unit of measure" on these inputs.
+    let got; try { got = TP.dimenSp(text); } catch (e) { got = e.name; }
+    check(got === want, "dimen scanner rejects " + JSON.stringify(text), { got, want });
+  }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the clean-room corpus, ${checks} checks`);

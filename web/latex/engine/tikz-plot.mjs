@@ -93,18 +93,14 @@ export function smoothCurve(points, tension, closed) {
 
 const SP_PER_PT = 65536;
 const DIMENSION = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([a-z]{2})$/;
+const POINT_DECIMAL = /^((?:[+-]\s*)*)(\d+(?:[.,]\d*)?|[.,]\d+)\s*pt$/i;
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const LETTER = /^[A-Za-z]$/;
 const toSp = (n) => Math.sign(n) * Math.round(Math.abs(n) * SP_PER_PT);
 
-// SPEC.md §2.2 and dec-step: print the shortest decimal that recovers the same scaled point.
+// SPEC.md §4.3: foreach drops the .0 on integers (int-up), and writes the rounded fraction otherwise (dec-step).
 function pointText(sp) {
-  const pt = sp / SP_PER_PT;
-  for (let digits = 0; digits < 5; digits++) {
-    const text = pt.toFixed(digits);
-    if (toSp(Number(text)) === sp) return text;
-  }
-  return pt.toFixed(5);
+  return sp % SP_PER_PT === 0 ? String(sp / SP_PER_PT) : dimenText(sp);
 }
 
 /**
@@ -173,7 +169,15 @@ export function expandForeach(items, h) {
  * @returns {string}
  */
 export function dimenText(sp) {
-  throw new Error("tikz-plot.mjs: dimenText is to be written (clean-room)");
+  // SPEC.md §4.1: keep at least one decimal place (0sp, 65536sp). Use the nearest decimal at the
+  // first precision that recovers the scaled point (6554sp, 6555sp). Five places always suffice.
+  // toFixed rounds decimal ties away from zero (1024sp and -1024sp in the black-box probes).
+  const pt = sp / SP_PER_PT;
+  for (let digits = 1; digits < 5; digits++) {
+    const text = pt.toFixed(digits);
+    if (toSp(Number(text)) === sp) return text;
+  }
+  return pt.toFixed(5);
 }
 
 /**
@@ -181,7 +185,29 @@ export function dimenText(sp) {
  * after "\dimen0=<t>" (bench/latex/cleanroom/expected/the-dimen.json, "text").
  * @param {string} text  a decimal with "pt", as a document writes it ("0.33333pt", "-2.5pt", ".5pt")
  * @returns {number}
+ * @throws {SyntaxError} for a malformed point dimension
+ * @throws {RangeError} for a rounded magnitude of 2^30 sp or more
  */
 export function dimenSp(text) {
-  throw new Error("tikz-plot.mjs: dimenSp is to be written (clean-room)");
+  // SPEC.md §4.2: plus signs and a missing whole or fractional part are allowed (+3pt, .5pt, 3.pt).
+  // TeX also accepts a decimal comma, whitespace around signs and units, and repeated signs.
+  const match = POINT_DECIMAL.exec(text.trim());
+  if (!match) throw new SyntaxError("a dimension needs a decimal and the pt unit");
+  const [, signs, decimal] = match;
+  const [whole, fraction = ""] = decimal.split(/[.,]/);
+
+  // Round the magnitude to the nearest sp (0.000007pt, 0.000008pt). The midpoints have denominator
+  // 2^17, so 17 decimal places suffice to distinguish a tie from a value just below it.
+  const digits = fraction.slice(0, 17);
+  const scale = 10n ** BigInt(digits.length);
+  const fractionSp = (BigInt(digits || "0") * BigInt(2 * SP_PER_PT) + scale) / (2n * scale);
+  const sp = Number(whole) * SP_PER_PT + Number(fractionSp);
+  if (sp >= 2 ** 30) throw new RangeError("dimension too large");
+
+  // Apply the sign after rounding so halfway values round away from zero. Negative zero is zero.
+  let negative = false;
+  for (const sign of signs) {
+    if (sign === "-") negative = !negative;
+  }
+  return negative && sp !== 0 ? -sp : sp;
 }
