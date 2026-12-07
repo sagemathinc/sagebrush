@@ -12,8 +12,9 @@ name: cloud-prod
 #   web/cloud/{site,files}'s lockfiles, --ignore-scripts), PROD's own Worker secrets left as they are; then PROD must
 #   serve the artifact's n and exactly its stamp; the outcome recorded once (deployments, prod-site).
 # The D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode prod, the script cloud-dev.yml's deploy runs in mode dev;
-# with the secret CF_PROD_D1_TOKEN, D1 edit on PROD's databases only, held only by that step, as CLOUDFLARE_API_TOKEN,
-# every cf output scanned for it by scan-log.mjs before a line of it is printed): the input `migrations` is "" (none)
+# with the secret CF_PROD_D1_TOKEN: D1 edit (account-scoped: Cloudflare can't narrow D1 tokens per database); used only
+# by this step, for PROD's ids read from cloudflare.config.ts, as CLOUDFLARE_API_TOKEN; cf's stdout and stderr logged
+# apart and both scanned for it by scan-log.mjs before a line of either is printed): the input `migrations` is "" (none)
 # or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's migrations_applied, and William's
 # approval of the run is his OK of each file it names.
 #   - EMPTY ("" or []): the step does nothing, no cf call and no use of the token ("no migrations named: D1
@@ -22,8 +23,10 @@ name: cloud-prod
 #     web/cloud/site/cloudflare.config.ts at the commit: the share database (its migrations, web/share and
 #     web/cloud/share's, merged into one flat dir) and the fleet database once FLEET_DB_ID.prod is set (until then a
 #     named fleet file is refused).  Each named file's sha256 must be its own at the commit; PROD's pending list (cf d1
-#     migrations list) must be exactly the named files, nothing more or less, or the run stops before anything is
-#     applied; then cf d1 migrations apply, and the list after it must be [].  Only then are the Workers deployed.
+#     migrations list, read from cf's stdout only, and only when exactly one JSON list is in it) must be exactly the
+#     named files, nothing more or less, or the run stops before anything is applied; then cf d1 migrations apply on a
+#     dir holding only the named files of that database (none named in it: no apply), and the list after it must be
+#     [].  Only then are the Workers deployed.
 # No schedule, no pull_request_target, no automatic rollback: a failure is recorded and reported, and William decides.
 on:
   workflow_dispatch:
@@ -157,13 +160,17 @@ jobs:
             [ -f "$D/$db.id" ] || continue
             id=$(cat "$D/$db.id")
             for phase in before apply after; do
-              verb=list; [ "$phase" != apply ] || verb=apply
-              LOG="$D/$db-$phase.log"
-              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$D/$db" < /dev/null) > "$LOG" 2>&1 || rc=$?
-              node web/cloud/deploy/scan-log.mjs "$LOG"
-              tail -40 "$LOG"
+              verb=list; dir="$D/$db"
+              if [ "$phase" = apply ]; then
+                [ -d "$D/$db-apply" ] || continue
+                verb=apply; dir="$D/$db-apply"
+              fi
+              OUT="$D/$db-$phase.out"; ERR="$D/$db-$phase.err"
+              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?
+              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"
+              tail -n 40 "$OUT" "$ERR"
               [ "$rc" = 0 ] || exit "$rc"
-              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$LOG"
+              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"
             done
           done
       - name: deploy the PROD site and files Workers (cf deploy --prebuilt; their secrets as they are)

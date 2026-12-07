@@ -173,8 +173,10 @@ export function check(text, { enabled = false } = {}) {
 // every step in `after` (npm ci's, ...) and before cf deploy, with no if: and no continue-on-error; the job's token only
 // as CLOUDFLARE_API_TOKEN, with SCAN_NAMES: CLOUDFLARE_API_TOKEN; the input only as MIGRATIONS; and exactly the
 // reviewed script (d1StepLines): set -o pipefail, echo d1-migrate to the step file, the plan in its mode, then for each
-// database the phases before, apply and after, each cf output logged and scanned by scan-log.mjs before tail prints any
-// of it, cf's failure an exit, then d1-migrate.mjs check of that phase, alone on its line, so nothing (|| true, ;) can
+// database the phases before, apply and after: the lists against the full flat dir, apply against <db>-apply (only that
+// database's named files, so cf can't apply an unnamed one) and not at all when the plan wrote no such dir; cf's stdout
+// and stderr logged apart (only stdout is parsed), both scanned by scan-log.mjs before tail prints either; cf's failure
+// an exit; then d1-migrate.mjs check of that phase on the stdout log, alone on its line, so nothing (|| true, ;) can
 // swallow it: the pending check fails closed.  Nothing named, the plan has no database and the loop's
 // `[ -f "$D/$db.id" ] || continue` skips every one: no cf call, no token use.  lines: the job's lines.
 export const d1StepLines = (mode) => [
@@ -186,13 +188,17 @@ export const d1StepLines = (mode) => [
   '            [ -f "$D/$db.id" ] || continue',
   '            id=$(cat "$D/$db.id")',
   "            for phase in before apply after; do",
-  '              verb=list; [ "$phase" != apply ] || verb=apply',
-  '              LOG="$D/$db-$phase.log"',
-  '              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$D/$db" < /dev/null) > "$LOG" 2>&1 || rc=$?',
-  '              node web/cloud/deploy/scan-log.mjs "$LOG"',
-  '              tail -40 "$LOG"',
+  '              verb=list; dir="$D/$db"',
+  '              if [ "$phase" = apply ]; then',
+  '                [ -d "$D/$db-apply" ] || continue',
+  '                verb=apply; dir="$D/$db-apply"',
+  "              fi",
+  '              OUT="$D/$db-$phase.out"; ERR="$D/$db-$phase.err"',
+  '              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?',
+  '              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"',
+  '              tail -n 40 "$OUT" "$ERR"',
   '              [ "$rc" = 0 ] || exit "$rc"',
-  '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$LOG"',
+  '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"',
   "            done",
   "          done",
 ];
@@ -224,7 +230,11 @@ export function checkD1Step(lines, { mode, token, input, after }) {
   if (JSON.stringify(script) !== JSON.stringify(want)) {
     fail("the D1 migrations step's script isn't exactly the reviewed one (d1StepLines: every cf output scanned before it is printed, and the pending check failing closed)");
     const at = (needle) => script.findIndex((l) => l.includes(needle));
-    if (at('scan-log.mjs "$LOG"') < 0 || !(at('scan-log.mjs "$LOG"') < at('tail -40 "$LOG"'))) fail("the D1 migrations step prints cf's log before scan-log.mjs scans it");
+    const scan = script.indexOf('              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"');
+    if (scan < 0 || !(scan < at("tail -n 40"))) fail("the D1 migrations step prints cf's logs before scan-log.mjs scans both (stdout and stderr)");
+    const cf = script.filter((l) => l.includes("npx cf d1 migrations"));
+    if (cf.length !== 1 || cf[0] !== want.find((l) => l.includes("npx cf d1 migrations"))) fail("the D1 migrations step's cf call isn't the reviewed one: stdout and stderr logged apart (no 2>&1), --dir \"$dir\"");
+    if (!script.includes('                verb=apply; dir="$D/$db-apply"') || !script.includes('                [ -d "$D/$db-apply" ] || continue') || script.filter((l) => /verb=apply/.test(l)).length !== 1) fail("the D1 migrations step's apply doesn't use only <db>-apply (the named files), skipped when the plan wrote none");
     const guard = script.indexOf(want[5]);
     if (guard < 0 || !(guard < at("npx cf d1 migrations"))) fail("the D1 migrations step doesn't skip each database the plan didn't write before any cf call (nothing named: no cf call, no token use)");
     const chk = script.filter((l) => l.includes("d1-migrate.mjs check"));

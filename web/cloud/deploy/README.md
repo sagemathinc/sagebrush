@@ -79,8 +79,8 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  The deploy job
   then applies them (`d1-migrate.mjs --mode dev`, after the attempt record and before cf deploy, with the DEV Worker
   token): each sha256 must be the file's own at M; every file DEV's pending list holds must be named (one applied by
-  hand already isn't pending), or the step stops before applying anything; after the apply the pending list must be
-  `[]`.  With nothing named (a scheduled deploy, or `migrations_applied` empty or `[]`) the step does nothing: no cf
+  hand already isn't pending), or the step stops before applying anything; apply runs on a dir holding only the
+  named files (cf can't apply anything else); after the apply the pending list must be `[]`.  With nothing named (a scheduled deploy, or `migrations_applied` empty or `[]`) the step does nothing: no cf
   call and no token use, since plan's D1 gate already stops a deploy when new migration files arrived unnamed.  The
   databases come from `web/cloud/site/cloudflare.config.ts`: the share database (web/share's and web/cloud/share's
   migrations, merged into one flat dir) and the fleet database once its id is set.  A changed or removed file is
@@ -103,13 +103,16 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
 - **PROD's D1.** Before the Workers, the deploy job applies PROD's D1 migrations (`d1-migrate.mjs --mode prod`, the
-  same script DEV's deploy runs), with its own secret `CF_PROD_D1_TOKEN` (D1 edit on PROD's databases only), held only
-  by that step and scanned for in every cf output before it is printed.  The dispatch input `migrations` names the
+  same script DEV's deploy runs), with its own secret `CF_PROD_D1_TOKEN`: D1 edit (account-scoped: Cloudflare can't
+  narrow D1 tokens per database); used only by this step, for PROD's ids read from cloudflare.config.ts, and scanned
+  for in cf's stdout and stderr before either is printed.  The dispatch input `migrations` names the
   files: `[{"name": "<full path>", "sha256": "<hex>"}]`; William's approval of the run is his OK of each.  Empty (`""`
   or `[]`): the step does nothing, no cf call and no use of the token, and PROD's D1 isn't checked at all.  Whenever
   files are named the pending-set check runs and fails closed: each sha256 must be the file's own at the commit;
-  PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; after the apply the
-  list must be `[]`.  The fleet database is migrated once `FLEET_DB_ID.prod` is set; until then a named fleet file is
+  PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; apply runs on a
+  dir holding only the named files of that database (cf can't apply anything else), and not at all on a database
+  with none named; after the apply the list must be `[]`.  The list is read from cf's stdout only, and only when
+  exactly one JSON list is in it (cf's `d1 migrations list` has no JSON output flag).  The fleet database is migrated once `FLEET_DB_ID.prod` is set; until then a named fleet file is
   refused.
 
 ## The keys Worker

@@ -32,8 +32,10 @@
 # (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
 # migrations named: D1 untouched"); safe, since plan's D1 gate already stops a deploy when new migration files arrived
 # unnamed.  Files named: the databases from web/cloud/site/cloudflare.config.ts at M; each file's sha256 must be its
-# own at M; FAIL CLOSED: every file DEV's pending list (cf d1 migrations list) holds must be named, then cf d1
-# migrations apply, and the list after it must be [].  Nothing unnamed is ever applied.
+# own at M; FAIL CLOSED: every file DEV's pending list (cf d1 migrations list, read from cf's stdout only, and only
+# when exactly one JSON list is in it; stdout and stderr both scanned) holds must be named, then cf d1 migrations apply
+# on a dir holding only the named files of that database (none named in it: no apply), and the list after it must be
+# [].  Nothing unnamed is ever applied: cf never sees an unnamed file when it applies.
 # The release n is M's own (web/cloud/deploy/release-id.mjs derive), so every checkout here is a full clone; a deploy
 # never goes below the n DEV serves (gates.mjs): a rollback is a revert on master, deployed forward.
 # Scripts: web/cloud/auto-dev/ (the decision) and web/cloud/deploy/ (build, checks, state, recovery, records).
@@ -274,13 +276,17 @@ jobs:
             [ -f "$D/$db.id" ] || continue
             id=$(cat "$D/$db.id")
             for phase in before apply after; do
-              verb=list; [ "$phase" != apply ] || verb=apply
-              LOG="$D/$db-$phase.log"
-              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$D/$db" < /dev/null) > "$LOG" 2>&1 || rc=$?
-              node web/cloud/deploy/scan-log.mjs "$LOG"
-              tail -40 "$LOG"
+              verb=list; dir="$D/$db"
+              if [ "$phase" = apply ]; then
+                [ -d "$D/$db-apply" ] || continue
+                verb=apply; dir="$D/$db-apply"
+              fi
+              OUT="$D/$db-$phase.out"; ERR="$D/$db-$phase.err"
+              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?
+              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"
+              tail -n 40 "$OUT" "$ERR"
               [ "$rc" = 0 ] || exit "$rc"
-              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$LOG"
+              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"
             done
           done
       - name: deploy the DEV site (cf deploy --prebuilt; no domains)

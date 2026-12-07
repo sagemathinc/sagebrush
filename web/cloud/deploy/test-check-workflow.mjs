@@ -365,8 +365,9 @@ import { d1StepLines } from "./check-workflow.mjs";
 const DEV_D1_HEAD = "      - name: DEV's D1 migrations, only the files named (pending list, apply, pending list []; before cf deploy)\n";
 const DEV_CF_HEAD = "      - name: deploy the DEV site (cf deploy --prebuilt; no domains)\n";
 const DEV_D1 = real.slice(real.indexOf(DEV_D1_HEAD), real.indexOf(DEV_CF_HEAD));
-const D1_CHECK = '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$LOG"\n';
-const D1_SCAN = '              node web/cloud/deploy/scan-log.mjs "$LOG"\n              tail -40 "$LOG"\n';
+const D1_CHECK = '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"\n';
+const D1_SCAN = '              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"\n              tail -n 40 "$OUT" "$ERR"\n';
+const D1_CF = '              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?\n';
 // (the refusals every D1 step shares, on a workflow, its step and its checker)
 const d1Refusals = (text, step, refuse, token, afterCf) => {
   const inStep = (a, b) => { assert.equal(step.split(a).length, 2, `not once in the step: ${a}`); return text.replace(step, step.replace(a, b)); };
@@ -375,8 +376,18 @@ const d1Refusals = (text, step, refuse, token, afterCf) => {
   refuse(inStep("        env:\n", "        continue-on-error: true\n        env:\n"), /can be skipped/);
   refuse(inStep("          SCAN_NAMES: CLOUDFLARE_API_TOKEN\n", ""), /no SCAN_NAMES: CLOUDFLARE_API_TOKEN/);
   refuse(inStep(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}\n`, `          CF_TOKEN: \${{ secrets.${token} }}\n`), new RegExp(`doesn't hold ${token} as CLOUDFLARE_API_TOKEN`));
-  refuse(inStep(D1_SCAN, '              tail -40 "$LOG"\n              node web/cloud/deploy/scan-log.mjs "$LOG"\n'), /prints cf's log before scan-log\.mjs scans it/);
-  refuse(inStep(D1_SCAN, '              tail -40 "$LOG"\n'), /prints cf's log before scan-log\.mjs scans it/);
+  refuse(inStep(D1_SCAN, '              tail -n 40 "$OUT" "$ERR"\n              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"\n'), /prints cf's logs before scan-log\.mjs scans both/);
+  refuse(inStep(D1_SCAN, '              tail -n 40 "$OUT" "$ERR"\n'), /prints cf's logs before scan-log\.mjs scans both/);
+  // (stderr unscanned: refused)
+  refuse(inStep(D1_SCAN, D1_SCAN.replace('scan-log.mjs "$OUT" "$ERR"', 'scan-log.mjs "$OUT"')), /prints cf's logs before scan-log\.mjs scans both/);
+  // (the SEC review's P1: stderr merged into the parsed log, where a stray [] could pass for the list; the check on the merged log)
+  refuse(inStep(D1_CF, D1_CF.replace('> "$OUT" 2> "$ERR"', '> "$OUT" 2>&1')), /stdout and stderr logged apart/);
+  refuse(inStep(D1_CHECK, D1_CHECK.replace('"$OUT"', '"$ERR"')), /pending check doesn't fail closed/);
+  // (apply on the full dir, where cf would apply every pending file, named or not; or apply where nothing was named: refused)
+  refuse(inStep(D1_CF, D1_CF.replace('--dir "$dir"', '--dir "$D/$db"')), /cf call isn't the reviewed one/);
+  refuse(inStep('                verb=apply; dir="$D/$db-apply"\n', '                verb=apply\n'), /apply doesn't use only <db>-apply/);
+  refuse(inStep('                verb=apply; dir="$D/$db-apply"\n', '                verb=apply; dir="$D/$db"\n'), /apply doesn't use only <db>-apply/);
+  refuse(inStep('                [ -d "$D/$db-apply" ] || continue\n', ""), /apply doesn't use only <db>-apply/);
   for (const to of [D1_CHECK.replace("\n", " || true\n"), D1_CHECK.replace("\n", " || :\n"), D1_CHECK.replace("\n", "; true\n"), ""]) refuse(inStep(D1_CHECK, to), /pending check doesn't fail closed/);
   refuse(inStep("for phase in before apply after; do", "for phase in apply after; do"), /isn't exactly the reviewed one/);
   refuse(inStep('              [ "$rc" = 0 ] || exit "$rc"\n', ""), /isn't exactly the reviewed one/);
@@ -446,6 +457,9 @@ test("PROD's D1 step: the real workflow is clean; the reviewed script in mode pr
   // (the header says what an empty input means: no cf call, and PROD's D1 unchecked; the check runs whenever files are named)
   assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): the step does nothing, no cf call and no use of the token/m);
   assert.match(prod, /PROD's D1 ISN'T CHECKED/);
+  // (the token is what Cloudflare can make it: account-scoped D1 edit, used only by this step, for PROD's ids)
+  assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step, for PROD's ids read from cloudflare\.config\.ts/);
+  assert.doesNotMatch(prod, /PROD's databases only/);
   assert.match(prod, /^# {3}- Files named: the pending-set check always runs, FAIL CLOSED\./m);
 });
 test("PROD's D1 step: removed, skippable, unscanned, a pending check that can't fail, after cf deploy or before npm ci: refused", () => {

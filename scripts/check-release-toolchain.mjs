@@ -140,8 +140,8 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml deploy, DEV's prior state: echo to $RUNNER_TEMP/step, node deploy/dev-state.mjs prior (Cloudflare's API, read only), writing $RUNNER_TEMP/prior.json",
   "5e53fe618ebd221a103561dc294cab0f6bff47cdbe2fc7af0f1b472b5aa332bb":
     "the cloud-dev.yml deploy, the attempt record: echo to $RUNNER_TEMP/step, node deploy/attempt.mjs start (a deployment record), writing $RUNNER_TEMP/attempt.json",
-  "cd7234b448dfece18fc76c5ca1f5e6823772bf934f0e30b19cbf76e8d3e50d3b":
-    "the cloud-dev.yml deploy, DEV's D1 migrations: set -o pipefail, echo to $RUNNER_TEMP/step, node deploy/d1-migrate.mjs plan --mode dev (writes the flat migration dirs under $RUNNER_TEMP/d1) and check, for loops, [ ], cat in $( ), npx cf d1 migrations list and apply (the lockfile's cf, in ( ), stdin /dev/null) logged to $RUNNER_TEMP/d1, node deploy/scan-log.mjs, tail",
+  "24b83adbb9249889b5f3123a905c48762f51074e32ee5db9cb5e239908fb3d9e":
+    "the cloud-dev.yml deploy, DEV's D1 migrations: set -o pipefail, echo to $RUNNER_TEMP/step, node deploy/d1-migrate.mjs plan --mode dev (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops, if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
   "f65f099793b10070f67eb411d4c87e0c4f45ac055269d5f27deab97b67a77853":
     "the cloud-dev.yml deploy, cf deploy: umask, mktemp/trap/rm of a private secrets dir under $RUNNER_TEMP, node deploy/write-secrets.mjs, rm/mkdir/cp of the artifact's output into the site Worker's dir/.cloudflare, echo to $RUNNER_TEMP, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "184326d4e785d00378c33019ae839d32822f329fea6d957209cebf33bbc977f3":
@@ -172,8 +172,8 @@ export const STEP_REVIEWED = {
     "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
   "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
     "the cloud-prod.yml deploy, the cf CLI: echo to $RUNNER_TEMP/step, npm ci --ignore-scripts in the site and files Workers' dirs (their lockfiles), each in ( )",
-  "5e9b13e0bda4ed0e2e27494c5419612fb2a154b53e12ba44e80506abb9a691ba":
-    "the cloud-prod.yml deploy, PROD's D1 migrations: the same script as cloud-dev.yml's in mode prod: set -o pipefail, echo to $RUNNER_TEMP/step, node deploy/d1-migrate.mjs plan --mode prod (writes the flat migration dirs under $RUNNER_TEMP/d1) and check, for loops, [ ], cat in $( ), npx cf d1 migrations list and apply (the lockfile's cf, in ( ), stdin /dev/null) logged to $RUNNER_TEMP/d1, node deploy/scan-log.mjs, tail",
+  "0a8dbbc3935be6550f693b51a8c7db7421aac82dea052a35f02ce918702e329b":
+    "the cloud-prod.yml deploy, PROD's D1 migrations: the same script as cloud-dev.yml's in mode prod: set -o pipefail, echo to $RUNNER_TEMP/step, node deploy/d1-migrate.mjs plan --mode prod (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops, if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
   "153ada80d9731f6ed246ff4f04e8521df1a927bb7ecbbdd6dfcaa17a1e892e26":
     "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "f538f1cac39a5e68560427ded42ff0e5ad56c3d57e03312d82d482466ab77282":

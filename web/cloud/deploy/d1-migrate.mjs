@@ -13,15 +13,21 @@
 //     web/cloud/share/migrations merged into one flat dir (one numbering, merged by name, web/cloud/share/migrations.mjs);
 //     the fleet database (FLEET_DB_ID's, from web/cloud/fleet/migrations) only once that mode's id is set: until then a
 //     named fleet file is refused;
-//   - before: cf's list of the database's pending migrations.  PROD: exactly the named files of that database, nothing
-//     more, nothing less (none named: none pending).  DEV: every pending file named (the input is the plan's gate's
-//     migrations_applied, exactly the new files since DEV's baseline: any of them applied by hand already are not
-//     pending); nothing unnamed is ever applied;
-//   - apply: what cf applied, when it prints it, must be named (PROD: exactly the named files); after: the list must be [].
+//   - before: cf's list of the database's pending migrations, against the full flat dir.  PROD: exactly the named files
+//     of that database, nothing more, nothing less (none named: none pending).  DEV: every pending file named (the input
+//     is the plan's gate's migrations_applied, exactly the new files since DEV's baseline: any of them applied by hand
+//     already are not pending);
+//   - apply: cf d1 migrations apply against a second flat dir, <dir>/<db>-apply/, holding ONLY that database's named
+//     files, so cf can't apply an unnamed file whatever any list says; a database with no named file gets no apply dir
+//     and no apply call.  What cf applied, when it prints it, must be named (PROD: exactly the named files);
+//   - after: the list against the full dir must be [].
+// cf's list is read from its stdout only (stderr is logged apart; both are scanned for the token before either is
+// printed), and only when exactly one bracketed span of it parses as a JSON list (cf d1 migrations list has no JSON
+// output flag: its --help, cf v1.0.0-beta.12, lists only --dir, --pattern and --table besides the global flags).
 //   node web/cloud/deploy/d1-migrate.mjs plan --mode dev|prod <dir>    (env MIGRATIONS; run at the repository's root:
-//     writes <dir>/plan.json, and <dir>/<db>/ (the flat migrations dir) and <dir>/<db>.id for each database it migrates:
-//     none when nothing is named)
-//   node web/cloud/deploy/d1-migrate.mjs check <dir> <db> before|apply|after <log>   (cf's output, already scanned)
+//     writes <dir>/plan.json, and for each database it migrates <dir>/<db>/ (the full flat dir), <dir>/<db>.id and, when
+//     a file of it is named, <dir>/<db>-apply/ (those files only): none when nothing is named)
+//   node web/cloud/deploy/d1-migrate.mjs check <dir> <db> before|apply|after <stdout log>   (already scanned)
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -86,20 +92,25 @@ export function filesRefusal(named, read, ids) {
   return null;
 }
 
-// The migration entries in cf's output: the first JSON list of {Name|name} in it (any text before or after it), as
-// file names; or null when there is none.
+// The migration entries in cf's stdout, as file names: there must be exactly one bracketed span in it that parses as a
+// JSON list (text without brackets may come before or after it), and that list must be all {Name|name}.  Zero such
+// spans, two (a stray [] beside the real list, a second list, a list nested in another), or a list of anything else:
+// null, which every phase but apply refuses.
+export const MAX_SPANS = 250000;
 export function parseList(text) {
-  const opens = [...text.matchAll(/\[/g)].map((m) => m.index), closes = [...text.matchAll(/\]/g)].map((m) => m.index).reverse();
+  const opens = [...text.matchAll(/\[/g)].map((m) => m.index), closes = [...text.matchAll(/\]/g)].map((m) => m.index);
+  if (opens.length * closes.length > MAX_SPANS) return null;
+  const lists = [];
   for (const i of opens) for (const j of closes) {
-    if (j <= i) break;
+    if (j <= i) continue;
     let v;
     try { v = JSON.parse(text.slice(i, j + 1)); } catch { continue; }
-    if (!Array.isArray(v)) continue;
-    const names = v.map((e) => (e && typeof e === "object" ? (typeof e.name === "string" ? e.name : typeof e.Name === "string" ? e.Name : null) : null));
-    if (names.includes(null)) continue;
-    return names;
+    if (Array.isArray(v)) lists.push(v);
+    if (lists.length > 1) return null;
   }
-  return null;
+  if (lists.length !== 1) return null;
+  const names = lists[0].map((e) => (e && typeof e === "object" && !Array.isArray(e) ? (typeof e.name === "string" ? e.name : typeof e.Name === "string" ? e.Name : null) : null));
+  return names.includes(null) ? null : names;
 }
 
 // The pending check, for one database: null when it holds, else the reason.  want: the named files' names (base names,
@@ -147,7 +158,7 @@ export function plan(root, mode, raw) {
     const files = dirs.flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter((f) => f.endsWith(".sql")).map((f) => `${d}/${f}`) : []));
     const dup = files.map(base).find((n, i, a) => a.indexOf(n) !== i);
     if (dup) return { reason: `migration ${dup} is in two of ${dirs.join(", ")}` };
-    dbs[db] = { id: ids[db], files: files.sort((a, b) => (base(a) < base(b) ? -1 : 1)), named: p.named.filter((m) => dbOf(m.name) === db).map((m) => base(m.name)) };
+    dbs[db] = { id: ids[db], files: files.sort((a, b) => (base(a) < base(b) ? -1 : 1)), named: p.named.filter((m) => dbOf(m.name) === db).map((m) => base(m.name)), namedFiles: p.named.filter((m) => dbOf(m.name) === db).map((m) => m.name) };
   }
   return { mode, dbs };
 }
@@ -164,6 +175,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       for (const [name, d] of Object.entries(pl.dbs)) {
         mkdirSync(join(dir, name));
         for (const f of d.files) copyFileSync(f, join(dir, name, base(f)));
+        // (apply's own dir: only this database's named files, so cf can't apply anything else; none named, none)
+        if (d.namedFiles.length) {
+          mkdirSync(join(dir, `${name}-apply`));
+          for (const f of d.namedFiles) copyFileSync(f, join(dir, `${name}-apply`, base(f)));
+        }
         writeFileSync(join(dir, `${name}.id`), d.id);
         console.log(`${mode} ${name} (${d.id}): ${d.files.length} migration files; named: ${d.named.length ? d.named.join(", ") : "none"}`);
       }

@@ -75,15 +75,29 @@ test("each named file's sha256 is its own at the commit; a fleet file without a 
   assert.match(filesRefusal(fleet, read, { share: "s", fleet: "" }), /no fleet database yet/);
 });
 
-test("cf's list: the first JSON list of {Name|name}, after any text; none, null", () => {
+test("cf's list: exactly one bracketed span of stdout parses as a JSON list, all {Name|name}; zero or two, null", () => {
   assert.deepEqual(parseList('Migrations to be applied:\n[\n  {"Name": "0021_x.sql"}\n]\n'), ["0021_x.sql"]);
   assert.deepEqual(parseList('[cf] listing\n[{"name": "0021_x.sql", "status": "✅"}, {"name": "0022_y.sql", "status": "✅"}]\ndone [ok]\n'), ["0021_x.sql", "0022_y.sql"]);
   assert.deepEqual(parseList("[]\n"), []);
   assert.deepEqual(parseList("checking\n[]"), []);
+  // (the SEC review's probe: a stray [] before the real list must not pass for "nothing pending"; nor after it)
+  const stray = '[WARNING] compat flags: []\n[{"name":"0021_x.sql"},{"name":"0022_evil.sql"}]';
+  assert.equal(parseList(stray), null);
+  assert.match(pendingRefusal("prod", "before", [], parseList(stray)), /fail closed/);
+  assert.match(pendingRefusal("dev", "before", [], parseList(stray)), /fail closed/);
+  assert.match(pendingRefusal("prod", "after", [], parseList(stray)), /fail closed/);
+  assert.equal(parseList('[{"name":"0021_x.sql"}]\nflags: []\n'), null);
+  // (two lists, a list nested in another, no list at all, a list of anything else: null)
+  assert.equal(parseList('[{"name":"0021_x.sql"}]\n[{"name":"0022_y.sql"}]'), null);
+  assert.equal(parseList("[]\n[]"), null);
+  assert.equal(parseList('[{"name":"0021_x.sql","tags":[]}]'), null);
   assert.equal(parseList("No migrations to apply!\n"), null);
-  assert.equal(parseList("[1, 2]"), null);
-  assert.equal(parseList('[{"file": "0021_x.sql"}]'), null);
   assert.equal(parseList(""), null);
+  assert.equal(parseList("[1, 2]"), null);
+  assert.equal(parseList("[[]]"), null);
+  assert.equal(parseList('[{"file": "0021_x.sql"}]'), null);
+  // (too many brackets to try every span: null, never a guess)
+  assert.equal(parseList("[".repeat(600) + "]".repeat(600)), null);
 });
 
 test("the pending check, PROD: exactly the files named, else refused before anything is applied; [] after", () => {
@@ -172,6 +186,11 @@ test("the CLI: plan writes the flat dirs, the ids and the named files; check fai
     assert.ok(readdirSync(join(D, "share")).includes("0001_init.sql"));
     const base = LAST.slice(LAST.lastIndexOf("/") + 1);
     assert.deepEqual(JSON.parse(readFileSync(join(D, "plan.json"), "utf8")), { mode: "prod", named: { share: [base], ...(dbIds(config, "prod").fleet ? { fleet: [] } : {}) } });
+    // (apply's dir: only the named file, byte for byte; the full dir beside it has them all; no named fleet file, no fleet-apply)
+    assert.deepEqual(readdirSync(join(D, "share-apply")), [base]);
+    assert.ok(readFileSync(join(D, "share-apply", base)).equals(readFileSync(ROOT + LAST)));
+    assert.equal(readdirSync(join(D, "share")).length, SHARE.length);
+    assert.equal(existsSync(join(D, "fleet-apply")), false);
     const log = join(dir, "x.log");
     const check = (text, phase = "before") => { writeFileSync(log, text); return run(["check", D, "share", phase, log]); };
     assert.equal(check(`[{"name": "${base}"}]`).status, 0);
@@ -213,6 +232,51 @@ test("the step's script: nothing named makes no cf call and needs no token; a na
       const r = step(LAST_NAMED);
       assert.notEqual(r.status, 0);
       assert.match(readFileSync(calls, "utf8"), /^cf d1 migrations list [0-9a-f-]{36} --dir /);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (a whole run of the step against a fake cf that keeps state, records each call's --dir and that dir's files, and
+// writes a stray [] to stderr every time: apply sees only the named files, a database with none named gets no apply,
+// and a stray [] on stdout stops the step before any apply)
+test("the step's script, run: apply's --dir holds only the named files; no apply where none is named; stderr's [] ignored, stdout's refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "d1-run-"));
+  const base = LAST.slice(LAST.lastIndexOf("/") + 1);
+  try {
+    const bin = join(dir, "bin"), calls = join(dir, "calls"), applied = join(dir, "applied");
+    mkdirSync(bin);
+    // (args: cf d1 migrations <verb> <id> --dir <dir>; the share database has the named file pending until it's applied)
+    writeFileSync(join(bin, "npx"), [
+      "#!/bin/bash",
+      `echo "$4 $5 $(basename "$7") $(ls "$7" | tr '\\n' ' ')" >> "${calls}"`,
+      "echo '[WARNING] compat flags: []' >&2",
+      `if [ "$4" = apply ]; then touch "${applied}"; echo "[{\"name\": \"${base}\", \"status\": \"ok\"}]"; exit 0; fi`,
+      `if [ "$(basename "$7")" = share ] && [ ! -f "${applied}" ]; then echo "\${STRAY:-}"; echo 'Migrations to apply:'; echo '[{"Name": "${base}"}]'; else echo '[]'; fi`,
+      "",
+    ].join("\n"), { mode: 0o755 });
+    const step = (mode, extra = {}) => {
+      rmSync(calls, { force: true });
+      rmSync(applied, { force: true });
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, MIGRATIONS: LAST_NAMED, SCAN_NAMES: "CLOUDFLARE_API_TOKEN", CLOUDFLARE_API_TOKEN: "a-fake-token-for-the-scan", ...extra };
+      const r = spawnSync("bash", ["-e", "-c", d1StepLines(mode).map((l) => l.slice(10)).join("\n")], { cwd: ROOT, encoding: "utf8", env });
+      return { ...r, calls: readFileSync(calls, "utf8").trim().split("\n") };
+    };
+    for (const mode of ["dev", "prod"]) {
+      const ids = dbIds(config, mode), r = step(mode);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      const want = [`list ${ids.share} share `, `apply ${ids.share} share-apply ${base} `, `list ${ids.share} share `];
+      // (the fleet database, when the mode has one: listed before and after, never applied: nothing in it is named)
+      if (ids.fleet) want.push(`list ${ids.fleet} fleet `, `list ${ids.fleet} fleet `);
+      assert.deepEqual(r.calls.map((c) => c.replace(/ (share|fleet) [^ ].*$/, (m, d) => ` ${d} `)), want, r.calls.join("\n"));
+      assert.ok(r.calls[0].includes("0001_init.sql") && r.calls[0].includes(base), "the lists see the full dir");
+      assert.ok(!r.calls.some((c) => c.startsWith("apply") && c.trim().split(" ").length !== 4), "apply's dir: the named file only");
+      // (a stray [] on stdout, beside the real list: refused before any apply)
+      const s = step(mode, { STRAY: "flags: []" });
+      assert.notEqual(s.status, 0);
+      assert.match(s.stderr, /isn't a JSON list of \{name\}: refused \(fail closed\)/);
+      assert.ok(!s.calls.some((c) => c.startsWith("apply")), s.calls.join("\n"));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
