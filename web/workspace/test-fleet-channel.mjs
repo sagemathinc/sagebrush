@@ -29,7 +29,7 @@ const { responder } = makeNoise(nobleCrypto);
 const seen = [];
 // (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
 //  socket's close, never one left over from the row before)
-const files = { tree: new Map(), stages: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
+const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
 // ---- the host: one session per socket, after checking the open as the listener would
 const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
@@ -68,6 +68,7 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
         //  each request as it arrives, files.ends how each stream ended on this side)
         s.handle("files", async (st) => {
           const stream = ++files.streams;
+          const stages = new Map(); // (per stream, as the host's files provider holds them)
           st.closed.then((c) => files.ends.push({ stream, reason: c.reason, detail: c.detail }));
           // (an answer before any request: no id, nothing in flight on the page)
           if (files.mode === "unsolicited") await st.send(core.enc(JSON.stringify({ ok: true, result: null })));
@@ -90,19 +91,20 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
               if (text.length > 512 * 1024) { await answer({ ok: false, error: "too_large", detail: { size: text.length, write_max: 512 * 1024 } }); continue; }
               const cur = files.tree.get(p.path);
               if (p.stage && p.stage.part > 0) {
-                const g = files.stages.get(p.stage.id);
+                const g = stages.get(p.stage.id);
                 if (!g || g.next !== p.stage.part || p.base !== undefined) { await answer({ ok: false, error: "bad_form" }); continue; }
                 g.text += text; g.next++;
                 if (!p.stage.last) { await answer({ ok: true, result: { stage: p.stage.id, size: g.text.length, next: g.next } }); continue; }
-                files.stages.delete(p.stage.id);
-                if (cur?.revision !== g.base) { await answer({ ok: false, error: "conflict", detail: cur }); continue; }
+                stages.delete(p.stage.id);
+                if (cur?.revision !== g.base) { await answer({ ok: false, error: "conflict", detail: cur && { ...cur, text: undefined } }); continue; }
                 const e = { path: p.path, kind: "file", size: g.text.length, mtime_ms: 1, revision: `r${++files.rev}`, text: g.text };
                 files.tree.set(p.path, e);
                 await answer({ ok: true, result: { ...e, text: undefined } });
                 continue;
               }
-              if (cur && p.base !== cur.revision) { await answer({ ok: false, error: "conflict", detail: cur }); continue; }
-              if (p.stage && !p.stage.last) { files.stages.set(p.stage.id, { base: p.base, text, next: 1 }); await answer({ ok: true, result: { stage: p.stage.id, size: text.length, next: 1 } }); continue; }
+              if (cur && p.base !== cur.revision) { await answer({ ok: false, error: "conflict", detail: cur && { ...cur, text: undefined } }); continue; }
+              if (p.stage && !p.stage.last && stages.size >= 4) { await answer({ ok: false, error: "too_large", detail: { open_max: 4 } }); continue; }
+              if (p.stage && !p.stage.last) { stages.set(p.stage.id, { base: p.base, text, next: 1 }); await answer({ ok: true, result: { stage: p.stage.id, size: text.length, next: 1 } }); continue; }
               const e = { path: p.path, kind: "file", size: text.length, mtime_ms: 1, revision: `r${++files.rev}`, text };
               files.tree.set(p.path, e);
               await answer({ ok: true, result: { ...e, text: undefined } });
@@ -247,8 +249,23 @@ try {
     const r7 = await fx(`const w0 = await f.write("/small.txt", new TextEncoder().encode("hi")); const w1 = await f.write("/small.txt", new TextEncoder().encode("hi again"), w0.revision);
       let c = null; try { await f.write("/small.txt", new TextEncoder().encode("x")); } catch (e) { c = e.code; } return { size: w1.size, c };`);
     ok(r7.size === 8 && r7.c === "conflict" && files.seen.every((q) => q.params?.stage === undefined), "F-8: a small file is one whole write (no stage), its base carried; a stale one is conflict", { r7 });
+    const sent9 = files.seen.length;
     const r8 = await fx(`try { await f.write("/huge", new Uint8Array(64 * 1024 * 1024 + 1)); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
-    ok(r8?.code === "too_large" && /too large to save.*64\.0 MiB/.test(r8.message), "F-9: over the host's stage cap: too_large with a plain message, before anything is sent", r8);
+    ok(r8?.code === "too_large" && /too large to save.*67108865 bytes.*67108864 bytes/.test(r8.message) && files.seen.length === sent9, "F-9: over the host's stage cap: too_large with a plain message (exact bytes: the MiB figures alone are equal at the boundary), and no request sent", { r8, sent: files.seen.length - sent9 });
+    // (Codex at 925373c9) the bytes are the caller's at the call: a buffer changed or transferred afterwards saves what was given
+    const r11 = await fx(`const u = ${big}; const p = f.write("/snap.txt", u); u[u.length - 1] = 0x21; structuredClone(u.buffer, { transfer: [u.buffer] }); const w = await p; return { size: w.size, path: w.path };`);
+    const want11 = Array.from({ length: 512 * 1024 * 2 + 300 }, (_, i) => String.fromCharCode(97 + (i % 26))).join("");
+    ok(r11.path === "/snap.txt" && r11.size === want11.length && files.tree.get("/snap.txt")?.text === want11, "F-11: write() saves the bytes it was given: a later change or transfer of the buffer saves neither half a file nor the changed byte, and the answer is the file's entry", r11);
+    // (five big saves at once on one connection: one at a time, so the host's open-stage limit is never a false size error)
+    const r12 = await fx(`const u = ${big}; return await Promise.all([0, 1, 2, 3, 4].map((i) => f.write("/many" + i + ".txt", u).then((w) => w.size, (e) => e.message)));`);
+    ok(JSON.stringify(r12) === JSON.stringify(Array(5).fill(512 * 1024 * 2 + 300)), "F-12: five big saves at once all save (one stage at a time per connection)", r12);
+    // (the host's own too_large, said plainly from its own sizes)
+    const r13 = await fx(`try { await f.call("workspace.write", { path: "/raw", content: { base64: btoa("x".repeat(512 * 1024 + 1)) } }); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    ok(r13?.code === "too_large" && /524289 bytes.*524288 bytes/.test(r13.message), "F-13: a host's too_large carries its plain message, with the host's own size and limit", r13);
+    // (an overwrite of an existing file in parts: the base goes with part 0; a stale one is conflict)
+    const r14 = await fx(`const u = ${big}; const w0 = await f.write("/over.txt", new TextEncoder().encode("v1")); const w1 = await f.write("/over.txt", u, w0.revision);
+      let c = null; try { await f.write("/over.txt", u, w0.revision); } catch (e) { c = e.code; } return { size: w1.size, c };`);
+    ok(r14.size === 512 * 1024 * 2 + 300 && r14.c === "conflict", "F-14: a big overwrite with the read revision saves in parts; with a stale one it is conflict", r14);
     files.mode = "old-host";
     const r9 = await fx(`try { await f.write("/old.txt", ${big}); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
     const r10 = await fx(`try { await f.write("not-absolute", ${big}); return null; } catch (e) { return { code: e.code, message: e.message }; }`);

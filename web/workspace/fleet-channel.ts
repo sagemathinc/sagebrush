@@ -70,9 +70,22 @@ export class HostFilesError extends Error {
 export const HOST_WRITE_MAX = 512 * 1024;
 export const HOST_STAGE_MAX = 64 * 1024 * 1024;
 const MiB = (n: number) => `${(n / (1024 * 1024)).toFixed(n < 1024 * 1024 ? 2 : 1)} MiB`;
+const sized = (n: number) => `${MiB(n)} (${n} bytes)`; // (exact bytes too: at a boundary the MiB figures alone are equal)
 /** too_large, said plainly: the message a save shows (never a silent failure). */
 const tooLarge = (size: number, limit: number) =>
-  new HostFilesError("too_large", { size, limit }, `The file is too large to save on this host: ${MiB(size)}, and the limit is ${MiB(limit)}.`);
+  new HostFilesError("too_large", { size, limit }, `The file is too large to save on this host: ${sized(size)}, and the limit is ${sized(limit)}.`);
+/** A host's refusal as a HostFilesError, its too_large said plainly from the host's own sizes; a refusal for too many
+ *  saves at once (open_max) is said as that, never as a file size. */
+function refusal(code: string, detail: unknown): HostFilesError {
+  const d = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : {};
+  if (code === "too_large" && Number.isSafeInteger(d.open_max)) return new HostFilesError(code, detail, "Too many saves are in progress on this host; try again in a moment.");
+  const limit = [d.write_max, d.stage_max].find((x) => Number.isSafeInteger(x)) as number | undefined;
+  if (code === "too_large" && Number.isSafeInteger(d.size) && limit !== undefined) {
+    const e = tooLarge(d.size as number, limit);
+    return new HostFilesError(code, detail, e.message);
+  }
+  return new HostFilesError(code, detail);
+}
 const b64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 
 export interface HostFiles {
@@ -126,7 +139,7 @@ export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
         const shaped = a && typeof a === "object" && !Array.isArray(a) && a.id === q.id && typeof a.ok === "boolean" && (a.ok ? "result" in a : typeof a.error === "string");
         if (!shaped) return fault("protocol");
         inFlight = null;
-        if (a.ok) q.resolve(a.result); else q.reject(new HostFilesError(a.error, a.detail));
+        if (a.ok) q.resolve(a.result); else q.reject(refusal(a.error, a.detail));
         pump();
       }
     } catch { /* (the end, below) */ }
@@ -139,12 +152,24 @@ export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
     if (bytes.length > CAPS.files) return Promise.reject(tooLarge(bytes.length, CAPS.files));
     return new Promise((resolve, reject) => { queue.push({ id, bytes, resolve, reject }); pump(); });
   };
-  // (the host's own too_large, with its sizes, said plainly too)
-  const plain = (e: unknown, size: number, limit: number) => e instanceof HostFilesError && e.code === "too_large" ? tooLarge(size, limit) : e;
-  const write = async (path: string, bytes: Uint8Array, base?: string) => {
+  // (a whole file's answer: an entry, never a stage's acknowledgement)
+  const entryOrFault = (r: unknown) => {
+    if (r && typeof r === "object" && typeof (r as { path?: unknown }).path === "string" && !("stage" in (r as object))) return r;
+    throw new HostFilesError("protocol");
+  };
+  // (saves go one at a time on this connection: a staged one holds one of the host's few open stages for all its parts;
+  //  the bytes are copied when write() is called, so a buffer changed or transferred afterwards saves what was given)
+  let saving: Promise<unknown> = Promise.resolve();
+  const write = (path: string, given: Uint8Array, base?: string) => {
+    const bytes = given.slice();
+    const run = saving.then(() => writeNow(path, bytes, base));
+    saving = run.catch(() => {});
+    return run;
+  };
+  const writeNow = async (path: string, bytes: Uint8Array, base?: string) => {
     const at = base === undefined ? {} : { base };
     if (bytes.length <= HOST_WRITE_MAX) {
-      try { return await call("workspace.write", { path, content: { base64: b64(bytes) }, ...at }); } catch (e) { throw plain(e, bytes.length, HOST_WRITE_MAX); }
+      return entryOrFault(await call("workspace.write", { path, content: { base64: b64(bytes) }, ...at }));
     }
     if (bytes.length > HOST_STAGE_MAX) throw tooLarge(bytes.length, HOST_STAGE_MAX);
     const r = crypto.getRandomValues(new Uint8Array(16));
@@ -160,10 +185,10 @@ export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
           const pathRefused = await call("workspace.stat", { path }).then(() => false, (s) => s instanceof HostFilesError && s.code === "bad_form");
           throw pathRefused ? e : tooLarge(bytes.length, HOST_WRITE_MAX);
         }
-        throw plain(e, bytes.length, HOST_STAGE_MAX);
+        throw e;
       }
     }
-    return r0;
+    return entryOrFault(r0);
   };
   return { call, write, close() { fault("closed"); ch.close(); } };
 }
