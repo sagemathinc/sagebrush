@@ -194,6 +194,17 @@ async function cases() {
     await R.db.prepare("UPDATE admin_form_tokens SET expires = 1 WHERE form_id = ?1").bind(sha(t5)).run();
     r = await post(a, "codes", { ...f, form_token: t5 });
     c("W3.expired", r.status === 403, `an expired token: ${r.status}`);
+    // (the wrong content type: a same-origin write with a fresh token as text/plain or JSON, and the bundle form as
+    // urlencoded, are 415, ask the tool nothing, and leave the token unspent)
+    const tc = (await tokens(a)).out.codes;
+    const tb = (await tokens(a)).out.bundle[0];
+    const raw = (path, ctype, body) => site(path, { method: "POST", cookie: a.cookie, headers: { "sec-fetch-site": "same-origin", "content-type": ctype, "content-length": String(Buffer.byteLength(body)) }, body });
+    const asText = await raw("/admin/lti/codes", "text/plain", new URLSearchParams({ ...f, form_token: tc[0] }).toString());
+    const asJson = await raw("/admin/lti/codes", "application/json", JSON.stringify({ ...f, form_token: tc[0] }));
+    const bundleUrl = await raw("/admin/lti/bundle", "application/x-www-form-urlencoded", new URLSearchParams({ owner_ref: "ownerW3", form_token: tb }).toString());
+    const unspent = async (t) => !!(await R.db.prepare("SELECT 1 AS x FROM admin_form_tokens WHERE form_id = ?1").bind(sha(t)).first());
+    c("W3.ctype", asText.status === 415 && asJson.status === 415 && bundleUrl.status === 415 && (await unspent(tc[0])) && (await unspent(tb)),
+      `the wrong content type: text/plain ${asText.status}, JSON ${asJson.status}, the bundle form urlencoded ${bundleUrl.status}; tokens unspent ${await unspent(tc[0])} ${await unspent(tb)}`);
     const codesAfter = Number((await R.lti.prepare("SELECT COUNT(*) AS n FROM codes").first()).n);
     c("W3.nothing", codesAfter === codesBefore, `nothing issued by any refused write (${codesBefore} -> ${codesAfter})`);
     // (and a token used once is spent: the same form again is refused, the tool asked once)
@@ -342,6 +353,7 @@ async function cases() {
 const L = "cloud/site/src/admin/lti.ts", S = "cloud/site/src/admin/server.ts", Q = "cloud/site/src/admin/queries.ts";
 const CONTROLS = [
   ["K1", [[L, '  if (!g.sameOrigin) return g.refuse(403, "only from this page");\n', ""]], ["W3.cross-site", "W3.nothing", "W3.reused"]],
+  ["K12", [[L, '  if (bundle ? ctype !== "multipart/form-data" : ctype !== "application/x-www-form-urlencoded") return g.refuse(415, "unsupported form");\n', ""]], ["W3.ctype"]],
   ["K2", [[L, " || !(g.now() * 1000 - g.who.reauthMs <= LTI_REAUTH_MS)", ""]], ["W3.reauth", "W3.nothing", "W3.reused"]],
   ["K2b", [[L, "  if (g.who.reauthMs === null || !(g.now() * 1000 - g.who.reauthMs <= LTI_REAUTH_MS)) return", "  if (false) return"]], ["W3.reauth", "W3.nothing", "W3.reused"]],
   ["K3", [[Q, " AND session = ?3 AND form = ?4", " AND ?3 IS NOT NULL AND form = ?4"]], ["W3.other-session", "W3.nothing", "W3.reused"]],
