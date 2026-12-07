@@ -268,8 +268,11 @@ export function checkTick(text, { enabled = false } = {}) {
   if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
   if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
   // (top-level keys: only these; no env:, defaults: or anything else around the job)
-  const top = [...code.matchAll(/^([A-Za-z_-]+):/gm)].map((m) => m[1]);
-  if (top.some((k) => !TICK_TOP_KEYS.includes(k)) || new Set(top).size !== top.length) fail(`its top-level keys aren't only ${TICK_TOP_KEYS.join(", ")}, each once: ${top.join(", ")}`);
+  // (every line at column 0 that isn't blank or a comment, not only the ones a key pattern finds: a quoted or spaced
+  // key, "? ", "<<:", "---" or a flow mapping is refused, the security review's round 2)
+  const col0 = text.split("\n").filter((l) => l !== "" && !/^\s/.test(l) && !l.startsWith("#"));
+  const top = col0.map((l) => /^(name|on|permissions|concurrency|jobs):(?: |$)/.exec(l)?.[1] ?? null);
+  if (top.includes(null) || new Set(top).size !== top.length) fail(`its top-level keys aren't only ${TICK_TOP_KEYS.join(", ")}, each once, each a plain key: ${JSON.stringify(col0)}`);
   // (the jobs: section, whole and verbatim, comments included)
   const jobsText = text.includes("\njobs:\n") ? "jobs:\n" + text.split("\njobs:\n")[1] : null;
   if (jobsText === null || jobsText.replace(/\n*$/, "\n") !== TICK_JOBS.replace(/\n*$/, "\n")) fail("its jobs: section isn't exactly TICK_JOBS (check-workflow.mjs), verbatim");

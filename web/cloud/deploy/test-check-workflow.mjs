@@ -107,6 +107,8 @@ test("the tick (cloud-dev-tick.yml, #5685): one job, actions: write only, no act
   tickRefuses(t1("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    container: alpine:3\n"), jobsRe);
   tickRefuses(t1("\nconcurrency:\n", "\ndefaults:\n  run:\n    shell: python {0}\n\nconcurrency:\n"), topRe);
   tickRefuses(t1("\nconcurrency:\n", "\nenv:\n  BASH_ENV: /tmp/x\n\nconcurrency:\n"), topRe);
+  // (round 2: a quoted or spaced top-level key, and the other YAML forms, each refused)
+  for (const k of ['"env":\n  BASH_ENV: $(id)\n', "env :\n  BASH_ENV: /tmp/x\n", "'defaults':\n  run:\n    shell: python {0}\n", "? env\n: {BASH_ENV: /tmp/x}\n", "<<: {env: {BASH_ENV: /tmp/x}}\n", "---\n", "{env: {BASH_ENV: /tmp/x}}\n", "jobs:\n"]) tickRefuses(t1("\nconcurrency:\n", `\n${k}\nconcurrency:\n`), topRe);
   tickRefuses(t1("      - name: a cycle, unless one is queued or running\n", "      - name: a cycle\n"), jobsRe);
   // (Codex #5685 narrow item 3: the tick in the deploy's lock, or not cancelling, or a job-level group: refused)
   const conc = /its concurrency isn't exactly group cloud-dev-tick/;
