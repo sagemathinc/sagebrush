@@ -431,9 +431,9 @@ export type SessionResult =
  * With `ctx`, the request's activity counts toward last_active.  Fails closed: a session that is "unavailable"
  * (see sessionResult) is none here; a caller that can say "retry" uses sessionResult.
  */
-export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string } | null> {
+export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string; reauthMs: number | null } | null> {
   const r = await sessionResult(req, env, ctx);
-  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind } : null;
+  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind, reauthMs: r.reauthMs } : null;
 }
 
 export interface SessionRow {

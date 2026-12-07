@@ -166,11 +166,20 @@ async function verifySig(core: PairingCore, aud: string, now: number, target: st
   });
 }
 
-/** Spend a pairing request's nonce: this host's old nonces pruned, then the insert if absent; false: a replay. */
-async function spendNonce(db: D1, host: string, nonce: string, now: number): Promise<boolean> {
+/**
+ * Spend a pairing request's nonce: this host's old nonces pruned, then the insert if absent; false: a replay. The same
+ * batch refreshes a gpu-course host's liveness (migration 0019), but only when `signKey`, the key the request's signature
+ * verified with, is the key the host is paired with: a pair request carries a key of its own choosing, so anyone can
+ * sign one for any host id, and only the paired key may keep a pairing alive. As in store.ts spendRequestNonce: only a
+ * nonce spent now, never an expired row.
+ */
+async function spendNonce(db: D1, host: string, nonce: string, now: number, signKey: string): Promise<boolean> {
   const res = await db.batch([
     db.prepare("DELETE FROM fleet_pairing_nonces WHERE host = ?1 AND created_ms < ?2").bind(host, now - NONCE_KEEP_MS),
     db.prepare("INSERT OR IGNORE INTO fleet_pairing_nonces (host, nonce, created_ms) VALUES (?1, ?2, ?3)").bind(host, nonce, now),
+    db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?3 WHERE host = ?1 AND expired_ms IS NULL AND seen_ms < ?3" +
+      " AND EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = ?1 AND h.fleet = fleet_host_liveness.fleet AND h.sign_key = ?4)" +
+      " AND EXISTS (SELECT 1 FROM fleet_pairing_nonces WHERE host = ?1 AND nonce = ?2 AND created_ms = ?3)").bind(host, nonce, now, signKey),
   ]);
   return (res[1]?.meta?.changes ?? 0) === 1;
 }
@@ -235,7 +244,7 @@ async function request(db: D1, core: PairingCore, codeKey: CryptoKey, aud: strin
   if (core.b64(await core.hostFingerprint(host, signRaw, encRaw)) !== fingerprint) no("bad_form");
   // the source's rate, then the nonce
   if (!(await bucket(db, `pair-req:${source}`, PAIRING_LIMITS.requestsPerSourceHour, HOUR, t, core.newId()))) no("rate");
-  if (!(await spendNonce(db, host, f.nonce, t))) no("replay");
+  if (!(await spendNonce(db, host, f.nonce, t, signKey))) no("replay");
   for (let attempt = 0; attempt < 6; attempt++) {
     const row = await rowOf(db, "host", host);
     if (row) {
@@ -303,7 +312,7 @@ async function poll(db: D1, core: PairingCore, aud: string, now: () => number, t
     throw e;
   }
   if (!(await bucket(db, `pair-poll:${row!.pairing}`, PAIRING_LIMITS.pollsPerMinute, MINUTE, t, core.newId()))) no("rate");
-  if (!(await spendNonce(db, row!.host, f.nonce, t))) no("replay");
+  if (!(await spendNonce(db, row!.host, f.nonce, t, row!.sign_key))) no("replay");
   const st = await stateOf(db, core, row!, t);
   return json(200, st);
 }

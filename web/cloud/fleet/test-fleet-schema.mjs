@@ -21,7 +21,7 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 let failures = 0, count = 0;
 const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 300)); } };
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0015_fleet_lease_nonce_floor.sql", "0017_fleet_host_candidates.sql", "0018_fleet_host_self_revocations.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0015_fleet_lease_nonce_floor.sql", "0017_fleet_host_candidates.sql", "0018_fleet_host_self_revocations.sql", "0019_fleet_host_liveness.sql"];
 /** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
 function statementsOfSql(src) {
   const out = []; let cur = "", depth = 0;
@@ -62,6 +62,7 @@ const TABLES = {
   fleet_request_nonces: { row: { fleet: ID, host: ID, nonce: B22, created_ms: 0 }, text: { fleet: "id", host: "id", nonce: "b22" } },
   fleet_host_candidates: { row: { fleet: ID, host: ID, cert: B43, rev: 1, bytes: "{}", not_after_ms: 0 }, text: { fleet: "id", host: "id", cert: "b43", bytes: { min: 1, max: 393216 } } },
   fleet_host_self_revocations: { row: { fleet: ID, host: ID, sign_key: B43, gen: 1, at_ms: 0 }, text: { fleet: "id", host: "id", sign_key: "b43" } },
+  fleet_host_liveness: { row: { fleet: ID, host: ID, kind: "gpu-course", seen_ms: 0, expired_ms: null }, text: { fleet: "id", host: "id", kind: "enum" } },
   fleet_pairings: { row: { pairing: ID, code_hash: B43, host: ID, sign_key: B43, enc_key: B43, fingerprint: B43, name: "lab-box", source: "198.51.100.7", created_ms: 0, expires_ms: 600000,
     claim: ID, claim_account: "acct_1-x", claim_until_ms: 60000, fleet: ID },
     text: { pairing: "id", code_hash: "b43", host: "id", sign_key: "b43", enc_key: "b43", fingerprint: "b43", name: "name", source: { min: 1, max: 64 }, claim: "id",
