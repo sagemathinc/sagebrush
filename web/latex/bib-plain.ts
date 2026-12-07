@@ -1,33 +1,549 @@
-// BibTeX's plain style for the preview's .bbl (bib.ts parses the .bib files and chooses the entries; this writes
-// them). A clean-room module: written from the public manuals (bench/latex/cleanroom/SPEC.md, which cites them) and
-// TeX Live's output (bench/latex/cleanroom/expected/bibtex/), never from plain.bst or BibTeX's sources.
+// BibTeX's plain style for the preview, from SPEC.md §3 and the clean-room corpus.
+// bib.ts reads the database and selects entries. This module formats the .bbl.
 
 export type Entry = { type: string; key: string; fields: Map<string, string> };
 export type Name = { first: string; von: string; last: string; jr: string };
 
-/** The plain style's predefined string macros (the month and journal abbreviations), name (lower case) -> text, as
- * TeX Live's output shows them (bench/latex/cleanroom/expected/bibtex/months.bbl, journals.bbl). */
-export const PLAIN_MACROS: [string, string][] = [];
+/** Predefined strings (SPEC.md §3.3, months and journals). */
+export const PLAIN_MACROS: [string, string][] = [
+  ["jan", "January"],
+  ["feb", "February"],
+  ["mar", "March"],
+  ["apr", "April"],
+  ["may", "May"],
+  ["jun", "June"],
+  ["jul", "July"],
+  ["aug", "August"],
+  ["sep", "September"],
+  ["oct", "October"],
+  ["nov", "November"],
+  ["dec", "December"],
+  ["acmcs", "ACM Computing Surveys"],
+  ["acta", "Acta Informatica"],
+  ["cacm", "Communications of the ACM"],
+  ["ibmjrd", "IBM Journal of Research and Development"],
+  ["ibmsj", "IBM Systems Journal"],
+  ["ieeese", "IEEE Transactions on Software Engineering"],
+  ["ieeetc", "IEEE Transactions on Computers"],
+  ["ieeetcad", "IEEE Transactions on Computer-Aided Design of Integrated Circuits"],
+  ["ipl", "Information Processing Letters"],
+  ["jacm", "Journal of the ACM"],
+  ["jcss", "Journal of Computer and System Sciences"],
+  ["scp", "Science of Computer Programming"],
+  ["sicomp", "SIAM Journal on Computing"],
+  ["tcs", "Theoretical Computer Science"],
+  ["tocs", "ACM Transactions on Computer Systems"],
+  ["tods", "ACM Transactions on Database Systems"],
+  ["tog", "ACM Transactions on Graphics"],
+  ["toms", "ACM Transactions on Mathematical Software"],
+  ["toois", "ACM Transactions on Office Information Systems"],
+  ["toplas", "ACM Transactions on Programming Languages and Systems"],
+];
 
-/** A name's parts, as BibTeX splits "First von Last", "von Last, First" and "von Last, Jr, First". */
-export function nameParts(name: string): Name {
-  throw new Error("bib-plain.ts: nameParts is to be written (clean-room)");
+const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+const utf8Width = (code: number) => code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+const withoutArticle = (s: string) => s.replace(/^(?:A|An|The) /, "");
+const atTopLevel = (s: string, separator: RegExp) => {
+  const parts: string[] = [];
+  let depth = 0, start = 0;
+  // Include braces as tokens so each character is visited once, even in nested groups.
+  const tokens = new RegExp(`[{}]|(?:${separator.source})`, "gi");
+  for (const match of s.matchAll(tokens)) {
+    if (match[0] === "{") depth++;
+    else if (match[0] === "}") depth = Math.max(0, depth - 1);
+    else if (!depth) {
+      parts.push(s.slice(start, match.index).trim());
+      start = match.index + match[0].length;
+    }
+  }
+  parts.push(s.slice(start).trim());
+  return parts;
+};
+
+type NameWord = { text: string; after: string; lower: boolean; width: number };
+type NameWords = { first: NameWord[]; von: NameWord[]; last: NameWord[]; jr: NameWord[] };
+
+function nameWords(s: string): NameWord[] {
+  const words: NameWord[] = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "{") depth++;
+    else if (c === "}") depth = Math.max(0, depth - 1);
+    else if (!depth && /[\s~-]/.test(c)) {
+      const end = i;
+      while (i + 1 < s.length && /[\s~-]/.test(s[i + 1])) i++;
+      if (end > start) words.push(nameWord(s.slice(start, end), s.slice(end, i + 1)));
+      start = i + 1;
+    }
+  }
+  if (start < s.length) words.push(nameWord(s.slice(start), ""));
+  return words;
 }
 
-/** A title in the plain style's case: as the corpus's .bbl files show it (braced groups and math kept as written). */
+const specialLetters = /^(?:i|j|oe|OE|ae|AE|aa|AA|o|O|l|L|ss)$/;
+
+// A TeX accent group counts as one character for ties. For von detection an ordinary braced
+// group's letters are protected, while a leading TeX accent or special letter can supply case.
+function nameWord(text: string, separator: string): NameWord {
+  let depth = 0, width = 0, special = false;
+  let firstLetter = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      if (!depth && text[i + 1] === "\\") {
+        special = true;
+        width++;
+        const command = /^[A-Za-z]+/.exec(text.slice(i + 2));
+        if (!firstLetter && command && specialLetters.test(command[0])) firstLetter = command[0][0];
+        i += command ? 1 + command[0].length : 2;
+      }
+      depth++;
+    } else if (c === "}") {
+      depth = Math.max(0, depth - 1);
+      if (!depth) special = false;
+    } else {
+      const code = text.codePointAt(i)!;
+      if (!special) width += utf8Width(code);
+      if (!firstLetter && (!depth || special) && /[A-Za-z]/.test(c)) firstLetter = c;
+      if (code >= 0x10000) i++;
+    }
+  }
+  const after = separator[0] === "-" || separator[0] === "~" ? separator[0] : " ";
+  return { text, after, lower: /[a-z]/.test(firstLetter), width };
+}
+
+// SPEC.md §3.4, names-and-fields: the lowercase words determine the von part.
+// With commas the first part is explicit, and the remaining leading words belong to von or last.
+function splitName(name: string): NameWords {
+  const [head, middle, tail] = atTopLevel(name, /,/);
+  const words = nameWords(head);
+  // A hyphenated name stays together at the boundaries between parts.
+  const groups: { start: number; end: number }[] = [];
+  for (let start = 0, end = 1; end <= words.length; end++) {
+    if (words[end - 1].after === "-" && end < words.length) continue;
+    groups.push({ start, end });
+    start = end;
+  }
+  const eligible = groups.slice(0, -1).filter(({ start }) => words[start].lower);
+  const vonStart = middle === undefined ? eligible[0]?.start ?? groups.at(-1)?.start ?? 0 : 0;
+  const vonEnd = eligible.at(-1)?.end ?? vonStart;
+  return {
+    first: middle === undefined ? words.slice(0, vonStart) : nameWords(tail ?? middle),
+    von: words.slice(vonStart, vonEnd),
+    last: words.slice(vonEnd),
+    jr: tail === undefined ? [] : nameWords(middle),
+  };
+}
+
+const looseWords = (words: NameWord[]) => words.map((word, i) =>
+  word.text + (i < words.length - 1 ? word.after : "")).join("");
+
+/** A name's parts for "First von Last", "von Last, First" and "von Last, Jr, First". */
+export function nameParts(name: string): Name {
+  const { first, von, last, jr } = splitName(name);
+  return { first: looseWords(first), von: looseWords(von), last: looseWords(last), jr: looseWords(jr) };
+}
+
+function tiedWords(words: NameWord[]): string {
+  let width = 0;
+  return words.map((word, i) => {
+    if (i === words.length - 1) return word.text;
+    width += word.width;
+    const tie = word.after === " " && (width < 3 || i === words.length - 2);
+    width++;
+    return word.text + (tie ? "~" : word.after);
+  }).join("");
+}
+
+function displayName({ first, von, last, jr }: NameWords): string {
+  const join = (part: NameWord[], rest: string) => {
+    if (!part.length) return rest;
+    const end = part[part.length - 1];
+    const width = part.reduce((n, word) => n + word.width + 1, -1);
+    const separator = end.after === " " && width < 3 ? "~" : end.after;
+    return tiedWords(part) + (rest ? separator + rest : "");
+  };
+  return join(first, join(von, tiedWords(last))) + (jr.length ? ", " + tiedWords(jr) : "");
+}
+
+const names = (s: string) => atTopLevel(s, /(?<=\s)and(?=\s)/).filter(Boolean);
+
+function displayNames(list: string[]): string {
+  return list.map((name, i) => {
+    const last = i === list.length - 1;
+    if (i === 0) return displayName(splitName(name));
+    if (last && name === "others") return (i > 1 ? ", " : " ") + "et~al.";
+    const separator = last ? (i > 1 ? ", and " : " and ") : ", ";
+    return separator + displayName(splitName(name));
+  }).join("");
+}
+
+/** Sentence case for titles (SPEC.md §3.4, names-and-fields), preserving brace groups and preview math. */
 export function titleCase(s: string): string {
-  throw new Error("bib-plain.ts: titleCase is to be written (clean-room)");
+  return changeCase(s, "preview");
+}
+
+// In the .bbl, TeX Live case-folds unbraced math and commands, and accent groups
+// such as {\'E} when they occur where a lowercase letter is expected.
+function changeCase(s: string, mode: "preview" | "sentence" | "lower"): string {
+  let depth = 0, math = false, colon = false, keep = mode !== "lower", foldGroup = false;
+  const result: string[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "\\" && (mode === "preview" || foldGroup)) {
+      let end = i + 1;
+      if (/[A-Za-z]/.test(s[end] ?? "")) {
+        while (/[A-Za-z]/.test(s[end] ?? "")) end++;
+        end--;
+      }
+      const command = s.slice(i, end + 1);
+      if (!depth && (command === "\\(" || command === "\\[")) math = true;
+      if (!depth && (command === "\\)" || command === "\\]")) math = false;
+      result.push(foldGroup && specialLetters.test(command.slice(1)) ? asciiLower(command) : command);
+      i = end;
+    } else {
+      result.push((depth && !foldGroup) || math || keep ? c : asciiLower(c));
+      if (c === "{") {
+        if (!depth) foldGroup = mode !== "preview" && !keep && s[i + 1] === "\\";
+        depth++;
+      } else if (c === "}") {
+        depth = Math.max(0, depth - 1);
+        if (!depth) foldGroup = false;
+      } else if (c === "$" && !depth && mode === "preview") math = !math;
+    }
+    if (mode !== "lower" && !depth && !math && c === ":") colon = true;
+    else if (!depth && !math && /\s/.test(c) && colon) keep = true;
+    else { colon = false; keep = false; }
+  }
+  return result.join("");
+}
+
+// SPEC.md §3.4: alphabetical name (von, last, first, suffix), year, then title. Drop title
+// articles, ignore punctuation, and read TeX accents as letters. Equal keys retain citation order.
+function sortText(s: string): string {
+  const accents = s.replace(/\{\\([A-Za-z]+|[^A-Za-z{}])\s*/g, (_, command: string) =>
+    specialLetters.test(command) ? command : "");
+  const text = asciiLower(accents.replace(/[~-]/g, " ").replace(/[^A-Za-z0-9\s\u0080-\u{10FFFF}]/gu, ""));
+  // BibTeX compares UTF-8 bytes, including when a key ends within a multibyte character.
+  if (/^[\x00-\x7F]*$/.test(text)) return text;
+  return Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join("");
+}
+
+function sortNames(s: string): string {
+  return names(s).map((name, i, list) => {
+    if (i === list.length - 1 && name === "others") return "et al";
+    const { first, von, last, jr } = splitName(name);
+    return sortText([space(looseWords(von), looseWords(last)), looseWords(first), looseWords(jr)].join("  ").trim());
+  }).join("   ");
+}
+
+type Field = (name: string) => string;
+
+function sortAuthor(type: string, f: Field): string {
+  const org = () => f("organization").replace(/^The /, "");
+  if (type === "proceedings") return f("editor") ? sortNames(f("editor")) : sortText(f("key") || org());
+  if (f("author")) return sortNames(f("author"));
+  if ((type === "book" || type === "inbook") && f("editor")) return sortNames(f("editor"));
+  return sortText(f("key") || (type === "manual" ? org() : ""));
+}
+
+const em = (s: string) => s ? `{\\em ${s}}` : "";
+const comma = (...values: string[]) => values.filter(Boolean).join(", ");
+const space = (...values: string[]) => values.filter(Boolean).join(" ");
+const prefixed = (prefix: string, value: string) => value ? prefix + value : "";
+const tieShort = (prefix: string, value: string) => prefix + (nameWord(value, "").width < 3 ? "~" : " ") + value;
+const pageRange = (s: string) => s.replace(/(?<!-)-(?!-)/g, "--");
+const pages = (s: string) => s ? tieShort(/[-,+]/.test(s) ? "pages" : "page", pageRange(s)) : "";
+const punctuate = (s: string) => /[.!?]}*$/.test(s) ? s : s + ".";
+
+// A pending separator is used only when the next nonempty field is emitted. Empty fields
+// have no punctuation of their own (SPEC.md §3.4, all-types and names-and-fields).
+class Item {
+  private lines: string[] = [];
+  private line = "";
+  private separator = "";
+
+  get startsSentence(): boolean { return !this.line || this.separator !== ", "; }
+
+  startBlock(value: string) {
+    this.block();
+    this.add(value);
+  }
+
+  add(value: string) {
+    if (!value) return;
+    if (this.separator === "\\newblock ") {
+      this.lines.push(punctuate(this.line));
+      this.line = this.separator + value;
+    } else if (this.separator === ". ") {
+      this.line = punctuate(this.line) + " " + value;
+    } else {
+      this.line += this.separator + value;
+    }
+    this.separator = ", ";
+  }
+
+  block() { if (this.line) this.separator = "\\newblock "; }
+  sentence() { if (this.separator === ", ") this.separator = ". "; }
+
+  finish(): string {
+    if (this.line) this.lines.push(punctuate(this.line));
+    return this.lines.map(wrapLine).join("\n");
+  }
+}
+
+// Long lines break at spaces, with two spaces of indentation. An individual word
+// (including any ties) stays intact (journals and all-types).
+function wrapLine(line: string): string {
+  const lines: string[] = [];
+  let start = 0;
+  // BibTeX measures its output in bytes.
+  let length = 0, lastSpace = -1, lengthAtSpace = 0;
+  for (let i = 0; i < line.length; i++) {
+    const code = line.codePointAt(i)!;
+    if (line[i] === " ") {
+      if (length > 79 && lastSpace < 0) {
+        lines.push((start ? "  " : "") + line.slice(start, i));
+        start = i + 1;
+        length = 2;
+        continue;
+      }
+      lastSpace = i;
+      lengthAtSpace = length;
+    }
+    length += utf8Width(code);
+    if (code >= 0x10000) i++;
+    if (length > 79 && lastSpace >= start) {
+      lines.push((start ? "  " : "") + line.slice(start, lastSpace));
+      start = lastSpace + 1;
+      length = length - lengthAtSpace + 1;
+      lastSpace = -1;
+    }
+  }
+  lines.push((start ? "  " : "") + line.slice(start));
+  return lines.join("\n");
+}
+
+function editorCredit(s: string): string {
+  const list = names(s);
+  return list.length ? displayNames(list) + (list.length > 1 ? ", editors" : ", editor") : "";
+}
+
+function volume(f: Field): string {
+  return f("volume") ? tieShort("volume", f("volume")) + prefixed(" of ", em(f("series"))) : "";
+}
+
+function numberAndSeries(f: Field, start: boolean): string {
+  if (f("volume")) return "";
+  if (!f("number")) return f("series");
+  return tieShort(start ? "Number" : "number", f("number")) + prefixed(" in ", f("series"));
+}
+
+function chapterAndPages(f: Field): string {
+  const chapter = f("chapter") ? tieShort(changeCase(f("type"), "lower") || "chapter", f("chapter")) : "";
+  return comma(chapter, pages(f("pages")));
+}
+
+function shortNames(s: string): string {
+  const list = names(s);
+  return list.slice(0, 2).map((name, i) => {
+    if (i === 1 && (name === "others" || list.length > 2)) return " et~al.";
+    const { von, last } = splitName(name);
+    return (i === 1 ? " and " : "") + displayName({ first: [], von, last, jr: [] });
+  }).join("");
+}
+
+// SPEC.md §3.2, crossref-*: when the parent is listed, the child links to it. Otherwise
+// the child formats its inherited fields in full. The caller selects parents and spells keys.
+function crossrefText(type: string, f: Field, cite: string): string {
+  const italics = (value: string) => value ? `{\\em ${value}\\/}` : "";
+  if (type === "article") {
+    const label = f("key") || italics(f("journal"));
+    return prefixed("In ", label) + " " + cite;
+  }
+  const book = type === "book" || type === "inbook";
+  const credited = f("editor") && (!book || f("editor") !== f("author")) ? shortNames(f("editor")) : "";
+  const label = credited || f("key") || italics(f(book ? "series" : "booktitle"));
+  if (book && f("volume")) return tieShort("Volume", f("volume")) + " of " + label + " " + cite;
+  return prefixed("In ", label) + " " + cite;
+}
+
+// SPEC.md §§3.1, 3.4, all-types: assemble the fields in the order and blocks for each type.
+function formatEntry(type: string, f: Field, cite: string): string {
+  const item = new Item();
+  const author = displayNames(names(f("author")));
+  const editors = editorCredit(f("editor"));
+  const date = space(f("month"), f("year"));
+  const title = f("title");
+  const sentenceTitle = () => changeCase(title, "sentence");
+  const note = f("note");
+  const org = f("organization");
+  const address = f("address");
+  const publisher = f("publisher");
+  const vol = volume(f);
+  const edition = () => {
+    const value = changeCase(f("edition"), item.startsSentence ? "sentence" : "lower");
+    return value ? value + " edition" : "";
+  };
+
+  if (type === "proceedings") item.add(editors || org);
+  else if (type === "book" || type === "inbook") item.add(author || editors);
+  else if (type === "manual" && !author) { item.add(org); if (org) item.add(address); }
+  else item.add(author);
+  switch (type) {
+    case "article": {
+      item.startBlock(sentenceTitle());
+      item.block();
+      if (cite) {
+        item.add(crossrefText(type, f, cite));
+        item.add(pages(f("pages")));
+      } else {
+        item.add(em(f("journal")));
+        const issue = f("volume") + (f("number") ? `(${f("number")})` : "");
+        const range = f("pages");
+        item.add(issue ? issue + prefixed(":", pageRange(range)) : pages(range));
+        item.add(date);
+      }
+      break;
+    }
+    case "book":
+    case "inbook":
+      item.startBlock(em(title));
+      if (!cite) item.add(vol);
+      if (type === "inbook") item.add(chapterAndPages(f));
+      item.block();
+      if (cite) item.add(crossrefText(type, f, cite));
+      else {
+        item.add(numberAndSeries(f, item.startsSentence));
+        item.sentence();
+        item.add(publisher);
+        item.add(address);
+      }
+      item.add(edition());
+      item.add(date);
+      break;
+    case "booklet":
+      item.startBlock(sentenceTitle());
+      if (f("howpublished") || address) item.block();
+      item.add(f("howpublished"));
+      item.add(address);
+      item.add(date);
+      break;
+    case "incollection":
+    case "conference":
+    case "inproceedings":
+      item.startBlock(sentenceTitle());
+      item.block();
+      if (cite) item.add(crossrefText(type, f, cite));
+      else {
+        if (f("booktitle")) item.add("In " + comma(editors, em(f("booktitle"))));
+        item.add(vol);
+        item.add(numberAndSeries(f, item.startsSentence));
+      }
+      item.add(type === "incollection" ? chapterAndPages(f) : pages(f("pages")));
+      if (!cite) {
+        if (type === "incollection") {
+          item.sentence();
+          item.add(publisher);
+          item.add(address);
+          item.add(edition());
+          item.add(date);
+        } else {
+          if (address) { item.add(address); item.add(date); }
+          if (org || publisher) item.sentence();
+          item.add(org);
+          item.add(publisher);
+          if (!address) item.add(date);
+        }
+      }
+      break;
+    case "manual":
+      item.startBlock(em(title));
+      if (author || !org) {
+        if (org || address) item.block();
+        item.add(org);
+        item.add(address);
+      }
+      item.add(edition());
+      item.add(date);
+      break;
+    case "mastersthesis":
+    case "phdthesis": {
+      item.startBlock(type === "phdthesis" ? em(title) : sentenceTitle());
+      item.block();
+      const label = f("type");
+      item.add(label ? changeCase(label, "sentence") : type === "phdthesis" ? "PhD thesis" : "Master's thesis");
+      item.add(f("school"));
+      item.add(address);
+      item.add(date);
+      break;
+    }
+    case "proceedings":
+      item.startBlock(em(title));
+      item.add(vol);
+      item.add(numberAndSeries(f, item.startsSentence));
+      if (address) { item.add(address); item.add(date); }
+      if ((editors && org) || publisher) item.sentence();
+      if (editors) item.add(org);
+      item.add(publisher);
+      if (!address) item.add(date);
+      break;
+    case "techreport": {
+      item.startBlock(sentenceTitle());
+      item.block();
+      const label = f("type") || "Technical Report";
+      item.add(f("number") ? tieShort(label, f("number")) : changeCase(label, "sentence"));
+      item.add(f("institution"));
+      item.add(address);
+      item.add(date);
+      break;
+    }
+    case "unpublished":
+      item.startBlock(sentenceTitle());
+      item.block();
+      item.add(note);
+      item.add(date);
+      return item.finish();
+    default:
+      if (title || f("howpublished")) item.startBlock(sentenceTitle());
+      if (f("howpublished")) item.block();
+      item.add(f("howpublished"));
+      item.add(date);
+      break;
+  }
+  item.block();
+  item.add(note);
+  return item.finish();
 }
 
 /**
- * The .bbl the plain style writes: `\begin{thebibliography}{...}` ... `\end{thebibliography}`, byte for byte as TeX
- * Live's (bench/latex/cleanroom/expected/bibtex/*.bbl).
- * @param chosen  the entries in the reference list, in the order BibTeX reads them (cited order; \nocite{*}'s order),
- *   cross-referenced parents already added where BibTeX adds them (bib.ts); each with its fields as in the .bib, its
- *   crossref field included
- * @param all  every entry of the .bib files, by lower-case key (a crossref's parent is looked up here)
- * @param keyOf  an entry's key as the document cited it (from its lower-case key), for \bibitem and crossref \cite
+ * The plain-style bibliography (SPEC.md §§3.1–3.4).
+ * @param chosen entries in BibTeX's reading order, including parents selected by bib.ts
+ * @param all database entries by lower-case key in database order, for field inheritance
+ * @param keyOf spelling of a lower-case key in the document
  */
 export function plainBbl(chosen: Entry[], all: Map<string, Entry>, keyOf: (lowerKey: string) => string): string {
-  throw new Error("bib-plain.ts: plainBbl is to be written (clean-room)");
+  const listed = new Set(chosen.map(({ key }) => key.toLowerCase()));
+  const position = new Map([...all.keys()].map((key, i) => [key, i]));
+  const entries = chosen.map(({ key, type, fields }) => {
+    const lowerKey = key.toLowerCase();
+    const ref = fields.get("crossref")?.toLowerCase() ?? "";
+    const hasParent = ref !== lowerKey && (listed.has(ref) || (position.get(ref) ?? -1) > (position.get(lowerKey) ?? -1));
+    const parent = hasParent ? all.get(ref) : undefined;
+    const f: Field = (name) => fields.get(name) ?? parent?.fields.get(name) ?? "";
+    const cite = parent && listed.has(ref) ? `\\cite{${keyOf(ref)}}` : "";
+    // A black-box BibTeX probe with 500-character keys leaves longer ties in reading order.
+    const sort = [sortAuthor(type, f), sortText(f("year")), sortText(withoutArticle(f("title")))].join("    ").slice(0, 500);
+    return { key: keyOf(lowerKey), type, f, cite, sort };
+  });
+  entries.sort((a, b) => a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0);
+  // With equal-width labels, the first one supplies the bibliography's label width.
+  const widest = entries.length ? "1" + "0".repeat(String(entries.length).length - 1) : "";
+  const bbl = [`\\begin{thebibliography}{${widest}}\n\n`];
+  for (const { key, type, f, cite } of entries) {
+    bbl.push(`\\bibitem{${key}}\n${formatEntry(type, f, cite)}\n\n`);
+  }
+  bbl.push("\\end{thebibliography}\n");
+  return bbl.join("");
 }

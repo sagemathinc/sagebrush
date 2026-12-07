@@ -124,10 +124,25 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
   const chosen = cited.all ? [...new Set([...inBib(cited.keys.slice(0, cited.allAt ?? cited.keys.length)), ...bib.entries.keys()])] : inBib(cited.keys);
   // (btxdoc §2.1 item 3: an entry cross-referenced by two or more of the entries cited is put in the reference list
   //  too; how the entries then read is bib-plain.ts's)
-  const refs = new Map<string, number>();
-  for (const lk of chosen) { const p = bib.entries.get(lk)!.fields.get("crossref")?.toLowerCase(); if (p && bib.entries.has(p)) refs.set(p, (refs.get(p) ?? 0) + 1); }
-  for (const [p, k] of refs) if (k >= 2 && !chosen.includes(p)) chosen.push(p);
-  return plainBbl(chosen.map((lk) => bib.entries.get(lk)!), bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key);
+  const listed = new Set(chosen);
+  const position = new Map([...bib.entries.keys()].map((k, i) => [k, i]));
+  const refs = new Map<string, { count: number; firstChild: number }>();
+  const entries = chosen.map((lk) => {
+    const entry = bib.entries.get(lk)!;
+    const p = entry.fields.get("crossref")?.toLowerCase();
+    if (!p || listed.has(p)) return entry;
+    // SPEC.md §3.2: an unlisted parent is found only after a child refers to it.
+    const child = position.get(lk)!;
+    if ((position.get(p) ?? -1) <= child) return entry;
+    const previous = refs.get(p);
+    refs.set(p, { count: (previous?.count ?? 0) + 1, firstChild: Math.min(child, previous?.firstChild ?? child) });
+    return entry;
+  });
+  // When two automatically added parents sort alike, the first reference in database order wins.
+  const parents = [...refs].filter(([, ref]) => ref.count >= 2);
+  parents.sort(([, a], [, b]) => a.firstChild - b.firstChild);
+  for (const [p] of parents) entries.push(bib.entries.get(p)!);
+  return plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key);
 }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
