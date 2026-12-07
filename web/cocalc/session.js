@@ -21,6 +21,7 @@ import { contractError, DEFAULT_RETRY_MS, KILL_SWITCH_RETRY_MS } from "./errors.
 export const RENEW_LEAD_MS = 60_000; // (renew at exp - 60 s, 2.4)
 export const CALL_TIMEOUT_MS = 30_000; // (one deadline per call, retries and renews included: OFFLINE past it)
 export const RENEW_RETRY_MS = [1000, 5000, 15_000, 60_000]; // (a renew that got no answer, then every minute)
+export const REAUTH_QUEUE_MAX = 8; // (codes waiting in one attempt; more are dropped, so a flood can't grow it)
 export const REAUTH_WAIT_MS = 10 * 60_000; // (a re-auth with no code by then is given up; Reconnect starts a new one)
 const STORE_KEY = "sb-cocalc-session";
 
@@ -313,6 +314,7 @@ export async function openSession(o) {
       const d = m?.data;
       // (only while this attempt is pending, and only a code for this project, 2.5)
       if (attemptNow !== a || d?.kind !== "reauth-code" || d.project !== projectId || typeof d.code !== "string" || d.code.length > 512) return;
+      if (a.queue.length >= REAUTH_QUEUE_MAX) return;
       a.queue.push(d.code);
       pump(a);
     };

@@ -2,7 +2,7 @@
 // The S2 session (web/cocalc/session.js) against a fake hub, a fake host connection and a manual clock: landing (the
 // fragment gone before any request), exchange and sliding renew, the token kept out of everything but memory and
 // sessionStorage, the calls' refusals as the contract's codes, re-auth in place with its verifier, and sign-out.
-import { openSession, readFragment, sha256, RENEW_LEAD_MS, CALL_TIMEOUT_MS, REAUTH_WAIT_MS } from "./session.js";
+import { openSession, readFragment, sha256, RENEW_LEAD_MS, CALL_TIMEOUT_MS, REAUTH_WAIT_MS, REAUTH_QUEUE_MAX } from "./session.js";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail) : "")); if (!c) failures++; };
@@ -506,6 +506,23 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   let seenT = null; c.trash = async (...a) => { seenT = a; return { ok: true, trashed_as: "t" }; };
   await files.trash("a", { ifVersion: "4:5:6" });
   ok(seen?.[2]?.ifVersion === "1:2:3" && seenT?.[1]?.ifVersion === "4:5:6", "rename and trash: ifVersion reaches the wire");
+}
+
+// ---- a flood of codes: at most REAUTH_QUEUE_MAX wait in one attempt
+{
+  const w = world();
+  const { session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  let release; const gate = new Promise((r) => { release = r; });
+  w.answers["/api/sagebrush/exchange"] = [{ defer: gate, res: { status: 401, body: { code: "CODE_INVALID" } } }, ...Array(40).fill({ status: 401, body: { code: "CODE_INVALID" } })];
+  const p = code(session.reauth());
+  const ch = w.channel(`sb-cocalc:${PROJECT}`);
+  for (let i = 0; i < 30; i++) ch.postMessage({ kind: "reauth-code", code: `F${i}`, project: PROJECT });
+  await settle(); release(); await settle();
+  const tried = w.requests.filter((r) => r.url.endsWith("/exchange") && r.body.verifier).length;
+  ok(tried === 1 + REAUTH_QUEUE_MAX, "30 codes while one is being exchanged: that one plus REAUTH_QUEUE_MAX tried, the rest dropped", tried);
+  await session.signOut(); await p;
 }
 
 // ---- sign out
