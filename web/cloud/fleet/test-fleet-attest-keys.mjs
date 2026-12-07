@@ -27,12 +27,20 @@ for (const aud of [DEV, PROD]) {
   for (const [kid, x] of Object.entries(keys)) {
     ok(/^[A-Za-z0-9_-]{1,64}$/.test(kid), `K-2: ${aud}: kid ${kid} is control's kid pattern`);
     ok(/^[A-Za-z0-9_-]{43}$/.test(x) && K.attestKeysFor(aud)[kid]?.length === 32, `K-2: ${aud}: ${kid} is a raw 32-byte key in base64url`, x);
+    // (canonical: its last character's unused bits are 0, so no other spelling of the same 32 bytes is pinned)
+    ok(Buffer.from(K.attestKeysFor(aud)[kid] ?? []).toString("base64url") === x, `K-2: ${aud}: ${kid} is in canonical base64url`, x);
   }
 }
 // (DEV's and PROD's keys are distinct: no key, and no kid, is pinned in both)
 const dev = K.CONTROL_ATTEST_KEYS[DEV], prod = K.CONTROL_ATTEST_KEYS[PROD];
-ok(Object.values(dev).every((x) => !Object.values(prod).includes(x)) && Object.keys(dev).every((k) => !Object.hasOwn(prod, k)), "K-3: no key or kid is pinned for both DEV and PROD");
+// (compared as decoded bytes, so another spelling of DEV's key under a PROD kid is caught too)
+const bytesOf = (aud) => Object.values(K.attestKeysFor(aud)).map((b) => Buffer.from(b).toString("hex"));
+ok(bytesOf(DEV).every((x) => !bytesOf(PROD).includes(x)) && Object.keys(dev).every((k) => !Object.hasOwn(prod, k)), "K-3: no key or kid is pinned for both DEV and PROD");
 ok(Object.keys(dev).length >= 1, "K-3: DEV has its key (control's, dev-pair-20261207)");
+// (the reviewed pins exactly, SEC Dec 7 2026: DEV control's one key; PROD none until its own key is generated in PROD,
+// and adding one is a change to this line in the same PR)
+ok(JSON.stringify(dev) === JSON.stringify({ "dev-pair-20261207": "T-zQgQvSJOQ-CM2ED3aZ9spvnZgxOrt0lFWKPZGl6eo" }), "K-6: DEV pins exactly control's reviewed kid and key", dev);
+ok(JSON.stringify(prod) === "{}", "K-6: PROD pins no key yet", prod);
 ok(K.ATTEST_AUD_REQUIRED[DEV] === true && K.ATTEST_AUD_REQUIRED[PROD] === true, "K-4: aud is required on DEV (control sends it since its DEV deploy) and on PROD");
 ok(Object.keys(K.attestKeysFor("https://other.example")).length === 0, "K-5: an unknown audience has no keys");
 
