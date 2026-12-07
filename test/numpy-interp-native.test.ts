@@ -177,3 +177,45 @@ except NotImplementedError:
 `;
   assert.equal(run(code), ["0.5 0.5", "NotImplementedError"].join("\n"));
 });
+
+test("np.interp of one float in one runtime call: the type, bits and errors of the general path", () => {
+  // (np.interp(x, xp, fp) with a Python float x and no left, right or period takes _numpy.interp_float; each answer is
+  // compared with the reference loop (type and bits), and the calls it refuses (a list xp, an int xp, a complex or int
+  // fp, lengths that differ, an empty xp, an int or float64 x) give the general path's answer or error)
+  const out = run(`${REF}
+import struct
+hx = lambda v: struct.pack("<d", float(v)).hex()
+nan, inf = float("nan"), float("inf")
+pay = struct.unpack(">d", bytes.fromhex("fff8000000000042"))[0]
+xp = np.array([-1.0, 0.0, 0.0, 2.0, 5.0])
+fp = np.array([3.0, -0.0, 1e308, -1e308, pay])
+bad = 0
+for v in [-2.0, -1.0, -0.5, 0.0, -0.0, 1.0, 2.0, 3.5, 5.0, 9.0, nan, pay, inf, -inf, 5e-324]:
+    for f in (fp, fp.astype(np.float32), fp[::-1].copy()):
+        r = np.interp(v, xp, f)
+        e = ref(v, xp, f)[()]
+        if type(r) is not np.float64 or hx(r) != hx(e):
+            bad += 1
+            print("differs", v, f.dtype, r, e)
+print(bad, type(np.interp(0.5, xp, fp)).__name__, hx(np.interp(1.0, [0.0, 2.0], [-inf, 4.0])))
+for args in [(0.5, [0.0, 1.0], [1.0, 2.0]), (0.5, np.array([0, 1]), np.array([1.0, 2.0])),
+             (0.5, xp, fp.astype(complex)), (0.5, xp, np.arange(5)), (0.5, xp, fp[:3]),
+             (0.5, np.array([]), np.array([])), (1, xp, fp), (np.float64(0.5), xp, fp)]:
+    try:
+        r = np.interp(*args)
+        print(type(r).__name__, r)
+    except Exception as e:
+        print(type(e).__name__, e)
+`);
+  assert.equal(out, [
+    "0 float64 000000000000f0ff",
+    "float64 1.5",
+    "float64 1.5",
+    "complex128 (-inf+0j)",
+    "float64 2.25",
+    "IndexError list index out of range",
+    "IndexError list index out of range",
+    "float64 -inf",
+    "float64 -inf",
+  ].join("\n"));
+});
