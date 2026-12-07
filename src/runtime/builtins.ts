@@ -9,6 +9,7 @@ import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
 import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
+import { documentBuiltin } from "./builtin-docs";
 
 const isInt = Number.isInteger;
 
@@ -645,6 +646,7 @@ const define = (name: string, v: any, range?: [number, number]) => {
     v = checkArity(v, name, false, range);
     builtin(v, name);
     v.__module__ = "builtins";
+    documentBuiltin(v, "builtins", name);
     if (kw !== undefined) v.$kw = kw;
     if (sg !== undefined) v.$sig = sg;
   }

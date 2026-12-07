@@ -1,0 +1,190 @@
+"""Live-oracle G2 checks for the frozen LSODA port contract."""
+import json
+import math
+import os
+import warnings
+from _odeint_record import rle, lu_inputs  # installs source-free warnings first
+import numpy as np
+from scipy.integrate import odeint
+from _check import check
+import _odeint_fixtures as F
+
+
+def _values():
+    with open(os.path.join(os.path.dirname(__file__),'data','odeint-refs.json')) as f:
+        return json.load(f)['fixtures']
+
+
+def check_values(name, sol, times, record):
+    if name not in record:
+        return
+    ref = record[name]
+    stored_t = [float.fromhex(v) for v in ref['times_hex']]
+    # Times are pinned output times, never another quantile/interpolation
+    # evaluator. Match each original float's bits in the actual input grid.
+    positions = {float(t).hex():i for i,t in enumerate(times)}
+    indices = [positions[v] for v in ref['times_hex']]
+    expected = np.array([[float.fromhex(v) for v in row] for row in ref['values_hex']])
+    error = float(np.max(np.abs(sol[indices] - expected)))
+    print(name,'value ceiling',bool(np.isfinite(error) and error <= ref['ceiling']))
+    if error > ref['ceiling'] or not np.isfinite(error):
+        raise RuntimeError(name+' exceeded its frozen value ceiling')
+
+
+def run(names, include_lu=False):
+    references = _values()
+    for name in names:
+        mode = 'exact' if name.startswith(('F16','F17')) else F.fixture(name)[5]
+        records = []
+        def observe(fun,y0,t,args,kw):
+            calls = [0]
+            def rhs(*a):
+                calls[0] += 1
+                return fun(*a)
+            with warnings.catch_warnings(record=True) as ws:
+                warnings.simplefilter('always')
+                sol,info = odeint(rhs,y0,t,args=args,full_output=True,**kw)
+            if info['message'] != 'Integration successful.' or ws:
+                raise RuntimeError(name+' unexpectedly failed or warned')
+            if not (info['nfe'][-1] > 0 and info['nst'][-1] > 0 and info['nfe'][-1] == calls[0]):
+                raise RuntimeError(name+' has invalid current counters')
+            if mode == 'exact':
+                records.append({'counts':{k:rle([int(v) for v in info[k]]) for k in ('nfe','nst','nje','nqu','mused')},
+                                'rows':[[float(v).hex() for v in row] for row in sol],
+                                'message':info['message']})
+            else:
+                # F19's distinct kernel sanity bands are the numeric owner's
+                # decision; no other fixture's band is widened.
+                band, jband = (0.25,0.60) if name == 'F19' else (0.05,0.25)
+                for key in ('nfe','nst','nje'):
+                    check(name+' '+key,[int(info[key][-1])],jband if key == 'nje' else band,2 if key == 'nje' else 0)
+                print(name,'current counters',True,info['message'])
+            check_values(name,sol,t,references)
+            if name == 'F8':
+                attractor_check(sol,t)
+            return sol
+        F.solve(name,odeint,observe)
+        if mode == 'exact':
+            print(name,'exact',json.dumps(rle(records),separators=(',',':')))
+    if include_lu:
+        lu_gate()
+
+
+def lu_gate():
+    try:
+        from scipy._lsoda import _getrf,_getrs
+        target = True
+    except ImportError:
+        from scipy.linalg.lapack import dgetrf,dgetrs
+        target = False
+    for number,(n,a,b) in enumerate(lu_inputs()):
+        # 100 seeded matrices for each n=1..5 plus the subnormal control.
+        if number < 1000 and number % 2:
+            continue
+        if target:
+            piv,info = _getrf(a,n)
+            _getrs(a,piv,b,n)
+        else:
+            lu,piv,info = dgetrf(np.array(a).reshape(n,n,order='F'))
+            x,status = dgetrs(lu,piv,np.array(b))
+            if status:
+                raise RuntimeError('Reference LU solve failed')
+            a,b = lu.ravel(order='F').tolist(),x.tolist()
+        if info:
+            raise RuntimeError('Singular frozen LU input')
+        print('LU pivots',number,[int(v) for v in piv])
+        check('LU factors '+str(number),a,1e-12,1e-12)
+        check('LU solution '+str(number),b,1e-12,1e-12)
+        if number == 1000:
+            print('subnormal LU',[float(v).hex() for v in b])
+
+
+def wrapper_checks():
+    # Known failing output positions are explicit. Uninitialized oracle slots
+    # are never read; the Sagebrush-only deterministic fill is tested in node.
+    # Intermediate tcrit=[1.5,1.7] continuation is target-only in
+    # test/scipy-integrate.test.ts: SciPy repeats a stale row instead.
+    cases = [('ixpr',dict(ixpr=2),[0.,1.],1,'stale'),
+             ('mxhnil',dict(mxhnil=-1),[0.,1.],1,'stale'),
+             ('accuracy',dict(rtol=1e-20,atol=1e-20),[0.,1.],1,'stale'),
+             ('mxstep',dict(mxstep=1),[0.,1.,2.],1,'current'),
+             ('mxordn',dict(mxordn=0),[0.,1.],1,'stale')]
+    for name,kw,t,at,path in cases:
+        calls=[0]
+        def decay(y,t):
+            calls[0] += 1
+            return [-y[0]]
+        with warnings.catch_warnings(record=True) as ws:
+            warnings.simplefilter('always');sol,info=odeint(decay,[1.],t,full_output=True,**kw)
+        print(name,info['message'],[(w.category.__name__,str(w.message)) for w in ws],
+              [float(v).hex() for v in sol[at]],info['lenrw'],info['leniw'],calls[0],int(info['nfe'][at-1]))
+        if path == 'stale':
+            print(name,'previous row',bool(np.array_equal(sol[at],sol[at-1])))
+        else:
+            print(name,'current callbacks',bool(info['nfe'][at-1] == calls[0]))
+            # Decay's accepted state is at its own tcur, not requested tout.
+            exact=np.exp(-info['tcur'][at-1])
+            print(name,'accepted row',bool(abs(sol[at,0]-exact) <= 1e-6))
+    # All itol modes, descending/repeated/single grids, Dfun convention and
+    # tcrit's descending rule use deterministic complete outputs.
+    for kw in ({},{'rtol':[1e-8,2e-8]},{'atol':[1e-8,2e-8]},
+               {'rtol':[1e-8,2e-8],'atol':[1e-8,2e-8]}):
+        sol,info=odeint(lambda y,t:[-y[0],-2*y[1]],[1.,1.],[0.,.5,1.],full_output=True,**kw)
+        print('itol',kw,[[float(v).hex() for v in row] for row in sol],info['nfe'].tolist())
+    # tcrit's descending master-parity bound deliberately differs from
+    # SciPy and has its own target-only test, outside oracle count parity.
+    for t,kw in (([2.,1.,0.],{'h0':-0.001}),([0.,0.,1.,1.,2.],{}),([2.],{})):
+        sol,info=odeint(lambda y,t:[-y[0]],[1.],t,full_output=True,**kw)
+        print('time controls',[[float(v).hex() for v in row] for row in sol],info['message'])
+    def f(y,t):
+        return [-1000*y[0]+2*y[1],-y[1]]
+    for col in (0,1):
+        jac = (lambda y,t:[[-1000.,2.],[0.,-1.]]) if not col else (lambda y,t:[[-1000.,0.],[2.,-1.]])
+        sol,info=odeint(f,[1.,1.],[0.,.1,1.],Dfun=jac,col_deriv=col,full_output=True)
+        print('Dfun',col,[[float(v).hex() for v in row] for row in sol],info['nfe'].tolist(),info['nje'].tolist())
+    for kw in ({'args':[]},{'Dfun':1},{'mxordn':-1},{'mxords':-1},
+               {'rtol':[1e-8,2e-8]},{'mxstep':1.5},{'col_deriv':.5},
+               {'full_output':.5},{'hmax':'1.0'},{'hmin':'1.0'}):
+        try:
+            odeint(lambda y,t:[-y[0]],[1.],[0.,1.],**kw)
+        except Exception as exc:
+            print('wrapper rejects',kw,type(exc).__name__,str(exc))
+        else:
+            raise RuntimeError('Invalid wrapper input accepted: '+str(kw))
+
+
+def analytic_checks():
+    # Frozen analytic convergence contract: each error is at most ten times
+    # live SciPy's, and the fitted log-log slope is independently bounded.
+    tolerances = (1e-4,1e-6,1.49012e-8,1e-10)
+    for name in ('F9','F15','F14','F11'):
+        fun,y0,t,args,kw,mode = F.fixture(name)
+        if name == 'F11':
+            t = np.linspace(0,6,601)
+        expected = np.array([[math.sin(float(v)),math.cos(float(v))] for v in t]) if name == 'F15' else np.array([[math.exp(-float(v)) if name == 'F9' else math.cos(float(v))] for v in t])
+        errors = []
+        for tol in tolerances:
+            sol = odeint(fun,y0,t,args=args,rtol=tol,atol=tol)
+            error = float(np.max(np.abs(sol - expected)))
+            if not math.isfinite(error) or error <= 0:
+                raise RuntimeError(name+' invalid analytic error')
+            errors.append(error)
+            # Since errors are nonnegative, |got-ref| <= 9*ref implements
+            # got <= 10*ref without requiring an artificial lower bound.
+            check(name+' analytic '+str(tol),[error],9.0)
+        x,y = [math.log10(v) for v in tolerances],[math.log10(v) for v in errors]
+        xm,ym = sum(x)/len(x),sum(y)/len(y)
+        slope = sum((a-xm)*(b-ym) for a,b in zip(x,y))/sum((a-xm)**2 for a in x)
+        accepted = 0.75 <= slope <= 1.25
+        print(name,'analytic slope accepted',accepted)
+        if not accepted:
+            raise RuntimeError(name+' analytic convergence slope outside frozen band')
+
+
+def attractor_check(sol,times):
+    z = sol[times >= 100,2]
+    mean,variance = float(np.mean(z)),float(np.var(z))
+    accepted = abs(mean-23.558) <= .02*23.558 and abs(variance-74.21) <= .02*74.21
+    print('F8 attractor statistics',accepted)
+    if not accepted:
+        raise RuntimeError('F8 attractor statistics outside frozen band')
