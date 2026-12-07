@@ -1042,7 +1042,7 @@
     "examples": [
       {
         "code": "import matplotlib.pyplot as plt\nfig, (a, b) = plt.subplots(1, 2)\na.plot([0, 1], label='a')\nb.plot([1, 0], label='b')\nleg = fig.legend(loc='upper right')\nprint([t.get_text() for t in leg.get_texts()], len(fig.legends))",
-        "expected": "?"
+        "expected": "['a', 'b'] 1\n[figure 1: Figure with 2 plots: line \"a\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05 | line \"b\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
       }
     ],
     "differs": [
@@ -1062,7 +1062,7 @@
     "examples": [
       {
         "code": "import matplotlib.pyplot as plt\nplt.plot([0, 1], label='up')\nleg = plt.figlegend()\nprint([t.get_text() for t in leg.get_texts()])",
-        "expected": "?"
+        "expected": "['up']\n[figure 1: Plot: line \"up\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
       }
     ],
     "differs": [
