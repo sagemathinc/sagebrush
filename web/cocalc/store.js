@@ -1,0 +1,238 @@
+// A notebook's store when Sagebrush runs inside a cocalc.ai project (plan "Sagebrush inside a cocalc.ai project"
+// v3.24 §3, and its document-layer annex §1): the notebook is the project's own `.ipynb`, read and written through the
+// project's file-sync service (`files`, plan §2.6), never copied anywhere else.
+//
+// This is S1's first part, for M1 (read-only end to end): open, and the cheap change check.  It never writes; a save
+// says so.  The save path, the "changed on disk" dialog and drafts (M2) build on the same state.
+//
+//   files   = {read(path) -> {bytes, version, sha256}, versions([paths]) -> [{path, size, mtime_ns, ino} | {path,
+//              missing}], ...}: the session's client (web/cocalc/session.js, S2)
+//   session = {placementRevision(), on(event, cb), caps: {write}}: its events are "authLapse", "reconnected" and
+//             "placementChanged"
+//
+// The change check (annex §1.6, no watch()): `versions` for the open file every 10 s while the page is visible, every
+// 60 s while it is hidden, once when it is shown again, and right after a push.  A version other than the one last
+// read means a read; then, with nothing unsaved and no host change since the last read, a silent reload (the
+// notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
+// becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
+import { fromFile } from "../notebook/ipynb.js";
+
+/** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
+export const MAX_NOTEBOOK_BYTES = 50 * 1024 * 1024;
+/** How often the open file's version is checked: visible, hidden (ms). */
+export const CHECK_VISIBLE_MS = 10_000;
+export const CHECK_HIDDEN_MS = 60_000;
+/** The longest wait between checks after transport errors (ms): 1, 2, 4 ... s, then this. */
+export const BACKOFF_MAX_MS = 30_000;
+
+const versionKey = (v) => (v && !v.missing ? `${v.size}:${v.mtime_ns}:${v.ino}` : null);
+const decode = (bytes) => (typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
+
+export class CocalcProjectStore {
+  /**
+   * @param o.files the file-sync client; o.session the session (events, caps); o.path the notebook's project path;
+   * o.env {setTimeout, clearTimeout, hidden(): bool, onVisibility(cb) -> off}, injectable for tests
+   */
+  constructor({ files, session, path, env = browserEnv() }) {
+    this.files = files; this.session = session; this.path = path; this.env = env;
+    this.name = path.split("/").pop();
+    this.label = path;
+    // (the file as last read: its exact text, its version's key, and the placement it was read on)
+    this.diskText = null; this.diskKey = null; this.readPlacement = null;
+    // (edits since the last save: the notebook's "dirty" event raises editGen; nothing is saved in M1)
+    this.editGen = 0; this.savedGen = 0; this.running = 0;
+    // (a host change since the last read: after one, a changed file always asks, never reloads silently: annex D3)
+    this.hostChanged = false;
+    this.state = "clean"; this.problem = null;
+    this.listeners = new Set(); this.stateListeners = new Set();
+    this.timer = null; this.backoff = 0; this.paused = false; this.closed = false; this.checking = null;
+    // (raised on close, auth lapse and reconnect: a check started before one of them applies nothing, Codex review)
+    this.epoch = 0;
+    this.offs = [];
+  }
+
+  // ---- the notebook's store interface (as TextFileStore's, web/index.html)
+
+  /** The document, read from the project; a placeholder that says why when it can't be opened (nothing is ever
+   *  written over such a file). */
+  async load() {
+    const base = this.name.replace(/\.ipynb$/i, "");
+    try {
+      const [v] = await this.files.versions([this.path]);
+      if (!v || v.missing) return this.refuse(base, "this file isn't in the project (deleted or renamed?)", "missing");
+      if (v.size > MAX_NOTEBOOK_BYTES) return this.refuse(base, `this notebook is ${(v.size / 2 ** 20).toFixed(0)} MB, too large for Sagebrush: open it in CoCalc`);
+      const r = await this.files.read(this.path);
+      const text = decode(r.bytes);
+      let doc;
+      try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, "it can't be read as a notebook: open it in CoCalc", "refused", e?.message ? String(e.message) : null); }
+      this.diskText = text; this.diskKey = versionKey(r.version); this.readPlacement = this.placement();
+      this.hostChanged = false;
+      this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
+      this.start();
+      return doc;
+    } catch (e) {
+      // (a service error's message is remote text: it goes only into the state's problem, shown as plain text by the
+      //  page, never into the notebook's Markdown: a security review's condition on the S2 contract)
+      return this.refuse(base, "it couldn't be read from the project", "refused", e?.message ? String(e.message) : null);
+    }
+  }
+
+  /** M1 never writes: the notebook keeps every edit in the page, and says it isn't saved. */
+  save() {
+    return Promise.reject(Object.assign(new Error("not saved: Sagebrush can't save to CoCalc projects yet (read-only for now)"), { refused: true }));
+  }
+
+  /** `cb(doc)` with each document the store reloads silently (the notebook applies it with applyRemote). */
+  subscribe(cb) {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
+  /** `cb({state, problem, disk?})` on every change of state ("clean", "dirty", "diskChanged", "missing", "paused",
+   *  "readOnly", "refused"). */
+  onState(cb) {
+    this.stateListeners.add(cb);
+    return () => this.stateListeners.delete(cb);
+  }
+
+  /** The page calls these from the notebook's events: "dirty" (an edit, keystrokes included), and runs starting and
+   *  ending (a running cell's outputs are about to change the document, so it counts as unsaved). */
+  markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
+  runStarted() { this.running++; }
+  runEnded() { this.running = Math.max(0, this.running - 1); }
+  /** Whether anything here isn't in the project's file. */
+  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0; }
+
+  close() {
+    this.closed = true; this.epoch++;
+    this.env.clearTimeout(this.timer); this.timer = null;
+    for (const off of this.offs) off();
+    this.offs = [];
+  }
+
+  // ---- the change check
+
+  /** Starts checking the open file (once, after the first read). */
+  start() {
+    if (this.offs.length || this.closed) return;
+    this.offs.push(this.env.onVisibility(() => { if (!this.env.hidden()) this.checkSoon(0); else this.schedule(); }));
+    const s = this.session;
+    if (s?.on) {
+      this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
+      this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.restoreState(); this.checkSoon(0); }));
+      this.offs.push(s.on("placementChanged", () => { this.hostChanged = true; this.checkSoon(0); }));
+    }
+    this.schedule();
+  }
+
+  /** The next check: now (`ms` 0), or after the visible/hidden interval (or the transport backoff). */
+  schedule() {
+    if (this.closed || this.paused) return;
+    const ms = this.backoff || (this.env.hidden() ? CHECK_HIDDEN_MS : CHECK_VISIBLE_MS);
+    this.checkSoon(ms);
+  }
+  checkSoon(ms) {
+    if (this.closed || this.paused) return;
+    this.env.clearTimeout(this.timer);
+    this.timer = this.env.setTimeout(() => { this.timer = null; this.check().finally(() => this.schedule()); }, ms);
+  }
+
+  /** One check of the open file's version, and what follows from it.  One at a time. */
+  check() {
+    // (one at a time, within an epoch: a check left over from before a lapse or reconnect doesn't stand in for a new one)
+    if (this.checking && this.checkingEpoch === this.epoch) return this.checking;
+    const epoch = this.epoch;
+    const p = this.checkOnce(epoch).finally(() => { if (this.checking === p) this.checking = null; });
+    this.checking = p; this.checkingEpoch = epoch;
+    return p;
+  }
+  async checkOnce(epoch = this.epoch) {
+    if (this.closed || this.paused || this.diskText === null) return;
+    let v;
+    try {
+      [v] = await this.files.versions([this.path]);
+    } catch (e) {
+      return this.stale(epoch) ? undefined : this.failed(e);
+    }
+    // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
+    if (this.stale(epoch)) return;
+    if (!v || v.missing) { this.backoff = 0; return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
+    if (versionKey(v) === this.diskKey) {
+      this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
+      if (this.state === "missing") this.restoreState();
+      return;
+    }
+    let r;
+    try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
+    if (this.stale(epoch)) return;
+    this.backoff = 0;
+    return this.changed(decode(r.bytes), versionKey(r.version));
+  }
+
+  /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */
+  changed(text, key) {
+    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); return; } // (a touch, or our own echo)
+    let doc;
+    try { doc = fromFile(this.name, text); } catch (e) {
+      // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
+      return this.setState("diskChanged", "The file on disk can't be read as a notebook (changed in another program?).", { text, key, doc: null });
+    }
+    const hostChanged = this.hostChanged || (this.readPlacement !== null && this.placement() !== this.readPlacement);
+    if (!this.hasUnsaved() && !hostChanged) {
+      this.diskText = text; this.diskKey = key; this.readPlacement = this.placement();
+      for (const cb of [...this.listeners]) cb(doc);
+      this.restoreState("Reloaded: changed outside Sagebrush");
+      return;
+    }
+    this.setState("diskChanged", hostChanged
+      ? "The file in the project isn't the version you last read here (the project was moved or restored)."
+      : "This file changed on disk since you opened it.", { text, key, doc });
+  }
+
+  stale(epoch) { return this.closed || this.paused || epoch !== this.epoch; }
+
+  // ---- states
+
+  failed(e) {
+    const code = e?.code;
+    if (code === "AUTH_LAPSED") { this.paused = true; return this.setState("paused"); }
+    // (the server's own delay, as given: the 30 s cap is only for this store's own backoff, Codex review)
+    if (code === "RATE_LIMITED" || code === "PROJECT_MOVING") { this.backoff = e.retryMs > 0 ? e.retryMs : 5000; return; }
+    if (code === "PROJECT_NOT_RESIDENT" || code === "ARCHIVED") { this.hostChanged = true; this.backoff = BACKOFF_MAX_MS; return; }
+    // (OFFLINE, a timeout, anything else: back off 1, 2, 4 ... 30 s, the state as it was)
+    this.backoff = Math.min(this.backoff ? this.backoff * 2 : 1000, BACKOFF_MAX_MS);
+  }
+
+  restoreState(notice) {
+    if (this.state === "diskChanged" || this.state === "refused") return;
+    this.setState(this.session?.caps?.write === false ? "readOnly" : this.hasUnsaved() ? "dirty" : "clean", notice ?? null);
+  }
+
+  setState(state, problem = null, disk) {
+    this.state = state; this.problem = problem;
+    for (const cb of [...this.stateListeners]) cb({ state, problem, ...(disk ? { disk } : {}) });
+  }
+
+  refuse(base, why, state = "refused", detail = null) {
+    this.setState(state, `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`);
+    return { name: base, mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
+  }
+
+  placement() {
+    try { return this.session?.placementRevision?.() ?? null; } catch { return null; }
+  }
+}
+
+/** The page's own timers and visibility. */
+function browserEnv() {
+  return {
+    setTimeout: (f, ms) => setTimeout(f, ms),
+    clearTimeout: (t) => clearTimeout(t),
+    hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
+    onVisibility: (cb) => {
+      if (typeof document === "undefined") return () => {};
+      document.addEventListener("visibilitychange", cb);
+      return () => document.removeEventListener("visibilitychange", cb);
+    },
+  };
+}

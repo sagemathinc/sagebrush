@@ -43,9 +43,9 @@ export interface AdminHooks {
   beforeRead?: (view: string) => Promise<void>;
   beforeRender?: (view: string) => Promise<void>;
 }
-/** The one session kind /admin accepts: the deployment's real sign-in's ('workos', 'local', or the CoCalc sign-in's
- * 'legacy'), never DEV's test sign-in ('dev', which mints a session for any account its token's holder names). */
-export const adminKind = (env: AdminEnv) => (workosMode(env) ? "workos" : localMode(env) ? "local" : "legacy");
+/** The one session kind /admin accepts: the deployment's real sign-in's ('workos' or 'local'), never DEV's test
+ * sign-in ('dev', which mints a session for any account its token's holder names); with no sign-in provider, none. */
+export const adminKind = (env: AdminEnv): string | null => (workosMode(env) ? "workos" : localMode(env) ? "local" : null);
 /** Whether `id` is on ADMIN_ACCOUNTS: an exact match of one entry, the entries trimmed; an id that isn't a UUID never is. */
 export function isAdmin(env: AdminEnv, id: string): boolean {
   if (!UUID.test(id)) return false;
@@ -216,16 +216,13 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
       const hashes = await Promise.all(shown.map((r) => hashOf(r.account_id)));
       const sync = new Map<string, Record<string, unknown>>();
       for (const s of await all<Record<string, unknown>>(db.prepare(SQL.A3).bind(JSON.stringify(hashes)))) sync.set(shown[hashes.indexOf(String(s.account_hash))].account_id, s);
-      const tiers = new Map<string, Record<string, unknown>>();
-      for (const r of await all<Record<string, unknown>>(db.prepare(SQL.A4).bind(JSON.stringify(shown.map((r) => r.account_id))))) tiers.set(String(r.account_id), r);
       title = "Accounts";
       shownTargets = hashes;
-      body = html.accounts(shown, sync, tiers, await whoOf(shown.map((r) => r.account_id)), v.sort, v.page, rows.length > PAGE);
+      body = html.accounts(shown, sync, await whoOf(shown.map((r) => r.account_id)), v.sort, v.page, rows.length > PAGE);
     } else if (v.view === "account") {
       const [r] = await all<html.AccountRow>(db.prepare(SQL.A2).bind(t, null, null, v.id));
       if (!r) return refuse(404, "no such account");
       const [sync] = await all<Record<string, unknown>>(db.prepare(SQL.A3).bind(JSON.stringify([target])));
-      const [tier] = await all<Record<string, unknown>>(db.prepare(SQL.A4).bind(JSON.stringify([v.id])));
       const purges = await all<Record<string, unknown>>(db.prepare(SQL.A5).bind(target));
       const syncReqs = await all<Record<string, unknown>>(db.prepare(SQL.A6).bind(target));
       // sync's live usage, from the account's object (its read-only usage call), only where sync is bound here and
@@ -243,7 +240,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
       const ids = await all<Record<string, unknown>>(db.prepare(EMAIL_SQL.IDS).bind(v.id));
       title = "Account";
       shownTargets = [target!];
-      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, tier ?? null, usage, purges, syncReqs, note);
+      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note);
     } else if (v.view === "search") {
       // (one row past the page: whether there is a next)
       const rows = await all<html.AccountRow>(db.prepare(EMAIL_SQL.SEARCH).bind(t, PAGE + 1, v.page * PAGE, v.q));
@@ -251,11 +248,9 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
       const hashes = await Promise.all(shown.map((r) => hashOf(r.account_id)));
       const sync = new Map<string, Record<string, unknown>>();
       if (shown.length) for (const s of await all<Record<string, unknown>>(db.prepare(SQL.A3).bind(JSON.stringify(hashes)))) sync.set(shown[hashes.indexOf(String(s.account_hash))].account_id, s);
-      const tiers = new Map<string, Record<string, unknown>>();
-      if (shown.length) for (const r of await all<Record<string, unknown>>(db.prepare(SQL.A4).bind(JSON.stringify(shown.map((r) => r.account_id))))) tiers.set(String(r.account_id), r);
       title = "Search";
       shownTargets = hashes;
-      body = html.search(v.q, shown, sync, tiers, await whoOf(shown.map((r) => r.account_id)), v.page, rows.length > PAGE);
+      body = html.search(v.q, shown, sync, await whoOf(shown.map((r) => r.account_id)), v.page, rows.length > PAGE);
     } else if (v.view === "log") {
       const rows = v.account
         ? await all<Record<string, unknown>>(db.prepare(SQL.LOG2).bind(target, PAGE + 1, v.page * PAGE))

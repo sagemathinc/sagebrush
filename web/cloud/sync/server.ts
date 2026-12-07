@@ -41,7 +41,7 @@
 // refused before they authenticate count against a failure limit per IP (SYNC_PREAUTH); authenticated ones against
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
-import { adminLength, bindPurge, onSessionsEnded, sessionOf, signedWith, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
+import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
@@ -51,7 +51,6 @@ import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
 import { Sha256 } from "../../sync/sha256.ts";
-import type { SyncAccount } from "./account.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
 /** How long before its reservation ends an upload is cut off (§5.4, CORR-5E2-2). */
@@ -65,35 +64,11 @@ export type Env = SyncEnv & ShareEnv & {
   SYNC_TEST_HOLD_ENABLE?: string;
   /** a test seam: registering this account id in D1 fails, as an outage would (CORR-00F-1) */
   SYNC_TEST_FAIL_ENROLL?: string;
-  /** tests only: CoCalc's purge of this account id fails to reach its account object */
-  SYNC_TEST_FAIL_PURGE?: string;
-  /** a test seam: the sync reset's D1 "deleting" mark fails for this account id, after its purge started (N-2) */
-  SYNC_TEST_FAIL_RESET_RECORD?: string;
   /** a test seam: the Worker's immediate delete after a failed finalize is off, so durability is shown without it */
   SYNC_TEST_NO_WORKER_DELETE?: string;
   /** a test seam: status's read of sharing's bytes fails for this account id, as a D1 outage would (status-limit plan r2) */
-  SYNC_TEST_FAIL_SHARING_READ?: string; SYNC_PREAUTH?: RateLimit; SYNC_INGRESS_IP?: RateLimit; SYNC_ACCOUNT_INGRESS?: RateLimit; SYNC_AGENT_FAIL?: RateLimit; SYNC_FILES_LIMIT?: RateLimit; SYNC_ADMIN_LIMIT?: RateLimit; SYNC_SITE_ORIGIN?: string; LIMITS_KEY?: string };
+  SYNC_TEST_FAIL_SHARING_READ?: string; SYNC_PREAUTH?: RateLimit; SYNC_INGRESS_IP?: RateLimit; SYNC_ACCOUNT_INGRESS?: RateLimit; SYNC_AGENT_FAIL?: RateLimit; SYNC_FILES_LIMIT?: RateLimit; SYNC_SITE_ORIGIN?: string };
 
-/** An admin call's body: at most this many bytes (LIMIT-5E2-1). */
-const ADMIN_BODY = 4096;
-/**
- * Before any work on an admin call (LIMIT-5E2-1): the per-IP admin limit
- * (mandatory: without it, sync's admin routes are off), then, for a POST,
- * a declared Content-Length of at most ADMIN_BODY, judged by sharing's own
- * adminLength, so a purge gets the same 411 or 413 whether or not sync is on
- * (none, empty, not ASCII digits or 0: 411; over 4096: 413; core #211).  A
- * refusal here reads no body and calls no object and no database.
- */
-async function adminGate(req: Request, env: Env): Promise<Response | null> {
-  if (!env.SYNC_ADMIN_LIMIT || !env.SYNC_ACCOUNT) return err(404, "sync is not enabled here");
-  if (!(await env.SYNC_ADMIN_LIMIT.limit({ key: req.headers.get("cf-connecting-ip") ?? "unknown" })).success) return err(429, "too many requests");
-  if (req.method === "POST") {
-    const bad = adminLength(req.headers.get("content-length"));
-    if (bad === 411) return err(411, "a body with its Content-Length is required");
-    if (bad === 413) return err(413, "too large");
-  }
-  return null;
-}
 /** A body read to at most `max` bytes, as text, or null if it is longer (whatever its headers say). */
 async function readBounded(req: Request, max: number): Promise<string | null> {
   if (!req.body) return "";
@@ -283,6 +258,18 @@ onSessionsEnded({
   },
 });
 
+// Sharing's account deletion (kind 'admin': one an older deployment recorded from CoCalc's signed purge, which is gone,
+// and which the scheduled job still runs to its end), registered at import: sync's part, the account object's purge of
+// everything it holds, under the purge's own request id, and its D1 record.  A failure throws, so sharing's purge stays
+// running and is retried when its lease ends; a repeat of the same request is one purge to the object.
+onAccountPurge(async (shareEnv, account, rid) => {
+  const env = shareEnv as unknown as Env;
+  if (!env.SYNC_ACCOUNT || !env.SHARE_DB) return;
+  const hash = await accountHash(account);
+  const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
+  await recordPurge(env, hash, r, "admin");
+});
+
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */
 export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Response | null> {
@@ -306,27 +293,6 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
   }
   // ("Sign out everywhere" ends every session's sync sockets too: sharing answers it, through the onSessionsEnded hooks
   // registered above)
-  // CoCalc's signed calls (§6, §9): a plan notice, and its purge of a deleted account, which
-  // sharing then handles too (sync's part runs from the account object's alarm)
-  if (p === "/api/admin/limits" && req.method === "POST") return (await adminGate(req, env)) ?? adminLimits(req, env);
-  if (p === "/api/admin/purge" && req.method === "POST") {
-    if (env.SYNC_ACCOUNT && env.SHARE_DB) {
-      // (gated here first: sharing then reads the same request, which has passed the same bounds)
-      const no = await adminGate(req, env);
-      if (no) return no;
-      const refused = await adminSyncPurge(req.clone(), env);
-      if (refused) return refused;
-    }
-    return null;
-  }
-  // The operators' signed sync reset (plan-exact-only r1 §4, the coordinator's ruling B): one account's synced data
-  // deleted as its own "Delete my synced data" deletes it, nothing of sharing's; answered here, never by sharing
-  if (p === "/api/admin/sync-reset" && req.method === "POST") return (await adminGate(req, env)) ?? adminSyncReset(req, env);
-  // CoCalc's signed question, for its emails (§6.2): when an account's synced data will be deleted
-  const sr = p.match(/^\/api\/admin\/sync-retention\/([0-9a-f-]{8,100})$/i);
-  if (sr && req.method === "GET") return (await adminGate(req, env)) ?? adminSyncRetention(req, env, sr[1]);
-  const sp = p.match(/^\/api\/admin\/sync-purge\/([0-9a-f-]{8,64})(?:\/([0-9a-f-]{8,100}))?$/i);
-  if (sp && req.method === "GET") return (await adminGate(req, env)) ?? adminSyncPurgeStatus(req, env, sp[1], sp[2]);
   // GET /api/client-floor: the floors, public (a page reads them before it signs in), briefly cacheable; a failure to
   // read them is 503, never a zero (census r3 §4); the deploy gate reads this (§6)
   if (p === "/api/client-floor" && req.method === "GET") {
@@ -427,7 +393,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (b?.confirm !== "delete" || !Number.isSafeInteger(b.generation) || (b.generation as number) < 1) return err(400, "invalid", { message: 'send {"confirm": "delete", "generation": <the account\'s generation>}' });
     const rid = crypto.randomUUID();
     const r = await stub.purge({ request_id: rid, kind: "self", generation: b.generation as number });
-    await recordPurge(env, hash, r, "self");
+    await recordPurge(env, hash, r);
     return json(r, 202);
   }
   if (p === "/api/sync/v1/account" && m === "GET") {
@@ -642,7 +608,8 @@ export async function register(env: Env, stub: ReturnType<NonNullable<Env["SYNC_
  * first).  `none`: every generation up to the highest retired, none of which
  * any storage can hold again.  `stale`: nothing.
  */
-async function recordPurge(env: Env, hash: string, r: { state: string; request_id: string; kind?: string; generation?: number; retired?: number }, kind: "self" | "admin"): Promise<void> {
+async function recordPurge(env: Env, hash: string, r: { state: string; request_id: string; kind?: string; generation?: number; retired?: number }, kind: "self" | "admin" = "self"): Promise<void> {
+  // (kind: "self" for the account's own "Delete my synced data"; "admin" for sharing's account deletion, onAccountPurge)
   const db = env.SHARE_DB!;
   if (r.state === "deleting" && r.generation !== undefined) {
     await gate(env, "record-deleting");
@@ -654,192 +621,6 @@ async function recordPurge(env: Env, hash: string, r: { state: string; request_i
       .bind(hash, now, r.request_id, kind, r.retired)];
     await db.batch(marks);
   }
-}
-
-/**
- * POST /api/admin/sync-reset (signed with PURGE_KEY; plan-exact-only r1 §4, the coordinator's ruling B): the
- * cutover's reset of one account's sync, {account_id, generation}.  It runs the account's own deletion
- * (purge kind self, as "Delete my synced data"): its documents and its s/<hash>/ prefix go, sharing's data
- * stays, and the account is not marked deleted, so turning sync on again starts empty as the next
- * generation.  Never CoCalc's purge of a deleted account (/api/admin/purge), and never sharing's handler:
- * every answer is this route's own.
- * - `generation` is the one to delete: an account on another generation is left alone (409 stale), so a
- *   retried or late reset can't delete a generation enabled since (a reviewer's report);
- * - an account CoCalc's purge deleted is refused (409 deleted); one with no synced data, never enabled,
- *   gets 404 and nothing is written; one already reset (that generation retired) answers purged again;
- * - repeating it is harmless: a reset running is joined, a finished one answers purged.
- * Logged: the account id and the outcome, nothing else.
- */
-async function adminSyncReset(req: Request, env: Env): Promise<Response> {
-  if (!env.SYNC_ACCOUNT || !env.SHARE_DB || !env.PURGE_KEY) return err(404, "sync is not enabled here");
-  const body = await readBounded(req, ADMIN_BODY);
-  if (body === null) return err(400, "bad request", { message: "the body is longer than it said" });
-  if (!(await signedWith(req, env.PURGE_KEY, body))) return err(401, "bad signature");
-  let v: Record<string, unknown>;
-  try {
-    v = JSON.parse(body);
-  } catch {
-    return err(400, "bad request");
-  }
-  if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).some((k) => k !== "account_id" && k !== "generation")) return err(400, "bad request", { message: 'send {"account_id": <one account id>, "generation": <the generation to delete>}' });
-  const account = v.account_id, generation = v.generation;
-  if (typeof account !== "string" || !account || account.length > 100 || !Number.isSafeInteger(generation) || (generation as number) < 1) return err(400, "bad request", { message: 'send {"account_id": <one account id>, "generation": <the generation to delete>}' });
-  const hash = await accountHash(account);
-  const stub = env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash));
-  const log = (outcome: string) => console.log(JSON.stringify({ sync_reset: account, outcome }));
-  let r: Awaited<ReturnType<SyncAccount["purge"]>>;
-  try {
-    // (an account CoCalc's purge deleted stays deleted: a reset is not for it)
-    if ((await stub.purgeState()).state !== "not_requested") {
-      log("deleted");
-      return err(409, "deleted", { message: "this account was deleted by CoCalc's purge; there is no sync to reset" });
-    }
-    r = await stub.purge({ request_id: crypto.randomUUID(), kind: "self", generation: generation as number });
-  } catch {
-    log("busy");
-    return err(503, "busy", { message: "the reset didn't start; send it again" });
-  }
-  if (r.state === "stale") {
-    log("stale");
-    return err(409, "stale", { message: "the account is on another generation; nothing was deleted", generation: r.generation });
-  }
-  if (r.state === "none" && (r.retired ?? 0) < (generation as number)) {
-    log("unknown");
-    return err(404, "unknown_account", { message: "this account has no synced data of that generation; nothing was deleted", retired: r.retired ?? 0 });
-  }
-  // (done already: nothing is recorded again.  The account object's own record, written when its purge finished or
-  // still waiting to be, is the one that stands: a repeat, or a late request for an older generation, never restamps
-  // the row in its own name; the review's R-3, a reviewer's lagging row)
-  if (r.state === "none") {
-    log("purged");
-    return json({ state: "purged", generation, retired: r.retired }, 200);
-  }
-  try {
-    if (testMode(env) && env.SYNC_TEST_FAIL_RESET_RECORD === account) throw new Error("D1 unavailable (test seam)");
-    await recordPurge(env, hash, r, "self");
-  } catch {
-    // (the deletion has started and goes on; only D1's "deleting" mark is late, and the account object's record
-    // follows when it finishes: N-2)
-    log("started, unrecorded");
-    return err(503, "busy", { message: "the reset started, but D1 didn't record it yet; read the account's row, and send the same reset again if it isn't deleting or purged", generation: r.generation });
-  }
-  log(r.state);
-  return json({ state: r.state, generation: r.generation, request_id: r.request_id }, 202);
-}
-
-/** POST /api/admin/limits (§6): CoCalc's signed plan notice, with LIMITS_KEY (never PURGE_KEY). */
-async function adminLimits(req: Request, env: Env): Promise<Response> {
-  if (!env.SYNC_ACCOUNT || !env.LIMITS_KEY) return err(404, "sync is not enabled here");
-  const body = await readBounded(req, ADMIN_BODY);
-  // (a body longer than the Content-Length that passed the gate: a second line, its own answer)
-  if (body === null) return err(400, "bad request", { message: "the body is longer than it said" });
-  if (!(await signedWith(req, env.LIMITS_KEY, body))) return err(401, "bad signature");
-  let v: { request_id?: unknown; account_id?: unknown; issued?: unknown; limits?: unknown };
-  try {
-    v = JSON.parse(body);
-  } catch {
-    return err(400, "bad request");
-  }
-  if (typeof v.account_id !== "string" || !v.account_id || v.account_id.length > 100 || typeof v.request_id !== "string" || !Number.isSafeInteger(v.issued) || !v.limits || typeof v.limits !== "object") return err(400, "bad request");
-  const stub = env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + (await accountHash(v.account_id))));
-  return answer(await stub.notice({ account: v.account_id, issued: v.issued as number, limits: v.limits }), json);
-}
-
-/**
- * Sync's part of CoCalc's signed purge (§9): the account object deletes
- * everything it holds.  Null lets sharing's part go on; a response refuses
- * the whole purge, only for a correctly signed request whose id is already
- * another account's (CORR-E0D-1).  Nothing else refuses it: sharing's
- * deletion never waits on sync's bookkeeping.
- */
-async function adminSyncPurge(req: Request, env: Env): Promise<Response | null> {
-  const body = await readBounded(req, ADMIN_BODY);
-  if (body === null || !(await signedWith(req, env.PURGE_KEY, body))) return null;
-  let v: { request_id?: unknown; account_id?: unknown };
-  try {
-    v = JSON.parse(body);
-  } catch {
-    return null;
-  }
-  if (typeof v.account_id !== "string" || !v.account_id || v.account_id.length > 100 || typeof v.request_id !== "string" || !/^[0-9a-f-]{8,64}$/i.test(v.request_id)) return null;
-  const hash = await accountHash(v.account_id);
-  const db = env.SHARE_DB!;
-  // The request id is bound to this account BEFORE any account object is asked (CORR-E9C-1), by the
-  // purge's own record, sharing's: one D1 row, made at most once for the id, which sharing's part of
-  // this same request makes anyway, and whose pending run the scheduled job finishes whatever becomes
-  // of this request.  So of two requests naming one new id for two accounts, exactly one binds it; the
-  // other is refused here, its account object never touched; and sync adds no row of its own to bind
-  // (LIMIT-5DC-1).
-  if ((await bindPurge(env, v.account_id, v.request_id, "admin")) === "conflict") return err(409, "conflict", { message: "this request id belongs to another account's purge" });
-  await gate(env, "purge-bound");
-  // The account object decides, whatever D1 says (an account still registering has no row yet; no
-  // generation named, as whatever it holds goes, CORR-02C-1).  Every purge is admitted: sharing's
-  // deletion never waits on sync's bookkeeping.  If the object can't be reached, the whole purge
-  // answers 503, for CoCalc to send again, and sync has recorded nothing (CORR-5D0-1).
-  let r: Awaited<ReturnType<SyncAccount["purge"]>>;
-  try {
-    if (testMode(env) && env.SYNC_TEST_FAIL_PURGE === v.account_id) throw new Error("the account object is unavailable (test seam)");
-    r = await env.SYNC_ACCOUNT!.get(env.SYNC_ACCOUNT!.idFromName("acct:" + hash)).purge({ request_id: v.request_id, kind: "admin" });
-  } catch {
-    return err(503, "busy", { message: "sync's part of the purge didn't start; send it again" });
-  }
-  await recordPurge(env, hash, r, "admin");
-  // CoCalc's receipt, by its own id (CORR-1C2-1), written once the object has answered, and only for
-  // an account that held sync state: so the table never holds more than RECEIPTS_PER_ACCOUNT x the
-  // accounts that ever had sync state (LIMIT-233-1, CORR-5D0-1, LIMIT-5DC-1).  The id is this
-  // account's already (above), so no other account's receipt can hold it.  A new id evicts the
-  // account's oldest in the same transaction; a retried id keeps its receipt.  Whatever a receipt
-  // says, the status call asks the object itself unless the receipt says purged, so a completion that
-  // ran before this write, or an evicted receipt, never misleads it.
-  if (!(r.state === "none" && (r.retired ?? 0) === 0)) {
-    const now = Math.floor(Date.now() / 1000);
-    const done = r.state === "none";
-    await db.batch([
-      db.prepare("DELETE FROM sync_admin_requests WHERE request_id IN (SELECT request_id FROM sync_admin_requests WHERE account_hash = ?2 AND NOT EXISTS (SELECT 1 FROM sync_admin_requests WHERE request_id = ?1) ORDER BY rowid DESC LIMIT -1 OFFSET ?3)")
-        .bind(v.request_id, hash, RECEIPTS_PER_ACCOUNT - 1),
-      db.prepare("INSERT OR IGNORE INTO sync_admin_requests (request_id, account_hash, state, created, finished, docs, bytes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)")
-        .bind(v.request_id, hash, done ? "purged" : "deleting", now, done ? now : null, done ? 0 : null),
-    ]);
-  }
-  return null;
-}
-
-/**
- * GET /api/admin/sync-retention/<account_id> (signed with LIMITS_KEY, a plan
- * matter): the account's sync state, when its plan stopped including sync
- * (`readonly_since`, ms) and when its synced data will be deleted
- * (`purge_after`, ms), both null if it isn't read-only.  CoCalc sends its
- * emails from this (§6.2): at the start, and about 14 days before
- * purge_after, asking again first.  404: the account never synced.
- */
-async function adminSyncRetention(req: Request, env: Env, account: string): Promise<Response> {
-  if (!env.SYNC_ACCOUNT || !(await signedWith(req, env.LIMITS_KEY, ""))) return err(401, "bad signature");
-  const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + (await accountHash(account)))).retentionOf({ account });
-  return r ? json({ account_id: account, ...r, now: Date.now() }) : err(404, "this account never synced");
-}
-
-/**
- * GET /api/admin/sync-purge/<request_id>[/<account_id>] (signed): where
- * sync's part of a purge is (CORR-5D0-1).  A receipt that says purged answers
- * with its counts.  Otherwise the account object answers, the authority:
- * `deleting`, `purged`, or `never_synced` (nothing to delete: done).  The
- * account is the receipt's, or the one named in the path; naming it is what
- * makes the answer certain after a receipt is evicted or for an account that
- * never synced.  404 only means sync's part never started (no receipt, and
- * the account object has had no CoCalc purge): send the purge again.  It
- * never means done.
- */
-async function adminSyncPurgeStatus(req: Request, env: Env, rid: string, account: string | undefined): Promise<Response> {
-  if (!env.SHARE_DB || !(await signedWith(req, env.PURGE_KEY, ""))) return err(401, "bad signature");
-  const r = await env.SHARE_DB.prepare("SELECT account_hash, state, docs, bytes FROM sync_admin_requests WHERE request_id = ?1").bind(rid).first<{ account_hash: string; state: string; docs: number | null; bytes: number | null }>();
-  const named = account ? await accountHash(account) : undefined;
-  if (r && named && r.account_hash !== named) return err(409, "conflict", { message: "this request id belongs to another account's purge" });
-  if (r?.state === "purged") return json({ request_id: rid, state: "purged", docs: r.docs, bytes: r.bytes, source: "receipt" });
-  const hash = r?.account_hash ?? named;
-  if (!hash || !env.SYNC_ACCOUNT) return err(404, "no such request", { message: "name the account to ask it: /api/admin/sync-purge/<request_id>/<account_id>" });
-  const st = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purgeState();
-  if (st.state === "not_requested") return err(404, "no such request", { state: "not_requested", message: "sync's part of this purge never started; send the purge again" });
-  return json({ request_id: rid, state: st.state, source: "account" });
 }
 
 /**
@@ -874,7 +655,9 @@ export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefi
   };
   const [page, pages] = test ? [50, 2] : [INVENTORY_PAGE, INVENTORY_PAGES];
   const old = Date.now() - (test ? 1000 : INVENTORY_AGE_MS);
-  // CoCalc's purge receipts past their polling lifetime (CORR-1C2-1): 30 days after they finished,
+  // Old purge receipts (sync_admin_requests, of CoCalc's signed purge, removed: no new receipt is written, but the rows
+  // already stored, and the ones the account object still finishes, go) past their old polling lifetime (CORR-1C2-1):
+  // 30 days after they finished,
   // 90 if they never did.  Each by its own partial index, a page at a time until none is left or
   // PRUNE_PAGES are done: 2 x PRUNE_PAGES x PRUNE_PAGE a run, twice what a day admits, so a backlog
   // (missed runs) drains too (LIMIT-233-1).
@@ -958,10 +741,8 @@ async function beforeDeadline<T>(p: Promise<T>, deadline: number): Promise<{ v: 
 }
 /** How old an object must be before the inventory may delete it: far beyond any upload's reservation. */
 const INVENTORY_AGE_MS = 2 * 86400_000;
-/** How long CoCalc may poll a purge's status after it finished (CORR-1C2-1). */
+/** How long an old purge receipt is kept after it finished (CORR-1C2-1; its status route is removed). */
 const RECEIPT_TTL_MS = 30 * 86400_000;
-/** At most this many purge receipts an account keeps (LIMIT-233-1): a new id evicts the oldest. */
-const RECEIPTS_PER_ACCOUNT = 8;
 /** The prune's pages: 2 kinds x 10 pages x 1,000 = 20,000 a run, at least twice RECEIPTS_PER_DAY each kind. */
 const PRUNE_PAGE = 1000, PRUNE_PAGES = 10;
 

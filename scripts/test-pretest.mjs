@@ -106,9 +106,15 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   ok(C.readResult(Buffer.from("{\"v\":1,"), { tree, shard }).why === "not_json", "a result that doesn't parse is refused");
   ok(C.readResult(Buffer.alloc(C.MAX_RESULT + 1, 32), { tree, shard }).why === "too_large", "a result over 1 MB is refused unread");
   ok(C.readResult(null, { tree, shard }).why === "no_result" && C.readResult(res({ v: 2 }), { tree, shard }).why === "bad_version", "no result, or another version, is refused");
-  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error", "a worker that didn't reach its jobs says so");
+  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error: fetch", "a worker that didn't reach its jobs says so, and where it stopped");
+  ok(C.readResult(res({ error: "a\nlong <text> from the PR" }), { tree, shard }).why === "worker_error: other" && C.readResult(res({ error: { x: 1 } }), { tree, shard }).why === "worker_error: other",
+    "... a stop outside worker-run's own list is only \"other\": no text from the worker is kept");
+  {
+    const W = await import("../ci/pretest/worker-run.mjs");
+    ok(JSON.stringify(C.WORKER_ERRORS) === JSON.stringify(W.ERRORS), "the controller's list of worker stops is worker-run's own");
+  }
   // (the controller decided the merge is clean; a worker's "conflict" is an error, not the PR's outcome)
-  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
+  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error: conflict", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
   // (a row with no boolean ok is a failure, never a pass)
   const odd = C.readResult(res({ jobs: [{ name: "a", ok: "yes", seconds: 1 }, { name: "b", seconds: 1 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
   ok(odd.jobs.a === "fail" && odd.jobs.b === "fail" && odd.jobs.c === "pass", "a report row whose ok isn't true is a failure");

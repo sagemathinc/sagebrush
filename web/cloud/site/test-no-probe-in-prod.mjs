@@ -71,8 +71,8 @@ for (const name of ["FUND_DB", "FUND_LEDGER", "FUND_ADMIN_KEY", "FundLedger"]) {
 // connected computers (web/cloud/remote) on both sites, each with its own: both entries reach the relay's and the
 // account's modules and their bundles have both classes; the config exports both classes on both modes, and binds the
 // objects, the per-IP limit and the allow-list once in each env branch, production's objects on its
-// own Worker and its limit in its own namespace.  DEV's own parts (REMOTE_TIERS, the derive mode, the synthetic
-// account) stay in the dev env branch
+// own Worker and its limit in its own namespace.  DEV's own parts (the derive mode, the synthetic account) stay in the
+// dev env branch
 for (const f of ["web/cloud/remote/relay.ts", "web/cloud/remote/account.ts"]) {
   ok(reached(prod, f), `production's import graph reaches ${f}`);
   ok(reached(dev, f), `the dev entry's graph reaches ${f}`);
@@ -100,7 +100,7 @@ const preauthSimple = (part) => (/REMOTE_PREAUTH: bindings\.rateLimit\(\{ namesp
 ok(preauthSimple(prodPart) !== undefined && preauthSimple(prodPart) === preauthSimple(cfg.slice(envDev, envEnd)) && preauthSimple(prodPart) === "simple: { limit: 60, period: 60 }", `production's REMOTE_PREAUTH limit is DEV's, 60 a minute (${preauthSimple(prodPart)})`);
 // (the namespaces' distinctness across the site, files and support Workers: scripts/deploy/test-deploy.mjs, which
 // reads all three configs from the cloud checkout)
-for (const name of ["REMOTE_TIERS", "REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5"]) {
+for (const name of ["REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5"]) {
   const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside the dev env branch (${at.length} mention(s))`);
 }
@@ -113,5 +113,23 @@ for (const name of ["SYNC_AGENT", "SYNC_AGENT_FAIL", "GRANT_TAG_KEY"]) {
 // the challenge key: DEV derives its own (above); production's is a secret of its own, bound once, in its branch only
 const keyAt = [...cfg.matchAll(/\bREMOTE_CHAL_KEY\b/g)].map((m) => m.index);
 ok(keyAt.length === 1 && keyAt[0] > envEnd && keyAt[0] < cfg.indexOf("\n            }),", envEnd) && /REMOTE_CHAL_KEY: bindings\.secret\(\)/.test(cfg), "the config binds REMOTE_CHAL_KEY once, as a secret, in production's branch only");
+// the tests' plan seam (web/cloud/share/server.ts setPlanSeam): only a test entry installs it.  Neither site entry's import graph
+// reaches a test entry or the seam they install (test-plans.ts), neither bundle holds that seam's table (test_plans) or a call that
+// installs one, and in the whole tree only share/server.ts and test entries (test-*entry.ts) name its setter
+for (const [name, g] of [["production", prod], ["the dev entry", dev]]) {
+  ok(!g.inputs.some((p) => /(^|\/)test-[\w-]*entry\.ts$/.test(p)) && !reached(g, "web/cloud/share/test-plans.ts"), `${name}'s import graph reaches no test entry, nor test-plans.ts`);
+  ok(!g.text.includes("test_plans") && !/\bsetPlanSeam\(/.test(g.text.replace(/function setPlanSeam\(/g, "")), `${name}'s bundle has no plan seam installed (no test_plans, no setPlanSeam call)`);
+}
+ok(reached(prod, "web/cloud/share/server.ts") && reached(prod, "web/cloud/sync/account.ts"), "(control) production's graph reaches the seam's two callers, share/server.ts and sync/account.ts");
+{
+  const { execFileSync } = await import("node:child_process");
+  const named = execFileSync("git", ["grep", "--untracked", "-l", "setPlanSeam", "--", "."], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const allowed = (f) => f === "web/cloud/share/server.ts" || f === "web/cloud/site/test-no-probe-in-prod.mjs" || /(^|\/)test-[\w-]*entry\.ts$/.test(f);
+  ok(named.includes("web/cloud/share/server.ts") && named.some((f) => /test-[\w-]*entry\.ts$/.test(f)), `(control) the setter is named in share/server.ts and in a test entry: ${named.join(", ")}`);
+  ok(named.every(allowed), `only share/server.ts and test entries name setPlanSeam: ${named.filter((f) => !allowed(f)).join(", ") || "none else"}`);
+  // (and in share/server.ts only its definition: nothing there calls it)
+  const own = readFileSync(join(root, "web/cloud/share/server.ts"), "utf8");
+  ok([...own.matchAll(/\bsetPlanSeam\b/g)].length === 1 && own.includes("export function setPlanSeam("), "share/server.ts names setPlanSeam once, its definition");
+}
 console.log(`${count - failures}/${count} passed`);
 process.exit(failures ? 1 : 0);
