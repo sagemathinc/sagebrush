@@ -33,7 +33,7 @@ function files(web) {
 }
 
 // ---- the caps themselves, as approved (a change to them is a ruling: this line changes with it)
-check(LATEX_CAPS.raw === 326312 && LATEX_CAPS.gzip === 111555, "the caps are 326,312 B raw and 111,555 B gzip (2026-12-07, TikZ's plots, \\foreach ranges and \\the of a dimension rewritten clean-room: 326,248 / 111,491 measured + 64; 323,236 / 110,196 before, acmart's and IEEEtran's title block with no date)");
+check(LATEX_CAPS.raw === 337705 && LATEX_CAPS.gzip === 115961, "the caps are 337,705 B raw and 115,961 B gzip (2026-12-07, R0 on its merge with master after the clean-room TikZ: 337,641 / 115,897 measured + 64; 334,589 / 114,562 before)");
 
 // (and each lazy chunk's, as approved: comments 16/6, comments-doc 40/16, agent 47,645 / 16,403 B (2026-11-10, for the
 //  grant's "May run code"; 45,952 / 16,000 for the grant's id and hold, 44/15.5 on 2026-11-04, before), tools
@@ -72,7 +72,7 @@ check(LATEX_CAPS.raw === 326312 && LATEX_CAPS.gzip === 111555, "the caps are 326
 // (agent 70,904 / 24,149 B: 2026-11-27: durable local grant cleanup and superseded reconnect ownership; CI eb19a26c
 //  70840/24085 +64 (#2346); was 68,867 / 23,606)
 // (agent 71,735 / 24,521 B: Nov 28 2026, #1962 merged with master: CI's 71,671 / 24,457 on 1e35108e, + 64)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [40960, 16384], AGENT: [71819, 24544], TOOLS: [18228, 7640], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [8192, 3584], PYTHONTEX: [5120, 2304], BIB: [12712, 4670], RUN: [20122, 7934], INTERACT: [9453, 3805], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [40960, 16384], AGENT: [71819, 24544], TOOLS: [18228, 7640], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [8192, 3584], PYTHONTEX: [5120, 2304], BIB: [13818, 5601], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a
