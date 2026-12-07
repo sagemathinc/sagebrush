@@ -46,15 +46,7 @@ export function headingText(s: string): string {
   let t = s.trimEnd(), k = t.length;
   while (k > 0 && t[k - 1] === "#") k--;
   if (k < t.length && (k === 0 || t[k - 1] === " " || t[k - 1] === "\t")) t = t.slice(0, k);
-  return t.trim()
-    // (a link or picture: its text; brackets inside it end the try at once)
-    .replace(/!?\[([^[\]]*)\]\([^()]*\)/g, "$1")
-    // (code: its text, its backticks dropped)
-    .replace(/`+/g, "")
-    // (emphasis: a run of * or _ that opens a word or closes one; an _ inside a word (snake_case) and a lone * stay)
-    .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)/gu, "$1")
-    .replace(/(?<=\S)(\*{1,3}|_{1,3})(?=$|[\s\p{P}])/gu, "")
-    .trim();
+  return inlineText(t);
 }
 
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -114,15 +106,15 @@ const unquote = yamlText;
 /** A caption or a title as a reader sees it: its Markdown (links, code, emphasis) read as text, its lines one.
  * Linear: no regex that backtracks. */
 export function inlineText(s: string): string {
-  return s.replace(/\s+/g, " ").trim()
-    // (a link or picture: its text; brackets inside it end the try at once)
-    .replace(/!?\[([^[\]]*)\]\([^()]*\)/g, "$1")
-    // (code: its text, its backticks dropped)
+  // (code spans, `...`, kept as written, their backticks dropped; Markdown read in the text between them)
+  return s.replace(/\s+/g, " ").trim().split(/(`[^`]*`)/).map((part, i) => i % 2 ? part.slice(1, -1) : part
+    // (a link or picture: its text; brackets inside it end the try at once; its address may hold one level of
+    // parentheses)
+    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/`+/g, "")
-    // (emphasis: a run of * or _ that opens a word or closes one; an _ inside a word (snake_case) and a lone * stay)
-    .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)/gu, "$1")
-    .replace(/(?<=\S)(\*{1,3}|_{1,3})(?=$|[\s\p{P}])/gu, "")
-    .trim();
+    // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("*nix"), an _ inside
+    // a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
+    .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}])/gu, "$1$3")).join("").trim();
 }
 // a :name: as docutils keeps it: lower case, its spaces one (fully_normalize_name); a reference finds it in any case
 export const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
@@ -408,7 +400,7 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
         // the page's book capability; a label two chapters define: the first's, said)
         const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
-        if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(lab) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
+        if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(book!.labels.has(lab) ? lab : fold(lab)) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
       return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e!.display)}</a>`;

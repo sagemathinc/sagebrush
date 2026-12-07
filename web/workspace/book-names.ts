@@ -22,7 +22,7 @@ export function badChapterName(name: string): string | null {
  * source kind (.ipynb, .rst: listed, never read). */
 export function chapterFile(name: string): string | null {
   if (/\.md$/i.test(name)) return name;
-  if (/\.(?:ipynb|rst|myst|rmd)$/i.test(name)) return null;
+  if (/\.(?:ipynb|rst)$/i.test(name)) return null;
   return name + ".md";
 }
 

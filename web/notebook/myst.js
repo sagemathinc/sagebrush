@@ -15,7 +15,7 @@
 // metadata.sagebrush.myst.seps, so the cells and seps give the body back byte
 // for byte (mystBody): nothing read is lost.
 
-import { HEAD_BYTES, TEXT, isMystHead, lf, frontMatter, closedYaml } from "./myst-head.js";
+import { HEAD_BYTES, TEXT, isMystHead, lf, frontMatter } from "./myst-head.js";
 export { HEAD_BYTES, TEXT, isMystHead };
 // a plain object copy (for metadata: JSON, no null prototype)
 const plain = (o) => JSON.parse(JSON.stringify(o ?? {}));
@@ -200,17 +200,32 @@ function yamlScalar(v) {
   if (/^\.(?:nan|NaN|NAN)$/.test(v)) return NaN;
   return v;
 }
-// a code cell's "---" block: its top-level "key: value" lines (at the block's own indent) with YAML's values
-// (optionValue); a key holding a map, as closedYaml reads it (its values text)
+// a code cell's "---" block, as PyYAML reads it: maps by indentation, block lists ("- item"), scalars and flow lists
+// as optionValue reads them; nested at most 32 levels (deeper: null), so a block of any depth never recurses deeper
 function cellYaml(lines) {
-  const at = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length), Infinity);
-  const body = Number.isFinite(at) ? lines.map((l) => l.slice(Math.min(at, l.length - l.trimStart().length))) : lines;
-  const out = plain(closedYaml(body.join("\n")));
-  for (const l of body) {
-    const m = /^([A-Za-z0-9_.-]+):[ \t]+(.*)$/.exec(l);
-    if (m && !/^[&*!|>{]/.test(m[2])) out[m[1]] = optionValue(m[2]);
-  }
-  return out;
+  const L = lines.filter((l) => l.trim() && !/^\s*#/.test(l)).map((l) => ({ indent: l.length - l.trimStart().length, text: l.trim() }));
+  const item = (t) => t === "-" || t.startsWith("- ");
+  let i = 0;
+  const map = (indent, depth) => {
+    const obj = Object.create(null);
+    while (i < L.length && L[i].indent >= indent) {
+      if (L[i].indent > indent || item(L[i].text)) { i++; continue; }
+      const m = /^([A-Za-z0-9_.-]+):(?:[ \t]+(.*))?$/.exec(L[i].text);
+      i++;
+      if (!m) continue;
+      if (m[2] !== undefined && m[2].trim()) { obj[m[1]] = optionValue(m[2]); continue; }
+      const nx = L[i];
+      if (nx && (nx.indent > indent || (nx.indent === indent && item(nx.text)))) obj[m[1]] = depth < 32 ? (item(nx.text) ? list(nx.indent) : map(nx.indent, depth + 1)) : null;
+      else obj[m[1]] = null;
+    }
+    return obj;
+  };
+  const list = (indent) => {
+    const out = [];
+    while (i < L.length && L[i].indent === indent && item(L[i].text)) out.push(optionValue(L[i++].text.slice(1)));
+    return out;
+  };
+  return plain(L.length ? map(Math.min(...L.map((l) => l.indent)), 0) : {});
 }
 
 /** The body (the text after the front matter) the cells came from, with the seps

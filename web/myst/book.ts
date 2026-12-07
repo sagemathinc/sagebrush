@@ -44,6 +44,10 @@ export type BookResult = { book: Book } | { refused: "unsupported" | "large"; wh
 
 // ------------------------------------------------------------------ the TOC's closed grammar
 
+// YAML 1.1's booleans (PyYAML's, as jupyter-book reads its TOC), and the plain scalars that aren't text
+const YAML_BOOL = new Map<string, boolean>([..."true True TRUE yes Yes YES on On ON".split(" ").map((w) => [w, true] as [string, boolean]), ..."false False FALSE no No NO off Off OFF".split(" ").map((w) => [w, false] as [string, boolean])]);
+const YAML_NOT_TEXT = /^(?:[-+]?(?:0|[1-9][0-9_]*|0[0-7_]+|0x[0-9a-fA-F_]+|0b[01_]+)|[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|null|Null|NULL|~)$/;
+
 type Line = { indent: number; dash: number; key: string; value: string | null; quoted: boolean; n: number };
 
 /** A _toc.yml's chapters, or why it isn't read (the whole TOC refused: no partial book). */
@@ -97,9 +101,10 @@ export function parseToc(text: string): { toc: Toc } | { refused: string } {
         i++;
         if (keys.has(l.key)) return why(l, `"${l.key}" twice`);
         keys.add(l.key);
-        if (l.key === "caption") { if (l.value === null) return why(l, "a caption is text"); part.caption = l.value; }
-        // (a YAML boolean: quoted, 'true' is a string, which jupyter-book refuses)
-        else if (l.key === "numbered") { if ((l.value !== "true" && l.value !== "false") || l.quoted) return why(l, "numbered is true or false"); part.numbered = l.value === "true"; }
+        // (a caption is a YAML string: unquoted, a number, a boolean or null isn't one, which jupyter-book refuses)
+        if (l.key === "caption") { if (l.value === null || (!l.quoted && YAML_NOT_TEXT.test(l.value))) return why(l, "a caption is text"); part.caption = l.value; }
+        // (a YAML 1.1 boolean: true, yes, on in any of their cases; quoted, 'true' is a string, which jupyter-book refuses)
+        else if (l.key === "numbered") { const b = l.quoted ? undefined : YAML_BOOL.get(l.value ?? ""); if (b === undefined) return why(l, "numbered is true or false"); part.numbered = b; }
         else if (l.key === "chapters") { if (l.value !== null) return why(l, "chapters is a list"); const w = chapters(ci, part.chapters); if (w) return w; }
         else return why(l, `"${l.key}" isn't read`);
       }
