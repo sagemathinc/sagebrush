@@ -55,7 +55,9 @@ export function bookAccess(host: BookHost) {
     // (its folder's _toc.yml, else the nearest above it: a chapter may sit in a subfolder of its book)
     const found = await bookFolderOf(path, async (root) => {
       const listed = await w.list(root).catch(() => [] as Entry[]);
-      return live(b0) && listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file");
+      // (another document opened meanwhile: no more listings for this one)
+      if (!live(b0)) return null;
+      return listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file");
     });
     if (!found || !live(b0)) return null;
     return makeCap({ gen, ws: w, ref, root: found.root, self: found.self });
