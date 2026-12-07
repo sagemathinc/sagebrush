@@ -116,6 +116,9 @@ def _float_op(name):
             r = f(float(self), other)
             if r is NotImplemented:
                 return r
+            if isinstance(r, complex):
+                # (Float(-4)**0.5, (-4)**Float(0.5): SymPy's 2.0*I)
+                raise _complex_refused(r)
             return Integer(0) if r == 0 else Float(r)
         return NotImplemented
     op.__name__ = name
@@ -182,6 +185,9 @@ def _int_op(name):
                 return NotImplemented
         if isinstance(other, float):
             r = getattr(float, name)(float(self), other)
+            if isinstance(r, complex):
+                # (Integer(-4)**0.5: SymPy's 2.0*I)
+                raise _complex_refused(r)
             return Integer(0) if r == 0 else Float(r)
         if name in ("__pow__", "__rpow__"):
             b, x = (int(self), other) if name == "__pow__" else (other, int(self))
@@ -304,9 +310,13 @@ def _wrap(e):
         if isinstance(v, int):
             return Integer(v)
         name = type(v).__name__
+        if name.startswith("Complex") and v.imag() == 0:
+            # (a complex value with no imaginary part is its real part: 2*I - 2*I + 0.5 is 0.5, as SymPy's)
+            v = v.real()
+            name = type(v).__name__
         if name in ("RealNumber", "RealNumberMP", "RealDoubleElement") or isinstance(v, float):
             return Integer(0) if float(v) == 0 else Float(float(v))
-        if name.startswith("Complex") or (v is None and not e.imag_part().is_zero()):
+        if _has_complex(e):
             raise _complex_refused(e)
     elif _has_complex(e):
         raise _complex_refused(e)
@@ -324,9 +334,14 @@ def _has_complex(e):
     exact one such as 2*I), anywhere in it."""
     if e.is_numeric():
         try:
-            return type(e.pyobject()).__name__.startswith("Complex")
+            v = e.pyobject()
         except TypeError:
             return not e.imag_part().is_zero()
+        if not type(v).__name__.startswith("Complex"):
+            return False
+        # (a nonzero imaginary part; a zero one is a real number, a NaN one is SymPy's nan, not a complex number)
+        im = v.imag()
+        return not (im == 0 or im != im)
     if e.operator() is None:
         return False
     return any(_has_complex(o) for o in e.operands())

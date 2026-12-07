@@ -197,16 +197,22 @@ test("sympy: a complex result (SymPy's I) is refused by name, wherever it appear
   const out = py(`
 from sympy import Rational, Integer
 from sympy.abc import X, Y
+from sympy import Float
 print((X**Rational(1, 3)).subs(X, -8), (X**1.5).subs(X, 4), Integer(2)**Rational(1, 2), (X**0.5 + Y).subs(X, 4), (X**2).subs(X, -4))
+print((X**Rational(1, 2) - Y**Rational(1, 2) + 0.5).subs([(X, -4), (Y, -4)]), (X**0.5).subs(X, float("nan")), (Y + X**0.5 - X**0.5).subs(X, -4), Integer(4)**0.5)
 for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4), lambda: (X**1.5).subs(X, -1), lambda: (X**0.5 + Y).subs(X, -4),
-          lambda: (Y*X**Rational(1, 2)).subs(X, -4)):
+          lambda: (Y*X**Rational(1, 2)).subs(X, -4), lambda: Integer(-4)**0.5, lambda: Float(-4)**0.5, lambda: (-4)**Float(0.5)):
     try:
         f()
     except NotImplementedError as e:
-        print(str(e).split(" (in")[0])  # (SymPy: 2.0*I, 2*I, -1.0*I, Y + 2.0*I, 2*I*Y)
+        print(str(e).split(" (in")[0])  # (SymPy: 2.0*I, 2*I, -1.0*I, Y + 2.0*I, 2*I*Y, 2.0*I, 2.0*I, 2.0*I)
 `);
   assert.equal(out, [
     "2*(-1)**(1/3) 8.00000000000000 sqrt(2) Y + 2.0 16",
+    "0.500000000000000 nan Y 2.00000000000000",
+    "a complex number",
+    "a complex number",
+    "a complex number",
     "a complex number",
     "a complex number",
     "a complex number",
