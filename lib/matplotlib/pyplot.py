@@ -1079,6 +1079,9 @@ def _snapshot(p):
     import copy
     q = copy.copy(p)
     q.options = type(p.options)(p.options)
+    # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
+    # L.legend_handles) shows that, not the artist's)
+    q.options.pop("entry_label", None)
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch

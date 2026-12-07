@@ -38,3 +38,22 @@ test("a 3-D legend's handles as matplotlib's: a surface's given edge color and w
   const out = run("import numpy as np\nimport matplotlib.pyplot as plt\nX, Y = np.meshgrid([0, 1, 2], [0, 1, 2]); Z = X + Y\nr = lambda a: [round(float(v), 4) for v in np.asarray(a).ravel()]\nax = plt.figure().add_subplot(projection='3d')\nax.plot_surface(X, Y, Z, label='d')\nax.plot_surface(X, Y, Z + 2, shade=False, color='blue', edgecolor='red', linewidth=3, label='e')\nax.plot_surface(X, Y, Z + 4, cmap='viridis', edgecolor='k', label='c')\nax.plot_wireframe(X, Y, Z + 6, color='red', linestyle='--', linewidth=2, label='w')\nax.plot_wireframe(X, Y, Z + 8, linestyle=':', label='w2')\nL = ax.legend()\nfor h in L.legend_handles:\n    if type(h).__name__ == 'Rectangle':\n        print('R', r(h.get_facecolor()), r(h.get_edgecolor()), h.get_linewidth(), repr(h.get_label()))\n    else:\n        print('L', r(np.asarray(h.get_color(), dtype=float) if not isinstance(h.get_color(), str) else [0]), h.get_linewidth(), h.get_linestyle(), repr(h.get_label()))\n");
   assert.equal(out, "R [0.12, 0.4605, 0.6966, 1.0] [0.0, 0.0, 0.0, 0.0] 1.0 ''\nR [0.0, 0.0, 1.0, 1.0] [1.0, 0.0, 0.0, 1.0] 3.0 ''\nR [0.1276, 0.5669, 0.5506, 1.0] [0.0, 0.0, 0.0, 1.0] 1.0 ''\nL [1.0, 0.0, 0.0, 1.0] 2.0 -- ''\nL [0.1216, 0.4667, 0.7059, 1.0] 1.5 -- ''\n");
 });
+
+test("a 3-D legend's surface edge is the first face's as drawn, opaque under the collection's alpha; a wireframe's dashes scale with its width; a legend's own handles show their own empty labels (Codex final round on #5635)", () => {
+  const out = run("import numpy as np\nimport matplotlib.pyplot as plt\nX, Y = np.meshgrid([0, 1, 2], [0, 1, 2]); Z = X + Y\nr = lambda a: [round(float(v), 4) for v in np.asarray(a, dtype=float).ravel()]\nax = plt.figure().add_subplot(projection='3d')\nax.plot_surface(X, Y, Z, shade=False, color='blue', edgecolor='red', linewidth=3, alpha=.4, label='a')\nax.plot_surface(X, Y, Z + 3, shade=False, color='blue', edgecolor=['red', 'lime', 'black', 'yellow'], linewidth=[2, 4, 6, 8], label='b')\nL = ax.legend()\nfor h in L.legend_handles:\n    print('R', r(h.get_facecolor()), r(h.get_edgecolor()), h.get_linewidth())\n");
+  assert.equal(out, "R [0.0, 0.0, 1.0, 0.4] [1.0, 0.0, 0.0, 1.0] 3.0\nR [0.0, 0.0, 1.0, 1.0] [0.0, 0.0, 0.0, 1.0] 2.0\n");
+  // (matplotlib 3.11.1's swatch dashes in its SVG, in points: '--' at width 2 7.4,3.2 and at 4 14.8,6.4; ':' 2,3.3;
+  // '-.' 12.8,3.2,2,3.2; (1, (2, 1)) at 2 4,2 offset 2. Sagebrush's SVG is in pixels, 100 to the inch: x 100/72)
+  const dashes = run([
+    "import re, numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1, 2], [0, 1, 2])",
+    "for ls, lw in (('--', 2), ('--', 4), (':', 2), ('-.', 2), ((1, (2, 1)), 2)):",
+    "    ax = plt.figure().add_subplot(projection='3d'); ax.plot_wireframe(X, Y, X + Y, linestyle=ls, linewidth=lw, label='w'); ax.legend()",
+    "    s = ax.figure._svg(); g = s[s.find('sb-legend'):]",
+    "    m = re.search(r'stroke-dasharray=\"([0-9.,]+)\"(?: stroke-dashoffset=\"([0-9.]+)\")?', g)",
+    "    print(m.groups()); plt.close('all')",
+    "ax = plt.figure().add_subplot(projection='3d'); w = ax.plot_wireframe(X, Y, X + Y, label='wire'); s_ = ax.plot_surface(X, Y, X + Y, label='surface')",
+    "L = ax.legend(handles=[w, s_]); print([t.get_text() for t in L.get_texts()], [t.get_text() for t in ax.legend(handles=L.legend_handles).get_texts()])",
+  ].join("\n"));
+  assert.equal(dashes, "('10.28,4.44', None)\n('20.56,8.89', None)\n('2.78,4.58', None)\n('17.78,4.44,2.78,4.44', None)\n('5.56,2.78', '2.78')\n['wire', 'surface'] ['', '']\n");
+});
