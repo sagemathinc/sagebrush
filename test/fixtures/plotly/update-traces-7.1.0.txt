@@ -429,3 +429,17 @@ Did you mean "cmax"?
 [{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid', 'width': 3}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
 == merge-order-patch-then-keyword
 [{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid', 'width': 3}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-none-compound
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-marker-path-none-compound
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'size': 4}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== overwrite-path-same-value
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== color-tuple-kept
+[(1.0, 0.0, 0.0), True]
+== color-selector-tuple
+0.5
+== color-selector-list
+None
+== selector-unset-compound-array
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'opacity': 0.5, 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]

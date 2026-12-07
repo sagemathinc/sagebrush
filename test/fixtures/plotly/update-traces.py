@@ -201,3 +201,26 @@ case("overwrite-path-beats-compound-own", lambda: up(one, {"line_width": 8, "lin
 case("overwrite-marker-path-first", lambda: up(one, {"marker_size": 4, "marker": {"color": "red"}}, overwrite=True))
 case("merge-order-path-then-compound", lambda: up(one, {"line_width": 8, "line": {"width": 3}}))
 case("merge-order-patch-then-keyword", lambda: up(one, {"line_width": 8}, line={"width": 3}))
+# (a path set to the value it already has records nothing with overwrite: the compound's value stands; a color
+# tuple stays a tuple, selectors compare it as plotly does; an unset compound array reads as ())
+case("overwrite-path-none-compound", lambda: up(one, {"line_width": None, "line": {"width": 6}}, overwrite=True))
+case("overwrite-marker-path-none-compound", lambda: up(one, {"marker.size": None, "marker": {"size": 4}}, overwrite=True))
+def overwrite_same():
+    f = one()
+    f.update_traces(line_width=8)
+    f.update_traces({"line_width": 8, "line": {"width": 6}}, overwrite=True)
+    return figure(f)
+case("overwrite-path-same-value", overwrite_same)
+def color_tuple():
+    f = one()
+    f.data[0].line.color = (1., 0., 0.)
+    return [f.data[0].line.color, f.data[0].line.color == (1., 0., 0.)]
+case("color-tuple-kept", color_tuple)
+def color_selector(sel):
+    f = one()
+    f.update_traces(line_color=[1, 2, 3])
+    f.update_traces(selector={"line.color": sel}, opacity=0.5)
+    return f.data[0].opacity
+case("color-selector-tuple", lambda: color_selector((1, 2, 3)))
+case("color-selector-list", lambda: color_selector([1, 2, 3]))
+case("selector-unset-compound-array", lambda: up(one, selector={"line.colorbar.tickformatstops": ()}, opacity=0.5))

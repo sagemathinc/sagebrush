@@ -249,7 +249,9 @@ class _Trace:
             for key in part or ():
                 _resolve(self, key)
         first = [i for i, (k, _) in enumerate(items) if isinstance(k, str) and k in _COMPOUNDS]
-        for i in first + [i for i in range(len(items)) if i not in first]:
+        # (a path set to the value it already has records nothing in plotly's batch, so the compound's value stands)
+        same = [i for i in range(len(items)) if i not in first and _unchanged(self, *items[i])]
+        for i in first + [i for i in range(len(items)) if i not in first and i not in same]:
             key, value = items[i]
             holder, name, node, path = _resolve(self, key)
             _set(holder, name, value, True, path, node)
@@ -271,7 +273,7 @@ class _Trace:
         if holder is None or (isinstance(holder, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS
                               and name not in ("type", "scene")) or (isinstance(holder, _Props) and name not in holder._validators):
             # (a valid property Sagebrush's plotly never sets: an empty compound, or None, as plotly's unset ones)
-            return {} if isinstance(node, dict) else None
+            return {} if isinstance(node, dict) else () if node == "array" else None
         return getattr(holder, name)
 
     def __repr__(self):
@@ -474,6 +476,20 @@ def _json_value(v):
     if isinstance(v, float) and not math.isfinite(v):
         return None
     return v
+
+
+def _unchanged(trace, key, value):
+    """whether trace's property key already has the scalar value (None for unset)"""
+    try:
+        current = trace[key]
+    except (ValueError, NotImplementedError):
+        return False
+    if isinstance(current, _Props) or hasattr(current, "dtype") or hasattr(value, "dtype"):
+        return False
+    try:
+        return bool(current == value) and type(current) is type(value)
+    except Exception:
+        return False
 
 
 def _selector_matches(trace, selector):

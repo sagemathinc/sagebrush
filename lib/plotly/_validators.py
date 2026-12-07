@@ -271,7 +271,7 @@ class Color(_Validator):
             bad = [e for e, c in zip(items, checked) if c is None]
             if bad:
                 self.raise_invalid_elements(bad)
-            return checked
+            return tuple(checked)  # (a list or tuple presented as a tuple, as plotly's)
         c = self.scalar(v)
         if c is None:
             self.raise_invalid_val(v)
