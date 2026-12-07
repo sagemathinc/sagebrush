@@ -4,8 +4,9 @@
 // pins land in the pin commit after it, and a pull request's branch may carry master as a second parent.  Those two
 // exact refusals skip the builds with a notice; every other state builds, so any other failure stays red.  A push of
 // master's pin commit (its first-parent diff only wasm/pins.json) builds when the packaging changed since the last
-// pin-current commit before it: a packaging push whose pins were pending was skipped, so this is the first
-// pin-current commit of that change (a stale pin in between, itself pending, doesn't count).
+// pin-current commit before it whose push ran this workflow: a packaging push whose pins were pending was skipped, so
+// this is the first pin-current commit of that change (a stale pin in between, itself pending, doesn't count, nor a
+// pin-current commit no push path matched, such as an engine-only revert).
 //   node web/cloud/portable/build/gate.mjs <checkout> <event> <out.json>   -> writes { build: bool, reason }
 // (the checkout: a full clone, at the commit; event: push or pull_request; a dispatch never asks.  The answer goes to
 // a file, never stdout, so nothing else a module prints can be read as it)
@@ -46,13 +47,21 @@ export async function gate(repo, event, { pinsState, derive = deriveN, stateAt =
   let parent = "";
   try { parent = git("rev-parse", "--verify", "--quiet", `${sha}^1`); } catch {}
   if (event === "push" && parent && git("diff", "--name-only", parent, sha) === "wasm/pins.json") {
+    // (the checkpoint: the last pin-current commit whose push ran this workflow (its first-parent diff touches a push
+    // path), so it built or rightly skipped; a pin-current commit no push filter matched, an engine-only revert,
+    // built nothing, Codex #5762 r2)
     const ops = gitOps(repo);
-    const prior = ops.firstParents(parent, LOOKBACK).find((c) => stateAt(ops, c).state === "current");
-    if (!prior) return { build: true, reason: `a pin commit with no pin-current commit in the ${LOOKBACK} before it` };
+    const ran = (c) => {
+      let p = "";
+      try { p = git("rev-parse", "--verify", "--quiet", `${c}^1`); } catch { return true; }
+      return git("diff", "--name-only", p, c, "--", ...PACKAGING, "wasm/pins.json") !== "";
+    };
+    const prior = ops.firstParents(parent, LOOKBACK).find((c) => ran(c) && stateAt(ops, c).state === "current");
+    if (!prior) return { build: true, reason: `a pin commit with no pin-current commit this workflow ran on in the ${LOOKBACK} before it` };
     const changed = git("diff", "--name-only", prior, sha, "--", ...PACKAGING);
     return changed
       ? { build: true, reason: `the first pin-current commit after a packaging change (${changed.split("\n").slice(0, 3).join(", ")})` }
-      : { build: false, reason: `a pin commit, and the packaging is unchanged since ${prior.slice(0, 8)}, the last pin-current commit` };
+      : { build: false, reason: `a pin commit, and the packaging is unchanged since ${prior.slice(0, 8)}, the last pin-current commit this workflow ran on` };
   }
   return { build: true, reason: "the pins are this commit's own build" };
 }

@@ -75,6 +75,10 @@ test("a push of a pin commit builds only after a packaging change since the last
     // (a packaging change at a pin-current commit was built there: not again at the next pin)
     ["a packaging change already built", [{ "a.txt": "1" }, PKG, pin(1)], [0, 1, 2], false],
     ["no pin-current commit before it", [{ "a.txt": "1" }, PKG, pin(1)], [2], true],
+    // (Codex #5762 r2: an engine-only revert makes the old pins current, but no push path matched it, so it built
+    // nothing: the packaging change before it still builds at the next pin)
+    ["an engine-only revert after the packaging push", [pin(0), { ...PKG, "engine/a.rs": "B" }, { "engine/a.rs": "A" }, { "engine/a.rs": "B" }, pin(1)], [0, 2, 4], true],
+    ["an engine-only revert, the packaging unchanged", [pin(0), { "engine/a.rs": "B" }, { "engine/a.rs": "A" }, { "engine/a.rs": "B" }, pin(1)], [0, 2, 4], false],
   ]) {
     const { dir, shas } = repoShas(commits);
     const cur = new Set(current.map((i) => shas[i]));
@@ -110,7 +114,7 @@ test("a pin commit merged with a merge commit reads by its first-parent diff (Co
     const cur = new Set([shas[0], shas[1]]);
     const r = await gate(dir, "push", { derive: ok, pinsState: () => "current", stateAt: (_, c) => ({ state: cur.has(c) ? "current" : "pending" }) });
     assert.equal(r.build, false, r.reason);
-    assert.match(r.reason, /a pin commit, and the packaging is unchanged/);
+    assert.match(r.reason, /a pin commit, and the packaging is unchanged since [0-9a-f]{8}, the last pin-current commit this workflow ran on/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
