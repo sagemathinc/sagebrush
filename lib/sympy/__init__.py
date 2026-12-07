@@ -115,6 +115,13 @@ def _float_op(name):
             if r is NotImplemented:
                 return r
             return Integer(0) if r == 0 else Float(r)
+        if name == "__truediv__" and isinstance(other, Expr) and not other._e.variables() and other._e.is_numeric():
+            q = _frac(other._e)
+            if q:
+                # (a Float over a rational divides by the rational's nearest float, as SymPy's Float division:
+                # Float(0.3) / Rational(1, 5) is 1.4999999999999998; SymPy's other mixed operations are exact)
+                r = float(self) / float(q)
+                return Integer(0) if r == 0 else Float(r)
         return NotImplemented
     op.__name__ = name
     return op
