@@ -2,15 +2,17 @@
 own symbolic engine.
 
 It covers symbols (sympy.abc's letters and symbols()), exact Rational
-numbers, arithmetic with integer and float powers, diff (partial derivatives
-too), subs, Matrix with jacobian and subs, conversion to NumPy arrays, and
-SymPy's printed and LaTeX forms of these expressions.  Anything else is not
-part of it; solve, for one, raises NotImplementedError when called.
+numbers, sympify of a string, comparisons of numbers, arithmetic with integer
+and float powers, diff (partial derivatives too), subs, Matrix with jacobian
+and subs, conversion to NumPy arrays, and SymPy's printed and LaTeX forms of
+these expressions.  Anything else is not part of it; solve, for one, raises
+NotImplementedError when called.
 """
 
 import _sage_expr as _E
 
-_COVERED = "symbols (sympy.abc and symbols()), Rational, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)"
+_COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
+            "subs and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -229,8 +231,116 @@ def _wrap(e):
     return Expr(e)
 
 
-def sympify(x):
-    """x as a SymPy value (an Expr, an int or a Float)."""
+def _exact_value(x):
+    """x as an exact number for a comparison (a Fraction, the binary value of
+    a float exactly), None for a symbolic expression, NotImplemented for
+    anything else."""
+    from fractions import Fraction
+    if isinstance(x, Expr):
+        e = x._e
+        if not e.variables() and e.is_numeric():
+            f = _frac(e)
+            return f if f is not None else Fraction(float(e))
+        return None
+    v = _number(x)
+    if v is None:
+        return NotImplemented
+    return Fraction(v)
+
+
+class SympifyError(ValueError):
+    """A string sympify can't read, as SymPy's SympifyError."""
+
+
+def _sympify_str(text, rational):
+    """The SymPy value a string spells: numbers, names (symbols), + - * / **
+    (^ as **, as SymPy reads it) and parentheses, read by a small parser,
+    never evaluated as Python.  ** binds tighter than a sign on its left
+    (-x**2 is -(x**2)) and groups to the right, as in Python."""
+    import re
+    src = text.strip().replace("^", "**")
+    toks = re.findall(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)|([A-Za-z_]\w*)|(\*\*|[-+*/()]))", src)
+    if "".join(n + w + o for n, w, o in toks) != re.sub(r"\s+", "", src) or not toks:
+        raise SympifyError("Sympify of expression 'could not parse %r' failed" % text)
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else ("", "", "")
+
+    def take():
+        t = peek()
+        pos[0] += 1
+        return t
+
+    def fail():
+        raise SympifyError("Sympify of expression 'could not parse %r' failed" % text)
+
+    def atom():
+        num, name, op = take()
+        if num:
+            if re.fullmatch(r"\d+", num):
+                return Integer(int(num))
+            # (rational=True: a decimal as its text, so 0.1 is 1/10, as SymPy's)
+            return Rational(num) if rational else Float(float(num))
+        if name:
+            if peek()[2] == "(":
+                raise NotImplementedError("sympify of a function call (%s(...)) is not part of Sagebrush's sympy, "
+                                          "which covers %s" % (name, _COVERED))
+            try:
+                return Symbol(name)
+            except ValueError:
+                # (a Python keyword, as in 'import os': not an expression, SymPy's SympifyError)
+                fail()
+        if op == "(":
+            v = add()
+            if take()[2] != ")":
+                fail()
+            return v
+        fail()
+
+    def power():
+        base = atom()
+        if peek()[2] == "**":
+            take()
+            return base ** unary()
+        return base
+
+    def unary():
+        op = peek()[2]
+        if op in ("-", "+"):
+            take()
+            v = unary()
+            return -v if op == "-" else v
+        return power()
+
+    def mul():
+        v = unary()
+        while peek()[2] in ("*", "/"):
+            op = take()[2]
+            r = unary()
+            v = v * r if op == "*" else v / r
+        return v
+
+    def add():
+        v = mul()
+        while peek()[2] in ("+", "-"):
+            op = take()[2]
+            r = mul()
+            v = v + r if op == "+" else v - r
+        return v
+
+    v = add()
+    if pos[0] != len(toks):
+        fail()
+    return sympify(v)
+
+
+def sympify(x, rational=False):
+    """x as a SymPy value (an Expr, an int or a Float); a string is read as
+    an expression ("1/10" is the rational 1/10, "x**2 - 4" an expression in
+    the symbol x), with rational=True reading its decimals exactly."""
+    if isinstance(x, str):
+        return _sympify_str(x, rational)
     if isinstance(x, (Expr, Float, Integer)):
         return x
     v = _number(x)
@@ -385,6 +495,29 @@ class Expr(object):
 
     def __hash__(self):
         return hash(str(self._e))
+
+    def _order(self, other, op):
+        # (a comparison of two numbers is a bool, as SymPy's: exact for rationals, and a float exactly as its
+        # binary value; with a symbol SymPy makes a Relational, which this subset doesn't have)
+        a, b = _exact_value(self), _exact_value(other)
+        if a is NotImplemented or b is NotImplemented:
+            return NotImplemented
+        if a is None or b is None:
+            raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
+                                      "sympy, which covers %s" % _COVERED)
+        return op(a, b)
+
+    def __lt__(self, other):
+        return self._order(other, lambda a, b: a < b)
+
+    def __le__(self, other):
+        return self._order(other, lambda a, b: a <= b)
+
+    def __gt__(self, other):
+        return self._order(other, lambda a, b: a > b)
+
+    def __ge__(self, other):
+        return self._order(other, lambda a, b: a >= b)
 
     def __float__(self):
         if not self._e.is_numeric():

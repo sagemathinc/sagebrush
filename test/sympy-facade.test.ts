@@ -170,3 +170,49 @@ print((t + Rational(1, 2))**2, Rational(1, 3)*t)
     "",
   ].join("\n"));
 });
+
+test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import sympify, Rational, Float, Integer, Symbol, diff
+print(sympify("1/10"), sympify("1e-3"), sympify("1e-3", rational=True), sympify("0.5", rational=True), sympify(" 2 "))
+print(sympify("x**2 - 4"), sympify("2*x + 3*y"), sympify("(x+1)/3"), sympify("x^2"), sympify("-x + 2.5"))
+print(sympify("-x**2"), sympify("2**3**2"), sympify("x/2/3"), sympify("2*-x"), sympify("(x+1)**-1"), sympify(".5"), sympify("3e2"))
+for bad in ("import os", "x y", "2**", ""):
+    try:
+        sympify(bad)
+    except ValueError as e:
+        print(type(e).__name__)
+print(Rational(13, 32) < 0, Rational(13, 32) > 0, Rational(1, 3) <= Rational(1, 3), Float(0.5) < Rational(1, 2), Rational(1, 2) >= 0.5, 2 > Rational(1, 3))
+q = Symbol("q")
+r = (q/3 + 1).subs(q, Rational(1, 2))
+print(r, r < r + Rational(1, 10**20), sympify("1/10") < sympify("0.2"))
+X = Symbol("X")
+s = diff((Integer(1)/4)*X*(1 - X/20)*(X/2 - 1), X).subs(X, 3)
+print(s, s < 0)
+`);
+  assert.equal(out, [
+    "1/10 0.00100000000000000 1/1000 1/2 2",
+    "x**2 - 4 2*x + 3*y x/3 + 1/3 x**2 2.5 - x",
+    "-x**2 512 x/6 -2*x 1/(x + 1) 0.500000000000000 300.000000000000",
+    "SympifyError",
+    "SympifyError",
+    "SympifyError",
+    "SympifyError",
+    "False True True False True True",
+    "7/6 True True",
+    "13/32 False",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a comparison with a symbol and sympify of a function call are refused by name", () => {
+  const out = py(`
+from sympy import sympify, Symbol
+for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)")):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])
+`);
+  assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sin(...))", ""].join("\n"));
+});
