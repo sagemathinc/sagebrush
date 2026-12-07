@@ -1,6 +1,6 @@
 // ci: checks.3 order=158 runner=bun
 // The runner's chunk fetch tried again for a passing failure (web/stall-fetch.js fetchMovingRetried, used by the page
-// for the runner: web/notebook/runner-worker.js fetchFor; plan v3.24 §8.1 item 3, #5398): a dropped connection, a 5xx
+// for the runner: web/notebook/runner-worker.js fetchFor; plan v3.24 §8.1 item 3, #5398): a 5xx
 // or 429 gets two more tries, after 250 ms and 1 s, and the bytes of the first that works; a 404, another 4xx, a
 // stall or a caller's abort is said at once; after three passing failures, the last one is said.
 //   bun web/test-stall-fetch-retry.mjs
@@ -30,7 +30,8 @@ const same = (u) => u instanceof Uint8Array && u.length === 3 && u[0] === 1 && u
 ok(JSON.stringify(RETRY_DELAYS_MS) === "[250,1000]", "two more tries, after 250 ms and 1 s");
 { const r = await run([]); ok(same(r.value) && r.calls === 1 && r.slept.length === 0, "an answer at once: one request, no wait"); }
 { const r = await run([503]); ok(same(r.value) && r.calls === 2 && JSON.stringify(r.slept) === "[250]", "a 503, then the bytes: the bytes, after 250 ms"); }
-{ const r = await run(["drop", 502]); ok(same(r.value) && r.calls === 3 && JSON.stringify(r.slept) === "[250,1000]", "a dropped connection, a 502, then the bytes: the bytes, after 250 ms and 1 s"); }
+{ const r = await run([503, 502]); ok(same(r.value) && r.calls === 3 && JSON.stringify(r.slept) === "[250,1000]", "a 503, a 502, then the bytes: the bytes, after 250 ms and 1 s"); }
+{ const r = await run(["drop"]); ok(r.error instanceof TypeError && r.calls === 1 && r.slept.length === 0, "a fetch that threw (a dropped connection, or a refused redirect: the same TypeError): said at once, one request"); }
 { const r = await run([429]); ok(same(r.value) && r.calls === 2, "a 429, then the bytes"); }
 { const r = await run([500, 500, 503]); ok(r.error?.status === 503 && r.calls === 3 && r.slept.length === 2, "three 5xx: the last one said, after three requests"); }
 { const r = await run([404]); ok(r.error?.status === 404 && r.calls === 1 && r.slept.length === 0, "a 404: said at once, one request"); }
@@ -42,8 +43,8 @@ ok(JSON.stringify(RETRY_DELAYS_MS) === "[250,1000]", "two more tries, after 250 
   const r = await run([503], { signal: ac.signal });
   ok(r.error?.message === "closed" && r.calls === 0, "a caller's abort: said at once, nothing fetched");
 }
-ok(transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status: 500 }) && transientFetch({ status: 429 }) && !transientFetch({ status: 404 }) && !transientFetch(stalledError(20000)) && !transientFetch(new TypeError("x"), { aborted: true }),
-  "passing: no status, 5xx, 429; not: other statuses, a stall, an aborted request");
+ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status: 500 }) && transientFetch({ status: 429 }) && !transientFetch({ status: 404 }) && !transientFetch(stalledError(20000)) && !transientFetch(new TypeError("x"), { aborted: true }),
+  "passing: 5xx, 429; not: no answer (a thrown fetch), other statuses, a stall, an aborted request");
 // (the real wait: about its length)
 {
   let calls = 0;
@@ -77,11 +78,12 @@ ok(transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status: 
   ok(r?.message === "closed" && calls === 1, `aborted after a 503: its reason, one request (${calls})`);
 }
 {
-  // (4) a refused redirect is asked as "manual" and is an answer, never tried again
+  // (4) a redirect: the caller's redirect: "error" kept (never "manual": DevTools would log a request for the redirect's
+  // target, web/share/test-share-broker.mjs G4), so it throws, and a fetch that threw is never asked again
   const inits = [];
-  globalThis.fetch = async (_u, init) => { inits.push(init); return { ok: false, status: 0, type: "opaqueredirect", body: null }; };
+  globalThis.fetch = async (_u, init) => { inits.push(init); throw new TypeError("Failed to fetch"); };
   const r = await fetchMovingRetried("https://x.example/a", { redirect: "error" }, { sleep: async () => {} }).catch((e) => e);
-  ok(r?.status === 0 && r.message === "redirected" && inits.length === 1 && inits[0].redirect === "manual", `a redirect: one request (${inits.length}), redirect "manual", said as redirected`);
+  ok(r instanceof TypeError && inits.length === 1 && inits[0].redirect === "error", `a refused redirect: one request (${inits.length}), redirect "error" as the caller asked`);
 }
 {
   // (5) the wait between tries ends with the abort, not after its timer
