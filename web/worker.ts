@@ -128,7 +128,7 @@ function stdin(req: { id: number; target: number | null; prompt: string }) {
   // (a Stop wins over an answer, even one landing during the same wait: src/stdin-wait.ts)
   return waitForLine(buffer, R.INTR);
 }
-// Live data (src/live-data.ts): lib/_sbdata_live.py's one closed operation,
+// Live data (src/live-data.ts): lib/_sbdata_live.py's closed operations,
 // asked of the page as input() asks for a line: {id, target, liveData: {op,
 // params, key}, buffer}, the run waiting on its own buffer (a Stop wins; past
 // LIVE_DEADLINE_MS it is a timeout).  The key correlates the answer, nothing
@@ -141,7 +141,7 @@ function liveData(req: LiveRequest): LiveAnswer | null {
   const buffer = new SharedArrayBuffer(8 + LIVE_MAX_BYTES);
   const key = `${LIVE_TAG}.${++liveCount}`;
   postMessage({ id: req.id, target: req.target, liveData: { op: req.op, params: req.params, key }, buffer });
-  return waitForAnswer(buffer, R.INTR, LIVE_DEADLINE_MS);
+  return waitForAnswer(buffer, R.INTR, LIVE_DEADLINE_MS, undefined, undefined, req.op);
 }
 // (the streams flush by the real clock, not the one a run's replay records: web/replay-env.ts)
 setStreamClock(replayEnv.now);

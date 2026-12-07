@@ -36,6 +36,7 @@ import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
+import { hostLiveData } from "./live-data-node";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -325,6 +326,8 @@ function figurePath(): string {
   return path;
 }
 R.host = {
+  // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+  live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
   display(bundle: Record<string, string>): boolean {
     const svg = bundle["image/svg+xml"];
     if (svg === undefined) return false;
@@ -1340,6 +1343,8 @@ else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);
 else if (workerData?.sagebrushNotebook) notebookWorker(workerData.sagebrushNotebook);
 // (`board run`'s interpreter, src/board-run.ts)
 else if (workerData?.sagebrushBoardRun) import("./board-run").then((m) => m.boardRunWorker(workerData.sagebrushBoardRun));
+// (live data's fetch, for a run waiting on it: src/live-data-node.ts)
+else if (workerData?.sagebrushLiveFetch) import("./live-data-node").then((m) => m.liveFetchWorker(workerData.sagebrushLiveFetch));
 
 /** The file this CLI runs from, its real path (a symlink such as node_modules/.bin/sagebrush followed): the bundle the
  * npm launcher loaded in a worker (the launcher says which: a worker's own main module and argv are none of them), or
