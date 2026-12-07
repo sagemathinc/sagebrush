@@ -103,7 +103,8 @@ export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
     const part = archive + ".part";
     const fixture = agentFixture(AGENT.version);
     if (existsSync(fixture)) cpSync(fixture, part);
-    else execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
+    // (https only, also on a redirect: the SHA-256 check below is what makes the bytes safe, this keeps the transfer private)
+    else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
     const got = sha256(readFileSync(part));
     if (got !== AGENT.sha256) {
       rmSync(part, { force: true });

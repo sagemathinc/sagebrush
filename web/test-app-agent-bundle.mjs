@@ -92,7 +92,8 @@ const bundler = readFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs
 ok(agentUrl("0.8.18") === "https://get.sagebrush.space/agent/sagebrush-agent-0.8.18.tgz", `the download is from sagebrush-releases: ${agentUrl("0.8.18")}`);
 const publisher = readFileSync(join(here, "..", "scripts", "agent-releases.mjs"), "utf8");
 ok(publisher.includes('export const key = (v) => `agent/${file(v)}`;') && publisher.includes('export const file = (v) => `sagebrush-agent-${v}.tgz`;'), "…the key scripts/agent-releases.mjs publishes");
-ok(/const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
+ok(/const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    \/\/ [^\n]*\n    else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
+ok(bundler.includes('execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)]'), "the download stays on https, redirects too");
 
 rmSync(temp, { recursive: true, force: true });
 console.log(`${n - fails}/${n} passed`);
