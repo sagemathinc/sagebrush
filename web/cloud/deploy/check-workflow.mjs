@@ -234,6 +234,10 @@ if [ "$n" != 0 ]; then echo "::notice::$n run(s) of cloud-dev.yml queued or runn
 gh workflow run cloud-dev.yml --repo "$GITHUB_REPOSITORY" --ref master -f mode=deploy -f tick=true
 `;
 export const TICK_CONCURRENCY = "\nconcurrency:\n  group: cloud-dev-tick\n  cancel-in-progress: true\n";
+// (the whole jobs: section, verbatim: what runs the script is pinned too (no shell:, env, container, defaults or other
+// step), the security review of #5826)
+export const TICK_JOBS = "jobs:\n  tick:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions:\n      actions: write\n    steps:\n      - name: a cycle, unless one is queued or running\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: |\n" + TICK_SCRIPT.split("\n").map((l) => (l ? `          ${l}` : l)).join("\n");
+export const TICK_TOP_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];
 export function checkTick(text, { enabled = false } = {}) {
   const problems = [];
   const fail = (m) => problems.push(m);
@@ -263,6 +267,12 @@ export function checkTick(text, { enabled = false } = {}) {
   if (dispatches.length !== 1 || dispatches[0].trim() !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
   if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
   if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
+  // (top-level keys: only these; no env:, defaults: or anything else around the job)
+  const top = [...code.matchAll(/^([A-Za-z_-]+):/gm)].map((m) => m[1]);
+  if (top.some((k) => !TICK_TOP_KEYS.includes(k)) || new Set(top).size !== top.length) fail(`its top-level keys aren't only ${TICK_TOP_KEYS.join(", ")}, each once: ${top.join(", ")}`);
+  // (the jobs: section, whole and verbatim, comments included)
+  const jobsText = text.includes("\njobs:\n") ? "jobs:\n" + text.split("\njobs:\n")[1] : null;
+  if (jobsText === null || jobsText.replace(/\n*$/, "\n") !== TICK_JOBS.replace(/\n*$/, "\n")) fail("its jobs: section isn't exactly TICK_JOBS (check-workflow.mjs), verbatim");
   // (the step script, whole and verbatim: one step, its run block exactly TICK_SCRIPT)
   // (from the text itself, comments included: the script's own comments are part of it)
   const rawJobs = text.split("\njobs:\n")[1] ?? "";
