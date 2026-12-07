@@ -19,11 +19,13 @@ export const CONTENT_ROLES = Object.freeze([["filesOrigin", "files"], ["runOrigi
 export const RESERVED_LABEL_PREFIX = "p-";
 export const PROJECT_PAGE_LABEL = /^p-[a-z2-7]{26}$/;
 /** What is wrong with a host the deployment serves on a content root: "" if nothing.  Allowed: a role host, exactly, and
- *  the project entry's wildcard ("*"), which answers only p-<k> (web/cocalc-entry-worker/worker.mjs HOST_RE). */
-export function contentHostProblem(host: string, root: string): string {
+ *  (wildcard true: only the project entry's own routes) "*", which answers only p-<k> (web/cocalc-entry-worker/worker.mjs
+ *  HOST_RE).  Host names are compared in lower case, as routing does. */
+export function contentHostProblem(host: string, root: string, wildcard = false): string {
+  host = host.toLowerCase(); root = root.toLowerCase();
   if (!host.endsWith("." + root)) return `${host}: not on ${root}`;
   const label = host.slice(0, -root.length - 1);
-  if (label === "*") return "";
+  if (label === "*") return wildcard ? "" : `${host}: only the project entry's route is the wildcard`;
   if (label.startsWith(RESERVED_LABEL_PREFIX)) return `${host}: p- names on a content root are the project pages' (sec2 U3)`;
   if (!CONTENT_ROLES.some(([, role]) => role === label)) return `${host}: only the role hosts (${CONTENT_ROLES.map(([, r]) => r).join(", ")}) and the project pages are on a content root`;
   return "";
