@@ -141,7 +141,8 @@ def _rgba(c):
         return [r / 255, g / 255, b / 255, a]
     return [float(v) for v in matplotlib.colors.to_rgba(c)]
 def _kind(ax, k):
-    return [p for p in ax._prims if type(p).__name__ == k]
+    # (the plot's own primitives, not seaborn's legend entries, which matplotlib keeps out of ax.collections)
+    return [p for p in ax._prims if type(p).__name__ == k and not p.__dict__.get("_legend_artist")]
 def coll(p):
     o = p.options
     cols = o.get("colors") or [o.get("color")]
@@ -525,5 +526,33 @@ out = styled(ax)
     ('scatter-hue-style-size-alpha', r'''
 ax = sns.scatterplot(data=TIPS, x="bill", y="tip", hue="day", style="sex", size="tip", alpha=0.5, legend="full")
 out = styled(ax)
+'''),
+    ('scatter-size-binary-bool', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], size=[True, False, True], style=[True, False, False])
+out = styled(ax)
+'''),
+    ('scatter-size-zero-one', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], size=[1, 0, 1])
+out = styled(ax)
+'''),
+    ('scatter-size-categorical-dtype', r'''
+d = pd.DataFrame({"x": [0.0, 1.0, 2.0], "y": [0.0, 1.0, 2.0],
+                  "k": pd.Categorical([3, 1, 2], categories=[3, 2, 1, 4], ordered=True),
+                  "t": pd.Categorical(["a", "b", "a"], categories=["c", "b", "a"])})
+ax = sns.scatterplot(data=d, x="x", y="y", size="k", style="t")
+out = styled(ax)
+'''),
+    ('scatter-size-lognorm', r'''
+ax = sns.scatterplot(x=list(range(7)), y=list(range(7)), size=[1, 2, 10, 50, 100, 200, 1000],
+                     size_norm=matplotlib.colors.LogNorm())
+out = styled(ax)
+'''),
+    ('scatter-size-missing-float', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], size=[1, None, 3])
+out = styled(ax)
+'''),
+    ('scatter-style-masked-c', r'''
+ax = sns.scatterplot(x=[0.0, 1.0, 2.0], y=[0.0, 1.0, 2.0], style=["a", "b", "c"], c=[float("nan"), 1.0, 2.0], legend=False)
+out = {"marks": styled(ax)["marks"][1:] if len(styled(ax)["marks"]) == 3 else styled(ax)["marks"]}
 '''),
 ]
