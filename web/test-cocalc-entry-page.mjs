@@ -34,15 +34,23 @@ try {
   // the headers, as served
   at = "fetching the page's headers";
   const res = await fetch(base);
+  // (its body read, so the connection is free for the next request: an unread body left the client's parser paused, and
+  // a server closing that connection then failed inside it)
+  await res.arrayBuffer();
   const csp = res.headers.get("content-security-policy") ?? "";
   ok(/frame-ancestors 'none'/.test(csp) && !/frame-ancestors 'self'/.test(csp) && res.headers.get("x-frame-options") === "DENY", "the page: frame-ancestors 'none', X-Frame-Options DENY");
   ok(res.headers.get("cross-origin-opener-policy") === "same-origin" && res.headers.get("cross-origin-embedder-policy") === "require-corp", "…cross-origin isolation headers");
-  for (const p of ["agents/", "s/", "frame/board/", "board/", "space/"]) ok((await fetch(base + p)).status === 404, `${p}: not served (404)`);
+  for (const p of ["agents/", "s/", "frame/board/", "board/", "space/"]) {
+    const r = await fetch(base + p);
+    await r.arrayBuffer();
+    ok(r.status === 404, `${p}: not served (404)`);
+  }
   // (web/serve.py with a relative SB_DIST serves it with its headers too)
   {
     const rel = spawn("python3", [join(here, "serve.py"), "0"], { cwd: dirname(out), env: { ...process.env, SB_DIST: basename(out) }, stdio: ["ignore", "pipe", "ignore"] });
     const relPort = await new Promise((r) => rel.stdout.once("data", (d) => r(Number(String(d).trim()))));
     const r = await fetch(`http://127.0.0.1:${relPort}/`);
+    await r.arrayBuffer();
     ok(r.headers.get("x-frame-options") === "DENY" && /frame-ancestors 'none'/.test(r.headers.get("content-security-policy") ?? "") && r.headers.get("x-content-type-options") === "nosniff", "a relative SB_DIST: the same headers");
     rel.kill("SIGKILL");
   }
