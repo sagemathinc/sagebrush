@@ -13,7 +13,17 @@
  * @returns {{ kind: "lines" | "smooth" | "smooth cycle", tension: number }}
  */
 export function plotHandler(keys, h) {
-  throw new Error("tikz-plot.mjs: plotHandler is to be written (clean-room)");
+  let kind = "lines";
+  // SPEC.md §1.3–1.5. The default controls in coords-three-tdefault are halfway to those in coords-three-t1.
+  let tension = 0.5;
+  for (const [key, value] of keys) {
+    if (key === "tension") {
+      tension = h.num(value);
+      if (!Number.isFinite(tension)) h.fail("a plot with an invalid tension");
+    } else if (key === "sharp plot") kind = "lines";
+    else if (key === "smooth" || key === "smooth cycle") kind = key;
+  }
+  return { kind, tension };
 }
 
 /**
@@ -26,19 +36,75 @@ export function plotHandler(keys, h) {
  * @returns {string[]}
  */
 export function plotSamples(keys, h) {
-  throw new Error("tikz-plot.mjs: plotSamples is to be written (clean-room)");
+  let domain = "-5:5", samples = "25", at = null;
+  // SPEC.md §1.2. A later domain or count returns to sampling a domain.
+  for (const [key, value] of keys) {
+    if (key === "samples at") at = value;
+    else if (key === "domain" || key === "samples") {
+      if (key === "domain") domain = value;
+      else samples = value;
+      at = null;
+    }
+  }
+  if (at !== null) return h.expand(at);
+
+  const bounds = domain.split(":");
+  if (bounds.length !== 2 || bounds.some((text) => !text.trim())) h.fail("a plot domain without two endpoints");
+  const [start, end] = bounds.map(h.num);
+  const count = h.num(samples);
+  if (![start, end, count].every(Number.isFinite)) h.fail("a plot with an invalid domain or sample count");
+  const step = (end - start) / (count - 1);
+  // The domain supplies the first two values of a dots range (fn-lines-default, fn-sin-d33-rev).
+  // The rounded step can stop short of the domain end. For very small steps, draw the ends (plot-bounded).
+  if (count <= 2 || Math.abs(step) < 0.0001) return [String(start), String(end)];
+  const second = Number((start + step).toFixed(5));
+  if (!Number.isFinite(second)) h.fail("a plot with a domain too wide to sample");
+  if (second === start) return [String(start), String(end)];
+  return h.expand(`${start},${second},...,${end}`);
 }
 
 /**
- * The curve through `points` for a smooth plot: the segments after the first point (the caller has moved or drawn a
- * line to points[0]), each { c1, c2, to } a cubic Bézier, and for a closed curve whether the path is then closed.
+ * The curve through `points` for a smooth plot: each { c1, c2, to } is a cubic Bézier. The caller starts an open
+ * curve at points[0], or a cycle with at least three points at points[1], and closes the path when close is true.
  * @param {[number, number][]} points  at least 1
  * @param {number} tension  plotHandler's
  * @param {boolean} closed  smooth cycle
  * @returns {{ segments: { c1: [number, number], c2: [number, number], to: [number, number] }[], close: boolean }}
  */
 export function smoothCurve(points, tension, closed) {
-  throw new Error("tikz-plot.mjs: smoothCurve is to be written (clean-room)");
+  const n = points.length, segments = [];
+  // SPEC.md §1.5–1.6. A smooth cycle needs three points and starts at the second (coords-*-cycle).
+  if (closed && n < 3) return { segments, close: false };
+  const scale = 0.2775 * tension;
+  const controls = points.map((p, i) => {
+    if (!closed && (i === 0 || i === n - 1)) return { in: p, out: p };
+    const prev = points[(i + n - 1) % n], next = points[(i + 1) % n];
+    const dx = (next[0] - prev[0]) * scale, dy = (next[1] - prev[1]) * scale;
+    return { in: [p[0] - dx, p[1] - dy], out: [p[0] + dx, p[1] + dy] };
+  });
+  const start = closed ? 1 : 0;
+  const count = closed ? n : n - 1;
+  for (let i = start; i < start + count; i++) {
+    const from = i % n, to = (i + 1) % n;
+    segments.push({ c1: controls[from].out, c2: controls[to].in, to: points[to] });
+  }
+  return { segments, close: closed };
+}
+
+const SP_PER_PT = 65536;
+const DIMENSION = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([a-z]{2})$/;
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+const LETTER = /^[A-Za-z]$/;
+const toSp = (n) => Math.sign(n) * Math.round(Math.abs(n) * SP_PER_PT);
+
+// SPEC.md §2.2 and dec-step: print the shortest decimal that recovers the same scaled point.
+function pointText(sp) {
+  const pt = sp / SP_PER_PT;
+  for (let digits = 0; digits < 5; digits++) {
+    const text = pt.toFixed(digits);
+    if (toSp(Number(text)) === sp) return text;
+  }
+  return pt.toFixed(5);
 }
 
 /**
@@ -49,7 +115,55 @@ export function smoothCurve(points, tension, closed) {
  * @returns {string[]}
  */
 export function expandForeach(items, h) {
-  throw new Error("tikz-plot.mjs: expandForeach is to be written (clean-room)");
+  const out = [];
+  const rangeName = h.what.replace(/ list$/, "") + " range";
+  const checkLength = (n) => {
+    if (n > h.limit) h.fail(rangeName + " of more than " + h.limit + " items");
+  };
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i].trim(), dots = item.indexOf("...");
+    // SPEC.md §2.6–2.8. Keep literal items, including pairs already split by the caller.
+    if (dots < 0) { checkLength(out.length + 1); out.push(item); continue; }
+    const prefix = item.slice(0, dots), suffix = item.slice(dots + 3);
+    const read = (text) => {
+      if (text == null) h.fail("a range in " + h.what + " without an endpoint");
+      text = text.trim();
+      if (!text.startsWith(prefix) || !text.endsWith(suffix) || text.length <= prefix.length + suffix.length)
+        h.fail("a range in " + h.what + " with mismatched items");
+      const value = text.slice(prefix.length, text.length - suffix.length);
+      if (LETTER.test(value)) return { raw: value.charCodeAt(0), letter: true };
+      const dim = DIMENSION.exec(value);
+      if (dim) {
+        // unit-like: use TeX's dimension precision before taking the step, leaving explicit items as written.
+        const unit = h.num("1" + dim[2]);
+        const sp = Math.trunc(toSp(Number(dim[1])) * unit);
+        if (Number.isSafeInteger(sp)) return { raw: sp / SP_PER_PT, letter: false };
+      }
+      const raw = NUMBER.test(value) ? Number(value) : h.num(value);
+      if (!Number.isFinite(raw)) h.fail("a range in " + h.what + " with an invalid value");
+      return { raw, letter: false };
+    };
+
+    // SPEC.md §2.2–2.6. The neighboring input items determine the stride, including when they follow an earlier range.
+    const last = read(items[i - 1]), end = read(items[i + 1]);
+    const prev = i >= 2 ? read(items[i - 2]) : null;
+    const fixed = [last, end, ...(prev ? [prev] : [])].every(({ raw }) => Number.isSafeInteger(toSp(raw)));
+    const valueOf = (v) => fixed ? toSp(v.raw) : v.raw;
+    const from = valueOf(last), stop = valueOf(end);
+    const step = prev ? from - valueOf(prev) : (stop > from ? 1 : -1) * (fixed ? SP_PER_PT : 1);
+    if (step === 0) h.fail(rangeName + " that never ends");
+    const count = Math.max(0, Math.floor((stop - from) / step));
+    if (!Number.isFinite(count)) h.fail("a range in " + h.what + " with values too far apart");
+    checkLength(out.length + count);
+    for (let j = 1; j <= count; j++) {
+      const value = from + j * step;
+      const text = last.letter ? String.fromCharCode(fixed ? value / SP_PER_PT : value)
+        : fixed ? pointText(value) : String(value);
+      out.push(prefix + text + suffix);
+    }
+    i++; // the upper or lower bound is only emitted when the stride reaches it
+  }
+  return out;
 }
 
 /**

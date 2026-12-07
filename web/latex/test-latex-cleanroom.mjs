@@ -4,9 +4,9 @@
 // test-latex-cleanroom-bib.mjs.
 //   bun web/latex/test-latex-cleanroom.mjs [--report]     (--report: each failing case's detail)
 import { readFileSync } from "node:fs";
-import { renderTikz, splitOptions } from "./engine/tikz.mjs";
+import { evalMath, renderTikz, splitOptions } from "./engine/tikz.mjs";
 import * as TP from "./engine/tikz-plot.mjs";
-const { expandForeach } = TP;
+const { expandForeach, plotHandler, plotSamples } = TP;
 
 const dir = new URL("../../bench/latex/cleanroom/expected/", import.meta.url);
 const json = (f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
@@ -47,13 +47,42 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
 }
 
 // ---- \foreach: each list's values, as \foreach writes them (spaces around a value aside: the preview writes it as text)
+const fail = (message) => { throw new Error(message); };
+const num = (s) => evalMath(s).v;
+const expand = (list, limit = 10000) => expandForeach(splitOptions(list).map((x) => x.trim().replace(/^\{([\s\S]*)\}$/, "$1")),
+  { num, fail, limit, what: "a \\foreach list" });
 {
   const fe = json("foreach.json");
   for (const [id, c] of Object.entries(fe)) {
     let got = null, err = null;
-    try { got = expandForeach(splitOptions(c.list).map((x) => x.trim().replace(/^\{([\s\S]*)\}$/, "$1")).filter((x, i, a) => !(a.length === 1 && x === "")), { num: Number, fail: (m) => { throw new Error(m); }, limit: 10000, what: "a \\foreach list" }); }
+    try { got = expand(c.list); }
     catch (e) { err = String(e?.message ?? e); }
     check(got && JSON.stringify(got) === JSON.stringify(c.values.map((v) => v.trim())), "foreach " + id + ": the values \\foreach gives", { list: c.list, err, got, want: c.values });
+  }
+}
+
+// ---- the manual's own examples (pgfmanual §22.5, §88) and the preview's limits, beside the recorded cases
+{
+  const sameItems = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const commands = (source) => segsOf(renderTikz("\\fill (0,0) rectangle (1pt,1pt);\n" + source, {}, { problem() {}, colors: {}, idn: 0 }))[0]
+    .map((s) => s[0]).join("");
+  const extra = [
+    ["context prefix", () => expand("2^1,2^...,2^7"), [1, 2, 3, 4, 5, 6, 7].map((i) => "2^" + i)],
+    ["context suffix", () => expand("A_1,..._1,H_1"), [..."ABCDEFGH"].map((s) => s + "_1")],
+    ["literal pairs", () => expand("(1,2), (3,4)"), ["(1,2)", "(3,4)"]],
+    ["exact item limit", () => expand("1,...,2", 2), ["1", "2"]],
+    ["item limit", () => expand("1,...,100000", 4), "a \\foreach range of more than 4 items"],
+    ["later sharp handler", () => plotHandler([["tension", "1"], ["smooth cycle", null], ["sharp plot", null]], { num, fail }), { kind: "lines", tension: 1 }],
+    ["plot path move", () => commands("\\draw (0,0) -- (1,0) plot coordinates {(2,0) (3,0)};"), "MLML"],
+    ["plot path line", () => commands("\\draw (0,0) -- plot coordinates {(2,0) (3,0)};"), "MLL"],
+    ["later domain", () => plotSamples([["samples", "3"], ["samples at", "3,4,5"], ["domain", "0:1"]], { num, fail, expand }), ["0", "0.5", "1"]],
+    ["later samples", () => plotSamples([["domain", "0:1"], ["samples at", "3,4,5"], ["samples", "2"]], { num, fail, expand }), ["0", "1"]],
+    ["later samples at", () => plotSamples([["domain", "0:1"], ["samples", "2"], ["samples at", "1+2,4"]], { num, fail, expand }), ["1+2", "4"]],
+  ];
+  for (const [name, run, want] of extra) {
+    let got;
+    try { got = run(); } catch (e) { got = e.why ?? e.message; }
+    check(sameItems(got, want), "tikz " + name, { got, want });
   }
 }
 

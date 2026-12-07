@@ -628,17 +628,22 @@ class Picture {
       } else if (toks[k]?.t === "c") {
         // (the variable's values: tikz-plot.mjs's plotSamples, from the domain, samples and samples at given)
         const v = ps.plotVar ?? "x", text = toks[k].v, re = new RegExp("\\\\" + v + "(?![A-Za-z])", "g");
+        // (fn-sin-*: a sample followed by the radians suffix uses evalMath's degree conversion)
+        const radians = new RegExp("\\\\" + v + "\\s+r(?![A-Za-z])", "g");
         const xs = plotSamples((ps.plotKeys ?? []).filter(([key]) => key === "domain" || key === "samples" || key === "samples at"),
           { num: (t) => evalMath(t).v, fail, expand: (list) => expandList(list, TIKZ_LIMITS.ITEMS, "a plot") });
-        for (const x of xs) pts.push(at(this.pointOf(text.replace(re, () => x), ps)));
+        for (const x of xs) pts.push(at(this.pointOf(text.replace(radians, () => "deg(" + x + ")").replace(re, () => x), ps)));
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
       if (!pts.length) return k;
-      const cycle = (ps.plotKeys ?? []).reduce((c, [key]) => (key === "smooth cycle" ? true : key === "smooth" || key === "sharp plot" ? false : c), false);
-      if (lineFirst && cur && !cycle) { line(pts[0]); placeInline(); } else move(pts[0]);
       // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
       const hd = plotHandler(ps.plotKeys ?? [], { num: (t) => evalMath(t).v, fail });
+      const cycle = hd.kind === "smooth cycle";
+      if (cycle && pts.length < 3) return k;
+      if (hd.kind === "smooth" && pts.length === 1 && !(lineFirst && cur) && k === toks.length) return k;
+      // (the closed curve starts at the second point, as in the coords-*-cycle corpus cases)
+      if (lineFirst && cur && !cycle) { line(pts[0]); placeInline(); } else move(pts[cycle ? 1 : 0]);
       if (hd.kind === "lines") for (const p of pts.slice(1)) line(p);
       else {
         const sc = smoothCurve(pts, hd.tension, hd.kind === "smooth cycle");
