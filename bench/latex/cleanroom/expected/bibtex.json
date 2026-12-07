@@ -64,5 +64,55 @@
    "Warning--to sort, need author or key in n6",
    "Warning--can't use both volume and number fields in n10"
   ]
+ },
+ "sort-organization": {
+  "cite": [
+   "a",
+   "b",
+   "p1",
+   "p2",
+   "t1",
+   "t2"
+  ],
+  "warnings": []
+ },
+ "crossref-editor-author": {
+  "cite": [
+   "c1",
+   "c2",
+   "p"
+  ],
+  "warnings": []
+ },
+ "crossref-etal": {
+  "cite": [
+   "e1",
+   "e2",
+   "q",
+   "b1",
+   "bk"
+  ],
+  "warnings": [
+   "Warning--empty volume in b1's crossref of bk",
+   "Warning--need editor, key, or series for b1 to crossref bk"
+  ]
+ },
+ "sort-accents": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
+ },
+ "name-forms": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
+ },
+ "punctuation-and-wrap": {
+  "cite": [
+   "*"
+  ],
+  "warnings": []
  }
 }

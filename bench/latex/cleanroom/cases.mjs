@@ -108,6 +108,50 @@ const NAMES = String.raw`
 @article{n12, author = {Pages Plus}, title = {Pages plus}, journal = {J}, year = 2000, pages = {7+}}
 @article{n13, author = {String Macro}, title = {With @string}, journal = myj, year = 2000}
 `;
+const G_SORT_ORGANIZATION = String.raw`
+@manual{a, key = {A}, organization = {Z}, title = {Same Title}, year = 2000}
+@manual{b, key = {B}, organization = {B}, title = {Same Title}, year = 2000}
+@proceedings{p1, organization = {Zeta Org}, title = {Same Proc}, year = 2000}
+@proceedings{p2, organization = {Alpha Org}, title = {Same Proc}, year = 2000}
+@manual{t1, organization = {The Zebra Group}, title = {Manual}, year = 2000}
+@manual{t2, organization = {The Aardvark Group}, title = {Manual}, year = 2000}
+`;
+const G_CROSSREF_EDITOR_AUTHOR = String.raw`
+@inproceedings{c1, author = {Jane Doe}, title = {Child}, crossref = {p}}
+@inproceedings{c2, author = {Jane Doe}, key = {Label}, title = {Child Two}, crossref = {p}}
+@proceedings{p, editor = {Jane Doe}, booktitle = {Collected Work}, title = {Collected Work}, year = 2001}
+`;
+const G_CROSSREF_ETAL = String.raw`
+@inproceedings{e1, author = {Ann Author}, title = {First}, crossref = {q}}
+@inproceedings{e2, author = {Bob Author}, title = {Second}, crossref = {q}}
+@proceedings{q, editor = {A. One and B. Two and C. Three}, title = {Many Editors}, booktitle = {Many Editors}, year = 2002}
+@inbook{b1, author = {Cy Author}, chapter = {1}, crossref = {bk}}
+@book{bk, author = {Book Writer}, title = {The Book}, publisher = {P}, year = 2020}
+`;
+const G_SORT_ACCENTS = String.raw`
+@article{s1, author = {Aaron}, title = {T}, journal = {J}, year = 2000}
+@article{s2, author = {{\AA}land}, title = {T}, journal = {J}, year = 2000}
+@article{s3, author = {{\o}stergaard}, title = {T}, journal = {J}, year = 2000}
+@article{s4, author = {Ostergaard}, title = {T}, journal = {J}, year = 2000}
+@article{s5, author = {Stra{\ss}e}, title = {T}, journal = {J}, year = 2000}
+@article{s6, author = {Strase}, title = {T}, journal = {J}, year = 2000}
+@misc{m1, key = {z}, title = {X {\TeX \TeX ABC}}}
+@misc{m2, key = {z}, title = {X ABC}}
+`;
+const G_NAME_FORMS = String.raw`
+@misc{f1, author = {De-la Cruz, John}, title = {A}}
+@misc{f2, author = {{C} Smith}, title = {B}}
+@misc{f3, author = {John van-Dyke}, title = {C}}
+@misc{f4, author = {Ann Doe~and~John Poe}, title = {D}}
+@misc{f5, author = {Doe, Jr III IV, John}, title = {E}}
+@misc{f6, author = {Jean-Baptiste Emmanuel Zorg}, title = {F}}
+@misc{f7, author = {Al Be}, title = {G}}
+`;
+const G_PUNCTUATION_AND_WRAP = String.raw`
+@misc{w1, author = {Long Word}, title = {Wrap}, note = {b xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+@misc{w2, author = {Ask Me}, title = {Why?}, note = {Really?}, howpublished = {Online!}}
+@book{w3, author = {Q. Mark}, title = {Is it?}, publisher = {P?}, year = 2000}
+`;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },
   { id: "all-types-cited-order", bib: ALL_TYPES, cite: ["unpub", "art", "proc", "book", "misc"] },
@@ -117,7 +161,12 @@ export const BIB = [
   { id: "crossref-books", bib: CROSSREF, cite: ["c4", "c5"] },
   { id: "months", bib: MONTHS, cite: ["*"] },
   { id: "journals", bib: JOURNALS, cite: ["*"] },
-  { id: "names-and-fields", bib: "@string{myj = {My Journal}}\n" + NAMES, cite: ["*"] },
+  { id: "names-and-fields", bib: "@string{myj = {My Journal}}\n" + NAMES, cite: ["*"] },  { id: "sort-organization", bib: G_SORT_ORGANIZATION, cite: ["a", "b", "p1", "p2", "t1", "t2"] },
+  { id: "crossref-editor-author", bib: G_CROSSREF_EDITOR_AUTHOR, cite: ["c1", "c2", "p"] },
+  { id: "crossref-etal", bib: G_CROSSREF_ETAL, cite: ["e1", "e2", "q", "b1", "bk"] },
+  { id: "sort-accents", bib: G_SORT_ACCENTS, cite: ["*"] },
+  { id: "name-forms", bib: G_NAME_FORMS, cite: ["*"] },
+  { id: "punctuation-and-wrap", bib: G_PUNCTUATION_AND_WRAP, cite: ["*"] },
 ];
 
 // ---- \the of a dimension: TeX's own printing of a value in pt, for values given exactly in scaled points (sp, 2^-16 pt),
