@@ -3,6 +3,7 @@
 // is a row of the document-layer annex's test matrix (S-xx), so a store that reloads over unsaved work, polls at the
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
+import { Drafts } from "./drafts.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
 let checks = 0;
@@ -504,6 +505,60 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
   t.store.markEdited();
   try { await t.store.save(docOf("no")); } catch (e) { refused = !!e.refused; }
   ok(refused && t.p.count("write") === 0, "read-only: save refused, nothing written");
+  t.store.close();
+}
+
+// ---- drafts and recovery copies through the store (annex §1.11)
+function memKv(failPut = false) {
+  const m = new Map();
+  return { m, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); }, keys: async (pre) => [...m.keys()].filter((k) => k.startsWith(pre)) };
+}
+async function openWithDrafts(kv, tab = "t1", text = nb("x = 1")) {
+  const p = project(text), c = clock(), s = session();
+  const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab, now: () => c.now });
+  const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts });
+  const offers = [], states = [];
+  store.onOffer((o) => offers.push(o)); store.onState((x) => states.push(x));
+  await store.load(); await c.settle();
+  return { p, c, s, store, drafts, offers, states, kv };
+}
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited();
+  const pr = t.store.save(docOf("draft me"));
+  await t.c.settle();
+  await pr; await t.c.settle();
+  const e = await kv.get(t.drafts.key);
+  ok(e?.kind === "recovery" && e.doc.cells[0].code === "draft me", "a save keeps a draft, then a recovery copy once it lands");
+  let code = null;
+  try { await t.store.clearOrigin(); } catch (err) { code = err.code; }
+  ok(code === "UNCONFIRMED_RECOVERY" && kv.m.size === 1, "clearOrigin refuses while a recovery copy isn't confirmed; nothing cleared");
+  t.store.markEdited(); t.store.save(docOf("more"));
+  code = null;
+  try { await t.store.clearOrigin(); } catch (err) { code = err.code; }
+  ok(code === "UNSYNCED", "clearOrigin refuses while something is unsynced");
+  t.store.close();
+}
+// a crashed tab's draft is offered on the next open; a copy the file lacks is offered too
+{
+  const kv = memKv();
+  const dead = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "dead", now: () => 0 });
+  await dead.writeDraft(docOf("unsaved"), "x", 2);
+  await dead.saved(docOf("saved-elsewhere"), "sha-missing", "r1");
+  await dead.writeDraft(docOf("unsaved"), "x", 2);
+  const ghost = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "ghost", now: () => 0 });
+  await ghost.saved(docOf("ghost"), "sha-gone", "r1");
+  const t = await openWithDrafts(kv, "me");
+  ok(t.offers.length === 1 && t.offers[0].drafts.length === 1 && t.offers[0].recovery.length === 1, "on open: the crashed tab's draft and the copy the file lacks are offered");
+  t.store.close();
+}
+// CX14-12: a draft that can't be kept is said, persistently
+{
+  const t = await openWithDrafts(memKv(true));
+  t.store.markEdited(); t.store.save(docOf("no room"));
+  await t.c.settle();
+  ok(/can't be kept in this browser/.test(t.states.at(-1)?.problem ?? ""), "CX14-12: a draft that can't be kept is reported");
   t.store.close();
 }
 

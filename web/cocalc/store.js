@@ -35,8 +35,10 @@ export class CocalcProjectStore {
    * @param o.files the file-sync client; o.session the session (events, caps); o.path the notebook's project path;
    * o.env {setTimeout, clearTimeout, hidden(): bool, onVisibility(cb) -> off}, injectable for tests
    */
-  constructor({ files, session, path, env = browserEnv() }) {
+  constructor({ files, session, path, env = browserEnv(), drafts = null, isLive = async () => false }) {
     this.files = files; this.session = session; this.path = path; this.env = env;
+    // (this tab's drafts and recovery copies, web/cocalc/drafts.js; null: none kept, as in tests of the save path alone)
+    this.drafts = drafts; this.isLive = isLive; this.offerListeners = new Set();
     this.name = path.split("/").pop();
     this.label = path;
     // (the file as last read: its exact text, its version's key, and the placement it was read on)
@@ -71,6 +73,7 @@ export class CocalcProjectStore {
       let doc;
       try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, "it can't be read as a notebook: open it in CoCalc", "refused", e?.message ? String(e.message) : null); }
       this.diskText = text; this.diskKey = versionKey(r.version); this.diskSha = r.sha256 ?? null; this.readPlacement = this.placement();
+      this.observed(r.sha256, true);
       this.hostChanged = false;
       this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
       this.start();
@@ -91,6 +94,7 @@ export class CocalcProjectStore {
     if (this.state === "refused" || this.state === "readOnly") return Promise.reject(Object.assign(new Error(this.state === "readOnly" ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight) return Promise.resolve("saved");
+    this.keepDraft(doc);
     return new Promise((resolve, reject) => {
       this.pending = { doc, gen: this.editGen };
       this.waiters.push({ resolve, reject, gen: this.editGen });
@@ -100,6 +104,40 @@ export class CocalcProjectStore {
 
   /** Whether anything here isn't in the project yet (for sign-out and the indicator). */
   unsynced() { return this.hasUnsaved() || this.inflight !== null || this.pending !== null; }
+
+  /** Clear this origin's drafts, recovery copies and local history (sign-out).  Refuses, with the reason as `code`,
+   *  while anything is unsynced (UNSYNCED) or a copy isn't confirmed yet (UNCONFIRMED_RECOVERY: annex §1.11, F3), so
+   *  the page can offer Download first. */
+  async clearOrigin() {
+    if (this.unsynced()) throw Object.assign(new Error("not everything is saved to the project yet"), { code: "UNSYNCED" });
+    if (this.drafts && (await this.drafts.unconfirmed(this.placement()))) throw Object.assign(new Error("a recent save isn't confirmed in the project yet"), { code: "UNCONFIRMED_RECOVERY" });
+    await this.drafts?.clearAll();
+  }
+
+  /** `cb({drafts, recovery})`: unsaved drafts from other tabs (on open), and recovery copies a read didn't find in the
+   *  project's file (annex §1.11): the page offers them. */
+  onOffer(cb) { this.offerListeners.add(cb); return () => this.offerListeners.delete(cb); }
+
+  // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: CX14-12)
+  keepDraft(doc) {
+    this.lastDoc = doc;
+    if (!this.drafts) return;
+    this.drafts.writeDraft(doc, this.diskSha, this.editGen).then(() => { this.draftProblem = null; }, () => {
+      this.draftProblem = "Your unsaved changes can't be kept in this browser: download a copy.";
+      this.setState(this.state, this.draftProblem);
+    });
+  }
+
+  // (a read of the file whose sha is `sha`: recovery copies record or drop; non-matching ones are offered; on open,
+  //  other tabs' unsaved drafts too)
+  async observed(sha, opening = false) {
+    if (!this.drafts || !sha) return;
+    try {
+      const recovery = await this.drafts.observedRead(sha, this.placement());
+      const drafts = opening ? await this.drafts.offers(this.isLive) : [];
+      if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
+    } catch {}
+  }
 
   /** Write what's pending at once (sign-out, a hidden page): resolves when nothing is unsynced, rejects with the
    *  store's error ({code}) otherwise. */
@@ -234,6 +272,8 @@ export class CocalcProjectStore {
   // (the write holding generation `gen` landed: waiters up to it resolve; the state follows)
   landed(gen, result) {
     this.savedGen = Math.max(this.savedGen, gen);
+    // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
+    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc) this.drafts.saved(this.lastDoc, this.diskSha, this.placement()).catch(() => {});
     const done = this.waiters.filter((w) => w.gen <= gen);
     this.waiters = this.waiters.filter((w) => w.gen > gen);
     for (const w of done) w.resolve(result);
@@ -281,7 +321,7 @@ export class CocalcProjectStore {
     if (s?.on) {
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
-      this.offs.push(s.on("placementChanged", () => { this.hostChanged = true; this.checkSoon(0); }));
+      this.offs.push(s.on("placementChanged", () => { this.hostChanged = true; this.drafts?.placementChanged(this.placement()).catch(() => {}); this.checkSoon(0); }));
     }
     this.schedule();
   }
@@ -327,6 +367,7 @@ export class CocalcProjectStore {
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
     this.backoff = 0;
+    this.observed(r.sha256);
     return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
 
@@ -379,9 +420,10 @@ export class CocalcProjectStore {
   }
 
   setState(state, problem = null, disk) {
-    this.state = state; this.problem = problem;
+    // (a draft that can't be kept stays said, whatever else happens, until one is kept again: CX14-12)
+    this.state = state; this.problem = problem ?? this.draftProblem ?? null;
     if (disk) this.lastDisk = disk;
-    for (const cb of [...this.stateListeners]) cb({ state, problem, ...(disk ? { disk } : {}) });
+    for (const cb of [...this.stateListeners]) cb({ state, problem: this.problem, ...(disk ? { disk } : {}) });
   }
 
   refuse(base, why, state = "refused", detail = null) {
