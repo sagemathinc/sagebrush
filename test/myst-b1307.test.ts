@@ -160,6 +160,8 @@ test("B1307 #17, #18: a heading's text: a literal # kept, its Markdown read as t
   assert.equal(titleOf("# *Named* `C#` [here](x.md)\n"), "Named C# here");
   const { html } = one("(n)=\n## *Named* C#\n\nSee {ref}`n`.\n");
   assert.match(html, /data-myst-ref="n">Named C#<\/a>/);
+});
+
 test("B1307 review: a deeply nested blockquote is indexed without recursing per level; nested boxes still counted", () => {
   const deep = ">".repeat(6000) + " x\n";
   assert.doesNotThrow(() => buildIndex([{ id: "a", text: deep }], 0));

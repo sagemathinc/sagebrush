@@ -42,10 +42,18 @@ export const css = `
 /** A heading's text as a reader sees it: its closing #s (a space before them) dropped, a literal # kept ("C#"), its
  * Markdown (emphasis, code, links) read as text. */
 export function headingText(s: string): string {
-  return s.replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim()
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(`+)([^`]*?)\1/g, "$2")
-    .replace(/(\*{1,3}|_{1,3})(\S(?:[^]*?\S)?)\1/g, "$2")
+  // (every step linear, as a heading may be a chapter's 2 MiB: a scan for the closing #s, no regex that backtracks)
+  let t = s.trimEnd(), k = t.length;
+  while (k > 0 && t[k - 1] === "#") k--;
+  if (k < t.length && (k === 0 || t[k - 1] === " " || t[k - 1] === "\t")) t = t.slice(0, k);
+  return t.trim()
+    // (a link or picture: its text; brackets inside it end the try at once)
+    .replace(/!?\[([^[\]]*)\]\([^()]*\)/g, "$1")
+    // (code: its text, its backticks dropped)
+    .replace(/`+/g, "")
+    // (emphasis: a run of * or _ that opens a word or closes one; an _ inside a word (snake_case) and a lone * stay)
+    .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)/gu, "$1")
+    .replace(/(?<=\S)(\*{1,3}|_{1,3})(?=$|[\s\p{P}])/gu, "")
     .trim();
 }
 // a label as Sphinx keeps it: lower case, its spaces one (docutils' fully_normalize_name)
