@@ -125,6 +125,22 @@ const anyRequest = async (headers = {}) => (await dispatch(mf, `${SITE}/api/flee
   ok((await S.expireQuietHosts(db, T)) === 0 && (await S.expireQuietHosts(db, T + 1)) === 1 && (await revokedOf(A.host)) === 1, "L-2: one ms later A is due too; nothing is expired twice");
 }
 
+// ---- L-8: a host already revoked another way (its own stop, the person) is never recorded as expired: when its row comes
+// due, the sweep drops it, so expired_ms never claims a revocation it didn't make, and the check doesn't find it again
+{
+  const T = Date.now() + 20 * DAY;
+  await S.expireQuietHosts(db, T); // (every earlier block's row first)
+  const F = await fleetOf(), A = await F.course(), P = await F.course(), Q = await F.course();
+  ok((await S.revokeHostSelf(db, { fleet: F.fleet, host: A.host, sign_key: core.b64(A.H.raw), gen: 1, at_ms: 7 })) === "revoked", "L-8: A revoked itself");
+  await exec("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1", P.host);
+  for (const h of [A, P, Q]) await seen(h.host, T - DAY - 1);
+  ok((await S.expireQuietHosts(db, T)) === 1, "L-8: the sweep expires only Q");
+  ok((await S.livenessRow(db, A.host)) === null && (await S.livenessRow(db, P.host)) === null, "L-8: A's and P's rows are dropped, not marked expired");
+  ok((await S.selfRevocationRow(db, F.fleet, A.host))?.at_ms === 7, "L-8: A's own stop's receipt stays the reason");
+  ok((await S.livenessRow(db, Q.host))?.expired_ms === T && (await revokedOf(Q.host)) === 1, "L-8: Q: revoked, expired_ms recorded");
+  ok((await db.prepare(S.LIVENESS_DUE_SQL).bind(T - DAY).first()) === null, "L-8: nothing is left due at T");
+}
+
 // ---- L-3: a switched-off pod (quiet over 24 h, a weekend) comes back revoked; its first request finds itself revoked
 {
   const F = await fleetOf(), A = await F.course(), C = await F.course();

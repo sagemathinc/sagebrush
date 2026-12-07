@@ -107,6 +107,11 @@ export async function issueLease(db: D1, d: IssueDecision): Promise<{ ok: true }
     db.prepare(S.read).bind(d.host, d.nonce),
     db.prepare(S.sweep).bind(d.now - LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP),
     db.prepare(S.floor).bind(d.now - LEASE_NONCE_KEEP_MS),
+    // (a gpu-course host's liveness, migration 0019: the handler verified the host's signature before this batch, and
+    //  only a nonce this request reserved, under its own lease_id, refreshes it, whatever the decision; as in
+    //  spendRequestNonce, never an expired row)
+    db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?3 WHERE host = ?1 AND fleet = ?4 AND expired_ms IS NULL AND seen_ms < ?3" +
+      " AND EXISTS (SELECT 1 FROM lease_nonces WHERE host = ?1 AND nonce = ?2 AND lease_id = ?5)").bind(d.host, d.nonce, d.now, d.fleet, d.lease_id),
   ]);
   return readDecision(res[4]?.results, d.lease_id);
 }
@@ -357,18 +362,21 @@ export async function markHostLiveness(db: D1, d: { fleet: string; host: string;
 
 /**
  * The sweep, before every fleet request (server.ts handleFleet): every gpu-course host unseen for more than LIVENESS_MS
- * at `now` is revoked. One indexed read (fleet_host_liveness_due) finds whether any is due; only then ONE batch revokes
- * them (fleet_hosts.revoked = 1, so every reader of a host's revocation applies unchanged) and records expired_ms, both
- * under the same predicate. Returns how many rows it expired. A store fault throws: the caller answers 503.
+ * at `now` is revoked. One indexed read (fleet_host_liveness_due) finds whether any is due; only then ONE batch, under
+ * the same predicate: a due row whose host is already revoked another way (its own stop, the person) is dropped, so
+ * expired_ms never claims a revocation it didn't make; then the rest are revoked (fleet_hosts.revoked = 1, so every
+ * reader of a host's revocation applies unchanged) and their expired_ms recorded. Returns how many rows it expired.
+ * A store fault throws: the caller answers 503.
  */
 export async function expireQuietHosts(db: D1, now: number): Promise<number> {
   const cut = now - LIVENESS_MS;
   if (!(await db.prepare(LIVENESS_DUE_SQL).bind(cut).first())) return 0;
   const res = await db.batch([
+    db.prepare(`DELETE FROM fleet_host_liveness WHERE ${DUE} AND host IN (SELECT host FROM fleet_hosts WHERE revoked = 1)`).bind(cut),
     db.prepare(`UPDATE fleet_hosts SET revoked = 1 WHERE revoked = 0 AND host IN (SELECT host FROM fleet_host_liveness WHERE ${DUE})`).bind(cut),
     db.prepare(`UPDATE fleet_host_liveness SET expired_ms = ?2 WHERE ${DUE}`).bind(cut, now),
   ]);
-  return res[1]?.meta?.changes ?? 0;
+  return res[2]?.meta?.changes ?? 0;
 }
 
 /** A host's liveness row (migration 0019), or null. */

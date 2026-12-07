@@ -83,6 +83,9 @@ export interface FleetHooks {
  */
 export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks = {}, person?: PersonDeps): Promise<Response | null> {
   const url = new URL(req.url);
+  // (the request's arrival, before anything else, the sweep included: the lease batch must sample its `now` within
+  //  LEASE_ISSUE_DEADLINE_MS of it, which is what lets the nonce floor bound a stalled copy, #2539 SEC hold)
+  const arrived = Date.now();
   // (the gpu-course liveness expiry, store.ts expireQuietHosts, before ANY fleet route reads a host's revocation: every
   //  reader of FLEET_DB is behind this function, so none answers from state older than this request. A store fault in
   //  the sweep answers 503, never the route's answer from state the sweep couldn't bring up to date.)
@@ -100,9 +103,7 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
   if (url.pathname !== LEASE_ROUTE) return null;
   const db = env.FLEET_DB;
   if (!db || !env.FLEET_AUD || !env.LEASE_KEY_ID || !env.LEASE_KEY_SEED) return bare(503);
-  // (the request's arrival, before the handler checks its at_ms: the batch must sample its `now` within
-  // LEASE_ISSUE_DEADLINE_MS of it, which is what lets the nonce floor bound a stalled copy, #2539 SEC hold)
-  const arrived = Date.now();
+  // (`arrived`, sampled at the top: the sweep's time counts against the issue deadline too)
   const core = fleetCore();
   const body = await readBody(req, core.LEASE_BODY_MAX, 10_000);
   if (body === null) return bare(408);
