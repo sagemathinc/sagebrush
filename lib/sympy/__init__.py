@@ -70,6 +70,8 @@ class Float(float):
     __slots__ = ("_digits", "_text")
 
     def __new__(cls, x, digits=None, text=None):
+        if cls is Float and isinstance(x, _Float53) and digits is None and text is None:
+            return x
         self = float.__new__(cls, x)
         self._digits = digits
         self._text = text
@@ -146,12 +148,22 @@ class _Float53(Float):
         return self._compare(other, lambda a, b: a >= b)
 
     def __eq__(self, other):
-        return self is other
+        # (equal to a Float or float of the same value, as SymPy's Float; never to an integer or a rational,
+        # Float(2.0) == 2 being False there)
+        from fractions import Fraction
+        if isinstance(other, _Float53):
+            return self._exact == other._exact
+        if isinstance(other, float) and not isinstance(other, bool):
+            return other == other and abs(other) != float("inf") and self._exact == Fraction(other)
+        return False
 
     def __ne__(self, other):
-        return self is not other
+        return not self.__eq__(other)
 
     __hash__ = float.__hash__
+
+    def __bool__(self):
+        return self._exact != 0
 
     def __neg__(self):
         return _Float53(-self._exact)
@@ -161,12 +173,70 @@ class _Float53(Float):
 
 
 def _float53_refused(self, *args):
-    raise NotImplementedError("arithmetic with %s, a 53-bit Float below a float's normal range, is not part of "
+    raise NotImplementedError("this operation with %s, a 53-bit Float below a float's normal range, is not part of "
                               "Sagebrush's sympy, which covers %s" % (self, _COVERED))
 
 
-for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__",
-           "__pow__", "__rpow__", "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__", "__round__", "subs"):
+def _float53_value(x):
+    """x as SymPy's 53-bit Float arithmetic takes an operand: a Float as its
+    value, an integer or a rational number rounded to 53 bits; None for
+    anything else (a symbol)."""
+    from fractions import Fraction
+    if isinstance(x, _Float53):
+        return x._exact
+    if isinstance(x, bool):
+        return Fraction(int(x))
+    if isinstance(x, float):
+        return Fraction(x) if x == x and abs(x) != float("inf") else None
+    if isinstance(x, int):
+        return _round53(Fraction(x))
+    if isinstance(x, Expr) and not x._e.variables() and x._e.is_numeric():
+        q = _frac(x._e)
+        return None if q is None else _round53(q)
+    return None
+
+
+def _float53_from(r):
+    """The Float SymPy's 53-bit result r is: 0, a float when one holds it, a
+    _Float53 below the normal range; refused past the range."""
+    from fractions import Fraction
+    if r == 0:
+        return Integer(0)
+    if abs(r) > Fraction(1.7976931348623157e308):
+        raise NotImplementedError("a Float result of %s, past a float's range, is not part of Sagebrush's sympy, "
+                                  "which covers %s" % (_sci15(r), _COVERED))
+    x = float(r)
+    return Float(x) if Fraction(x) == r else _Float53(r)
+
+
+def _float53_op(name):
+    import operator
+    f = getattr(operator, name.strip("_").lstrip("r") if name.startswith("__r") else name.strip("_"))
+    reflected = name.startswith("__r")
+
+    def op(self, other):
+        b = _float53_value(other)
+        if b is None:
+            _float53_refused(self)
+        a = self._exact
+        if name == "__rtruediv__" and not isinstance(other, Float):
+            # (b / self as SymPy computes it for a b that is no Float: b times 1/self rounded to 53 bits; a Float
+            # over it is one rounded division, below)
+            return _float53_from(_round53(b * _round53(1 / a)))
+        if reflected:
+            a, b = b, a
+        if name == "__truediv__" and b == 0:
+            _float53_refused(self)
+        # (the exact result rounded to 53 bits, as SymPy's mpf arithmetic: v + 1 is 1.00000000000000)
+        return _float53_from(_round53(f(a, b)))
+    op.__name__ = name
+    return op
+
+
+for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__"):
+    setattr(_Float53, _n, _float53_op(_n))
+for _n in ("__pow__", "__rpow__", "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__", "__divmod__", "__rdivmod__",
+           "__round__", "__trunc__", "__floor__", "__ceil__", "subs"):
     setattr(_Float53, _n, _float53_refused)
 del _n
 
@@ -202,6 +272,17 @@ def _round53(f):
     return (q / scale) if f > 0 else -(q / scale)
 
 
+def _finite(x):
+    return x == x and abs(x) != float("inf")
+
+
+_EXACT53 = {"__add__": lambda a, b: a + b, "__radd__": lambda a, b: b + a, "__sub__": lambda a, b: a - b,
+            "__rsub__": lambda a, b: b - a, "__mul__": lambda a, b: a * b, "__rmul__": lambda a, b: b * a,
+            "__truediv__": lambda a, b: a / b, "__rtruediv__": lambda a, b: b * _round53(1 / a)}
+# (x / f for a Float f is x times 1/f rounded to 53 bits, as SymPy's Float.__rtruediv__ computes it; f / x is one
+# rounded division)
+
+
 def _float_op(name):
     f = getattr(float, name)
 
@@ -213,6 +294,14 @@ def _float_op(name):
             r = f(float(self), other)
             if r is NotImplemented:
                 return r
+            normal = 2.2250738585072014e-308 <= abs(r) <= 1.7976931348623157e308
+            if (name in _EXACT53 and (name == "__rtruediv__" or not normal) and _finite(float(self))
+                    and _finite(float(other)) and not (name == "__rtruediv__" and self == 0)):
+                # (a result below a float's normal range, or past it, where SymPy's 53-bit Float differs from the
+                # double: computed exactly, rounded to 53 bits; a 0 from underflow is no 0 there)
+                a, b = _float53_value(float(self)), _float53_value(other)
+                if b is not None and not (b == 0 and "truediv" in name):
+                    return _float53_from(_round53(_EXACT53[name](a, b)))
             return Integer(0) if r == 0 else Float(r)
         if name == "__truediv__" and isinstance(other, Expr) and not other._e.variables() and other._e.is_numeric():
             q = _frac(other._e)
@@ -228,7 +317,7 @@ def _float_op(name):
                 x = float(r) if abs(r) <= Fraction(1.7976931348623157e308) else None
                 if x is None:
                     raise NotImplementedError("Float division with a result of %s, past a float's range, is not "
-                                              "part of Sagebrush's sympy, which covers %s" % (r, _COVERED))
+                                              "part of Sagebrush's sympy, which covers %s" % (_sci15(r), _COVERED))
                 # (a subnormal quotient with more bits than a float holds keeps SymPy's 53-bit value)
                 return Float(x) if Fraction(x) == r else _Float53(r)
         return NotImplemented
@@ -288,7 +377,7 @@ def _int_op(name):
 
     def op(self, other):
         if isinstance(other, _Float53):
-            _float53_refused(other)
+            return NotImplemented  # (its reflected operation: SymPy's 53-bit arithmetic)
         if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
             other = _number(other)
         if isinstance(other, bool) or not isinstance(other, (int, float)):
@@ -670,6 +759,8 @@ def Rational(p, q=1):
     from fractions import Fraction
 
     def exact(v, what):
+        if isinstance(v, _Float53):
+            return v._exact
         if isinstance(v, Expr):
             f = _frac(v._e)
             if f is not None:
@@ -795,6 +886,8 @@ class Expr(object):
         self._e = e
 
     def _bin(self, other, f):
+        if isinstance(other, _Float53):
+            return NotImplemented  # (its reflected operation: SymPy's 53-bit arithmetic)
         o = _engine(other)
         if o is None:
             return NotImplemented
@@ -837,6 +930,8 @@ class Expr(object):
         return self
 
     def __eq__(self, other):
+        if isinstance(other, _Float53):
+            return False  # (a rational is never equal to a Float, as in SymPy)
         o = _engine(other)
         if o is None:
             return False
