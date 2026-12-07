@@ -9,11 +9,12 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { check, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED } from "./check-workflow.mjs";
+import { check, checkTick, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED, TICK_DISPATCH } from "./check-workflow.mjs";
 import { enabledFrom } from "../auto-dev/flag.mjs";
 
 const real = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8");
-// (the switch at this commit: the schedule is on exactly when it is)
+const tick = readFileSync(new URL("../../../.github/workflows/cloud-dev-tick.yml", import.meta.url), "utf8");
+// (the switch at this commit: the schedule (cloud-dev-tick.yml's) is on exactly when it is)
 const ENABLED = enabledFrom(readFileSync(new URL("./auto-dev.config.json", import.meta.url), "utf8"));
 const SCHED_ON = '  schedule:\n    - cron: "*/15 * * * *"', SCHED_OFF = '  # schedule:\n  #   - cron: "*/15 * * * *"';
 const once = (a, b) => {
@@ -27,7 +28,9 @@ const refuses = (text, re) => {
 
 test("the real workflow is clean", () => {
   assert.deepEqual(check(real, { enabled: ENABLED }), []);
-  assert.ok(real.includes(ENABLED ? SCHED_ON : SCHED_OFF), "the schedule matches the switch");
+  assert.deepEqual(checkTick(tick, { enabled: ENABLED }), []);
+  assert.ok(tick.includes(ENABLED ? SCHED_ON : SCHED_OFF), "the tick's schedule matches the switch");
+  assert.ok(!/^ {2}schedule:/m.test(real), "cloud-dev.yml has no schedule of its own");
 });
 test("an action by tag, a checkout keeping credentials, a cache: refused", () => {
   refuses(real.replace("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4", "actions/setup-node@v4"), /isn't pinned/);
@@ -42,18 +45,110 @@ test("a secret in another job, in a job's env, or in a script: refused", () => {
 });
 test("an environment on another job, the schedule on, no permissions, an untrusted trigger: refused", () => {
   refuses(once("  build:\n    needs: plan\n", "  build:\n    needs: plan\n    environment: dev\n"), /job build's environment is dev/);
-  // (one source of truth: the schedule on exactly when web/cloud/deploy/auto-dev.config.json is)
-  const on = real.includes(SCHED_ON) ? real : real.replace(SCHED_OFF, SCHED_ON), off = real.includes(SCHED_OFF) ? real : real.replace(SCHED_ON, SCHED_OFF);
+  // (one source of truth: the tick's schedule on exactly when web/cloud/deploy/auto-dev.config.json is)
+  const on = tick.includes(SCHED_ON) ? tick : tick.replace(SCHED_OFF, SCHED_ON), off = tick.includes(SCHED_OFF) ? tick : tick.replace(SCHED_ON, SCHED_OFF);
   assert.ok(on !== off);
-  assert.deepEqual(check(on, { enabled: true }), []);
-  assert.deepEqual(check(off, { enabled: false }), []);
-  assert.ok(check(on, { enabled: false }).some((x) => /the schedule is on, but the switch is off/.test(x)));
-  assert.ok(check(off, { enabled: true }).some((x) => /the switch is on .*, but the schedule is off/.test(x)));
-  for (const e of ["true", 1, undefined]) assert.ok(check(on, { enabled: e }).length, String(e));
+  assert.deepEqual(checkTick(on, { enabled: true }), []);
+  assert.ok(checkTick(off, { enabled: false }).every((x) => !/schedule|switch/.test(x)));
+  assert.ok(checkTick(on, { enabled: false }).some((x) => /the schedule is on, but the switch is off/.test(x)));
+  assert.ok(checkTick(off, { enabled: true }).some((x) => /the switch is on .*, but the schedule is off/.test(x)));
+  for (const e of ["true", 1, undefined]) assert.ok(checkTick(on, { enabled: e }).length, String(e));
+  assert.deepEqual(checkTick(null, { enabled: false }), []);
+  assert.ok(checkTick(null, { enabled: true }).some((x) => /no cloud-dev-tick\.yml/.test(x)));
+  // (a schedule back in cloud-dev.yml itself: refused, whatever the switch says)
+  for (const e of [true, false]) assert.ok(check(real.replace("\npermissions: {}\n", `\n${SCHED_ON}\n\npermissions: {}\n`), { enabled: e }).some((x) => /cloud-dev\.yml has a schedule/.test(x)), String(e));
   refuses(once("permissions: {}\n\nconcurrency", "permissions: write-all\n\nconcurrency"), /permissions aren't \{\}/);
   refuses(once("  workflow_dispatch:\n", "  pull_request_target:\n  workflow_dispatch:\n"), /pull_request_target/);
   refuses(once("  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), /concurrency/);
 });
+test("the tick (cloud-dev-tick.yml, #5685): one job, actions: write only, no action or secret, exactly one dispatch of cloud-dev.yml on master as a tick", () => {
+  const t1 = (a, b) => {
+    assert.equal(tick.split(a).length, 2, `the mutation's anchor isn't in the tick exactly once: ${a}`);
+    return tick.replace(a, b);
+  };
+  const tickRefuses = (text, re) => {
+    const p = checkTick(text, { enabled: ENABLED });
+    assert.ok(p.some((x) => re.test(x)), `expected ${re}, got ${JSON.stringify(p)}`);
+  };
+  assert.ok(tick.includes(TICK_DISPATCH));
+  tickRefuses(t1("      actions: write\n", "      actions: write\n      contents: write\n"), /permissions aren't exactly actions: write/);
+  tickRefuses(t1("      actions: write\n", "      contents: read\n"), /permissions aren't exactly actions: write/);
+  tickRefuses(t1("permissions: {}\n", "permissions: write-all\n"), /the workflow's permissions aren't \{\}/);
+  tickRefuses(t1("on:\n", "on:\n  workflow_dispatch:\n"), /a trigger besides the schedule/);
+  tickRefuses(t1("on:\n", "on:\n  push:\n"), /a trigger besides the schedule/);
+  tickRefuses(t1("    runs-on: ubuntu-24.04\n", "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}\n"), /fixed GitHub-hosted image/);
+  tickRefuses(t1("    steps:\n", "    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n"), /an action/);
+  tickRefuses(t1("          GH_TOKEN: ${{ github.token }}\n", "          GH_TOKEN: ${{ secrets.SB_PINS_APP_KEY }}\n"), /a secret/);
+  tickRefuses(t1("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    environment: dev\n"), /an environment/);
+  tickRefuses(t1("-f mode=deploy -f tick=true", "-f mode=deploy -f tick=true -f resume=true"), /the dispatch isn't exactly once/);
+  tickRefuses(t1("--ref master", "--ref ${{ github.event.ref }}"), /the dispatch isn't exactly once|an event or input expression/);
+  tickRefuses(t1("cloud-dev.yml --repo", "cloud-prod.yml --repo"), /the dispatch isn't exactly once/);
+  tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          ${TICK_DISPATCH}\n`), /the dispatch isn't exactly once/);
+  tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh run cancel 1\n`), /a gh call besides/);
+  tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh api -X POST repos/x/dispatches\n`), /a gh call besides/);
+  tickRefuses(t1("for s in queued in_progress waiting requested pending; do", "for s in in_progress; do"), /doesn't read cloud-dev\.yml's runs in every active status/);
+  tickRefuses(tick.replace(/ +c=\$\(gh api [^\n]*\n/, "              c=0\n"), /doesn't read cloud-dev\.yml's runs in every active status/);
+  tickRefuses(t1("jobs:\n  tick:\n", "jobs:\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n  tick:\n"), /its jobs aren't exactly tick/);
+  // (cloud-dev.yml: the input tick only as plan's EVENT)
+  refuses(once("          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}\n", "          EVENT: ${{ github.event_name }}\n"), /the input tick isn't used exactly once/);
+  refuses(once("          MODE: ${{ inputs.mode }}\n", "          MODE: ${{ inputs.mode }}\n          TICK: ${{ inputs.tick }}\n"), /the input tick isn't used exactly once/);
+});
+
+test("the tick's step, run against a fake gh: it counts every active status, yields to any active run, asks again right before it dispatches (the narrow check's items 1 and 2)", () => {
+  const m = /      - name: a cycle, unless one is queued or running\n[\s\S]*?        run: \|\n((?: {10}.*\n|\n)+)/.exec(tick);
+  assert.ok(m, "the tick's script");
+  const script = m[1].split("\n").map((l) => l.slice(10)).join("\n");
+  // (each case: the counts gh answers per status, by read (1st, 2nd), and whether the tick dispatches)
+  const zero = { queued: 0, in_progress: 0, waiting: 0, requested: 0, pending: 0 };
+  for (const [what, reads, want] of [
+    ["idle", [zero, zero], { dispatch: true, reads: 10 }],
+    // (the narrow check's item 2: an active run that a page of 50 completed runs would have hidden)
+    ["one in_progress past any page", [{ ...zero, in_progress: 1 }], { dispatch: false, reads: 5 }],
+    ["a queued person's dispatch", [{ ...zero, queued: 1 }], { dispatch: false, reads: 5 }],
+    ...["waiting", "requested", "pending"].map((st) => [`one ${st}`, [{ ...zero, [st]: 1 }], { dispatch: false, reads: 5 }]),
+    // (item 1: a run queued between the two reads: the second read sees it, no dispatch)
+    ["queued between the reads", [zero, { ...zero, queued: 1 }], { dispatch: false, reads: 10 }],
+  ]) {
+    const d = mkdtempSync(join(tmpdir(), "cloud-dev-tick-"));
+    try {
+      mkdirSync(join(d, "bin"));
+      writeFileSync(join(d, "reads.json"), JSON.stringify(reads));
+      // (a fake gh: api answers the status's count for the current read (5 statuses per read); workflow run is recorded)
+      writeFileSync(join(d, "bin/gh"), `#!/usr/bin/env node
+const fs = require("fs"); const a = process.argv.slice(2); const log = ${JSON.stringify(join(d, "calls"))};
+fs.appendFileSync(log, JSON.stringify(a) + "\\n");
+if (a[0] === "api") {
+  const n = fs.readFileSync(log, "utf8").trim().split("\\n").filter((l) => JSON.parse(l)[0] === "api").length - 1;
+  const reads = JSON.parse(fs.readFileSync(${JSON.stringify(join(d, "reads.json"))}, "utf8"));
+  const st = /[?&]status=([a-z_]+)&/.exec(a[1])[1];
+  console.log(String((reads[Math.floor(n / 5)] ?? reads.at(-1))[st]));
+}
+`, { mode: 0o755 });
+      const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
+      assert.equal(r.status, 0, `${what}: ${r.stdout}${r.stderr}`);
+      const calls = readFileSync(join(d, "calls"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      const api = calls.filter((c) => c[0] === "api"), runs = calls.filter((c) => c[0] === "workflow");
+      assert.equal(api.length, want.reads, `${what}: reads`);
+      for (const c of api) assert.match(c[1], /^repos\/o\/r\/actions\/workflows\/cloud-dev\.yml\/runs\?status=(queued|in_progress|waiting|requested|pending)&per_page=1$/, what);
+      assert.deepEqual(new Set(api.slice(0, 5).map((c) => /status=([a-z_]+)/.exec(c[1])[1])), new Set(Object.keys(zero)), `${what}: every active status`);
+      assert.deepEqual(runs, want.dispatch ? [["workflow", "run", "cloud-dev.yml", "--repo", "o/r", "--ref", "master", "-f", "mode=deploy", "-f", "tick=true"]] : [], `${what}: dispatch`);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+  // (a count that isn't a number: the tick fails, it never dispatches on it)
+  const d = mkdtempSync(join(tmpdir(), "cloud-dev-tick-"));
+  try {
+    mkdirSync(join(d, "bin"));
+    writeFileSync(join(d, "bin/gh"), `#!/bin/bash\necho "$*" >> "${join(d, "calls")}"\n[ "$1" = api ] && echo null\nexit 0\n`, { mode: 0o755 });
+    const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${join(d, "bin")}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
+    assert.notEqual(r.status, 0);
+    assert.ok(!readFileSync(join(d, "calls"), "utf8").includes("workflow run"), "no dispatch on an unreadable count");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test("deploy's npm ci with install scripts, an input inside a script: refused", () => {
   const t = real.split("  deploy:\n")[1];
   assert.ok(t.includes("npm ci --ignore-scripts"));
@@ -198,7 +293,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }
@@ -358,4 +453,165 @@ test("keys-dev: the scripts it runs with the DEV token, and what they import, ar
   const less = ownedBy(CODEOWNERS.replace(/^\/web\/cloud\/deploy\/ .*$/m, ""));
   const p = secretClosure(real, readRepo, less).join("\n");
   assert.match(p, /job keys-dev runs web\/cloud\/deploy\/keys-dev\.mjs with its secrets, and CODEOWNERS doesn't list it/);
+});
+
+// ---- the D1 migrations step (d1-migrate.mjs): DEV's, in deploy, before cf deploy, failing closed
+import { d1StepLines } from "./check-workflow.mjs";
+const DEV_D1_HEAD = "      - name: DEV's D1 migrations, only the files named (pending list, apply, pending list []; before cf deploy)\n";
+const DEV_CF_HEAD = "      - name: deploy the DEV site (cf deploy --prebuilt; no domains)\n";
+const DEV_D1 = real.slice(real.indexOf(DEV_D1_HEAD), real.indexOf(DEV_CF_HEAD));
+const D1_CHECK = '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"\n';
+const D1_SCAN = '              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"\n              tail -n 40 "$OUT" "$ERR"\n';
+const D1_CF = '              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?\n';
+// (the refusals every D1 step shares, on a workflow, its step and its checker)
+const d1Refusals = (text, step, refuse, token, afterCf) => {
+  const inStep = (a, b) => { assert.equal(step.split(a).length, 2, `not once in the step: ${a}`); return text.replace(step, step.replace(a, b)); };
+  refuse(text.replace(step, ""), /no D1 migrations step/);
+  refuse(inStep("        env:\n", "        if: inputs.mode == 'deploy'\n        env:\n"), /can be skipped/);
+  refuse(inStep("        env:\n", "        continue-on-error: true\n        env:\n"), /can be skipped/);
+  refuse(inStep("          SCAN_NAMES: CLOUDFLARE_API_TOKEN\n", ""), /no SCAN_NAMES: CLOUDFLARE_API_TOKEN/);
+  refuse(inStep(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}\n`, `          CF_TOKEN: \${{ secrets.${token} }}\n`), new RegExp(`doesn't hold ${token} as CLOUDFLARE_API_TOKEN`));
+  refuse(inStep(D1_SCAN, '              tail -n 40 "$OUT" "$ERR"\n              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"\n'), /prints cf's logs before scan-log\.mjs scans both/);
+  refuse(inStep(D1_SCAN, '              tail -n 40 "$OUT" "$ERR"\n'), /prints cf's logs before scan-log\.mjs scans both/);
+  // (stderr unscanned: refused)
+  refuse(inStep(D1_SCAN, D1_SCAN.replace('scan-log.mjs "$OUT" "$ERR"', 'scan-log.mjs "$OUT"')), /prints cf's logs before scan-log\.mjs scans both/);
+  // (the SEC review's P1: stderr merged into the parsed log, where a stray [] could pass for the list; the check on the merged log)
+  refuse(inStep(D1_CF, D1_CF.replace('> "$OUT" 2> "$ERR"', '> "$OUT" 2>&1')), /stdout and stderr logged apart/);
+  refuse(inStep(D1_CHECK, D1_CHECK.replace('"$OUT"', '"$ERR"')), /pending check doesn't fail closed/);
+  // (apply on the full dir, where cf would apply every pending file, named or not; or apply where nothing was named: refused)
+  refuse(inStep(D1_CF, D1_CF.replace('--dir "$dir"', '--dir "$D/$db"')), /cf call isn't the reviewed one/);
+  refuse(inStep('                verb=apply; dir="$D/$db-apply"\n', '                verb=apply\n'), /apply doesn't use only <db>-apply/);
+  refuse(inStep('                verb=apply; dir="$D/$db-apply"\n', '                verb=apply; dir="$D/$db"\n'), /apply doesn't use only <db>-apply/);
+  refuse(inStep('                [ -d "$D/$db-apply" ] || continue\n', ""), /apply doesn't use only <db>-apply/);
+  for (const to of [D1_CHECK.replace("\n", " || true\n"), D1_CHECK.replace("\n", " || :\n"), D1_CHECK.replace("\n", "; true\n"), ""]) refuse(inStep(D1_CHECK, to), /pending check doesn't fail closed/);
+  refuse(inStep("for phase in before apply after; do", "for phase in apply after; do"), /isn't exactly the reviewed one/);
+  refuse(inStep('              [ "$rc" = 0 ] || exit "$rc"\n', ""), /isn't exactly the reviewed one/);
+  refuse(inStep('          echo d1-migrate > "$RUNNER_TEMP/step"\n', ""), /isn't exactly the reviewed one/);
+  // (the empty-input skip: each database the plan didn't write is skipped before any cf call; without it, or after
+  // the cf call, nothing named would still call cf with the token: refused)
+  const GUARD = '              [ -f "$D/$db.id" ] || continue\n';
+  refuse(inStep(GUARD, ""), /doesn't skip each database the plan didn't write/);
+  refuse(inStep(GUARD, '              [ -f "$D/$db.id" ] || true\n'), /doesn't skip each database the plan didn't write/);
+  refuse(inStep(GUARD, "").replace("            done\n          done\n", "            done\n" + GUARD + "          done\n"), /doesn't skip each database the plan didn't write/);
+  // (an empty input skipped in the shell before any node call, so an older commit without d1-migrate.mjs promotes: the
+  // skip removed, or after the plan's node call; and the refusal of a commit without the script, removed or after it)
+  const SKIP = '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi\n';
+  const PLAN = step.split("\n").find((l) => l.includes("d1-migrate.mjs plan --mode")) + "\n";
+  refuse(inStep(SKIP, ""), /empty-input skip doesn't come before any node call/);
+  refuse(inStep(SKIP, "").replace(PLAN, PLAN + SKIP), /empty-input skip doesn't come before any node call/);
+  refuse(inStep("          M=$(printf '%s' \"${MIGRATIONS:-}\" | tr -d '[:space:]')\n", ""), /empty-input skip doesn't come before any node call/);
+  const PRESENT = step.split("\n").find((l) => l.includes("[ -f web/cloud/deploy/d1-migrate.mjs ]")) + "\n";
+  refuse(inStep(PRESENT, ""), /doesn't refuse a commit without d1-migrate\.mjs before calling it/);
+  refuse(inStep(PRESENT, "").replace(PLAN, PLAN + PRESENT), /doesn't refuse a commit without d1-migrate\.mjs before calling it/);
+  // (the database loop outside the phase loop: a database changed before another's preflight: refused)
+  refuse(inStep("          for phase in before apply after; do\n            for db in share fleet; do\n", "          for db in share fleet; do\n            for phase in before apply after; do\n"), /doesn't preflight every database before any apply/);
+  refuse(inStep('          echo d1-migrate > "$RUNNER_TEMP/step"\n', '          echo d1-migrate > "$RUNNER_TEMP/step"\n          echo "$CLOUDFLARE_API_TOKEN"\n'), /names \$CLOUDFLARE_API_TOKEN/);
+  // (after cf deploy: refused)
+  assert.equal(text.split(afterCf).length, 2, afterCf);
+  refuse(text.replace(step, "").replace(afterCf, step + afterCf), /doesn't run before cf deploy/);
+  // (a second step, before cf deploy, running the step's own cf line with the job's token: refused, whatever it's named)
+  const second = `      - name: a second D1 call\n        env:\n          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}\n        run: |\n${D1_CF}`;
+  refuse(text.replace(step, step + second), /runs outside the one D1 migrations step/);
+};
+test("DEV's D1 step: the real one is clean, the reviewed script in mode dev, after the attempt record and before cf deploy", () => {
+  assert.ok(DEV_D1.startsWith(DEV_D1_HEAD) && DEV_D1.length > DEV_D1_HEAD.length);
+  assert.ok(DEV_D1.includes(d1StepLines("dev").join("\n") + "\n"));
+  assert.ok(real.indexOf("attempt.mjs start") < real.indexOf(DEV_D1_HEAD) && real.indexOf(DEV_D1_HEAD) < real.indexOf(DEV_CF_HEAD));
+  assert.match(DEV_D1, /\n          CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CF_DEV_WORKER_TOKEN \}\}\n/);
+  assert.match(DEV_D1, /\n          MIGRATIONS: \$\{\{ inputs\.migrations_applied \}\}\n/);
+});
+test("DEV's D1 step: removed, skippable, unscanned, a pending check that can't fail, after cf deploy: refused", () => {
+  d1Refusals(real, DEV_D1, refuses, "CF_DEV_WORKER_TOKEN", "      - name: what DEV runs after the deploy (read back, whatever cf deploy exited)\n");
+  // (before the attempt record, or the prior state: refused)
+  const ATTEMPT = "      - name: the write-ahead attempt record";
+  refuses(once(DEV_D1, "").replace(ATTEMPT, DEV_D1 + ATTEMPT), /doesn't run after attempt\.mjs start/);
+  const PRIOR = "      - name: what DEV runs now";
+  refuses(once(DEV_D1, "").replace(PRIOR, DEV_D1 + PRIOR), /doesn't run after dev-state\.mjs prior/);
+  // (in mode prod, with another secret beside the token: refused)
+  refuses(once(DEV_D1, DEV_D1.replace("plan --mode dev", "plan --mode prod")), /no D1 migrations step/);
+  refuses(once(DEV_D1, DEV_D1.replace("          SCAN_NAMES:", "          SESSION_KEY: ${{ secrets.SESSION_KEY }}\n          SCAN_NAMES:")), /holds 2 secrets/);
+});
+test("DEV's D1 step: migrations_applied anywhere but plan's decision and this step: refused", () => {
+  refuses(once("          MIGRATIONS: ${{ inputs.migrations_applied }}\n", ""), /doesn't take the input migrations_applied as MIGRATIONS|migrations_applied doesn't reach exactly/);
+  refuses(once("          MIGRATIONS: ${{ inputs.migrations_applied }}\n", "          MIGRATIONS: ${{ inputs.ack_drift }}\n"), /doesn't take the input migrations_applied/);
+  refuses(once("      - id: out\n        run: ", "      - id: out\n        env:\n          A: ${{ inputs.migrations_applied }}\n        run: "), /migrations_applied doesn't reach exactly/);
+});
+
+// ---- PROD's D1 step (cloud-prod.yml, checkProd): in deploy (Environment prod), after npm ci, before cf deploy
+import { checkProd, DEPLOY_SECRETS } from "./check-workflow.mjs";
+const prod = readFileSync(new URL("../../../.github/workflows/cloud-prod.yml", import.meta.url), "utf8");
+const pOnce = (a, b) => {
+  assert.equal(prod.split(a).length, 2, `the mutation's anchor isn't in cloud-prod.yml exactly once: ${a}`);
+  return prod.replace(a, b);
+};
+const refusesProd = (text, re) => {
+  assert.notEqual(text, prod, "the mutation applied");
+  const p = checkProd(text);
+  assert.ok(p.some((x) => re.test(x)), `expected ${re}, got ${JSON.stringify(p)}`);
+};
+const PROD_D1_HEAD = "      - name: PROD's D1 migrations, exactly the files named (pending list, apply, pending list []; before the Workers)\n";
+const PROD_CF_HEAD = "      - name: deploy the PROD site and files Workers (cf deploy --prebuilt; their secrets as they are)\n";
+const PROD_D1 = prod.slice(prod.indexOf(PROD_D1_HEAD), prod.indexOf(PROD_CF_HEAD));
+const PROD_NPM = "      - name: the cf CLI, from the lockfiles, without install scripts\n";
+test("PROD's D1 step: the real workflow is clean; the reviewed script in mode prod, in deploy (Environment prod), after npm ci, before cf deploy", () => {
+  assert.deepEqual(checkProd(prod), []);
+  assert.ok(PROD_D1.startsWith(PROD_D1_HEAD) && PROD_D1.length > PROD_D1_HEAD.length);
+  assert.ok(PROD_D1.includes(d1StepLines("prod").join("\n") + "\n"));
+  const deploy = prod.indexOf("\n  deploy:\n");
+  assert.ok(deploy > 0 && deploy < prod.indexOf(PROD_NPM) && prod.indexOf(PROD_NPM) < prod.indexOf(PROD_D1_HEAD) && prod.indexOf(PROD_D1_HEAD) < prod.indexOf(PROD_CF_HEAD));
+  assert.match(prod.slice(deploy), /^ {4}environment: prod$/m);
+  assert.match(PROD_D1, /\n          CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CF_PROD_D1_TOKEN \}\}\n/);
+  assert.match(prod, /\n      migrations:\n        description: "[^"\n]+"\n        type: string\n        default: ""\n/);
+  // (the guard keeps the D1 token out of every other workflow)
+  assert.ok(DEPLOY_SECRETS.includes("CF_PROD_D1_TOKEN"));
+  // (the header says what an empty input means: no cf call, and PROD's D1 unchecked; the check runs whenever files are named)
+  assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): the step does nothing, no cf call and no use of the token/m);
+  assert.match(prod, /PROD's D1 ISN'T CHECKED/);
+  // (the token is what Cloudflare can make it: account-scoped D1 edit, used only by this step, for PROD's ids)
+  assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step, for PROD's ids read from cloudflare\.config\.ts/);
+  assert.doesNotMatch(prod, /PROD's databases only/);
+  assert.match(prod, /^# {3}- Files named: the pending-set check always runs, FAIL CLOSED\./m);
+});
+test("PROD's D1 step: removed, skippable, unscanned, a pending check that can't fail, after cf deploy or before npm ci: refused", () => {
+  d1Refusals(prod, PROD_D1, refusesProd, "CF_PROD_D1_TOKEN", "      - name: PROD serves the artifact's n and exactly its stamp\n");
+  refusesProd(pOnce(PROD_D1, "").replace(PROD_NPM, PROD_D1 + PROD_NPM), /doesn't run after npm ci --ignore-scripts/);
+  refusesProd(pOnce(PROD_D1, PROD_D1.replace("plan --mode prod", "plan --mode dev")), /no D1 migrations step/);
+  // (in another job, or the deploy job out of Environment prod: refused)
+  refusesProd(pOnce("    timeout-minutes: 20\n", "    timeout-minutes: 20\n    environment: prod\n"), /job evidence's environment is prod/);
+  refusesProd(pOnce("    environment: prod\n", "    environment: dev\n"), /job deploy's environment is dev/);
+});
+test("PROD's D1 step: CF_PROD_D1_TOKEN anywhere but that step's CLOUDFLARE_API_TOKEN, or another secret: refused", () => {
+  const TOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}\n", WTOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n";
+  // (the tokens swapped, or the D1 token beside the Worker token in cf deploy's step)
+  refusesProd(pOnce(WTOK, TOK), /secret CF_PROD_D1_TOKEN isn't exactly once|secret CF_PROD_WORKER_TOKEN isn't exactly once/);
+  refusesProd(pOnce(WTOK, WTOK + "          D1: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  // (at the job level, or in the evidence job)
+  refusesProd(pOnce("      PROD_MESSAGE: cloud-prod run", "      T: ${{ secrets.CF_PROD_D1_TOKEN }}\n      PROD_MESSAGE: cloud-prod run"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce("          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n", "          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n          T: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce(TOK, TOK + "          X: ${{ secrets.SESSION_KEY }}\n"), /secret SESSION_KEY, not one of/);
+});
+test("PROD's D1 step: the input migrations missing, or reaching anything but the step's MIGRATIONS: refused", () => {
+  refusesProd(pOnce('        type: string\n        default: ""\n', '        type: string\n        default: "[]"\n'), /no input migrations/);
+  refusesProd(pOnce("          MIGRATIONS: ${{ inputs.migrations }}\n", ""), /doesn't reach exactly the D1 migrations step|doesn't take the input migrations/);
+  refusesProd(pOnce("          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n        run: |\n          echo check-artifact", "          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n          M: ${{ inputs.migrations }}\n        run: |\n          echo check-artifact"), /doesn't reach exactly the D1 migrations step/);
+  refusesProd(pOnce("  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n"), /a trigger other than workflow_dispatch/);
+});
+
+// ---- the TESTS review: checkProd's workflow-level rules, and the CLI's own list of checks (what cloud-guard.yml runs)
+import { cliProblems } from "./check-workflow.mjs";
+test("PROD: permissions other than {}, a cancelling or renamed concurrency group, a pull_request_target or workflow_run trigger: refused", () => {
+  refusesProd(pOnce("\npermissions: {}\n", "\npermissions:\n  contents: write\n"), /permissions aren't \{\}/);
+  refusesProd(pOnce("cancel-in-progress: false", "cancel-in-progress: true"), /concurrency isn't group cloud-prod/);
+  refusesProd(pOnce("  group: cloud-prod\n", "  group: cloud-dev\n"), /concurrency isn't group cloud-prod/);
+  for (const t of ["pull_request_target", "workflow_run"]) refusesProd(pOnce("on:\n  workflow_dispatch:\n", `on:\n  ${t}:\n  workflow_dispatch:\n`), /pull_request_target or workflow_run/);
+});
+test("the CLI's checks (cliProblems) include checkProd: a cloud-prod.yml with permissions: {} removed is a cloud-prod.yml problem", () => {
+  const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+  assert.deepEqual(cliProblems(reader({})), []);
+  const p = cliProblems(reader({ ".github/workflows/cloud-prod.yml": pOnce("\npermissions: {}\n", "\n") }));
+  assert.ok(p.some((x) => /^cloud-prod\.yml: the workflow's permissions aren't \{\}/.test(x)), JSON.stringify(p));
+  // (the DEV workflow goes through the same list)
+  assert.ok(cliProblems(reader({}), real.replace("\npermissions: {}\n", "\n")).some((x) => /^the workflow's permissions aren't \{\}/.test(x)));
+  // (a file the checks need, missing: an error, never a pass)
+  assert.throws(() => cliProblems(reader({ ".github/workflows/cloud-prod.yml": null })), /cloud-prod\.yml isn't in the repository/);
 });

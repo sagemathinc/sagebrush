@@ -128,8 +128,9 @@ export function haltOf(records) {
   return null;
 }
 
-// The person's acknowledgment of migrations applied to DEV by hand (r3 §5): exactly the new files, by full path and
-// sha256, no extras or duplicates; never a changed or removed file.  null when it holds, else the reason.
+// The person's acknowledgment of the new migrations (r3 §5): exactly the new files, by full path and sha256, no extras
+// or duplicates; never a changed or removed file.  The deploy's D1 step (d1-migrate.mjs) then applies those DEV's D1
+// still has pending (one applied by hand already isn't).  null when it holds, else the reason.
 export function ackRefusal(ack, pending, gone) {
   if (gone.length) return `changed or removed migration files can't be acknowledged (${gone.join(", ")}): undo the change in core, or bring D1 to the intended state by hand and record a new seed`;
   if (!Array.isArray(ack) || !ack.length) return "no migrations_applied input";
@@ -197,7 +198,7 @@ export function decideDeploy({ main, n = null, history = null, ci, records, migr
   let acknowledged = false;
   if (pending.length || gone.length) {
     const why = person && ack !== null ? ackRefusal(ack, pending, gone) : "no acknowledgment";
-    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's${adoption !== null ? ` (with run ${adoption.run_id}'s acknowledged files)` : ""} (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; apply by hand, then a person's dispatch acknowledges them (migrations_applied)` };
+    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's${adoption !== null ? ` (with run ${adoption.run_id}'s acknowledged files)` : ""} (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; a person's dispatch names them (migrations_applied), and the deploy applies those DEV's D1 still has pending (d1-migrate.mjs)` };
     acknowledged = true;
   }
   const drifted = (drift ?? []).filter((f) => DRIFT.some((re) => re.test(f)));

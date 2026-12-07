@@ -17,7 +17,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
-// a reviewed release: its SHA-256 is the one web/agents/test-agents-site.mjs's RELEASE_SHA256 has for it
+// a reviewed release: its SHA-256 is the one web/agents/release-sha256.json has for it
 export const AGENT = {
   version: "0.8.18",
   sha256: "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",

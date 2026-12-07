@@ -222,8 +222,8 @@ let happy;
     const hd = b64u(enc(JSON.stringify({ alg: "EdDSA", kid }))), pl = b64u(enc(JSON.stringify(c)));
     return { c, t: `${hd}.${pl}.${b64u(new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, enc(`${hd}.${pl}`))))}` };
   };
-  const approveAtt = async (f, h, pairing, att, { identity = `${ISSUER} ${SUB}`, keyPin = pin } = {}) => {
-    const headers = { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-test-now": String(NOW), ...(identity ? { "x-test-identity": identity } : {}), ...(keyPin ? { "x-test-attest-key": keyPin } : {}) };
+  const approveAtt = async (f, h, pairing, att, { identity = `${ISSUER} ${SUB}`, keyPin = pin, advance } = {}) => {
+    const headers = { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-test-now": String(NOW), ...(advance !== undefined ? { "x-test-advance-before-claim": String(advance) } : {}), ...(identity ? { "x-test-identity": identity } : {}), ...(keyPin ? { "x-test-attest-key": keyPin } : {}) };
     const body = { pairing, approval: await approvalOf(f, h, pairing), cert: await certOf(f, h), ...(att === undefined ? {} : { attestation: att }) };
     return call("/api/fleet/v1/pairings/approve", { body: JSON.stringify(body), headers });
   };
@@ -268,6 +268,23 @@ let happy;
   await refused("no aud (required on DEV since control sends it)", async (h, code) => (await token(h, code, { aud: null })).t, {}, "aud");
   await refused("expired", async (h, code) => (await token(h, code, { iat: nowS - 700, exp: nowS - 100 })).t, {}, "expired");
   await refused("an attestation that isn't a string", async () => 42, {}, "bad_form");
+  // AT-X: the attestation's life is checked again at the claim's fresh clock, as the approval's and the sign-in's are:
+  // one valid when verified but run out (past exp + the skew) by the claim is refused, with nothing claimed or written
+  {
+    const { h, pairing, code } = await asked("gpu-pod");
+    const state = async () => JSON.stringify([await one("SELECT claim, fleet FROM fleet_pairings WHERE pairing = ?1", pairing),
+      await one("SELECT COUNT(*) AS n FROM fleet_pairing_approvals WHERE pairing = ?1", pairing),
+      await one("SELECT host FROM fleet_hosts WHERE host = ?1", h.host), await one("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host),
+      await one("SELECT jti FROM fleet_pair_attestations WHERE host = ?1", h.host), await one("SELECT host FROM fleet_host_liveness WHERE host = ?1", h.host)]);
+    const before = await state();
+    const { t } = await token(h, code, { iat: nowS - 10, exp: nowS + 30 });
+    const r = await approveAtt(f, h, pairing, t, { advance: (30 + 60 + 1) * 1000 });
+    ok(r.json?.error === "attestation_invalid" && r.json.reason === "expired" && (await state()) === before,
+      "AT-X: run out between the verify and the claim: attestation_invalid (expired); the pairing, its approvals, the host and the record unchanged", r.json);
+    // (the inside-window control: the same token with the claim's clock still inside exp + the skew pairs)
+    const r2 = await approveAtt(f, h, pairing, (await token(h, code, { iat: nowS - 10, exp: nowS + 30 })).t, { advance: (30 + 60 - 2) * 1000 });
+    ok(r2.status === 200 && r2.json?.attested === true, "AT-X: still inside the window at the claim: paired, attested", r2.json);
+  }
 }
 
 // ---- R: the request

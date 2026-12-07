@@ -14,7 +14,7 @@
 // (person.ts PersonDeps.signedWrites); on the public path it is 403 signer_required before its body is read. The lookup binds
 // nothing and stays on both origins.
 import { HOST_ROWS_MAX, HOSTS_MAX, loadChain, pairHost, type WriterCore } from "./writers.ts";
-import { verifyAttestation } from "./attestation.ts";
+import { ATTEST_SKEW_S, verifyAttestation } from "./attestation.ts";
 import { ATTEST_AUD_REQUIRED, attestKeysFor } from "./attest-keys.ts";
 import { attestationSpent, attestedPairStmts, bucket, type D1 } from "./store.ts";
 import { reauthCovers, type PersonDeps, type PersonSession } from "./person.ts";
@@ -406,6 +406,9 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   // (and that sign-in is this request session's own re-authentication, as for a chain append: the approval's signed
   // auth_time alone could claim a fresh sign-in under a session that last signed in long ago, or under another session)
   if (!reauthCovers(reauthMs, a.auth_time_ms, tc)) no("stale_auth");
+  // (an attested approve's attestation is still within its life at this same fresh sample, as the approval and the
+  //  sign-in are: verified at t above, it may have run out during the reads since. Nothing is written yet)
+  if (attested && attested.exp_s + ATTEST_SKEW_S <= Math.floor(tc / 1000)) no("attestation_invalid", { reason: "expired" });
   // ONE batch: exactly one racer's UPDATE changes a row, and only its approval is spent
   const claim = core.newId(), until = tc + PAIRING_CLAIM_MS;
   const claimable = `p.expires_ms > ?3 AND (p.claim IS NULL OR p.claim_until_ms <= ?3) AND NOT ${CERTIFIED}`;
