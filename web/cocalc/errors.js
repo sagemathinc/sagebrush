@@ -1,7 +1,7 @@
 // The one place a cocalc.ai service's refusal becomes the S2 contract's error (web/cocalc/fake-session.js lists the
 // codes): the page's lanes see {code, message, retryMs?} only, never the wire's own names.
 //
-// What the services send (cocalc-lite1, Dec 6 2026): an fs admission refusal (C2: 32 calls in flight per project) is
+// What the services send (CoCalc's file service, as of Dec 6 2026): an fs admission refusal (C2: 32 calls in flight per project) is
 // {code: 429, retry_after_ms}; the host-wide service cap (128 in flight) is a 503. Both are RATE_LIMITED, with
 // retryMs the service's retry_after_ms when it gives one, else DEFAULT_RETRY_MS, so a backoff always waits.
 

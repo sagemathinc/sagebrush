@@ -108,7 +108,11 @@ export function fakeSession(o = {}) {
       gate("writeIfUnchanged"); segmentsOf(path); writable();
       if (bytes.length > FILE_MAX) throw fault("TOO_LARGE");
       const f = disk.get(path);
-      if (!f || (await sha256Hex(f.bytes)) !== baseSha) throw fault("CONFLICT", undefined, { version: f ? versionOf(f) : null });
+      const same = f && (await sha256Hex(f.bytes)) === baseSha;
+      // (the compare and the write are one step: no await between the file's check after hashing and the put, so of two
+      //  writes from one base, or a write racing another writer's touch, exactly the first lands)
+      const now = disk.get(path);
+      if (!same || now !== f) throw fault("CONFLICT", undefined, { version: now ? versionOf(now) : null });
       return answer(put(path, bytes.slice(), f.ino));
     },
     async create(path, bytes) {
@@ -129,6 +133,7 @@ export function fakeSession(o = {}) {
     },
     async rename(from, to) {
       gate("rename"); segmentsOf(from); segmentsOf(to); writable();
+      if (to === from || to.startsWith(`${from}/`)) throw fault("BAD_PATH", "into itself");
       if (disk.has(to) || folders.has(to)) throw fault("EEXIST");
       parentMustExist(to);
       if (disk.has(from)) { const f = disk.get(from); disk.delete(from); disk.set(to, f); return; }
@@ -146,8 +151,10 @@ export function fakeSession(o = {}) {
       return { trashedAs: TRASH + name };
     },
     async mkdir(path) {
-      gate("mkdir"); segmentsOf(path); writable();
+      gate("mkdir"); const segs = segmentsOf(path); writable();
       if (disk.has(path)) throw fault("EEXIST");
+      // (never a folder beneath a file: a file anywhere above it refuses, as mkdir -p does with ENOTDIR)
+      for (let i = 1; i < segs.length; i++) if (disk.has(segs.slice(0, i).join("/"))) throw fault("BAD_PATH", "a file is in the way");
       addFolders(`${path}/x`);
     },
     async unlink(path) {

@@ -92,5 +92,22 @@ const enc = new TextEncoder(), dec = new TextDecoder();
   ok(contractError({ code: 401 }).code === "AUTH_LAPSED" && contractError(new TypeError("fetch failed")).code === "OFFLINE", "401 is AUTH_LAPSED; anything unknown is OFFLINE");
 }
 
+{
+  // (Codex at 9bccc060) H1: of two writes from one base, exactly one lands; a touch between read and write is a conflict
+  const f = fakeSession({ files: { "a.txt": "v1" } });
+  const r = await f.files.read("a.txt");
+  const both = await Promise.allSettled([f.files.writeIfUnchanged("a.txt", enc.encode("x"), r.sha256), f.files.writeIfUnchanged("a.txt", enc.encode("y"), r.sha256)]);
+  ok(both.filter((x) => x.status === "fulfilled").length === 1 && both.find((x) => x.status === "rejected")?.reason?.code === "CONFLICT", "H1: two writes from one base: exactly one lands, the other is CONFLICT", both.map((x) => x.status));
+  const r2 = await f.files.read("a.txt");
+  const w = f.files.writeIfUnchanged("a.txt", enc.encode("mine"), r2.sha256);
+  f.touch("a.txt", "theirs");
+  ok(await code(w) === "CONFLICT" && dec.decode(f.disk.get("a.txt").bytes) === "theirs", "H1: another writer's change while the write is in flight: CONFLICT, theirs kept");
+  // H2: no folder beneath a file
+  ok(await code(f.files.mkdir("a.txt/sub")) === "BAD_PATH" && await code(f.files.create("a.txt/sub/x", enc.encode("x"))) === "NOT_FOUND", "H2: mkdir beneath a file is refused, and nothing can be created there");
+  // H3: no folder renamed into itself
+  await f.files.mkdir("d/e");
+  ok(await code(f.files.rename("d", "d/e/d2")) === "BAD_PATH" && await code(f.files.rename("d", "d")) === "BAD_PATH" && (await f.files.list("")).some((x) => x.name === "d"), "H3: a folder renamed into itself (or onto itself) is refused, and stays listed");
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
