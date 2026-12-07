@@ -16,6 +16,7 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
+import { RECOVERY_KEEP_MS } from "./drafts.js";
 
 /** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
 export const MAX_NOTEBOOK_BYTES = 50 * 1024 * 1024;
@@ -71,6 +72,9 @@ export class CocalcProjectStore {
     //  first's revision is read on): each new revision seen settles one; until all are, nothing is confirmed, and the
     //  drafts are told of the moves only with the last revision; lastRev, the revision last seen)
     this.moves = 0; this.pendingMoves = 0; this.lastRev = null;
+    // (when this tab's recovery copy can first be confirmed by a read: 24 h after its save, and with no move pending;
+    //  a file left unchanged is then read once, so the copy is confirmed without an outside change)
+    this.confirmAt = null;
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -284,6 +288,9 @@ export class CocalcProjectStore {
       try { r = await this.files.read(this.path); } catch (e2) {
         this.inflight = null;
         if (this.closed) return;
+        // (an answer from before a move, or one overtaken by a question a newer poll asked: it decides nothing)
+        if (this.movedSince(at, moves)) return this.notVerified(text, gen);
+        if (this.asking) return this.requeue(text, gen);
         // (gone: the edit kept, and every save waiting is told, never left pending: a Codex review)
         if (e2?.code === "NOT_FOUND") { this.requeue(text, gen); this.setState("missing", GONE); return this.rejectWaiters(notFound()); }
         this.requeue(text, gen); this.writeBackoff = Math.min(this.writeBackoff ? this.writeBackoff * 2 : 1000, BACKOFF_MAX_MS); return this.pump();
@@ -395,7 +402,10 @@ export class CocalcProjectStore {
   landed(gen, result) {
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
-    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc) this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen).catch(() => {});
+    if (this.drafts && this.savedGen >= this.editGen && this.lastDoc) {
+      this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen).catch(() => {});
+      this.confirmAt = this.env.now() + RECOVERY_KEEP_MS + 1;
+    }
     const done = this.waiters.filter((w) => w.gen <= gen);
     this.waiters = this.waiters.filter((w) => w.gen > gen);
     for (const w of done) w.resolve(result);
@@ -490,7 +500,11 @@ export class CocalcProjectStore {
     // (unchanged: the version last read, or, while asking or held, the one asked about (a review note))
     if (versionKey(v) === (this.asking ? this.lastDisk?.key : this.diskKey)) {
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
-      if (this.state === "missing") this.restoreState();
+      // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
+      //  made on, so a different file there asks first)
+      if (this.state === "missing") { this.restoreState(); this.pump(); }
+      this.settleMove(); // (a move's new revision is seen here too, with no read)
+      if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking) return this.confirmRead(epoch);
       return;
     }
     const at = this.placement();
@@ -500,6 +514,19 @@ export class CocalcProjectStore {
     this.backoff = 0;
     this.observed(r.sha256, false, at);
     return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
+  }
+
+  // (one read of a file left unchanged, once this tab's recovery copy may be confirmed: it records the confirmation, or
+  //  offers the copy if the file lacks it; tried again on the next check if the read fails)
+  async confirmRead(epoch) {
+    const at = this.placement();
+    let r;
+    try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
+    if (this.stale(epoch)) return;
+    this.confirmAt = null;
+    await this.observed(r.sha256, false, at);
+    // (a file changed between the version check and this read is handled as any change)
+    if (decode(r.bytes) !== this.diskText) return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */

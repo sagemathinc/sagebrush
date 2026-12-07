@@ -1077,5 +1077,66 @@ for (const eventFirst of [false, true]) {
   t.store.close();
 }
 
+// ---- M2 follow-ups
+// a file left unchanged: one read once the copy is 24 h old confirms it, so sign-out can clear the origin
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads && !!(await kv.get(t.drafts.recoveryKey)), "unchanged file: no reads before the copy is 24 h old");
+  t.c.now += 24 * H; await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(t.p.count("read") === reads + 1 && !(await kv.get(t.drafts.recoveryKey)), "unchanged file: one read after 24 h confirms the copy");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  let err = null;
+  try { await t.store.clearOrigin(); } catch (e) { err = e; }
+  ok(t.p.count("read") === reads + 1 && err === null, "and no more reads; sign-out clears");
+  t.store.close();
+}
+// a move after 24 h: the confirming read waits for it to settle, then confirms on the new revision
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  t.s.emit("placementChanged");                        // (the event first: the revision still r1)
+  await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "move unsettled: nothing confirmed");
+  t.s.rev = "r2"; await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "settled on r2, which has the file: a later read confirms it");
+  t.store.close();
+}
+// a stale NOT_FOUND from a conflict's re-read doesn't override a question a newer poll asked
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  const g = gated(), r = t.p.files.read;
+  let hold = false;
+  t.p.files.read = async (path) => { if (hold) { hold = false; await g.gate; throw Object.assign(new Error("gone"), { code: "NOT_FOUND" }); } return r(path); };
+  const w = t.p.files.writeIfUnchanged;
+  t.p.files.writeIfUnchanged = async (...a) => { try { return await w(...a); } catch (e) { hold = true; throw e; } };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  t.p.edit(nb("restored")); await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && (await pending(t.c, p))?.policy === "ask", "a newer poll asks about the restored file");
+  g.release(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "restored" && t.store.unsynced(), "the stale NOT_FOUND changes nothing: still asking about the restored file");
+  t.store.close();
+}
+// the file deleted, then back: the kept edit is written again
+{
+  const t = await open();
+  t.p.missing = true;
+  t.store.markEdited();
+  await t.store.save(docOf("kept")).catch(() => {});
+  ok(t.store.state === "missing" && t.store.unsynced(), "deleted: the edit kept");
+  t.p.missing = false; t.p.ver = 1;                     // (the same file back, its version as read)
+  await t.store.check(); await t.c.advance(MIN_GAP * 2);
+  ok(/kept/.test(t.p.text) && !t.store.unsynced() && t.store.state === "clean", "back: the kept edit is written");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
