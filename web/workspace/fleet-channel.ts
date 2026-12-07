@@ -62,13 +62,40 @@ export async function openHostKernel(h: HostChannel, lang: string): Promise<{ so
 /** A files verb's refusal: its code (bad_form, not_found, exists, conflict, not_folder, is_folder, symlink, too_large,
  *  io; or closed, protocol here) and the host's detail (conflict's current entry, say). */
 export class HostFilesError extends Error {
-  constructor(readonly code: string, readonly detail?: unknown) { super(code); }
+  constructor(readonly code: string, readonly detail?: unknown, message?: string) { super(message ?? code); }
 }
+
+/** The host's caps on a write (sagebrush-agent files-provider.mjs WRITE_MAX, STAGE_MAX): a file over HOST_WRITE_MAX is
+ *  sent in staged parts of at most HOST_WRITE_MAX each, up to HOST_STAGE_MAX in all. */
+export const HOST_WRITE_MAX = 512 * 1024;
+export const HOST_STAGE_MAX = 64 * 1024 * 1024;
+const MiB = (n: number) => `${(n / (1024 * 1024)).toFixed(n < 1024 * 1024 ? 2 : 1)} MiB`;
+const sized = (n: number) => `${MiB(n)} (${n} bytes)`; // (exact bytes too: at a boundary the MiB figures alone are equal)
+/** too_large, said plainly: the message a save shows (never a silent failure). */
+const tooLarge = (size: number, limit: number) =>
+  new HostFilesError("too_large", { size, limit }, `The file is too large to save on this host: ${sized(size)}, and the limit is ${sized(limit)}.`);
+/** A host's refusal as a HostFilesError, its too_large said plainly from the host's own sizes; a refusal for too many
+ *  saves at once (open_max) is said as that, never as a file size. */
+function refusal(code: string, detail: unknown): HostFilesError {
+  const d = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : {};
+  if (code === "too_large" && Number.isSafeInteger(d.open_max)) return new HostFilesError(code, detail, "Too many saves are in progress on this host; try again in a moment.");
+  const limit = [d.write_max, d.stage_max].find((x) => Number.isSafeInteger(x)) as number | undefined;
+  if (code === "too_large" && Number.isSafeInteger(d.size) && limit !== undefined) {
+    const e = tooLarge(d.size as number, limit);
+    return new HostFilesError(code, detail, e.message);
+  }
+  return new HostFilesError(code, detail);
+}
+const b64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 
 export interface HostFiles {
   /** One workspace verb (workspace.list, .stat, .read, .write, .mkdir, .rename, .remove) on the host's files: its
    *  result, or a HostFilesError. Calls are sent one at a time, in the order made. */
   call(verb: string, params: Record<string, unknown>): Promise<unknown>;
+  /** Save a whole file: workspace.write with these bytes (base: the revision read, else the file must not exist),
+   *  in staged parts when it is over HOST_WRITE_MAX. Its entry, or a HostFilesError; too_large carries a plain message
+   *  (over HOST_STAGE_MAX, or a host without staged writes refusing a big file). */
+  write(path: string, bytes: Uint8Array, base?: string): Promise<unknown>;
   close(): void;
 }
 
@@ -112,20 +139,56 @@ export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
         const shaped = a && typeof a === "object" && !Array.isArray(a) && a.id === q.id && typeof a.ok === "boolean" && (a.ok ? "result" in a : typeof a.error === "string");
         if (!shaped) return fault("protocol");
         inFlight = null;
-        if (a.ok) q.resolve(a.result); else q.reject(new HostFilesError(a.error, a.detail));
+        if (a.ok) q.resolve(a.result); else q.reject(refusal(a.error, a.detail));
         pump();
       }
     } catch { /* (the end, below) */ }
     fault("closed");
   })();
-  return {
-    call(verb, params) {
-      if (ended) return Promise.reject(ended);
-      const id = ++seq;
-      const bytes = enc.encode(JSON.stringify({ id, verb, params }));
-      if (bytes.length > CAPS.files) return Promise.reject(new HostFilesError("too_large"));
-      return new Promise((resolve, reject) => { queue.push({ id, bytes, resolve, reject }); pump(); });
-    },
-    close() { fault("closed"); ch.close(); },
+  const call = (verb: string, params: Record<string, unknown>): Promise<unknown> => {
+    if (ended) return Promise.reject(ended);
+    const id = ++seq;
+    const bytes = enc.encode(JSON.stringify({ id, verb, params }));
+    if (bytes.length > CAPS.files) return Promise.reject(tooLarge(bytes.length, CAPS.files));
+    return new Promise((resolve, reject) => { queue.push({ id, bytes, resolve, reject }); pump(); });
   };
+  // (a whole file's answer: an entry, never a stage's acknowledgement)
+  const entryOrFault = (r: unknown) => {
+    if (r && typeof r === "object" && typeof (r as { path?: unknown }).path === "string" && !("stage" in (r as object))) return r;
+    throw new HostFilesError("protocol");
+  };
+  // (saves go one at a time on this connection: a staged one holds one of the host's few open stages for all its parts;
+  //  the bytes are copied when write() is called, so a buffer changed or transferred afterwards saves what was given)
+  let saving: Promise<unknown> = Promise.resolve();
+  const write = (path: string, given: Uint8Array, base?: string) => {
+    const bytes = given.slice();
+    const run = saving.then(() => writeNow(path, bytes, base));
+    saving = run.catch(() => {});
+    return run;
+  };
+  const writeNow = async (path: string, bytes: Uint8Array, base?: string) => {
+    const at = base === undefined ? {} : { base };
+    if (bytes.length <= HOST_WRITE_MAX) {
+      return entryOrFault(await call("workspace.write", { path, content: { base64: b64(bytes) }, ...at }));
+    }
+    if (bytes.length > HOST_STAGE_MAX) throw tooLarge(bytes.length, HOST_STAGE_MAX);
+    const r = crypto.getRandomValues(new Uint8Array(16));
+    const id = b64(r).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    let r0: unknown = null;
+    for (let part = 0, off = 0; off < bytes.length; part++, off += HOST_WRITE_MAX) {
+      const last = off + HOST_WRITE_MAX >= bytes.length;
+      const params = { path, content: { base64: b64(bytes.subarray(off, off + HOST_WRITE_MAX)) }, stage: { id, part, ...(last ? { last } : {}) }, ...(part === 0 ? at : {}) };
+      try { r0 = await call("workspace.write", params); } catch (e) {
+        // (a host from before staged writes refuses the stage key: bad_form at part 0, which is "too large" for it;
+        //  unless the path is what it refuses, asked of stat, and then the refusal is the path's)
+        if (part === 0 && e instanceof HostFilesError && e.code === "bad_form") {
+          const pathRefused = await call("workspace.stat", { path }).then(() => false, (s) => s instanceof HostFilesError && s.code === "bad_form");
+          throw pathRefused ? e : tooLarge(bytes.length, HOST_WRITE_MAX);
+        }
+        throw e;
+      }
+    }
+    return entryOrFault(r0);
+  };
+  return { call, write, close() { fault("closed"); ch.close(); } };
 }

@@ -68,6 +68,7 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
         //  each request as it arrives, files.ends how each stream ended on this side)
         s.handle("files", async (st) => {
           const stream = ++files.streams;
+          const stages = new Map(); // (per stream, as the host's files provider holds them)
           st.closed.then((c) => files.ends.push({ stream, reason: c.reason, detail: c.detail }));
           // (an answer before any request: no id, nothing in flight on the page)
           if (files.mode === "unsolicited") await st.send(core.enc(JSON.stringify({ ok: true, result: null })));
@@ -84,14 +85,35 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
             if (files.mode === "bad-utf8") { await st.send(Uint8Array.from([...core.enc(`{"id":${q.id},"ok":true,"result":"`), 0xff, ...core.enc(`"}`)])); continue; }
             const p = q.params ?? {};
             if (q.verb === "workspace.write") {
+              // (staged parts as the host's files provider takes them; "old-host" is a host from before them)
+              if (p.stage && files.mode === "old-host") { await answer({ ok: false, error: "bad_form" }); continue; }
+              const text = p.content.text ?? Buffer.from(p.content.base64, "base64").toString("latin1");
+              if (text.length > 512 * 1024) { await answer({ ok: false, error: "too_large", detail: { size: text.length, write_max: 512 * 1024 } }); continue; }
               const cur = files.tree.get(p.path);
-              if (cur && p.base !== cur.revision) { await answer({ ok: false, error: "conflict", detail: cur }); continue; }
-              const e = { path: p.path, kind: "file", size: p.content.text.length, mtime_ms: 1, revision: `r${++files.rev}`, text: p.content.text };
+              if (p.stage && p.stage.part > 0) {
+                const g = stages.get(p.stage.id);
+                if (!g || g.next !== p.stage.part || p.base !== undefined) { await answer({ ok: false, error: "bad_form" }); continue; }
+                g.text += text; g.next++;
+                if (!p.stage.last) { await answer({ ok: true, result: { stage: p.stage.id, size: g.text.length, next: g.next } }); continue; }
+                stages.delete(p.stage.id);
+                if (cur?.revision !== g.base) { await answer({ ok: false, error: "conflict", detail: cur && { ...cur, text: undefined } }); continue; }
+                const e = { path: p.path, kind: "file", size: g.text.length, mtime_ms: 1, revision: `r${++files.rev}`, text: g.text };
+                files.tree.set(p.path, e);
+                await answer({ ok: true, result: { ...e, text: undefined } });
+                continue;
+              }
+              if (cur && p.base !== cur.revision) { await answer({ ok: false, error: "conflict", detail: cur && { ...cur, text: undefined } }); continue; }
+              if (p.stage && !p.stage.last && stages.size >= 4) { await answer({ ok: false, error: "too_large", detail: { open_max: 4 } }); continue; }
+              if (p.stage && !p.stage.last) { stages.set(p.stage.id, { base: p.base, text, next: 1 }); await answer({ ok: true, result: { stage: p.stage.id, size: text.length, next: 1 } }); continue; }
+              const e = { path: p.path, kind: "file", size: text.length, mtime_ms: 1, revision: `r${++files.rev}`, text };
               files.tree.set(p.path, e);
               await answer({ ok: true, result: { ...e, text: undefined } });
             } else if (q.verb === "workspace.read") {
               const e = files.tree.get(p.path);
               await answer(e ? { ok: true, result: { entry: { ...e, text: undefined }, content: { text: e.text }, offset: 0, eof: true } } : { ok: false, error: "not_found" });
+            } else if (q.verb === "workspace.stat") {
+              const e = files.tree.get(p.path);
+              await answer(typeof p.path !== "string" || !p.path.startsWith("/") ? { ok: false, error: "bad_form" } : { ok: true, result: e ? { ...e, text: undefined } : null });
             } else if (q.verb === "workspace.list") {
               await answer({ ok: true, result: { entries: [...files.tree.values()].map((e) => ({ ...e, text: undefined })), cursor: null } });
             } else await answer({ ok: false, error: "bad_form" });
@@ -168,7 +190,7 @@ try {
     ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
     // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)
     const seedKept = await P.ev(`(async () => { const m = await import("/fleet-channel.js"); return Object.keys(m).sort(); })()`);
-    ok(JSON.stringify(seedKept) === '["HostFilesError","KERNEL_LANGS","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles, HostFilesError and KERNEL_LANGS only (nothing that holds a device key or a session)", seedKept);
+    ok(JSON.stringify(seedKept) === '["HOST_STAGE_MAX","HOST_WRITE_MAX","HostFilesError","KERNEL_LANGS","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles, HostFilesError, KERNEL_LANGS and the two write caps only (nothing that holds a device key or a session)", seedKept);
   }
   {
     // ---- the host's files (a remote view: sagebrush-agent's files provider protocol), from the page
@@ -213,6 +235,43 @@ try {
     files.mode = null;
     const r5 = await fx(`try { await f.call("workspace.write", { path: "/big", content: { text: "x".repeat(1100 * 1024) } }); return null; } catch (e) { return e.code; }`);
     ok(r5 === "too_large", "F-5: a request over the files stream's cap is refused before it is sent", r5);
+    // (staged writes: a file over the host's WRITE_MAX saved in parts, ruled for before the rehearsal)
+    files.seen.length = 0;
+    const big = `(() => { const u = new Uint8Array(512 * 1024 * 2 + 300); for (let i = 0; i < u.length; i++) u[i] = 97 + (i % 26); return u; })()`;
+    const r6 = await fx(`const w = await f.write("/big.txt", ${big}); return { size: w.size };`);
+    const want = Array.from({ length: 512 * 1024 * 2 + 300 }, (_, i) => String.fromCharCode(97 + (i % 26))).join("");
+    r6.same = files.tree.get("/big.txt")?.text === want;
+    const parts = files.seen.filter((q) => q.params?.path === "/big.txt" && q.verb === "workspace.write").map((q) => q.params.stage);
+    const oneId = parts.every((x) => x && x.id === parts[0].id && /^[A-Za-z0-9_-]{16,43}$/.test(x.id));
+    ok(r6.size === 512 * 1024 * 2 + 300 && r6.same && oneId && JSON.stringify(parts.map((x) => [x.part, x.last ?? false])) === "[[0,false],[1,false],[2,true]]" && files.seen.every((q) => JSON.stringify(q).length <= 1024 * 1024),
+      "F-7: a file over the host's write cap is saved in staged parts (0, 1, 2 last; one id; each request under the stream cap) and the host holds it whole", { r6, parts });
+    files.seen.length = 0;
+    const r7 = await fx(`const w0 = await f.write("/small.txt", new TextEncoder().encode("hi")); const w1 = await f.write("/small.txt", new TextEncoder().encode("hi again"), w0.revision);
+      let c = null; try { await f.write("/small.txt", new TextEncoder().encode("x")); } catch (e) { c = e.code; } return { size: w1.size, c };`);
+    ok(r7.size === 8 && r7.c === "conflict" && files.seen.every((q) => q.params?.stage === undefined), "F-8: a small file is one whole write (no stage), its base carried; a stale one is conflict", { r7 });
+    const sent9 = files.seen.length;
+    const r8 = await fx(`try { await f.write("/huge", new Uint8Array(64 * 1024 * 1024 + 1)); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    ok(r8?.code === "too_large" && /too large to save.*67108865 bytes.*67108864 bytes/.test(r8.message) && files.seen.length === sent9, "F-9: over the host's stage cap: too_large with a plain message (exact bytes: the MiB figures alone are equal at the boundary), and no request sent", { r8, sent: files.seen.length - sent9 });
+    // (Codex at 925373c9) the bytes are the caller's at the call: a buffer changed or transferred afterwards saves what was given
+    const r11 = await fx(`const u = ${big}; const p = f.write("/snap.txt", u); u[u.length - 1] = 0x21; structuredClone(u.buffer, { transfer: [u.buffer] }); const w = await p; return { size: w.size, path: w.path };`);
+    const want11 = Array.from({ length: 512 * 1024 * 2 + 300 }, (_, i) => String.fromCharCode(97 + (i % 26))).join("");
+    ok(r11.path === "/snap.txt" && r11.size === want11.length && files.tree.get("/snap.txt")?.text === want11, "F-11: write() saves the bytes it was given: a later change or transfer of the buffer saves neither half a file nor the changed byte, and the answer is the file's entry", r11);
+    // (five big saves at once on one connection: one at a time, so the host's open-stage limit is never a false size error)
+    const r12 = await fx(`const u = ${big}; return await Promise.all([0, 1, 2, 3, 4].map((i) => f.write("/many" + i + ".txt", u).then((w) => w.size, (e) => e.message)));`);
+    ok(JSON.stringify(r12) === JSON.stringify(Array(5).fill(512 * 1024 * 2 + 300)), "F-12: five big saves at once all save (one stage at a time per connection)", r12);
+    // (the host's own too_large, said plainly from its own sizes)
+    const r13 = await fx(`try { await f.call("workspace.write", { path: "/raw", content: { base64: btoa("x".repeat(512 * 1024 + 1)) } }); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    ok(r13?.code === "too_large" && /524289 bytes.*524288 bytes/.test(r13.message), "F-13: a host's too_large carries its plain message, with the host's own size and limit", r13);
+    // (an overwrite of an existing file in parts: the base goes with part 0; a stale one is conflict)
+    const r14 = await fx(`const u = ${big}; const w0 = await f.write("/over.txt", new TextEncoder().encode("v1")); const w1 = await f.write("/over.txt", u, w0.revision);
+      let c = null; try { await f.write("/over.txt", u, w0.revision); } catch (e) { c = e.code; } return { size: w1.size, c };`);
+    ok(r14.size === 512 * 1024 * 2 + 300 && r14.c === "conflict", "F-14: a big overwrite with the read revision saves in parts; with a stale one it is conflict", r14);
+    files.mode = "old-host";
+    const r9 = await fx(`try { await f.write("/old.txt", ${big}); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    const r10 = await fx(`try { await f.write("not-absolute", ${big}); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    files.mode = null;
+    ok(r10?.code === "bad_form", "F-10: an old host refusing a big file's path itself: the path's refusal (bad_form, asked of stat), not \"too large\"", r10);
+    ok(r9?.code === "too_large" && /too large to save.*limit is 0\.50 MiB/.test(r9.message) && !files.tree.has("/old.txt"), "F-10: a host from before staged writes: the save says plainly the file is too large (never a silent failure)", r9);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
