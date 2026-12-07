@@ -203,7 +203,9 @@ function yamlScalar(v) {
 // a code cell's "---" block: its top-level "key: value" lines (at the block's own indent) with YAML's values
 // (optionValue); a key holding a map, as closedYaml reads it (its values text)
 function cellYaml(lines) {
-  const at = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length), Infinity);
+  // (a loop, not a spread: a block may have any number of lines)
+  let at = Infinity;
+  for (const l of lines) if (l.trim()) at = Math.min(at, l.length - l.trimStart().length);
   const body = Number.isFinite(at) ? lines.map((l) => l.slice(Math.min(at, l.length - l.trimStart().length))) : lines;
   const out = plain(closedYaml(body.join("\n")));
   for (const l of body) {
