@@ -75,6 +75,8 @@ def _bar_edges(edgecolor, kw, alpha):
     each, as _scalar_lw and _lw_each read it, in points (SVG units times 100/72), rcParams["patch.linewidth"] if none
     is given"""
     ec = edgecolor if edgecolor is not None else kw.get("ec")
+    if hasattr(ec, "tolist") and getattr(ec, "ndim", 0) >= 1:  # (a NumPy array: its rows or names, as a list's)
+        ec = ec.tolist()
     one = lambda c: None if _none_color(c) else _opaque(to_color(c)) if alpha is not None else to_color(c)
     lwv = kw.get("linewidth", kw.get("lw"))
     lw, lws = _scalar_lw(lwv), _lw_each(lwv)
@@ -118,6 +120,38 @@ def _hist_edges(edgecolor, kw):
         if items:  # (a None first width is rcParams["patch.linewidth"], as matplotlib's)
             kw[k] = _patch_lw() if items[0] is None else items[0]
     return ec, kw
+
+
+def _hist_dataset_edges(edgecolor, kw, k):
+    """hist's edge color and keywords for its k-th dataset, as matplotlib's: a list of colors or widths gives one
+    per dataset, cycled"""
+    if hasattr(edgecolor, "tolist") and getattr(edgecolor, "ndim", 0) >= 1:
+        edgecolor = edgecolor.tolist()
+    ec = edgecolor[k % len(edgecolor)] if _color_list(edgecolor) else edgecolor
+    kw = dict(kw)
+    for key in ("linewidth", "lw"):
+        v = kw.get(key)
+        if v is not None and not isinstance(v, str) and _scalar_lw(v) is None:
+            try:
+                items = list(v)
+            except TypeError:
+                continue
+            if items:
+                kw[key] = _patch_lw() if items[k % len(items)] is None else items[k % len(items)]
+    return ec, kw
+
+
+def _hist_empty_widths(kw):
+    """matplotlib's refusal of an empty sequence of widths for hist"""
+    for key in ("linewidth", "lw"):
+        v = kw.get(key)
+        if v is not None and not isinstance(v, str) and _scalar_lw(v) is None:
+            try:
+                empty = len(list(v)) == 0
+            except TypeError:
+                continue
+            if empty:
+                raise TypeError("linewidth must not be an empty sequence")
 
 
 def _none_color(c):
@@ -2228,6 +2262,10 @@ class Axes:
         # bars: matplotlib's category axis takes them)
         cats = list(dict.fromkeys(xs)) if xs and isinstance(xs[0], str) else None
         args = [("x", xs), ("height", hs), ("y", bs)]
+        # (a list of widths is broadcast with them, as matplotlib's: one for every bar, or one each)
+        lws = _lw_each(kw.get("linewidth", kw.get("lw")))
+        if lws is not None:
+            args.append(("linewidth", lws))
         n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
         sized = [(k, v) for k, v in args if len(v) != 1]
         # (each against the first that gave the shape, as numpy names the pair)
@@ -2279,6 +2317,11 @@ class Axes:
         ls_ = _list(left) if left is not None and not isinstance(left, (int, float)) else [left or 0] * len(ys)
         rects = [(l, float(yi) - height / 2, w, height) if w >= 0 else (l + w, float(yi) - height / 2, -w, height)
                  for yi, w, l in zip(ys, ws, ls_)]
+        lws = _lw_each(kw.get("linewidth", kw.get("lw")))
+        sized = [(k, v) for k, v in (("width", ws), ("y", ys)) if len(v) != 1]
+        if lws and len(lws) != 1 and sized and len(lws) != len(sized[0][1]):
+            raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                             "'%s' with shape (%d,) and 'linewidth' with shape (%d,)." % (sized[0][0], len(sized[0][1]), len(lws)))
         col = self._color(color, True)
         p = Rects(rects, color=col if alpha is None else _opaque(col), label=label, alpha=alpha, legend_role="container",
                   **_bar_edges(edgecolor, kw, alpha))
@@ -2289,6 +2332,7 @@ class Axes:
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
         stacked = kw.pop("stacked", False)
+        _hist_empty_widths(kw)
         if label is not None:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
             # (as np.asarray reads it: a NumPy array by its dimensions; any other object with a length and
@@ -2311,7 +2355,7 @@ class Axes:
             sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
         if sets is not None and len(sets) > 1:
             return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
-                                   edgecolor, histtype, stacked or histtype == "barstacked")
+                                   edgecolor, histtype, stacked or histtype == "barstacked", kw=kw)
         if sets is not None:
             # (one dataset in a list, as matplotlib's [[...]]: its weights unwrapped by _hist_weights)
             x = sets[0]
@@ -2363,7 +2407,7 @@ class Axes:
         self._opts.setdefault("_ysticky", []).append(0.0)
 
     def _hist_many(self, sets, bins, range, density, cumulative, weights, color, alpha, label, edgecolor,
-                   histtype, stacked):
+                   histtype, stacked, kw=None):
         """several datasets in one hist, as matplotlib's (ported from Matplotlib 3.11.1's Axes.hist, matplotlib
         License; NOTICE.md): one set of bins from all of them, each counted over those edges (its own density
         unless stacked), stacked as running sums; bars side by side in 0.8 of a bin, or stacked; a step outline
@@ -2451,8 +2495,9 @@ class Axes:
                         centre = edges[i] + (-0.5 * dr * widths[i] * (1 - 1 / nx) + 0.5 * widths[i]) + k * w
                         rects.append((centre - w / 2, 0.0, w, tops[k][i]))
                 col = cols[k] if alpha is None else _opaque(cols[k])
-                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
-                                histtype, rects)
+                ec, kwk = _hist_dataset_edges(edgecolor, kw or {}, k)
+                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, ec,
+                                histtype, rects, kw=kwk)
                 prims.append(self._prims[-1])
         import numpy as np
         return np.array(tops, dtype=float), np.array(edges, dtype=float), [
