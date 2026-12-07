@@ -48,6 +48,8 @@ export class CocalcProjectStore {
     this.state = "clean"; this.problem = null;
     this.listeners = new Set(); this.stateListeners = new Set();
     this.timer = null; this.backoff = 0; this.paused = false; this.closed = false; this.checking = null;
+    // (raised on close, auth lapse and reconnect: a check started before one of them applies nothing, Codex review)
+    this.epoch = 0;
     this.offs = [];
     // (the save path: the newest document asked for and its generation, the write on the wire, its waiters)
     this.diskSha = null; this.pending = null; this.inflight = null; this.waiters = []; this.lastWrite = -Infinity;
@@ -67,14 +69,16 @@ export class CocalcProjectStore {
       const r = await this.files.read(this.path);
       const text = decode(r.bytes);
       let doc;
-      try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, `it can't be read as a notebook (${e?.message ?? e}): open it in CoCalc`); }
+      try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, "it can't be read as a notebook: open it in CoCalc", "refused", e?.message ? String(e.message) : null); }
       this.diskText = text; this.diskKey = versionKey(r.version); this.diskSha = r.sha256 ?? null; this.readPlacement = this.placement();
       this.hostChanged = false;
       this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
       this.start();
       return doc;
     } catch (e) {
-      return this.refuse(base, `it couldn't be read (${e?.message ?? e})`);
+      // (a service error's message is remote text: it goes only into the state's problem, shown as plain text by the
+      //  page, never into the notebook's Markdown: a security review's condition on the S2 contract)
+      return this.refuse(base, "it couldn't be read from the project", "refused", e?.message ? String(e.message) : null);
     }
   }
 
@@ -261,7 +265,7 @@ export class CocalcProjectStore {
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0; }
 
   close() {
-    this.closed = true;
+    this.closed = true; this.epoch++;
     this.env.clearTimeout(this.timer); this.timer = null;
     for (const off of this.offs) off();
     this.offs = [];
@@ -275,8 +279,8 @@ export class CocalcProjectStore {
     this.offs.push(this.env.onVisibility(() => { if (!this.env.hidden()) this.checkSoon(0); else this.schedule(); }));
     const s = this.session;
     if (s?.on) {
-      this.offs.push(s.on("authLapse", () => { this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
-      this.offs.push(s.on("reconnected", () => { this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
+      this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
+      this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
       this.offs.push(s.on("placementChanged", () => { this.hostChanged = true; this.checkSoon(0); }));
     }
     this.schedule();
@@ -296,20 +300,23 @@ export class CocalcProjectStore {
 
   /** One check of the open file's version, and what follows from it.  One at a time. */
   check() {
-    if (this.checking) return this.checking;
-    this.checking = this.checkOnce().finally(() => { this.checking = null; });
-    return this.checking;
+    // (one at a time, within an epoch: a check left over from before a lapse or reconnect doesn't stand in for a new one)
+    if (this.checking && this.checkingEpoch === this.epoch) return this.checking;
+    const epoch = this.epoch;
+    const p = this.checkOnce(epoch).finally(() => { if (this.checking === p) this.checking = null; });
+    this.checking = p; this.checkingEpoch = epoch;
+    return p;
   }
-  async checkOnce() {
+  async checkOnce(epoch = this.epoch) {
     if (this.closed || this.paused || this.diskText === null) return;
     let v;
     try {
       [v] = await this.files.versions([this.path]);
     } catch (e) {
-      return this.stale() ? undefined : this.failed(e);
+      return this.stale(epoch) ? undefined : this.failed(e);
     }
     // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
-    if (this.stale()) return;
+    if (this.stale(epoch)) return;
     if (!v || v.missing) { this.backoff = 0; return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
     if (versionKey(v) === this.diskKey) {
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
@@ -317,8 +324,8 @@ export class CocalcProjectStore {
       return;
     }
     let r;
-    try { r = await this.files.read(this.path); } catch (e) { return this.stale() ? undefined : this.failed(e); }
-    if (this.stale()) return;
+    try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
+    if (this.stale(epoch)) return;
     this.backoff = 0;
     return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
@@ -352,7 +359,7 @@ export class CocalcProjectStore {
       : "This file changed on disk since you opened it.", { text, key, sha256, doc });
   }
 
-  stale() { return this.closed || this.paused; }
+  stale(epoch) { return this.closed || this.paused || epoch !== this.epoch; }
 
   // ---- states
 
@@ -377,8 +384,8 @@ export class CocalcProjectStore {
     for (const cb of [...this.stateListeners]) cb({ state, problem, ...(disk ? { disk } : {}) });
   }
 
-  refuse(base, why, state = "refused") {
-    this.setState(state, `Can't open ${this.label}: ${why}.`);
+  refuse(base, why, state = "refused", detail = null) {
+    this.setState(state, `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`);
     return { name: base, mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
   }
 
