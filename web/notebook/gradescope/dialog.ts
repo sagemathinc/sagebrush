@@ -69,8 +69,11 @@ export async function openGradescope(host: Host): Promise<void> {
   const found = outlineFor(snap);
   const toTemplate = host.openTemplate ?? (() => void openTemplate(host));
   const templateLink = () => [el("button", { type: "button", className: "link", textContent: "Gradescope template (instructors)…", onclick: () => { close(); toTemplate(); } })];
+  // (an outline the notebook has but this code can't read, a later version's or a damaged one, is reported first:
+  // the pages offered then don't follow the instructor's template)
+  const unread = found.error ? `${found.error[0].toUpperCase()}${found.error.slice(1)}, so the instructor's page setup can't be used. ` : "";
   if (!found.outline) {
-    status.textContent = "This notebook has no exercises marked, so its pages can't match a Gradescope template. Use Print instead. (An exercise starts at a Markdown heading such as “Exercise 1.” or “Question 2:”, or where the instructor's template says.)";
+    status.textContent = `${unread}This notebook has no exercises marked, so its pages can't match a Gradescope template. Use Print instead. (An exercise starts at a Markdown heading such as “Exercise 1.” or “Question 2:”, or where the instructor's template says.)`;
     form.append(el("div", { className: "acts" }, ...templateLink(), el("button", { type: "button", textContent: "Close", onclick: close })));
     return;
   }
@@ -101,7 +104,8 @@ export async function openGradescope(host: Host): Promise<void> {
   const name = el("input", { type: "text", value: info.name, placeholder: "Your name", autocomplete: "name" });
   const collab = el("input", { type: "text", value: info.collaborators, placeholder: "None" });
   const total = 1 + outline.exercises.reduce((a, e) => a + e.pages, 0);
-  status.textContent = `${outline.exercises.length === 1 ? "1 exercise" : `${outline.exercises.length} exercises`}, ${plural(total, "page")} on ${outline.paper === "a4" ? "A4" : "Letter"} paper: page 1 has your name, then each exercise has its own pages.${found.source === "detected" ? " (Found from the headings: the instructor hasn't set the pages up, so each exercise has one.)" : ""}`;
+  status.textContent = `${outline.exercises.length === 1 ? "1 exercise" : `${outline.exercises.length} exercises`}, ${plural(total, "page")} on ${outline.paper === "a4" ? "A4" : "Letter"} paper: page 1 has your name, then each exercise has its own pages.${found.source === "detected" ? (found.error ? " (Found from the headings instead, so each exercise has one page: ask your instructor for a copy whose template opens.)" : " (Found from the headings: the instructor hasn't set the pages up, so each exercise has one.)") : ""}`;
+  if (unread) status.textContent = unread + status.textContent;
   form.append(el("label", {}, "Name", name), el("label", {}, "Collaborators", collab));
 
   const table = el("table", {}, el("tr", {}, el("th", { textContent: "Exercise" }), el("th", { textContent: "Pages" }), el("th", { textContent: "" })));

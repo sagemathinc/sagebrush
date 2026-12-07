@@ -13,9 +13,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box and read i
 - Each of these returns NULL, invisibly.
 
 Where the figure goes: a session shows figures only when its host asked for them (host_shows_figures, which the R
-notebook and the Jupyter kernel call when they start a session): the page drawn by a cell is shown once, at the end
-of that cell (show_figure), as an SVG in the notebook's display protocol.  Without that, as under Rscript, nothing
-is drawn or printed (R writes Rplots.pdf; Rill writes no file).
+notebook, the Jupyter kernel and the command line call when they start a session): the page drawn by a cell is
+shown once, at the end of that cell (show_figure), as an SVG in the notebook's display protocol; a program run by
+the command line is one cell, each page it replaces shown when replaced, as SVG files (sagebrush --figures DIR keeps
+them; Rscript writes Rplots.pdf).  Without that, nothing is drawn or printed.
 """
 
 import math
@@ -53,6 +54,7 @@ class Page:
     def __init__(self, usr, xlab, ylab, main):
         self.usr, self.xlab, self.ylab, self.main = usr, xlab, ylab, main
         self.items = []
+        self.bare = False  # (a page whose plot() failed in plot.xy: started, with no axes, box or labels drawn)
 
 
 def _page(sess):
@@ -417,9 +419,6 @@ def plot(sess, call, args):
             # (R 4.5.3 labels a Date axis with calendar dates, and its plot method for difftime isn't fitted)
             raise NotSupported("plot() of dates or time differences")
     xs, ys, has_y = _xy(sess, call, args, "plot", "plot.xy(xy, type, ...)", frames)
-    t = _type(args, "p", "plot", "plot.xy(xy, type, ...)", frames)
-    style = _style(args, "plot", "plot.xy(xy, type, ...)", frames)
-    _check_marker_lwd(style, t, "plot")
     sig = _plot_sig()
     xlab, ylab = _string1(_arg(args, "xlab"), "plot(xlab =)"), _string1(_arg(args, "ylab"), "plot(ylab =)")
     if xlab is None:
@@ -430,6 +429,16 @@ def plot(sess, call, args):
     usr = (_window(_lim(_arg(args, "xlim"), "plot(xlim =)", "x"), xs, "x") +
            _window(_lim(_arg(args, "ylim"), "plot(ylim =)", "y"), ys, "y"))
     page = Page(usr, xlab, ylab, _string1(_arg(args, "main"), "plot(main =)"))
+    # (R starts the new page before plot.xy checks the type and style (R 4.5.3, a black box: an error there leaves
+    #  the new page current, bare, so a later points() draws on it): an R error from those checks does the same)
+    try:
+        t = _type(args, "p", "plot", "plot.xy(xy, type, ...)", frames)
+        style = _style(args, "plot", "plot.xy(xy, type, ...)", frames)
+    except RError:
+        page.bare = True
+        _new_page(sess, page)
+        raise
+    _check_marker_lwd(style, t, "plot")
     _new_page(sess, page)
     if t != "n":
         page.items.append(("xy", pairs, t, style))
@@ -574,10 +583,15 @@ def _render(page):
         else:
             _, line, style = item
             prims.append(_line_prim(G, line, style, page.usr))
-    xt, yt = _ticks(x0, x1), _ticks(y0, y1)
-    opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True, legend=False,
-                xticks=xt, xticklabels=_tick_labels(xt), yticks=yt, yticklabels=_tick_labels(yt), margins=0)
-    if page.main is not None:
+    if page.bare:
+        opts = dict(xlabel="", ylabel="", xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=False, legend=False,
+                    xticks=[], xticklabels=[], yticks=[], yticklabels=[], margins=0)
+    else:
+        xt, yt = _ticks(x0, x1), _ticks(y0, y1)
+        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True,
+                    legend=False, xticks=xt, xticklabels=_tick_labels(xt), yticks=yt, yticklabels=_tick_labels(yt),
+                    margins=0)
+    if page.main is not None and not page.bare:
         opts["title"] = page.main
     # (R's titles and labels are plain text: "$x$" keeps its dollars)
     opts["markup"] = _Literal()

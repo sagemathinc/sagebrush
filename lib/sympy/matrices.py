@@ -10,21 +10,38 @@ class Matrix(object):
     __slots__ = ("rows", "cols", "_m")
 
     def __init__(self, data):
+        cols = None
         if isinstance(data, Matrix):
-            rows = [list(r) for r in data._m]
+            rows, cols = [list(r) for r in data._m], data.cols
+        elif hasattr(data, "ndim") and hasattr(data, "tolist"):
+            # (a NumPy array as SymPy reads one: 1-D a column, (0, 1) when empty; 2-D its rows, its shape kept)
+            if data.ndim not in (1, 2):
+                raise NotImplementedError("SymPy supports just 1D and 2D matrices")
+            # (its own elements, not tolist()'s Python values: a float32 entry is refused as by sympify, not
+            # widened to a float64, and a NumPy bool is no number)
+            rows = [[x] for x in data] if data.ndim == 1 else [list(r) for r in data]
+            cols = 1 if data.ndim == 1 else data.shape[1]
+        elif not _is_sequence(data):
+            # (an iterator, a set, a dict or a string is no matrix data in SymPy; a range or any indexable is)
+            raise TypeError("\nData type not understood; expecting list of lists or lists of values.")
         else:
             data = list(data)
-            if data and all(isinstance(r, (list, tuple)) for r in data):
+            if data and all(_is_sequence(r) for r in data):
                 rows = [list(r) for r in data]
-            elif data and any(isinstance(r, (list, tuple)) for r in data):
-                raise ValueError("Matrix: mixed rows and entries")
+            elif data and any(_is_sequence(r) for r in data):
+                raise ValueError("expecting list of lists")
             else:
                 rows = [[x] for x in data]
         if rows and len(set(len(r) for r in rows)) != 1:
-            raise ValueError("Matrix: rows of different lengths")
+            raise ValueError("mismatched dimensions")
+        if any(_is_sequence(x) or _object_scalar(x) for r in rows for x in r):
+            # (an entry that is itself a sequence, Matrix([np.array([[1], [2]])]), or a 0-d object array: SymPy keeps
+            # it whole, a non-Expr entry it deprecates; never flattened or unwrapped into another value)
+            raise NotImplementedError("a Matrix entry that is a sequence or an object array (SymPy's deprecated "
+                                      "non-Expr entry) is not part of Sagebrush's sympy, which covers %s" % _s._COVERED)
         self._m = [[_s.sympify(x) for x in r] for r in rows]
         self.rows = len(rows)
-        self.cols = len(rows[0]) if rows else 0
+        self.cols = cols if cols is not None else len(rows[0]) if rows else 0
 
     @property
     def shape(self):
@@ -71,12 +88,18 @@ class Matrix(object):
     def jacobian(self, X):
         """The Jacobian of this vector of functions with respect to the
         symbols X (a Matrix or a list): row i holds f_i's derivatives."""
+        # (X read as a Matrix first, then each a row or a column, as SymPy checks them: an empty list is a 0x0
+        # Matrix, refused; an empty NumPy vector a 0x1 column, a Jacobian with no columns)
+        if not isinstance(X, Matrix):
+            X = Matrix(X)
         if self.rows != 1 and self.cols != 1:
-            raise TypeError("jacobian: this Matrix is not a vector")
+            raise TypeError("``self`` must be a row or a column matrix")
+        if X.rows != 1 and X.cols != 1:
+            raise TypeError("X must be a row or a column matrix")
         vs = list(X)
-        if isinstance(X, Matrix) and X.rows != 1 and X.cols != 1:
-            raise TypeError("jacobian: the symbols are not a vector")
-        return Matrix([[_s.diff(f, v) for v in vs] for f in self])
+        # (one row per function and one column per variable, either count 0 too: an empty receiver with [X, Y]
+        # is 0x2, as SymPy's)
+        return _sized([[_s.diff(f, v) for v in vs] for f in self], len(self), len(vs))
 
     def __eq__(self, other):
         return isinstance(other, Matrix) and self.shape == other.shape and all(a == b for a, b in zip(self, other))
@@ -119,6 +142,39 @@ class Matrix(object):
 
     def _repr_latex_(self):
         return "$\\displaystyle %s$" % self._latex()
+
+
+def _is_sequence(x):
+    """Whether x is a sequence as SymPy's Matrix reads one: indexable, not a
+    string or a dict (a list, tuple, range, deque, bytes, a 1-D array; a 0-d
+    array is an entry)."""
+    return (hasattr(x, "__getitem__") and not isinstance(x, (str, dict, Matrix))
+            and getattr(x, "ndim", 1) != 0)
+
+
+def _object_scalar(x):
+    """Whether x is a 0-d NumPy array of objects (np.array(X, dtype=object)),
+    by its type, NumPy's ndarray: a symbol that only carries such attributes
+    is no array.  numpy is never imported for it (a script named numpy.py
+    would be)."""
+    def numpy_ndarray(t):
+        # (read from the class's own dict, past any metaclass, and its module as its own string value, not its
+        # display; a class whose metadata can't be read at all is no NumPy array)
+        try:
+            name = type.__dict__["__name__"].__get__(t)
+            if type(name) is not str or not str.__eq__(name, "ndarray"):
+                return False
+            d = type.__dict__["__dict__"].__get__(t)
+            mod = d["__module__"] if "__module__" in d else type.__dict__["__module__"].__get__(t)
+        except Exception:
+            return False
+        return type(mod) is str and str.split(mod, ".")[0] == "numpy"
+    try:
+        if not any(numpy_ndarray(t) for t in type.__dict__["__mro__"].__get__(type(x))):
+            return False
+        return getattr(x, "ndim", None) == 0 and getattr(getattr(x, "dtype", None), "kind", None) == "O"
+    except Exception:
+        return False
 
 
 def _sized(rows, nrows, ncols):

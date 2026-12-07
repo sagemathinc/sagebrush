@@ -27,20 +27,7 @@
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
 
 import { FILES_RUNNER } from "./files-runner.js";
-import { fetchMoving, fetchMovingRetried } from "../stall-fetch.js";
-
-// A package set's index or chunk (pkgset/<sha256>.json, pkg/<sha256>.json). While a service worker controls the page,
-// web/sw.js fetches these itself and answers any failure with 504, a redirect too, so the page can't tell a redirect
-// from a dropped connection: those get the one try they had before the retry (#5437 review); every other URL, and these
-// without a service worker, are tried again for a passing failure (web/stall-fetch.js fetchMovingRetried).
-const SW_PACKAGE = /\/(?:pkg|pkgset)\/[0-9a-f]{64}\.json$/;
-/** Whether the page's fetch of `raw` for the runner is tried again; `controlled`: a service worker controls the page. */
-export const retriedFetch = (raw, controlled) => !(controlled && SW_PACKAGE.test(new URL(raw).pathname));
-/** Whether a service worker controls this page: false where reading navigator.serviceWorker throws (a sandboxed
- *  frame's opaque origin, SecurityError), as no service worker can control one there. */
-export function swControlled() {
-  try { return !!globalThis.navigator?.serviceWorker?.controller; } catch { return false; }
-}
+import { fetchMoving } from "../stall-fetch.js";
 
 // the files the runner may have the page fetch for its worker, exactly (G-10): the engine and the PNG module
 // with their ?h=, the Python library's chunks (web/lib-lazy.ts) and the pinned zone data's index, as the build
@@ -134,8 +121,6 @@ export class RunnerWorker {
     this.port = null;
     this.interruptible = false;
     this.closed = false;
-    // (the page's fetches for this runner end with it, retries included: web/stall-fetch.js fetchMovingRetried)
-    this.fetches = new AbortController();
     this.inner = null;
     // (whether the interpreter has said anything: until then, what was sent
     // is kept in the queue too, for a fallback to be given)
@@ -259,10 +244,8 @@ export class RunnerWorker {
       const raw = String(url);
       const ix = this.indexes.get(raw);
       if (this.base && raw === new URL(raw).href && (this.allowed.has(raw) || ix || this.zones.has(raw) || this.mounted.has(raw))) {
-        // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a dropped
-        // connection, a 5xx or 429, unless the service worker answers it: retriedFetch, web/stall-fetch.js)
-        const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
-        const u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+        // (bounded between pieces of data, as the plain worker's own fetches: web/stall-fetch.js)
+        const u = await fetchMoving(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
         // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
         bytes = u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
         if (bytes && ix) {
@@ -308,7 +291,6 @@ export class RunnerWorker {
   }
   terminate() {
     this.closed = true;
-    this.fetches.abort(new Error("the runner was closed"));
     clearTimeout(this.timer);
     clearTimeout(this.watchdog);
     this.inner?.terminate();
