@@ -87,6 +87,13 @@ test("at the terminal prompt, Tab inside a character vector or string is a tab (
   assert.deepEqual(matlabPromptTab("disp('ra"), [["ra\t"], "ra"]);
   assert.deepEqual(matlabPromptTab('x = "it'), [["it\t"], "it"]);
   assert.deepEqual(matlabPromptTab("disp('it''s ze"), [["ze\t"], "ze"]);
+  // (a transpose with spaces before it, outside [ ] and { }: the next quote opens a literal (Codex on #5339); inside
+  // [ ] or { }, or after a statement's first word (command syntax), a spaced quote opens one)
+  assert.deepEqual(matlabPromptTab("disp(length('ab') ' + length('x "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("x = a ' + 'c "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("x = [a 'b "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("x = {1 'ab "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("disp 'hello "), [["\t"], ""]);
   // (outside a literal: a closed one, a transpose, a comment, or nothing typed)
-  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 "]) assert.equal(matlabPromptTab(line), null, line);
+  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze"]) assert.equal(matlabPromptTab(line), null, line);
 });

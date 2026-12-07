@@ -51,10 +51,13 @@ export function matlabPromptTab(line: string): [string[], string] | null {
   return inString(line.slice(0, line.length - word.length)) ? [[word + "\t"], word] : null;
 }
 
-// Whether the end of `s` is inside a '...' or "..." literal: a quote opens one where a value can't end before it
-// (after an identifier, a number, a closing bracket or a transpose, ' is the transpose); doubled quotes stay in.
+// Whether the end of `s` is inside a '...' or "..." literal; doubled quotes stay in. A ' is a transpose after a value
+// (an identifier, a number, a closing bracket, a transpose or a literal), with spaces between too, outside [ ] and
+// { } (MATLAB's rule; audit B1297: length('ab') ' is a transpose); inside [ ] or { }, a space before it starts a
+// literal, as does a space after a statement's first word (command syntax: disp 'x').
 function inString(s: string): boolean {
   let q: string | null = null;
+  const brackets: string[] = [];
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) {
@@ -62,8 +65,27 @@ function inString(s: string): boolean {
         if (s[i + 1] === q) i++;
         else q = null;
       }
-    } else if (c === '"' || (c === "'" && !/[\w)\]}.'"]/.test(s[i - 1] ?? " "))) q = c;
-    else if (c === "%") return false;
+      continue;
+    }
+    if (c === "%") return false;
+    if (c === "[" || c === "{" || c === "(") brackets.push(c);
+    else if (c === "]" || c === "}" || c === ")") brackets.pop();
+    if (c === '"') q = c;
+    else if (c === "'" && !transpose(s, i, brackets[brackets.length - 1])) q = c;
   }
   return q !== null;
+}
+
+// Whether the ' at s[i] is a transpose: a value before it, and no space before it where a space separates elements
+// ([ ] or { }) or makes a command (a statement's first word, then a space)
+function transpose(s: string, i: number, inner: string | undefined): boolean {
+  let j = i - 1;
+  while (j >= 0 && (s[j] === " " || s[j] === "\t")) j--;
+  if (j < 0 || !/[\w)\]}.'"]/.test(s[j])) return false;
+  if (j === i - 1) return true;
+  if (inner === "[" || inner === "{") return false;
+  // (a statement's first word, then a space: command syntax, disp 'x')
+  const word = /[A-Za-z]\w*$/.exec(s.slice(0, j + 1));
+  if (word && inner === undefined && /(^|[;,\n])\s*$/.test(s.slice(0, word.index))) return false;
+  return true;
 }
