@@ -198,7 +198,7 @@ print(s, s < 0)
 print(sympify("3**-1"), sympify("2**-2"), sympify("(-2)**-3"), sympify("3**-1") < Rational(1, 3), sympify("2**-2") == Rational(1, 4), sympify("x**-2"))
 print(Rational(1, 10) < Float(0.1), Float(0.1) > Rational(1, 10), Rational(1, 10) > Float(0.1), Float(0.1) < Rational(1, 10), Rational(1, 10) == Float(0.1))
 print(Rational(1, 10) < 0.1, 0.1 > Rational(1, 10), 0.1 < Rational(1, 10), sympify("0.1", rational=True) < sympify("0.1"))
-print(sympify("alpha + theta*mu"), sympify("x1 + delta"))
+print(sympify("alpha + theta*mu"), sympify("x1 + delta"), sympify(" True"), sympify("False"), sympify("None"))
 `);
   assert.equal(out, [
     "1/10 0.00100000000000000 1/1000 1/2 2",
@@ -214,7 +214,7 @@ print(sympify("alpha + theta*mu"), sympify("x1 + delta"))
     "1/3 1/4 -1/8 False True x**(-2)",
     "True True False False False",
     "True True False True",
-    "alpha + mu*theta delta + x1",
+    "alpha + mu*theta delta + x1 True False None",
     "",
   ].join("\n"));
 });
@@ -223,7 +223,7 @@ test("sympy: a comparison with a symbol and sympify of a function call are refus
   const out = py(`
 from sympy import sympify, Symbol
 for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I")**2, lambda: sympify("x + E"),
-          lambda: sympify("2*pi"), lambda: sympify("gamma + 1"), lambda: sympify("0**-1")):
+          lambda: sympify("2*pi"), lambda: sympify("gamma + 1"), lambda: sympify("0**-1"), lambda: sympify("x + True")):
     try:
         f()
     except NotImplementedError as e:
@@ -232,5 +232,5 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
   assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sin(...))",
     "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
-    "sympify of 0 to a negative power (SymPy's zoo)", ""].join("\n"));
+    "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });

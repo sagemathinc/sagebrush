@@ -362,6 +362,9 @@ def _sympify_str(text, rational):
     (-x**2 is -(x**2)) and groups to the right, as in Python."""
     import re
     src = text.strip().replace("^", "**")
+    # (True, False and None on their own are Python's, as SymPy reads them; in an expression, refused below)
+    if src in ("True", "False", "None"):
+        return {"True": True, "False": False, "None": None}[src]
     toks = re.findall(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)|([A-Za-z_]\w*)|(\*\*|[-+*/()]))", src)
     if "".join(n + w + o for n, w, o in toks) != re.sub(r"\s+", "", src) or not toks:
         raise SympifyError("Sympify of expression 'could not parse %r' failed" % text)
@@ -389,7 +392,7 @@ def _sympify_str(text, rational):
             if peek()[2] == "(":
                 raise NotImplementedError("sympify of a function call (%s(...)) is not part of Sagebrush's sympy, "
                                           "which covers %s" % (name, _COVERED))
-            if name in _RESERVED:
+            if name in _RESERVED or name in ("True", "False", "None"):
                 raise NotImplementedError("sympify of %r (a SymPy constant, function or class) is not part of "
                                           "Sagebrush's sympy, which covers %s" % (name, _COVERED))
             try:
