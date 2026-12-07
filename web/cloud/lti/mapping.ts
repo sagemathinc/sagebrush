@@ -19,7 +19,6 @@ export interface MappingEnv {
   ENV?: string;
   LTI_DB?: D1;
   LTI_AUDIT?: D1;
-  LTI_KEY?: string;
   MAPPING_BACKUP_KEY?: string;
   LTI_COURSE?: DurableObjectNamespace<{ eraseMember(memberRef: string, eraseId: string, personRef: string): Promise<{ ok: true } | { ok: false; code: string }> }>;
   /** the environment's outbound ceiling (§15.4) */

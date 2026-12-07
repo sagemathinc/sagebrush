@@ -4,7 +4,7 @@
 //   GET  /api/fleet/v1/fleet                         { fleet, aud }, or 404 no_fleet
 //   GET  /api/fleet/v1/chain[?after=<seq>]           the host route's page, from the core's one encoder
 //   POST /api/fleet/v1/chain                         append one device-chain entry; a genesis binds the fleet
-//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack }] }
+//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack, revoked, self_revocation }] }
 //   GET  /api/fleet/v1/hosts/<id>/grants[?before=<gen> | ?after=<gen>]   { grants, head }: the accepted lineage
 //   GET  /api/fleet/v1/hosts/<id>/candidates         { list }: the host's newest signed candidate list (sb.host-candidates.v1)
 //                                                    as stored, or 404 not_found (none, run out, or not this fleet's host)
@@ -192,14 +192,21 @@ export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: n
   return authTimeMs === reauthMs;
 }
 
-/** GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. */
+/**
+ * GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. Also the
+ * service's own view, unsigned: `revoked` (the pairing is revoked, by whatever path: the person's signed revocation,
+ * the host's own stop) and `self_revocation`, the receipt of the host's own stop (migration 0018: { gen, at_ms }) or null.
+ */
 async function hosts(db: D1, fleet: string): Promise<Response> {
-  const rows = (await db.prepare("SELECT h.host AS host, c.bytes AS cert," +
+  const rows = (await db.prepare("SELECT h.host AS host, c.bytes AS cert, h.revoked AS revoked," +
     " (SELECT r.bytes FROM fleet_revocations r WHERE r.fleet = h.fleet AND r.kind = 'host' AND r.id = h.host) AS revocation," +
-    " (SELECT MAX(g.gen) FROM fleet_grants g WHERE g.fleet = h.fleet AND g.host = h.host) AS grant_gen" +
-    " FROM fleet_hosts h LEFT JOIN fleet_host_certs c ON c.fleet = h.fleet AND c.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
-    .bind(fleet).all<{ host: string; cert: string | null; revocation: string | null; grant_gen: number | null }>()).results;
-  const out = JSON.stringify({ hosts: rows.map((r) => ({ host: r.host, cert: r.cert, revocation: r.revocation, grant_gen: r.grant_gen, ack: null })) });
+    " (SELECT MAX(g.gen) FROM fleet_grants g WHERE g.fleet = h.fleet AND g.host = h.host) AS grant_gen," +
+    " s.gen AS self_gen, s.at_ms AS self_at_ms" +
+    " FROM fleet_hosts h LEFT JOIN fleet_host_certs c ON c.fleet = h.fleet AND c.host = h.host" +
+    " LEFT JOIN fleet_host_self_revocations s ON s.fleet = h.fleet AND s.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
+    .bind(fleet).all<{ host: string; cert: string | null; revoked: number; revocation: string | null; grant_gen: number | null; self_gen: number | null; self_at_ms: number | null }>()).results;
+  const out = JSON.stringify({ hosts: rows.map((r) => ({ host: r.host, cert: r.cert, revocation: r.revocation, grant_gen: r.grant_gen, ack: null,
+    revoked: r.revoked === 1, self_revocation: r.self_gen === null ? null : { gen: r.self_gen, at_ms: r.self_at_ms } })) });
   // (measured on the built body, before anything is sent: over the cap is a store fault)
   if (utf8(out) > FLEET_HOSTS_BYTES) return bare(500);
   return new Response(out, { status: 200, headers: HEADERS });

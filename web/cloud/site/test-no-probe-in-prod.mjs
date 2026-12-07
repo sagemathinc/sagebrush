@@ -131,5 +131,12 @@ ok(reached(prod, "web/cloud/share/server.ts") && reached(prod, "web/cloud/sync/a
   const own = readFileSync(join(root, "web/cloud/share/server.ts"), "utf8");
   ok([...own.matchAll(/\bsetPlanSeam\b/g)].length === 1 && own.includes("export function setPlanSeam("), "share/server.ts names setPlanSeam once, its definition");
 }
+// the LTI tool's admin (web/cloud/site/src/admin/lti.ts, over the LTI_ADMIN service binding to its LtiAdmin entrypoint):
+// production binds none; DEV binds it only once the tool is deployed, and only inside its env branch
+{
+  const at = [...cfg.matchAll(/\bLTI_ADMIN\b/g)].map((m) => m.index);
+  ok(at.every((i) => i > envDev && i < envEnd), `the config names LTI_ADMIN only inside the dev env branch, if at all (${at.length} mention(s))`);
+  ok(prod.text.includes("/admin/lti") && dev.text.includes("/admin/lti"), "(control) both bundles have the admin page's LTI section (inert unless bound)");
+}
 console.log(`${count - failures}/${count} passed`);
 process.exit(failures ? 1 : 0);

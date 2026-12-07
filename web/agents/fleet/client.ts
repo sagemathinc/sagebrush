@@ -8,8 +8,10 @@
 // from the test's own server (fixtures.json next to the page), never from the page's bundle.
 
 /** One host as the service lists it: its certificate, revocation and latest ack as exact signed text (or null), and
- *  grant_gen, the highest generation the service accepted (unverified: the grants themselves come from grantsPage). */
-export type HostRow = Readonly<{ host: string; cert: string; revocation: string | null; grant_gen: number | null; ack: string | null }>;
+ *  grant_gen, the highest generation the service accepted (unverified: the grants themselves come from grantsPage).
+ *  revoked: the service's own unsigned view that the pairing is revoked by any path, the host's own stop included
+ *  (false from a service that doesn't send it). */
+export type HostRow = Readonly<{ host: string; cert: string; revocation: string | null; grant_gen: number | null; ack: string | null; revoked: boolean }>;
 /** A page of a host's accepted grants in generation order (gen below `before`, ending at the highest): their exact
  *  texts, and the host's head generation. */
 export type GrantsPage = Readonly<{ grants: readonly string[]; head: number }>;
@@ -147,8 +149,8 @@ function hostsOf(v: unknown): HostRow[] | null {
   if (v.hosts.length > HOSTS_MAX) throw new ServiceError("limit", 200);
   const rows = v.hosts;
   const gen = (v: unknown) => v === null || (typeof v === "number" && Number.isSafeInteger(v) && v > 0);
-  if (!rows.every((h) => isRec(h) && str(h.host) && str(h.cert) && strOrNull(h.revocation) && gen(h.grant_gen) && strOrNull(h.ack))) return null;
-  return rows.map((h: any) => ({ host: h.host, cert: h.cert, revocation: h.revocation, grant_gen: h.grant_gen, ack: h.ack }));
+  if (!rows.every((h) => isRec(h) && str(h.host) && str(h.cert) && strOrNull(h.revocation) && gen(h.grant_gen) && strOrNull(h.ack) && (h.revoked === undefined || typeof h.revoked === "boolean"))) return null;
+  return rows.map((h: any) => ({ host: h.host, cert: h.cert, revocation: h.revocation, grant_gen: h.grant_gen, ack: h.ack, revoked: h.revoked === true }));
 }
 /** A grants page in its agreed shape (at most 16 grants), or null. */
 function grantsOf(v: unknown): GrantsPage | null {

@@ -40,7 +40,7 @@ const enc = (s) => new TextEncoder().encode(s);
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) } }] }));
 const db = await mf.getD1Database("FLEET_DB");
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0019_fleet_host_liveness.sql"];
 for (const m of MIGRATIONS) for (const stmt of readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const one = async (sql, ...v) => (await all(sql, ...v))[0] ?? null;
@@ -165,6 +165,44 @@ let happy;
   ok(p.cache === "no-store", "H-10: no-store");
   ok(errorOf(await lookupAs(f.account, code)) === "not_found", "H-11: the code of an approved pairing finds nothing");
   happy = { f, h, pairing };
+}
+
+// ---- LV (migration 0019): a gpu-course host's own signed pairing requests refresh its liveness; a pair request for its
+// id under another key (anyone can sign one with a key of their own) doesn't
+{
+  const { f, h, pairing } = happy;
+  const old = NOW - 3_600_000;
+  const seen = async () => (await one("SELECT seen_ms FROM fleet_host_liveness WHERE host = ?1", h.host))?.seen_ms;
+  await db.prepare("INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) VALUES (?1, ?2, 'gpu-course', ?3)").bind(f.fleet, h.host, old).run();
+  ok((await pollOf(h, pairing)).json?.state === "approved" && (await seen()) > old, "LV-1: the host's poll of its approved pairing refreshes seen_ms");
+  await db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?1 WHERE host = ?2").bind(old, h.host).run();
+  ok((await ask(h)).status === 200 && (await seen()) > old, "LV-2: its pair request again, under its paired key, refreshes seen_ms");
+  await db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?1 WHERE host = ?2").bind(old, h.host).run();
+  const X = { ...h, K: await key() };
+  X.fingerprint = core.b64(await core.hostFingerprint(h.host, X.K.raw, h.encRaw));
+  X.body = () => ({ host: h.host, sign_key: core.b64(X.K.raw), enc_key: core.b64(h.encRaw), fingerprint: X.fingerprint, name: h.name });
+  await ask(X);
+  ok((await seen()) === old, "LV-3: a pair request for its id under another key refreshes nothing");
+  // (its pairing revoked: its own key's poll refreshes nothing either; restored after, for the rows below that use it)
+  await db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?1").bind(h.host).run();
+  await pollOf(h, pairing);
+  ok((await seen()) === old, "LV-4: a revoked pairing's own poll refreshes nothing");
+  await db.prepare("UPDATE fleet_hosts SET revoked = 0 WHERE host = ?1").bind(h.host).run();
+  await db.prepare("DELETE FROM fleet_host_liveness WHERE host = ?1").bind(h.host).run();
+}
+
+// ---- HC: a full fleet's approve says which cap it hit: its live hosts, or every row it has kept
+{
+  const f = await fleetOf();
+  const fill = async (n, revoked) => { for (let i = 0; i < n; i++) await db.prepare("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?3, ?4)").bind(core.newId(), f.fleet, core.b64(core.random(32)), revoked).run(); };
+  const approve = async () => { const { h, pairing } = await asked("lab-box"); return approveAs(f, { pairing, approval: await approvalOf(f, h, pairing), cert: await certOf(f, h) }); };
+  await fill(64, 0);
+  let r = await approve();
+  ok(r.json?.error === "limit" && r.json.cap === "live_hosts" && r.json.max === 64, "HC-1: 64 live hosts: limit, cap live_hosts, max 64", r.json);
+  await db.prepare("UPDATE fleet_hosts SET revoked = 1 WHERE fleet = ?1").bind(f.fleet).run();
+  await fill(256 - 64, 1);
+  r = await approve();
+  ok(r.json?.error === "limit" && r.json.cap === "host_rows" && r.json.max === 256, "HC-2: 256 rows, none live: limit, cap host_rows, max 256", r.json);
 }
 
 // ---- R: the request
