@@ -1189,51 +1189,71 @@ def _neg(x):
 
 
 def _gen_key(g):
-    """The order of generators: symbols and powers of a symbol by the
-    symbol's name and the exponent, then anything else."""
-    if g.is_symbol():
-        return (1, str(g), 1.0, 0)
-    if _opname(g) == "pow":
-        b, x = g.operands()
-        if b.is_symbol() and x.is_numeric():
-            v = _num(x)
-            return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
+    """The order of generators and of a product's factors: SymPy's sort key
+    (symbols by name and exponent, (X - 1) before (X + 2), (X*Y)**0.5 before
+    (X + 1), 2**(1/3) first), then anything without one by its text."""
     k = _expr_sort_key(g)
-    # (a sum or a power of one by SymPy's sort key, as its Mul orders them: (X - 1)*(X + 2), as -1 < 2)
-    return (2, k) if k is not None else (3, str(g))
+    return (1, k) if k is not None else (2, str(g))
+
+
+_KEY_CACHE = {}
 
 
 def _expr_sort_key(e):
-    """SymPy's default_sort_key of e, as _sort_key's, for sums too (their
-    terms in SymPy's order, as as_ordered_terms gives them) and products and
-    number powers of them; None for anything else."""
-    k = _sort_key(e)
-    if k is not None:
-        return k
-    coeff, expr = 1, e
-    if _kind(e) == "mul":
+    """SymPy's default_sort_key of e (Expr.sort_key: the class of e without
+    its numeric coefficient, its arguments' keys, the exponent's key, the
+    coefficient), for numbers, symbols, and sums, products and powers of
+    them; None for anything else (a function).  Memoized by e's form."""
+    r = repr(e)
+    if r in _KEY_CACHE:
+        return _KEY_CACHE[r]
+    if len(_KEY_CACHE) > 4096:
+        _KEY_CACHE.clear()
+    k = _expr_sort_key_of(e)
+    _KEY_CACHE[r] = k
+    return k
+
+
+def _expr_sort_key_of(e):
+    k = _kind(e)
+    if k == "num":
+        return _sort_key(e)
+    coeff, factors = 1, [e]
+    if k == "mul":
         factors = [f for f in e.operands() if _kind(f) != "num"]
         c = _mul_coeff(e)
         if c is not None:
             coeff = _sort_key(c)[3]
-        if len(factors) > 1:
-            ks = [_expr_sort_key(f) for f in factors]
-            if None in ks:
-                return None
-            return ((3, 0, "Mul"), (len(ks), tuple(sorted(ks))), _ONE_KEY, coeff)
-        expr = factors[0]
     x = _ONE_KEY
-    if _kind(expr) == "pow":
-        expr, ex = expr.operands()
-        if _kind(ex) != "num":
+    if len(factors) == 1:
+        expr = factors[0]
+        if _kind(expr) == "pow":
+            expr, ex = expr.operands()
+            x = _expr_sort_key(ex)
+            if x is None:
+                return None
+        kind = _kind(expr)
+        if kind in ("num", "sym"):
+            # (an atom: its name, 2**(1/3) by '2' as a Number, X by 'X')
+            cls = (1, 0, "Number") if kind == "num" else (2, 0, "Symbol")
+            return (cls, (1, (str(expr),)), x, coeff)
+        if kind == "add":
+            cls, args = (3, 1, "Add"), [_expr_sort_key(t) for t in _ordered_terms(expr)]
+        elif kind == "mul":
+            # (a product as a power's base keeps its numbers among its factors, as as_ordered_factors)
+            cls, args = (3, 0, "Mul"), _sorted_keys(expr.operands())
+        else:
             return None
-        x = _sort_key(ex)
-    if _kind(expr) != "add":
+    else:
+        cls, args = (3, 0, "Mul"), _sorted_keys(factors)
+    if args is None or None in args:
         return None
-    ks = [_expr_sort_key(t) for t in _ordered_terms(expr)]
-    if None in ks:
-        return None
-    return ((3, 1, "Add"), (len(ks), tuple(ks)), x, coeff)
+    return (cls, (len(args), tuple(args)), x, coeff)
+
+
+def _sorted_keys(factors):
+    ks = [_expr_sort_key(f) for f in factors]
+    return None if None in ks else sorted(ks)
 
 
 def _monomial(t):
@@ -1449,7 +1469,12 @@ class _Printer(object):
             cn, cd = c
         else:
             cn, cd = c, 1
-        nums = [self.factor_str(f) for f in num]
+        if self.latex and den and len(num) == 1 and _is_one(num[0][1]) and _is_one(cn):
+            # (a lone numerator needs no parentheses in \\frac, as SymPy's: \\frac{X + 1}{Y - 5}, as its
+            # denominator; rendered once)
+            nums = [self.expr(num[0][0])]
+        else:
+            nums = [self.factor_str(f) for f in num]
         if self.latex and len(den) == 1 and _is_one(den[0][1]) and cd == 1:
             dens = [self.expr(den[0][0])]
         else:
@@ -1457,10 +1482,6 @@ class _Printer(object):
         if cd != 1:
             dens.insert(0, str(cd))
         if self.latex:
-            if dens and len(num) == 1 and _is_one(num[0][1]) and _is_one(cn):
-                # (a lone numerator needs no parentheses in \\frac, as SymPy's: \\frac{X + 1}{Y - 5}, as its
-                # denominator)
-                nums = [self.expr(num[0][0])]
             parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
             n = " ".join(parts) if parts else "1"
             s = "\\frac{%s}{%s}" % (n, " ".join(dens)) if dens else n

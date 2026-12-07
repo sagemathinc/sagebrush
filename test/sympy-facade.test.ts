@@ -202,6 +202,14 @@ for e in ((X+2)*(X-1), (X+Y)*(X-Y), 3*(X+2)*(X-1), (X+2)**2*(X-1), (X-1)*X*(Y+1)
 for e in ((X + 1)/(Y - 5), 2*(X + 1)/Y, (X + 1)**2/(Y + 1), (X - 1)*(X + 2)/(Y + 3)):
     print(e._repr_latex_())
 print(Float(1e-5))
+from sympy import Integer, Rational
+from sympy.abc import Z
+for e in ((X*Y)**0.5*(X + 1), (X + 1)**Y*(Z + 1), (X**Y + 1)*(Y + 2), (X + 1)*Integer(2)**Rational(1, 3), Z*X**Y, (X + 1)**(Y + 1)*(X + 2)):
+    print(e)
+f = Y
+for _ in range(8):
+    f = (1 + f)/X
+print(f, f._repr_latex_())
 `);
   assert.equal(out, [
     "(X - 1)*(X + 2)",
@@ -219,6 +227,13 @@ print(Float(1e-5))
     "$\\displaystyle \\frac{\\left(X + 1\\right)^{2}}{Y + 1}$",
     "$\\displaystyle \\frac{\\left(X - 1\\right) \\left(X + 2\\right)}{Y + 3}$",
     "1.00000000000000e-5",
+    "(X*Y)**0.5*(X + 1)",
+    "(X + 1)**Y*(Z + 1)",
+    "(X**Y + 1)*(Y + 2)",
+    "2**(1/3)*(X + 1)",
+    "X**Y*Z",
+    "(X + 1)**(Y + 1)*(X + 2)",
+    "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (Y + 1)/X)/X)/X)/X)/X)/X)/X)/X $\\displaystyle \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{Y + 1}{X}}{X}}{X}}{X}}{X}}{X}}{X}}{X}$",
     "",
   ].join("\n"));
 });
