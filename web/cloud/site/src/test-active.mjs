@@ -70,7 +70,7 @@ async function start(script, dir) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
       ratelimits: { ACTIVE_LIMIT: { namespace_id: "9001", simple: { limit: 10, period: 60 } } },
-      bindings: { SESSION_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE, ADMIN_ACCOUNTS: ADMIN }, outboundService: cocalc }],
+      bindings: { SESSION_KEY, AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE, ADMIN_ACCOUNTS: ADMIN }, outboundService: cocalc }],
   }));
   const db = await mf.getD1Database("SHARE_DB");
   // (the share database's migrations in order, core's and web/cloud/share's merged, with this run's copy of 0008)
@@ -344,8 +344,10 @@ async function cases() {
 // ---- T-V1 and T-V.country: the admin view, as ADMIN_ACCOUNTS' admin with a fresh session
 async function asAdmin(T0) {
   const s = await devSession(ADMIN);
-  // (made the real sign-in's kind, 'legacy' with AUTH_PROVIDER unset: /admin never takes DEV's test sign-in)
-  await R.db.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(s.hash).run();
+  // (made the real sign-in's kind, a validated WorkOS session (AUTH_PROVIDER "workos"): /admin never takes DEV's test
+  // sign-in)
+  const t = Math.floor(Date.now() / 1000);
+  await R.db.prepare("UPDATE sessions SET kind = 'workos', validated = ?2, abs_expires = ?3 WHERE token_hash = ?1").bind(s.hash, t, t + 30 * 86400).run();
   // (the session is created on the share server's real clock, so its creation is pinned to a minute before T0, inside
   // the admin page's 12-hour freshness on its pinned clock)
   await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(T0 - 60, s.hash).run();
@@ -415,7 +417,7 @@ async function viewCases(T0) {
 const A1_GUARD = "WHERE a.account_id = ?1 AND a.deleting IS NULL AND (a.last_active IS NULL OR a.last_active < ?8)";
 // (the new-account count in /auth/dev's sign-in batch, the one these cases sign in through; a WorkOS sign-in's batch has
 // the same statement)
-const A4_NEW = "only while no account row exists yet)\n      db.prepare(\"INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 ";
+const A4_NEW_W = "ident.started) : []),\n      db.prepare(\"INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 ";
 const A1_EXISTS = "\n  AND EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?4)`;";
 const S_AUDIT_TRY = `  try {\n    viewId = Number((await db.prepare(SQL.AUDIT).bind(t, who.id, v.view, target, detail, null, null).first<{ id: number }>())!.id);\n  } catch {\n    return refuse(503, "the view couldn't be recorded, so nothing is shown");\n  }\n`;
 const CONTROLS = [
@@ -429,7 +431,8 @@ const CONTROLS = [
   ["K-2", [["H", A1_EXISTS, "\n  AND ?2 IS NOT NULL AND ?4 IS NOT NULL`;"]], ["T-A3.self"]],
   ["K-3", [["H", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6),", "SELECT ?5, 'account', 'all', 1, 1,"]], ["T-A1"]],
   ["K-4", [["H", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6), (a.last_active IS NULL OR a.last_active < ?7)", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6), 1"]], ["T-A1"]],
-  ["K-5", [["H", A4_NEW + "WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client)", A4_NEW + "WHERE ?2 IS NOT NULL ON CONFLICT (day, population, client)"]], ["T-A4", "T-A5"]],
+  // (K-5: the new-account count of a sign-in in WorkOS mode, this suite's mode, whose /auth/dev sign-ins take that path)
+  ["K-5", [["H", A4_NEW_W + "WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client)", A4_NEW_W + "WHERE ?2 IS NOT NULL ON CONFLICT (day, population, client)"]], ["T-A4", "T-A5"]],
   ["K-7m", [["A", '  if (req.method !== "POST") return no(405, { allow: "POST" }); // M-method\n', ""]], ["T-B1.method"]],
   ["K-7o", [["A", '  if (!env.SITE_ORIGIN || req.headers.get("origin") !== env.SITE_ORIGIN) return no(403); // M-origin\n', ""]], ["T-B1.origin"]],
   ["K-7s", [["A", '  if (req.headers.get("sec-fetch-site") !== "same-origin") return no(403); // M-site\n', ""]], ["T-B1.site"]],

@@ -43,9 +43,9 @@ export interface AdminHooks {
   beforeRead?: (view: string) => Promise<void>;
   beforeRender?: (view: string) => Promise<void>;
 }
-/** The one session kind /admin accepts: the deployment's real sign-in's ('workos', 'local', or the CoCalc sign-in's
- * 'legacy'), never DEV's test sign-in ('dev', which mints a session for any account its token's holder names). */
-export const adminKind = (env: AdminEnv) => (workosMode(env) ? "workos" : localMode(env) ? "local" : "legacy");
+/** The one session kind /admin accepts: the deployment's real sign-in's ('workos' or 'local'), never DEV's test
+ * sign-in ('dev', which mints a session for any account its token's holder names); with no sign-in provider, none. */
+export const adminKind = (env: AdminEnv): string | null => (workosMode(env) ? "workos" : localMode(env) ? "local" : null);
 /** Whether `id` is on ADMIN_ACCOUNTS: an exact match of one entry, the entries trimmed; an id that isn't a UUID never is. */
 export function isAdmin(env: AdminEnv, id: string): boolean {
   if (!UUID.test(id)) return false;

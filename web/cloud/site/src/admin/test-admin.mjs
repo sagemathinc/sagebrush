@@ -21,7 +21,7 @@ const require = createRequire(join(web, "site", "package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 const SITE = "https://sagebrush.test";
-const SESSION_KEY = "session-key", PURGE_KEY = "purge-key";
+const SESSION_KEY = "session-key";
 // (this deployment's admins: a fixed pool, one per admin() call; an entry with spaces round it; and an entry that holds
 // a non-admin's id inside it (NOT_ADMIN_INSIDE), so only an exact entry admits)
 const POOL = Array.from({ length: 48 }, (_, i) => `ad000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
@@ -72,7 +72,7 @@ const LISTS = { SYNC_TEST_ACCOUNTS: `${L_TEST}, f0000000-0000-4000-8000-00000000
 async function start(script, { admins = ADMIN_ACCOUNTS, unset = false } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB", "EMPTY_DB"], r2Buckets: ["SHARE_BUCKET"],
-      bindings: { SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ...(unset ? {} : { ADMIN_ACCOUNTS: admins }), ...LISTS } }],
+      bindings: { SESSION_KEY, AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ...(unset ? {} : { ADMIN_ACCOUNTS: admins }), ...LISTS } }],
   }));
   const db = await mf.getD1Database("SHARE_DB"), empty = await mf.getD1Database("EMPTY_DB");
   for (const { path: m } of shareMigrations())
@@ -105,11 +105,12 @@ async function signIn(account) {
   const token = sc.split(";")[0].split("=")[1];
   return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account };
 }
-/** a real sign-in's session for `account`: /auth/dev's session, made the CoCalc sign-in's kind ('legacy', this
- * deployment's real one with AUTH_PROVIDER unset), as no sign-in but /auth/dev runs here; /admin never takes 'dev' */
+/** a real sign-in's session for `account`: /auth/dev's session, made a validated WorkOS one (this deployment's real
+ * sign-in, AUTH_PROVIDER "workos"), as no sign-in but /auth/dev runs here; /admin never takes 'dev' */
 async function realSignIn(account) {
   const u = await signIn(account);
-  await R.db.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(u.hash).run();
+  const t = Math.floor(Date.now() / 1000);
+  await R.db.prepare("UPDATE sessions SET kind = 'workos', validated = ?2, abs_expires = ?3 WHERE token_hash = ?1").bind(u.hash, t, t + 30 * 86400).run();
   return u;
 }
 /** the next admin of the pool, signed in */
@@ -523,7 +524,7 @@ const MUTANTS = {
   C2: [["T1"], [["S", '.some((e) => e === id);', '.some((e) => e === id) || (env.ADMIN_ACCOUNTS ?? "").includes(id);']], ["T1.substring"]],
   C3: [["T1"], [["S", '.split(",").map((s) => s.trim()).some(', '.split(",").some(']], ["T1.trimmed"]],
   C4b: [["T1"], [["S", "who.kind !== adminKind(env) || ", ""]], ["T1.dev-session"]],
-  C4c: [["T1"], [["S", 'localMode(env) ? "local" : "legacy"', 'localMode(env) ? "local" : "dev"']], ["T1.ok", "T1.trimmed", "T1.dev-session", "T1.no-handoff"]],
+  C4c: [["T1"], [["S", 'workosMode(env) ? "workos" :', 'workosMode(env) ? "dev" :']], ["T1.ok", "T1.trimmed", "T1.dev-session", "T1.no-handoff"]],
   C10: [["T1"], [["S", 'await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});', ""]], ["T1.notlisted", "T1.dev-session"]],
   C18: [["T10"], [["S", '(env.ADMIN_ACCOUNTS ?? "")', "(env.ADMIN_ACCOUNTS ?? id)"]], ["T10.unset"]],
   C19: [["T10"], [["S", '(env.ADMIN_ACCOUNTS ?? "")', '(env.ADMIN_ACCOUNTS || id)']], ["T10.unset", "T10.empty"]],
