@@ -2636,6 +2636,14 @@ export function createNotebook(root, opts = {}) {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
         if ((busy.get(mine)?.seq ?? Infinity) <= seq) busy.delete(mine);
         if (mine.busyError && mine.busySeq <= seq) mine.busyError = null;
+        if (t && typeof t === "object" && t.policy === "ask") {
+          // (a store that asks rather than merges: a notebook opened from a cocalc.ai project, web/cocalc/store.js.
+          //  Nothing is merged and nothing is applied here; the page asks Overwrite / Reload / Cancel (the plan's
+          //  "changed on disk" rule) with the disk's document, and the store keeps this edit until it's answered)
+          if (lastJson === json) lastJson = null;
+          emit("diskChanged", t.conflict ?? null);
+          return;
+        }
         if (t && typeof t === "object" && t.conflict) {
           // (answered, not failed: an older failure of this notebook no longer stands; what it had is merged, or kept)
           saveSucceeded(mine, seq);
