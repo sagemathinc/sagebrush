@@ -896,27 +896,34 @@ function noteSize(n: DocNote, measure?: Measure, img?: ImageInfo): Box {
   return { w, h };
 }
 
-/** Whether a note's outline has half circles for ends (its corners' radius half its height, board.css's 999px). */
+/** Whether a note's outline has half circles for ends (board.css's 999px corners: of radius half its shorter side). */
 export const isRound = (shape?: string) => shape === "stadium" || shape === "circle";
-/** A stadium's or circle's side padding at its height h: board.css's 18 px up to 92 px tall, more above, so that its
- * text's box (h − 18 tall: 8 px of padding above and below it and the 1 px borders) has its corners inside the
- * half circles at its ends, of radius h/2, and no line is cut by them. */
-export const roundPad = (h: number) => Math.max(18, Math.ceil((h - 2 - Math.sqrt(Math.max(0, 36 * h - 324))) / 2));
-/** Whether a stadium's or circle's text fits within its ends at its size (measure: its height at a width, at 18 px of padding). */
+// (the side padding that keeps the corners of a note's text box (9 px in from its top and bottom: 8 px of padding and
+//  the border) inside corners of radius r: at least board.css's 18 px)
+const padFor = (r: number) => Math.max(18, Math.ceil(r - 1 - Math.sqrt(Math.max(0, 18 * r - 81))));
+/** A stadium's or circle's side padding at its size: no taller than wide, its ends half circles of radius h/2 beside
+ * its text, the padding they need (18 px up to 92 px tall, 58 px at 200); taller than wide (a width given, too
+ * narrow for its text), board.css's 18 px, its text's first and last lines cut by its round top and bottom as before,
+ * and `board check`'s warning. */
+export const roundPad = (w: number, h: number) => (h > w + 0.5 ? 18 : padFor(h / 2));
+/** Whether a stadium's or circle's text fits within its round ends at its size (measure: its height at a width, at
+ * 18 px of padding). */
 export const roundFits = (n: MeasuredNote, w: number, h: number, measure: Measure) =>
-  h <= w + 0.5 && Math.ceil(measure(n, Math.max(1, w - 2 * (roundPad(h) - 18)))) + 2 <= h + 0.5;
-// (a stadium or circle of no given height: as tall as its text is at the padding that height needs (roundPad); of no
-//  given width either, widened until it is no taller than wide and its text within its ends, up to 4 times as wide;
-//  a size given that cuts its text is `board check`'s warning)
+  padFor(Math.min(w, h) / 2) <= roundPad(w, h) && Math.ceil(measure(n, Math.max(1, w - 2 * (roundPad(w, h) - 18)))) + 2 <= h + 0.5;
+// (a stadium or circle of no given height: as tall as its text is at the padding that height needs (roundPad), if
+//  that is no taller than wide; of no given width either, widened until it is, up to 4 times as wide; else as tall as
+//  its text at 18 px, as any note, and a size given that cuts its text is `board check`'s warning)
 function roundSize(n: DocNote, measure: Measure, w0: number, grow: boolean): Box {
   for (let w = w0; ; w = Math.min(4 * w0, Math.ceil(w * 1.25))) {
-    let h = Math.max(60, Math.ceil(measure(n, w)) + 2), fits = false;
-    for (let i = 0; i < 8 && !fits; i++) {
-      const next = Math.max(60, Math.ceil(measure(n, Math.max(1, w - 2 * (roundPad(h) - 18)))) + 2);
-      if (next <= h) fits = true;
-      else h = next;
+    const plain = Math.max(60, Math.ceil(measure(n, w)) + 2);
+    let h = plain;
+    // (taller with more padding, more padding when taller: until it holds, or the note is taller than wide)
+    for (let i = 0; i < 8 && h <= w; i++) {
+      const next = Math.max(60, Math.ceil(measure(n, Math.max(1, w - 2 * (roundPad(w, h) - 18)))) + 2);
+      if (next <= h) return { w, h };
+      h = next;
     }
-    if (!grow || (fits && h <= w) || w >= 4 * w0) return { w, h };
+    if (!grow || w >= 4 * w0) return { w, h: h <= w && roundFits(n, w, h, measure) ? h : plain };
   }
 }
 

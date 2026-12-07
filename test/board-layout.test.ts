@@ -106,19 +106,25 @@ test("a stadium or circle of no given size: widened and padded until its text is
   const text = "x".repeat(400);
   const { items } = layout({ nodes: [
     { id: "long", text, shape: "stadium" }, { id: "round", text, shape: "circle" }, { id: "short", text: "short", shape: "stadium" },
-    { id: "rect", text }, { id: "given", text, shape: "stadium", w: 260, h: 260 }, { id: "wide", text, shape: "stadium", w: 300 },
+    { id: "rect", text }, { id: "given", text, shape: "stadium", w: 260, h: 260 }, { id: "wide", text, shape: "stadium", w: 300 }, { id: "narrow", text, shape: "stadium", w: 200 },
   ] } as any, measure);
   const it = (id: string) => at(items, id);
   for (const id of ["long", "round"]) {
     assert.ok(it(id).w > 260 && it(id).h <= it(id).w, `${id}: wider than 260 and no taller than wide`);
     assert.ok(roundFits({ text } as any, it(id).w, it(id).h, measure), `${id}: its text within its ends`);
-    assert.ok(roundPad(it(id).h) > 18, `${id}: padded more than 18 px at ${it(id).h} px tall`);
+    assert.ok(roundPad(it(id).w, it(id).h) > 18, `${id}: padded more than 18 px at ${it(id).h} px tall`);
   }
   assert.deepEqual([it("short").w, it("short").h], [260, 60], "a one-line stadium: as before");
   assert.deepEqual([it("rect").w, it("rect").h], [260, measure({ text }, 260) + 2], "a rectangle: as before");
   assert.deepEqual([it("given").w, it("given").h], [260, 260], "a size given: kept");
   assert.ok(!roundFits({ text } as any, 260, 260, measure), "…its text cut (board check's warning)");
-  assert.equal(it("wide").w, 300, "a width given: kept, its height grown with its padding");
-  // (the padding: board.css's 18 px up to 92 px tall; the text box's corners on the ends above)
-  assert.deepEqual([60, 92, 93, 200, 400].map(roundPad), [18, 18, 19, 58, 140]);
+  assert.equal(it("wide").w, 300, "a width given: kept");
+  // (a width given, too narrow for the text to fit within round ends: as tall as on a rectangle, at 18 px, not
+  //  padded taller and taller (once 200 × 3086); its text cut, board check's warning)
+  assert.deepEqual([it("narrow").w, it("narrow").h], [200, measure({ text }, 200) + 2], "a narrow width given: the height at 18 px");
+  assert.ok(!roundFits({ text } as any, 200, it("narrow").h, measure));
+  assert.equal(roundPad(200, it("narrow").h), 18, "…and drawn at 18 px");
+  // (the padding: board.css's 18 px up to 92 px tall; the text box's corners on the ends above; 18 taller than wide)
+  assert.deepEqual([60, 92, 93, 200, 400].map((h) => roundPad(400, h)), [18, 18, 19, 58, 140]);
+  assert.deepEqual([roundPad(200, 400), roundPad(200, 3000)], [18, 18]);
 });

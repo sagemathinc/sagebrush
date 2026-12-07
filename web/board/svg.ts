@@ -479,7 +479,7 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
   const walk = (ns: readonly any[] | undefined) => { for (const n of ns ?? []) { if (n?.kind === "group") walk(n.children); else if (n?.preview && n.code !== undefined) previews.set(n.id, n.preview); } };
   walk(v.nodes);
   notes.forEach((it, k) => {
-    const fill = esc(it.color ?? "#fff"), round = it.kind === "note" && isRound(it.shape), sp = round ? roundPad(it.h) : sidePad(it.shape), centered = !!it.shape;
+    const fill = esc(it.color ?? "#fff"), round = it.kind === "note" && isRound(it.shape), sp = round ? roundPad(it.w, it.h) : sidePad(it.shape), centered = !!it.shape;
     const preview = it.code !== undefined ? previews.get(it.id) : undefined;
     const c = content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, ref: it.ref, img: it.image, preview }, it.w - 2 * sp - 2);
     if (it.code !== undefined && !preview) left.add(previews.size ? "code's outputs (of the items with no stored preview)" : "code's outputs");

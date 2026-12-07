@@ -346,7 +346,12 @@ test("a stadium or circle whose round ends cut its text at the size it is given:
     { id: "free", title: "1. Idea", text, shape: "stadium" },
     { id: "g", kind: "group", children: [{ id: "given", title: "1. Idea", text, shape: "circle", w: 260, h: 260 }] },
     { id: "short", text: "Short", shape: "stadium", w: 120, h: 60 },
+    { id: "narrow", text, shape: "stadium", w: 200 },
     { id: "box", text, w: 260, h: 260 },
   ] };
-  assert.deepEqual(lines(JSON.stringify(doc)), ["warning nodes[1].children[0]: this circle's text doesn't fit within its round ends at 260 × 260, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider"]);
+  // (and one given a width only, too narrow: as tall as at 18 px of padding, as before, not padded taller and taller)
+  assert.deepEqual(lines(JSON.stringify(doc)), [
+    "warning nodes[1].children[0]: this circle's text doesn't fit within its round ends at 260 × 260, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider",
+    "warning nodes[3]: this stadium's text doesn't fit within its round ends at 200 × 203, so lines are cut: leave out `w` and `h` and the board sizes it to fit, or make it wider",
+  ]);
 });
