@@ -125,7 +125,7 @@ class FdServer:
             return self.conn.close(1009, "message too big")
         try:
             msg = strict_json(text)
-        except ValueError:
+        except (ValueError, RecursionError):  # (a line nested past the parser's depth too, as relay.py)
             return self.conn.close(1007, "malformed JSON")
         if not self.conn.paired:
             return self._hello(msg)
@@ -228,6 +228,13 @@ async def serve_fd(sock, cwd=None, port=None, caps=None):
                 return conn.close(1009, "message too big")
 
     reading = asyncio.ensure_future(read_lines())
+
+    def read_ended(task):
+        # (the reader ending with anything unexpected (from the parser, the gateway, anywhere under server.line) closes
+        #  the stream, so `done` is always set and the process always exits: never a kernel left hanging)
+        if not task.cancelled() and task.exception() is not None:
+            conn.close(1011, "internal error")
+    reading.add_done_callback(read_ended)
     await done.wait()
     reading.cancel()
     server.stop()

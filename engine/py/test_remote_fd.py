@@ -230,6 +230,60 @@ def test_framing_strict():
         k.end()
 
 
+def test_deep_nesting_closes_and_exits():
+    """A line nested past the JSON parser's depth (well within the frame bound) closes 1007 and the process exits,
+    before and after the hello; an unexpected error under the reader closes 1011, never a hang."""
+    for line in [b"[" * 100000 + b"\n"]:
+        k = Kernel()
+        try:
+            k.send_raw(line)
+            assert k.closed_with() == (1007, "malformed JSON")
+            assert k.wait() == 1
+        finally:
+            k.end()
+    if not need_node():
+        return
+    sg, k = Signer(), Kernel()
+    try:
+        k.send(hello(sg))
+        k.recv()
+        k.send_raw(b"[" * 100000 + b"\n")
+        assert k.closed_with() == (1007, "malformed JSON")
+        assert k.wait() == 1
+    finally:
+        k.end()
+        sg.close()
+
+
+def test_reader_failure_never_hangs():
+    """Any exception escaping the reader (here, the gateway's frame handler failing) closes 1011 and exits."""
+    sys.path.insert(0, PY)
+    import asyncio as _a
+    from sagebrush.remote import fd as F
+
+    async def run():
+        a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        orig = F.FdServer.line
+        F.FdServer.line = lambda self, text: (_ for _ in ()).throw(RuntimeError("boom"))
+        try:
+            task = _a.ensure_future(F.serve_fd(b))
+            a.sendall(b"{}\n")
+            code = await _a.wait_for(task, 20)
+        finally:
+            F.FdServer.line = orig
+        data = b""
+        a.settimeout(5)
+        while b"\n" not in data:
+            chunk = a.recv(65536)
+            if not chunk:
+                break
+            data += chunk
+        a.close()
+        return code, json.loads(data.split(b"\n")[0])
+    code, last = _a.run(run())
+    assert code == 1 and last == {"close": 1011, "reason": "internal error"}, (code, last)
+
+
 def test_host_end_and_stop():
     """The host ending its side closes 1000 and exits 0; SIGTERM closes 1001 and exits 1."""
     k = Kernel()
@@ -295,3 +349,11 @@ def test_lone_surrogate_output_stays_valid_utf8():
     finally:
         k.end()
         sg.close()
+
+
+if __name__ == "__main__":
+    for name, f in list(globals().items()):
+        if name.startswith("test_") and callable(f):
+            f()
+            print("ok", name)
+    print("all remote fd tests passed")
