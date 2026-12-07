@@ -1016,6 +1016,40 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
   assert.deepEqual([stacked.pin_group, stacked.full, stacked.census, stacked.engine_full], ["false", "true", "true", "true"]);
 });
 
+// (Codex on #5927: git quotes a name with a UTF-8 byte in its line output, "web/cocalc/caf\303\251.ipynb" in quotes, so an
+// anchored full-tier rule missed it and a light pull request stayed light.  Read NUL-separated, from a real repository:
+// a pull request and a push, the push's first commit (no before) too)
+test("a changed path with a UTF-8 name is classified by its own name, from a real git history", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-utf8-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  g("init", "-q");
+  writeFileSync(join(repo, "README.md"), "a\n");
+  g("add", "-A"); g("commit", "-q", "-m", "one");
+  const before = g("rev-parse", "HEAD");
+  g("update-ref", "refs/remotes/origin/master", before);
+  mkdirSync(join(repo, "web", "cocalc", "fixtures"), { recursive: true });
+  writeFileSync(join(repo, "web", "cocalc", "fixtures", "caf\u00e9.ipynb"), "{}\n");
+  g("add", "-A"); g("commit", "-q", "-m", "two");
+  const sha = g("rev-parse", "HEAD");
+  // (git's own line output quotes it: the form the rules never matched)
+  assert.match(g("diff", "--name-only", before, sha), /^"web\/cocalc\/fixtures\/caf\\303\\251\.ipynb"$/);
+  const run = (env: Record<string, string>) => {
+    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  const pr = run({ GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" });
+  assert.deepEqual([pr.files, pr.full, pr.pr_light], ["1", "true", "false"]);
+  assert.equal(run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: before }).files, "1");
+  const first = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: "0000000000000000000000000000000000000000" });
+  assert.equal(first.files, "1");
+});
+
 test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
   const g = (...args: string[]) => {
