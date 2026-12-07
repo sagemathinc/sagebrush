@@ -349,5 +349,17 @@ function session(opts = {}) {
     `a removal while the file's save was in flight and failed: ECONFLICT, theirs kept (${x.error})`);
 }
 
+// An operation given up (a Stop) while it waited on a lookup changes nothing: asked just before each change
+{
+  let stop = false;
+  const c = session({ cancelled: () => stop });
+  c.fs.put("/course/hw1/item.txt", "keep this");
+  const read = c.fs.read.bind(c.fs);
+  c.fs.read = async (p) => { stop = true; return read(p); };
+  const r = await c.req("openw", { path: "/course/hw1/item.txt", create: true, trunc: true, excl: false });
+  await c.port.settle();
+  ok(r.error !== undefined && dec(c.fs.get("/course/hw1/item.txt")) === "keep this" && c.port.pendingCount() === 0, `a truncating open given up during its lookup: refused, the file keeps its content (${r.error})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
