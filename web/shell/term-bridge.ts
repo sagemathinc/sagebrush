@@ -94,11 +94,17 @@ export function headerOk(h: Header): boolean {
 
 // ------------------------------------------------------------------ one command's file channel (r1 §4)
 
+/** What the file channel's handler uses of a run: a Terminal command's CommandPort, or a notebook's port onto a
+ * cocalc.ai project's files (web/project/project-port.ts). */
+export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
+  ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
+};
+
 type Slot = { path: string; fid: string; rev: number; bytes: Uint8Array } | null;
 type Entry = { kind: string; fid?: string; rev?: number; size?: number; updated?: number; path?: string };
 
 /** The handler of one command's PageChannel, over its run's port. `inflight` counts what it has started and not finished. */
-export function fileHandler(port: CommandPort) {
+export function fileHandler(port: FilePort) {
   let slot: Slot = null;
   let inflight = 0;
   const ws = () => port.ws();
