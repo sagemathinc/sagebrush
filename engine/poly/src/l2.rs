@@ -1588,6 +1588,8 @@ pub struct Report {
     pub rungs: Vec<(u8, f64)>,
     pub check: String,
     pub check_secs: f64,
+    /// per feeding stage, the rung that finished it (9: none did)
+    pub feed: Vec<u8>,
 }
 
 /// `l2` (or `l2_proof` when `wide`) with its report.
@@ -1860,7 +1862,7 @@ fn l2_run_metered(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report, m: &mut
     // starts from the basis the previous one reached. A rung's result is
     // returned only once it is proved reduced: by intervals, else exactly;
     // otherwise the next rung continues from it.
-    let mut basis = basis;
+    let mut basis = feed(basis, rep, m)?;
     for rung in 0..5u8 {
         let step = match rung {
             0 => rung_step(L2::<Fe>::new_fast(basis), rung, wide, rep, m),
@@ -1877,6 +1879,186 @@ fn l2_run_metered(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report, m: &mut
     }
     // the last rung stopped short, or its result was not proved reduced
     Err((Stop::Precision { k: 0 }, basis))
+}
+
+/// Gradual feeding's step: the bits of the wide column revealed at each
+/// stage. Measured on the integer-relation corpus (101 to 201 rows at 1500
+/// to 2500 digits): 24 to 64 bits are within a few percent of each other on
+/// 101 and 151 rows, and on 201 rows a step of 64 bits or more leaves twice
+/// as many stages beyond the rungs' precision.
+const FEED_STEP: u64 = 32;
+
+/// Feeding runs when the wide column has more than `FEED_STEP` bits a row
+/// (the reduced rows' entries have about its bits / d), and more than this.
+/// Measured on knapsacks of 10 to 100 rows and 150 to 3000 bits and the
+/// relation corpus: with fewer bits a row (80 rows of 216 bits, 60 of 150)
+/// the stages cost up to 2.7 times the direct reduction; with more, feeding
+/// is as fast or faster (up to 3 times, 201 rows of 2500 digits).
+const FEED_MIN_BITS: u64 = 4 * FEED_STEP;
+
+/// The wide column's bits above which feeding runs, for d rows.
+fn feed_min_bits(d: usize) -> u64 {
+    FEED_MIN_BITS.max(FEED_STEP.saturating_mul(d as u64))
+}
+
+/// Tuning (benchmarks): the feeding step in bits, 0 for `FEED_STEP`,
+/// u64::MAX for no feeding.
+#[cfg(any(test, feature = "bench"))]
+pub static FEED_STEP_TUNE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn feed_step() -> u64 {
+    #[cfg(any(test, feature = "bench"))]
+    {
+        let s = FEED_STEP_TUNE.load(std::sync::atomic::Ordering::Relaxed);
+        if s != 0 {
+            return s;
+        }
+    }
+    FEED_STEP
+}
+
+/// The column of the rows [I | a] or [a | I] (d rows, the identity d x d,
+/// one more column a), or None for any other shape.
+fn feed_column(basis: &[Vec<BigInt>]) -> Option<usize> {
+    let d = basis.len();
+    if d < 2 || basis.iter().any(|r| r.len() != d + 1) {
+        return None;
+    }
+    let one = BigInt::from(1u8);
+    let ident = |off: usize| basis.iter().enumerate().all(|(i, r)| r[off..off + d].iter().enumerate().all(|(j, x)| if i == j { *x == one } else { x.is_zero() }));
+    if ident(0) {
+        Some(d)
+    } else if ident(1) {
+        Some(0)
+    } else {
+        None
+    }
+}
+
+/// One feeding stage in one rung: how it ended and the rows it reached.
+fn stage_run<F: Flt>(mut st: L2<F>, m: &mut Meter<'_>) -> (Result<(), Stop>, Vec<Vec<BigInt>>) {
+    #[cfg(test)]
+    STAGE_RUNS.with(|c| c.set(c.get() + 1));
+    st.work_limit = m.left;
+    st.bits_cap = m.bits_cap;
+    let ran = st.run();
+    st.work = st.work.saturating_add(st.side.take());
+    m.left = m.left.saturating_sub(st.work);
+    (ran, st.into_basis())
+}
+
+/// Gradual feeding, for the rows [I | a] or [a | I] of an integer-relation
+/// or knapsack lattice whose column a is much wider than the reduced rows
+/// will be (Lehmer's idea, as in Novocin, Stehle and Villard's
+/// lift-and-reduce). Stage by stage, s falls by `FEED_STEP`: the rows
+/// [U | U (a >> s)] are reduced, U being the previous stage's transform
+/// (the identity block of its reduced rows, which are U' [I | a >> s] for a
+/// unimodular U'). Each stage reveals a few more bits of a to rows that are
+/// already reduced, so its row operations work on entries of a few limbs,
+/// where reducing [I | a] at once works on entries as wide as a. The rows
+/// given back are [U | U a]: the same lattice whatever the stages did (U is
+/// unimodular), reduced and proved by the rungs as any other input. So a
+/// stage needs no proof, and one that runs out of precision in every rung
+/// below the exact one still leaves a usable U.
+///
+/// The cap holds as in the rungs: a stage's rows are checked against it
+/// before it runs, and its row operations check theirs (`Stop::Bits`, for
+/// the exact LLL's fallback). The work, the stages' and the products U a',
+/// is debited from the meter (`Stop::Work`). On either stop the rows are
+/// dropped (an empty basis is returned with the stop: the budgeted caller
+/// drops what it gets, and the unbudgeted one has no limits).
+///
+/// Memory, within `l2_bytes` (every entry within the cap): U moves into a
+/// stage's rows and back, so beside what the rungs hold on a basis of this
+/// shape and cap, only a (d entries) is held, and while the next rows are
+/// built, a >> s (d more). The rows are built while no rung's state is
+/// alive (its term holds 2 d entries many times over); a stage's rungs hold
+/// no exact Gram matrix, whose term (d (d + 1) / 2 entries of 4 cap bits)
+/// holds a many times over.
+fn feed(basis: Vec<Vec<BigInt>>, rep: &mut Report, m: &mut Meter<'_>) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
+    let Some(col) = feed_column(&basis) else {
+        return Ok(basis);
+    };
+    let k = feed_step();
+    let abits = basis.iter().map(|r| r[col].bits()).max().unwrap_or(0);
+    let d = basis.len();
+    if k == u64::MAX || abits <= feed_min_bits(d).max(2 * k) {
+        return Ok(basis);
+    }
+    let t0 = clock::start();
+    let off = if col == 0 { 1 } else { 0 };
+    let mut a: Vec<BigInt> = Vec::with_capacity(d);
+    let mut u: Vec<Vec<BigInt>> = Vec::with_capacity(d);
+    for mut r in basis {
+        a.push(r.remove(col));
+        u.push(r);
+    }
+    // The rows [U | U (a >> sh)] (in the input's column order), or a stop:
+    // the products' work past what is left, or an entry past the cap.
+    let rows = |u: Vec<Vec<BigInt>>, sh: u64, m: &mut Meter<'_>| -> Result<Vec<Vec<BigInt>>, Stop> {
+        let at: Vec<BigInt> = if sh == 0 { a.clone() } else { a.iter().map(|x| x >> sh).collect() };
+        let la = at.iter().map(|x| crate::budget::limbs(x.bits())).max().unwrap_or(0);
+        let mut out = Vec::with_capacity(d);
+        for mut ui in u {
+            let lu = ui.iter().fold(0u64, |s, x| s.saturating_add(crate::budget::limbs(x.bits())));
+            let cost = lu.saturating_mul(la).saturating_add(d as u64);
+            if cost > m.left {
+                m.left = 0;
+                return Err(Stop::Work);
+            }
+            m.left -= cost;
+            let mut c = BigInt::zero();
+            for (x, y) in ui.iter().zip(&at) {
+                if !x.is_zero() && !y.is_zero() {
+                    c += x * y;
+                }
+            }
+            let bits = c.bits();
+            if bits > m.bits_cap {
+                return Err(Stop::Bits { bits });
+            }
+            ui.insert(if off == 1 { 0 } else { d }, c);
+            out.push(ui);
+        }
+        Ok(out)
+    };
+    let mut sh = abits - k;
+    while sh > 0 {
+        let mut b = rows(u, sh, m).map_err(|e| (e, Vec::new()))?;
+        let mut fin = 9u8;
+        for rung in 0..4u8 {
+            let (ran, out) = match rung {
+                0 => stage_run(L2::<Fe>::new_fast(b), m),
+                1 => stage_run(L2::<Fe>::new(b, false), m),
+                2 => stage_run(L2::<Dd>::new_fast(b), m),
+                _ => stage_run(L2::<Dd>::new(b, false), m),
+            };
+            b = out;
+            match ran {
+                Ok(()) => {
+                    fin = rung;
+                    break;
+                }
+                Err(e @ (Stop::Work | Stop::Bits { .. })) => return Err((e, Vec::new())),
+                // precision ran out (or the rung saw a row as dependent,
+                // which [U | U a'] never is): the next rung goes on from the
+                // rows reached, and after the last, so does the next stage
+                Err(_) => {}
+            }
+        }
+        rep.feed.push(fin);
+        u = b
+            .into_iter()
+            .map(|mut r| {
+                r.remove(if off == 1 { 0 } else { d });
+                r
+            })
+            .collect();
+        sh = sh.saturating_sub(k);
+    }
+    let out = rows(u, 0, m).map_err(|e| (e, Vec::new()))?;
+    rep.rungs.push((9, clock::secs(&t0)));
+    Ok(out)
 }
 
 enum Step {
@@ -1972,6 +2154,8 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
 
 #[cfg(test)]
 thread_local! {
+    /// feeding stages' rung runs (test counter)
+    static STAGE_RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// limb operations the row operations and Gram updates actually did
     static ACTUAL_LIMB_OPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// exact dot products the double-double rung fell back to
@@ -2444,6 +2628,7 @@ mod tests {
         let k30 = knap(30, 150);
         let k25 = knap(25, 120);
         let k22 = knap(22, 130);
+        let k16 = knap(16, 900);
         let mut tri = |d: usize, bits: u64| -> Vec<Vec<BigInt>> {
             (0..d).map(|i| (0..d).map(|j| if j < i { big(bits) } else if j == i { big(bits + 8) } else { BigInt::zero() }).collect()).collect()
         };
@@ -2455,6 +2640,7 @@ mod tests {
         // to another stage fails the test)
         let cases = [
             ("knapsack d20 (53-bit)", k20, ProofPath::Default, "53"),
+            ("knapsack d16, 900 bits (fed, then any check)", k16, ProofPath::Default, ""),
             ("knapsack d60 (double-word)", k60, ProofPath::Default, "dw"),
             ("triangular d12, 1000 bits (from the rows)", t12, ProofPath::Default, "dw-rows"),
             ("knapsack d30 (multi-double)", k30, ProofPath::MultiDouble, "md"),
@@ -2477,6 +2663,7 @@ mod tests {
             drop(held);
             assert_eq!(r.map_err(|e| e.what), Ok(d), "{name}");
             let by = rep.check.rsplit(';').next().unwrap_or("");
+            assert_eq!(!rep.feed.is_empty(), name.contains("fed"), "{name}: feeding");
             let ok = if stage == "dw" { by == "dw" } else if stage == "p" { by.starts_with('p') } else { by.starts_with(stage) };
             assert!(ok, "{name}: proved by {:?}, expected {stage}", rep.check);
             let bound = b.peak() as i64;
@@ -2659,5 +2846,112 @@ mod tests {
             let r = l2(m.clone()).map_err(|e| e.0).unwrap();
             assert_eq!(certify(&m, &r, (51, 100), (99, 100)), Ok(()), "d {d} bits {bits}");
         }
+    }
+
+    /// Rows [a | I] with a of exactly `bits` bits (top bit set), the signs
+    /// alternating; or [I | a] when `last`.
+    fn bordered(d: usize, bits: u64, last: bool, seed: &mut u64) -> Vec<Vec<BigInt>> {
+        let mut m = knapsack(d, bits as usize, seed);
+        for (i, r) in m.iter_mut().enumerate() {
+            let mut x = std::mem::take(&mut r[0]) | (BigInt::from(1u8) << (bits - 1) as usize);
+            if i % 2 == 1 {
+                x = -x;
+            }
+            r[0] = x;
+            if last {
+                r.rotate_left(1);
+            }
+        }
+        m
+    }
+
+    /// Feeding's rows are a reduced basis of the input's lattice, certified
+    /// exactly (the same lattice: exact transforms both ways), for the wide
+    /// column first or last, with negative entries, and with the stages that
+    /// the step implies.
+    #[test]
+    fn feeding_gives_a_certified_basis_of_the_same_lattice() {
+        let mut seed = 0x6665_6564_696e_6731u64;
+        for (d, bits, last) in [(20usize, 1000u64, false), (24, 900, true), (12, 32 * 12 + 1, true), (30, 1200, false)] {
+            let m = bordered(d, bits, last, &mut seed);
+            let (r, rep) = l2_report(m.clone(), false);
+            let out = r.map_err(|e| e.0).unwrap();
+            assert_eq!(rep.feed.len() as u64, (bits - FEED_STEP).div_ceil(FEED_STEP), "d {d}, {bits} bits: the stages");
+            assert!(rep.rungs.iter().any(|(k, _)| *k == 9), "d {d}: feeding reported");
+            assert_eq!(certify(&m, &out, (51, 100), (99, 100)), Ok(()), "d {d}, {bits} bits, last {last}");
+        }
+    }
+
+    /// Feeding runs only on rows [I | a] or [a | I] with one column of more
+    /// than `feed_min_bits` bits (32 a row, 128 at least).
+    #[test]
+    fn feeding_runs_only_on_identity_bordered_rows_with_a_wide_column() {
+        let mut seed = 0x6f6e_6c79_7769_6465u64;
+        assert_eq!((feed_min_bits(2), feed_min_bits(4), feed_min_bits(5), feed_min_bits(10)), (128, 128, 160, 320));
+        let at_min = bordered(10, feed_min_bits(10), false, &mut seed);
+        let past_min = bordered(10, feed_min_bits(10) + 1, false, &mut seed);
+        let small_past_min = bordered(3, 129, true, &mut seed);
+        let mut two_cols = bordered(10, 400, true, &mut seed);
+        for r in two_cols.iter_mut() {
+            r.push(BigInt::from(3u8));
+        }
+        let mut not_identity = bordered(10, 400, true, &mut seed);
+        not_identity[3][3] = BigInt::from(2u8);
+        let mut off_diagonal = bordered(10, 400, false, &mut seed);
+        off_diagonal[2][5] = BigInt::from(1u8);
+        for (name, m, feeds) in [("at the minimum", at_min, false), ("one bit past it", past_min, true), ("3 rows, one bit past 128", small_past_min, true), ("two wide columns", two_cols, false), ("a 2 on the diagonal", not_identity, false), ("an off-diagonal 1", off_diagonal, false)] {
+            let (r, rep) = l2_report(m.clone(), false);
+            let out = r.map_err(|e| e.0).unwrap();
+            assert_eq!(!rep.feed.is_empty(), feeds, "{name}");
+            assert_eq!(certify(&m, &out, (51, 100), (99, 100)), Ok(()), "{name}");
+        }
+    }
+
+    /// The products U (a >> s) are debited before they are computed, and
+    /// their entries checked against the cap, before any stage runs: one limb
+    /// operation short of the first rows' cost stops the call with no stage
+    /// run, and so does a cap below the first rows' entries (32 bits).
+    #[test]
+    fn feeding_debits_the_products_and_checks_the_cap_before_a_stage() {
+        let mut seed = 0x7072_6f64_7563_7473u64;
+        let m = bordered(8, 500, true, &mut seed);
+        let d = m.len() as u64;
+        // the first rows' cost: U = I (each row one entry of 1 bit, the rest
+        // zero) times a >> s (32 bits), plus d a row
+        let first: u64 = (0..d).map(|i| (0..d).map(|j| crate::budget::limbs((i == j) as u64)).sum::<u64>() * crate::budget::limbs(32) + d).sum();
+        let meter = |left: u64, cap: u64| Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None };
+        for (left, cap, stop_before, why) in [(first - 1, u64::MAX, true, "work"), (first, u64::MAX, false, "work"), (u64::MAX, 31, true, "cap"), (u64::MAX, 32, false, "cap")] {
+            STAGE_RUNS.with(|c| c.set(0));
+            let mut mt = meter(left, cap);
+            let r = feed(m.clone(), &mut Report::default(), &mut mt);
+            let ran = STAGE_RUNS.with(|c| c.get());
+            if stop_before {
+                assert_eq!(ran, 0, "{why}, left {left}, cap {cap}: a stage ran");
+                match r {
+                    Err((Stop::Work, rows)) if why == "work" => assert!(rows.is_empty()),
+                    Err((Stop::Bits { bits: 32 }, rows)) if why == "cap" => assert!(rows.is_empty()),
+                    other => panic!("{why}: expected a stop, got {:?}", other.map(|v| v.len()).map_err(|e| e.0)),
+                }
+            } else {
+                assert!(ran > 0, "{why}, left {left}, cap {cap}: no stage ran");
+            }
+        }
+    }
+
+    /// Within a budget, the work feeding does is debited and its limit ends
+    /// the call (a refusal, not a fallback), with nothing left reserved.
+    #[test]
+    fn feeding_work_limit_refuses_the_call() {
+        use crate::budget::{Budget, Limits};
+        let mut seed = 0x776f_726b_6c69_6d74u64;
+        let m = bordered(16, 800, false, &mut seed);
+        let cap = 800 + 64;
+        let b = Budget::new(Limits { work: 20_000, ..Limits::UNLIMITED });
+        match l2_budgeted_typed(&b, m, cap) {
+            Err(L2Err::Refused(e)) => assert_eq!(e.what, "l2 work", "{e}"),
+            other => panic!("expected the work refusal, got {:?}", other.map(|v| v.len())),
+        }
+        assert_eq!(b.live(), 0);
+        assert_eq!(b.work_left(), 0, "the work done was debited");
     }
 }
