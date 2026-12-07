@@ -685,240 +685,240 @@
       }
     },
     "SNS-line-000": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-000",
         "warnings": []
       }
     },
     "SNS-line-001": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-001",
         "warnings": []
       }
     },
     "SNS-line-002": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-002",
         "warnings": []
       }
     },
     "SNS-line-003": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-003",
         "warnings": []
       }
     },
     "SNS-line-004": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-004",
         "warnings": []
       }
     },
     "SNS-line-005": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-005",
         "warnings": []
       }
     },
     "SNS-line-006": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-006",
         "warnings": []
       }
     },
     "SNS-line-007": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-007",
         "warnings": []
       }
     },
     "SNS-line-008": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-008",
         "warnings": []
       }
     },
     "SNS-line-009": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-009",
         "warnings": []
       }
     },
     "SNS-line-010": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-010",
         "warnings": []
       }
     },
     "SNS-line-011": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-011",
         "warnings": []
       }
     },
     "SNS-line-012": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-012",
         "warnings": []
       }
     },
     "SNS-line-013": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-013",
         "warnings": []
       }
     },
     "SNS-line-014": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-014",
         "warnings": []
       }
     },
     "SNS-line-015": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-015",
         "warnings": []
       }
     },
     "SNS-line-016": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-016",
         "warnings": []
       }
     },
     "SNS-line-017": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-017",
         "warnings": []
       }
     },
     "SNS-line-018": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-018",
         "warnings": []
       }
     },
     "SNS-line-019": {
-      "reason": "Sagebrush's seaborn subset (#3812) refuses this function by name (seaborn.lineplot with repeated x values (its mean and confidence band)); a gap, not a wrong value.",
+      "reason": "Sagebrush's matplotlib has no Axes.lines yet, which this driver's artist observation reads; the plot is drawn but not observed here, a gap in observing, not a wrong value (lineplot's lines, error bands and legends are checked against seaborn 0.13.2 in seaborn-geometry).",
       "observed": {
         "error": {
-          "class": "NotImplementedError",
-          "message": "seaborn.lineplot with repeated x values (its mean and confidence band) is not in Sagebrush yet (what is: set, set_theme, set_style, set_context, set_palette, color_palette, despine, reset_defaults, reset_orig, histplot, displot, kdeplot, stripplot, swarmplot, boxplot, violinplot, barplot, lineplot, scatterplot, relplot, FacetGrid, jointplot, heatmap, load_dataset, get_dataset_names)",
-          "phase": "setup"
+          "class": "AttributeError",
+          "message": "'Axes' object has no attribute 'lines': matplotlib's Axes.lines is not in Sagebrush yet (to find what is: sagebrush --search lines --mode python, or the search box)",
+          "phase": "observation"
         },
         "id": "SNS-line-019",
         "warnings": []

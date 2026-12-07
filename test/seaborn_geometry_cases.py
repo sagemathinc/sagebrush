@@ -17,6 +17,17 @@ TIPS = pd.DataFrame({
     "size": [2, 3, 2, 4, 2, 1, 4, 3, 2, 4, 2, 3],
 })
 LINE = pd.DataFrame({"x": [1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3], "y": [0.3, 1.7, 2.2, 5.0, 4.1, 3.3, 2.0, 1.1, 7.0, 6.1, 6.9]})
+LINE["g"] = list("abababababa")
+DOTS = pd.DataFrame({
+    "time": [0, 0, 0, 0, 20, 20, 20, 20, 40, 40, 40, 40] * 2,
+    "rate": [30.5, 32.0, 28.25, 35.0, 40.0, 38.5, 44.0, 41.25, 39.0, 36.5, 47.0, 45.5,
+             25.0, 27.5, 31.0, 22.5, 33.0, 30.25, 36.0, 34.5, 29.0, 31.5, 38.0, 35.25],
+    "choice": ["T1", "T2"] * 12,
+    "coherence": [0.0, 0.0, 3.2, 3.2, 0.0, 0.0, 3.2, 3.2, 0.0, 0.0, 3.2, 3.2,
+                  6.4, 6.4, 12.8, 12.8, 6.4, 6.4, 12.8, 12.8, 6.4, 6.4, 12.8, 12.8],
+    "align": ["dots"] * 12 + ["sacc"] * 12,
+    "unit": [0, 1, 2, 3] * 6,
+})
 '''
 
 ORACLE_PRELUDE = r'''
@@ -97,6 +108,40 @@ def relgeom(g):
     return {"shape": list(g.axes.shape), "facets": facets,
             "legend": None if lg is None else {"title": lg.get_title().get_text(), "texts": [t.get_text() for t in lg.get_texts()],
                                                "handles": hs}}
+def _dashes(l):
+    d = l._dash_pattern[1]
+    return None if d is None else [float(v) for v in d]
+def _bands(ax):
+    # (each error band as (x, low, high) at each x it covers: its outline's least and greatest y there)
+    out = []
+    for c in ax.collections:
+        if type(c).__name__ not in ("FillBetweenPolyCollection", "PolyCollection"):
+            continue
+        v = np.asarray(c.get_paths()[0].vertices, dtype=float) if c.get_paths() else np.zeros((0, 2))
+        xs = sorted(set(v[:, 0].tolist()))
+        out.append([[x, float(v[v[:, 0] == x, 1].min()), float(v[v[:, 0] == x, 1].max())] for x in xs])
+    return out
+def _lines_of(ax):
+    return [{"x": np.asarray(l.get_xdata(), dtype=float).tolist(), "y": np.asarray(l.get_ydata(), dtype=float).tolist(),
+             "color": [float(v) for v in matplotlib.colors.to_rgba(l.get_color())], "lw": float(l.get_linewidth()),
+             "dash": _dashes(l), "marker": str(l.get_marker())}
+            for l in ax.lines if len(l.get_xdata())]
+def _lhandles(lg):
+    # (a variable's row: seaborn's invisible handle, copied by the legend as a line of no width and no marker)
+    return None if lg is None else [{"title": True} if h.get_linewidth() == 0 and str(h.get_marker()) in ("", "None") else
+                                    {"lw": float(h.get_linewidth()), "dash": _dashes(h), "marker": str(h.get_marker()),
+                                     "color": [float(v) for v in matplotlib.colors.to_rgba(h.get_color())]}
+                                    for h in lg.legend_handles]
+def lines2(ax):
+    # (a line plot: its lines (dashes in points, as drawn), error bands, axes and legend)
+    lg = ax.get_legend()
+    return {"lines": _lines_of(ax), "bands": _bands(ax), "frame": frame(ax), "legend": legend(ax), "handles": _lhandles(lg)}
+def rellines(g):
+    lg = g.legend
+    return {"facets": [{"lines": _lines_of(ax), "bands": _bands(ax), "frame": frame(ax), "title": ax.get_title()}
+                       for ax in g.axes.flat],
+            "legend": None if lg is None else {"title": lg.get_title().get_text(),
+                                               "texts": [t.get_text() for t in lg.get_texts()], "handles": _lhandles(lg)}}
 def legface(ax):
     # (each legend marker's face color, its alpha the marker's own if it has one, as drawn)
     out = []
@@ -261,6 +306,41 @@ def relgeom(g):
     return {"shape": list(g.axes.shape), "facets": facets,
             "legend": None if lg is None else {"title": lg.get_title().get_text(), "texts": [t.get_text() for t in lg.get_texts()],
                                                "handles": hs}}
+def _dashes(p):
+    d = p.options.get("dash")
+    return None if not d else [float(v) / PT for v in str(d).split(",")]
+def _bands(ax):
+    out = []
+    for p in _kind(ax, "Polygon"):
+        pts = [(x, y) for x, y in zip(p.xs, p.ys) if x is not None and y is not None and math.isfinite(x) and math.isfinite(y)]
+        xs = sorted(set(x for x, _ in pts))
+        out.append([[x, min(y for a, y in pts if a == x), max(y for a, y in pts if a == x)] for x in xs])
+    return out
+def _lines_of(ax):
+    return [{"x": [float(v) for v in p.xs], "y": [float(v) for v in p.ys], "color": _rgba(p.options.get("color")),
+             "lw": p.options.get("thickness", 1.5 * PT) / PT, "dash": _dashes(p), "marker": str(p.options.get("marker") or "None")}
+            for p in _kind(ax, "Line") if len(p.xs)]
+def _lhandles(lg):
+    if lg is None:
+        return None
+    out = []
+    for h in lg.legend_handles:
+        o = h._prim.options
+        if type(h._prim).__name__ == "Points":
+            out.append({"title": True})
+        else:
+            out.append({"lw": o.get("thickness", 1.5 * PT) / PT, "dash": _dashes(h._prim), "marker": str(o.get("marker") or "None"),
+                        "color": _rgba(o.get("color"))})
+    return out
+def lines2(ax):
+    lg = ax.get_legend()
+    return {"lines": _lines_of(ax), "bands": _bands(ax), "frame": frame(ax), "legend": legend(ax), "handles": _lhandles(lg)}
+def rellines(g):
+    lg = g.legend
+    return {"facets": [{"lines": _lines_of(ax), "bands": _bands(ax), "frame": frame(ax), "title": ax.get_title()}
+                       for ax in g.axes.flat],
+            "legend": None if lg is None else {"title": lg.get_title().get_text(),
+                                               "texts": [t.get_text() for t in lg.get_texts()], "handles": _lhandles(lg)}}
 def legface(ax):
     return [_rgba(h._prim.options["color"]) for h in ax.get_legend().legend_handles]
 '''
@@ -597,5 +677,40 @@ out = relgeom(g)
     ('relplot-unshared', r'''
 g = sns.relplot(data=TIPS, x="bill", y="tip", col="time", facet_kws={"sharex": False, "sharey": False})
 out = relgeom(g)
+'''),
+    ('line-agg-hue-style', r'''
+ax = sns.lineplot(data=LINE, x="x", y="y", hue="g", style="g", seed=0)
+out = lines2(ax)
+'''),
+    ('line-agg-ci-default', r'''
+ax = sns.lineplot(data=DOTS, x="time", y="rate", seed=3)
+out = lines2(ax)
+'''),
+    ('line-sd-markers', r'''
+ax = sns.lineplot(data=DOTS, x="time", y="rate", hue="choice", style="align", markers=True, dashes=False, errorbar="sd")
+out = lines2(ax)
+'''),
+    ('line-size-num-style', r'''
+ax = sns.lineplot(data=DOTS, x="time", y="rate", size="coherence", style="choice", errorbar=None)
+out = lines2(ax)
+'''),
+    ('line-units', r'''
+ax = sns.lineplot(data=DOTS, x="time", y="rate", units="unit", estimator=None, hue="align")
+out = lines2(ax)
+'''),
+    ('line-estimator-none-pi', r'''
+ax = sns.lineplot(data=LINE, x="x", y="y", estimator=None, color="r", linewidth=2.5)
+ax2 = plt.figure().add_subplot()
+sns.lineplot(data=LINE, x="x", y="y", errorbar=("pi", 50), estimator="median", ax=ax2)
+out = {"a": lines2(ax), "b": lines2(ax2)}
+'''),
+    ('line-hue-num-brief', r'''
+ax = sns.lineplot(data=DOTS, x="time", y="rate", hue="coherence", errorbar=None, legend="brief")
+out = lines2(ax)
+'''),
+    ('relplot-line-front-page', r'''
+g = sns.relplot(data=DOTS, kind="line", x="time", y="rate", col="align", hue="choice", size="coherence", style="choice",
+                facet_kws=dict(sharex=False), errorbar=None)
+out = rellines(g)
 '''),
 ]
