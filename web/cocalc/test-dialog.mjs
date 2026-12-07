@@ -28,14 +28,14 @@ const click = async (root, label) => { const b = buttons(root).find((x) => x.tex
 
 const nb = (src) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "c1", cell_type: "code", source: src, metadata: {}, outputs: [], execution_count: null }] }, null, 1);
 function setup() {
-  let text = nb("x = 1"), ver = 1, failWrite = null;
+  let text = nb("x = 1"), ver = 1, failWrite = null, gone = false;
   const created = new Map();
   const sha = (s) => "h" + s.length + ":" + s.slice(-12);
   const version = () => ({ size: text.length, mtime_ns: String(ver), ino: 1 });
   const files = {
-    versions: async (ps) => ps.map((path) => ({ path, ...version() })),
-    read: async () => ({ bytes: new TextEncoder().encode(text), version: version(), sha256: sha(text) }),
-    writeIfUnchanged: async (p, b, base) => { if (failWrite) { const e = failWrite; failWrite = null; throw e; } if (base !== sha(text)) throw Object.assign(new Error("c"), { code: "CONFLICT" }); text = new TextDecoder().decode(b); ver++; return { version: version(), sha256: sha(text) }; },
+    versions: async (ps) => ps.map((path) => (gone ? { path, missing: true } : { path, ...version() })),
+    read: async () => gone ? Promise.reject(Object.assign(new Error("gone"), { code: "NOT_FOUND" })) : ({ bytes: new TextEncoder().encode(text), version: version(), sha256: sha(text) }),
+    writeIfUnchanged: async (p, b, base) => { if (gone) throw Object.assign(new Error("gone"), { code: "NOT_FOUND" }); if (failWrite) { const e = failWrite; failWrite = null; throw e; } if (base !== sha(text)) throw Object.assign(new Error("c"), { code: "CONFLICT" }); text = new TextDecoder().decode(b); ver++; return { version: version(), sha256: sha(text) }; },
     create: async (p, b) => { if (created.has(p)) throw Object.assign(new Error("e"), { code: "EEXIST" }); created.set(p, new TextDecoder().decode(b)); return { version: { size: 1, mtime_ns: "1", ino: 2 }, sha256: "x" }; },
   };
   const env = { now: () => 0, setTimeout: () => ({}), clearTimeout: () => {}, hidden: () => false, onVisibility: () => () => {} };
@@ -45,7 +45,7 @@ function setup() {
   const notebook = { snapshot: () => current, applyRemote: (d, keep) => { applied.push({ d, keep }); current = d; } };
   const doc = fakeDoc();
   const root = doc.createElement("div");
-  return { files, store, notebook, root, doc, applied, created, get text() { return text; }, set text(v) { text = v; ver++; }, set failWrite(e) { failWrite = e; } };
+  return { files, store, notebook, root, doc, applied, created, get text() { return text; }, set text(v) { text = v; ver++; }, set failWrite(e) { failWrite = e; }, set gone(v) { gone = v; } };
 }
 async function conflicted(t) {
   await t.store.load();
@@ -136,6 +136,28 @@ async function conflicted(t) {
   t.text = nb("theirs again");
   await t.store.check();
   ok(t.root.children.length === 1, "a later change on disk opens it again");
+}
+
+// the review's second round, 5 and 6: the file deleted while asking: Reload and Overwrite off, Save as copy still works
+{
+  const t = setup(); await conflicted(t);
+  t.gone = true;
+  await t.store.check();
+  const b = (l) => buttons(t.root).find((x) => x.textContent.startsWith(l));
+  ok(b("Reload").disabled && b("Overwrite").disabled && /deleted or renamed/.test(all(t.root).map((e) => e.textContent).join(" ")), "R2-5: the file gone: Reload and Overwrite disabled, said so");
+  await click(t.root, "Overwrite");
+  await click(t.root, "Save as copy");
+  ok(t.applied.length === 0 && /mine/.test(t.created.get(t.copied) ?? ""), "R2-6: nothing reloaded; Save as copy still makes the copy");
+}
+// a review's backlog item: Cancel, then Save as copy, then a change on disk: the choices again
+{
+  const t = setup(); await conflicted(t);
+  await click(t.root, "Cancel");
+  await click(t.root, "Save as copy");
+  ok(t.root.children.length === 0, "Cancel then Save as copy: closed");
+  t.text = nb("theirs again");
+  await t.store.check();
+  ok(t.root.children.length === 1, "a later change on disk shows the choices again");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

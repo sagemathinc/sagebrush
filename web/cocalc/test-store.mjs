@@ -36,6 +36,7 @@ function project(text, { size } = {}) {
     },
     writeIfUnchanged: async (path, bytes, baseSha) => {
       p.calls.push("write");
+      if (p.missing) throw Object.assign(new Error("gone"), { code: "NOT_FOUND" });
       if (p.fail.write?.length) { const f = p.fail.write.shift(); if (f.land) { p.text = new TextDecoder().decode(bytes); p.ver++; } throw f.err; }
       if (baseSha !== sha(p.text)) throw Object.assign(new Error("conflict"), { code: "CONFLICT", version: version() });
       p.text = new TextDecoder().decode(bytes); p.ver++; p.writes.push(p.text);
@@ -512,9 +513,9 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
 function memKv(failPut = false) {
   const m = new Map();
   // (update: one step, as IndexedDB's one transaction; onKeys: a hook that can hold a listing, for interleavings)
-  const kv = { m, onKeys: null, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
+  const kv = { m, onKeys: null, beforeUpdate: null, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
     keys: async (pre) => { const ks = [...m.keys()].filter((k) => k.startsWith(pre)); if (kv.onKeys) await kv.onKeys(pre); return ks; },
-    update: async (k, f) => { const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
+    update: async (k, f) => { if (kv.beforeUpdate) await kv.beforeUpdate(k); const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
   return kv;
 }
 async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false } = {}) {
@@ -915,6 +916,90 @@ for (const cancel of [true, false]) {
   t.p.edit(nb("theirs"));
   await t.c.advance(1000);
   ok((await p)?.policy === "ask" && t.p.count("write") === 1 && /theirs/.test(t.p.text), "a retry finds the file changed: asked, nothing written over it");
+  t.store.close();
+}
+
+// ---- the review's second round
+// R2-1: a queued save waiting its gap when the file changes outside: asked, the outside edit kept, nothing reloaded
+{
+  const t = await openWithDrafts(memKv());
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; await g.gate; } return w(...a); };
+  t.store.markEdited();
+  const p1 = t.store.save(docOf("one")); await t.c.settle();
+  t.store.markEdited(); t.store.markEdited();
+  g.release(); await p1;
+  const p2 = t.store.save(docOf("two")); await t.c.advance(MIN_GAP); await p2;
+  const p3 = t.store.save(docOf("three")); await t.c.settle();
+  t.p.edit(nb("outside")); await t.store.check();
+  await t.c.advance(MIN_GAP * 2);
+  ok((await p3)?.policy === "ask" && /outside/.test(t.p.text) && t.docs.length === 0 && t.store.state === "diskChanged", "R2-1: the waiting save asks; the outside edit stays; nothing reloaded over it");
+  t.store.close();
+}
+// R2-2: a matching read decided while the project moves (storage paused mid-cleanup): the copy survives and is offered
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged"); t.p.edit(nb("older backup"));
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.at(-1)?.recovery.some((o) => o.entry.doc.cells[0].code === "mine"), "R2-2: a move during the cleanup: the copy kept and offered");
+  t.store.close();
+}
+// R2-4: a lost reply, then a verifying read answered from before a move: not saved; asked about the backup
+for (const [code, sameRev] of [["OFFLINE", false], ["CONFLICT", false], ["OFFLINE", true]]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.p.fail.write = [{ land: true, err: Object.assign(new Error("lost"), { code }) }];
+  const g = gated(), r = t.p.files.read;
+  let hold = true;
+  t.p.files.read = async (path) => { const x = await r(path); if (hold) { hold = false; await g.gate; } return x; };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine"));
+  await t.c.settle(); await t.c.advance(code === "OFFLINE" ? 1000 : 0);
+  ok(t.p.count("read") === 2, `R2-4 (${code}): the verifying read is out when the project moves`);
+  // (sameRev: the move's event before its revision is seen: the event alone counts)
+  if (!sameRev) t.s.rev = "r2";
+  t.s.emit("placementChanged"); t.p.edit(nb("older backup"));
+  g.release(); await t.c.settle(); await t.c.advance(0);
+  ok(t.store.unsynced() && t.store.state === "diskChanged" && (await pending(t.c, p))?.policy === "ask", `R2-4 (${code}): the old read isn't taken as saved; asked about the backup`);
+  ok(!(await kv.get(t.drafts.recoveryKey)) && (await kv.get(t.drafts.key))?.doc.cells[0].code === "mine", `R2-4 (${code}): no copy credited to the new placement; the draft kept`);
+  t.store.close();
+}
+// R2-5 / R2-6: held, then the file deleted: no Reload, the draft kept; Overwrite says NOT_FOUND at once
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.hold();
+  t.p.missing = true; await t.c.advance(CHECK_VISIBLE_MS);
+  ok(t.store.reload() === null && t.store.state === "held" && t.store.unsynced() && (await kv.get(t.drafts.key))?.doc.cells[0].code === "mine", "R2-5: the file gone: Reload gives nothing; held; the draft kept");
+  let code = null;
+  const calls = t.p.calls.length;
+  try { await pending(t.c, t.store.overwrite(docOf("mine"))); } catch (e) { code = e.code; }
+  ok(code === "NOT_FOUND" && t.p.calls.length === calls && t.store.diskText !== null, "R2-6: Overwrite of a deleted file rejects with NOT_FOUND at once, nothing sent, the base kept");
+  t.store.close();
+}
+// R2-6: a save that finds the file deleted is told, not left waiting
+{
+  const t = await open();
+  t.p.missing = true;
+  t.store.markEdited();
+  let code = null;
+  try { await pending(t.c, t.store.save(docOf("x"))); } catch (e) { code = e.code; }
+  ok(code === "NOT_FOUND" && t.store.state === "missing" && t.store.unsynced(), "R2-6: a save to a deleted file rejects NOT_FOUND; the edit kept");
+  t.store.markEdited();
+  code = null;
+  const calls = t.p.calls.length;
+  try { await pending(t.c, t.store.save(docOf("y"))); } catch (e) { code = e.code; }
+  ok(code === "NOT_FOUND" && t.p.calls.length === calls, "R2-6: a later save while it's gone: told at once, nothing sent");
   t.store.close();
 }
 

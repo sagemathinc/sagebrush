@@ -63,15 +63,16 @@ export class Drafts {
   /** A read of the file: records confirmations on recovery copies whose save it matches, deletes the ones now confirmed,
    *  and returns the copies a non-matching read leaves unconfirmed elsewhere (for the page to offer).  `sha` null (a
    *  read without a checksum, or one whose placement changed while it was out): nothing is confirmed, every copy is
-   *  offered. */
-  observedRead(sha, placement) {
+   *  offered.  `current()`, the placement now: checked again as each copy is decided, so a move while this runs
+   *  confirms nothing (a Codex review). */
+  observedRead(sha, placement, current = () => placement) {
     return this.run(async () => {
       const offers = [];
       for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
         let offer = null;
         await update(this.kv, key, (e) => {
           if (e?.kind !== "recovery") return undefined;
-          if (!sha || e.savedSha !== sha) { offer = { key, entry: e }; return undefined; }
+          if (!sha || e.savedSha !== sha || current() !== placement) { offer = { key, entry: e }; return undefined; }
           const n = { ...e, confirmations: [...(e.confirmations ?? []), { placement, at: this.now() }] };
           return this.confirmed(n, placement) ? null : n;
         });

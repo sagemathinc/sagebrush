@@ -13,6 +13,7 @@ const MESSAGES = {
   changed: "This file changed on disk since you opened it.",
   host: "The file in the project isn't the version you last saved here (the project was moved or restored).",
   unreadable: "The file on disk can't be read as a notebook (changed in another program?).",
+  missing: "This file was deleted or renamed in CoCalc. Save as copy keeps your changes.",
 };
 
 /**
@@ -33,9 +34,10 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
   const say = () => {
     const d = store.lastDisk;
     const p = store.problem ?? "";
-    text.textContent = /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
+    text.textContent = d?.missing ? MESSAGES.missing : /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
     detail.textContent = store.state === "held" ? "Saving is paused for this file until you choose." : "Your changes since then are kept until you choose.";
-    reload.disabled = !d || d.doc === null; // (never "reload" a file that isn't a notebook)
+    reload.disabled = !d || d.doc === null; // (never "reload" a file that isn't a notebook, or one that's gone)
+    overwrite.disabled = !d || !!d.missing;
   };
   const button = (label, f) => {
     const b = doc.createElement("button");
@@ -50,7 +52,7 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
   };
   let closed = false;
   const close = () => { if (closed) return; closed = true; off(); box.remove(); onClose(); };
-  button("Overwrite", async () => {
+  const overwrite = button("Overwrite", async () => {
     // (a failed write leaves the question, and the dialog, with every choice: the button's catch says why)
     const r = await store.overwrite(notebook.snapshot());
     if (r && typeof r === "object" && r.policy === "ask") return say(); // (changed again: the dialog stays)
@@ -85,7 +87,8 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
 export function watchDiskChanged(o) {
   let open = null;
   const off = o.store.onState(({ state }) => {
-    if (state !== "diskChanged" || open) return;
+    // (also "held": after Cancel then Save as copy, a later change on disk shows the choices again)
+    if ((state !== "diskChanged" && state !== "held") || open) return;
     // (however it closes (answered, Save as copy, closed by the page), the next change on disk opens one again)
     open = diskChangedDialog({ ...o, onClose: () => { open = null; o.onClose?.(); } });
   });

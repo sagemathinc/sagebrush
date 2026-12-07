@@ -29,6 +29,10 @@ export const MIN_WRITE_GAP_MS = 5_000;
 
 const HELD = "Not saving: this file changed on disk. Choose Overwrite, Reload or Save as copy.";
 const CHANGED = "This file changed on disk since you opened it.";
+const GONE = "This file was deleted or renamed in CoCalc. Your changes are kept here.";
+// (the disk version while asking, once the file is gone: nothing to reload, nothing to overwrite)
+const MISSING = Object.freeze({ text: null, key: null, sha256: null, doc: null, missing: true });
+const notFound = () => Object.assign(new Error("the file was deleted or renamed in CoCalc"), { code: "NOT_FOUND" });
 const versionKey = (v) => (v && !v.missing ? `${v.size}:${v.mtime_ns}:${v.ino}` : null);
 const decode = (bytes) => (typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
 
@@ -62,6 +66,8 @@ export class CocalcProjectStore {
     //  and reconnect never end it; only Overwrite, Reload or Save as copy do; and whether the file as last known is a
     //  write of ours, so a save of any other document is sent even when no edit was counted since)
     this.asking = null; this.askProblem = null; this.wrote = false;
+    // (placement changes seen so far: a read or a write reply that began before one confirms nothing)
+    this.moves = 0;
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -106,8 +112,10 @@ export class CocalcProjectStore {
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || text === this.diskText)) return Promise.resolve("saved");
     this.keepDraft(doc);
     this.pending = { doc, text, gen: this.editGen };
-    // (already asking or held: the edit is kept, and the answer is at once the same question)
+    // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and
+    //  said at once, never a save left waiting)
     if (this.asking) return Promise.resolve(this.askResult());
+    if (this.state === "missing") return Promise.reject(notFound());
     return new Promise((resolve, reject) => {
       this.waiters.push({ resolve, reject, gen: this.editGen });
       this.pump();
@@ -143,12 +151,12 @@ export class CocalcProjectStore {
   }
 
   // (a read of the file whose sha is `sha`, started on placement `at`: recovery copies record or drop; non-matching ones
-  //  are offered; on open, other tabs' unsaved drafts too.  A read without a checksum, or whose placement changed while
-  //  it was out, confirms nothing: every copy is offered instead)
+  //  are offered; on open, other tabs' unsaved drafts too.  A read without a checksum confirms nothing (every copy is
+  //  offered); nor does one whose placement isn't the current one when each copy is decided (drafts.js))
   async observed(sha, opening = false, at = this.placement()) {
     if (!this.drafts) return;
     try {
-      const recovery = await this.drafts.observedRead(at === this.placement() ? sha ?? null : null, at);
+      const recovery = await this.drafts.observedRead(sha ?? null, at, () => this.placement());
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
     } catch {}
@@ -158,7 +166,8 @@ export class CocalcProjectStore {
    *  store's error ({code}) otherwise. */
   async push() {
     const conflict = () => Object.assign(new Error("the file changed on disk"), { code: "CONFLICT" });
-    if (this.asking && this.unsynced()) throw conflict();
+    if (this.asking && this.unsynced()) throw this.lastDisk?.missing ? notFound() : conflict();
+    if (this.state === "missing" && this.unsynced()) throw notFound();
     if (this.pending) { this.env.clearTimeout(this.writeTimer); this.writeTimer = null; this.lastWrite = -Infinity; }
     const p = this.pending || this.inflight ? new Promise((resolve, reject) => this.waiters.push({ resolve, reject, gen: this.editGen })) : null;
     if (p) { this.pump(true); const r = await p; if (r && typeof r === "object" && r.policy === "ask") throw conflict(); }
@@ -190,13 +199,14 @@ export class CocalcProjectStore {
     this.setState("saving");
     if (this.verifyBeforeRetry || this.hostChanged || !this.diskSha) {
       // (after a transport error or a host change, re-read first: annex §1.8, D3)
-      const at = this.placement();
+      const at = this.placement(), moves = this.moves;
       let r;
       try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen); }
       if (this.closed) return;
+      this.observed(r.sha256, false, at);
+      if (this.movedSince(at, moves)) { this.inflight = null; return this.notVerified(text, gen); }
       const disk = decode(r.bytes);
       this.verifyBeforeRetry = false;
-      this.observed(r.sha256, false, at);
       if (disk === text) { this.inflight = null; this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.hostChanged = false; this.lastError = null; this.wrote = true; return this.landed(gen, "saved"); }
       if (disk !== this.diskText) { this.inflight = null; return this.writeFailed(Object.assign(new Error("changed"), { code: "CONFLICT" }), text, gen); }
       // (never a compare-and-swap against no checksum: fail closed, keep the edit, and try again later)
@@ -204,7 +214,7 @@ export class CocalcProjectStore {
       this.diskSha = r.sha256;
       this.hostChanged = false;
     }
-    const at = this.placement();
+    const at = this.placement(), moves = this.moves;
     let reply;
     try {
       reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
@@ -217,20 +227,27 @@ export class CocalcProjectStore {
     this.inflight = null;
     if (this.closed) return;
     this.writeBackoff = 0; this.serverWait = false; this.lastError = null;
-    if (this.hostChanged || this.placement() !== at) {
-      // (the project moved while the write was out: it landed on the old placement, which may not be the one serving
-      //  the file now (an older backup).  Not taken as saved: the edit stays unsynced, its draft kept, the file is
-      //  re-read, and a version other than ours asks (annex D3, a Codex review))
-      this.hostChanged = true; this.verifyBeforeRetry = true;
-      this.requeue(text, gen);
-      this.restoreState();
-      this.checkSoon(0);
-      return this.pump();
-    }
+    // (the project moved while the write was out: it landed on the old placement, which may not be the one serving the
+    //  file now (an older backup).  Not taken as saved: the edit stays unsynced, its draft kept, the file is re-read,
+    //  and a version other than ours asks (annex D3, a Codex review))
+    if (this.hostChanged || this.movedSince(at, moves)) return this.notVerified(text, gen);
     this.diskText = text; this.diskSha = reply.sha256; this.diskKey = versionKey(reply.version); this.readPlacement = this.placement();
     this.hostChanged = false; this.wrote = true;
     this.landed(gen, "saved");
     this.checkSoon(0); // (a check right after our own push: plan §2.6)
+  }
+
+  // (whether the project's placement changed since `at` / `moves` were taken)
+  movedSince(at, moves) { return this.moves !== moves || this.placement() !== at; }
+  // (a write, or a read verifying one, that the project answered from before a move: nothing it says is taken as saved;
+  //  the edit stays unsynced, its draft kept, and the file is re-read on the new placement first, where a version
+  //  other than ours asks)
+  notVerified(text, gen) {
+    this.hostChanged = true; this.verifyBeforeRetry = true;
+    this.requeue(text, gen);
+    this.restoreState();
+    this.checkSoon(0);
+    return this.pump();
   }
 
   // (a write that didn't land: annex §1.5's table)
@@ -245,17 +262,19 @@ export class CocalcProjectStore {
       //  counts as on the wire until this read is answered, so a newer save waits for it and an older conflict is never
       //  answered after a newer write: a Codex review)
       this.inflight = { text, gen };
-      const at = this.placement();
+      const at = this.placement(), moves = this.moves;
       let r;
       try { r = await this.files.read(this.path); } catch (e2) {
         this.inflight = null;
         if (this.closed) return;
-        if (e2?.code === "NOT_FOUND") { this.requeue(text, gen); return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
+        // (gone: the edit kept, and every save waiting is told, never left pending: a Codex review)
+        if (e2?.code === "NOT_FOUND") { this.requeue(text, gen); this.setState("missing", GONE); return this.rejectWaiters(notFound()); }
         this.requeue(text, gen); this.writeBackoff = Math.min(this.writeBackoff ? this.writeBackoff * 2 : 1000, BACKOFF_MAX_MS); return this.pump();
       }
       this.inflight = null;
       if (this.closed) return;
       this.observed(r.sha256, false, at);
+      if (this.movedSince(at, moves)) return this.notVerified(text, gen);
       const disk = decode(r.bytes);
       if (disk === text) {
         this.diskText = text; this.diskSha = r.sha256; this.diskKey = versionKey(r.version); this.lastError = null; this.wrote = true;
@@ -295,6 +314,7 @@ export class CocalcProjectStore {
   overwrite(doc) {
     const d = this.diskSeen();
     if (!d) return Promise.reject(new Error("nothing to overwrite"));
+    if (d.missing) return Promise.reject(notFound()); // (the file is gone: nothing to write over; Save as copy remains)
     this.adopt(d);
     this.editGen++;
     this.setState("dirty");
@@ -302,7 +322,10 @@ export class CocalcProjectStore {
     this.pump(true);
     // (a write that fails (disk full, archived): the question stands, with every choice still there: a Codex review)
     return p.catch((e) => {
-      if (!this.asking && !this.closed) { this.lastDisk = d; this.ask("diskChanged", "Not overwritten: the save failed. Your changes are kept here.", d); }
+      if (!this.asking && !this.closed) {
+        const now = e?.code === "NOT_FOUND" ? MISSING : d;
+        this.lastDisk = now; this.ask("diskChanged", now.missing ? GONE : "Not overwritten: the save failed. Your changes are kept here.", now);
+      }
       throw e;
     });
   }
@@ -384,7 +407,7 @@ export class CocalcProjectStore {
   runStarted() { this.running++; }
   runEnded() { this.running = Math.max(0, this.running - 1); }
   /** Whether anything here isn't in the project's file. */
-  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0; }
+  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null; }
 
   close() {
     this.closed = true; this.epoch++;
@@ -403,7 +426,7 @@ export class CocalcProjectStore {
     if (s?.on) {
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
-      this.offs.push(s.on("placementChanged", () => { this.hostChanged = true; this.drafts?.placementChanged(this.placement()).catch(() => {}); this.checkSoon(0); }));
+      this.offs.push(s.on("placementChanged", () => { this.moves++; this.hostChanged = true; this.drafts?.placementChanged(this.placement()).catch(() => {}); this.checkSoon(0); }));
     }
     this.schedule();
   }
@@ -439,7 +462,12 @@ export class CocalcProjectStore {
     }
     // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
     if (this.stale(epoch)) return;
-    if (!v || v.missing) { this.backoff = 0; return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
+    if (!v || v.missing) {
+      this.backoff = 0;
+      // (asking or held: the question stays, about a file that's gone now: no Reload, no Overwrite; Save as copy remains)
+      if (this.asking) { if (!this.lastDisk?.missing) { this.askProblem = GONE; this.setState(this.asking, GONE, MISSING); } return; }
+      return this.setState("missing", GONE);
+    }
     // (unchanged: the version last read, or, while asking or held, the one asked about (a review note))
     if (versionKey(v) === (this.asking ? this.lastDisk?.key : this.diskKey)) {
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
