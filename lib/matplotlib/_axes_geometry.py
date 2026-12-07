@@ -377,7 +377,12 @@ def ticklabels(ax, a):
         texts = _mpl_log_format(pos, lo, hi)
     else:
         texts = _mpl_labels(pos, lo, hi)
-    rot = float(ax._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
+    strfmt = ax._opts.get(a + "tick_strfmt")
+    if strfmt is not None and labs is None and seq is None:
+        # (a colorbar's format=: its formatter's labels for the ticks, set or the locator's)
+        from _graphics import _strfmt_labels
+        texts = _strfmt_labels(strfmt, pos)
+    rot = float(ax._opts.get(a + "tick_rotation") or 0)
     return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
 
 

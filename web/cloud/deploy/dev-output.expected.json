@@ -191,6 +191,10 @@
     "type": "text",
     "value": "admin"
    },
+   "ADMIN_ACCOUNTS": {
+    "type": "text",
+    "value": "789c0bf5-f63c-4b9f-981b-5965921775ad"
+   },
    "RELAY_HMAC": {
     "type": "secret"
    },

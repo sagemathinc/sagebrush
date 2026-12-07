@@ -454,6 +454,9 @@ and shading (`cbook._array_perimeter`, `art3d._generate_normals`, `_shade_colors
 `plot_surface`, `plot_wireframe`, autoscaling (`auto_scale_xyz`, `autoscale_view`) and depth order; and
 `lib/_graphics.py`'s `mpl_ticks(three_d=True)` the 3-D step of `MaxNLocator._raw_ticks`. The changes
 made: rewritten in plain Python without NumPy, for a vertical z axis and linear scales only.
+`lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
+set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
+stacked; rewritten in plain Python.
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.

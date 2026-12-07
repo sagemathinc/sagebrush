@@ -26,15 +26,6 @@ export function refusal(status: number, why: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Sagebrush admin</title></head><body><p>${esc(status)}: ${esc(why)}</p></body></html>`;
 }
 
-/** §1.8 step 1: no valid grant for this session: confirm with 2FA on cocalc.ai (no data, one link onward). */
-export function confirm2fa(start: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Sagebrush admin</title></head><body><p>The admin page needs a fresh confirmation with two-factor authentication on cocalc.ai (it lasts 10 minutes).</p><p><a href="${esc(start)}">Confirm with 2FA on cocalc.ai</a></p></body></html>`;
-}
-/** §1.8 step 1: the account has no 2FA: no data and no link onward. */
-export function setup2fa(): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Sagebrush admin</title></head><body><p>Turn on two-factor authentication in your cocalc.ai account settings, then come back.</p></body></html>`;
-}
-
 type Row = Record<string, unknown>;
 /** A sign-in provider's name, from an identity's issuer (its URL), never the subject. */
 const provider = (issuer: unknown) => { const s = String(issuer ?? ""); return /workos/i.test(s) ? "WorkOS" : s === "dev" || s.startsWith("dev:") ? "dev sign-in" : s ? s.replace(/^https?:\/\//, "").split("/")[0] : "–"; };

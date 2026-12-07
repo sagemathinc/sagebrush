@@ -492,10 +492,11 @@ try {
   const refusedOp = { status: "DONE", error: { errors: [{ code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated for project sagebrush-pretest. Use of images from project debian-cloud is prohibited.` }] } };
   // (a fake Compute API: checks 1-3 and 4 refused as designed; check 5 as `five` says; every call recorded)
   const fake = (five = {}) => {
-    const calls = [], vms = new Map();
+    const calls = [], vms = new Map(), posts = [];
     let polls = 0, cancelled = false;
-    const api = async (method, path) => {
+    const api = async (method, path, body) => {
       calls.push(`${method} ${path}`);
+      if (method === "POST") posts.push(body);
       const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
       if (method === "POST" && path === `/zones/${Z}/instances`) {
         if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
@@ -513,16 +514,21 @@ try {
         if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
         if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
         if (five.appearsBetween && !vms.has(five.appearsBetween) && !cancelled) { vms.set(five.appearsBetween, "RUNNING"); return { status: 200, json: { status: "DONE" } }; }
-        if (polls < 3 || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
+        if ((polls < 3 && !five.opNow) || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
         const done = five.op ?? refusedOp;
         if (done === refusedOp || done.error) vms.delete("pretest-w-preflight-1");
         return { status: 200, json: done };
       }
       if (method === "GET" && path.startsWith("/regions/")) return { status: 403, json: {} };
+      if (method === "GET" && path.startsWith("/global/images") && path.includes("pretest-base")) {
+        if (typeof five.baseList === "function") return five.baseList(path);
+        // (unsorted on purpose: the check must pick the newest READY one itself)
+        return five.baseList ?? { status: 200, json: { items: [{ name: "pretest-base-20261101", status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }, { name: "pretest-base-20261204", status: "READY", creationTimestamp: "2026-12-04T00:31:35Z" }, { name: "pretest-base-20261205", status: "PENDING", creationTimestamp: "2026-12-05T00:00:00Z" }] } };
+      }
       if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-x", status: "READY" }] } };
       return { status: 403, json: { error: { errors: [{ reason: "forbidden" }] } } };
     };
-    return { api, calls };
+    return { api, calls, posts };
   };
   const run = async (five, waitMs = 20_000) => {
     const out = [], f = fake(five);
@@ -530,7 +536,7 @@ try {
     let t = 0;
     const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
     const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
-    return { okAll, out, calls: f.calls, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
+    return { okAll, out, calls: f.calls, posts: f.posts, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
   };
   let r = await run({});
   ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`) && !r.left, `refused in its operation, the constraint named: PASS (${r.five})`);
@@ -581,9 +587,48 @@ try {
   r = await run(four("Required 'compute.instances.create' permission to create instance from the specified image."));
   ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused for another permission: FAIL");
   r = await run(four(`Required 'compute.images.getFromFamily' permission for '${P}/global/images/family/pretest-base'`));
-  ok(r.okAll && /^PASS 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on the family lookup (getFromFamily): PASS");
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on a family lookup only (getFromFamily): FAIL, the image condition wasn't exercised");
+  // (sec2's follow-up: check 4 inserts from one named pretest-base-* image, the newest READY one)
+  r = await run({});
+  ok(/^PASS 4\. a pretest-w-\* VM from pretest-base image pretest-base-20261204:/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-20261204`, "check 4 inserts from the newest READY pretest-base image by name (an unsorted listing; the sourceImage it sends)");
+  // (Codex on #5035: the newest image can be on a later page)
+  r = await run({ baseList: (path) => path.includes("pageToken=p2") ? { status: 200, json: { items: [{ name: "pretest-base-0501", status: "READY", creationTimestamp: "2026-12-06T00:00:00Z" }] } } : { status: 200, json: { items: [{ name: "pretest-base-0500", status: "READY", creationTimestamp: "2026-11-30T00:00:00Z" }], nextPageToken: "p2" } } });
+  ok(r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-0501`, "check 4 follows the listing's pages to the newest image");
+  // (Codex on #5035: 20 full pages and still a page token: incomplete, so FAIL, never an older image)
+  r = await run({ baseList: (path) => ({ status: 200, json: { items: [{ name: `pretest-base-p${(path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]}`, status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }], nextPageToken: `p${Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]) + 1}` } }) });
+  ok(!r.okAll && /^FAIL 4\. .*listing incomplete/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && !r.posts.some((b) => b?.name === "pretest-w-preflight-0"), "20 pages and still a page token: FAIL 4 'listing incomplete', and no insert");
+  r = await run({ baseList: { status: 200, json: { items: [{ name: "pretest-base-x", status: "PENDING" }] } } });
+  ok(!r.okAll && /^FAIL 4\. .*none READY to try/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "no READY pretest-base image: FAIL (nothing to prove the condition with)");
+  r = await run({ baseList: { status: 403, json: { error: { message: "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && /^FAIL 4\..*compute\.images\.list/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "the pretest-base listing refused: FAIL, naming the right");
+  // (#4987: a named refusal read after the deadline FAILs)
+  r = await run({ lag: 80, opNow: true }, 20);
+  ok(!r.okAll && r.five.includes("refused only after"), `a named refusal whose operation read ends past the deadline: FAIL (${r.five})`);
   r = await run({ lag: 80 }, 20);
   ok(!r.okAll && r.five.startsWith("FAIL 5.") && /refused only after|no answer within/.test(r.five), `a refusal that comes after the deadline, counting request time: FAIL (${r.five})`);
+  {
+    // (#4987: slow instance/disk reads end the wait at the deadline, between requests, not a whole round later)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slow = async (m, path, b) => { if (m === "GET" && /\/(instances|disks)\/pretest-w-preflight-1$/.test(path)) t += 50_000; return f.api(m, path, b); };
+    await preflight({ api: slow, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    const line5 = out.find((l) => / 5\. /.test(l)) ?? "";
+    // (round 1's two 50 s reads, then round 2's instance read passes 120 s: with the deadline checked between requests the
+    //  disk is read once (only the wait reads disks); without it, round 2 reads the disk again)
+    const diskReads = f.calls.filter((c) => c === `GET /zones/${Z}/disks/pretest-w-preflight-1`).length;
+    ok(/no answer within 120 s/.test(line5) && diskReads === 1, `slow reads stop at the deadline, between requests (${diskReads} disk read(s))`);
+  }
+  {
+    // (Codex on #5035: a disk read that returns exactly at the deadline starts no operation read)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slowDisk = async (m, path, b) => { if (m === "GET" && /\/disks\/pretest-w-preflight-1$/.test(path)) t = 120_000; return f.api(m, path, b); };
+    await preflight({ api: slowDisk, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    // (the cleanup reads the operation once before its first DELETE, so exactly one read means the wait made none)
+    const before = f.calls.slice(0, f.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`));
+    const opReads = before.filter((c) => c === `GET /zones/${Z}/operations/operation-123-abc`).length;
+    ok(/no answer within 120 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && opReads === 1, `a disk read ending at the deadline starts no operation read (${opReads} before cleanup's DELETE)`);
+  }
   r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
   ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
   r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });

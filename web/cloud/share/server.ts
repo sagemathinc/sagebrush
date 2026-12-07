@@ -312,19 +312,6 @@ const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id =
 const live = (db: D1, who: Who) => guard(db, LIVE, who.id, who.session, now());
 /** Whether `who`'s session is still live, outside any transaction: what a failed guarded write is answered by. */
 const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
-/**
- * The admin page's grant for a session (admin-visibility r2, ADM-C2), at time t: written only while that exact
- * session is live for the same account, not being deleted, checked in the INSERT itself, so a sign-out, purge or
- * expiry while the token exchange was on its way writes nothing.  The rows written (0: refused).  (Here, not in
- * the admin page's queries, which never name a session's token.)
- */
-export async function putAdminGrant(db: D1, session: string, account: string, g: { grant_id: string; factor_verified_at: number; expires_at: number }, t: number): Promise<number> {
-  const r = await db.prepare(`INSERT INTO admin_grants (session, account_id, grant_id, factor_at, expires_at)
-SELECT ?1, ?2, ?3, ?4, ?5
-WHERE EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND s.expires > ?6 AND a.deleting IS NULL)
-ON CONFLICT(session) DO UPDATE SET account_id = ?2, grant_id = ?3, factor_at = ?4, expires_at = ?5`).bind(session, account, g.grant_id, g.factor_verified_at, g.expires_at, t).run();
-  return Number((r.meta as { changes?: number } | undefined)?.changes ?? 0);
-}
 
 // ---- sessions
 
@@ -440,7 +427,7 @@ async function account(req: Request, env: ShareEnv, ctx?: Ctx): Promise<Who | nu
 }
 
 export type SessionResult =
-  | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null }
+  | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null; sessionKind: string }
   | { kind: "none" }
   | { kind: "unavailable" };
 
@@ -450,9 +437,9 @@ export type SessionResult =
  * With `ctx`, the request's activity counts toward last_active.  Fails closed: a session that is "unavailable"
  * (see sessionResult) is none here; a caller that can say "retry" uses sessionResult.
  */
-export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number } | null> {
+export async function sessionOf(req: Request, env: ShareEnv, ctx?: Ctx): Promise<{ id: string; session: string; expires: number; created: number; kind: string } | null> {
   const r = await sessionResult(req, env, ctx);
-  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created } : null;
+  return r.kind === "ok" ? { id: r.id, session: r.session, expires: r.expires, created: r.created, kind: r.sessionKind } : null;
 }
 
 export interface SessionRow {
@@ -530,7 +517,7 @@ export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, give
     // through past the session's stored end)
     if (!(expires > now())) return { kind: "none" };
   }
-  return { kind: "ok", id: row.account_id, session, expires, created: row.created, reauthMs: row.reauth_ms };
+  return { kind: "ok", id: row.account_id, session, expires, created: row.created, reauthMs: row.reauth_ms, sessionKind: row.kind };
 }
 
 /** How often a session with an idle limit records its holder's activity (seconds): at most once an hour, and always
