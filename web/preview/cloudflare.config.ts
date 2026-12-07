@@ -12,6 +12,8 @@ export default defineConfig({
     previewUrls: false,
     env: {
       PREVIEWS: bindings.r2({ name: "sagebrush-preview" }),
+      // (the agents host's release tarballs, read only by the Worker: worker.mjs AGENT_RELEASE)
+      RELEASES: bindings.r2({ name: "sagebrush-releases" }),
     },
   },
 });

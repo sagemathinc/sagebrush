@@ -169,7 +169,11 @@ live lock. A normal completion or thrown failure removes the locks it acquired.
 
 ## Runtime behavior
 
-The Worker validates the hostname and each path component before R2 access. It
+The Worker validates the hostname and each path component before R2 access. On the agents host only, a
+sagebrush-agent release tarball (`/agents/sagebrush-agent-X.Y.Z.tgz`) is read first from
+the `RELEASES` binding (`sagebrush-releases`, key `agent/sagebrush-agent-X.Y.Z.tgz`, kept
+with no expiry by `scripts/agent-releases.mjs`), and from the preview bucket only when the
+release isn't there; no other host or path reads `RELEASES`. It
 serves exact files and directory `index.html` files; missing APIs do not become an
 SPA fallback. Only GET and HEAD are admitted. Dotfiles, `.preview` policy sidecars,
 `_headers` and `_redirects` are not public routes. There is no authentication; every
