@@ -862,6 +862,16 @@ export class Reactive {
     // (the cells the action asked for: those withFamilies adds to them are brought in, and wait as automatic ones do)
     const own = new Set(required);
     optional = this.withFamilies(required, optional);
+    // (a later follow-up: the families it brings in run no cell already run in the action either; those are left
+    // stale, with what depends on them and doesn't run now: followUps)
+    if (followAgain) {
+      const again = optional.filter((id) => this.actionRan.has(id));
+      if (again.length) {
+        optional = optional.filter((id) => !this.actionRan.has(id));
+        const run = new Set([...required, ...optional]);
+        for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) this.markStale(id, "ancestor");
+      }
+    }
     const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
     // optional cells not run: manual ones, and everything downstream of them
     const held = new Set<string>();
