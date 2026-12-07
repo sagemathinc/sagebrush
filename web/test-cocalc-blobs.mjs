@@ -65,10 +65,11 @@ for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.pn
   ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/my_plot.png?uuid=${U}"`), `${what} &UnderBar; in the name: read as the browser does, the picture my_plot.png`);
 for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.png?uuid=${U})`, {})], ["HTML", safeHtml(`<img src="/blobs/my&UnderBar;plot.png?uuid=${U}" alt="plot">`, {})]])
   ok(imgs(h).length === 0 && /class="cocalc-blob"/.test(h), `…and off the entry (${what}): the placeholder`);
-// (the decoder the check uses is the spec's, from the entities package; the sanitizer's own decoding is master's)
+// (the decoder the check uses is the spec's, from the entities package; the sanitizer's own decoding is master's, its
+//  names in safe-markup.ts, the rules safe-html.ts shares with the LaTeX preview's last pass)
 {
-  const src = readFileSync(new URL("./safe-html.ts", import.meta.url), "utf8");
-  ok(/import \{ decodeHTMLAttribute \} from "entities\/decode";/.test(src) && /colon: ":" \};/.test(src), "web/safe-html.ts reads sources with entities' decodeHTMLAttribute; its own decoder's names as before");
+  const src = readFileSync(new URL("./safe-html.ts", import.meta.url), "utf8"), markup = readFileSync(new URL("./safe-markup.ts", import.meta.url), "utf8");
+  ok(/import \{ decodeHTMLAttribute \} from "entities\/decode";/.test(src) && /decodeEntities[^\n]*from "\.\/safe-markup"/.test(src) && /colon: ":" \};/.test(markup), "web/safe-html.ts reads sources with entities' decodeHTMLAttribute; its own decoder's names as before (in safe-markup.ts)");
 }
 // the notebook passes its host's cocalcBlobs to a Markdown cell's renders
 {
