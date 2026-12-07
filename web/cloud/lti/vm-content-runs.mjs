@@ -44,7 +44,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   resourcePersistencePath: join(runDir, `mf-${mode}`),
   workers: [{
     name: "lti", modules: true, script, compatibilityDate: "2026-10-01",
-    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "vm-backup-key", COCALC_ORIGIN: "https://cocalc.vmtest" },
+    bindings: { ENV: "vm-test", LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "vm-backup-key" },
     d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"],
     outboundService: () => new Response("not found", { status: 404 }),
     ratelimits: { LTI_PREAUTH: { namespace_id: "2201", simple: { limit: 1000000, period: 60 } } },

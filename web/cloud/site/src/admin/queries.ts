@@ -58,9 +58,8 @@ WHERE a.account_id = ?4`,
   // Q-A3: sync's rows for the shown accounts (?1 = a JSON array of their hashes)
   A3: `SELECT account_hash, state, generation, claim_bytes FROM sync_accounts
 WHERE account_hash IN (SELECT value FROM json_each(?1))`,
-  // Q-A4: the cached tier of the shown accounts (?1 = a JSON array of their ids)
-  A4: `SELECT account_id, json_extract(limits, '$.tier') AS tier, fetched FROM limits_cache
-WHERE account_id IN (SELECT value FROM json_each(?1))`,
+  // (Q-A4, the cached CoCalc tier of the shown accounts, from limits_cache, is gone with CoCalc's limits: the table is
+  // retired, and no tier is shown)
   // Q-A5: one account's purges (?1 = its hash)
   A5: `SELECT kind, status, created, finished, collections, bytes FROM purges
 WHERE account_hash = ?1 ORDER BY created DESC LIMIT 20`,

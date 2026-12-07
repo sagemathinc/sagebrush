@@ -1,0 +1,21 @@
+
+>> function F(x,x) return 1; end function;
+                ^
+User error: Illegal redeclaration of variable 'x'
+false
+
+>> G := func< a, b, a | a >;
+                    ^
+User error: Illegal redeclaration of variable 'a'
+false
+
+>> function H(y : y := 2) return y; end function;
+                  ^
+User error: Illegal redeclaration of variable 'y'
+false
+
+>> procedure P(~z, z) z := 1; end procedure;
+                   ^
+User error: Illegal redeclaration of variable 'z'
+false
+7

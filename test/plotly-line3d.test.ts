@@ -262,7 +262,8 @@ print(json.dumps([f._figure() for f in figures]))
   assert.equal(observed.length, fixture.results.length);
   for (let i = 0; i < observed.length; i++) {
     const expected = structuredClone(fixture.results[i].to_dict);
-    // These five paths are defaults filled by plotly.py. Every remaining
+    // These four paths are defaults filled by plotly.py (marker.symbol, also
+    // a default, is emitted since update_traces can set markers). Every remaining
     // key, value and binary dtype/bdata container is compared without coercion.
     delete expected.layout.template;
     assert.deepEqual(expected.layout.scene.domain, { x: [0, 1], y: [0, 1] });
@@ -276,7 +277,6 @@ print(json.dumps([f._figure() for f in figures]))
     }
     for (const t of expected.data) {
       assert.deepEqual(t.marker, { symbol: "circle" });
-      delete t.marker;
     }
     const actual = observed[i];
     assert.deepEqual(actual.config, { responsive: true }); // renderer config is outside Figure.to_dict()

@@ -52,7 +52,7 @@ window.run = async () => {
   const nb1 = createNotebook(root1, { kernel: k1, reactive: true, analyzer: { analyze: async (code, mode) => {
     try {
       const a = analyzeCell(code, "c", { mode });
-      return { defs: [...a.defs], refs: [...a.refs], deleted: [...a.deleted], mutations: [...(a.mutations ?? [])], imports: [...(a.imports ?? [])], outputs: [...(a.outputs ?? [])] };
+      return { defs: [...a.defs], refs: [...a.refs], deleted: [...a.deleted], mutations: [...(a.mutations ?? [])], imports: [...(a.imports ?? [])], outputs: [...(a.outputs ?? [])], injects: [...(a.injects ?? [])] };
     } catch (e) { return { error: { kind: "syntax", message: String(e?.message ?? e) } }; }
   } } });
   await nb1.attach(st1);

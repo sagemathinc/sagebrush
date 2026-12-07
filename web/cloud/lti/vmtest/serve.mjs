@@ -18,7 +18,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     name: "lti", modules: true, script, compatibilityDate: "2026-10-01",
     bindings: {
       ENV: "vm-test", LTI_ORIGIN: "https://lti.vmtest", LTI_KEY: process.env.LTI_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1",
-      MAPPING_BACKUP_KEY: process.env.MAPPING_BACKUP_KEY, COCALC_ORIGIN: "https://cocalc.vmtest",
+      MAPPING_BACKUP_KEY: process.env.MAPPING_BACKUP_KEY,
     },
     d1Databases: ["LTI_DB", "LTI_AUDIT"],
     durableObjects: { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true } },

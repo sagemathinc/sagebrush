@@ -21,7 +21,7 @@ const require = createRequire(join(web, "site", "package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 const SITE = "https://sagebrush.test";
-const SESSION_KEY = "session-key", PURGE_KEY = "purge-key";
+const SESSION_KEY = "session-key";
 // (this deployment's admins: a fixed pool, one per admin() call; an entry with spaces round it; and an entry that holds
 // a non-admin's id inside it (NOT_ADMIN_INSIDE), so only an exact entry admits)
 const POOL = Array.from({ length: 48 }, (_, i) => `ad000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
@@ -72,7 +72,7 @@ const LISTS = { SYNC_TEST_ACCOUNTS: `${L_TEST}, f0000000-0000-4000-8000-00000000
 async function start(script, { admins = ADMIN_ACCOUNTS, unset = false } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB", "EMPTY_DB"], r2Buckets: ["SHARE_BUCKET"],
-      bindings: { SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ...(unset ? {} : { ADMIN_ACCOUNTS: admins }), ...LISTS } }],
+      bindings: { SESSION_KEY, AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ...(unset ? {} : { ADMIN_ACCOUNTS: admins }), ...LISTS } }],
   }));
   const db = await mf.getD1Database("SHARE_DB"), empty = await mf.getD1Database("EMPTY_DB");
   for (const { path: m } of shareMigrations())
@@ -105,11 +105,12 @@ async function signIn(account) {
   const token = sc.split(";")[0].split("=")[1];
   return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account };
 }
-/** a real sign-in's session for `account`: /auth/dev's session, made the CoCalc sign-in's kind ('legacy', this
- * deployment's real one with AUTH_PROVIDER unset), as no sign-in but /auth/dev runs here; /admin never takes 'dev' */
+/** a real sign-in's session for `account`: /auth/dev's session, made a validated WorkOS one (this deployment's real
+ * sign-in, AUTH_PROVIDER "workos"), as no sign-in but /auth/dev runs here; /admin never takes 'dev' */
 async function realSignIn(account) {
   const u = await signIn(account);
-  await R.db.prepare("UPDATE sessions SET kind = 'legacy' WHERE token_hash = ?1").bind(u.hash).run();
+  const t = Math.floor(Date.now() / 1000);
+  await R.db.prepare("UPDATE sessions SET kind = 'workos', validated = ?2, abs_expires = ?3 WHERE token_hash = ?1").bind(u.hash, t, t + 30 * 86400).run();
   return u;
 }
 /** the next admin of the pool, signed in */
@@ -292,11 +293,23 @@ async function T5() {
     if (!r.text.includes("verified-sentinel@example.org")) hit.push(`search ${q}: the verified email missing`);
   }
   c("body", hit.length === 0, "forbidden data in a body: " + hit.join("; "));
+  // (the retired tier cache, limits_cache, CoCalc's tiers: a year-old row is never shown, in the account list, a search
+  // or the account's own page, and no admin query reads the table)
+  await R.db.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3)").bind(id, JSON.stringify({ tier: "sentinel-retired-tier", storage_bytes: 1, max_file_bytes: 1, private_links: false }), T0 - 365 * 86400).run();
+  const tierHit = [];
+  for (const p of [`/admin/account/${id}`, ...["active", "created", "shared", "id"].map((s) => `/admin/accounts?sort=${s}`)]) {
+    const r = await site(p, { cookie: u.cookie });
+    if (r.status !== 200 || r.text.includes("sentinel-retired-tier") || /tier \(cached\)/.test(r.text)) tierHit.push(`${p}: ${r.status}`);
+  }
+  const rs = await search(u, "verified-sentinel@example.org");
+  if (rs.text.includes("sentinel-retired-tier") || /tier \(cached\)/.test(rs.text)) tierHit.push("search");
+  c("tier", tierHit.length === 0, "the retired tier cache shown: " + tierHit.join("; "));
   const { SQL, ORDER, EMAIL_SQL } = await import(pathToFileURL(join(R.dir, FILES.Q)).href);
   const ALLOW = { A1E: ["email"], IDS: ["email", "issuer"], SEARCH: ["email"] };
   const badSql = [...Object.entries(SQL), ...Object.entries(ORDER)].filter(([, q]) => !sqlOk(q)).map(([k]) => k)
     .concat(Object.entries(EMAIL_SQL).filter(([k, q]) => !ALLOW[k] || !sqlOk(q, ALLOW[k])).map(([k]) => k));
   c("sql", badSql.length === 0, "SQL outside the grammar: " + badSql);
+  c("tiersql", ![...Object.values(SQL), ...Object.values(ORDER), ...Object.values(EMAIL_SQL)].some((q) => /limits_cache/.test(q)), "an admin query reads the retired limits_cache");
   const srcBad = [];
   for (const f of readdirSync(join(R.dir, "cloud/site/src/admin")).filter((f) => f.endsWith(".ts") && f !== "test-entry.ts")) {
     const s = readFileSync(join(R.dir, "cloud/site/src/admin", f), "utf8");
@@ -523,7 +536,7 @@ const MUTANTS = {
   C2: [["T1"], [["S", '.some((e) => e === id);', '.some((e) => e === id) || (env.ADMIN_ACCOUNTS ?? "").includes(id);']], ["T1.substring"]],
   C3: [["T1"], [["S", '.split(",").map((s) => s.trim()).some(', '.split(",").some(']], ["T1.trimmed"]],
   C4b: [["T1"], [["S", "who.kind !== adminKind(env) || ", ""]], ["T1.dev-session"]],
-  C4c: [["T1"], [["S", 'localMode(env) ? "local" : "legacy"', 'localMode(env) ? "local" : "dev"']], ["T1.ok", "T1.trimmed", "T1.dev-session", "T1.no-handoff"]],
+  C4c: [["T1"], [["S", 'workosMode(env) ? "workos" :', 'workosMode(env) ? "dev" :']], ["T1.ok", "T1.trimmed", "T1.dev-session", "T1.no-handoff"]],
   C10: [["T1"], [["S", 'await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});', ""]], ["T1.notlisted", "T1.dev-session"]],
   C18: [["T10"], [["S", '(env.ADMIN_ACCOUNTS ?? "")', "(env.ADMIN_ACCOUNTS ?? id)"]], ["T10.unset"]],
   C19: [["T10"], [["S", '(env.ADMIN_ACCOUNTS ?? "")', '(env.ADMIN_ACCOUNTS || id)']], ["T10.unset", "T10.empty"]],

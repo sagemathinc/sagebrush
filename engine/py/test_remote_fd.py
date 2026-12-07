@@ -18,6 +18,47 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODE = shutil.which("node")
 PY = os.path.join(HERE, "python")
+# Which sagebrush this test and the kernel child import, always the same one (#5551):
+# - a sagebrush this process has already imported (a runner that loaded the installed wheel first): that one;
+# - else the source tree when it holds a native module THIS interpreter can load (a local in-place build: the
+#   extension's suffix is one of importlib.machinery.EXTENSION_SUFFIXES, so a leftover build for another Python
+#   doesn't count);
+# - else the installed package (as CI's engine-cpython job installs the wheel it built), with the source tree taken off
+#   both paths, an inherited PYTHONPATH that names it included.
+import importlib.machinery as _machinery
+
+# (exactly "_native" + a suffix this interpreter loads, as its importer looks: "_native.cpython-312-....so" ends with
+#  ".so" but is no file this interpreter would load as sagebrush._native)
+def built(root):
+    """Whether root/sagebrush holds a native module this interpreter can load."""
+    return any(os.path.isfile(os.path.join(root, "sagebrush", "_native" + x)) for x in _machinery.EXTENSION_SUFFIXES)
+
+
+SOURCE_BUILT = built(PY)
+
+
+def _is_source(p):
+    return bool(p) and os.path.realpath(p) == os.path.realpath(PY)
+
+
+def _uses_source():
+    """Whether this process's sagebrush is (or, not yet imported, will be) the source tree's."""
+    m = sys.modules.get("sagebrush")
+    if m is not None and getattr(m, "__file__", None):
+        return _is_source(os.path.dirname(os.path.dirname(os.path.abspath(m.__file__))))
+    return SOURCE_BUILT
+
+
+def child_env():
+    """The kernel child's environment: the same sagebrush as this process, the source tree first or not at all."""
+    inherited = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p and not _is_source(p)]
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(([PY] if _uses_source() else []) + inherited)}
+
+
+def use_source():
+    """This process's imports: the source tree first when it is the one in use, else off sys.path."""
+    rest = [p for p in sys.path if not _is_source(p)]
+    sys.path[:] = ([PY] if _uses_source() else []) + rest
 
 
 def b64u(b):
@@ -55,7 +96,7 @@ class Kernel:
 
     def __init__(self, *extra, cwd=None):
         self.host, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
-        env = {**os.environ, "PYTHONPATH": PY + os.pathsep + os.environ.get("PYTHONPATH", "")}
+        env = child_env()
         self.p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.fd", "--gateway-fd", str(child.fileno()), *extra],
                                   pass_fds=[child.fileno()], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.PIPE, start_new_session=True, cwd=cwd)
@@ -142,7 +183,7 @@ def need_node():
     if NODE is None:
         print("  (no node: the page's key needs WebCrypto) SKIPPED")
         return False
-    sys.path.insert(0, PY)
+    use_source()
     return True
 
 
@@ -246,6 +287,49 @@ def test_dir_resolved_as_chdir_resolves_it():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_package_choice():
+    """#5551: the test and its kernel child always import the same sagebrush: a foreign-ABI native doesn't count as a
+    build; an inherited PYTHONPATH naming the source tree is dropped when the installed package is in use; a sagebrush
+    already imported decides for both."""
+    import tempfile
+    import types
+    g = globals()
+    saved = (g["PY"], g["SOURCE_BUILT"], os.environ.get("PYTHONPATH"), sys.modules.get("sagebrush"), list(sys.path))
+    root = tempfile.mkdtemp(prefix="sb-fd-choice-")
+    try:
+        os.mkdir(os.path.join(root, "sagebrush"))
+        open(os.path.join(root, "sagebrush", "_native.cpython-39-x86_64-linux-gnu.so"), "w").close()
+        assert not built(root), "a native built for another Python is no build for this one"
+        open(os.path.join(root, "sagebrush", "_native" + _machinery.EXTENSION_SUFFIXES[0]), "w").close()
+        assert built(root)
+        g["PY"] = root
+        sys.modules.pop("sagebrush", None)
+        os.environ["PYTHONPATH"] = os.pathsep.join([root, "/other"])
+        g["SOURCE_BUILT"] = False
+        assert child_env()["PYTHONPATH"] == "/other", "the installed package: the inherited source entry is dropped"
+        use_source()
+        assert root not in sys.path
+        g["SOURCE_BUILT"] = True
+        assert child_env()["PYTHONPATH"] == os.pathsep.join([root, "/other"]), "the source tree first, once"
+        # (a sagebrush this process already imported from elsewhere decides, even with the source tree built)
+        sys.modules["sagebrush"] = types.SimpleNamespace(__file__="/elsewhere/site-packages/sagebrush/__init__.py")
+        assert child_env()["PYTHONPATH"] == "/other"
+        sys.modules["sagebrush"] = types.SimpleNamespace(__file__=os.path.join(root, "sagebrush", "__init__.py"))
+        assert child_env()["PYTHONPATH"].split(os.pathsep)[0] == root
+    finally:
+        g["PY"], g["SOURCE_BUILT"] = saved[0], saved[1]
+        if saved[2] is None:
+            os.environ.pop("PYTHONPATH", None)
+        else:
+            os.environ["PYTHONPATH"] = saved[2]
+        if saved[3] is None:
+            sys.modules.pop("sagebrush", None)
+        else:
+            sys.modules["sagebrush"] = saved[3]
+        sys.path[:] = saved[4]
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_hello_refusals_close_the_stream():
     """A code or session hello is refused on the host's channel (1008), as is a wrong purpose; a first message that
     isn't the hello is a protocol error (1002)."""
@@ -286,7 +370,7 @@ def test_framing_strict():
             assert k.closed_with() == close, raw
         finally:
             k.end()
-    sys.path.insert(0, PY)
+    use_source()
     from sagebrush.remote.pair import PAIR_LIMITS
     k = Kernel()
     try:
@@ -326,7 +410,7 @@ def test_deep_nesting_closes_and_exits():
 
 def test_reader_failure_never_hangs():
     """Any exception escaping the reader (here, the gateway's frame handler failing) closes 1011 and exits."""
-    sys.path.insert(0, PY)
+    use_source()
     import asyncio as _a
     from sagebrush.remote import fd as F
 
@@ -375,7 +459,7 @@ def test_host_end_and_stop():
 def test_arguments():
     """--pages (the shared session's multiplexing) is refused, as src/gateway-fd.ts refuses it; so are an fd below 3
     and one that isn't a connected Unix socket."""
-    env = {**os.environ, "PYTHONPATH": PY}
+    env = child_env()
     for args, words in [(["--gateway-fd", "3", "--pages"], "unknown argument --pages"), (["--gateway-fd", "2"], "3 or above")]:
         r = subprocess.run([sys.executable, "-m", "sagebrush.remote.fd", *args], env=env, capture_output=True, text=True, timeout=60)
         assert r.returncode != 0 and words in r.stderr, (args, r.returncode, r.stderr)
