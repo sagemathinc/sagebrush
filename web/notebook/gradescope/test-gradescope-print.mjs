@@ -385,6 +385,29 @@ try {
   ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
 
+  // reopened while a write is under way, read as the exercises start being measured (in the same task as the opening,
+  // before any measuring finishes): Saving…, both buttons held from the start
+  {
+    await load(notebook({}));
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsSavedP = nb.saved; nb.saved = () => new Promise((r) => { window.__gsWriteDone = r; }); return 1; })()`);
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000);
+    await click("Save outline");
+    await until(`/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000);
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    const during = await ev(`(async () => {
+      const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
+      void m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0" });
+      const d = document.querySelector("dialog.gs-tpl");
+      const b = (t) => [...d.querySelectorAll("button")].find((x) => x.textContent === t);
+      return { measuring: /Measuring/.test(d.textContent), saving: /Saving…/.test(d.textContent), save: b("Save outline").disabled, remove: b("Remove outline").disabled };
+    })()`);
+    ok(during?.measuring && during.saving && during.save && during.remove, `reopened while a write is under way, as the exercises are measured: Saving…, both buttons held (${JSON.stringify(during)})`);
+    await ev(`(() => { window.__gsWriteDone?.(); sagebrush.notebook.saved = window.__gsSavedP; return 1; })()`);
+    await until(`!/Saving…|Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+  }
+
   // nothing to lay out
   await load({ mode: "python", cells: [md("m", "# Notes"), { id: "c", code: "1", outputs: [] }] });
   await open();

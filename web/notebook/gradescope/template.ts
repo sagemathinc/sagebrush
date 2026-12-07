@@ -211,6 +211,11 @@ export async function openTemplate(host: Host): Promise<void> {
   });
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
+  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
+  // until there is an outline to save)
+  saveBtn.disabled = true;
+  removeBtn.disabled = busy;
+  note.textContent = busy ? "Saving…" : "";
   await redraw();
   if (pending) await follow(pending);
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
