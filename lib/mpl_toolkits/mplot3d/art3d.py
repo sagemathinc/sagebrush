@@ -236,7 +236,7 @@ class Poly3DCollection(ScalarMappable):
         # (the edge of the face drawn first, as Matplotlib's handler reads it once drawn, as given: the collection's
         # alpha not applied to it, an alpha of its own kept)
         given = self._ec_given
-        ec = self._per_face(given, self._order()[0]) if given != "face" and given else []
+        ec = (self._per_face(given, self._order()[0]) or given) if given != "face" and given else []
         edge = tuple(float(v) for v in ec[0]) if len(ec) else (0.0, 0.0, 0.0, 0.0)
         lw = float(self._lws[0]) if self._lws else 1.0
         return Polygon([], [], color=_legend_css(face), face_given=face, edge_given=edge,
@@ -371,12 +371,13 @@ class Line3DCollection:
                 seq = [float(v) for v in rcParams["lines.%s_pattern" % named[ls]]]
         elif isinstance(ls, tuple) and len(ls) == 2 and ls[1] is not None:
             off, seq = float(ls[0] or 0), [float(v) for v in ls[1]]
-        solid = not seq or sum(seq) <= 0
+        k = (lw if rcParams.get("lines.scale_dashes", True) else 1.0) * _lw_px(1.0)
+        # (none to draw: an empty pattern, or one of no length, as a width of 0 scales it to)
+        solid = not seq or sum(seq) * k <= 0
         # (the line's own style "-": its dashes are in dash, a style not a name never looked up as one)
         line = Line([], [], color=_legend_css(c), thickness=_lw_px(lw), linestyle="-",
                     label_given="", entry_label=self._label)
         if not solid:
-            k = (lw if rcParams.get("lines.scale_dashes", True) else 1.0) * _lw_px(1.0)
             line.options["dash"] = ",".join(_fmt(v * k) for v in seq)
             off = (off * k) % (sum(seq) * k)
             if off:
