@@ -24,6 +24,12 @@ for (const [name, pts] of Object.entries(PTS)) {
 // (a path continued by a smooth plot, and a plot continued after it)
 PLOTS.push({ id: "path-then-smooth", body: "\\draw (0,0) -- (1,0) plot[smooth] coordinates {(2,1) (3,0) (4,1)};" });
 PLOTS.push({ id: "smooth-then-path", body: "\\draw plot[smooth] coordinates {(0,0) (1,1) (2,0)} -- (3,1);" });
+// (after a closed smooth plot: where a relative or absolute continuation starts, and a two-point cycle's)
+PLOTS.push({ id: "cycle-then-rel", body: "\\draw plot[smooth cycle] coordinates {(0pt,0pt) (10pt,10pt) (20pt,0pt)} -- ++(10pt,0pt);" });
+PLOTS.push({ id: "cycle-then-abs", body: "\\draw plot[smooth cycle] coordinates {(0,0) (1,1) (2,0)} -- (3,1);" });
+PLOTS.push({ id: "cycle2-then-line", body: "\\draw plot[smooth cycle] coordinates {(1,1) (2,2)} -- (3,3);" });
+PLOTS.push({ id: "line-cycle2-line", body: "\\draw (0,0) -- (0,1) -- plot[smooth cycle] coordinates {(1,1) (2,2)} -- (3,3);" });
+PLOTS.push({ id: "line-cycle-line", body: "\\draw (0,0) -- (0,1) -- plot[smooth cycle] coordinates {(1,1) (2,2) (3,1)} -- ++(1,0);" });
 // (sampled functions: domain, samples, variable, samples at, and the defaults)
 const FN = [
   ["x2-d02-s5", "plot[smooth, domain=0:2, samples=5] (\\x,{\\x*\\x})"],
@@ -62,6 +68,11 @@ const FN = [
   ["nd-10-s7", "plot[domain=1:0, samples=7] (\\x,{\\x*\\x/4})"],
   ["nd-cos-0628-s9", "plot[smooth, domain=0:6.28, samples=9] (\\x,{cos(\\x r)})"],
   ["nd-smooth-01-s7", "plot[smooth, domain=0:1, samples=7] (\\x,{\\x*\\x})"],
+  // (a sample's value in an expression: as a value, so "\\x r" and "\\x^2" bind to all of it)
+  ["at-sum-radians", "plot[samples at={1+1,1+2}] (\\x,{sin(\\x r)})"],
+  ["at-sum-radians-sq", "plot[samples at={1+1,1+2}] (\\x,{\\x r^2/100})"],
+  ["at-sum-square", "plot[samples at={1+1,0-2}] (\\x,{\\x^2/4})"],
+  ["at-neg-square", "plot[samples at={-1,-2}] (\\x,{\\x^2/4})"],
 ];
 for (const [id, p] of FN) PLOTS.push({ id: "fn-" + id, body: id === "scope-samples" ? `\\draw${p};` : `\\draw ${p};` });
 
@@ -77,6 +88,7 @@ export const FOREACH = [
   ["unit-like", "0cm,1cm,...,3cm"], ["two-ranges", "1,...,3,10,...,12"], ["exp-step", "1,2,...,1"],
   ["frac-third", "0,0.333,...,1"], ["large-n", "1,...,40"],
   ["two-ranges-b", "1,...,3,5,...,8"], ["two-ranges-c", "2,4,...,8,9,...,11"],
+  ["word-then-range", "intro,1,...,3"], ["word-then-range-2", "a1,2,...,5"],
 ];
 
 // ---- BibTeX's plain style: groups, each a .bib and the keys cited, in order ("*": all)
