@@ -359,3 +359,164 @@ test("keys-dev: the scripts it runs with the DEV token, and what they import, ar
   const p = secretClosure(real, readRepo, less).join("\n");
   assert.match(p, /job keys-dev runs web\/cloud\/deploy\/keys-dev\.mjs with its secrets, and CODEOWNERS doesn't list it/);
 });
+
+// ---- the D1 migrations step (d1-migrate.mjs): DEV's, in deploy, before cf deploy, failing closed
+import { d1StepLines } from "./check-workflow.mjs";
+const DEV_D1_HEAD = "      - name: DEV's D1 migrations, only the files named (pending list, apply, pending list []; before cf deploy)\n";
+const DEV_CF_HEAD = "      - name: deploy the DEV site (cf deploy --prebuilt; no domains)\n";
+const DEV_D1 = real.slice(real.indexOf(DEV_D1_HEAD), real.indexOf(DEV_CF_HEAD));
+const D1_CHECK = '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"\n';
+const D1_SCAN = '              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"\n              tail -n 40 "$OUT" "$ERR"\n';
+const D1_CF = '              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?\n';
+// (the refusals every D1 step shares, on a workflow, its step and its checker)
+const d1Refusals = (text, step, refuse, token, afterCf) => {
+  const inStep = (a, b) => { assert.equal(step.split(a).length, 2, `not once in the step: ${a}`); return text.replace(step, step.replace(a, b)); };
+  refuse(text.replace(step, ""), /no D1 migrations step/);
+  refuse(inStep("        env:\n", "        if: inputs.mode == 'deploy'\n        env:\n"), /can be skipped/);
+  refuse(inStep("        env:\n", "        continue-on-error: true\n        env:\n"), /can be skipped/);
+  refuse(inStep("          SCAN_NAMES: CLOUDFLARE_API_TOKEN\n", ""), /no SCAN_NAMES: CLOUDFLARE_API_TOKEN/);
+  refuse(inStep(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}\n`, `          CF_TOKEN: \${{ secrets.${token} }}\n`), new RegExp(`doesn't hold ${token} as CLOUDFLARE_API_TOKEN`));
+  refuse(inStep(D1_SCAN, '              tail -n 40 "$OUT" "$ERR"\n              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"\n'), /prints cf's logs before scan-log\.mjs scans both/);
+  refuse(inStep(D1_SCAN, '              tail -n 40 "$OUT" "$ERR"\n'), /prints cf's logs before scan-log\.mjs scans both/);
+  // (stderr unscanned: refused)
+  refuse(inStep(D1_SCAN, D1_SCAN.replace('scan-log.mjs "$OUT" "$ERR"', 'scan-log.mjs "$OUT"')), /prints cf's logs before scan-log\.mjs scans both/);
+  // (the SEC review's P1: stderr merged into the parsed log, where a stray [] could pass for the list; the check on the merged log)
+  refuse(inStep(D1_CF, D1_CF.replace('> "$OUT" 2> "$ERR"', '> "$OUT" 2>&1')), /stdout and stderr logged apart/);
+  refuse(inStep(D1_CHECK, D1_CHECK.replace('"$OUT"', '"$ERR"')), /pending check doesn't fail closed/);
+  // (apply on the full dir, where cf would apply every pending file, named or not; or apply where nothing was named: refused)
+  refuse(inStep(D1_CF, D1_CF.replace('--dir "$dir"', '--dir "$D/$db"')), /cf call isn't the reviewed one/);
+  refuse(inStep('                verb=apply; dir="$D/$db-apply"\n', '                verb=apply\n'), /apply doesn't use only <db>-apply/);
+  refuse(inStep('                verb=apply; dir="$D/$db-apply"\n', '                verb=apply; dir="$D/$db"\n'), /apply doesn't use only <db>-apply/);
+  refuse(inStep('                [ -d "$D/$db-apply" ] || continue\n', ""), /apply doesn't use only <db>-apply/);
+  for (const to of [D1_CHECK.replace("\n", " || true\n"), D1_CHECK.replace("\n", " || :\n"), D1_CHECK.replace("\n", "; true\n"), ""]) refuse(inStep(D1_CHECK, to), /pending check doesn't fail closed/);
+  refuse(inStep("for phase in before apply after; do", "for phase in apply after; do"), /isn't exactly the reviewed one/);
+  refuse(inStep('              [ "$rc" = 0 ] || exit "$rc"\n', ""), /isn't exactly the reviewed one/);
+  refuse(inStep('          echo d1-migrate > "$RUNNER_TEMP/step"\n', ""), /isn't exactly the reviewed one/);
+  // (the empty-input skip: each database the plan didn't write is skipped before any cf call; without it, or after
+  // the cf call, nothing named would still call cf with the token: refused)
+  const GUARD = '              [ -f "$D/$db.id" ] || continue\n';
+  refuse(inStep(GUARD, ""), /doesn't skip each database the plan didn't write/);
+  refuse(inStep(GUARD, '              [ -f "$D/$db.id" ] || true\n'), /doesn't skip each database the plan didn't write/);
+  refuse(inStep(GUARD, "").replace("            done\n          done\n", "            done\n" + GUARD + "          done\n"), /doesn't skip each database the plan didn't write/);
+  // (an empty input skipped in the shell before any node call, so an older commit without d1-migrate.mjs promotes: the
+  // skip removed, or after the plan's node call; and the refusal of a commit without the script, removed or after it)
+  const SKIP = '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi\n';
+  const PLAN = step.split("\n").find((l) => l.includes("d1-migrate.mjs plan --mode")) + "\n";
+  refuse(inStep(SKIP, ""), /empty-input skip doesn't come before any node call/);
+  refuse(inStep(SKIP, "").replace(PLAN, PLAN + SKIP), /empty-input skip doesn't come before any node call/);
+  refuse(inStep("          M=$(printf '%s' \"${MIGRATIONS:-}\" | tr -d '[:space:]')\n", ""), /empty-input skip doesn't come before any node call/);
+  const PRESENT = step.split("\n").find((l) => l.includes("[ -f web/cloud/deploy/d1-migrate.mjs ]")) + "\n";
+  refuse(inStep(PRESENT, ""), /doesn't refuse a commit without d1-migrate\.mjs before calling it/);
+  refuse(inStep(PRESENT, "").replace(PLAN, PLAN + PRESENT), /doesn't refuse a commit without d1-migrate\.mjs before calling it/);
+  // (the database loop outside the phase loop: a database changed before another's preflight: refused)
+  refuse(inStep("          for phase in before apply after; do\n            for db in share fleet; do\n", "          for db in share fleet; do\n            for phase in before apply after; do\n"), /doesn't preflight every database before any apply/);
+  refuse(inStep('          echo d1-migrate > "$RUNNER_TEMP/step"\n', '          echo d1-migrate > "$RUNNER_TEMP/step"\n          echo "$CLOUDFLARE_API_TOKEN"\n'), /names \$CLOUDFLARE_API_TOKEN/);
+  // (after cf deploy: refused)
+  assert.equal(text.split(afterCf).length, 2, afterCf);
+  refuse(text.replace(step, "").replace(afterCf, step + afterCf), /doesn't run before cf deploy/);
+  // (a second step, before cf deploy, running the step's own cf line with the job's token: refused, whatever it's named)
+  const second = `      - name: a second D1 call\n        env:\n          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}\n        run: |\n${D1_CF}`;
+  refuse(text.replace(step, step + second), /runs outside the one D1 migrations step/);
+};
+test("DEV's D1 step: the real one is clean, the reviewed script in mode dev, after the attempt record and before cf deploy", () => {
+  assert.ok(DEV_D1.startsWith(DEV_D1_HEAD) && DEV_D1.length > DEV_D1_HEAD.length);
+  assert.ok(DEV_D1.includes(d1StepLines("dev").join("\n") + "\n"));
+  assert.ok(real.indexOf("attempt.mjs start") < real.indexOf(DEV_D1_HEAD) && real.indexOf(DEV_D1_HEAD) < real.indexOf(DEV_CF_HEAD));
+  assert.match(DEV_D1, /\n          CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CF_DEV_WORKER_TOKEN \}\}\n/);
+  assert.match(DEV_D1, /\n          MIGRATIONS: \$\{\{ inputs\.migrations_applied \}\}\n/);
+});
+test("DEV's D1 step: removed, skippable, unscanned, a pending check that can't fail, after cf deploy: refused", () => {
+  d1Refusals(real, DEV_D1, refuses, "CF_DEV_WORKER_TOKEN", "      - name: what DEV runs after the deploy (read back, whatever cf deploy exited)\n");
+  // (before the attempt record, or the prior state: refused)
+  const ATTEMPT = "      - name: the write-ahead attempt record";
+  refuses(once(DEV_D1, "").replace(ATTEMPT, DEV_D1 + ATTEMPT), /doesn't run after attempt\.mjs start/);
+  const PRIOR = "      - name: what DEV runs now";
+  refuses(once(DEV_D1, "").replace(PRIOR, DEV_D1 + PRIOR), /doesn't run after dev-state\.mjs prior/);
+  // (in mode prod, with another secret beside the token: refused)
+  refuses(once(DEV_D1, DEV_D1.replace("plan --mode dev", "plan --mode prod")), /no D1 migrations step/);
+  refuses(once(DEV_D1, DEV_D1.replace("          SCAN_NAMES:", "          SESSION_KEY: ${{ secrets.SESSION_KEY }}\n          SCAN_NAMES:")), /holds 2 secrets/);
+});
+test("DEV's D1 step: migrations_applied anywhere but plan's decision and this step: refused", () => {
+  refuses(once("          MIGRATIONS: ${{ inputs.migrations_applied }}\n", ""), /doesn't take the input migrations_applied as MIGRATIONS|migrations_applied doesn't reach exactly/);
+  refuses(once("          MIGRATIONS: ${{ inputs.migrations_applied }}\n", "          MIGRATIONS: ${{ inputs.ack_drift }}\n"), /doesn't take the input migrations_applied/);
+  refuses(once("      - id: out\n        run: ", "      - id: out\n        env:\n          A: ${{ inputs.migrations_applied }}\n        run: "), /migrations_applied doesn't reach exactly/);
+});
+
+// ---- PROD's D1 step (cloud-prod.yml, checkProd): in deploy (Environment prod), after npm ci, before cf deploy
+import { checkProd, DEPLOY_SECRETS } from "./check-workflow.mjs";
+const prod = readFileSync(new URL("../../../.github/workflows/cloud-prod.yml", import.meta.url), "utf8");
+const pOnce = (a, b) => {
+  assert.equal(prod.split(a).length, 2, `the mutation's anchor isn't in cloud-prod.yml exactly once: ${a}`);
+  return prod.replace(a, b);
+};
+const refusesProd = (text, re) => {
+  assert.notEqual(text, prod, "the mutation applied");
+  const p = checkProd(text);
+  assert.ok(p.some((x) => re.test(x)), `expected ${re}, got ${JSON.stringify(p)}`);
+};
+const PROD_D1_HEAD = "      - name: PROD's D1 migrations, exactly the files named (pending list, apply, pending list []; before the Workers)\n";
+const PROD_CF_HEAD = "      - name: deploy the PROD site and files Workers (cf deploy --prebuilt; their secrets as they are)\n";
+const PROD_D1 = prod.slice(prod.indexOf(PROD_D1_HEAD), prod.indexOf(PROD_CF_HEAD));
+const PROD_NPM = "      - name: the cf CLI, from the lockfiles, without install scripts\n";
+test("PROD's D1 step: the real workflow is clean; the reviewed script in mode prod, in deploy (Environment prod), after npm ci, before cf deploy", () => {
+  assert.deepEqual(checkProd(prod), []);
+  assert.ok(PROD_D1.startsWith(PROD_D1_HEAD) && PROD_D1.length > PROD_D1_HEAD.length);
+  assert.ok(PROD_D1.includes(d1StepLines("prod").join("\n") + "\n"));
+  const deploy = prod.indexOf("\n  deploy:\n");
+  assert.ok(deploy > 0 && deploy < prod.indexOf(PROD_NPM) && prod.indexOf(PROD_NPM) < prod.indexOf(PROD_D1_HEAD) && prod.indexOf(PROD_D1_HEAD) < prod.indexOf(PROD_CF_HEAD));
+  assert.match(prod.slice(deploy), /^ {4}environment: prod$/m);
+  assert.match(PROD_D1, /\n          CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CF_PROD_D1_TOKEN \}\}\n/);
+  assert.match(prod, /\n      migrations:\n        description: "[^"\n]+"\n        type: string\n        default: ""\n/);
+  // (the guard keeps the D1 token out of every other workflow)
+  assert.ok(DEPLOY_SECRETS.includes("CF_PROD_D1_TOKEN"));
+  // (the header says what an empty input means: no cf call, and PROD's D1 unchecked; the check runs whenever files are named)
+  assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): the step does nothing, no cf call and no use of the token/m);
+  assert.match(prod, /PROD's D1 ISN'T CHECKED/);
+  // (the token is what Cloudflare can make it: account-scoped D1 edit, used only by this step, for PROD's ids)
+  assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step, for PROD's ids read from cloudflare\.config\.ts/);
+  assert.doesNotMatch(prod, /PROD's databases only/);
+  assert.match(prod, /^# {3}- Files named: the pending-set check always runs, FAIL CLOSED\./m);
+});
+test("PROD's D1 step: removed, skippable, unscanned, a pending check that can't fail, after cf deploy or before npm ci: refused", () => {
+  d1Refusals(prod, PROD_D1, refusesProd, "CF_PROD_D1_TOKEN", "      - name: PROD serves the artifact's n and exactly its stamp\n");
+  refusesProd(pOnce(PROD_D1, "").replace(PROD_NPM, PROD_D1 + PROD_NPM), /doesn't run after npm ci --ignore-scripts/);
+  refusesProd(pOnce(PROD_D1, PROD_D1.replace("plan --mode prod", "plan --mode dev")), /no D1 migrations step/);
+  // (in another job, or the deploy job out of Environment prod: refused)
+  refusesProd(pOnce("    timeout-minutes: 20\n", "    timeout-minutes: 20\n    environment: prod\n"), /job evidence's environment is prod/);
+  refusesProd(pOnce("    environment: prod\n", "    environment: dev\n"), /job deploy's environment is dev/);
+});
+test("PROD's D1 step: CF_PROD_D1_TOKEN anywhere but that step's CLOUDFLARE_API_TOKEN, or another secret: refused", () => {
+  const TOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}\n", WTOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n";
+  // (the tokens swapped, or the D1 token beside the Worker token in cf deploy's step)
+  refusesProd(pOnce(WTOK, TOK), /secret CF_PROD_D1_TOKEN isn't exactly once|secret CF_PROD_WORKER_TOKEN isn't exactly once/);
+  refusesProd(pOnce(WTOK, WTOK + "          D1: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  // (at the job level, or in the evidence job)
+  refusesProd(pOnce("      PROD_MESSAGE: cloud-prod run", "      T: ${{ secrets.CF_PROD_D1_TOKEN }}\n      PROD_MESSAGE: cloud-prod run"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce("          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n", "          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n          T: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce(TOK, TOK + "          X: ${{ secrets.SESSION_KEY }}\n"), /secret SESSION_KEY, not one of/);
+});
+test("PROD's D1 step: the input migrations missing, or reaching anything but the step's MIGRATIONS: refused", () => {
+  refusesProd(pOnce('        type: string\n        default: ""\n', '        type: string\n        default: "[]"\n'), /no input migrations/);
+  refusesProd(pOnce("          MIGRATIONS: ${{ inputs.migrations }}\n", ""), /doesn't reach exactly the D1 migrations step|doesn't take the input migrations/);
+  refusesProd(pOnce("          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n        run: |\n          echo check-artifact", "          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n          M: ${{ inputs.migrations }}\n        run: |\n          echo check-artifact"), /doesn't reach exactly the D1 migrations step/);
+  refusesProd(pOnce("  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n"), /a trigger other than workflow_dispatch/);
+});
+
+// ---- the TESTS review: checkProd's workflow-level rules, and the CLI's own list of checks (what cloud-guard.yml runs)
+import { cliProblems } from "./check-workflow.mjs";
+test("PROD: permissions other than {}, a cancelling or renamed concurrency group, a pull_request_target or workflow_run trigger: refused", () => {
+  refusesProd(pOnce("\npermissions: {}\n", "\npermissions:\n  contents: write\n"), /permissions aren't \{\}/);
+  refusesProd(pOnce("cancel-in-progress: false", "cancel-in-progress: true"), /concurrency isn't group cloud-prod/);
+  refusesProd(pOnce("  group: cloud-prod\n", "  group: cloud-dev\n"), /concurrency isn't group cloud-prod/);
+  for (const t of ["pull_request_target", "workflow_run"]) refusesProd(pOnce("on:\n  workflow_dispatch:\n", `on:\n  ${t}:\n  workflow_dispatch:\n`), /pull_request_target or workflow_run/);
+});
+test("the CLI's checks (cliProblems) include checkProd: a cloud-prod.yml with permissions: {} removed is a cloud-prod.yml problem", () => {
+  const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+  assert.deepEqual(cliProblems(reader({})), []);
+  const p = cliProblems(reader({ ".github/workflows/cloud-prod.yml": pOnce("\npermissions: {}\n", "\n") }));
+  assert.ok(p.some((x) => /^cloud-prod\.yml: the workflow's permissions aren't \{\}/.test(x)), JSON.stringify(p));
+  // (the DEV workflow goes through the same list)
+  assert.ok(cliProblems(reader({}), real.replace("\npermissions: {}\n", "\n")).some((x) => /^the workflow's permissions aren't \{\}/.test(x)));
+  // (a file the checks need, missing: an error, never a pass)
+  assert.throws(() => cliProblems(reader({ ".github/workflows/cloud-prod.yml": null })), /cloud-prod\.yml isn't in the repository/);
+});

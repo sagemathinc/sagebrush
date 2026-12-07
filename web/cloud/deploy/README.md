@@ -75,9 +75,16 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **The files Worker's key, every deploy.** After the smoke checks, `token-check.mjs --files-only` signs a URL for a
   random object with DEV's `SYNC_URL_KEY`. The files Worker must answer "not found" (the signature was accepted) and
   must refuse the same URL with a broken signature. The `token-check` dispatch runs the same check.
-- **D1 stays manual.** A new migration file stops the cycle.  Apply it to DEV by hand, then dispatch mode `deploy`
-  with `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  A changed
-  or removed file is never acknowledged.
+- **D1, a person's OK per file.** A new migration file stops the cycle.  Dispatch mode `deploy` with
+  `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  The deploy job
+  then applies them (`d1-migrate.mjs --mode dev`, after the attempt record and before cf deploy, with the DEV Worker
+  token): each sha256 must be the file's own at M; every file DEV's pending list holds must be named (one applied by
+  hand already isn't pending), or the step stops before applying anything; apply runs on a dir holding only the
+  named files (cf can't apply anything else); after the apply the pending list must be `[]`.  With nothing named (a scheduled deploy, or `migrations_applied` empty or `[]`) the step does nothing: no cf
+  call and no token use, since plan's D1 gate already stops a deploy when new migration files arrived unnamed.  The
+  databases come from `web/cloud/site/cloudflare.config.ts`: the share database (web/share's and web/cloud/share's
+  migrations, merged into one flat dir) and the fleet database once its id is set.  A changed or removed file is
+  never acknowledged.
 - **Drift.** A change since the baseline to what shapes a deploy stops the cycle for a person: the deploy machinery,
   the workflows, CODEOWNERS, any cloudflare.config.ts, migrations or lockfile, the keys Worker (`web/cloud/keys`) and
   the site side of the signer (`web/cloud/site/src/{index,prod,dev}.ts`, `web/cloud/share/signer.ts`) (`gates.mjs`,
@@ -95,6 +102,20 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
+- **PROD's D1.** Before the Workers, the deploy job applies PROD's D1 migrations (`d1-migrate.mjs --mode prod`, the
+  same script DEV's deploy runs), with its own secret `CF_PROD_D1_TOKEN`: D1 edit (account-scoped: Cloudflare can't
+  narrow D1 tokens per database); used only by this step, for PROD's ids read from cloudflare.config.ts, and scanned
+  for in cf's stdout and stderr before either is printed.  The dispatch input `migrations` names the
+  files: `[{"name": "<full path>", "sha256": "<hex>"}]`; William's approval of the run is his OK of each.  Empty (`""`
+  or `[]`): the step does nothing, no cf call and no use of the token, and PROD's D1 isn't checked at all (decided in
+  the shell before any node call, so a commit from before `d1-migrate.mjs` still promotes; with files named such a
+  commit is refused).  Every database's pending list is checked before any is applied.  Whenever
+  files are named the pending-set check runs and fails closed: each sha256 must be the file's own at the commit;
+  PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; apply runs on a
+  dir holding only the named files of that database (cf can't apply anything else), and not at all on a database
+  with none named; after the apply the list must be `[]`.  The list is read from cf's stdout only, and only when
+  exactly one JSON list is in it (cf's `d1 migrations list` has no JSON output flag).  The fleet database is migrated once `FLEET_DB_ID.prod` is set; until then a named fleet file is
+  refused.
 
 ## The keys Worker
 

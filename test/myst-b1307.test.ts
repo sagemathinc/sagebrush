@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
-import { buildBook, BOUNDS, type BookCap, type Book } from "../web/myst/book";
-import { bookFolderOf } from "../web/workspace/book-names";
+import { buildBook, BOUNDS, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
+import { bookFolderOf, chapterFile } from "../web/workspace/book-names";
 
 // MyST notebooks and books against jupyter-book 1.0.4 (MyST-Parser 3.0.1, sphinx-proof 0.2.1, Jupytext 1.18.1): the
 // silent wrong results of audit B1307, one test each.
@@ -124,6 +124,45 @@ test("B1307 #11: a role's content in double backticks", () => {
   assert.match(html, /A <span class="math" data-tex="x \+ y">x \+ y<\/span> and <span class="math" data-tex="a`b">a`b<\/span> end\./);
 });
 
+// ---- the P2s and P3s
+
+test("B1307 #13: a dotted chapter stem is a name, its file <name>.md", async () => {
+  assert.equal(chapterFile("release.v1"), "release.v1.md");
+  assert.equal(chapterFile("dir/a.b.c"), "dir/a.b.c.md");
+  assert.equal(chapterFile("x.md"), "x.md");
+  assert.equal(chapterFile("ch.ipynb"), null);
+  const book = await bookOf({ "_toc.yml": "format: jb-book\nroot: intro\nchapters:\n- file: release.v1\n", "intro.md": MYST_FM + "# I\n", "release.v1.md": MYST_FM + "# Release\n" }, "intro.ipynb");
+  assert.deepEqual([book.chapters[1].present, book.chapters[1].title], [true, "Release"]);
+});
+
+test("B1307 #14: a TOC jupyter-book refuses is refused: a part without chapters, a quoted boolean", () => {
+  for (const t of [
+    "format: jb-book\nroot: i\nparts:\n- caption: A\n",
+    "format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: 'true'\n  chapters:\n  - file: a\n",
+    'format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: "false"\n  chapters:\n  - file: a\n',
+  ]) assert.ok("refused" in parseToc(t), JSON.stringify(t));
+  assert.ok("toc" in parseToc("format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: true\n  chapters:\n  - file: a\n"));
+});
+
+test("B1307 #15: labels are case-folded, as Sphinx's", () => {
+  const { html } = one("(MixedCase)=\n## Named\n\nSee {ref}`mixedcase` and {ref}`MIXEDCASE`.\n");
+  assert.match(html, /data-myst-ref="mixedcase">Named<\/a> and <a href="#" class="myst-ref" data-myst-ref="MIXEDCASE">Named<\/a>/);
+});
+
+test("B1307 #16: an indented (label)= target names the heading after it", () => {
+  const { html } = one("  (p)=\n## Actual title\n\nSee {ref}`p`.\n");
+  assert.doesNotMatch(html, /\(p\)=/);
+  assert.match(html, /data-myst-ref="p">Actual title<\/a>/);
+});
+
+test("B1307 #17, #18: a heading's text: a literal # kept, its Markdown read as text", () => {
+  assert.equal(titleOf("# C#\n"), "C#");
+  assert.equal(titleOf("# C# ##\n"), "C#");
+  assert.equal(titleOf("# *Named* `C#` [here](x.md)\n"), "Named C# here");
+  const { html } = one("(n)=\n## *Named* C#\n\nSee {ref}`n`.\n");
+  assert.match(html, /data-myst-ref="n">Named C#<\/a>/);
+});
+
 test("B1307 review: a deeply nested blockquote is indexed without recursing per level; nested boxes still counted", () => {
   const deep = ">".repeat(6000) + " x\n";
   assert.doesNotThrow(() => buildIndex([{ id: "a", text: deep }], 0));
@@ -233,6 +272,65 @@ test("B1307 Codex 15: a double-backtick role's content may span a line", () => {
   assert.match(one("A {math}``a\nb`` end.\n").html, /<span class="math" data-tex="a b">a b<\/span> end\./);
 });
 
+test("B1307 review: a heading's text in linear time, whatever its brackets, backticks, stars, spaces and hashes", () => {
+  for (const h of ["[".repeat(160000) + "](", "`".repeat(100000) + "a", "*".repeat(100000) + "a", "_a ".repeat(60000), " ".repeat(200000) + "x", "a" + " #".repeat(100000) + "x"]) {
+    const t = Date.now();
+    titleOf("# " + h + "\n");
+    assert.ok(Date.now() - t < 1000, `${JSON.stringify(h.slice(0, 6))}: ${Date.now() - t} ms`);
+  }
+  // (and what it reads stays: snake_case, a lone *, code and links as their text)
+  assert.equal(titleOf("# snake_case and a * b, **bold**, `x_y`, [l](u)\n"), "snake_case and a * b, bold, x_y, l");
+});
+
+// ---- Codex's rounds 1 and 2 on #5473
+
+test("B1307 Codex (#5473) 1, 3: a heading's text keeps a lone *, reads links with parentheses, keeps code as written", () => {
+  assert.equal(titleOf("# C++ (*nix)\n"), "C++ (*nix)");
+  assert.equal(titleOf("# [*Go*](a(b).md)\n"), "Go");
+  assert.equal(titleOf("# Match `*.py` files\n"), "Match *.py files");
+  assert.equal(titleOf("# file_name_v1 and `a*b*c` and x_y_z\n"), "file_name_v1 and a*b*c and x_y_z");
+  assert.equal(titleOf("# *Named* **bold** _it_ C#\n"), "Named bold it C#");
+});
+
+test("B1307 Codex (#5473) 2, 4: a target in quoted code or in raw HTML takes no anchor", () => {
+  for (const pre of ["> ```text\n> > ```\n> > (ghost)=\n> > ## Ghost\n> ```\n\n", "<div>\n  (literal)=\n</div>\n\n"]) {
+    const { idx, html } = one(pre + "(real)=\n## Real target\n\nSee {ref}`real`.\n");
+    const a = idx.labels.get("real")!.anchor;
+    assert.match(html, new RegExp(`data-myst-anchor="${a}"`), pre);
+    assert.equal(idx.labels.size, 1, pre);
+  }
+});
+
+test("B1307 Codex (#5473) 5: .myst and .Rmd stems are names too", () => {
+  assert.equal(chapterFile("release.myst"), "release.myst.md");
+  assert.equal(chapterFile("report.Rmd"), "report.Rmd.md");
+  assert.equal(chapterFile("ch.ipynb"), null);
+  assert.equal(chapterFile("x.rst"), null);
+});
+
+test("B1307 Codex (#5473) 13: code-cell YAML's block lists and nested maps keep their types", async () => {
+  const { fromMyst } = await load();
+  const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags:\n- remove-input\n- hide-output\nconfig:\n  enabled: true\n  n: 010\n---\nx\n```\n", newId);
+  assert.deepEqual(d.cells[0].metadata, { tags: ["remove-input", "hide-output"], config: { enabled: true, n: 8 } });
+});
+
+test("B1307 Codex (#5473) backlog: a TOC's numbered as YAML's booleans; a numeric caption refused", () => {
+  for (const v of ["TRUE", "yes", "On"]) {
+    const r = parseToc(`format: jb-book\nroot: i\nparts:\n- caption: A\n  numbered: ${v}\n  chapters:\n  - file: a\n`);
+    assert.ok("toc" in r && r.toc.parts[0].numbered, v);
+  }
+  assert.ok("refused" in parseToc("format: jb-book\nroot: i\nparts:\n- caption: 1\n  chapters:\n  - file: a\n"));
+  assert.ok("toc" in parseToc("format: jb-book\nroot: i\nparts:\n- caption: '1'\n  chapters:\n  - file: a\n"));
+});
+
+test("B1307 Codex (#5473) backlog: a label in two chapters is said so whatever the reference's case", async () => {
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n- file: c\n";
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n(Dup)=\n## X\n", "b.md": MYST_FM + "# B\n(dup)=\n## Y\n", "c.md": MYST_FM + "# C\n" }, "c.ipynb");
+  const text = "{ref}`dup` and {ref}`DUP`.\n";
+  const html = render(text, { myst: hook(buildIndex([{ id: "c", text }], 0), "c", undefined, book) });
+  assert.equal(html.match(/label in two chapters/g)?.length, 2, html);
+});
+
 test("B1307 review: a code cell's metadata block of 200000 lines opens (no spread of its lines)", async () => {
   const { fromMyst } = await load();
   const block = Array.from({ length: 200000 }, (_, i) => `k${i}: ${i}`).join("\n");
@@ -284,4 +382,40 @@ test("B1307 last round 7: YAML's escapes in code-cell metadata", async () => {
   const { fromMyst } = await load();
   const doc = fromMyst("t.md", MYST_FM + '```{code-cell} python\n---\nnote: "a\\N b\\_ c\\e"\n---\nx\n```\n', newId);
   assert.equal(doc.cells[0].metadata.note, "a\u0085 b  c\u001b");
+});
+
+// ---- Codex's last round on #5473 (coordinator ruling: all block)
+
+test("B1307 last round (#5473) 1, 7: long inline math; emphasis around code in a heading", () => {
+  const tex = "x+".repeat(1000) + "x";
+  assert.match(one("A {math}`" + tex + "` end.\n").html, /<span class="math" data-tex="x\+x\+/);
+  assert.equal(titleOf("# **Run `pip install` now**\n"), "Run pip install now");
+  const { html } = one("(p)=\n## **Run `pip install` now**\n\n{ref}`p`\n");
+  assert.match(html, /data-myst-ref="p">Run pip install now<\/a>/);
+});
+
+test("B1307 last round (#5473) 2: a script block ends at its own closing tag, not another raw tag's", () => {
+  const { idx, html } = one('<script type="text/plain">\n</pre>\n  (ghost)=\n</script>\n\n(real)=\n## Real target\n\nSee {ref}`real`.\n');
+  assert.equal(idx.labels.size, 1);
+  assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("real")!.anchor}"`));
+});
+
+test("B1307 last round (#5473) 3: a caption that is YAML text is read; numbers and dates aren't text", () => {
+  for (const c of [".", "'1'", "v1.2b", "-"]) assert.ok("toc" in parseToc(`format: jb-book\nroot: i\nparts:\n- caption: ${c}\n  chapters:\n  - file: a\n`), c);
+  for (const c of ["1", "1.5", "1:20", "2026-12-07", "true", "~"]) assert.ok("refused" in parseToc(`format: jb-book\nroot: i\nparts:\n- caption: ${c}\n  chapters:\n  - file: a\n`), c);
+});
+
+test("B1307 last round (#5473) 4, 5, 6: a trailing comma, a 140000-item block list, an indented cell's body", async () => {
+  const { fromMyst } = await load();
+  assert.deepEqual(fromMyst("t.md", MYST_FM + "```{code-cell} python\n:tags: [hide-input,]\nx\n```\n", newId).cells[0].metadata, { tags: ["hide-input"] });
+  const big = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\nvalues:\n" + "- 0\n".repeat(140000) + "---\nx\n```\n", newId);
+  assert.equal(big.cells[0].metadata.values.length, 140000);
+  const ind = fromMyst("t.md", MYST_FM + "  ~~~{code-cell} python\n  x = 1\n  ~~~\n", newId);
+  assert.equal(ind.cells[0].code, "x = 1");
+});
+
+test("B1307 last round (#5473) 8: a comment after a key, and block scalars", async () => {
+  const { fromMyst } = await load();
+  const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
+  assert.deepEqual(d.cells[0].metadata, { tags: ["hide-input"], description: "first line second line\n", literal: "a\nb" });
 });

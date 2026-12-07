@@ -152,8 +152,10 @@ const anyRequest = async (headers = {}) => (await dispatch(mf, `${SITE}/api/flee
   ok((await revokedOf(A.host)) === 1 && (await revokedOf(C.host)) === 0, "L-3: A revoked; C, seen within 24 h, live");
   const list = await (await dispatch(mf, `${SITE}/api/fleet/v1/hosts`, { headers: { "x-test-account": F.account } })).json();
   const by = Object.fromEntries(list.hosts.map((h) => [h.host, h]));
-  ok(by[A.host]?.revoked === true && by[A.host].self_revocation === null && by[C.host]?.revoked === false, "L-3: the person's host list shows A revoked (not by its own stop), C live", list);
+  ok(by[A.host]?.revoked === true && by[A.host].self_revocation === null && Number.isSafeInteger(by[A.host].expired_ms) && by[C.host]?.revoked === false && by[C.host].expired_ms === null,
+    "L-3: the person's host list shows A revoked by the expiry (expired_ms, not its own stop), C live", list);
   const exp = (await S.livenessRow(db, A.host)).expired_ms;
+  ok(by[A.host].expired_ms === exp, "L-3: the list's expired_ms is the row's", [by[A.host].expired_ms, exp]);
   ok(Number.isSafeInteger(exp) && exp > NOW, "L-3: expired_ms records when", exp);
   const r = await publish(A);
   ok(r.status === 403 && r.error === "host_revoked", "L-3: the pod comes back: host_revoked", r);

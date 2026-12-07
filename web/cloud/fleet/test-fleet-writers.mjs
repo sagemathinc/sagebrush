@@ -224,6 +224,35 @@ const failing = (i) => ({ prepare: (s) => db.prepare(s), batch: (stmts) => { con
   }
 }
 
+// ---- W-7: the fleet's caps: HOSTS_MAX live hosts and HOST_ROWS_MAX rows, both counted inside the pairing's insert
+{
+  const f = await fleetOf();
+  await f.append(await f.genesis);
+  const signer = { s: f.sN, k: f.N };
+  // (a throw is recorded as the refusal it carries, so a wrong count fails its row rather than the whole file)
+  const pair = async (hooks) => { const c = await certOf(f, signer); try { return { c, r: await W.pairHost(db, core, { fleet: f.fleet, aud: AUD, bytes: c.bytes }, hooks) }; } catch (e) { return { c, r: { refused: `threw: ${e.message}` } }; } };
+  const live = async () => (await all("SELECT COUNT(*) AS n FROM fleet_hosts WHERE fleet = ?1 AND revoked = 0", f.fleet))[0].n;
+  for (let i = 0; i < W.HOSTS_MAX - 1; i++) if (!(await pair()).r.ok) throw new Error("W-7: pairing up to the cap");
+  // (two pairings race for the last live slot: the second runs entirely inside the first's verification-to-batch gap)
+  let inner;
+  const outer = await pair({ beforeBatch: async (n) => { if (n === 0) inner = await pair(); } });
+  ok(inner?.r.ok === true && outer.r.refused === "limit" && outer.r.cap === "live_hosts" && (await live()) === W.HOSTS_MAX,
+    "W-7: two pairings racing at 63 live: one pairs, the other is limit (live_hosts); 64 live", { inner: inner?.r, outer: outer.r });
+  const again = await pair();
+  ok(again.r.refused === "limit" && again.r.cap === "live_hosts", "W-7: at 64 live: limit, live_hosts", again.r);
+  // (every host revoked, as the liveness expiry leaves a fleet of quiet pods: pairing works again)
+  await exec("UPDATE fleet_hosts SET revoked = 1 WHERE fleet = ?1", f.fleet);
+  const back = await pair();
+  ok(back.r.ok === true && (await live()) === 1, "W-7: every host expired: a replacement pairs", back.r);
+  // (the rows a fleet keeps, revoked ones included: HOST_ROWS_MAX of them, then limit, host_rows)
+  const rows = async () => (await all("SELECT COUNT(*) AS n FROM fleet_hosts WHERE fleet = ?1", f.fleet))[0].n;
+  for (let i = await rows(); i < W.HOST_ROWS_MAX; i++) {
+    await exec("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?3, 1)", core.newId(), f.fleet, core.b64(new Uint8Array(32).fill(i & 255)));
+  }
+  const full = await pair();
+  ok(full.r.refused === "limit" && full.r.cap === "host_rows" && (await rows()) === W.HOST_ROWS_MAX && (await live()) === 1, "W-7: at 256 rows (1 live): limit, host_rows; nothing written", full.r);
+}
+
 await mf.dispose();
 console.log(`${count - failures}/${count} passed`);
 if (failures) process.exit(1);
