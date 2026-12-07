@@ -5253,6 +5253,9 @@ class ContourSet:
     def __init__(self, levels, cmap, colors, extend, alpha):
         self.levels = levels
         self.cmap = cmap
+        # (its extend, as matplotlib's ContourSet.extend; its colors given, or its colormap's)
+        self.extend = extend or "neither"
+        self._explicit = colors is not None
         n = len(levels) - 1
         lo, hi = levels[0], levels[-1]
         mids = [(levels[i] + levels[i + 1]) / 2 for i in builtin_range(n)]
@@ -5346,6 +5349,31 @@ class Colorbar:
         # (the axis the values run along: y, x for a horizontal colorbar)
         return "x" if self.orientation == "horizontal" else "y"
 
+    def _add_extends(self):
+        # (extend=: a triangle beyond each end extended, 5% of the bar's length, drawn outside its axes, in the
+        # colormap's end colors (a contour set's, the colors it fills beyond its levels), as matplotlib's)
+        lower, upper = self.extend in ("both", "min"), self.extend in ("both", "max")
+        if not (lower or upper):
+            return
+        lo, hi = self.vmin, self.vmax
+        log = (self.ax.get_xscale() if self._long() == "x" else self.ax.get_yscale()) == "log"
+        beyond = (lambda v, t: v * (hi / lo) ** t) if log else (lambda v, t: v + (hi - lo) * t)
+        m = self.mappable
+        if getattr(m, "_explicit", False):
+            first, last = _rgb(m._band[0]), _rgb(m._band[-1])
+        else:
+            cmap = m.get_cmap() if hasattr(m, "get_cmap") else getattr(m, "cmap", None)
+            first, last = (_rgb(colormap(t, cmap or _default_cmap())) for t in (0.0, 1.0))
+        tips = []
+        if lower:
+            tips.append(([0.0, 0.5, 1.0], [lo, beyond(lo, -0.05), lo], first))
+        if upper:
+            tips.append(([0.0, 0.5, 1.0], [hi, beyond(hi, 0.05), hi], last))
+        for across, along, color in tips:
+            xs, ys = (along, across) if self._long() == "x" else (across, along)
+            self.ax._prims.append(Polygon(xs, ys, color="#%02x%02x%02x" % tuple(color[:3]), clip=False,
+                                          legend_role="none"))
+
     def set_label(self, label, *, loc=None, labelpad=None, **kw):
         # (the label required, loc one along the long axis, checked before the label changes, as matplotlib's)
         places = ("left", "center", "right") if self._long() == "x" else ("bottom", "center", "top")
@@ -5395,6 +5423,15 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     if not (hasattr(mappable, "levels") and hasattr(mappable, "_band")) and not hasattr(mappable, "get_clim"):
         raise TypeError("colorbar() needs a mappable (an image, a contour set, a scatter colored by values, "
                         "a ScalarMappable), not %s" % type(mappable).__name__)
+    # (extend=, a contour set's own over it, as matplotlib's Colorbar takes it: its triangular extensions, checked
+    # first)
+    extend = kw.get("extend") or "neither"
+    if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
+        extend = getattr(mappable, "extend", None) or "neither"
+    if extend not in ("neither", "both", "min", "max"):
+        raise ValueError("%r is not a valid value for extend. Supported values are 'neither', 'both', 'min', 'max'"
+                         % (extend,))
+    g = None
     # (the current Axes kept current, as matplotlib's Figure.colorbar restores it with sca)
     current = fig.gca() if fig.axes else None
     if cax is None and ax is None and getattr(mappable, "_ax", None) is not None:
@@ -5449,6 +5486,17 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
+    cb.extend = extend
+    if g is not None:
+        g["extend"] = extend
+        lower, upper = extend in ("both", "min"), extend in ("both", "max")
+        n = 1 + 0.05 * (lower + upper)
+        if n > 1 and not getattr(cax, "_cb_exact", False):
+            # (a bar drawn in its own box, not its geometry's (on the right): that box shorter by the extensions'
+            # room, so the bar and its triangles fill it, as matplotlib's locator shrinks it)
+            x, y, w, h = cax._rect
+            cax._rect = (x, y + 0.05 * upper * h / n, w, h / n)
+    cb._add_extends()
     # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
     # sets its locator and formatter)
     for k in ("ticks", "ticklabels", "ticklabels_pos"):

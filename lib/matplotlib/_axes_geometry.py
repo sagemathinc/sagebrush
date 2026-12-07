@@ -171,6 +171,20 @@ def position(ax, original=False):
         if not getattr(ax, "_cb_drawn", False):
             return pb
         box_aspect = g["aspect"] if g["location"] in ("left", "right") else 1 / g["aspect"]
+        # (its extensions, extend=: the box shorter along its length by 1 + 0.05 for each, the lower one's room
+        # below or left of it, and its box aspect with it, as matplotlib's _ColorbarAxesLocator)
+        lower, upper = (g.get("extend") in ("both", "min")), (g.get("extend") in ("both", "max"))
+        n = 1 + 0.05 * (lower + upper)
+        if n > 1:
+            off = 0.05 * lower / n
+            if g["location"] in ("left", "right"):
+                y0 = pb.y0 + off * pb.height
+                pb = Bbox([[pb.x0, y0], [pb.x1, y0 + pb.height / n]])
+                box_aspect = box_aspect / n
+            else:
+                x0 = pb.x0 + off * pb.width
+                pb = Bbox([[x0, pb.y0], [x0 + pb.width / n, pb.y1]])
+                box_aspect = box_aspect * n
         return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), g["anchor"], pb)
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
@@ -201,7 +215,7 @@ def colorbar_geometry(kw):
         raise TypeError("location and orientation are mutually exclusive")
     return dict(location=location, fraction=float(kw.get("fraction", 0.15)), shrink=float(kw.get("shrink", 1.0)),
                 aspect=float(kw.get("aspect", 20)), pad=float(kw.get("pad", pad)),
-                anchor=tuple(kw.get("anchor", anchor)), panchor=kw.get("panchor", panchor))
+                anchor=tuple(kw.get("anchor", anchor)), panchor=kw.get("panchor", panchor), extend="neither")
 
 
 def _scale(ax, a):
