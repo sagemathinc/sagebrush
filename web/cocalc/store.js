@@ -146,15 +146,18 @@ export class CocalcProjectStore {
       [v] = await this.files.versions([this.path]);
       this.backoff = 0;
     } catch (e) {
-      return this.failed(e);
+      return this.stale() ? undefined : this.failed(e);
     }
+    // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
+    if (this.stale()) return;
     if (!v || v.missing) return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here.");
     if (versionKey(v) === this.diskKey) {
       if (this.state === "missing") this.restoreState();
       return;
     }
     let r;
-    try { r = await this.files.read(this.path); this.backoff = 0; } catch (e) { return this.failed(e); }
+    try { r = await this.files.read(this.path); this.backoff = 0; } catch (e) { return this.stale() ? undefined : this.failed(e); }
+    if (this.stale()) return;
     return this.changed(decode(r.bytes), versionKey(r.version));
   }
 
@@ -177,6 +180,8 @@ export class CocalcProjectStore {
       ? "The file in the project isn't the version you last read here (the project was moved or restored)."
       : "This file changed on disk since you opened it.", { text, key, doc });
   }
+
+  stale() { return this.closed || this.paused; }
 
   // ---- states
 

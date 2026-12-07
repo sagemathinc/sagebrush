@@ -226,6 +226,23 @@ async function open(text = nb("x = 1"), o = {}) {
   ok(t.p.count("versions") === n + 1, "429: a check at retryMs");
   t.store.close();
 }
+// a check whose read is still out when the page closes, or the sign-in lapses: nothing it found is applied
+for (const ev of ["close", "authLapse"]) {
+  const t = await open();
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const read = t.p.files.read;
+  t.p.files.read = async (path) => { await gate; return read(path); };
+  t.p.edit(nb("late"));
+  const pending = t.c.advance(CHECK_VISIBLE_MS);
+  await t.c.settle();
+  if (ev === "close") t.store.close(); else t.s.emit("authLapse");
+  release();
+  await pending; await t.c.settle();
+  ok(t.docs.length === 0 && t.store.diskText === nb("x = 1"), `a read still out at ${ev}: its result is not applied`);
+  if (ev === "close") ok(t.c.timers.length === 0, "closed mid-check: nothing scheduled after");
+  t.store.close();
+}
 // M1 never writes
 {
   const t = await open();
