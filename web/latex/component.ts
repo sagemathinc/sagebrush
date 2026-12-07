@@ -4,7 +4,7 @@
 // Offsets are JS string indices into getText() (UTF-16 code units, as a textarea's selectionStart).
 // (in the page module, /sagebrush-latex.js, beside mount(): the worker and the core are shared, not bundled twice)
 import { createEditor } from "./editor";
-import { admitInput, engineInputs, type Known } from "./inputs";
+import { admitInput, engineInputs, includedCount, type Known } from "./inputs";
 import { PAGE_CSS } from "./style";
 
 export type LatexEditor = {
@@ -88,7 +88,7 @@ export function mountEditor(root: HTMLElement, opts: { text: string; onChange?(t
         let k: Known;
         try {
           const b = await ri.read(p);
-          k = b === null ? { absent: true } : admitInput(b, kept, [...inputs.known.values()].filter((x) => "text" in x).length, undefined, p);
+          k = b === null ? { absent: true } : admitInput(b, kept, includedCount(inputs.known as Map<string, Known>), undefined, p);
           if (b && "text" in k) kept += b.length;
         } catch (e) { k = { why: String((e as Error)?.message ?? e).slice(0, 200) }; }
         if (gone) return;

@@ -74,7 +74,7 @@ export function latexBuild(root: HTMLElement, o: { text: string; docPath: string
       const u = bytesAt(p);
       let k: Known = { absent: true };
       if (u === "over") k = { why: OVER };
-      else if (u) { k = admitInput(u, inputBytes, inputTexts, undefined, p); if ("text" in k) { inputBytes += u.length; inputTexts++; inputSizes.set(p, u.length); } }
+      else if (u) { k = admitInput(u, inputBytes, inputTexts, undefined, p); if ("text" in k) { inputBytes += u.length; if (!/\.sty$/i.test(p)) inputTexts++; inputSizes.set(p, u.length); } }
       known.set(p, k); more = true;
     }
     if (more) version++;

@@ -13,7 +13,7 @@ import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
 import { place } from "./diags.ts";
 import { checkResult } from "./check.ts";
-import { admitInput } from "./inputs.ts";
+import { admitInput, includedCount, engineInputs } from "./inputs.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let checks = 0;
@@ -132,9 +132,19 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(!k2.some((x) => x.startsWith("nopkg") || x.startsWith("undefined")), "F 1: a style beside the document, even one too large to read, is its own: not missing, and its names may be anything", k2);
 }
 {
-  // (a package's .sty is only looked for: outside the 64 included files, never read as text)
-  const k = admitInput(new Uint8Array(10), 0, 64, undefined, "/p/mine.sty"), k2 = admitInput(new Uint8Array(10), 0, 64, undefined, "/p/part.tex");
-  check("exists" in k && "why" in k2, "F 2: a package's .sty past 64 included files is still found, and takes none of them", [k, k2]);
+  // (a .sty is read as any included file, but outside their count: 64 packages beside the document keep no \input out)
+  const k = admitInput(new TextEncoder().encode("% sty"), 0, 64, undefined, "/p/mine.sty"), k2 = admitInput(new Uint8Array(10), 0, 64, undefined, "/p/part.tex");
+  const known = new Map([...Array.from({ length: 64 }, (_, i) => ["/p/pkg" + i + ".sty", { text: "% pkg" }]), ["/p/part.tex", { text: "x" }]]);
+  check("text" in k && "why" in k2 && includedCount(known) === 1, "F 2: a package's .sty past 64 included files is still read, and counts as none of them", [k, k2, includedCount(known)]);
+}
+{
+  // (the coordinator's check of that fix: a .sty the document \inputs is read and run as before)
+  const text = "\\documentclass{article}\n\\input{mymacros.sty}\n\\begin{document}\n\\hello\n\\end{document}\n";
+  // (as a host leaves it: the .tex candidate looked for and absent, the .sty read)
+  const known = new Map([["/p/mymacros.sty.tex", { absent: true }], ["/p/mymacros.sty", { text: "\\newcommand{\\hello}{Hello there}" }]]);
+  const ei = engineInputs("/p/doc.tex", known, false, text);
+  const r = new Engine({}).update(text, { inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname } });
+  check(r.chunks.join("").includes("Hello there") && !kinds(classify(r.problems, NAMES)).some((x) => /input|undefined|hello/.test(x)), "\\input{mymacros.sty}: read and run, as master does", kinds(r.problems));
 }
 
 // ---- without the names (the chunk didn't come): a package said as unsupported, commands as before

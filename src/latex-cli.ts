@@ -22,7 +22,7 @@ import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
-import { engineInputs, admitInput, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
+import { engineInputs, admitInput, includedCount, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
 import { bblFor } from "../web/latex/bib";
 import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } from "../web/latex/check";
 import { classify } from "../web/latex/engine/classify.mjs";
@@ -202,7 +202,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       else if (!inRoot(real)) k = { why: "a link to outside the folder the command runs in" };
       else if (!statSync(real).isFile()) k = { absent: true };
       else if (statSync(real).size > INPUT_BOUNDS.perFile) k = { why: "too large" };
-      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, [...known.values()].filter((x) => "text" in x).length, undefined, w); if ("text" in k) inputBytes += b.length; }
+      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, includedCount(known), undefined, w); if ("text" in k) inputBytes += b.length; }
       known.set(w, k);
     }
   }
