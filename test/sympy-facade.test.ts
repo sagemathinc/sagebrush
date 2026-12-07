@@ -112,27 +112,33 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
   ].join("\n"));
 });
 
-test("sympy: subs at a pole (SymPy's zoo or nan) is refused by name, not the engine's division error", () => {
+test("sympy: subs that divides by zero on the way (a pole: SymPy's zoo or nan) is refused by name, not the engine's division error", () => {
   const out = py(`
 from sympy import Matrix, Rational
 from sympy.abc import X, Y
 print((X/Y).subs(X, 0), (1/X).subs(X, 1), (X/(X - 1)).subs(X, 2))
 for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2).subs({X: 0}), lambda: (Y/X).subs([(X, 0), (Y, 0)]),
-          lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0)):
+          lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0),
+          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0),
+          lambda: (X**-0.5).subs(X, Rational(1, 10**400))):
     try:
         f()
     except NotImplementedError as e:
-        print(str(e).split(" is not part")[0])
+        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0, 1.00000000000000e+200)
 `);
   assert.equal(out, [
     "0 1 2",
-    "subs at a pole (SymPy's zoo or nan)",
-    "subs at a pole (SymPy's zoo or nan)",
-    "subs at a pole (SymPy's zoo or nan)",
-    "subs at a pole (SymPy's zoo or nan)",
-    "subs at a pole (SymPy's zoo or nan)",
-    "subs at a pole (SymPy's zoo or nan)",
-    "subs at a pole (SymPy's zoo or nan)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
     "",
   ].join("\n"));
 });
