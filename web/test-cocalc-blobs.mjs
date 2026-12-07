@@ -49,6 +49,23 @@ for (const src of [`/BLOBS/a.png?uuid=${U}`, `/blobs/a.png?UUID=${U}`, `/blobs/a
   ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: ${src}`);
 }
 
+// read as the browser reads an attribute value (the HTML spec's decoding), and nothing more: the final review's rows
+{
+  const h = safeHtml('<a href="/report?year=2026&period=monthly">report</a>', entry);
+  ok(h.includes('href="/report?year=2026&amp;period=monthly"'), `a link's &period without a semicolon, before =: left as written (as master): ${h}`);
+  ok(render('[r](/report?year=2026&period=monthly)', entry).includes("year=2026&amp;period=monthly"), "…and in a Markdown link");
+}
+for (const [what, h] of [["Markdown", render(`![plot](/blobs&sol1.png?uuid=${U})`, entry)], ["HTML", safeHtml(`<img src="/blobs&sol1.png?uuid=${U}" alt="plot">`, entry)]])
+  ok(imgs(h).length === 0 && !h.includes(CC) && !/class="cocalc-blob"/.test(h), `${what} /blobs&sol1.png (no semicolon, before a digit): not decoded, not CoCalc's form, no picture (as master)`);
+for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.png?uuid=${U})`, entry)], ["HTML", safeHtml(`<img src="/blobs/my&UnderBar;plot.png?uuid=${U}" alt="plot">`, entry)]])
+  ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/my_plot.png?uuid=${U}"`), `${what} &UnderBar; in the name: read as the browser does, the picture my_plot.png`);
+for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.png?uuid=${U})`, {})], ["HTML", safeHtml(`<img src="/blobs/my&UnderBar;plot.png?uuid=${U}" alt="plot">`, {})]])
+  ok(imgs(h).length === 0 && /class="cocalc-blob"/.test(h), `…and off the entry (${what}): the placeholder`);
+// (the decoder the check uses is the spec's, from the entities package; the sanitizer's own decoding is master's)
+{
+  const src = readFileSync(new URL("./safe-html.ts", import.meta.url), "utf8");
+  ok(/import \{ decodeHTMLAttribute \} from "entities\/decode";/.test(src) && /colon: ":" \};/.test(src), "web/safe-html.ts reads sources with entities' decodeHTMLAttribute; its own decoder's names as before");
+}
 // the notebook passes its host's cocalcBlobs to a Markdown cell's renders
 {
   const src = readFileSync(new URL("./notebook/notebook.js", import.meta.url), "utf8");

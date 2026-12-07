@@ -14,6 +14,7 @@
 // with an https address becomes a link to it, opened in a new tab: nothing
 // is embedded or fetched until a person clicks it.
 
+import { decodeHTMLAttribute } from "entities/decode";
 import { PixelBudget, dataUrl, imageSize, pictureKey } from "./image-size";
 import { filePathOf, isFileEntry } from "./workspace/image-store";
 import type { Shown } from "./workspace/image-urls";
@@ -50,7 +51,7 @@ const DISPLAY = new Set(["inline", "block", "inline-block", "none", "table", "ta
 // a value: words, numbers, units, #hex, commas, parentheses (rgb(), hsl()), spaces, quotes for font names; nothing else
 const VALUE = /^[-#.,%()\w\s'"]*$/;
 
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", tab: "\t", newline: "\n", colon: ":", sol: "/", quest: "?", equals: "=", period: ".", lowbar: "_" };
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", tab: "\t", newline: "\n", colon: ":" };
 export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (m, e: string) => {
     if (e[0] === "#") {
@@ -86,7 +87,8 @@ export interface SafeOptions {
 // A CoCalc notebook's pasted picture (plan v3.24 §7, sagebrush#4192): `/blobs/<name>?uuid=<uuid>`, served by CoCalc
 // without auth (the uuid is the capability). Only that exact form: a plain file name (not only dots: `..` would climb
 // to the site's root), then the uuid and nothing else, in that case (CoCalc writes them lower case; `/BLOBS/`, `UUID=`
-// or an upper-case uuid is not one). Entities are decoded first, as the browser would.
+// or an upper-case uuid is not one). An address is read as the browser reads an attribute value (cocalcBlobSrc), and
+// only then checked.
 const COCALC_BLOB = /^\/blobs\/(?!\.+\?)([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
 /** A CoCalc pasted picture's address on CoCalc's site (`cocalcBlobs`), or null: not such a picture, or not on the entry. */
@@ -97,6 +99,10 @@ export function cocalcBlobUrl(src: string, origin: string | null | undefined): s
 }
 /** Whether an address is a CoCalc pasted picture's (`/blobs/<name>?uuid=<uuid>`). */
 export const isCocalcBlob = (src: string) => COCALC_BLOB.test(src.trim());
+/** An attribute value as the browser reads it (the HTML spec's attribute decoding, by the entities package: a
+ * reference without its semicolon is left as written before `=` or a letter or digit), for the picture check. Never
+ * used for anything written out: only to see whether a source is CoCalc's form. */
+export const cocalcBlobSrc = (raw: string) => decodeHTMLAttribute(raw);
 /** A CoCalc pasted picture, as markup: on the entry, the picture from CoCalc's site, with no credentials (CORS
  * anonymous) and no referrer; elsewhere, a placeholder. */
 export function cocalcBlobMarkup(src: string, alt: string, o: SafeOptions, attrs = ""): string {
@@ -251,7 +257,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       if (seen.has(an) || (!GLOBAL.includes(an) && !allowed.includes(an))) continue;
       seen.add(an);
       const raw = a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2];
-      if (an === "src") rawSrc = decodeEntities(raw);
+      if (an === "src") rawSrc = cocalcBlobSrc(raw);
       // (a CoCalc pasted picture: written below, from its own checked form)
       if (an === "src" && name === "img" && isCocalcBlob(rawSrc)) continue;
       const v = attribute(name, an, decodeEntities(raw), o);

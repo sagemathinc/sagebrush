@@ -7,7 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import type { PixelBudget } from "./image-size";
 import { Marked, type Tokens } from "marked";
-import { cocalcBlobMarkup, decodeEntities, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
+import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -89,8 +89,9 @@ export function render(src: string, opts: Options = {}): string {
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(t.title)}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
       },
       image(t: Tokens.Image) {
-        // (Marked leaves entities in an image's address: decoded first, as the browser would)
-        const href = decodeEntities(t.href);
+        // (Marked leaves references in an image's address as written, for the browser to read as an attribute value:
+        // read the same way before the check)
+        const href = cocalcBlobSrc(t.href);
         if (isCocalcBlob(href)) return cocalcBlobMarkup(href, t.text, opts, t.title ? ` title="${esc(t.title)}"` : "");
         const src = safeImage(t.href, opts);
         if (src === null) return esc(t.text);
