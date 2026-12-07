@@ -4,10 +4,20 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax/max name the max/min fold's direction, no refusal"
  },
+ "src/runtime/numpy.ts :: admitArray :: && cnt * dt.itemsize + scratch <= ARRAY_LIMITS.bytes) return; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: admitArray's Number shortcut for plain integer shapes, which returns early only when the request is within the same limits; anything else takes the BigInt path and its registered refusals"
+ },
  "src/runtime/numpy.ts :: admitArray :: if (n > BigInt(ARRAY_LIMITS.elements) || bytes + BigInt(scratch) > BigInt(ARRAY_LIMITS.bytes)) { #0": {
   "class": "2",
   "owner": "NumPy shim/runtime memory",
   "row": "src-10"
+ },
+ "src/runtime/numpy.ts :: admitArray :: if (plain && nz * dt.itemsize < 2 ** 53 && cnt * dt.itemsize + scratch < 2 ** 53 && cnt <= ARRAY_LIMITS.elements #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: admitArray's Number shortcut for plain integer shapes, which returns early only when the request is within the same limits; anything else takes the BigInt path and its registered refusals"
  },
  "src/runtime/numpy.ts :: admitArray :: if (shape.length > MAX_DIMS) tooManyDims(shape.length); #0": {
   "class": "none",
