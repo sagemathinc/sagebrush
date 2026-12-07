@@ -92,7 +92,8 @@ const ERRNO: Record<string, [string, string]> = {
   AUTH_LAPSED: ["EIO", "signed out of cocalc.ai: sign in again"],
 };
 
-type Entry = { kind: "file" | "folder"; fid: string; rev: number; size: number; updated: number };
+// (version: the service's, of a file as listed: what a removal or a rename is conditional on)
+type Entry = { kind: "file" | "folder"; fid: string; rev: number; size: number; updated: number; version?: string };
 
 /**
  * The port for one notebook session onto `client`'s project.  `close()` ends it: every later operation is EBADF.
@@ -106,8 +107,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     read: (p: string) => service.read(rel(p)),
     writeIfUnchanged: (p: string, b: Uint8Array, sha: string) => service.writeIfUnchanged(rel(p), b, sha),
     create: (p: string, b: Uint8Array) => service.create(rel(p), b),
-    rename: (a: string, b: string) => service.rename(rel(a), rel(b)),
-    trash: (p: string) => service.trash(rel(p)),
+    rename: (a: string, b: string, ifVersion?: string) => service.rename(rel(a), rel(b), ifVersion === undefined ? undefined : { ifVersion }),
+    trash: (p: string, ifVersion?: string) => service.trash(rel(p), ifVersion === undefined ? undefined : { ifVersion }),
     mkdir: (p: string) => service.mkdir!(rel(p)),
   };
   const root = canonPath(o.root ?? "/");
@@ -154,14 +155,22 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
   let localN = 0;
-  let pushing: Promise<void> = Promise.resolve();
+  let pushing: Promise<unknown> = Promise.resolve();
+  // (each push that failed, by project path: its errno and when, in pushes finished, so a barrier sees one that was in
+  // flight when it began)
+  let pushesDone = 0;
+  const pushFailed = new Map<string, { at: number; code: string }>();
 
+  // (listGen: invalidate()'s count: a listing asked before it is answered but not kept, as it may predate what the
+  // project has now)
+  let listGen = 0;
   async function listing(pp: string): Promise<ListEntry[]> {
     const c = listings.get(pp);
     if (c && now() - c.at < listMs) return c.entries;
+    const gen = listGen;
     const entries = await client.list(pp);
     if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
-    listings.set(pp, { at: now(), entries });
+    if (gen === listGen) listings.set(pp, { at: now(), entries });
     return entries;
   }
   const forget = (pp: string) => {
@@ -188,7 +197,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (!x) return undefined;
     if (x.isDir) return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: 0 };
     const rev = revOf(pp, x.version);
-    return { kind: "file", fid: fidOf(pp, "file"), rev, size: x.size, updated: seen.get(`${pp}\0${rev}`) ?? 0 };
+    return { kind: "file", fid: fidOf(pp, "file"), rev, size: x.size, updated: seen.get(`${pp}\0${rev}`) ?? 0, version: x.version };
   }
 
   // The checks before any change of `p` (the handler calls it first): the notebook's folder only, never a dot-path or a
@@ -227,10 +236,22 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // its notebooks and hidden files would go with it unchecked.  Files are; a folder, in the file browser.
   // (decided on the project as it is now (a fresh listing), after p's pending writes are pushed: a file the cache or a
   // pending write says is here may be a folder now)
-  async function noFolder(p: string, what: string) {
+  async function noFolder(p: string, what: string): Promise<Entry> {
     const e = await stat(p, true);
     if (!e) throw refuse("ENOENT", p);
     if (e.kind === "folder") throw refuse("EACCES", p, `a folder isn't ${what} from Python in the project: use the file browser`);
+    return e;
+  }
+  // The change itself, conditional on the version just looked up (the service checks it with the change, under the
+  // path's lock): one that finds something else there is refused, said by what is there now
+  async function ifStill<T>(p: string, what: string, e: Entry, change: (version?: string) => Promise<T>): Promise<T> {
+    try {
+      return await change(e.version);
+    } catch (err) {
+      if (failureCode(err) !== "CONFLICT") throw err;
+      await noFolder(p, what);
+      throw refuse("ECONFLICT", p, `it changed in the project just now, so it wasn't ${what}`);
+    }
   }
 
   // One pending write pushed (one at a time, in order): the content as it is when its push starts, by compare-and-swap
@@ -251,6 +272,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
           revs.get(pp)!.set(r.version, w.rev);
           shas.set(`${pp}\0${w.rev}`, r.sha256);
         } else pending.get(pp)!.base = r.sha256;
+        pushFailed.delete(pp);
+        pushesDone++;
         o.wrote?.(w.p);
         return null;
       } catch (e) {
@@ -261,7 +284,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
           ? "it changed in the project since Python read it, so Python's version wasn't saved"
           : `the project didn't take it (${ERRNO[code ?? ""]?.[1] ?? String((e as any)?.message ?? e).slice(0, 120)})`;
         o.failed?.(w.p, why);
-        return code === "CONFLICT" || code === "EEXIST" ? "ECONFLICT" : "EIO";
+        const errno = code === "CONFLICT" || code === "EEXIST" ? "ECONFLICT" : "EIO";
+        pushFailed.set(pp, { at: ++pushesDone, code: errno });
+        return errno;
       }
     });
     pushing = run.catch(() => {});
@@ -275,7 +300,11 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   }
   // (a change that needs p's pending writes in the project first: none saved, nothing changed)
   async function barrier(p: string, what: string) {
-    const failed = await settleUnder(proj(p));
+    const pp = proj(p), mark = pushesDone;
+    let failed = await settleUnder(pp);
+    // (… and a push of p in flight as this began (a pending write's own timer), which settleUnder waited for)
+    await pushing;
+    for (const [k, f] of pushFailed) if (within(k, pp) && f.at > mark) failed ??= f.code;
     if (failed) throw refuse(failed, p, `Python's version wasn't saved to the project, so nothing was ${what}`);
   }
 
@@ -370,8 +399,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     async rm(p: string, _recursive: boolean, _empty = false) {
       mutating(p);
       await barrier(p, "removed");
-      await noFolder(p, "removed");
-      await client.trash(proj(p));
+      const e = await noFolder(p, "removed");
+      await ifStill(p, "removed", e, (v) => client.trash(proj(p), v));
       used.ops++;
       forget(proj(p));
       ids.delete(proj(p));
@@ -382,8 +411,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       mutating(b);
       await barrier(a, "moved");
       await barrier(b, "moved");
-      await noFolder(a, "moved");
-      await client.rename(proj(a), proj(b));
+      const e = await noFolder(a, "moved");
+      await ifStill(a, "moved", e, (v) => client.rename(proj(a), proj(b), v));
       used.ops++;
       forget(proj(a));
       forget(proj(b));
@@ -416,7 +445,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       open = false;
     },
     /** what the project has changed since is seen: every listing read again when next needed (a cell's start) */
-    invalidate: () => listings.clear(),
+    invalidate: () => {
+      listGen++;
+      listings.clear();
+    },
     /** (tests) how many writes are pending */
     pendingCount: () => pending.size,
     /** what this session has read and written, in bytes */

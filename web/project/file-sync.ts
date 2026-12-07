@@ -36,9 +36,11 @@ export interface FileSync {
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<Written>;
   /** a new file, only if nothing is at `path` (no parent folders made); else EEXIST */
   create(path: string, bytes: Uint8Array): Promise<Written>;
-  rename(from: string, to: string): Promise<void>;
-  /** a move into the project's Sagebrush Trash */
-  trash(path: string): Promise<{ trashedAs: string }>;
+  /** with `ifVersion`: only if `from` is still a regular file of that version, checked with the move under the path's
+   * lock; else CONFLICT, its version the current one (null: missing, or not a regular file) */
+  rename(from: string, to: string, opts?: { ifVersion?: string }): Promise<void>;
+  /** a move into the project's Sagebrush Trash; `ifVersion` as rename's */
+  trash(path: string, opts?: { ifVersion?: string }): Promise<{ trashedAs: string }>;
   /** a new folder, its parents too; one that is there is fine (asked of the service; until it is there, Python's
    * mkdir is refused) */
   mkdir?(path: string): Promise<void>;
@@ -51,7 +53,7 @@ export type FileSyncFailure = { code: string; message?: string; retryMs?: number
 export const failureCode = (e: unknown): string | null => (e && typeof e === "object" && typeof (e as any).code === "string" ? (e as any).code : null);
 /** One of those errors, as the in-memory service throws them. */
 export class FileSyncError extends Error {
-  constructor(readonly code: string, message: string, readonly version?: string) {
+  constructor(readonly code: string, message: string, readonly version?: string | null) {
     super(message);
   }
 }
@@ -169,9 +171,16 @@ export class FakeFileSync implements FileSync {
     this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: ++this.ino });
     return { version: `v${this.n}`, sha256: await sha256Of(bytes) };
   }
-  async rename(from: string, to: string): Promise<void> {
+  // (ifVersion: the source a regular file of that version, else CONFLICT with its version or null)
+  private ifVersion(p: string, opts?: { ifVersion?: string }) {
+    if (opts?.ifVersion === undefined) return;
+    const f = this.files.get(p);
+    if (!f || `v${f.n}` !== opts.ifVersion) throw new FileSyncError("CONFLICT", `${p}: not that version`, f ? `v${f.n}` : null);
+  }
+  async rename(from: string, to: string, opts?: { ifVersion?: string }): Promise<void> {
     this.count("rename");
     const a = norm(from), b = norm(to);
+    this.ifVersion(a, opts);
     const f = this.files.get(a);
     if (!f) throw new FileSyncError("NOT_FOUND", `${a}: ${this.isDir(a) ? "folders are not renamed here" : "no such file"}`);
     if (this.files.has(b) || this.isDir(b)) throw new FileSyncError("EEXIST", `${b}: already exists`);
@@ -179,9 +188,10 @@ export class FakeFileSync implements FileSync {
     this.files.delete(a);
     this.files.set(b, { ...f, n: ++this.n });
   }
-  async trash(path: string): Promise<{ trashedAs: string }> {
+  async trash(path: string, opts?: { ifVersion?: string }): Promise<{ trashedAs: string }> {
     this.count("trash");
     const p = norm(path);
+    this.ifVersion(p, opts);
     const trashedAs = `.local/share/sagebrush/trash${p}`;
     if (this.files.delete(p)) {
       this.trashed.push(p);
