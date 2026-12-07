@@ -210,6 +210,10 @@ f = Y
 for _ in range(8):
     f = (1 + f)/X
 print(f, f._repr_latex_())
+print(X + Integer(2)**Rational(1, 2), (X + Integer(2)**Rational(1, 2))._repr_latex_())
+str(Z*(X + 0.5000000000000001*Y + 1))
+e = (X + 0.5*Y + 1)*(X + Rational(10000000000000001, 20000000000000000)*Y + 2)
+print(e)
 `);
   assert.equal(out, [
     "(X - 1)*(X + 2)",
@@ -234,6 +238,8 @@ print(f, f._repr_latex_())
     "X**Y*Z",
     "(X + 1)**(Y + 1)*(X + 2)",
     "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (Y + 1)/X)/X)/X)/X)/X)/X)/X)/X $\\displaystyle \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{Y + 1}{X}}{X}}{X}}{X}}{X}}{X}}{X}}{X}$",
+    "X + sqrt(2) $\\displaystyle X + \\sqrt{2}$",
+    "(X + 0.5*Y + 1)*(X + 10000000000000001*Y/20000000000000000 + 2)",
     "",
   ].join("\n"));
 });

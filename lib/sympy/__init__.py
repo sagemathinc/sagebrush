@@ -1189,9 +1189,22 @@ def _neg(x):
 
 
 def _gen_key(g):
-    """The order of generators and of a product's factors: SymPy's sort key
-    (symbols by name and exponent, (X - 1) before (X + 2), (X*Y)**0.5 before
-    (X + 1), 2**(1/3) first), then anything without one by its text."""
+    """The order of generators in a sum's terms: symbols and powers of a
+    symbol by the symbol's name and the exponent, then anything else."""
+    if g.is_symbol():
+        return (1, str(g), 1.0, 0)
+    if _opname(g) == "pow":
+        b, x = g.operands()
+        if b.is_symbol() and x.is_numeric():
+            v = _num(x)
+            return (1, str(b), v[0] / v[1] if isinstance(v, tuple) else float(v), 1)
+    return (2, str(g), 0.0, 0)
+
+
+def _factor_key(g):
+    """The order of a product's factors: SymPy's sort key (symbols by name
+    and exponent, (X - 1) before (X + 2), (X*Y)**0.5 before (X + 1), 2**(1/3)
+    first), then anything without one by its text."""
     k = _expr_sort_key(g)
     return (1, k) if k is not None else (2, str(g))
 
@@ -1203,8 +1216,9 @@ def _expr_sort_key(e):
     """SymPy's default_sort_key of e (Expr.sort_key: the class of e without
     its numeric coefficient, its arguments' keys, the exponent's key, the
     coefficient), for numbers, symbols, and sums, products and powers of
-    them; None for anything else (a function).  Memoized by e's form."""
-    r = repr(e)
+    them; None for anything else (a function).  Memoized by e's exact form
+    (its floats in hex: 0.5 and 0.5000000000000001 print alike)."""
+    r = _exact_form(e)
     if r in _KEY_CACHE:
         return _KEY_CACHE[r]
     if len(_KEY_CACHE) > 4096:
@@ -1212,6 +1226,24 @@ def _expr_sort_key(e):
     k = _expr_sort_key_of(e)
     _KEY_CACHE[r] = k
     return k
+
+
+def _exact_form(e):
+    """A text that tells apart any two different engine expressions."""
+    if e.is_numeric():
+        try:
+            v = e.pyobject()
+        except TypeError:
+            return "N" + repr(e)
+        if isinstance(v, int) or type(v).__name__ in ("Rational", "Integer"):
+            return "N" + str(v)
+        try:
+            return "F" + float(v).hex()
+        except (TypeError, ValueError, OverflowError):
+            return "N" + repr(e)
+    if e.operator() is None:
+        return "S" + str(e)
+    return "%s(%s)" % (_opname(e), ",".join(_exact_form(o) for o in e.operands()))
 
 
 def _expr_sort_key_of(e):
@@ -1431,8 +1463,8 @@ class _Printer(object):
                         den.append((b, x))
                         continue
             num.append((b, x))
-        num.sort(key=lambda p: _gen_key(p[0]))
-        den.sort(key=lambda p: _gen_key(p[0]))
+        num.sort(key=lambda p: _factor_key(p[0]))
+        den.sort(key=lambda p: _factor_key(p[0]))
         return c, num, den
 
     def factor_str(self, item):
