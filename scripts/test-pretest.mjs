@@ -112,6 +112,39 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   {
     const W = await import("../ci/pretest/worker-run.mjs");
     ok(JSON.stringify(C.WORKER_ERRORS) === JSON.stringify(W.ERRORS), "the controller's list of worker stops is worker-run's own");
+    ok(W.ERRORS.includes("fetch") && W.ERRORS.includes("merge"), "the git fetch and the merge-tree are separate stops (sec2's D1)");
+    // (the detail: the last line only, controls and escapes stripped, credential-shaped text redacted, at most 2 KB)
+    const tok = "ghp_" + "A".repeat(36), hex = "f".repeat(40);
+    const d = W.redact(`first line\n\x1b[31mfatal:\x07 unable to access 'https://user:pw@github.com/x/' token=abc Authorization: Bearer xyz ${tok} ${hex}\x85end\n\n`);
+    ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted] [redacted] [redacted] end",
+      `the detail is the last line, stripped and redacted (${d})`);
+    ok(Buffer.byteLength(W.redact("é".repeat(5000))) <= W.DETAIL_MAX && W.redact(null) === "" && W.redact({ x: 1 }) === "", "... at most 2 KB, whole characters; nothing for a non-string");
+    // (a real worker run whose fetch fails: the stop is "fetch", its detail the redacted last line)
+    const dir = mkdtempSync(join(tmpdir(), "pretest-detail-"));
+    try {
+      spawnSync("git", ["init", "-q", dir]);
+      const r = W.run({ repo: join(dir, "no-such-repo"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: null }, () => {});
+      ok(r.error === "fetch" && typeof r.detail === "string" && r.detail.length > 0 && !/[\x00-\x1f]/.test(r.detail), `a failed fetch stops as "fetch" with a one-line detail (${r.detail})`);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    // (fetched, but no merge: two unrelated roots, so merge-tree refuses: the stop is "merge", not "fetch")
+    const src = mkdtempSync(join(tmpdir(), "pretest-merge-src-")), dst = mkdtempSync(join(tmpdir(), "pretest-merge-dst-"));
+    try {
+      const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+      g(src, "init", "-q"); g(src, "config", "uploadpack.allowAnySHA1InWant", "true");
+      writeFileSync(join(src, "a"), "1"); g(src, "add", "a"); g(src, "commit", "-qm", "a");
+      const A = g(src, "rev-parse", "HEAD").stdout.trim();
+      g(src, "checkout", "-q", "--orphan", "other"); writeFileSync(join(src, "a"), "2"); g(src, "add", "a"); g(src, "commit", "-qm", "b");
+      const B = g(src, "rev-parse", "HEAD").stdout.trim();
+      g(dst, "init", "-q");
+      const r = W.run({ repo: src, master: A, head: B, tree: A, jobs: ["x"], dir: dst, env: null }, () => {});
+      ok(r.error === "merge" && typeof r.detail === "string" && r.detail.length > 0, `fetched, then a merge-tree failure stops as "merge" (${r.error}: ${r.detail})`);
+    } finally { rmSync(src, { recursive: true, force: true }); rmSync(dst, { recursive: true, force: true }); }
+  }
+  // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)
+  {
+    const raw = res({ error: "merge", detail: "merge-tree failed: https://u:p@h/ " + "Z".repeat(50) });
+    const rr = C.readResult(raw, { tree, shard });
+    ok(rr.why === "worker_error: merge" && rr.workerDetail === "merge-tree failed: https://[redacted]@h/ [redacted]", `the controller keeps the stop and a re-redacted detail (${rr.workerDetail})`);
   }
   // (the controller decided the merge is clean; a worker's "conflict" is an error, not the PR's outcome)
   ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error: conflict", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
@@ -746,6 +779,19 @@ try {
       && l[0].created === Date.parse("2026-12-07T09:07:18.889Z"), "live() gives each pretest-w-* instance's zone, labels and creation time (ms, UTC)");
     ok(Object.keys(l[1].labels).length === 0 && Number.isNaN(l[1].created), "... with no labels, an empty object, and no creation time, NaN");
   } finally { rmSync(d6, { recursive: true, force: true }); }
+}
+
+// ---- a worker's detail reaches runs.jsonl (recorded) only: never the line a train's check posts, nor the log's details
+{
+  const errResult = Buffer.from(JSON.stringify({ v: 1, tree: T, error: "merge", detail: "merge-tree failed: secret-ish " + "Q".repeat(45), failed: true, jobs: [] }));
+  const vm = fakeVm({ fetch: () => errResult });
+  const line = await C.measurePr(vm, { pr: 9, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "9-r" }, Date.now, async () => {});
+  const posted = JSON.stringify(line), kept = JSON.stringify(C.recorded(line));
+  ok(line.outcome === "infra" && !posted.includes("merge-tree failed") && !C.detailsOf(line).some((d) => d.includes("merge-tree")),
+    "a worker's detail is in neither the line (which a train's check posts whole) nor the log's details");
+  ok(kept.includes('"worker_details"') && kept.includes("merge-tree failed: secret-ish [redacted]") && !kept.includes("QQQQ") && JSON.parse(kept).worker_details[0].why === "worker_error: merge",
+    "... only the runs.jsonl copy (recorded) has it, redacted, with its shard, attempt and stop");
+  ok(C.recorded({ v: 1 }).worker_details === undefined, "... and a line without details is recorded as it is");
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
