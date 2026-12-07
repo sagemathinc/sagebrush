@@ -557,6 +557,9 @@ SOFTWARE.
 
 ### SymPy (BSD 3-Clause)
 
+`lib/sympy`'s `symbols` splits its names as SymPy 1.14.0's `symbols` does, ported from `sympy/core/symbol.py`:
+commas, spaces, the escapes for literal characters, the ranges, and when a tuple is returned.
+
 `lib/sympy`'s `round` of an exact number follows SymPy 1.14.0's `Expr.round` (`sympy/core/expr.py`): the
 significant digits of its result and when it is a whole number's Float, as SymPy computes them.
 
