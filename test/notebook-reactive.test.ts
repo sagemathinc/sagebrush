@@ -1049,3 +1049,12 @@ test("follow-ups: a list updater's family brought into a later round doesn't run
   assert.equal(nb.log.filter((c) => c === "c4").length, 1, JSON.stringify(nb.log));
   assert.ok(nb.r.stale.has("c4"), JSON.stringify({ log: nb.log, stale: [...nb.r.stale] }));
 });
+
+test("follow-ups: a reader that ran before a writer in the same run reruns, its family not dropped in the first follow-up (web/test-reactive F8)", async () => {
+  const nb = notebook(["print(1) # r:F", "x = 1 # w:F"], [], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  const rep = await nb.r.run(["c0", "c1"]);
+  assert.deepEqual(nb.log.filter((e) => !e.startsWith("forget:")), ["c0", "c1", "c0"]);
+  assert.equal(rep.ran.length, 3);
+});
