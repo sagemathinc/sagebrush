@@ -75,6 +75,8 @@ export class CocalcProjectStore {
     // (when this tab's recovery copy can first be confirmed by a read: 24 h after its save, and with no move pending;
     //  a file left unchanged is then read once, so the copy is confirmed without an outside change)
     this.confirmAt = null;
+    // (the page's answers so far (Overwrite, Reload): a write whose outcome arrives after one decides nothing)
+    this.answers = 0;
   }
 
   // ---- the notebook's store interface (as TextFileStore's, web/index.html)
@@ -168,7 +170,7 @@ export class CocalcProjectStore {
     if (!this.drafts || (!opening && (this.inflight || this.pending))) return;
     try {
       this.settleMove();
-      const current = () => (this.pendingMoves === 0 ? this.placement() : null);
+      const current = () => (this.pendingMoves === 0 && !this.paused ? this.placement() : null);
       const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
@@ -251,13 +253,14 @@ export class CocalcProjectStore {
   }
 
   // (a new revision seen settles one pending move; the last one settled tells the drafts, with that revision)
-  settleMove() {
+  //  (`seen` false: from a version check with no read, which settles a pending move but doesn't take the revision as
+  //  seen otherwise, so a move event arriving just after it still settles: a Codex review)
+  settleMove(seen = true) {
     const rev = this.placement();
     if (this.pendingMoves > 0 && rev !== this.lastRev) {
-      this.pendingMoves--;
+      this.pendingMoves--; this.lastRev = rev;
       if (this.pendingMoves === 0) this.drafts?.placementChanged(rev).catch(() => {});
-    }
-    this.lastRev = rev;
+    } else if (seen && this.pendingMoves === 0) this.lastRev = rev;
   }
 
   // (whether the project's placement changed since `at` / `moves` were taken)
@@ -276,7 +279,7 @@ export class CocalcProjectStore {
   // (a write that didn't land: annex §1.5's table)
   async writeFailed(e, text, gen) {
     if (this.closed) return;
-    const code = e?.code;
+    const code = e?.code, answers = this.answers;
     this.lastError = e;
     this.lastFail = this.env.now();
     this.serverWait = code === "RATE_LIMITED" || code === "PROJECT_MOVING";
@@ -290,6 +293,8 @@ export class CocalcProjectStore {
       try { r = await this.files.read(this.path); } catch (e2) {
         this.inflight = null;
         if (this.closed) return;
+        // (answered meanwhile (Reload discarded this edit, or Overwrite sent a newer one): this outcome decides nothing)
+        if (this.answers !== answers) return this.pump();
         // (an answer from before a move, or one overtaken by a question a newer poll asked: it decides nothing)
         if (this.movedSince(at, moves)) return this.notVerified(text, gen);
         if (this.asking) return this.requeue(text, gen);
@@ -299,6 +304,7 @@ export class CocalcProjectStore {
       }
       this.inflight = null;
       if (this.closed) return;
+      if (this.answers !== answers) return this.pump();
       this.observed(r.sha256, false, at);
       if (this.movedSince(at, moves)) return this.notVerified(text, gen);
       const disk = decode(r.bytes);
@@ -385,7 +391,7 @@ export class CocalcProjectStore {
   /** Cancel: keep editing, with saving held for this file until Overwrite, Reload or Save as copy. */
   hold() { this.asking = "held"; this.askProblem = HELD; this.setState("held", HELD); }
   diskSeen() { return this.lastDisk ?? null; }
-  adopt(d) { this.diskText = d.text; this.diskSha = d.sha256 ?? null; this.diskKey = d.key; this.readPlacement = this.placement(); this.hostChanged = false; this.lastDisk = null; this.asking = null; this.wrote = false; }
+  adopt(d) { this.answers++; this.diskText = d.text; this.diskSha = d.sha256 ?? null; this.diskKey = d.key; this.readPlacement = this.placement(); this.hostChanged = false; this.lastDisk = null; this.asking = null; this.wrote = false; }
 
   // (the page is asked about the disk version `disk`: the state says so, and every save waiting is answered so)
   ask(kind, problem, disk) {
@@ -405,7 +411,8 @@ export class CocalcProjectStore {
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
     if (this.drafts && this.savedGen >= this.editGen && this.lastDoc) {
-      this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen).catch(() => {});
+      // (its time is the save's, as the store knows it, so the 24 h a confirming read waits are the copy's own)
+      this.drafts.saved(this.lastDoc, this.diskSha, this.placement(), gen, this.env.now()).catch(() => {});
       this.confirmAt = this.env.now() + RECOVERY_KEEP_MS + 1;
     }
     const done = this.waiters.filter((w) => w.gen <= gen);
@@ -501,34 +508,42 @@ export class CocalcProjectStore {
     }
     // (unchanged: the version last read, or, while asking or held, the one asked about (a review note))
     if (versionKey(v) === (this.asking ? this.lastDisk?.key : this.diskKey)) {
-      this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
       //  made on, so a different file there asks first)
       if (this.state === "missing") { this.restoreState(); this.pump(); }
-      this.settleMove(); // (a move's new revision is seen here too, with no read)
+      this.settleMove(false); // (a pending move's new revision is seen here too, with no read)
       if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
+      this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       return;
     }
-    const at = this.placement();
+    const at = this.placement(), base = this.diskText;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
     this.backoff = 0;
+    // (a write of ours landed while this read was out: what it read is older than what we know; the next check reads
+    //  again: a Codex review)
+    if (this.diskText !== base) return;
     this.observed(r.sha256, false, at);
     return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
 
   // (one read of a file left unchanged, once this tab's recovery copy may be confirmed: it records the confirmation, or
   //  offers the copy if the file lacks it; tried again on the next check if the read fails)
+  //  (kept due, and tried again, after a failure (with the check's backoff), a move while it was out, or a write of ours
+  //  landing meanwhile: a Codex review)
   async confirmRead(epoch) {
-    const at = this.placement();
+    const at = this.placement(), moves = this.moves, base = this.diskText;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
+    this.backoff = 0;
+    if (this.diskText !== base || this.movedSince(at, moves) || this.pendingMoves > 0) return;
+    const text = decode(r.bytes);
+    // (a file changed between the version check and this read is handled as any change, at once (no wait between))
+    if (text !== this.diskText) { this.observed(r.sha256, false, at); return this.changed(text, versionKey(r.version), r.sha256); }
     this.confirmAt = null;
     await this.observed(r.sha256, false, at);
-    // (a file changed between the version check and this read is handled as any change)
-    if (decode(r.bytes) !== this.diskText) return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */
