@@ -33,8 +33,12 @@ export type OpenResult = "opened" | "cancelled" | { refused: string };
 export type Pending = { label?: string; cell?: string; back?: { name: string; cell: string; number: number } };
 
 export type Toc = { root: string | null; parts: { caption: string; numbered: boolean; chapters: string[] }[] };
-export type BookChapter = { entry: string; file: string | null; number: number; title: string; present: boolean; myst: boolean; part: number; root: boolean };
-export type BookLabel = { chapter: number; kind: string; display: string };
+export type BookChapter = {
+  entry: string; file: string | null; number: number; title: string; present: boolean; myst: boolean; part: number; root: boolean;
+  // (an unnumbered chapter's: each kind's count before it, as the book numbers those on through its chapters)
+  counts?: [string, number][];
+};
+export type BookLabel = { chapter: number; kind: string; display: string; number?: string };
 export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>; own: number };
 export type BookResult = { book: Book } | { refused: "unsupported" | "large"; why: string } | null;
 
@@ -163,7 +167,7 @@ export function titleOf(body: string): string {
 // (a test's hold on a step (the stale-work rows: hold one, switch documents, release); unset in use)
 export const hold = (phase: string): unknown => (globalThis as any).__sbBookHold?.(phase);
 
-let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string][]; markdown: boolean }> } | null = null;
+let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string, string?][]; markdown: boolean; counts: [string, number][] }> } | null = null;
 const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 /** The book `cap`'s folder is, built one chapter at a time; null if stopped (another document opened: `signal`, or
@@ -184,14 +188,24 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   if (toc.root) entries.push({ entry: toc.root, part: -1, root: true });
   toc.parts.forEach((p, k) => { for (const c of p.chapters) entries.push({ entry: c, part: k, root: false }); });
   let number = 0, total = 0, labels = 0;
+  // (the counts the unnumbered chapters carry on, in the TOC's order: jupyter-book numbers their boxes and equations
+  // on through the book)
+  let flat: [string, number][] = [];
+  // (its name in the book's folder: a chapter in a subfolder has its folder in it, as its TOC entry does)
   const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
+  // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
+  // chapter is read, so none of them can refuse it)
+  if (own.includes("/") && !entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
   for (const e of entries) {
-    const n = !e.root && toc.parts[e.part].numbered ? ++number : 0;
+    const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);
-    const ch: BookChapter = { entry: e.entry, file, number: n, title: "", present: false, myst: false, part: e.part, root: e.root };
+    const ch: BookChapter = { entry: e.entry, file, number: 0, title: "", present: false, myst: false, part: e.part, root: e.root };
     book.chapters.push(ch);
-    if (file && !file.includes("/") && file.replace(/\.md$/i, "") === own) book.own = book.chapters.length - 1;
-    // (a chapter of another kind: listed, never read; a missing one: listed, keeps its number, never read)
+    if (file && file.replace(/\.md$/i, "") === own) book.own = book.chapters.length - 1;
+    // (a chapter of another kind: listed, never read; a missing one: listed, keeps its number, never read: a folder
+    // with some of a published book's chapters numbers them as the book does)
+    const n = numbered ? ++number : 0;
+    ch.number = n;
     if (!file || !live()) { if (!live()) return null; continue; }
     if (!(await cap.has(file))) { if (!live()) return null; continue; }
     await hold("before-read");
@@ -204,31 +218,33 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
     if (!r.bytes) continue;
     ch.present = true;
     total += r.bytes.length;
-    const key = (await sha(r.bytes)) + ":" + n;
+    const key = (await sha(r.bytes)) + ":" + n + (n ? "" : ":" + JSON.stringify(flat));
     if (!live()) return null;
     let got = cache.files.get(file);
     if (got?.key !== key) {
       const text = new TextDecoder(TEXT.encoding, TEXT).decode(r.bytes);
-      got = { key, title: "", labels: [], markdown: false };
+      got = { key, title: "", labels: [], markdown: false, counts: flat };
       // (a non-MyST .md: listed, no labels)
       if (isMystHead(text)) {
         // (its body indexed as one text: the indexer skips fenced blocks, and a ```{code-cell} is one, so only the
         // Markdown's directives and targets count, in order, numbered as the notebook would number them)
         const t2 = lf(text), body = t2.slice(frontMatter(t2)?.end ?? 0);
-        const idx = buildIndex([{ id: "b", text: body }], n);
+        const idx = buildIndex([{ id: "b", text: body }], n, n ? [] : flat);
         got.markdown = true;
-        got.labels = [...idx.labels].map(([l, x]) => [l, x.kind, x.display]);
+        got.labels = [...idx.labels].map(([l, x]) => (x.number ? [l, x.kind, x.display, x.number] : [l, x.kind, x.display]));
+        if (!n) got.counts = [...idx.counts];
         got.title = titleOf(body);
       }
       cache.files.set(file, got);
     }
     ch.title = got.title;
     ch.myst = got.markdown;
-    for (const [l, kind, display] of got.labels) {
+    if (!n && got.markdown) { ch.counts = flat; flat = got.counts; }
+    for (const [l, kind, display, num] of got.labels) {
       if (++labels > BOUNDS.labels) return { refused: "large", why: `over ${BOUNDS.labels} labels` };
       // (a label two chapters define: the first in the TOC's order, the reference saying so)
       if (book.labels.has(l)) book.dups.add(l);
-      else book.labels.set(l, { chapter: book.chapters.length - 1, kind, display });
+      else book.labels.set(l, { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) });
     }
   }
   return live() ? { book } : null;

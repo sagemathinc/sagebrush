@@ -392,6 +392,50 @@ function session(opts = {}) {
   ok(ap.error === "EBADF" && dec(c.fs.get("/course/hw1/race.txt")) === "winner", `a lost exclusive create's handle: EBADF, the winner's file unchanged (${ap.error})`);
 }
 
+// A rename onto a file whose save is in flight and then fails: EIO, nothing moved
+{
+  const r = session({ pushMs: 5 });
+  r.fs.addFolder("/course/hw1");
+  r.fs.put("/course/hw1/a.txt", "a");
+  let reject, started = false;
+  r.fs.create = (p) => { started = true; return new Promise((_, rej) => (reject = rej)); };
+  await r.writeAll("/course/hw1/b.txt", "draft");
+  for (let i = 0; i < 100 && !started; i++) await new Promise((res) => setTimeout(res, 5));
+  const mv = r.req("rename", { from: "/course/hw1/a.txt", to: "/course/hw1/b.txt" });
+  await new Promise((res) => setTimeout(res, 10));
+  reject({ code: "DISK_FULL" });
+  const x = await mv;
+  ok(started && x.error === "EIO" && dec(r.fs.get("/course/hw1/a.txt")) === "a" && r.fs.get("/course/hw1/b.txt") === undefined,
+    `a rename onto a file whose save in flight then failed: EIO, a.txt kept (${x.error})`);
+}
+// Another file's upload held: a removal and a rename don't wait on it
+{
+  const u = session({ pushMs: 5 });
+  u.fs.addFolder("/course/hw1");
+  u.fs.put("/course/hw1/x.txt", "x");
+  u.fs.put("/course/hw1/y.txt", "y");
+  let started = false;
+  u.fs.create = () => { started = true; return new Promise(() => {}); };
+  await u.writeAll("/course/hw1/slow.txt", "s");
+  for (let i = 0; i < 100 && !started; i++) await new Promise((res) => setTimeout(res, 5));
+  const within = (pr) => Promise.race([pr, new Promise((res) => setTimeout(() => res("waited"), 1000))]);
+  const rm = await within(u.req("remove", { path: "/course/hw1/x.txt", folder: false, recursive: false }));
+  const mv = await within(u.req("rename", { from: "/course/hw1/y.txt", to: "/course/hw1/z.txt" }));
+  ok(started && rm === true && mv === true, `another file's upload held: a removal and a rename go on (${rm}, ${mv})`);
+}
+// A folder deleted elsewhere and a file made again in it: a handle from before reaches neither
+{
+  const d = session({ listMs: 0 });
+  d.fs.put("/course/hw1/d/a", "old");
+  const o = await d.req("open", { path: "/course/hw1/d/a" });
+  d.fs.files.delete("/course/hw1/d/a");
+  d.fs.dirs.delete("/course/hw1/d");
+  ok((await d.req("stat", { path: "/course/hw1/d/a" })).error === "ENOENT", "its folder deleted elsewhere: ENOENT");
+  d.fs.put("/course/hw1/d/a", "new");
+  const rd = await d.req("read", { path: "/course/hw1/d/a", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `…made again in a new folder: the old handle's read is EBADF (${rd.error ?? dec(rd)})`);
+}
+
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
   const fs = new FakeFileSync();

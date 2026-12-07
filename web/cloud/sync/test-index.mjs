@@ -61,11 +61,10 @@ const RV = "b1b1b1b1-0011-4b1b-8b1b-b1b1b1b1b111"; // the agents' reserved folde
 const listed = [BF, BU, CP, CA, RD, LV, MS, LB, RX, EM, NE, JR, JB, RS, CU, DV, RV].join(",");
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret" };
-const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const mf = new Miniflare(convertV4MiniflareOptions({
-  workers: [{ ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: async () => Response.json(plan), ratelimits: { SYNC_PREAUTH: { namespace_id: "4001", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94001", simple: { limit: 1000000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: "4002", simple: { limit: 1_000_000, period: 60 } } } }],
+  workers: [{ ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_AGENT: "1", GRANT_TAG_KEY: KEY, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: { SYNC_PREAUTH: { namespace_id: "4001", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94001", simple: { limit: 1000000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: "4002", simple: { limit: 1_000_000, period: 60 } } } }],
 }));
 {
   const db = await mf.getD1Database("SHARE_DB", "on");

@@ -5,11 +5,10 @@ export type ContentEnvironment = "dev" | "prod";
 export const LEGACY_CONTENT_ROOTS = Object.freeze(["cocalcusercontent.com", "cocalcusercontent.dev"]);
 const legacyFiles = { dev: `https://files.${LEGACY_CONTENT_ROOTS[1]}`, prod: `https://files.${LEGACY_CONTENT_ROOTS[0]}` };
 // agentOrigin: the in-browser agent's guest (Claude in this browser, design agent-in-tab d2), its own origin so that the
-// person's Claude credential in its storage is out of the app's reach. pslAdopted: the root's Public Suffix List
-// listing has shipped in browsers (each host its own site), recorded only once it has.
+// person's Claude credential in its storage is out of the app's reach; it can never be on the content root (G-O1 below).
 export const CONTENT_DOMAINS = Object.freeze({
-  dev: { root: "", filesOrigin: "", runOrigin: "", renderOrigin: "", agentOrigin: "", pslAdopted: false },
-  prod: { root: "", filesOrigin: "", runOrigin: "", renderOrigin: "", agentOrigin: "", pslAdopted: false },
+  dev: { root: "", filesOrigin: "", runOrigin: "", renderOrigin: "", agentOrigin: "" },
+  prod: { root: "", filesOrigin: "", runOrigin: "", renderOrigin: "", agentOrigin: "" },
 });
 export type ContentDomains = typeof CONTENT_DOMAINS;
 
@@ -25,9 +24,11 @@ export function checkContentDomains(config: ContentDomains = CONTENT_DOMAINS): s
       if (!c[key]) continue;
       if (!c.root || c[key] !== `https://${role}.${c.root}`) problems.push(`${env}: ${key} must be the exact https ${role} origin under its content root`);
     }
-    // (SEC G-O1: same-site pages can share a renderer process, so no host that runs people's script shares a root with
-    //  the agent's guest, which holds the person's Claude credential, until each host is its own site by the PSL)
-    if (c.agentOrigin && (c.runOrigin || c.renderOrigin) && !c.pslAdopted) problems.push(`${env}: agentOrigin can't share its content root with runOrigin or renderOrigin until the root's Public Suffix List listing is adopted`);
+    // (SEC G-O1, permanent: same-site pages can share a renderer process, so no host that runs people's script shares a
+    //  root with the agent's guest, which holds the person's Claude credential. The content root always has such hosts:
+    //  the option 3 project pages, p-<k>.<root>, run notebooks there. And no Public Suffix List listing will ever make
+    //  its hosts separate sites (William, Dec 6 2026). So the guest is never on the content root.)
+    if (c.agentOrigin) problems.push(`${env}: agentOrigin can never be on the content root: project pages (p-<k>) run people's code there (SEC G-O1)`);
   }
   if (config.dev.root && config.dev.root === config.prod.root) problems.push("dev and prod must use different content roots");
   return problems;
@@ -46,7 +47,7 @@ export function agentOrigin(env: ContentEnvironment, config: ContentDomains = CO
 export const filesHost = (env: ContentEnvironment, config: ContentDomains = CONTENT_DOMAINS): string => new URL(filesOrigin(env, config)).hostname;
 // Keep old raw download links working during the reviewed dual-host cutover.
 export const filesHosts = (env: ContentEnvironment, config: ContentDomains = CONTENT_DOMAINS): string[] => [...new Set([new URL(legacyFiles[env]).hostname, filesHost(env, config)])];
-// Until real-host isolation gates and PSL/browser adoption are reviewed,
+// Until real-host isolation gates are reviewed,
 // neither a pending root nor its role hosts are eligible output-shell sites.
 export function forbiddenContentRoots(config: ContentDomains = CONTENT_DOMAINS): string[] {
   return [...LEGACY_CONTENT_ROOTS, ...Object.values(config).map((c) => c.root).filter(Boolean)];

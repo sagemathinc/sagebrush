@@ -45,12 +45,9 @@ function signJwt(payload, header = { alg: "RS256", kid: "k1", typ: "JWT" }) {
 // ---- the synthetic platforms, as the tool's outbound fetches see them
 const seen = []; // [url, authorization]
 let clients = 0;
-const purges = [];
-let cocalcDown = false;
-// (LIMIT-STAGEA2-1: an over-cap answer, streamed; what was pulled, and whether the reader cancelled)
-let cocalcHuge = false;
+// (erasure makes no call to cocalc.ai: any outbound fetch to a cocalc host is recorded here, and asserted absent)
+const toCocalc = () => seen.filter(([url]) => /cocalc/i.test(new URL(url).host));
 const mb = { regEndpoint: undefined, redirect: "" };
-const huge = { pulled: 0, cancelled: false };
 async function platform(req) {
   const u = new URL(req.url);
   seen.push([u.toString(), req.headers.get("authorization")]);
@@ -79,20 +76,6 @@ async function platform(req) {
     if (u.pathname === "/config-redirect") return new Response(null, { status: 302, headers: { location: mb.redirect } });
     if (u.pathname === "/register" && req.method === "POST") return Response.json({ client_id: "mb-client", "https://purl.imsglobal.org/spec/lti-tool-configuration": { deployment_id: "mb-dep" } });
     return new Response("not found", { status: 404 });
-  }
-  // a fake cocalc.ai: purge-person pages, signed, acknowledged unless it's "down"
-  if (u.host === "cocalc.vmtest" && u.pathname === "/api/v2/sagebrush/lti/purge-person") {
-    const body = await req.text();
-    const t = req.headers.get("x-lti-time"), sig = req.headers.get("x-lti-signature");
-    const good = sig === createHmac("sha256", LTI_KEY).update(`POST\n${u.pathname}\n${t}\n${body}`).digest("hex");
-    purges.push({ good, ...JSON.parse(body) });
-    if (cocalcDown) return new Response("down", { status: 503 });
-    if (cocalcHuge) {
-      huge.pulled = 0, huge.cancelled = false;
-      const chunk = new TextEncoder().encode(" ".repeat(4096));
-      return new Response(new ReadableStream({ pull(c) { if (huge.pulled >= 1 << 20) return c.close(); huge.pulled += chunk.length; c.enqueue(chunk); }, cancel() { huge.cancelled = true; } }), { headers: { "content-type": "application/json" } });
-    }
-    return Response.json({ ok: true });
   }
   // the platform's AGS (r5 §5): tokens by client assertion, line items, scores
   if (u.host === "lms.vmtest" && u.pathname === "/token" && req.method === "POST") {
@@ -134,7 +117,7 @@ const agsP = { hits: 0, tokens: 0, tokenReqs: [], lineitems: [], posts: [], quer
 // ---- the Worker
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
-const bindings = { LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key", COCALC_ORIGIN: "https://cocalc.vmtest" };
+const bindings = { LTI_ORIGIN: TOOL, LTI_KEY, TOOL_KEY, LTI_SYNTHETIC_ENTITLEMENT: "1", MAPPING_BACKUP_KEY: "backup-test-key" };
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { name: "lti", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "vm-test" }, d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"], outboundService: platform, ratelimits: { LTI_PREAUTH: { namespace_id: "2001", simple: { limit: 100000, period: 60 } } } },
@@ -649,12 +632,13 @@ async function sessionFor(sub, context) {
   const mm = await j(await tool(`/__test/reg?rid=${RM}`));
   ok(sd.status === 200 && mm.persons === 1, "dan's next launch reuses the bound handle: no second identity");
 }
-// erasure (§4.1): manifest, Course by old member_ref, cocalc.ai pages, journal, receipt
+// erasure (§4.1): manifest, Course by old member_ref, journal, receipt; no call to cocalc.ai
 {
   const before = await reg1();
-  purges.length = 0;
-  // (cocalc.ai held down at first, so the job is observably in progress: the alarm runs at once)
-  cocalcDown = true;
+  const cocalc0 = toCocalc().length;
+  const gate = (name, on) => tool("/__test/gate", { method: "POST", body: JSON.stringify({ name, on }) });
+  // (the journal write held at first, so the job is observably in progress: the alarm runs at once)
+  await gate("erase_journal", true);
   const E1 = "erase-amy-000000001";
   r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E1, issued_at: Date.now(), actor_ref: "adminA" });
   const st = await j(r);
@@ -663,13 +647,11 @@ async function sessionFor(sub, context) {
   ok((await sessionFor("amy", "course-1")).status === 403, "during the erasure, amy's launch is refused (removed)");
   const sealed0 = (await reg1()).erasures.find((e) => e.erase_id === E1)?.sealed;
   ok(!!sealed0, "the job is in progress, with its sealed journal payload fixed");
-  cocalcDown = false;
+  await gate("erase_journal", false);
   for (let i = 0; i < 6; i++) await tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
   const after = await reg1();
   ok(after.receipts === before.receipts + 1 && !after.erasures.some((e) => e.erase_id === E1), "the erasure completes with a receipt");
   ok(after.persons === before.persons - 1 && after.person_courses === before.person_courses - 2, "amy's person and both memberships are gone");
-  const pg = purges.filter((p) => p.erase_id === E1);
-  ok(pg.length >= 1 && pg.every((p) => p.good && p.person_ref === P1) && pg.some((p) => p.member_refs.length === 2) && new Set(pg.flatMap((p) => p.member_refs)).size === 2, "cocalc.ai got signed pages with the person and both member handles");
   const jr = await (await mf.getD1Database("LTI_AUDIT", "lti")).prepare("SELECT sealed FROM erase_journal WHERE erase_id = ?").bind(E1).first();
   ok(jr && jr.sealed === sealed0, "the journal holds the sealed payload fixed at the start");
   const c1 = dkey("course", R1.rid, "dep-1", "course-1");
@@ -689,17 +671,15 @@ async function sessionFor(sub, context) {
   const n0 = (await j(await tool(`/__test/course?course=${c1}`))).members;
   const er = await j(await tool(`/__test/course?course=${c1}&op=erase&ref=${"f".repeat(32)}`));
   ok(er.ok && (await j(await tool(`/__test/course?course=${c1}`))).members === n0, "eraseMember with an unknown handle answers done and deletes nothing");
-  // cocalc.ai down: the job waits, keeps its identical payload, and finishes when cocalc.ai is back
-  cocalcDown = true;
+  // a second erasure (amy's new incarnation) goes from its courses straight to the journal: no 'external' wait
   const E2 = "erase-amy-000000002";
   r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "amy", erase_id: E2, issued_at: Date.now(), actor_ref: "adminA" });
-  const s2 = (await reg1()).erasures.find((e) => e.erase_id === E2);
-  for (let i = 0; i < 4; i++) await tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
-  const mid = (await reg1()).erasures.find((e) => e.erase_id === E2);
-  ok(mid && mid.state === "external" && mid.attempts > 0 && mid.sealed === s2.sealed && mid.nonce === s2.nonce, "with cocalc.ai down, the job waits in 'external' with the same sealed payload and nonce");
-  cocalcDown = false;
-  for (let i = 0; i < 4; i++) await tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
-  ok(!(await reg1()).erasures.some((e) => e.erase_id === E2), "when cocalc.ai is back, the erasure completes");
+  const states = new Set();
+  for (let i = 0; i < 4; i++) {
+    for (const e of (await reg1()).erasures) if (e.erase_id === E2) states.add(e.state);
+    await tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
+  }
+  ok(r.status === 200 && !states.has("external") && !(await reg1()).erasures.some((e) => e.erase_id === E2), `the erasure completes without ever waiting in 'external' (${[...states]})`);
   // a journal row that doesn't read back the same is not an acknowledgement: fail closed
   await sessionFor("eve", "course-1");
   const E3 = "erase-eve-000000003";
@@ -708,6 +688,34 @@ async function sessionFor(sub, context) {
   for (let i = 0; i < 6; i++) await tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
   const j3 = (await reg1()).erasures.find((e) => e.erase_id === E3);
   ok(j3 && j3.state === "journal_pending", "a journal row that doesn't read back identically keeps the job in journal_pending, with everything kept");
+  ok(toCocalc().length === cocalc0, `no erasure fetched anything from a cocalc origin (${toCocalc().map(([u]) => u)})`);
+}
+// an erasure an older version parked in 'external' (waiting on cocalc.ai's purge-person acknowledgement, its ext rows
+// pending, ext_person 0) completes: back through 'courses' to the journal and the receipt, with no call to cocalc.ai
+{
+  const gate = (name, on) => tool("/__test/gate", { method: "POST", body: JSON.stringify({ name, on }) });
+  const cocalc0 = toCocalc().length;
+  const c1 = dkey("course", R1.rid, "dep-1", "course-1");
+  // (pia: as that version left it, every course erased first; pete: a course still pending, which 'courses' then erases)
+  for (const [sub, id, courses_done] of [["pia", "erase-parked-0000001", true], ["pete", "erase-parked-0000002", false]]) {
+    ok((await sessionFor(sub, "course-1")).status === 200, `(${sub} has handles)`);
+    const before = await reg1();
+    const m0 = (await j(await tool(`/__test/course?course=${c1}`))).members;
+    // (every erasure wake held before it reads a job, so the job is parked before any wake sees it)
+    await gate("erase_step", true);
+    r = await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub, erase_id: id, issued_at: Date.now(), actor_ref: "adminA" });
+    const parked = await j(await tool("/__test/seam", { method: "POST", body: JSON.stringify({ rid: R1.rid, op: { park: { erase_id: id, courses_done } } }) }));
+    const mid = (await reg1()).erasures.find((e) => e.erase_id === id);
+    const m1 = (await j(await tool(`/__test/course?course=${c1}`))).members;
+    ok(r.status === 200 && parked === true && mid?.state === "external" && m1 === (courses_done ? m0 - 1 : m0), `(${sub}'s erasure is parked in 'external', its course ${courses_done ? "erased" : "pending"}: ${mid?.state}, members ${m0} -> ${m1})`);
+    await gate("erase_step", false);
+    for (let i = 0; i < 20 && (await reg1()).erasures.some((e) => e.erase_id === id); i++) await tool(`/__test/reg?rid=${R1.rid}&op=step&due=1`);
+    const after = await reg1();
+    const jr = await (await mf.getD1Database("LTI_AUDIT", "lti")).prepare("SELECT sealed FROM erase_journal WHERE erase_id = ?").bind(id).first();
+    const m2 = (await j(await tool(`/__test/course?course=${c1}`))).members;
+    ok(!after.erasures.some((e) => e.erase_id === id) && after.receipts === before.receipts + 1 && after.persons === before.persons - 1 && after.person_courses === before.person_courses - 1 && jr?.sealed === mid?.sealed && m2 === m0 - 1, `an erasure parked in 'external' (${courses_done ? "courses done" : "a course pending"}) completes: receipt, person and membership gone, journal row the sealed payload, course member erased (${after.receipts - before.receipts} receipt, members ${m0} -> ${m2})`);
+  }
+  ok(toCocalc().length === cocalc0, `completing parked erasures fetched nothing from a cocalc origin (${toCocalc().map(([u]) => u)})`);
 }
 
 // the three paths @sagebrush asked to cover: collisions, concurrent first launches, erasure admission
@@ -986,24 +994,14 @@ async function sessionFor(sub, context) {
   const cq = await db.prepare("SELECT count, bytes FROM quota WHERE scope = 'env' AND kind = 'codes'").first();
   const real = (await db.prepare("SELECT count(*) AS n FROM codes").first()).n;
   ok(cq.count === real && cq.bytes === 16384 + 1536 * real, `CORR-LTIMAP-5: with reconciliation racing inserts and deletes, the counter equals the rows (${cq.count}, ${real})`);
-  // LIMIT-STAGEA2-1: a refused admission makes no fetch; an over-cap answer is cancelled at the cap
+  // an erasure needs no outbound admission: with the cocalc.ai (entitlement) bucket spent, it still completes
   ok((await sessionFor("lim-1", "course-l")).status === 200, "(lim-1 has handles)");
-  // (the bucket deep in debt, so no refill can land during the steps: deterministic)
   await tool(`/__test/bucket?rid=${R1.rid}&kind=entitlement&spent=1`);
-  const n0 = purges.length;
+  const n0 = toCocalc().length;
   await admin("/lti/admin/erase", { owner_ref: "ownerA", rid: R1.rid, sub: "lim-1", erase_id: "erase-limit-a2-00001", issued_at: Date.now(), actor_ref: "adminA" });
-  for (let i = 0; i < 4; i++) await step();
-  ok(purges.length === n0 && (await reg1()).erasures.some((e) => e.erase_id === "erase-limit-a2-00001" && e.state === "external"), `LIMIT-STAGEA2-1: with the entitlement bucket spent, the purge page isn't fetched (${purges.length - n0} calls)`);
-  await tool(`/__test/bucket?rid=${R1.rid}&kind=entitlement&spent=0`);
-  cocalcHuge = true;
-  await step();
-  cocalcHuge = false;
-  ok((await reg1()).erasures.some((e) => e.erase_id === "erase-limit-a2-00001" && e.state === "external"), "LIMIT-STAGEA2-1: a 1 MiB answer isn't an acknowledgement");
-  // (the reader itself, in the Worker, on a stream it can watch: Miniflare's outbound service buffers upstream bodies)
-  const rc = await j(await tool("/__test/read-capped"));
-  ok(rc.result === null && rc.cancelled && rc.pulled <= 16 * 1024 + 4096, `LIMIT-STAGEA2-1: readCapped cancels a 1 MiB body at the 16 KiB cap (pulled ${rc.pulled} B)`);
-  ok(rc.small === "x".repeat(16384), "readCapped returns a body of exactly 16 KiB");
   for (let i = 0; i < 20 && (await reg1()).erasures.some((e) => e.erase_id === "erase-limit-a2-00001"); i++) await step();
+  await tool(`/__test/bucket?rid=${R1.rid}&kind=entitlement&spent=0`);
+  ok(toCocalc().length === n0 && !(await reg1()).erasures.some((e) => e.erase_id === "erase-limit-a2-00001"), `with the entitlement bucket spent, an erasure completes, fetching nothing from cocalc (${toCocalc().length - n0} calls)`);
   // LIMIT-STAGEA2-2: the caps are counters kept with the rows, not count(*)
   const tl = (await reg1()).tallies, mm = await reg1();
   ok(tl.persons === mm.persons && tl.person_courses === mm.person_courses, `LIMIT-STAGEA2-2: the counters equal the rows (${JSON.stringify(tl)})`);

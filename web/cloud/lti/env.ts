@@ -36,8 +36,6 @@ export interface Env {
   TOOL_KEY?: string;
   /** the tool's public signing keys, a JWKS (TOOL_KEY's public half; the private half signs from stage B) */
   TOOL_JWKS?: string;
-  /** cocalc.ai, for its purge calls (amendment 1 r6 §4.1) */
-  COCALC_ORIGIN?: string;
   /** seals the erase journal and the mapping exports (amendment 1 r6 §2.4) */
   MAPPING_BACKUP_KEY?: string;
   /** vm-test only: the synthetic entitlement stub (§13, stage D note) */

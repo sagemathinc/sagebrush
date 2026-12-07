@@ -316,7 +316,7 @@ let cur = 2; // (after the disconnect above)
 {
   // (the control: a transient failure read by an open leaves an attached page and its generation be)
   const t1 = await openAt("nbT", cur);
-  for (const q of ["throw=1", "reason=cocalc_unreachable"]) {
+  for (const q of ["throw=1", "reason=plan_unavailable"]) {
     await setSync(q);
     x = await dialEngine(sa, r1.rid, { nb: "nbU" });
     ok(x.status === 503, `H5: an open reading ${q} -> 503 (${x.status} ${x.error})`);
@@ -405,7 +405,7 @@ let cur = 2; // (after the disconnect above)
   for (const [q, status, what] of [
     ["state=off", 403, "sync off"], ["state=readonly", 403, "sync read-only"], ["state=registering", 403, "sync registering"],
     ["reason=plan_has_no_sync", 403, "a plan without sync"], ["reason=not_allowlisted", 403, "an account not allowed"],
-    ["reason=cocalc_unreachable", 503, "CoCalc unreachable"], ["throw=1", 503, "a failed status read"],
+    ["reason=plan_unavailable", 503, "the plan can't be checked now"], ["reason=cocalc_unreachable", 503, "core's older name for it, cocalc_unreachable"], ["throw=1", 503, "a failed status read"],
   ]) {
     await setSync(q);
     x = await dialEngine(sa, r1.rid, { nb: "nbQ" });
@@ -459,10 +459,12 @@ await site("/__synccalls");
 await alarm(r1.rid);
 ok((await json(await site("/__synccalls"))).body.calls.length === 1, "H5: the alarm read sync once");
 ok((await engineState(r1.rid)).length === 1 && w1.leg.closed === null, "H5: a failed read leaves the engine page attached");
-await setSync("reason=cocalc_unreachable");
-await tick(r1.rid, syncEvery);
-await alarm(r1.rid);
-ok((await engineState(r1.rid)).length === 1, "H5: cocalc_unreachable leaves it attached too");
+for (const q of ["plan_unavailable", "cocalc_unreachable"]) {
+  await setSync("reason=" + q);
+  await tick(r1.rid, syncEvery);
+  await alarm(r1.rid);
+  ok((await engineState(r1.rid)).length === 1, `H5: ${q} leaves it attached too`);
+}
 // (not due yet: no read)
 await setSync("state=off");
 await tick(r1.rid, 1000);
