@@ -154,8 +154,12 @@ export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
       const last = off + HOST_WRITE_MAX >= bytes.length;
       const params = { path, content: { base64: b64(bytes.subarray(off, off + HOST_WRITE_MAX)) }, stage: { id, part, ...(last ? { last } : {}) }, ...(part === 0 ? at : {}) };
       try { r0 = await call("workspace.write", params); } catch (e) {
-        // (a host from before staged writes refuses the stage key: bad_form at part 0, which is "too large" for it)
-        if (part === 0 && e instanceof HostFilesError && e.code === "bad_form") throw tooLarge(bytes.length, HOST_WRITE_MAX);
+        // (a host from before staged writes refuses the stage key: bad_form at part 0, which is "too large" for it;
+        //  unless the path is what it refuses, asked of stat, and then the refusal is the path's)
+        if (part === 0 && e instanceof HostFilesError && e.code === "bad_form") {
+          const pathRefused = await call("workspace.stat", { path }).then(() => false, (s) => s instanceof HostFilesError && s.code === "bad_form");
+          throw pathRefused ? e : tooLarge(bytes.length, HOST_WRITE_MAX);
+        }
         throw plain(e, bytes.length, HOST_STAGE_MAX);
       }
     }

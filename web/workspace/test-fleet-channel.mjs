@@ -109,6 +109,9 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
             } else if (q.verb === "workspace.read") {
               const e = files.tree.get(p.path);
               await answer(e ? { ok: true, result: { entry: { ...e, text: undefined }, content: { text: e.text }, offset: 0, eof: true } } : { ok: false, error: "not_found" });
+            } else if (q.verb === "workspace.stat") {
+              const e = files.tree.get(p.path);
+              await answer(typeof p.path !== "string" || !p.path.startsWith("/") ? { ok: false, error: "bad_form" } : { ok: true, result: e ? { ...e, text: undefined } : null });
             } else if (q.verb === "workspace.list") {
               await answer({ ok: true, result: { entries: [...files.tree.values()].map((e) => ({ ...e, text: undefined })), cursor: null } });
             } else await answer({ ok: false, error: "bad_form" });
@@ -248,7 +251,9 @@ try {
     ok(r8?.code === "too_large" && /too large to save.*64\.0 MiB/.test(r8.message), "F-9: over the host's stage cap: too_large with a plain message, before anything is sent", r8);
     files.mode = "old-host";
     const r9 = await fx(`try { await f.write("/old.txt", ${big}); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    const r10 = await fx(`try { await f.write("not-absolute", ${big}); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
     files.mode = null;
+    ok(r10?.code === "bad_form", "F-10: an old host refusing a big file's path itself: the path's refusal (bad_form, asked of stat), not \"too large\"", r10);
     ok(r9?.code === "too_large" && /too large to save.*limit is 0\.50 MiB/.test(r9.message) && !files.tree.has("/old.txt"), "F-10: a host from before staged writes: the save says plainly the file is too large (never a silent failure)", r9);
   }
 } catch (e) {
