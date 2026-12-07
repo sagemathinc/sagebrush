@@ -106,5 +106,37 @@ malformed([{ ...pub.envs[0], meta: { journal: true } }], /a journal change/, "a 
   catch (e) { check(/at most 5000 changes/.test(String(e?.message ?? e)) && !replayed, `5,001 versions: refused before any replay (${String(e?.message ?? e).slice(0, 80)})`); }
 }
 
+// ---- two independent writers making the same edit from one version: TimeTravel shows both, and so does the published
+// history, the second a version that changed nothing, at its own time
+{
+  const mk = (envs = []) => Object.assign(new MemoryPatchStore(envs), { clear: async () => {} });
+  class Clocked extends NotebookHistory { sessionOptions() { return { ...super.sessionOptions(), clock: () => this.at }; } }
+  const one = (code) => ({ mode: "python", cells: [{ id: "c1", code }] });
+  const s0 = mk(), z = new Clocked(s0);
+  await z.init();
+  z.at = 1000;
+  z.record(one("x = 0"), NO_VERSIONS);
+  const p0 = (await s0.loadInitial()).patches;
+  const sa = mk(p0.map((e) => ({ ...e }))), sb = mk(p0.map((e) => ({ ...e })));
+  const wa = new Clocked(sa), wb = new Clocked(sb);
+  await wa.init();
+  await wb.init();
+  wa.at = 5000;
+  wa.record(one("x = 1"), one("x = 0"));
+  wb.at = 6000;
+  wb.record(one("x = 1"), one("x = 0"));
+  const all = new Map();
+  for (const st of [sa, sb]) for (const e of (await st.loadInitial()).patches) all.set(e.time, e);
+  const o = memHistory([...all.values()]);
+  await o.init();
+  const ovs = o.versions().filter((v) => v.time);
+  const p = await publishedHistory(o);
+  const r = replayHistory(checkPublishedHistory(p.envs));
+  await r.init();
+  const rvs = r.versions().filter((v) => v.time);
+  check(ovs.length === 3 && J(rvs.map((v) => v.ms)) === J(ovs.map((v) => v.ms)), `the same edit by two writers: both published, each at its own time (${J(rvs.map((v) => v.ms))} vs ${J(ovs.map((v) => v.ms))})`);
+  check(rvs.every((v, i) => view(r.docAt(v.time)) === view(o.docAt(ovs[i].time))), "...each version's notebook the original's");
+}
+
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}:\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

@@ -304,7 +304,9 @@ export async function publishedHistory(h) {
     if (!v.time) continue;
     out.at = v.ms;
     const doc = h.docAt(v.time);
-    out.record(doc, prev);
+    // (a version that changed nothing from the one before (two writers' same edit): recorded as a change of nothing,
+    // so it is still a version, as TimeTravel shows it)
+    if (out.record(doc, prev) === null) out.session.commit(out.committed());
     prev = doc;
   }
   // (no provenance: the session's own user field and source, whatever they hold, left out)
