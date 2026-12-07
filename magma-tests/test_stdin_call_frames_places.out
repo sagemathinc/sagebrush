@@ -1,0 +1,72 @@
+
+f(
+    x: <unassigned>
+)
+>> function f(x) delete x; return 1 div 0; end function;
+                                    ^
+Runtime error in 'div': Division by zero
+
+after delete
+
+f2(
+    x: bad
+)
+>> f2 := func< x | Factorization(x) >;
+                                ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: MonStgElt
+
+
+h(
+    s: q
+)
+>>   return 1 + Factorization(s);
+                             ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: MonStgElt
+
+
+g(
+    b: 3
+)
+>>   while b do
+     ^
+Runtime error in while: Logical expected
+
+g3(
+    b: 3
+)
+>>   repeat
+     ^
+Runtime error in repeat: Logical expected
+
+>> k(3 : Bogus := 1);
+    ^
+Runtime error in procedure call: No parameters are possible
+
+g2(
+    y: [* function(x) ... end function *]
+)
+>> function g2(y) return 1 div 0; end function;
+                           ^
+Runtime error in 'div': Division by zero
+
+
+g2(
+    y: <function(x) ... end function, 1>
+)
+>> function g2(y) return 1 div 0; end function;
+                           ^
+Runtime error in 'div': Division by zero
+
+
+g2(
+    y: [* procedure(~v) ... end procedure *]
+)
+>> function g2(y) return 1 div 0; end function;
+                           ^
+Runtime error in 'div': Division by zero
+
+[* function(x) ... end function, procedure(~v) ... end procedure *]
+function(x) ... end function
+done

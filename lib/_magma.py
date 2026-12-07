@@ -77,11 +77,14 @@ def _source(name, text, mode=None):
     _src[0], _src[1], _src[2] = name, text.split("\n"), mode
 
 
-def _where(line, col, frames=""):
+def _where(line, col, frames="", lines=None):
     """The source line with a caret under column `col`, after Magma's
     'In file' header (which a session leaves out), and before both the
-    frames of the user calls an error ended (_frames_text)."""
-    text = _src[1][line - 1] if 0 < line <= len(_src[1]) else ""
+    frames of the user calls an error ended (_frames_text).  lines: the
+    source the line is in (a function's body, defined at an earlier
+    prompt), else the current one."""
+    lines = _src[1] if lines is None else lines
+    text = lines[line - 1] if 0 < line <= len(lines) else ""
     head = "" if _src[2] == "session" else 'In file "%s", line %d, column %d:\n' % (_src[0], line, col)
     return "\n%s%s>> %s\n%s^\n" % (frames, head, text, " " * (col + 2))
 
@@ -95,58 +98,66 @@ def _where(line, col, frames=""):
 # assignment of it named (h := function ...), or the name it was defined with; one never named is [file:line],
 # the line its definition starts on (in a session, <main> and that line counted without the empty ones).
 
+_FNS = {}  # a user function's code -> (label, line, source lines, parameters, body): _fninfo
+
+
 def _names(names):
-    """a function's parameter names, given as one string "a,b" (the translator's form)"""
-    return tuple(names.split(",")) if names else ()
+    """a function's parameters, given as one string "a,~b,c=c_" (the translator's form: ~ a reference parameter,
+    =py its Python name where it differs), as (Magma name, Python name, reference) each"""
+    out = []
+    for n in names.split(",") if names else ():
+        ref = n.startswith("~")
+        m, _, py = n[ref:].partition("=")
+        out.append((m, py or m, ref))
+    return tuple(out)
 
 
-def _frame(e, label, line, names, values, pos):
-    """e leaving a call of a user function (its def's handler, or _func's): its frame put first among those e
-    has met (the innermost first met, so outermost first in the end); the innermost also gives where in its
-    body the error happened (pos: the statement's start, for an error without a place of its own)."""
-    if isinstance(e, _UserError):
-        return
-    names = _names(names)
-    frames = getattr(e, "_mframes", None)
-    if frames is None:
-        frames = []
-        try:
-            e._mframes = frames
-            e._mbody = pos
-        except AttributeError:
-            return  # (an exception that takes no attributes: no frames)
-    frames.insert(0, (label, line, names, values))
-
-
-def _func(f, label, line, names):
-    """func< params | body >: the lambda, its calls' frames given as a function's are (_frame)."""
-    n = len(_names(names))
-
-    def call(*args, **kw):
-        if len(args) != n:
-            return f(*args, **kw)  # (a call with the wrong arguments never starts: no frame)
-        try:
-            return f(*args, **kw)
-        except Exception as e:
-            _frame(e, label, line, names, args, None)
-            raise
-    return _fninfo(call, names, False)
-
-
-def _fninfo(f, names, procedure):
-    """A user function's parameters, for printing it as Magma's Minimal level does."""
-    f._mparams = _names(names)
+def _fninfo(f, label, line, names, procedure, body=None):
+    """A user function made (a function or procedure's def, or a func< >'s lambda): registered by its code, so
+    that an error ending a call of it finds its frame in the traceback (_frames), and marked with its parameters,
+    for printing it as Magma does (function(x) ... end function).  body: a func< >'s body's start, where an
+    error in it with no place of its own is said (a def's statements set _mpos)."""
+    params = _names(names)
+    f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
     f._mproc = procedure
+    _FNS[f.__code__] = (label, line, _src[1], params, body)
     return f
+
+
+def _func(f, label, line, names, body):
+    """func< params | body >: the lambda itself, registered as a function is (_fninfo)."""
+    return _fninfo(f, label, line, names, False, body)
+
+
+_UNASSIGNED = object()  # (a parameter deleted in the body: <unassigned>, as Magma's frame shows it)
+
+
+def _frames(e):
+    """The calls of user functions an error ended, outermost first, from its traceback: each (label, line, source
+    lines, [(name, value)]), its values those of the frame's parameters when the error happened; and where in the
+    innermost body it happened: (line, col) or None, with that body's source lines.  An error statement's (error
+    "...") has none, as Magma's."""
+    if isinstance(e, _UserError):
+        return [], None, None
+    out, body, src = [], None, None
+    tb = e.__traceback__
+    while tb is not None:
+        info = _FNS.get(tb.tb_frame.f_code)
+        if info is not None:
+            label, line, lines, params, at = info
+            loc = tb.tb_frame.f_locals
+            out.append((label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params]))
+            body, src = (loc.get("_mpos") if at is None else at), lines
+        tb = tb.tb_next
+    return out, body, src
 
 
 def _frame_value(v):
     """v as a frame shows it: Magma's Minimal printing, its lines joined, cut at 60 characters."""
+    if v is _UNASSIGNED:
+        return "<unassigned>"
     try:
-        if getattr(v, "_mparams", None) is not None:
-            kind = "procedure" if v._mproc else "function"
-            s = "%s(%s) ... end %s" % (kind, ", ".join(v._mparams), kind)
-        elif isinstance(v, _MFinField):
+        if isinstance(v, _MFinField):
             q = int(v.K.order())
             p = int(v.K.characteristic())
             k = 0
@@ -166,17 +177,17 @@ def _frame_value(v):
     return s if len(s) <= 60 else s[:60] + "..."
 
 
-def _frames_text(e):
-    """The frames an error ended, as Magma prints them before its source line, or ""."""
+def _frames_text(frames):
+    """The frames an error ended (_frames), as Magma prints them before its source line, or ""."""
     out = []
-    for label, line, names, values in getattr(e, "_mframes", None) or ():
+    for label, line, lines, params in frames:
         if label is None:
             if _src[2] == "session":
-                label = "[<main>:%d]" % sum(1 for t in _src[1][:line] if t.strip())
+                label = "[<main>:%d]" % sum(1 for t in lines[:line] if t.strip())
             else:
                 label = "[%s:%d]" % (_src[0], line)
-        params = ",\n".join("    %s: %s" % (n, _frame_value(v)) for n, v in zip(names, values))
-        out.append("%s(\n%s%s)\n" % (label, params, "\n" if params else ""))
+        text = ",\n".join("    %s: %s" % (n, _frame_value(v)) for n, v in params)
+        out.append("%s(\n%s%s)\n" % (label, text, "\n" if text else ""))
     return "".join(out)
 
 
@@ -310,11 +321,13 @@ def _report(e, line, col):
             msg = str(e) if isinstance(e, MagmaError) else _unsupported_call(e) or "%s: %s" % (type(e).__name__, e)
         where = getattr(e, "where", None)
         blank = "\n" if getattr(e, "blank", True) else ""
-        # (an error inside a user function: where in its body, the error's own place or its statement's)
-        line, col = getattr(e, "pos", None) or getattr(e, "_mbody", None) or (line, col)
+        # (an error inside a user function: the calls it ended, and where in the innermost body, the error's own
+        # place or its statement's, in the source that body is in)
+        frames, body, lines = _frames(e)
+        line, col = getattr(e, "pos", None) or body or (line, col)
         # Magma wraps the message at 80 columns, as it prints values
         text = "Runtime error%s: %s" % (" in " + where if where else "", msg)
-        _sys.stdout.write("%s%s\n%s" % (_where(line, col, _frames_text(e)), _wrap(text, 0, 0), blank))
+        _sys.stdout.write("%s%s\n%s" % (_where(line, col, _frames_text(frames), lines if frames else None), _wrap(text, 0, 0), blank))
     if _src[2] != "session":
         raise SystemExit(1)
 
@@ -5613,6 +5626,10 @@ def _str(v, indent=0, col=None, tail=""):
 
 def _str1(v, indent, col, tail):
     col = indent if col is None else col
+    if callable(v) and getattr(v, "_mparams", None) is not None:
+        # one of the program's own functions, as Magma prints one: function(x, y) ... end function (_fninfo)
+        kind = "procedure" if v._mproc else "function"
+        return "%s(%s) ... end %s" % (kind, ", ".join(v._mparams), kind), False
     if callable(v) and getattr(v, "__wrapped__", None) is not None and globals().get(getattr(v, "__name__", None)) is v:
         # an intrinsic, as Magma prints one: its signatures, each with
         # Sagebrush's summary (not a Python function's repr)
@@ -9093,7 +9110,18 @@ def _call_pos(name):
         if n == name:
             return pos
     line, col = _pos[0], _pos[1]
-    text = _src[1][line - 1] if 0 < line <= len(_src[1]) else ""
+    lines = _src[1]
+    # (inside a user function: from the statement of its body being run, in the source it was defined in)
+    f = _sys._getframe(1)
+    while f is not None:
+        info = _FNS.get(f.f_code)
+        if info is not None:
+            at = info[4] if info[4] is not None else f.f_locals.get("_mpos")
+            if at is not None:
+                (line, col), lines = at, info[2]
+            break
+        f = f.f_back
+    text = lines[line - 1] if 0 < line <= len(lines) else ""
     rx = _re.compile(r"%s\s*\(" % _re.escape(name))
     i, n = max(0, col - 1), len(text)
     while i < n:

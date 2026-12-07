@@ -1214,22 +1214,28 @@ class Parser {
   }
 
   whileStmt() {
+    const at = this.peek();
     this.expect("while");
     const c = this.expr();
     this.expect("do");
-    this.loop(null, () => this.emit(`while _m._bool(${c}):`), () => this.block(() => this.statements(["end"])));
+    // (in a function, each check of the condition is where an error in it is said: the while, as Magma's frames)
+    const pos = this.fns.length ? `(_mpos := (${at.line}, ${at.col})) and ` : "";
+    this.loop(null, () => this.emit(`while ${pos}_m._bool(${c}):`), () => this.block(() => this.statements(["end"])));
     this.expect("end");
     this.expect("while");
     this.expect(";");
   }
 
   repeatStmt() {
+    const at = this.peek();
     this.expect("repeat");
     this.loop(null, () => this.emit("while True:"), () => this.block(() => {
       this.statements(["until"]);
       this.expect("until");
       const c = this.expr();
       this.expect(";");
+      // (in a function, an error in the until condition is said at the repeat, as Magma's frames)
+      if (this.fns.length) this.emit(`_mpos = (${at.line}, ${at.col})`);
       this.emit(`if _m._bool(${c}):`);
       this.block(() => this.emit("break"));
     }));
@@ -1340,8 +1346,8 @@ class Parser {
       do {
         const ref = this.eat("~");
         const magmaName = this.ident();
-        names.push(magmaName);
         const name = pyName(magmaName);
+        names.push((ref ? "~" : "") + magmaName + (name === magmaName ? "" : "=" + name));
         // typed parameters: x :: RngIntElt (a Sagebrush extension: Magma 2.18-5 takes them only in an intrinsic's
         // signature), written as one token or as two :s
         if (this.eat("::")) this.ident();
@@ -1394,21 +1400,10 @@ class Parser {
     this.localsOpen = true;
     try {
       this.block(() => {
-        // (the call's frame, for Magma's list of the calls being made when an error ends them: the parameters'
-        // values then, and where in the body it happened, _mpos, set before each statement: _m._frame)
-        this.emit("_mpos = None");
-        this.emit("try:");
-        this.block(() => {
-          // value semantics: arguments are the callee's own copies
-          for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
-          this.statements(["end"]);
-          if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
-        });
-        this.emit("except Exception as _mfe:");
-        this.block(() => {
-          this.emit(`_m._frame(_mfe, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, (${p.py.map((v) => v + ", ").join("")}), _mpos)`);
-          this.emit("raise");
-        });
+        // value semantics: arguments are the callee's own copies
+        for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
+        this.statements(["end"]);
+        if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
       });
     } finally {
       this.capturing--;
@@ -1442,8 +1437,9 @@ class Parser {
     const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
-    // (how the function prints in a frame: function(x) ... end function)
-    lines.push(`_m._fninfo(${name}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"})`);
+    // (its frame when an error ends a call of it, found in the error's traceback by its code, and how it prints:
+    // function(x) ... end function; _mpos, set before each statement of its body, is where in it the error happened)
+    lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"})`);
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
     return lines;
@@ -1923,6 +1919,7 @@ class Parser {
       this.expect("<");
       const p = this.params("|");
       this.expect("|");
+      const bodyAt = this.peek();
       if (kind === "func") {
         // its free names are captured when it is made, as a function's
         this.capturing++;
@@ -1944,7 +1941,7 @@ class Parser {
         if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
-        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)})`;
+        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, (${bodyAt.line}, ${bodyAt.col}))`;
       }
       this.fail("proc<...> is not supported yet");
     }
