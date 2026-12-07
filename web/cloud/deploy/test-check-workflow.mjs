@@ -402,6 +402,9 @@ const d1Refusals = (text, step, refuse, token, afterCf) => {
   // (after cf deploy: refused)
   assert.equal(text.split(afterCf).length, 2, afterCf);
   refuse(text.replace(step, "").replace(afterCf, step + afterCf), /doesn't run before cf deploy/);
+  // (a second step, before cf deploy, running the step's own cf line with the job's token: refused, whatever it's named)
+  const second = `      - name: a second D1 call\n        env:\n          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}\n        run: |\n${D1_CF}`;
+  refuse(text.replace(step, step + second), /runs outside the one D1 migrations step/);
 };
 test("DEV's D1 step: the real one is clean, the reviewed script in mode dev, after the attempt record and before cf deploy", () => {
   assert.ok(DEV_D1.startsWith(DEV_D1_HEAD) && DEV_D1.length > DEV_D1_HEAD.length);
@@ -485,4 +488,23 @@ test("PROD's D1 step: the input migrations missing, or reaching anything but the
   refusesProd(pOnce("          MIGRATIONS: ${{ inputs.migrations }}\n", ""), /doesn't reach exactly the D1 migrations step|doesn't take the input migrations/);
   refusesProd(pOnce("          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n        run: |\n          echo check-artifact", "          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n          M: ${{ inputs.migrations }}\n        run: |\n          echo check-artifact"), /doesn't reach exactly the D1 migrations step/);
   refusesProd(pOnce("  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n"), /a trigger other than workflow_dispatch/);
+});
+
+// ---- the TESTS review: checkProd's workflow-level rules, and the CLI's own list of checks (what cloud-guard.yml runs)
+import { cliProblems } from "./check-workflow.mjs";
+test("PROD: permissions other than {}, a cancelling or renamed concurrency group, a pull_request_target or workflow_run trigger: refused", () => {
+  refusesProd(pOnce("\npermissions: {}\n", "\npermissions:\n  contents: write\n"), /permissions aren't \{\}/);
+  refusesProd(pOnce("cancel-in-progress: false", "cancel-in-progress: true"), /concurrency isn't group cloud-prod/);
+  refusesProd(pOnce("  group: cloud-prod\n", "  group: cloud-dev\n"), /concurrency isn't group cloud-prod/);
+  for (const t of ["pull_request_target", "workflow_run"]) refusesProd(pOnce("on:\n  workflow_dispatch:\n", `on:\n  ${t}:\n  workflow_dispatch:\n`), /pull_request_target or workflow_run/);
+});
+test("the CLI's checks (cliProblems) include checkProd: a cloud-prod.yml with permissions: {} removed is a cloud-prod.yml problem", () => {
+  const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+  assert.deepEqual(cliProblems(reader({})), []);
+  const p = cliProblems(reader({ ".github/workflows/cloud-prod.yml": pOnce("\npermissions: {}\n", "\n") }));
+  assert.ok(p.some((x) => /^cloud-prod\.yml: the workflow's permissions aren't \{\}/.test(x)), JSON.stringify(p));
+  // (the DEV workflow goes through the same list)
+  assert.ok(cliProblems(reader({}), real.replace("\npermissions: {}\n", "\n")).some((x) => /^the workflow's permissions aren't \{\}/.test(x)));
+  // (a file the checks need, missing: an error, never a pass)
+  assert.throws(() => cliProblems(reader({ ".github/workflows/cloud-prod.yml": null })), /cloud-prod\.yml isn't in the repository/);
 });

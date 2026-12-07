@@ -485,6 +485,22 @@ export function guardEnvironments(files) {
   return problems;
 }
 
+// Every check the CLI runs (cloud-guard.yml runs exactly this), as one list of problems.  read(path) -> the text of a
+// repository path, or null; dev: cloud-dev.yml's text (the CLI's argument, else the repository's).  A file the checks
+// need that isn't there is a problem, never a pass.
+export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml")) {
+  const need = (f) => { const t = read(f); if (t === null) throw new Error(`${f} isn't in the repository`); return t; };
+  const wf = (n) => need(`.github/workflows/${n}`);
+  const enabled = enabledFrom(need("web/cloud/deploy/auto-dev.config.json"));
+  if (dev === null) throw new Error(".github/workflows/cloud-dev.yml isn't in the repository");
+  const p = [...check(dev, { enabled }), ...checkTokenScript(need("web/cloud/deploy/token-check.mjs")), ...checkKeysScript(need("web/cloud/deploy/keys-dev.mjs"))];
+  p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
+  p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
+  const owned = ownedBy(need(".github/CODEOWNERS"));
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
+  return p;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -498,12 +514,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(p.length ? 1 : 0);
   }
   const file = args.find((a) => !a.startsWith("--")) ?? wf("cloud-dev.yml");
-  const enabled = enabledFrom(readFileSync(fileURLToPath(new URL("./auto-dev.config.json", import.meta.url)), "utf8"));
-  const p = [...check(readFileSync(file, "utf8"), { enabled }), ...checkTokenScript(readFileSync(fileURLToPath(new URL("./token-check.mjs", import.meta.url)), "utf8")), ...checkKeysScript(readFileSync(fileURLToPath(new URL("./keys-dev.mjs", import.meta.url)), "utf8"))];
-  p.push(...runnerPolicy(readFileSync(wf("cloud-selfhost.yml"), "utf8"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
-  p.push(...checkProd(readFileSync(wf("cloud-prod.yml"), "utf8")).map((x) => `cloud-prod.yml: ${x}`));
-  const owned = ownedBy(readFileSync(`${root}.github/CODEOWNERS`, "utf8"));
-  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(readFileSync(wf(n), "utf8"), read, owned).map((x) => `${n}: ${x}`));
+  let p;
+  try { p = cliProblems(read, readFileSync(file, "utf8")); } catch (e) { p = [e.message]; }
   for (const x of p) console.log("FAIL", x);
   console.log(p.length ? `${p.length} problems in ${file}` : `ok: ${file}`);
   process.exit(p.length ? 1 : 0);
