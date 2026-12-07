@@ -1,9 +1,10 @@
 // ci: checks.3 order=157 runner=bun
 // The per-project CoCalc entry's site (web/cocalc-entry.mts; plan v3.24 §0, §5, S5), made from a small built site
 // here, and from web/dist when it is built:
-//   - only the notebook page and the runners are served: the other pages' directories are left out, and a document a
-//     browser runs script in (.html, .htm, .svg, .xml...) that the builder doesn't know stops it, leaving the last
-//     good entry as it was; OUT is never DIST, inside it, or holding it;
+//   - only the notebook page and the runners are served: the other pages' directories are left out, and any other
+//     file not of a kind it knows to be no page (scripts, data, fonts, PNG, text) stops it (.html, .htm, .xhtm, .svg,
+//     .xml, an unknown kind, no kind), leaving the last good entry as it was; OUT is never DIST, inside it, or holding
+//     it, symbolic links followed, and a site named like the builder's half-made directory is kept;
 //   - the notebook page's rules (/ and /index.html) say frame-ancestors 'none' and X-Frame-Options DENY; the runner's
 //     keep 'self' (the page frames it); framing must be exactly 'self' and each rule there once, else refused; the page's
 //     connect-src admits wss:; the other pages' rules are gone; isolation and nosniff are kept;
@@ -11,7 +12,7 @@
 //   - the service worker's record of the page has the new page's SHA-256 and size and the entry's headers.
 //   bun web/test-cocalc-entry.mjs
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { ENTRY_META, buildEntry, entryHeaders, entryPage, parseHeaders } from "./cocalc-entry.mts";
@@ -60,6 +61,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   ok(/framing not exactly/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)frame-ancestors 'self'/m, "$1frame-ancestors 'self' https://other.example"))) ?? ""), "frame-ancestors 'self' plus another source: refused (never 'none' beside it)");
   ok(/framing not exactly/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, "$1; frame-ancestors 'self'"))) ?? ""), "two frame-ancestors directives: refused");
   ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  X-Frame-Options: ALLOWALL"))) ?? ""), "a second X-Frame-Options: refused");
+  ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  x-frame-options: ALLOWALL"))) ?? ""), "…in another case too (x-frame-options): refused");
   {
     const p = rule(h, "/").headers.find((x) => /Content-Security-Policy/.test(x));
     ok(/connect-src 'self' https: http: wss:(;|$)/.test(p) && (p.match(/wss:/g) ?? []).length === 1, "the page policy's connect-src admits wss: (the project host's socket), once");
@@ -92,9 +94,9 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   ok(/docs\/index\.html/.test(throws(() => buildEntry(dir, out)) ?? ""), "a page the builder doesn't know (docs/index.html): the build stops, naming it");
   rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
 }
-for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page.xhtml", "lib/x.shtml"]) {
-  const dir = site({ [doc]: "<html><script>x()</script></html>" }), out = join(dir, "..", "sb-entry-doc-" + Date.now());
-  ok(throws(() => buildEntry(dir, out))?.includes(doc) && !existsSync(out), `a document a browser runs script in, unknown (${doc}): the build stops, naming it, nothing made`);
+for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page.xhtml", "lib/x.shtml", "help.xhtm", "lib/x.unknownkind", "lib/NOEXT", "engine/0123456789abcdef0123/other.html", "engine/x/runner/index.html", "lib/a.JS"]) {
+  const dir = site({ [doc]: '<html xmlns="http://www.w3.org/1999/xhtml"><script>x()</script></html>' }), out = join(dir, "..", "sb-entry-doc-" + Date.now());
+  ok(throws(() => buildEntry(dir, out))?.includes(doc) && !existsSync(out), `a file the builder doesn't know (${doc}): the build stops, naming it, nothing made`);
   rmSync(dir, { recursive: true, force: true });
 }
 // a refused rebuild leaves the last good entry as it was
@@ -115,6 +117,27 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
   ok(/neither the site's/.test(throws(() => buildEntry(dir, join(dir, "entry"))) ?? "") && existsSync(join(dir, "index.html")), "OUT inside DIST: refused");
   ok(/neither the site's/.test(throws(() => buildEntry(dir, dirname(dir))) ?? "") && existsSync(join(dir, "index.html")), "OUT holding DIST: refused, nothing deleted");
   rmSync(dir, { recursive: true, force: true });
+}
+{
+  // (OUT naming DIST's parent through a symbolic link to its parent: the same directory, refused, nothing deleted)
+  const top = mkdtempSync(join(tmpdir(), "sb-entry-link-")), release = join(top, "release");
+  const dir = site();
+  mkdirSync(release); writeFileSync(join(release, "keep.txt"), "kept");
+  const dist = join(release, "dist");
+  cpSync(dir, dist, { recursive: true });
+  symlinkSync(top, join(top, "link"));
+  const err = throws(() => buildEntry(dist, join(top, "link", "release")));
+  ok(/neither the site's/.test(err ?? "") && existsSync(join(dist, "index.html")) && readFileSync(join(release, "keep.txt"), "utf8") === "kept", `OUT holding DIST through a symbolic link: refused, the site and the release's files intact (${err})`);
+  rmSync(top, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
+}
+{
+  // (a site beside OUT named like a half-made directory, OUT.building-<this process>: built from, never deleted)
+  const top = mkdtempSync(join(tmpdir(), "sb-entry-name-")), out = join(top, "entry"), dist = `${out}.building-${process.pid}`;
+  const dir = site();
+  cpSync(dir, dist, { recursive: true });
+  const err = throws(() => buildEntry(dist, out));
+  ok(err === null && existsSync(join(dist, "index.html")) && existsSync(join(dist, "agents/index.html")) && readFileSync(join(out, "index.html"), "utf8").includes(ENTRY_META), `a site named ${basename(dist)}: built from and kept (${err})`);
+  rmSync(top, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
 }
 // web/dist, when built
 {

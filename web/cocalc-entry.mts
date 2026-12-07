@@ -4,9 +4,10 @@
 // single source of its headers):
 //   - every page the site has besides the notebook page and its code runner is left out (the agents page, shared
 //     collections, GitHub pages, the 3D view, boards and their embeddable frames, the atlas): on this origin a page
-//     sits inside the page token's trust boundary, and an embeddable one would let another site frame it. A built
-//     document a browser would run script in (.html and its kin, SVG, XML) that this list doesn't know stops the build,
-//     so a new one is never served here unseen, with no policy (the /* rule carries none);
+//     sits inside the page token's trust boundary, and an embeddable one would let another site frame it. Every other
+//     file served is of a kind no browser runs script in as a page (SERVED: scripts, data, fonts, PNG, text, with
+//     nosniff); any other built file (a page, SVG, XML, or a kind not seen before) stops the build, so a new one is
+//     never served here unseen, with no policy (the /* rule carries none);
 //   - the notebook page may be framed by no site at all (`frame-ancestors 'none'`, X-Frame-Options DENY: plan §5,
 //     clickjacking); the runner keeps `'self'`, as the notebook page frames it;
 //   - the page policy's connect-src also admits wss: (the project host's socket: Chromium doesn't count it under
@@ -17,20 +18,22 @@
 //     headers, which it serves a kept copy with) is made the entry's, so a kept page is this page, with these headers;
 //   - the notebook page says it is the entry (`<meta name="sagebrush-entry" content="cocalc">`, no script, so no
 //     hash changes): the page reads it to show the trust bar and CoCalc's pictures.
-// The entry is made beside OUT and put in its place only once whole, so a refused build leaves the last one as it was;
-// OUT may be neither DIST nor inside it, nor hold it.
+// The entry is made in a new directory beside OUT and put in its place only once whole, so a refused build leaves the
+// last one as it was; OUT may be neither DIST nor inside it, nor hold it, as the file system resolves them (symbolic
+// links followed).
 //   bun web/cocalc-entry.mts [DIST [OUT]]      (default web/dist, web/dist-cocalc)
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The site's top-level directories that serve pages other than the notebook's: never on the entry. */
 export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge"];
 /** The pages the entry serves: the notebook page and its code runner (the site's and each engine's). */
 export const PAGES = [/^index\.html$/, /^runner\/index\.html$/, /^engine\/[0-9a-f]{20}\/runner\/index\.html$/];
-/** The documents a browser renders as a page that can run script: each one the entry serves is one of PAGES. */
-export const DOCUMENTS = /\.(?:html?|xhtml|xht|shtml|mht(?:ml)?|svgz?|xml|xslt?)$/i;
+/** The other files the entry serves, by kind: none is a page a browser runs script in (served with its type and
+ * nosniff). A built file that is neither this nor one of PAGES (nor _headers) stops the build. */
+export const SERVED = /\.(?:js|mjs|json|wasm|css|woff2|png|tzif|md|txt|webmanifest)$/;
 export const ENTRY_META = '<meta name="sagebrush-entry" content="cocalc">';
 
 type Rule = { lead: string[]; path: string; headers: string[] };
@@ -61,7 +64,7 @@ export function entryHeaders(site: string): string {
     if (leftOut(r.path)) continue;
     let headers = r.headers;
     if (r.path === "/" || r.path === "/index.html") {
-      const csp = headers.filter((h) => /^\s+Content-Security-Policy:/.test(h));
+      const csp = headers.filter((h) => /^\s+Content-Security-Policy:/i.test(h));
       if (csp.length !== 1) throw new Error(`_headers ${r.path}: not one policy`);
       // (each directive by its name, its sources exactly as required: framing exactly 'self', connect-src once)
       const dirs = csp[0].replace(/^\s+Content-Security-Policy:\s*/, "").split(";").map((d) => d.trim()).filter(Boolean);
@@ -69,7 +72,7 @@ export function entryHeaders(site: string): string {
       const named = (n: string) => dirs.filter((d) => name(d) === n);
       if (named("frame-ancestors").length !== 1 || named("frame-ancestors")[0] !== "frame-ancestors 'self'") throw new Error(`_headers ${r.path}: framing not exactly frame-ancestors 'self'`);
       if (named("connect-src").length !== 1) throw new Error(`_headers ${r.path}: not one connect-src`);
-      if (headers.filter((h) => /^\s+X-Frame-Options:/.test(h)).length !== 1 || !headers.some((h) => /^\s+X-Frame-Options: SAMEORIGIN$/.test(h))) throw new Error(`_headers ${r.path}: not one X-Frame-Options: SAMEORIGIN`);
+      if (headers.filter((h) => /^\s+X-Frame-Options:/i.test(h)).length !== 1 || !headers.some((h) => /^\s+X-Frame-Options: SAMEORIGIN$/.test(h))) throw new Error(`_headers ${r.path}: not one X-Frame-Options: SAMEORIGIN`);
       const policy = dirs.map((d) => (name(d) === "frame-ancestors" ? "frame-ancestors 'none'" : name(d) === "connect-src" && !d.split(/\s+/).includes("wss:") ? `${d} wss:` : d)).join("; ");
       headers = headers.map((h) => (/^\s+Content-Security-Policy:/.test(h) ? `  Content-Security-Policy: ${policy}` : h.replace(/^(\s+X-Frame-Options:) SAMEORIGIN$/, "$1 DENY")));
     }
@@ -100,26 +103,29 @@ export function entryServiceWorker(sw: string, page: Uint8Array, headers: string
   return sw.slice(0, at + 16) + JSON.stringify(digests) + sw.slice(end);
 }
 
-function documents(dir: string, base = dir): string[] {
+function files(dir: string, base = dir): string[] {
   return readdirSync(dir).flatMap((e) => {
     const p = join(dir, e);
-    return statSync(p).isDirectory() ? documents(p, base) : DOCUMENTS.test(e) ? [relative(base, p).split(sep).join("/")] : [];
+    return statSync(p).isDirectory() ? files(p, base) : [relative(base, p).split(sep).join("/")];
   });
 }
+const pages = (dir: string) => files(dir).filter((p) => PAGES.some((re) => re.test(p)));
 const inside = (a: string, b: string) => a === b || a.startsWith(b + sep);
+// (a path as the file system resolves it, symbolic links followed; for one not there yet, its nearest existing parent's)
+const real = (p: string): string => (existsSync(p) ? realpathSync(p) : join(real(dirname(p)), basename(p)));
 
 /** web/dist-cocalc from web/dist. */
 export function buildEntry(dist: string, out: string) {
   if (!existsSync(join(dist, "index.html")) || !existsSync(join(dist, "_headers"))) throw new Error(`${dist}: not a built site (run bun web/build.ts)`);
-  const src = resolve(dist), dst = resolve(out);
+  const src = real(resolve(dist)), dst = real(resolve(out));
   if (inside(dst, src) || inside(src, dst)) throw new Error(`the entry's directory (${dst}) may be neither the site's (${src}) nor inside it, nor hold it`);
-  // (made beside OUT, then put in its place: a refused build never touches the last good one)
-  const tmp = `${dst}.building-${process.pid}`;
-  rmSync(tmp, { recursive: true, force: true });
+  // (made in a new directory beside OUT, then put in its place: a refused build never touches the last good one, and
+  // nothing already there, the site included, is ever taken for the half-made one)
+  const tmp = mkdtempSync(`${dst}.building-`);
   try {
     cpSync(src, tmp, { recursive: true, filter: (f) => { const r = relative(src, f); return r === "" || !LEFT_OUT.includes(r.split(sep)[0]); } });
-    const stray = documents(tmp).filter((p) => !PAGES.some((re) => re.test(p)));
-    if (stray.length) throw new Error(`documents the entry doesn't know (add their directory to LEFT_OUT, or them to PAGES if the notebook page needs them): ${stray.join(", ")}`);
+    const stray = files(tmp).filter((p) => p !== "_headers" && !SERVED.test(p) && !PAGES.some((re) => re.test(p)));
+    if (stray.length) throw new Error(`files the entry doesn't know (add their directory to LEFT_OUT, them to PAGES if the notebook page needs them, or their kind to SERVED if no browser runs script in it as a page): ${stray.join(", ")}`);
     const page = Buffer.from(entryPage(readFileSync(join(tmp, "index.html"), "utf8")));
     const headers = entryHeaders(readFileSync(join(tmp, "_headers"), "utf8"));
     writeFileSync(join(tmp, "index.html"), page);
@@ -136,5 +142,5 @@ if (import.meta.main) {
   const here = dirname(fileURLToPath(import.meta.url));
   const dist = process.argv[2] ?? join(here, "dist"), out = process.argv[3] ?? join(here, "dist-cocalc");
   buildEntry(dist, out);
-  console.log(`the CoCalc entry: ${out} (${documents(out).length} pages)`);
+  console.log(`the CoCalc entry: ${out} (${pages(out).length} pages)`);
 }
