@@ -277,11 +277,12 @@ def Rational(p, q=1):
 
 def _symbol_names(spec):
     """The names in a symbols() string, as SymPy splits it: commas or spaces,
-    and the ranges x:3 (x0, x1, x2), x1:4 (x1, x2, x3) and a:d (a to d)."""
+    and the ranges x:3 (x0, x1, x2), x1:4 (x1, x2, x3) and a:d (a to d; an
+    empty range, x:0 or d:a, gives none), each with whether a range made it."""
     names = []
     for part in spec.replace(",", " ").split():
         if ":" not in part:
-            names.append(part)
+            names.append((part, False))
             continue
         lo, _, hi = part.partition(":")
         if hi.isdigit():
@@ -289,9 +290,9 @@ def _symbol_names(spec):
             while j > 0 and lo[j - 1].isdigit():
                 j -= 1
             prefix, start = lo[:j], int(lo[j:]) if j < len(lo) else 0
-            names.extend("%s%d" % (prefix, i) for i in range(start, int(hi)))
+            names.extend(("%s%d" % (prefix, i), True) for i in range(start, int(hi)))
         elif len(lo) == 1 and len(hi) == 1 and lo.isalpha() and hi.isalpha():
-            names.extend(chr(c) for c in range(ord(lo), ord(hi) + 1))
+            names.extend((chr(c), True) for c in range(ord(lo), ord(hi) + 1))
         else:
             raise NotImplementedError("the symbols range %r is not part of Sagebrush's sympy, which takes x:3, "
                                       "x1:4 and a:d" % part)
@@ -308,11 +309,13 @@ def symbols(names, seq=False, **args):
     if not isinstance(names, str):
         out = [symbols(n, seq=seq) for n in names]
         return type(names)(out) if isinstance(names, (list, tuple)) else out
-    found = _symbol_names(names)
-    if not found:
+    if not names.replace(",", " ").split():
         raise ValueError("no symbols given")
-    result = tuple(Symbol(n) for n in found)
-    if len(result) == 1 and not seq and "," not in names and ":" not in names:
+    found = _symbol_names(names)
+    result = tuple(Symbol(n) for n, _ in found)
+    # (one symbol is itself, as SymPy's, unless a range made it, a comma or seq asks for a tuple: "x:1" is (x0,),
+    # "x:0 y" is y and "x:0" is ())
+    if len(result) == 1 and not seq and "," not in names and not found[0][1]:
         return result[0]
     return result
 
