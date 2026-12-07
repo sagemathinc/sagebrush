@@ -99,6 +99,7 @@ class Poly3DCollection(ScalarMappable):
         # (a collection's default face color is the patch color; its edges none)
         self._fc = _rgba_rows(fc) if fc is not None else [_rgba("C0")]
         self._ec = "face" if isinstance(ec, str) and ec == "face" else ([] if ec is None or (isinstance(ec, str) and ec == "none") else _rgba_rows(ec))
+        self._ec_given = self._ec  # (the edges as given, before an alpha: what a legend's swatch takes)
         lws = [v for v in (linewidths, linewidth, lw) if v is not None]
         self._lws = _widths(lws[0]) if lws else [1.0]
         self._alpha = None
@@ -193,6 +194,7 @@ class Poly3DCollection(ScalarMappable):
 
     def set_edgecolor(self, c):
         self._ec = "face" if isinstance(c, str) and c == "face" else _rgba_rows(c)
+        self._ec_given = self._ec
 
     set_edgecolors = set_edgecolor
 
@@ -231,12 +233,11 @@ class Poly3DCollection(ScalarMappable):
         from _graphics import Polygon
         fc = self.get_facecolor()
         face = tuple(float(v) for v in fc[0]) if len(fc) else (0.0, 0.0, 0.0, 0.0)
-        # (the edge of the face drawn first, as Matplotlib's handler reads get_edgecolor() once drawn; opaque under
-        # the collection's alpha, as its edge was given)
-        ec = self.get_edgecolor() if self._ec != "face" and self._ec else []
+        # (the edge of the face drawn first, as Matplotlib's handler reads it once drawn, as given: the collection's
+        # alpha not applied to it, an alpha of its own kept)
+        given = self._ec_given
+        ec = self._per_face(given, self._order()[0]) if given != "face" and given else []
         edge = tuple(float(v) for v in ec[0]) if len(ec) else (0.0, 0.0, 0.0, 0.0)
-        if len(ec) and self._alpha is not None:
-            edge = edge[:3] + (1.0,)
         lw = float(self._lws[0]) if self._lws else 1.0
         return Polygon([], [], color=_legend_css(face), face_given=face, edge_given=edge,
                        edgecolor=_legend_css(edge) if edge[3] > 0 else None, linewidth=lw, thickness=_lw_px(lw),
@@ -326,7 +327,7 @@ class Line3DCollection:
         st = styles[0] if styles else "-"
         # (an (offset, on-off sequence) dash pattern is one style, not a list of them)
         dash = isinstance(st, tuple) and len(st) == 2 and isinstance(st[0], (int, float)) and \
-            (st[1] is None or isinstance(st[1], (list, tuple)))
+            (st[1] is None or (hasattr(st[1], "__len__") and not isinstance(st[1], str)))
         self._ls = list(st) if isinstance(st, (list, tuple)) and not dash else [st]
         self._alpha = None
         if alpha is not None:
@@ -357,27 +358,29 @@ class Line3DCollection:
         c = tuple(float(v) for v in self._colors[0]) if self._colors else (0.0, 0.0, 0.0, 1.0)
         lw = float(self._lws[0]) if self._lws else 1.0
         ls = self._ls[0] if self._ls else "-"
-        solid = ls in (None, "-", "solid", "None", "none", " ", "")
-        line = Line([], [], color=_legend_css(c), thickness=_lw_px(lw), linestyle="-" if solid else ls,
+        # (its dashes as Matplotlib draws the swatch: rcParams' pattern for a named style, or the (offset, on-off)
+        # given (a list, tuple or array), in points scaled by the width (lines.scale_dashes); the offset taken
+        # within the pattern's length, as Matplotlib's; an empty one solid)
+        from matplotlib import rcParams
+        from _graphics import _fmt
+        named = {"--": "dashed", "dashed": "dashed", ":": "dotted", "dotted": "dotted", "-.": "dashdot",
+                 "dashdot": "dashdot"}
+        off, seq = 0.0, []
+        if isinstance(ls, str):
+            if ls in named:
+                seq = [float(v) for v in rcParams["lines.%s_pattern" % named[ls]]]
+        elif isinstance(ls, tuple) and len(ls) == 2 and ls[1] is not None:
+            off, seq = float(ls[0] or 0), [float(v) for v in ls[1]]
+        solid = not seq or sum(seq) <= 0
+        # (the line's own style "-": its dashes are in dash, a style not a name never looked up as one)
+        line = Line([], [], color=_legend_css(c), thickness=_lw_px(lw), linestyle="-",
                     label_given="", entry_label=self._label)
         if not solid:
-            # (its dashes as Matplotlib draws the swatch: rcParams' pattern for a named style, or the (offset, on-off)
-            # given, in points scaled by the width (lines.scale_dashes))
-            from matplotlib import rcParams
-            from _graphics import _fmt
-            named = {"--": "dashed", "dashed": "dashed", ":": "dotted", "dotted": "dotted", "-.": "dashdot",
-                     "dashdot": "dashdot"}
-            if isinstance(ls, str) and ls in named:
-                off, seq = 0.0, list(rcParams["lines.%s_pattern" % named[ls]])
-            elif isinstance(ls, tuple) and len(ls) == 2 and ls[1]:
-                off, seq = float(ls[0] or 0), [float(v) for v in ls[1]]
-            else:
-                off, seq = 0.0, None
-            if seq:
-                k = (lw if rcParams.get("lines.scale_dashes", True) else 1.0) * _lw_px(1.0)
-                line.options["dash"] = ",".join(_fmt(v * k) for v in seq)
-                if off:
-                    line.options["dash_offset"] = off * k
+            k = (lw if rcParams.get("lines.scale_dashes", True) else 1.0) * _lw_px(1.0)
+            line.options["dash"] = ",".join(_fmt(v * k) for v in seq)
+            off = (off * k) % (sum(seq) * k)
+            if off:
+                line.options["dash_offset"] = off
         # (its color, width and style as its legend handle, a Line2D, reads them back: an RGBA array, points, and
         # '--' for any dashes, as Matplotlib's handler gives its line dashes; drawn in its own style)
         line._style_spec = {"color": np.array(c), "linewidth": lw, "linestyle": "-" if solid else "--"}

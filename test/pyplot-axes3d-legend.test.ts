@@ -57,3 +57,22 @@ test("a 3-D legend's surface edge is the first face's as drawn, opaque under the
   ].join("\n"));
   assert.equal(dashes, "('10.28,4.44', None)\n('20.56,8.89', None)\n('2.78,4.58', None)\n('17.78,4.44,2.78,4.44', None)\n('5.56,2.78', '2.78')\n['wire', 'surface'] ['', '']\n");
 });
+
+test("a 3-D legend's surface edge keeps an alpha of its own; empty, odd-length, offset and array dash patterns as matplotlib's (Codex narrow check on #5635)", () => {
+  // (matplotlib 3.11.1: an edge (1, 0, 0, .25) under alpha=.25 stays (1, 0, 0, .25); (0, []) saves solid; at width 2
+  // (5, (2, 1, 1)) is 4,2,2 points offset 2 (the offset within the pattern's length) and (1, np.array([2, 1])) 4,2
+  // offset 2. Sagebrush's SVG is in pixels, 100 to the inch: x 100/72)
+  const out = run([
+    "import re, numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1, 2], [0, 1, 2])",
+    "ax = plt.figure().add_subplot(projection='3d')",
+    "ax.plot_surface(X, Y, X + Y, shade=False, color='blue', edgecolor=(1, 0, 0, .25), alpha=.25, linewidth=3, label='a')",
+    "print([round(float(v), 4) for v in ax.legend().legend_handles[0].get_edgecolor()])",
+    "for ls in ((0, []), (5, (2, 1, 1)), (1, np.array([2, 1]))):",
+    "    plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); ax.plot_wireframe(X, Y, X + Y, linestyle=ls, linewidth=2, label='w'); ax.legend()",
+    "    s = ax.figure._svg(); g = s[s.find('sb-legend'):]",
+    "    m = re.search(r'stroke-dasharray=\"([0-9.,]+)\"(?: stroke-dashoffset=\"([0-9.]+)\")?', g)",
+    "    print(m.groups() if m else None)",
+  ].join("\n"));
+  assert.equal(out, "[1.0, 0.0, 0.0, 0.25]\nNone\n('5.56,2.78,2.78', '2.78')\n('5.56,2.78', '2.78')\n");
+});
