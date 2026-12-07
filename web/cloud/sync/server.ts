@@ -262,13 +262,14 @@ onSessionsEnded({
 // and which the scheduled job still runs to its end), registered at import: sync's part, the account object's purge of
 // everything it holds, under the purge's own request id, and its D1 record.  A failure throws, so sharing's purge stays
 // running and is retried when its lease ends; a repeat of the same request is one purge to the object.
-onAccountPurge(async (shareEnv, account, rid) => {
+export const syncAccountPurge = async (shareEnv: ShareEnv, account: string, rid: string): Promise<void> => {
   const env = shareEnv as unknown as Env;
   if (!env.SYNC_ACCOUNT || !env.SHARE_DB) return;
   const hash = await accountHash(account);
   const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
   await recordPurge(env, hash, r, "admin");
-});
+};
+onAccountPurge(syncAccountPurge);
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */

@@ -99,6 +99,7 @@ const N14 = "c6c6c6c6-0014-4c6c-8c6c-c6c6c6c6c614"; // allowlisted; a legacy acc
 const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled with no plan to be had
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
 const AP = "5e5e7e7e-00a1-4e5e-8e5e-5e5e7e7e00a1"; // allowlisted; one object synced, then an account deletion's purge recorded before the account object got it
+const AQ = "5e5e7e7e-00a2-4e5e-8e5e-5e5e7e7e00a2"; // allowlisted; as AP, with sync's part of the purge failing once, then with no hook at all
 const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then "Delete my synced data"
 
 let failures = 0;
@@ -129,6 +130,7 @@ const sync = (storage, reads, rows = 8) => ({ storage_bytes: storage, max_file_b
 plans.set(A, sync(16 << 20, 60_000));
 plans.set(B, sync(1 << 20, 1 << 20));
 plans.set(AP, sync(1 << 20, 1 << 20));
+plans.set(AQ, sync(1 << 20, 1 << 20));
 plans.set(D, sync(1 << 20, 1 << 20));
 plans.set(E, sync(1 << 20, 1 << 20));
 plans.set(F, { ...sync(1000, 1 << 20), issued: 10 });
@@ -186,7 +188,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${AQ}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -1643,6 +1645,42 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const sharing = await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
   ok(st === "purged" && (await objects()) === 0 && rec?.kind === "admin" && rec.request_id === rid && !!tomb && sharing?.status === "done",
     "after sharing's scheduled jobs: sync purged (kind admin, the purge's own request id), zero objects, a tombstone, sharing's purge done: " + JSON.stringify({ rec, objects: await objects(), tomb: !!tomb, sharing }));
+}
+
+// ---- the same purge when sync's part fails (tests4 on #5161): it throws once, so sharing's purge stays running and the
+// next run completes it; and with no hook registered at all while sync is bound (an entry that never imported
+// sync/server.ts), it fails closed: sharing's purge never finishes with the synced data left behind
+{
+  const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  const sP = `s/${hashOf(AQ).slice(0, 32)}/`;
+  const objects = async () => (await bucket.list({ prefix: sP })).objects.length;
+  const syncRow = async () => db.prepare("SELECT state, kind, request_id FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(AQ)).first();
+  const sharing = (rid) => db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
+  // (a run's lease ended, as the scheduled job would find it once its time passed: the next run may take it over)
+  const leaseEnds = (rid) => db.prepare("UPDATE purges SET lease = 0 WHERE request_id = ?1 AND status = 'running'").bind(rid).run();
+  const sq = await signIn(AQ);
+  ok((await post(sq, "/api/sync/v1/enable", {})).status === 200, "(AQ turns sync on)");
+  ok((await put(sq, Buffer.from("AQ's one synced object"))).status === 201, "(and uploads one object)");
+  const rid = crypto.randomUUID();
+  // (no hook: the purge must not finish)
+  await fetchAt(SITE, "/__test/purge-hook?mode=off");
+  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, hashOf(AQ), AQ, Math.floor(Date.now() / 1000)).run();
+  for (let w = 0; w < 6; w++) { await leaseEnds(rid); await fetchAt(SITE, "/__test/share-scheduled"); await new Promise((res) => setTimeout(res, 250)); }
+  const held = await sharing(rid);
+  ok(held?.status !== "done" && (await objects()) === 1, "with sync bound and no purge hook registered, sharing's admin purge doesn't finish, and the synced object stays for it: " + JSON.stringify({ held, objects: await objects() }));
+  // (sync's part fails once: still not done; then the next runs complete it)
+  await fetchAt(SITE, "/__test/purge-hook?mode=fail-once");
+  let st = null, sawRunning = false;
+  for (let w = 0; w < 80 && st !== "purged"; w++) {
+    await leaseEnds(rid);
+    await fetchAt(SITE, "/__test/share-scheduled");
+    await new Promise((res) => setTimeout(res, 250));
+    if ((await sharing(rid))?.status !== "done" && (await syncRow())?.state !== "purged") sawRunning = true;
+    st = (await syncRow())?.state;
+  }
+  ok(sawRunning && st === "purged" && (await objects()) === 0 && (await sharing(rid))?.status === "done",
+    "sync's part failing once leaves sharing's purge running; a later run completes it: sync purged, zero objects, sharing done: " + JSON.stringify({ sawRunning, st, objects: await objects(), sharing: await sharing(rid) }));
+  await fetchAt(SITE, "/__test/purge-hook?mode=on");
 }
 
 // ---- "Delete my synced data" of an account with documents, a blob and a shared file (purge kind self; once also the
