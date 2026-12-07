@@ -243,6 +243,49 @@ for (const ev of ["close", "authLapse"]) {
   if (ev === "close") ok(t.c.timers.length === 0, "closed mid-check: nothing scheduled after");
   t.store.close();
 }
+// repeated READ failures (versions fine) back off too: the streak resets only when a whole check succeeds (Codex review)
+{
+  const t = await open();
+  const off = () => Object.assign(new Error("offline"), { code: "OFFLINE" });
+  t.p.fail.read = [off(), off(), off()];
+  t.p.edit(nb("x = 9"));
+  await t.c.advance(CHECK_VISIBLE_MS);        // read fails (1st): next in 1 s
+  await t.c.advance(1000);                     // read fails (2nd): next in 2 s
+  const n = t.p.count("read");
+  await t.c.advance(1999);
+  ok(t.p.count("read") === n, "read backoff: no read before 2 s after the 2nd failure");
+  await t.c.advance(1);
+  ok(t.p.count("read") === n + 1, "read backoff: a read at 2 s (3rd failure)");
+  await t.c.advance(4000);
+  ok(t.docs.at(-1)?.cells[0].code === "x = 9", "and after the streak, the change is applied");
+  t.store.close();
+}
+// a server delay longer than the store's own 30 s cap is honored as given (Codex review)
+{
+  const t = await open();
+  t.p.fail.versions = [Object.assign(new Error("moving"), { code: "PROJECT_MOVING", retryMs: 60000 })];
+  await t.c.advance(CHECK_VISIBLE_MS);
+  const n = t.p.count("versions");
+  await t.c.advance(59999);
+  ok(t.p.count("versions") === n, "retryMs 60 s: no check before 60 s");
+  await t.c.advance(1);
+  ok(t.p.count("versions") === n + 1, "retryMs 60 s: a check at 60 s");
+  t.store.close();
+}
+// after an auth lapse with a read still out, the state stays paused (Codex review)
+{
+  const t = await open();
+  let release; const gate = new Promise((r) => (release = r));
+  const read = t.p.files.read;
+  t.p.files.read = async (path) => { await gate; return read(path); };
+  t.p.edit(nb("late2"));
+  const pending = t.c.advance(CHECK_VISIBLE_MS);
+  await t.c.settle();
+  t.s.emit("authLapse");
+  release(); await pending; await t.c.settle();
+  ok(t.last().state === "paused", "auth lapse with a read out: the state stays paused");
+  t.store.close();
+}
 // M1 never writes
 {
   const t = await open();

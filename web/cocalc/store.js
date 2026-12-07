@@ -144,20 +144,21 @@ export class CocalcProjectStore {
     let v;
     try {
       [v] = await this.files.versions([this.path]);
-      this.backoff = 0;
     } catch (e) {
       return this.stale() ? undefined : this.failed(e);
     }
     // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
     if (this.stale()) return;
-    if (!v || v.missing) return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here.");
+    if (!v || v.missing) { this.backoff = 0; return this.setState("missing", "This file was deleted or renamed in CoCalc. Your changes are kept here."); }
     if (versionKey(v) === this.diskKey) {
+      this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       if (this.state === "missing") this.restoreState();
       return;
     }
     let r;
-    try { r = await this.files.read(this.path); this.backoff = 0; } catch (e) { return this.stale() ? undefined : this.failed(e); }
+    try { r = await this.files.read(this.path); } catch (e) { return this.stale() ? undefined : this.failed(e); }
     if (this.stale()) return;
+    this.backoff = 0;
     return this.changed(decode(r.bytes), versionKey(r.version));
   }
 
@@ -188,7 +189,8 @@ export class CocalcProjectStore {
   failed(e) {
     const code = e?.code;
     if (code === "AUTH_LAPSED") { this.paused = true; return this.setState("paused"); }
-    if (code === "RATE_LIMITED" || code === "PROJECT_MOVING") { this.backoff = Math.min(e.retryMs ?? 5000, BACKOFF_MAX_MS); return; }
+    // (the server's own delay, as given: the 30 s cap is only for this store's own backoff, Codex review)
+    if (code === "RATE_LIMITED" || code === "PROJECT_MOVING") { this.backoff = e.retryMs > 0 ? e.retryMs : 5000; return; }
     if (code === "PROJECT_NOT_RESIDENT" || code === "ARCHIVED") { this.hostChanged = true; this.backoff = BACKOFF_MAX_MS; return; }
     // (OFFLINE, a timeout, anything else: back off 1, 2, 4 ... 30 s, the state as it was)
     this.backoff = Math.min(this.backoff ? this.backoff * 2 : 1000, BACKOFF_MAX_MS);
