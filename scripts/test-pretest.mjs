@@ -802,9 +802,9 @@ try {
   const d7 = mkdtempSync(join(tmpdir(), "pretest-bootdns-"));
   try {
     const src = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
-    const fn = src.slice(src.indexOf('gate=""'), src.indexOf("\nfor _ in $(seq 1 45)"));
+    const fn = src.slice(src.indexOf('gate=""'), src.indexOf("\nready=0"));
     ok(fn.includes("dns_ready()") && src.indexOf("dns_ready ||") < src.indexOf("guest-attributes/pretest/hostkey"), "boot.sh waits for the resolver before it publishes the host key");
-    ok(/for _ in \$\(seq 1 45\); do dns_ready && break; sleep 2; done/.test(src) && /dns_ready \|\| \{ echo "[^"]*no host key" >&2; exit 1; \}/.test(src), "... at most 45 tries 2 s apart (90 s), then exits without a host key: fail closed");
+    ok(/deadline=\$\(\( \$\(date \+%s\) \+ 90 \)\)/.test(src) && /\[ "\$ready" = 1 \] \|\| \{ echo "[^"]*no host key" >&2; exit 1; \}/.test(src), "... a 90 s wall deadline, then it exits without a host key: fail closed");
     mkdirSync(join(d7, "bin"));
     writeFileSync(join(d7, "fn.sh"), fn.replaceAll("/etc/resolv.conf", join(d7, "resolv.conf")));
     const gate = (resolv, dns, getentRc) => {
@@ -816,6 +816,19 @@ try {
       return r.stdout.trim();
     };
     const stub = "nameserver 127.0.0.53\n";
+    // (measured: the whole wait, with a resolver query that hangs, ends at the deadline (shortened here to 3 s), not
+    //  when the query would: every query is bounded by the shared deadline (Codex on #5813))
+    {
+      const block = src.slice(src.indexOf('gate=""'), src.indexOf("\nhk=$(")).replace("+ 90 ))", "+ 3 ))").replaceAll("/etc/resolv.conf", join(d7, "resolv.conf"));
+      writeFileSync(join(d7, "wait.sh"), block);
+      writeFileSync(join(d7, "resolv.conf"), stub);
+      writeFileSync(join(d7, "bin", "resolvectl"), "#!/bin/sh\necho 'Global: 1.1.1.1'\n", { mode: 0o755 });
+      writeFileSync(join(d7, "bin", "getent"), "#!/bin/sh\nsleep 60\n", { mode: 0o755 });
+      const t0 = Date.now();
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "${join(d7, "wait.sh")}"; echo PUBLISHED`], { encoding: "utf8", env: { PATH: `${join(d7, "bin")}:/usr/bin:/bin` }, timeout: 30_000 });
+      const secs = (Date.now() - t0) / 1000;
+      ok(r.status === 1 && !r.stdout.includes("PUBLISHED") && /no host key/.test(r.stderr) && secs < 8, `a hanging query can't hold the wait open: it ends at the deadline without a host key (${secs.toFixed(1)} s, exit ${r.status})`);
+    }
     ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\nLink 2 (ens4):\\n", 0) === "READY", "the resolver ready: the stub, only the public resolvers, github.com resolving");
     ok(gate("nameserver 169.254.169.254\n", "Global: 1.1.1.1\\n", 0) === "NOT: resolv.conf isn't the stub", "... not while resolv.conf isn't the stub");
     ok(gate(stub, "Global:\\nLink 2 (ens4):\\n", 0) === "NOT: no DNS server yet", "... nor before any DNS server is set");
