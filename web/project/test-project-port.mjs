@@ -361,5 +361,35 @@ function session(opts = {}) {
   ok(r.error !== undefined && dec(c.fs.get("/course/hw1/item.txt")) === "keep this" && c.port.pendingCount() === 0, `a truncating open given up during its lookup: refused, the file keeps its content (${r.error})`);
 }
 
+// Python's "/" a folder of the project that is gone, or a file now: a new file directly in it refused at open
+{
+  for (const [how, setup, want] of [["deleted", (fs) => {}, "ENOENT"], ["a file", (fs) => fs.put("/mnt", "x"), "ENOTDIR"]]) {
+    const m = session({ root: "/mnt", writable: "/" });
+    setup(m.fs);
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    ok(r.error === want, `the root folder ${how}: a new file in it is ${want} at open (${r.error})`);
+  }
+}
+// A file removed and made again elsewhere, once seen gone: a handle from before reaches neither
+{
+  const e = session({ listMs: 0 });
+  e.fs.put("/course/hw1/f.txt", "old");
+  const o = await e.req("open", { path: "/course/hw1/f.txt" });
+  e.fs.files.delete("/course/hw1/f.txt");
+  ok((await e.req("stat", { path: "/course/hw1/f.txt" })).error === "ENOENT", "removed elsewhere: ENOENT");
+  e.fs.put("/course/hw1/f.txt", "new");
+  const rd = await e.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 10 });
+  ok(rd.error === "EBADF", `…made again: the old handle's read is EBADF, not the new file's (${rd.error ?? dec(rd)})`);
+  // (a handle whose exclusive create lost to another client's: reaches not the winner's file)
+  const c = session();
+  c.fs.addFolder("/course/hw1");
+  const w = await c.req("openw", { path: "/course/hw1/race.txt", create: true, trunc: true, excl: true });
+  c.fs.put("/course/hw1/race.txt", "winner");
+  await c.port.settle();
+  const ap = await c.req("write", { path: "/course/hw1/race.txt", fid: w.fid, mode: "append" }, enc("+"));
+  await c.port.settle();
+  ok(ap.error === "EBADF" && dec(c.fs.get("/course/hw1/race.txt")) === "winner", `a lost exclusive create's handle: EBADF, the winner's file unchanged (${ap.error})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
