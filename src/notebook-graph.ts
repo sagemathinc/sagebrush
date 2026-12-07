@@ -594,5 +594,10 @@ export class NotebookGraph {
   markRan(id: string): void {
     this.ranCells.add(id);
   }
+
+  /** That a cell's code changed: whether it shows a value is unknown again, as before it first ran. */
+  forgetRan(id: string): void {
+    this.ranCells.delete(id);
+  }
 }
 

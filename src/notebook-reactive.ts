@@ -761,6 +761,8 @@ export class Reactive {
     }
     this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);
+    // (a changed cell's showing a value is unknown again until it runs: the output names' order waits for it, #5587)
+    for (const id of changed) this.graph.forgetRan(id);
     await this.registerAll(sources, cells.filter((c) => present.has(c.id)), eff, versions);
     // (and again once registered: what runs is what the person ran)
     if (this.consent !== undefined) this.host.consent?.("registered", this.consent);
@@ -864,12 +866,14 @@ export class Reactive {
     optional = this.withFamilies(required, optional);
     // (a later follow-up: the families it brings in run no cell already run in the action either; those are left
     // stale, with what depends on them and doesn't run now: followUps)
+    // (the cells it leaves stale: in this round's report too)
+    const dropped: string[] = [];
     if (followAgain) {
       const again = optional.filter((id) => this.actionRan.has(id));
       if (again.length) {
         optional = optional.filter((id) => !this.actionRan.has(id));
         const run = new Set([...required, ...optional]);
-        for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) this.markStale(id, "ancestor");
+        for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) { this.markStale(id, "ancestor"); dropped.push(id); }
       }
     }
     const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
@@ -885,7 +889,7 @@ export class Reactive {
     const auto = optional.filter((id) => !held.has(id));
     const order = this.graph.order([...required, ...auto]);
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
-    const stale = new Set<string>();
+    const stale = new Set<string>(dropped);
     for (const id of held) {
       stale.add(id);
       this.markStale(id, manual.has(id) ? "manual" : "ancestor");
