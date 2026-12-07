@@ -3710,7 +3710,7 @@ class Axes:
             size = _font_size(prop["size"] if "size" in prop else rcParams.get("legend.fontsize", "medium"))
         else:
             size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
-        pad = None if pad is None else float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
+        pad = None if pad is None else float(pad) * size * PT  # (in font sizes: the legend's own)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,

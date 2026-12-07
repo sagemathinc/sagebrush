@@ -2897,6 +2897,8 @@ class Panel:
         # (the entries scaled by their font size, legend(fontsize=...): their text, rows, swatches and gaps, as
         # matplotlib's legend measures them in its font size; the title at its own)
         k = float(o.get("legend_fontsize") or 10) / 10
+        if not (k == k and k < 1e6):
+            return ""  # (a size that isn't finite, or past any page: no legend, never a non-finite coordinate)
         w = max([(len(mk.plain(s) if mk else str(s)) * 6.6 + 40) * k for _, s in items] + ([len(str(title)) * 6.6 + 16] if title else []))
         h = len(items) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
@@ -2910,7 +2912,7 @@ class Panel:
             bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
             bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
             by = P.top + (1 - anchor[1]) * P.h - bh
-            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72)
+            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k)  # (borderaxespad in font sizes: the legend's)
 
             def place_in(loc):
                 return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
@@ -2924,7 +2926,7 @@ class Panel:
             # (the legend centred on the axes in the directions its loc
             # doesn't name: "center right" is halfway up, "upper center"
             # halfway across)
-            pad = o.get("legend_pad", 8)
+            pad = o.get("legend_pad", 8 * k)
 
             def place(loc):
                 return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
