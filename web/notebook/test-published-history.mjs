@@ -138,5 +138,45 @@ malformed([{ ...pub.envs[0], meta: { journal: true } }], /a journal change/, "a 
   check(rvs.every((v, i) => view(r.docAt(v.time)) === view(o.docAt(ovs[i].time))), "...each version's notebook the original's");
 }
 
+// ---- a version that changed nothing is kept only where that costs nothing: one in the same millisecond as the version
+// before isn't (it would move the next edit a millisecond), and none is when keeping them would take the history past
+// what the share page reads
+{
+  const mk = (envs = []) => Object.assign(new MemoryPatchStore(envs), { clear: async () => {} });
+  class Clocked extends NotebookHistory { sessionOptions() { return { ...super.sessionOptions(), clock: () => this.at }; } }
+  const one = (code) => ({ mode: "python", cells: [{ id: "c1", code }] });
+  // (`before` versions x = 0, 1, ... from 1000 ms, then two writers' same edit x = done at msA and msB, then one more edit
+  // by the first at msC if any)
+  const twoWriters = async (before, msA, msB, msC) => {
+    const s0 = mk(), z = new Clocked(s0);
+    await z.init();
+    let last = NO_VERSIONS;
+    for (let i = 0; i < before; i++) { z.at = 1000 + i; const d = one(`x = ${i}`); z.record(d, last); last = d; }
+    const p0 = (await s0.loadInitial()).patches;
+    const sa = mk(p0.map((e) => ({ ...e }))), sb = mk(p0.map((e) => ({ ...e })));
+    const wa = new Clocked(sa), wb = new Clocked(sb);
+    await wa.init();
+    await wb.init();
+    wa.at = msA;
+    wa.record(one("x = done"), last);
+    wb.at = msB;
+    wb.record(one("x = done"), last);
+    if (msC !== undefined) { wa.at = msC; wa.record(one("x = after"), one("x = done")); }
+    const all = new Map();
+    for (const st of [sa, sb]) for (const e of (await st.loadInitial()).patches) all.set(e.time, e);
+    const o = memHistory([...all.values()]);
+    await o.init();
+    const p = await publishedHistory(o);
+    const r = replayHistory(checkPublishedHistory(p.envs));
+    await r.init();
+    return { o: o.versions().filter((v) => v.time), r, rv: r.versions().filter((v) => v.time), p };
+  };
+  const tie = await twoWriters(1, 5000, 5000, 5001);
+  const at = (x, code) => x.rv.filter((v) => x.r.docAt(v.time).cells[0].code === code).map((v) => v.ms);
+  check(J(tie.o.map((v) => v.ms)) === "[1000,5000,5000,5001]" && J(tie.rv.map((v) => v.ms)) === "[1000,5000,5001]" && J(at(tie, "x = after")) === "[5001]", `the same edit twice in one millisecond: published once, the next edit at its own time (${J(tie.rv.map((v) => v.ms))}, original ${J(tie.o.map((v) => v.ms))})`);
+  const full = await twoWriters(PUBLISHED_HISTORY_LIMITS.history - 1, 9000, 9500);
+  check(full.o.length === PUBLISHED_HISTORY_LIMITS.history + 1 && full.p.versions === PUBLISHED_HISTORY_LIMITS.history && full.rv.length === PUBLISHED_HISTORY_LIMITS.history, `at the share page's limit, a version that changed nothing is left out: ${full.p.versions} published of ${full.o.length}`);
+}
+
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}:\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

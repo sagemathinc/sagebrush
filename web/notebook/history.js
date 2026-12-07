@@ -299,16 +299,20 @@ export async function publishedHistory(h) {
   out.at = 0;
   await out.init();
   // (each version made from the one before it, which is this replay's head: so each is recorded exactly as it was)
-  let prev = NO_VERSIONS;
-  for (const v of h.versions()) {
-    if (!v.time) continue;
+  const vs = h.versions().filter((v) => v.time);
+  // (a version that changed nothing from the one before (two writers' same edit) is kept, as a change of nothing, as
+  // TimeTravel shows it, only where that costs nothing: the history stays within what the share page reads, and its
+  // millisecond is free (after the last version recorded, before the next), so no other version moves for it)
+  const keepEmpty = vs.length <= PUBLISHED_HISTORY_LIMITS.history;
+  let prev = NO_VERSIONS, lastMs = -Infinity;
+  vs.forEach((v, i) => {
     out.at = v.ms;
     const doc = h.docAt(v.time);
-    // (a version that changed nothing from the one before (two writers' same edit): recorded as a change of nothing,
-    // so it is still a version, as TimeTravel shows it)
-    if (out.record(doc, prev) === null) out.session.commit(out.committed());
+    let env = out.record(doc, prev);
+    if (env === null && keepEmpty && v.ms > lastMs && v.ms < (vs[i + 1]?.ms ?? Infinity)) env = out.session.commit(out.committed());
+    if (env?.time) lastMs = decodePatchId(env.time).timeMs;
     prev = doc;
-  }
+  });
   // (no provenance: the session's own user field and source, whatever they hold, left out)
   const envs = (await store.loadInitial()).patches.map(({ userId: _u, source: _s, ...e }) => e);
   out.close();
