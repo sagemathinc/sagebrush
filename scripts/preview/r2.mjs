@@ -2,8 +2,12 @@
 // Never uses AWS/Cloudflare environment credentials or follows redirects.
 import { createHash, createHmac } from 'node:crypto';
 import { NAME } from '../../web/preview/worker.mjs';
-import { MAX_OBJECTS } from './prepare.mjs';
+import { MAX_OBJECTS, MAX_FILE_BYTES } from './prepare.mjs';
+import { RELEASE_TARBALL } from './upload.mjs';
 export const MAX_PREVIOUS_OBJECTS = 2 * MAX_OBJECTS;
+// (the release tarballs a host keeps for good, scripts/preview/upload.mjs: counted apart, so the ones kept never use up
+//  the room an interrupted publish's leftovers need)
+export const MAX_PREVIOUS_RELEASES = 1000;
 const BUCKET = 'sagebrush-preview';
 const sha = (v) => createHash('sha256').update(v).digest('hex');
 const hmac = (k, v) => createHmac('sha256', k).update(v).digest();
@@ -72,6 +76,8 @@ export class R2 {
     if (method === 'PUT') headers['x-amz-meta-preview-sha256'] = digest;
     // (the Cache-Control the Worker sends for this object, as production's _headers give it: signed with the rest)
     if (method === 'PUT' && cacheControl) headers['x-amz-meta-preview-cache-control'] = cacheControl;
+    // (an object read as it is stored, never re-encoded on the way)
+    if (method === 'GET' && key) headers['accept-encoding'] = 'identity';
     const names = Object.keys(headers).sort();
     const signed = names.join(';');
     const canonical = [method, uri, qs, names.map(k => `${k}:${headers[k].trim()}\n`).join(''), signed, digest].join('\n');
@@ -89,7 +95,8 @@ export class R2 {
       if (final) throw new Error('R2 request failed or timed out (no automatic retry)');
       throw again('R2 request failed or timed out');
     }
-    if (!response.ok && !(method === 'HEAD' && response.status === 404)) {
+    // (a HEAD, or an object's GET, that finds nothing is an answer: absent)
+    if (!response.ok && !((method === 'HEAD' || (method === 'GET' && key)) && response.status === 404)) {
       await response.body?.cancel();
       if (final) throw new Error(`R2 ${method} refused (HTTP ${response.status}); no automatic retry`);
       if (response.status === 429 || response.status >= 500) throw again(`R2 ${method} refused (HTTP ${response.status})`);
@@ -100,8 +107,9 @@ export class R2 {
   async list() {
     const keys = [];
     let token = '';
+    let releases = 0;
     // Finite even if R2 repeats a token or another publisher keeps adding files.
-    for (let page = 0; page < 6; page++) {
+    for (let page = 0; page < 7; page++) {
       const query = {
         'list-type': '2', prefix: this.prefix, 'max-keys': '1000', 'encoding-type': 'url',
         ...(token ? { 'continuation-token': token } : {}),
@@ -128,14 +136,15 @@ export class R2 {
         const key = decodeURIComponent(xml(match[1]));
         this.validateKey(key);
         keys.push(key);
-        if (keys.length > MAX_PREVIOUS_OBJECTS) throw new Error('Preview previous listing exceeds 6000 objects');
+        if (RELEASE_TARBALL.test(key.slice(this.prefix.length))) { if (++releases > MAX_PREVIOUS_RELEASES) throw new Error('Preview previous listing exceeds 1000 release tarballs'); }
+        else if (keys.length - releases > MAX_PREVIOUS_OBJECTS) throw new Error('Preview previous listing exceeds 6000 objects');
       }
       if (/<IsTruncated>false<\/IsTruncated>/.test(text)) return keys;
       const next = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(text)?.[1];
       if (!next || xml(next) === token) throw new Error('Invalid R2 continuation token');
       token = xml(next);
     }
-    throw new Error('Preview previous listing exceeds 6000 objects or 6 pages; no uploads or deletions started');
+    throw new Error('Preview previous listing exceeds 6000 objects and 1000 release tarballs, or 7 pages; no uploads or deletions started');
   }
   async put(key, bytes, type, cacheControl, check) {
     const response = await this.request('PUT', key, {}, bytes, type, cacheControl, check);
@@ -150,6 +159,36 @@ export class R2 {
       (response.headers.get('x-amz-meta-preview-cache-control') ?? undefined) === file.cacheControl;
     await response.body?.cancel();
     return same;
+  }
+  // (an object's signed preview-sha256, or null when it is absent or has none)
+  async storedSha256(key, check) {
+    const response = await this.request('HEAD', key, {}, Buffer.alloc(0), undefined, undefined, check);
+    const value = response.status === 200 ? response.headers.get('x-amz-meta-preview-sha256') : null;
+    await response.body?.cancel();
+    return value;
+  }
+  // (an object's SHA-256 from its bytes, read whole (at most a preview file's 16 MiB), for an object stored without the
+  //  publisher's signed digest, as one put there by hand is; the read and its body tried again together, as a listing's.
+  //  null when it is gone, or stored with a Content-Encoding: then what a download gets isn't these bytes, and fetch
+  //  would hand back decoded ones, so no hash of it can stand for the served file)
+  async contentSha256(key, check) {
+    return this.retrying('GET', key, async () => {
+      const response = await this.once('GET', key, {}, Buffer.alloc(0), undefined, undefined, false);
+      const encoding = (response.headers.get('content-encoding') ?? '').trim().toLowerCase();
+      if (response.status === 404 || (encoding !== '' && encoding !== 'identity')) { await response.body?.cancel(); return null; }
+      const reader = response.body.getReader();
+      const hash = createHash('sha256');
+      let size = 0;
+      while (true) {
+        let part;
+        try { part = await reader.read(); } catch { throw again('R2 object read failed or timed out'); }
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > MAX_FILE_BYTES) { await reader.cancel(); throw new Error('R2 object exceeds 16 MiB'); }
+        hash.update(part.value);
+      }
+      return hash.digest('hex');
+    }, check);
   }
   async delete(key) {
     const response = await this.request('DELETE', key);
