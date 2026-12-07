@@ -26,6 +26,47 @@ function bucket(entries) {
     return { body: new Response(bytes).body, size: bytes.length, httpEtag: '"fixture"', json: async () => JSON.parse(bytes) };
   } };
 }
+test("the agents host serves a release tarball from sagebrush-releases first, the preview copy only if it isn't there", async () => {
+  const { readFileSync } = await import('node:fs');
+  const tgz = 'sagebrush-agent-0.8.18.tgz';
+  const releases = bucket({ [`agent/${tgz}`]: 'durable bytes' });
+  const previews = bucket({ [`agents/agents/${tgz}`]: 'preview bytes', 'agents/agents/sagebrush-agent-0.8.17.tgz': 'preview 0.8.17', 'latex/agents/sagebrush-agent-0.8.18.tgz': 'latex copy', 'agents/agents/index.html': 'page' });
+  const get = (url, env) => worker.fetch(new Request(url), env);
+  {
+    const r = await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases });
+    assert.equal(r.status, 200); assert.equal(await r.text(), 'durable bytes');
+    assert.equal(r.headers.get('Content-Type'), 'application/octet-stream');
+    assert.deepEqual(releases.calls, [`agent/${tgz}`]); assert.ok(!previews.calls.includes(`agents/agents/${tgz}`), 'the preview copy is not read');
+  }
+  // (not in sagebrush-releases: the preview copy)
+  releases.calls.length = 0; previews.calls.length = 0;
+  {
+    const r = await get('https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.17.tgz', { PREVIEWS: previews, RELEASES: releases });
+    assert.equal(await r.text(), 'preview 0.8.17'); assert.deepEqual(releases.calls, ['agent/sagebrush-agent-0.8.17.tgz']);
+  }
+  // (another host, another path, a look-alike name, or no RELEASES binding: sagebrush-releases is never read)
+  releases.calls.length = 0;
+  for (const [url, env] of [
+    [`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases }],
+    ['https://agents.sagebrush.cloud/agents/index.html', { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/${tgz}`, { PREVIEWS: previews, RELEASES: releases }],
+    ['https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.tgz', { PREVIEWS: previews, RELEASES: releases }],
+    ['https://agents.sagebrush.cloud/agents/x/sagebrush-agent-0.8.18.tgz', { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/x/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases }],
+    [`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews }],
+  ]) await get(url, env);
+  assert.deepEqual(releases.calls, [], 'only the agents host, only agents/sagebrush-agent-X.Y.Z.tgz');
+  assert.equal((await get(`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases })).status, 404, 'a name past the release (.tgz.bak) is not the release');
+  // (the deploy guide and the config name both bindings, for the security review that gates the deploy)
+  assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /two native bucket bindings[\s\S]*`RELEASES` -> `sagebrush-releases`/);
+  assert.equal(await (await get(`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases })).text(), 'latex copy');
+  assert.equal(await (await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews })).text(), 'preview bytes');
+  // (the deployed configuration binds it)
+  assert.match(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8'), /RELEASES: bindings\.r2\(\{ name: "sagebrush-releases" \}\)/);
+  assert.match(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'), /\{ "binding": "RELEASES", "bucket_name": "sagebrush-releases" \}/);
+});
+
 test('host and path validation cannot cross preview prefixes', () => {
   for (const host of ['sagebrush.cloud', 'a.b.sagebrush.cloud', '-a.sagebrush.cloud', 'a_b.sagebrush.cloud', 'a.sagebrush.cloud.evil.test']) {
     assert.equal(route(`https://${host}/`), null);
