@@ -17,7 +17,9 @@ class Matrix(object):
             # (a NumPy array as SymPy reads one: 1-D a column, (0, 1) when empty; 2-D its rows, its shape kept)
             if data.ndim not in (1, 2):
                 raise NotImplementedError("SymPy supports just 1D and 2D matrices")
-            rows = [[x] for x in data.tolist()] if data.ndim == 1 else data.tolist()
+            # (its own elements, not tolist()'s Python values: a float32 entry is refused as by sympify, not
+            # widened to a float64, and a NumPy bool is no number)
+            rows = [[x] for x in data] if data.ndim == 1 else [list(r) for r in data]
             cols = 1 if data.ndim == 1 else data.shape[1]
         elif not _is_sequence(data):
             # (an iterator, a set, a dict or a string is no matrix data in SymPy; a range or any indexable is)
@@ -90,9 +92,9 @@ class Matrix(object):
         if X.rows != 1 and X.cols != 1:
             raise TypeError("X must be a row or a column matrix")
         vs = list(X)
-        if not vs:
-            return _sized([[] for _ in range(len(self))], len(self), 0)
-        return Matrix([[_s.diff(f, v) for v in vs] for f in self])
+        # (one row per function and one column per variable, either count 0 too: an empty receiver with [X, Y]
+        # is 0x2, as SymPy's)
+        return _sized([[_s.diff(f, v) for v in vs] for f in self], len(self), len(vs))
 
     def __eq__(self, other):
         return isinstance(other, Matrix) and self.shape == other.shape and all(a == b for a, b in zip(self, other))

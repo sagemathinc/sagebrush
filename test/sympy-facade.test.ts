@@ -111,6 +111,29 @@ print(Matrix([X*Y, X]).jacobian(range(0)) if False else Matrix([X*Y, X]).jacobia
   ].join("\n"));
 });
 
+test("sympy: a NumPy array's entries reach Matrix as its own elements (float32 refused, a bool no number), and an empty receiver's Jacobian keeps its columns", () => {
+  const out = py(`
+import numpy as np
+from sympy import Matrix
+from sympy.abc import X, Y
+F = Matrix([X*Y, X + Y])
+print(Matrix(np.empty((0, 1), dtype=object)).jacobian([X, Y]).shape, Matrix(np.empty((1, 0), dtype=object)).jacobian([X, Y]).shape, F.jacobian(np.empty((0, 1), dtype=object)).shape)
+print(Matrix(np.array([1.5, 2], dtype=np.float64)).tolist(), Matrix(np.array([[1, 2], [3, 4]], dtype=np.int64)).tolist())
+for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False]))):
+    try:
+        f()
+    except (NotImplementedError, TypeError) as e:
+        print(type(e).__name__)  # (SymPy: a float32 Float, 1 + it 1.100000023841858; and its True and False)
+`);
+  assert.equal(out, [
+    "(0, 2) (0, 2) (2, 0)",
+    "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
+    "NotImplementedError",
+    "TypeError",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: jacobian's arguments checked as SymPy 1.14's: each a row or a column, an empty one refused", () => {
   const out = py(`
 from sympy import Matrix
