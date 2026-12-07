@@ -71,13 +71,10 @@ Pages read the files with CORS, plus `Cross-Origin-Resource-Policy: cross-origin
 Users can always delete their data.
 - **A collection:** in one transaction, its versions, and the files no other collection of the owner's uses. The files stop being served at once.
 - **"Delete my shared data":** everything of the account's.
-- **Deleting the account in CoCalc** (with no `AUTH_PROVIDER` only: the signed purge call is off with WorkOS) offers to do the same:
-  - CoCalc sends a signed request to `POST /api/admin/purge` (HMAC-SHA256 over the timestamp, method, path and body; at most 5 minutes old);
-  - it is idempotent per `request_id`, and the same id for another account is refused;
-  - CoCalc retries from a durable queue until it is accepted.
+- **An account deletion's purge** (kind `admin`) came from CoCalc's signed `POST /api/admin/purge` (`PURGE_KEY`). That call is gone (Dec 2026): nothing starts one now, but a purge an older deployment recorded still runs to its end, from the scheduled job.
 
 **An account's deletion runs as follows:**
-1. Atomically, it marks the account *deleting* and drops its sessions. From then on it can't sign in, and no request of its can write. For an account deleted in CoCalc, a tombstone (a hash of its id) keeps it from ever signing in again.
+1. Atomically, it marks the account *deleting* and drops its sessions. From then on it can't sign in, and no request of its can write. For an account deletion's purge (kind `admin`), a tombstone (a hash of its id) keeps it from ever signing in again.
 2. Its rows are deleted.
 3. Its whole R2 prefix is queued for deletion.
 4. The purge is done when the prefix is empty and no upload of the account is still running. Only then does a self-deletion let the account share again.

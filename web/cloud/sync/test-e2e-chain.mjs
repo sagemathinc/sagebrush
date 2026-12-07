@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
@@ -44,10 +44,9 @@ async function section(name, fn, ms = 120_000) {
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const e2eIdOf = (id) => idOfBytes(Uint8Array.from(Buffer.from(hashOf(id).slice(0, 32), "hex")));
 const text = (b) => new TextDecoder().decode(b);
-const PURGE_KEY = "purge-key";
 const A = "e2e2e2e2-0001-4e2e-8e2e-e2e2e2e2e201"; // the main account
 const B = "e2e2e2e2-0002-4e2e-8e2e-e2e2e2e2e202"; // another account
-const P = "e2e2e2e2-0003-4e2e-8e2e-e2e2e2e2e203"; // a sync-data purge, then an account purge (the signed /api/admin/purge)
+const P = "e2e2e2e2-0003-4e2e-8e2e-e2e2e2e2e203"; // a sync-data purge, then an account purge (kind admin, as CoCalc's removed signed purge made it)
 const M = "e2e2e2e2-0004-4e2e-8e2e-e2e2e2e2e204"; // the mailbox
 const R = "e2e2e2e2-0005-4e2e-8e2e-e2e2e2e2e205"; // read-only
 const C = "e2e2e2e2-0006-4e2e-8e2e-e2e2e2e2e206"; // the length bound
@@ -66,11 +65,11 @@ const G = "e2e2e2e2-0012-4e2e-8e2e-e2e2e2e2e212"; // a provisioned GPU machine (
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY, LIMITS_KEY: "limits-key" };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 // (every account's plan, from the test entry's plan seam: the test_plans table, written below)
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
-const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
+const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
 const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
@@ -112,11 +111,6 @@ async function until(f, ms = 15_000) {
   }
   return false;
 }
-const signedPost = (key, path, body, ts = Math.floor(Date.now() / 1000)) => at(SITE, path, {
-  method: "POST",
-  headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", key).update(`${ts}\nPOST\n${path}\n${body}`).digest("hex") },
-  body,
-});
 
 // ---- a device's side, with the E2E core
 const AUD = "https://dev.sagebrush.space";
@@ -662,11 +656,12 @@ await section("read-only accounts still change their chain", async () => {
   const W = account(R);
   const g = await W.genesis();
   ok((await post(s, R, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
-  // (the plan lapses: a signed notice (/api/admin/limits) of a plan without sync makes the account read-only)
-  const body = JSON.stringify({ request_id: crypto.randomUUID(), account_id: R, issued: Math.floor(Date.now() / 1000), limits: { ...plan, sync: { ...plan.sync, enabled: false } } });
-  const n = await signedPost("limits-key", "/api/admin/limits", body);
+  // (the plan lapses: its plan, now without sync, asked again at once (the account object's testReplan), makes the
+  // account read-only)
+  await db.prepare("UPDATE test_plans SET plan = ?2 WHERE account_id = ?1").bind(R, JSON.stringify({ ...plan, sync: { ...plan.sync, enabled: false } })).run();
+  const n = await (await objectOf(R)).testReplan();
   const st = await answer(await at(SITE, "/api/sync/v1/status", { headers: { cookie: s, origin: SITE } }));
-  ok(n.status < 300 && st.state === "readonly", "the account is read-only now: " + n.status + " " + st.state);
+  ok(n?.sync?.enabled === false && st.state === "readonly", "the account is read-only now: " + JSON.stringify(n?.sync) + " " + st.state);
   const ad = await W.add(g.next, g.d);
   ok((await post(s, R, "/api/sync/v1/e2e/chain", ad.body)).status === 201, "and a key-chain change still goes through (a safety action)");
   ok((await post(s, R, `/api/sync/v1/e2e/enroll/${newId()}/1`, { msg: "m" })).status === 201, "and so does the enrollment mailbox");
@@ -762,9 +757,9 @@ await section("deleting the synced data keeps the chain; deleting the account do
   const ch = await answer(await get(s2, P, "/api/sync/v1/e2e/chain"));
   ok(ch.head?.seq === 1 && ch.head.hash === ad.next.head, "sync on again (a new generation): the same chain and head, so every device's pin still holds");
   ok((await get(s2, P, "/api/sync/v1/e2e/wrapper?kind=recovery")).status === 200, "and recovery's wrapper is still there");
-  // the account is deleted (the signed /api/admin/purge): every E2E row goes
-  const rid = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: P, request_id: rid }))).status === 202, "(the account is deleted)");
+  // the account is deleted (an admin purge: CoCalc's signed /api/admin/purge made one and is removed; an account object
+  // already in that state still finishes it): every E2E row goes
+  ok((await acct.purge({ request_id: crypto.randomUUID(), kind: "admin" }))?.state === "deleting", "(the account is deleted)");
   ok(await until(async () => { await acct.wakeNow().catch(() => {}); return (await acct.lifecycle())?.state === null && (await acct.lifecycle())?.deleted === true; }, 30_000), "the account's deletion finishes");
   const gone = await seam(P, {});
   ok(Object.values(gone).every((n) => n === -1), "no E2E table is left: " + JSON.stringify(gone));

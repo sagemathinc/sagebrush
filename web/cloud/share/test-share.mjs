@@ -18,7 +18,6 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 const SITE = "https://sagebrush.test";
 const FILES = "https://files.test";
-const PURGE_KEY = "purge-key";
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 
@@ -38,7 +37,7 @@ const b64url = (b) => Buffer.from(b).toString("base64url");
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 // (no AUTH_PROVIDER: no sign-in provider; DEV's /auth/dev signs in, and the accounts' plans are the test's own, through
 // the test entry's plan seam: plan() below)
-const bindings = { SESSION_KEY: "session-key", PURGE_KEY, FILES_ORIGIN: FILES, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
+const bindings = { SESSION_KEY: "session-key", FILES_ORIGIN: FILES, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     name: "share",
@@ -354,62 +353,36 @@ for (const [ret, want] of [["/?share#m=sage&z=abc-_123", "/?share"], ["/?share#c
   ok(!(await stored(orphan)) && !(await db.prepare("SELECT 1 AS x FROM reservations WHERE id = 'r1'").first()), "an expired reservation's unreferenced object is deleted");
   ok(!(await db.prepare("SELECT 1 AS x FROM r2_deletes").first()), "the outbox drains");
 }
-const sign = (ts, method, path, body) => "sha256=" + createHmac("sha256", PURGE_KEY).update(`${ts}\n${method}\n${path}\n${body}`).digest("hex");
+// (an account deletion's purge, kind 'admin', as an older deployment recorded it from CoCalc's signed call, which is
+// gone: a pending row, which the scheduled job still runs to its end; nothing can start a new one)
 async function adminPurge(account_id, request_id) {
-  const body = JSON.stringify({ account_id, request_id });
-  const ts = Math.floor(Date.now() / 1000);
-  return fetchSite("/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "POST", "/api/admin/purge", body) }, body });
+  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4) ON CONFLICT(request_id) DO NOTHING").bind(request_id, sha("sagebrush-account\n" + account_id), account_id, Math.floor(Date.now() / 1000)).run();
+  await tick();
+  return true;
 }
+// (a purge's record, after one more scheduled run)
 async function purgeStatus(rid) {
-  const ts = Math.floor(Date.now() / 1000);
-  const p = `/api/admin/purge/${rid}`;
-  return (await fetchSite(p, { headers: { "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "GET", p, "") } })).json();
+  await tick();
+  return (await db.prepare("SELECT status, collections, bytes FROM purges WHERE request_id = ?1").bind(rid).first()) ?? {};
 }
 {
-  // the account-deletion purge, signed (PURGE_KEY; with no AUTH_PROVIDER only)
+  // the signed purge's routes (CoCalc's, with PURGE_KEY) are gone in every mode: 404, nothing recorded
+  const body = JSON.stringify({ account_id: "33333333-3333-4333-8333-333333333333", request_id: "9b2d6c1e-0000-4000-8000-0000000000fe" });
+  const ts = Math.floor(Date.now() / 1000);
+  const sig = "sha256=" + createHmac("sha256", "purge-key").update(`${ts}\nPOST\n/api/admin/purge\n${body}`).digest("hex");
+  const r = await fetchSite("/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sig }, body });
+  const g = await fetchSite("/api/admin/purge/9b2d6c1e-0000-4000-8000-0000000000fe");
+  ok(r.status === 404 && g.status === 404 && !(await db.prepare("SELECT 1 AS x FROM purges WHERE request_id = '9b2d6c1e-0000-4000-8000-0000000000fe'").first()), `the signed purge and its status route are gone: 404, nothing recorded (${r.status}, ${g.status})`);
+}
+{
+  // an account deletion's purge recorded before (kind 'admin'): it still runs to its end
   const C = "33333333-3333-4333-8333-333333333333";
   await plan(C, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
   const c = api((await signIn(C)).session);
   const mine = Buffer.from("only C has this");
   const { col } = await upload(c, [["c.txt", mine], ["same.csv", data]], "C");
   const keyC = await keyOf(C, sha(mine));
-  const body = JSON.stringify({ account_id: C, request_id: "9b2d6c1e-0000-4000-8000-000000000001" });
-  const ts = Math.floor(Date.now() / 1000);
-  const post = (headers) => fetchSite("/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
-  ok((await post({})).status === 401, "an unsigned purge is refused");
-  {
-    // its length, checked before anything else: none or 0 (no body) 411, over 4096 413 (signed, so only the length decides)
-    const signedHeaders = (b) => ({ "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "POST", "/api/admin/purge", b) });
-    const noLen = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(body)); c.close(); } });
-    const r0 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(body), body: noLen, duplex: "half" });
-    ok(r0.status === 411, "a purge without a content-length gets 411: " + r0.status);
-    const r1 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders("") });
-    ok(r1.status === 411, "a purge with no body gets 411: " + r1.status);
-    const r2 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(""), body: "" });
-    ok(r2.status === 411, "an empty body (content-length 0) gets 411: " + r2.status);
-    const big = JSON.stringify({ account_id: C, request_id: "9b2d6c1e-0000-4000-8000-000000000001", pad: "x".repeat(4097) });
-    const r3 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(big), body: big });
-    ok(r3.status === 413, "a purge over 4096 bytes gets 413: " + r3.status);
-    const edge = JSON.stringify({ account_id: C, request_id: "9b2d6c1e-0000-4000-8000-0000000000ff", pad: "" });
-    const at = edge.slice(0, -2) + "x".repeat(4096 - edge.length) + '"}';
-    const r4 = await fetchSite("/api/admin/purge", { method: "POST", headers: signedHeaders(at + " "), body: at });
-    ok(at.length === 4096 && r4.status === 401, "exactly 4096 bytes passes the length check (and, signed over other bytes here, stops at the signature): " + r4.status);
-    ok(!(await db.prepare("SELECT 1 AS x FROM purges WHERE request_id IN ('9b2d6c1e-0000-4000-8000-000000000001', '9b2d6c1e-0000-4000-8000-0000000000ff')").first()), "none of them started a purge");
-  }
-  {
-    // the length predicate itself, for values no HTTP client sends with a real body (a length that
-    // isn't the body's: the platform refuses or rewrites those before the Worker), bundled as the Worker is
-    const src = execFileSync("bun", ["build", join(here, "server.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
-    const { adminLength } = await import("data:text/javascript;base64," + Buffer.from(src).toString("base64"));
-    const cases = [[null, 411], ["", 411], ["0", 411], ["0000000000000", 411], ["+10", 411], ["-1", 411], [" 10", 411], ["10 ", 411], ["1e3", 411], ["0x10", 411], ["١٠", 411], ["10", null], ["0010", null], ["4096", null], ["4097", 413], ["1000000000000", 413], ["9".repeat(400), 413]];
-    const wrong = cases.filter(([v, want]) => adminLength(v) !== want).map(([v, want]) => `${JSON.stringify(v)}: ${adminLength(v)}, not ${want}`);
-    ok(wrong.length === 0 && Number("9".repeat(400)) === Infinity, "the purge's Content-Length: 411 unless ASCII digits over 0, then 413 over 4096 at any length (Infinity included): " + (wrong.join("; ") || "all " + cases.length));
-  }
-  ok((await post({ "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "POST", "/api/admin/purge", body + " ") })).status === 401, "a purge signed over other bytes is refused");
-  ok((await post({ "x-sagebrush-timestamp": String(ts - 600), "x-sagebrush-signature": sign(ts - 600, "POST", "/api/admin/purge", body) })).status === 401, "an old signature is refused");
-  ok((await post({ "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sign(ts, "GET", "/api/admin/purge", body) })).status === 401, "the signature binds the method");
-  const r = await adminPurge(C, "9b2d6c1e-0000-4000-8000-000000000001");
-  ok(r.status === 202 && (await r.json()).status === "accepted", "a signed purge is accepted");
+  await adminPurge(C, "9b2d6c1e-0000-4000-8000-000000000001");
   let st;
   for (let i = 0; i < 50; i++) {
     st = await purgeStatus("9b2d6c1e-0000-4000-8000-000000000001");
@@ -424,9 +397,6 @@ async function purgeStatus(rid) {
   ok(left.n === 0, "no row names C's account id any more (the purge record keeps a hash)");
   const back = await signIn(C);
   ok(back.r.status === 403 && !back.session, "an account deleted by the admin purge can't sign in again (a tombstone, by hash)");
-  ok((await adminPurge(C, "9b2d6c1e-0000-4000-8000-000000000001")).status === 202, "a retry with the same request_id is accepted again");
-  ok((await adminPurge(B, "9b2d6c1e-0000-4000-8000-000000000001")).status === 409, "the same request_id for another account is refused (SEC-243-8)");
-  ok((await adminPurge("44444444-4444-4444-8444-444444444444", "9b2d6c1e-0000-4000-8000-000000000002")).status === 202, "a purge for an account with no data is a normal 202");
 }
 {
   // SEC-243-2: an account being deleted can't write, or sign in, until it is done
@@ -453,7 +423,7 @@ async function purgeStatus(rid) {
   await held(D, true);
   const creating = d.post("/api/share/collections", { title: "late" });
   await new Promise((r) => setTimeout(r, 200));
-  ok((await adminPurge(D, "9b2d6c1e-0000-4000-8000-0000000000d1")).status === 202, "a purge while a request waits on its plan");
+  ok(await adminPurge(D, "9b2d6c1e-0000-4000-8000-0000000000d1"), "(a purge runs while a request waits on its plan)");
   for (let i = 0; i < 50 && (await purgeStatus("9b2d6c1e-0000-4000-8000-0000000000d1")).status !== "done"; i++) await new Promise((r) => setTimeout(r, 50));
   await held(D, false);
   const late = await creating;
@@ -491,7 +461,9 @@ async function purgeStatus(rid) {
 }
 {
   // SEC-6DA-3: purges of one account coalesce; an admin deletion dominates
-  for (const order of ["admin-admin", "self-admin"]) {
+  // (only two recorded admin purges now: a self-purge racing a new admin request was the signed route's case, and nothing
+  // can start an admin purge any more)
+  for (const order of ["admin-admin"]) {
     const F = order === "admin-admin" ? "99999999-9999-4999-8999-999999999991" : "99999999-9999-4999-8999-999999999992";
     await plan(F, { tier: "member", storage_bytes: 10_000, max_file_bytes: 5_000, private_links: false });
     const f = api((await signIn(F)).session);
@@ -621,7 +593,7 @@ async function purgeStatus(rid) {
   const ub = await upload(bc, [["q.ipynb", Buffer.from('{"cells":[1]}')]], "B's share");
   const vb = (await ub.v.json()).version;
   ok((await preview(ub.col))?.title === "B's share", "(B's share live)");
-  ok((await adminPurge(B, "9b2d6c1e-0000-4000-8000-0000000000e1")).status === 202, "(B purged by the admin purge)");
+  ok(await adminPurge(B, "9b2d6c1e-0000-4000-8000-0000000000e1"), "(B purged by the admin purge)");
   await tick();
   ok((await preview(ub.col)) === null && (await preview(ub.col, vb.slice(0, 16))) === null, "after the owner's purge, latest and pinned: null");
 }
@@ -762,7 +734,7 @@ async function purgeStatus(rid) {
     const p = api((await signIn(P)).session);
     const ep = await blob(p, "p.txt", "P's file");
     ok((await first(p, { title: "P", files: [ep], attempt: att() })).status === 201 && (await receipts(P)) === 1, "(S5d P shares)");
-    ok((await adminPurge(P, "9b2d6c1e-0000-4000-8000-0000000000c5")).status === 202, "(S5d the admin purge deletes P)");
+    ok(await adminPurge(P, "9b2d6c1e-0000-4000-8000-0000000000c5"), "(S5d the admin purge deletes P)");
     for (let i = 0; i < 50 && (await receipts(P)); i++) await new Promise((res) => setTimeout(res, 50));
     ok((await receipts(P)) === 0, "S5d an account deleted by the admin purge: its receipts go with it");
     await db.prepare("UPDATE upload_receipts SET retired = retired - 31 * 86400 WHERE owner = ?1 AND collection = ?2").bind(R, j4.collection).run();

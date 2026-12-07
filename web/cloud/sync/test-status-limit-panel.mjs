@@ -31,7 +31,7 @@ const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--for
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], name: "sync",
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_ACCOUNTS: [P1, P2, P3, P4].join(","), SYNC_TEST_FAIL_SHARING_READ: `${P2},${P4}` },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_ACCOUNTS: [P1, P2, P3, P4].join(","), SYNC_TEST_FAIL_SHARING_READ: `${P2},${P4}` },
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
     routes: ["sagebrush.test/*"],
     ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },

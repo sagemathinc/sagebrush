@@ -149,9 +149,7 @@ async function outbound(req) {
 
 const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const REFRESH_KEYS = `v1:${randomBytes(32).toString("base64")}`;
-const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test",
-  // (the admin purge's key bound too: with AUTH_PROVIDER "workos" its route still doesn't exist)
-  PURGE_KEY: "purge-key" };
+const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test" };
 const worker = (b) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: b, outboundService: outbound }] }));
 const without = (k) => Object.fromEntries(Object.entries(bindings).filter(([n]) => n !== k));
 const mf = worker(bindings);
@@ -428,7 +426,7 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   ok((await me(`__Host-sb_session=${legacyToken}`)).status === 401, "C1 an old session of kind legacy is refused");
   const body = JSON.stringify({ account_id: "33333333-3333-4333-8333-333333333333", request_id: "11111111-2222-4333-8444-555555555555" });
   const purge = await fetchSite(mf, "/api/admin/purge", { method: "POST", headers: { "content-type": "application/json" }, body });
-  ok(purge.status === 404, `C2 the admin purge call doesn't exist with WorkOS, even with PURGE_KEY bound (${purge.status})`);
+  ok(purge.status === 404, `C2 the signed admin purge call doesn't exist (it is gone in every mode) (${purge.status})`);
   const status = await fetchSite(mf, "/api/admin/purge/11111111-2222-4333-8444-555555555555");
   ok(status.status === 404, `C2 and its status (${status.status})`);
 

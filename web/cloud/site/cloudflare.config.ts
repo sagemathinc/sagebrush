@@ -104,11 +104,10 @@ export default defineConfig({
               CF_VERSION_METADATA: bindings.versionMetadata(),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
-              // per account; the signed admin calls, 120 a minute)
+              // per account)
               SYNC_INGRESS_IP: bindings.rateLimit({ namespace: "4108", simple: { limit: 1000000, period: 60 } }),
               SYNC_PREAUTH: bindings.rateLimit({ namespace: "4101", simple: { limit: 60, period: 60 } }),
               SYNC_ACCOUNT_INGRESS: bindings.rateLimit({ namespace: "4109", simple: { limit: 3000, period: 60 } }),
-              SYNC_ADMIN_LIMIT: bindings.rateLimit({ namespace: "4102", simple: { limit: 120, period: 60 } }),
               // (active users: /api/active, per client IP, 10 a minute (active-users plan r2 §1.2 M-rate))
               ACTIVE_LIMIT: bindings.rateLimit({ namespace: "4105", simple: { limit: 10, period: 60 } }),
               // (a device's file URLs are signed here and served by web/cloud/files, under FILES_ORIGIN)
@@ -184,11 +183,10 @@ export default defineConfig({
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncDoc" }),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
-              // per account; the signed admin calls, 120 a minute; namespaces of their own, never DEV's)
+              // per account; namespaces of their own, never DEV's)
               SYNC_INGRESS_IP: bindings.rateLimit({ namespace: "4207", simple: { limit: 1000000, period: 60 } }),
               SYNC_PREAUTH: bindings.rateLimit({ namespace: "4201", simple: { limit: 60, period: 60 } }),
               SYNC_ACCOUNT_INGRESS: bindings.rateLimit({ namespace: "4208", simple: { limit: 3000, period: 60 } }),
-              SYNC_ADMIN_LIMIT: bindings.rateLimit({ namespace: "4202", simple: { limit: 120, period: 60 } }),
               // (who may sync: William's account first (Nov 1 GO); set by hand, never in a file here)
               SYNC_ACCOUNTS: bindings.secret(),
               // (signs a device's file URLs, served by the production files Worker with the same key)

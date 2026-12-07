@@ -100,7 +100,7 @@ test("the release upload without hidden files: refused", () => {
 test("token-check: exactly its one command; another command, a block, a secret elsewhere: refused", () => {
   refuses(once("        run: node web/cloud/deploy/token-check.mjs\n", "        run: node web/cloud/deploy/token-check.mjs && curl -X POST https://example.com\n"), /job token-check runs/);
   refuses(once("        run: node web/cloud/deploy/token-check.mjs\n", "        run: |\n          node web/cloud/deploy/token-check.mjs\n"), /job token-check/);
-  refuses(once("          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          SYNC_URL_KEY: ${{ secrets.SYNC_URL_KEY }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          PURGE_KEY: ${{ secrets.PURGE_KEY }}\n        run: node web/cloud/deploy/token-check.mjs"), /secret PURGE_KEY in job token-check/);
+  refuses(once("          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          SYNC_URL_KEY: ${{ secrets.SYNC_URL_KEY }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          UNREVIEWED_SECRET: ${{ secrets.UNREVIEWED_SECRET }}\n        run: node web/cloud/deploy/token-check.mjs"), /secret UNREVIEWED_SECRET in job token-check/);
   refuses(real.replace(/(\n  token-check:\n[\s\S]*?)    environment: dev\n/, "$1"), /job token-check's environment is undefined/);
 });
 test("token-check.mjs reads only: GET; a write verb, an S3 client or an R2 credential: refused", () => {

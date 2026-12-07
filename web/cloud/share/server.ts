@@ -20,8 +20,6 @@
 //   GET  /api/share/c/<id>[?at=hash]   a collection's (latest) manifest
 //   DELETE /api/share/collections/<id> delete a collection and its files
 //   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
-//   POST /api/admin/purge              an account was deleted (signed with PURGE_KEY; only with no AUTH_PROVIDER)
-//   GET  /api/admin/purge/<request_id> (signed)
 //
 // At the signer origin (signer-session-gate-d1.md), only through the site's SignerGate (web/cloud/keys/signer-gate.ts),
 // under its context (SignerContext), and only with WorkOS:
@@ -50,8 +48,9 @@
 //   finishes.
 // - Deleting an account first marks it deleting (no sessions, no writes, in
 //   the same batch that drops its sessions), then deletes its rows, then
-//   everything under its R2 prefix; an account deleted by the signed admin
-//   purge keeps a tombstone (by hash) so it never signs in again.
+//   everything under its R2 prefix; an account deleted by an admin purge (an
+//   older kind of purge, no longer started here) keeps a tombstone (by hash)
+//   so it never signs in again.
 //
 // Files are read from the user-content domain (web/share/files.ts) only
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
@@ -91,8 +90,6 @@ export interface ShareEnv {
   BUDGET_CLAIMS?: string;
   /** signs the sign-in state cookie */
   SESSION_KEY?: string;
-  /** signs admin calls (the purge of a deleted account, with no AUTH_PROVIDER) */
-  PURGE_KEY?: string;
   /** where shared files are served, the FILES_ORIGIN binding from web/content-domains.mts */
   FILES_ORIGIN?: string;
   /** dev deployments only: "1" enables /auth/dev and default limits */
@@ -100,7 +97,7 @@ export interface ShareEnv {
   DEV_AUTH_TOKEN?: string;
   /**
    * "workos": sign-in is WorkOS AuthKit's and accounts are Sagebrush's own; only this mode's sessions count (and
-   * /auth/dev's, under DEV's gates), and the signed purge call is off.  "local": sessions of kind 'local' only, made by
+   * /auth/dev's, under DEV's gates).  "local": sessions of kind 'local' only, made by
    * a sign-in this code doesn't have (a deployment's own, outside this repository); limits are DEFAULT_LIMITS or an
    * account_limits row.  Unset (or ""): no sign-in provider at all: no /auth/login, and no session counts but
    * /auth/dev's under DEV's gates (limits: DEV_LIMITS with SHARE_DEV "1", else none).  Any other value: no session
@@ -1735,7 +1732,8 @@ function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
 /**
  * Delete everything of an account's.  First, atomically, mark it deleting
  * (no sessions, no writes from now on) and drop its sessions; for an account
- * deleted by the signed admin purge, also a tombstone, so it never signs in again.  Then its
+ * deleted by an admin purge (an older kind, still finished if one is recorded, but no longer started: its signed
+ * entry point is gone), also a tombstone, so it never signs in again.  Then its
  * rows, and its whole R2 prefix into the outbox, which drain() empties (and
  * then finishes the purge).
  */
@@ -1841,26 +1839,11 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
   }
 }
 
-/** Admin calls are signed: HMAC-SHA256(key, timestamp \n METHOD \n path \n body). */
-async function signed(req: Request, env: ShareEnv, body: string): Promise<boolean> {
-  return signedWith(req, env.PURGE_KEY, body);
-}
-/** The same check with another key (the sync service's plan notices use LIMITS_KEY, design/sync-server.md §6). */
-export async function signedWith(req: Request, key: string | undefined, body: string): Promise<boolean> {
-  if (!key) return false;
-  const ts = req.headers.get("x-sagebrush-timestamp") ?? "";
-  const sig = req.headers.get("x-sagebrush-signature") ?? "";
-  if (!/^\d{1,12}$/.test(ts) || Math.abs(now() - Number(ts)) > 300) return false;
-  const want = "sha256=" + (await hmac(key, `${ts}\n${req.method}\n${new URL(req.url).pathname}\n${body}`));
-  return same(sig, want);
-}
-
 /**
  * Bind a purge's request id to its account, for good: its record, made if
  * there is none (pending: the scheduled job runs a pending purge whatever
  * becomes of this request), and "conflict" if the id already names another
- * account or operation.  The sync service binds through this too, before it
- * touches any account object (design/sync-server.md §7.1, CORR-E9C-1).
+ * account or operation.
  */
 export async function bindPurge(env: ShareEnv, account: string, rid: string, kind: "admin" | "self", who?: Who): Promise<"accepted" | "conflict" | "ended"> {
   const db = env.SHARE_DB!;
@@ -1887,37 +1870,6 @@ async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string,
   if (b !== "accepted") return b;
   ctx.waitUntil(runPurge(env, rid));
   return "accepted";
-}
-
-/**
- * An admin purge's Content-Length, checked before its body is read: 411 for none, an empty one,
- * anything but ASCII digits (no sign, space or other character), or 0, which is what a POST with no
- * body arrives with; 413 for any decimal over 4096, however many digits (a huge one parses to a
- * large number or to Infinity, both > 4096; leading zeros are allowed: "0010" is 10); else null.
- */
-export function adminLength(len: string | null): 411 | 413 | null {
-  if (!len || !/^[0-9]+$/.test(len) || Number(len) === 0) return 411;
-  if (Number(len) > 4096) return 413;
-  return null;
-}
-
-async function adminPurge(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response> {
-  const bad = adminLength(req.headers.get("content-length"));
-  if (bad === 411) return err(411, "a body with its content-length is required");
-  if (bad === 413) return err(413, "too large");
-  const body = await req.text();
-  if (body.length > 4096 || !(await signed(req, env, body))) return err(401, "bad signature");
-  let v: { account_id?: unknown; request_id?: unknown };
-  try { v = JSON.parse(body); } catch { return err(400, "bad request"); }
-  if (typeof v.account_id !== "string" || !v.account_id || v.account_id.length > 100 || typeof v.request_id !== "string" || !/^[0-9a-f-]{8,64}$/i.test(v.request_id)) return err(400, "bad request");
-  if ((await startPurge(env, ctx, v.account_id, v.request_id, "admin")) === "conflict") return err(409, "this request_id was used for another request");
-  return json({ request_id: v.request_id, status: "accepted" }, 202);
-}
-
-async function adminPurgeStatus(req: Request, env: ShareEnv, rid: string): Promise<Response> {
-  if (!(await signed(req, env, ""))) return err(401, "bad signature");
-  const p = await env.SHARE_DB!.prepare("SELECT status, collections, bytes FROM purges WHERE request_id = ?1").bind(rid).first();
-  return p ? json({ request_id: rid, ...p }) : err(404, "no such request");
 }
 
 /**
@@ -2105,12 +2057,12 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   if (!env.SHARE_DB || !env.SHARE_BUCKET) return err(404, "sharing is not enabled here");
   const m = req.method;
   let g: RegExpMatchArray | null;
-  if (localMode(env) || !knownProvider(env)) {
-    // (sign-in is a deployment's own, outside this code, or there is no valid mode: no sign-in and no signed purge call
-    // here, and no other mode's is a fallback)
+  if (!workosMode(env)) {
+    // (no AUTH_PROVIDER (no sign-in provider: only /auth/dev, under DEV's gates), "local" (sign-in is a deployment's own,
+    // outside this code), or no valid mode: no sign-in and no admin route here, and no other mode's is a fallback)
     if (p === "/auth/login" || p === "/auth/callback" || p.startsWith("/api/admin/")) return err(404, "not found");
-  } else if (workosMode(env)) {
-    // (WorkOS's sign-in alone; the signed purge call is off here, never a fallback)
+  } else {
+    // (WorkOS's sign-in, and Sagebrush's own admins' grant and class routes)
     if (p === "/auth/login" && m === "GET") return workosLogin(req, env);
     if (p === "/auth/callback" && m === "GET") return workosCallback(req, env, ctx);
     // (the grant routes, Sagebrush's own admins: same-origin for a write, then grants.ts's checks in order)
@@ -2131,12 +2083,6 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
       if (g) return g;
     }
     if (p.startsWith("/api/admin/")) return err(404, "not found");
-  } else {
-    // (no AUTH_PROVIDER: no sign-in provider at all (only /auth/dev, under DEV's gates); the signed purge call stays)
-    if (p === "/auth/login" || p === "/auth/callback") return err(404, "not found");
-    if (p === "/api/admin/purge" && m === "POST") return adminPurge(req, env, ctx);
-    g = p.match(/^\/api\/admin\/purge\/([0-9a-f-]{8,64})$/i);
-    if (g && m === "GET") return adminPurgeStatus(req, env, g[1]);
   }
   g = p.match(/^\/api\/share\/c\/([a-z2-7]{12})$/);
   if (g && m === "GET") return getCollection(env, g[1], url.searchParams.get("at"));

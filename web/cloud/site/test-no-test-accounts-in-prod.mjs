@@ -66,7 +66,7 @@ if (process.argv[2] === "--serve-bound") {
     const mf = new Miniflare(convertV4MiniflareOptions({ resourcePersistencePath: dir, workers: [{
       name: "prod", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-      ratelimits: { SYNC_PREAUTH: { namespace_id: "9201", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "9203", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9204", simple: { limit: 1000000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "9202", simple: { limit: 100000, period: 60 } } },
+      ratelimits: { SYNC_PREAUTH: { namespace_id: "9201", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "9203", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9204", simple: { limit: 1000000, period: 60 } } },
       bindings: { SITE_ORIGIN: O, FILES_ORIGIN: "https://files.cocalcusercontent.com", ...WORKOS, SESSION_KEY: "session-key", SYNC_URL_KEY: "url-key", ...lists },
       serviceBindings: { ASSETS: () => new Response("not found", { status: 404 }) },
       routes: ["sagebrush.space/*"],
@@ -289,7 +289,7 @@ for (const { method, path, status, body } of answers)
   available(`d4 ${T} status`);
 
   // the interim plan (e1-e4): WorkOS sign-in, nothing of CoCalc's.  Either gate's miss says "Sync isn't available yet",
-  // never that CoCalc can't be reached; only a listed, verified, fresh, exact address in SYNC_ACCOUNTS gets the plan
+  // never that the plan can't be checked; only a listed, verified, fresh, exact address in SYNC_ACCOUNTS gets the plan
   const NOT_YET = "Sync isn't available yet";
   const [U4, U5, U6] = ["7e7e7e7e-0004-4e7e-8e7e-7e7e7e7e7e04", "7e7e7e7e-0005-4e7e-8e7e-7e7e7e7e7e05", "7e7e7e7e-0006-4e7e-8e7e-7e7e7e7e7e06"];
   const noPlan = (run, id, what) => {
@@ -338,8 +338,8 @@ for (const { method, path, status, body } of answers)
     is(`e3 ${k} status`, 200, '"state":"readonly"');
     is(`e3 ${k} enable`, 200, '"state":"readonly"');
   }
-  const unreachable = Object.entries(a).filter(([k, v]) => /^e\d/.test(k) && JSON.stringify(v).includes("cocalc_unreachable"));
-  ok(Object.keys(a).some((k) => /^e\d/.test(k)) && unreachable.length === 0, `interim plan: no answer says CoCalc can't be reached (${unreachable.map(([k]) => k).join(", ")})`);
+  const unreachable = Object.entries(a).filter(([k, v]) => /^e\d/.test(k) && /plan_unavailable|cocalc_unreachable|can't be checked/.test(JSON.stringify(v)));
+  ok(Object.keys(a).some((k) => /^e\d/.test(k)) && unreachable.length === 0, `interim plan: no answer says the plan can't be checked (${unreachable.map(([k]) => k).join(", ")})`);
 }
 // the test entry's seams (web/cloud/sync/test-entry.ts) are not in production's bundle (the control: the
 // test entry's own bundle has them)
@@ -361,7 +361,7 @@ Bun.plugin({ name: "entry-marker", setup(b) {
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
 // (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1) and connected computers: exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIN_LIMIT", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
 const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
@@ -376,7 +376,7 @@ for (const mode of [undefined, "production"]) {
   ok(["SyncAccount", "SyncDoc", "RemoteRelay", "RemoteAccount"].every((c) => val(w.exports?.[c]).includes('"storage":"sqlite"')), `production's four classes are SQLite Durable Objects, declared by the exports (no migrations block: the CLI derives the classes from them, as DEV's) (${val(w.exports)})`);
   // (sync's objects are production's own Worker's, its limits in namespaces of its own, its secrets secrets)
   ok(val(w.env?.SYNC_ACCOUNT).includes('"sagebrush-site"') && val(w.env?.SYNC_DOC).includes('"sagebrush-site"') && !val(w.env?.SYNC_ACCOUNT).includes("-dev") && !val(w.env?.SYNC_DOC).includes("-dev"), `production's sync objects are sagebrush-site's (${val(w.env?.SYNC_ACCOUNT)}, ${val(w.env?.SYNC_DOC)})`);
-  ok(["SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIN_LIMIT", "ACTIVE_LIMIT"].every((k) => !DEV_NAMESPACES.some((n) => val(w.env?.[k]).includes(`"${n}"`))), `production's sync and active-users limits are in namespaces of its own, never DEV's (${val(w.env?.SYNC_INGRESS_IP)}, ${val(w.env?.SYNC_PREAUTH)}, ${val(w.env?.SYNC_ACCOUNT_INGRESS)}, ${val(w.env?.SYNC_ADMIN_LIMIT)}, ${val(w.env?.ACTIVE_LIMIT)})`);
+  ok(["SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_ACCOUNT_INGRESS", "ACTIVE_LIMIT"].every((k) => !DEV_NAMESPACES.some((n) => val(w.env?.[k]).includes(`"${n}"`))), `production's sync and active-users limits are in namespaces of its own, never DEV's (${val(w.env?.SYNC_INGRESS_IP)}, ${val(w.env?.SYNC_PREAUTH)}, ${val(w.env?.SYNC_ACCOUNT_INGRESS)}, ${val(w.env?.SYNC_ADMIN_LIMIT)}, ${val(w.env?.ACTIVE_LIMIT)})`);
   ok(["SYNC_ACCOUNTS", "SYNC_URL_KEY", "SYNC_EMAILS"].every((k) => val(w.env?.[k]) === val(w.env?.SESSION_KEY)), "production's sync secrets (the interim plan's list too) are secret bindings, like SESSION_KEY: no value in the config");
   // (who may ask to sync: every signed-in account (sagebrush#4142); only a plan, from SYNC_EMAILS or a class, gives sync)
   ok(val(w.env?.SYNC_ADMIT).includes('"all"') && val(w.env?.SYNC_ADMIT) !== val(w.env?.SESSION_KEY), `production's SYNC_ADMIT is the reviewed text "all" (${val(w.env?.SYNC_ADMIT)})`);

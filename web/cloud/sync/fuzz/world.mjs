@@ -42,13 +42,13 @@ export async function boot({ accounts, lose, storage = 64 << 20, transcript, tap
       r2Buckets: ["SHARE_BUCKET"],
       name: "sync",
       bindings: {
-        SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key",
+        SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token",
         SYNC_ACCOUNTS: accounts.join(","), SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE,
         SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", ...(lose ? { SYNC_TEST_LOSE: lose } : {}),
       },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
-      ratelimits: { SYNC_PREAUTH: generous("1001"), SYNC_INGRESS_IP: generous("81001"), SYNC_ACCOUNT_INGRESS: generous("91001"), SYNC_FILES_LIMIT: generous("1003"), SYNC_ADMIN_LIMIT: generous("1005") },
+      ratelimits: { SYNC_PREAUTH: generous("1001"), SYNC_INGRESS_IP: generous("81001"), SYNC_ACCOUNT_INGRESS: generous("91001"), SYNC_FILES_LIMIT: generous("1003") },
     }],
   }));
   const db = await mf.getD1Database("SHARE_DB", "sync");

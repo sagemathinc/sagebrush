@@ -33,16 +33,9 @@ const F = "66666666-6666-4666-8666-666666666666"; // allowlisted; a fetch of its
 const G = "77777777-7777-4777-8777-777777777777"; // allowlisted; an upload outlives its reservation
 const H = "88888888-8888-4888-8888-888888888888"; // allowlisted; its first registration in D1 fails
 const I = "99999999-9999-4999-8999-999999999999"; // allowlisted; its first enable is held after the account object answers, before D1
-const K = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"; // allowlisted; its first enable is held too, while CoCalc purges it
+const K = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"; // allowlisted; its first enable is held too, while its synced data is deleted
 const L = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"; // allowlisted; D1 answers held late at the Worker (a reviewer's staging)
-const M = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"; // allowlisted, never synced; CoCalc deletes it while requests are past their session check
-const N = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"; // allowlisted; registering, never in D1, when CoCalc purges it
-const O = "f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0"; // allowlisted; its purge held while another account reuses its request id
-const P = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1"; // never synced; the other account
-const Q = "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2"; // allowlisted; its purge held while its receipt is evicted
-const RF = "f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3"; // never synced; CoCalc's purge of it can't reach its account object
-const S1 = "f4f4f4f4-f4f4-4f4f-8f4f-f4f4f4f4f4f4"; // allowlisted, with a file; one purge request id is sent for it and for S2 at once
-const S2 = "f5f5f5f5-f5f5-4f5f-8f5f-f5f5f5f5f5f5"; // never synced
+const M = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"; // allowlisted, never synced; an admin purge deletes it while requests are past their session check
 // (the one storage budget, §6.1: each has storage_bytes 10,000 unless said)
 const T1 = "e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1"; // a sharing upload and a sync upload at the edge, at once
 const T2 = "e2e2e2e2-e2e2-4e2e-8e2e-e2e2e2e2e2e2"; // documents into the ceiling, then a downgrade
@@ -89,7 +82,6 @@ const W2 = "d6d6d6d6-d6d6-4d6d-8d6d-d6d6d6d6d6d6"; // the same, the alarm pacing
 const Y1 = "d7d7d7d7-d7d7-4d7d-8d7d-d7d7d7d7d7d7"; // a renewal 1 ms before the deadline
 const Y2 = "d8d8d8d8-d8d8-4d8d-8d8d-d8d8d8d8d8d8"; // a renewal at the deadline exactly, its period omitted
 const Y3 = "d9d9d9d9-d9d9-4d9d-8d9d-d9d9d9d9d9d9"; // a renewal 1 ms after the deadline, a longer period
-const Y4 = "dadadada-dada-4dad-8dad-dadadadadada"; // a lapse notice issued 100 days ago
 const X1 = "dbdbdbdb-dbdb-4dbd-8dbd-dbdbdbdbdbdb"; // a plan without sync from the start
 const X2 = "dcdcdcdc-dcdc-4dcd-8dcd-dcdcdcdcdcdc"; // a plan that ends between enable and the first batch
 const Z0 = "dddddddd-0000-4ddd-8ddd-dddddddddd00"; // turned on with no plan known
@@ -105,13 +97,8 @@ const IC = "1c1c1c1c-0001-4c1c-8c1c-1c1c1c1c1c01"; // allowlisted; index_changed
 const N13 = "c6c6c6c6-0013-4c6c-8c6c-c6c6c6c6c613"; // allowlisted; room for exactly one new document (CORR-SYNC13-3)
 const N14 = "c6c6c6c6-0014-4c6c-8c6c-c6c6c6c6c614"; // allowlisted; a legacy account whose new document's init is refused (CORR-SYNC13-4)
 const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled with no plan to be had
-const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab";
-// (the cutover's sync reset, POST /api/admin/sync-reset: plan-exact-only r1 §4, the coordinator's ruling B)
-const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then reset
-const RS2 = "5e5e7e7e-0002-4e5e-8e5e-5e5e7e7e0002"; // allowlisted, never turned on: nothing to reset
-const RS3 = "5e5e7e7e-0003-4e5e-8e5e-5e5e7e7e0003"; // allowlisted; deleted by CoCalc's purge: a reset is refused
-const RS4 = "5e5e7e7e-0004-4e5e-8e5e-5e5e7e7e0004"; // allowlisted; reset while D1's record lags the account object
-const RS5 = "5e5e7e7e-0005-4e5e-8e5e-5e5e7e7e0005"; // allowlisted; the reset's own D1 mark fails after its purge started (the seam) // on the seamless Worker only: the hold-enable seam is bound for it there
+const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
+const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then "Delete my synced data"
 
 let failures = 0;
 let count = 0;
@@ -127,8 +114,7 @@ const script = buildEntry("test-entry.ts");
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 // (an entry without the test seams' flag, as a deployed one is)
 const plainScript = buildEntry("test-noseams-entry.ts");
-const PURGE_KEY = "purge-key", LIMITS_KEY = "limits-key";
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY, LIMITS_KEY };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const URL_KEY = "url-key";
 const LOSE = "fa17fa17fa17";
 // ---- the accounts' plans (§6): collected here, then written to the test_plans table the test entry's plan seam reads
@@ -150,8 +136,6 @@ plans.set(I, sync(1 << 20, 1 << 20));
 plans.set(K, sync(1 << 20, 1 << 20));
 plans.set(L, sync(1 << 20, 1 << 20));
 plans.set(M, sync(1 << 20, 1 << 20));
-plans.set(O, sync(1 << 20, 1 << 20));
-plans.set(Q, sync(1 << 20, 1 << 20));
 for (const t of [T1, T3]) plans.set(t, sync(10_000, 1 << 20));
 plans.set(T2, sync(100_000, 1 << 20)); // (room for a document's fixed charge, 13 pages / 0.94, and the batches past it)
 plans.set(T7, sync(1 << 20, 1 << 20));
@@ -184,17 +168,15 @@ for (const id of [SL1, SL2, SL3, SL5, SL6]) plans.set(id, sync(1 << 20, 1 << 20)
 for (const u of [U1, U2, V1]) plans.set(u, sync(10_000, 1 << 20));
 plans.set(U3, sync(1 << 20, 1 << 20)); // (room for the document, so the batch reaches its blob's pin)
 const plan = (enabled, days = 3) => ({ storage_bytes: 1 << 20, max_file_bytes: 50_000, sync: { enabled, version_bytes: 1000, read_bytes_per_day: 1 << 20, retention_days: days } });
-for (const r of [R1, R2, R3, R4, W1, W2, Y1, Y2, Y3, Y4, X2]) plans.set(r, plan(true));
+for (const r of [R1, R2, R3, R4, W1, W2, Y1, Y2, Y3, X2]) plans.set(r, plan(true));
 plans.set(X1, plan(false));
-plans.set(N, sync(1 << 20, 1 << 20)); // (enable asks for the plan first)
 for (const st of [ST1, ST2, ST3, ST4, ST5, ST6]) plans.set(st, sync(1 << 20, 1 << 20));
 plans.set(Z1, plan(true, 100));
 plans.set(P1, sync(1 << 20, 1 << 20));
 plans.set(P2, sync(1 << 20, 1 << 20));
 plans.set(FN, sync(1 << 26, 1 << 26));
-plans.set(S1, sync(1 << 20, 1 << 20));
 plans.set(IC, sync(1 << 20, 1 << 20));
-for (const rs of [RS1, RS2, RS3, RS4, RS5]) plans.set(rs, sync(1 << 20, 1 << 20));
+for (const rs of [RS1]) plans.set(rs, sync(1 << 20, 1 << 20));
 plans.set(TP3, sync(1 << 20, 1 << 20)); // (a SYNC_ACCOUNTS id beside the test list: the seam's plan, as always; TP1 and TP4 have none there)
 plans.set(TP2, sync(1 << 20, 1 << 20)); // (in both lists: a real account, the seam's plan too, max_file_bytes 50,000)
 const mf = new Miniflare(convertV4MiniflareOptions({
@@ -202,10 +184,10 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${RS2},${RS3},${RS4},${RS5},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF, SYNC_TEST_FAIL_RESET_RECORD: RS5, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
-      ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1005", simple: { limit: 100000, period: 60 } } },
+      ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
     },
     // the user-content Worker's signed reads with a tight per-IP limit, 2 a minute; and one with none
     {
@@ -241,7 +223,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       bindings: { ...shareBindings, SYNC_ACCOUNTS: A },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["tight.test/*"],
-      ratelimits: { SYNC_PREAUTH: { namespace_id: "1002", simple: { limit: 3, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81002", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91002", simple: { limit: 1000000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1006", simple: { limit: 2, period: 60 } } },
+      ratelimits: { SYNC_PREAUTH: { namespace_id: "1002", simple: { limit: 3, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81002", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91002", simple: { limit: 1000000, period: 60 } } },
     },
     // the same code with no sync bindings, as a deployment without sync's has
     // DEV's synthetic test accounts: the test list beside the secret one (SHARE_DEV 1), and the test list bound where
@@ -252,7 +234,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       bindings: { ...shareBindings, SYNC_ACCOUNTS: `${TP2},${TP3}`, SYNC_TEST_ACCOUNTS: `${TP1},${TP2}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["testdev.test/*"],
-      ratelimits: { SYNC_PREAUTH: { namespace_id: "1021", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81021", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91021", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1022", simple: { limit: 100000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1023", simple: { limit: 100000, period: 60 } } },
+      ratelimits: { SYNC_PREAUTH: { namespace_id: "1021", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81021", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91021", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1022", simple: { limit: 100000, period: 60 } } },
     },
     {
       ...base,
@@ -304,16 +286,6 @@ const fetchAt = (origin, path, init = {}) => {
   const p = dispatch(mf, origin + path, { redirect: "manual", ...init });
   return syncApi(path, init) ? p.then((r) => sniffed("sync", r)) : p;
 };
-/** A request whose answer may race the server closing the connection on a body it refused unread: its status, or
- * "reset" for exactly undici's "fetch failed" caused by a connection reset or a broken pipe; any other error is thrown. */
-async function statusOrReset(p) {
-  try {
-    return (await p).status;
-  } catch (e) {
-    if (e instanceof TypeError && e.message === "fetch failed" && (e.cause?.code === "ECONNRESET" || e.cause?.code === "EPIPE")) return "reset";
-    throw e;
-  }
-}
 const signIn = makeSignIn(fetchAt, SITE);
 const post = (session, path, body, extra = {}) => fetchAt(SITE, path, { method: "POST", headers: { cookie: session, origin: SITE, "content-type": "application/json", ...extra }, body: JSON.stringify(body ?? {}) });
 
@@ -688,6 +660,9 @@ async function resendLate(send, settled, tries = 5) {
 const ckGone = (acct, doc) => until(async () => { await acct.testSettleCks(); return !((await acct.testCkHolds()) ?? []).some((h) => h.doc === doc); });
 const acctNs = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync");
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
+/** Set `a`'s plan and have its account object ask for it at once (its testReplan, as limits() asks once the plan's TTL
+ * passes): the plan the account holds after, or null. */
+const replan = async (a, l) => { await setPlan(a, l); return acctNs.get(acctNs.idFromName("acct:" + hashOf(a))).testReplan(); };
 // "Delete my synced data", naming the generation the account's record holds (as its device was given it)
 const genOf = async (id) => (await db.prepare("SELECT generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first())?.generation;
 const del = async (session, id) => post(session, "/api/sync/v1/delete", { confirm: "delete", generation: await genOf(id) });
@@ -791,13 +766,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   r = await post(sa, "/api/sync/v1/blobs/check", { blobs: [{ address: vNone, ct_sha256: v1, size: 1 }] });
   ok(r.status === 400, "…and as a check's ct_sha256");
   // (storage_bytes lowered to what A uses + 10,000, so a 20,000-byte file is over it; then raised back)
-  const limitA = async (storage) => {
-    await setPlan(A, sync(storage, 60_000));
-    const ts = Math.floor(Date.now() / 1000);
-    const nb = JSON.stringify({ request_id: crypto.randomUUID(), account_id: A, issued: Date.now(), limits: sync(storage, 60_000) });
-    const lr = await fetchAt(SITE, "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", LIMITS_KEY).update(`${ts}\nPOST\n/api/admin/limits\n${nb}`).digest("hex") }, body: nb });
-    return lr.status === 200 && (await lr.json()).applied === true;
-  };
+  const limitA = async (storage) => (await replan(A, sync(storage, 60_000)))?.storage_bytes === storage;
   const bA = await acctA.budget();
   ok(await limitA(bA.files + bA.documents + bA.held + 10_000), "(A's storage lowered to its use + 10,000)");
   r = await put(sa, Buffer.alloc(20_000, 3));
@@ -831,15 +800,9 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(n === 10, "the read budget is debited at issue: the tenth 6,000-byte read is refused");
 }
 
-// (from here on, A's documents carry r9 §5.7's whole charge and its errata's, 13 pages / 0.94 each and every row: a signed
-// plan notice keeps A's storage at 16 MiB, so the document tests below aren't limited by it)
-{
-  await setPlan(A, sync(16 << 20, 60_000));
-  const ts = Math.floor(Date.now() / 1000);
-  const body = JSON.stringify({ request_id: crypto.randomUUID(), account_id: A, issued: Date.now(), limits: sync(16 << 20, 60_000) });
-  const r = await fetchAt(SITE, "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", LIMITS_KEY).update(`${ts}\nPOST\n/api/admin/limits\n${body}`).digest("hex") }, body });
-  ok(r.status === 200 && (await r.json()).applied === true, "(A's storage at 16 MiB for the document tests)");
-}
+// (from here on, A's documents carry r9 §5.7's whole charge and its errata's, 13 pages / 0.94 each and every row: its
+// plan keeps A's storage at 16 MiB, so the document tests below aren't limited by it)
+ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's storage at 16 MiB for the document tests)");
 // ---- no plan known (§6): turning sync on asks for the plan first, and with none to be had it isn't turned on at all,
 // never "active" with nothing known; once a plan is there, it is
 {
@@ -848,7 +811,7 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   const acctZ0 = acctNs.get(acctNs.idFromName("acct:" + hashOf(Z0)));
   const ez = await post(sd, "/api/sync/v1/enable", {});
   const ezb = await ez.json();
-  ok(ez.status === 503 && ezb.error === "busy" && /can't be reached/.test(ezb.message) && (await acctZ0.lifecycle())?.state === null && (await db.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z0)).first()) === null,
+  ok(ez.status === 503 && ezb.error === "busy" && /can't be checked right now/.test(ezb.message) && !/CoCalc/.test(ezb.message) && (await acctZ0.lifecycle())?.state === null && (await db.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z0)).first()) === null,
     "no plan known: enable says the plan can't be had, and registers nothing (no row, no state): " + JSON.stringify(ezb));
   let r = await put(sd, Buffer.from("d with no plan"));
   ok(r.status === 403, "and the account takes no upload: sync isn't on");
@@ -1515,38 +1478,19 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   ok(late?.error?.code === "busy", "a forward past its pin_expires is refused (§4.3)");
 }
 
-// ---- CoCalc's signed plan notice (§6)
-const signedPost = (key, path, body, ts = Math.floor(Date.now() / 1000)) => fetchAt(SITE, path, {
-  method: "POST",
-  headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", key).update(`${ts}\nPOST\n${path}\n${body}`).digest("hex") },
-  body,
-});
-const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SITE, path, { headers: { "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", key).update(`${ts}\nGET\n${path}\n`).digest("hex") } });
+// ---- a plan changed while sync is on (§6): the account asks its plan source again (the plan seam here) and applies it
+// at once.  (CoCalc's signed plan notice, POST /api/admin/limits, is removed: its signature, key, age and ordering checks
+// went with it)
 {
   const tiny = { storage_bytes: 5, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 0, read_bytes_per_day: 0 } };
-  const body = (issued, limits = tiny, account_id = D) => JSON.stringify({ request_id: crypto.randomUUID(), account_id, issued, limits });
-  let r = await fetchAt(SITE, "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json" }, body: body(100) });
-  ok(r.status === 401, "a plan notice that isn't signed is refused");
-  r = await signedPost(PURGE_KEY, "/api/admin/limits", body(100));
-  ok(r.status === 401, "nor one signed with the purge key: the notice has its own key");
-  r = await signedPost(LIMITS_KEY, "/api/admin/limits", body(100), Math.floor(Date.now() / 1000) - 600);
-  ok(r.status === 401, "nor one older than 5 minutes");
-  const issued = Date.now();
-  r = await signedPost(LIMITS_KEY, "/api/admin/limits", body(issued));
-  ok(r.status === 200 && (await r.json()).applied === true, "a signed notice is applied");
+  ok((await replan(D, tiny))?.storage_bytes === 5, "a changed plan is applied");
   const sd = await signIn(D);
   ok((await put(sd, Buffer.from("over the new limit"))).status === 507, "at once: the new, smaller limit holds");
-  r = await signedPost(LIMITS_KEY, "/api/admin/limits", body(issued - 1, sync(1 << 20, 1 << 20)));
-  ok(r.status === 200 && (await r.json()).applied === false, "an older notice, arriving late, is not applied");
-  r = await signedPost(LIMITS_KEY, "/api/admin/limits", body(issued + 1, { storage_bytes: 1 }));
-  ok(r.status === 400, "a malformed one is refused");
-  r = await signedPost(LIMITS_KEY, "/api/admin/limits", body(issued + 1, tiny, C));
-  ok(r.status === 200 && (await r.json()).applied === false, "for an account that never turned sync on, nothing is made");
   // (the membership's name and the least larger membership, when CoCalc sends them: both membership refusals carry
   // them; the one-file refusal only when the membership's value binds, not the upload route's. Without them, as in
   // the records above, a refusal carries neither)
-  let t = issued + 2;
-  const noteD = async (limits) => (await signedPost(LIMITS_KEY, "/api/admin/limits", body(t++, limits))).status;
+  // (200 when D now holds exactly this plan's storage and membership name, as a notice's "applied" said)
+  const noteD = async (limits) => { const l = await replan(D, limits); return l?.storage_bytes === limits.storage_bytes && (l.tier ?? null) === (limits.tier ?? null) ? 200 : 400; };
   const member = (storage, upgrade, more = {}) => ({ ...tiny, storage_bytes: storage, tier: "Basic", ...(upgrade === undefined ? {} : { upgrade }), ...more });
   const refusal = async (bytes) => { const p = await put(sd, bytes); return { status: p.status, ...(await p.json()) }; };
   let f = await refusal(Buffer.from("over the new limit"));
@@ -1564,7 +1508,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok((await noteD(member(1 << 20, { max_file_bytes: { tier: "Standard", value: 100_000 } }))) === 200, "(a larger one-file limit offered)");
   f = await refusal(Buffer.alloc(60_000, 8));
   ok(f.status === 413 && f.tier === "Basic" && f.upgrade_tier === "Standard" && f.upgrade_max === 100_000, "…and names it when CoCalc offers one: " + JSON.stringify(f));
-  // (a membership's fields, when present, must be valid: otherwise the notice is refused and the last good record kept)
+  // (a membership's fields, when present, must be valid: otherwise the plan is refused and the last good record kept)
   const bad = [
     ["an upgrade map with no membership name", { ...tiny, storage_bytes: 1 << 20, upgrade: { storage_bytes: null } }],
     ["an offer no larger than this membership's value", member(1 << 20, { storage_bytes: { tier: "Standard", value: 1 << 20 } })],
@@ -1580,7 +1524,8 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
     ["an offer's name of 65 characters outside the BMP", member(1 << 20, { storage_bytes: { tier: "\u{1d54a}".repeat(65), value: 1 << 30 } })],
   ];
   const badCodes = [];
-  for (const [, l] of bad) badCodes.push(await noteD(l));
+  const good = JSON.stringify(await acctNs.get(acctNs.idFromName("acct:" + hashOf(D))).testLimitsNow());
+  for (const [, l] of bad) badCodes.push(JSON.stringify(await replan(D, l)) === good ? 400 : 200);
   f = await refusal(Buffer.alloc(60_000, 9));
   ok(badCodes.every((c) => c === 400) && f.upgrade_tier === "Standard" && f.upgrade_max === 100_000, "malformed membership fields are refused, and the last good record stays: " + JSON.stringify(Object.fromEntries(bad.map(([w], i) => [w, badCodes[i]]))));
   // (64 characters is counted in characters, not UTF-16 units: 64 outside the BMP are 128 units, and allowed)
@@ -1599,74 +1544,17 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok((await noteD({ ...tiny, storage_bytes: 1 << 20, upgrade: {} })) === 200, "an empty upgrade map needs no membership name");
 }
 
-// ---- the admin routes' bounds, before any body or signature work (LIMIT-5E2-1)
+// ---- (the admin routes' bounds, LIMIT-5E2-1, went with CoCalc's signed routes; those paths are now not found)
 {
-  const huge = "x".repeat(5000);
-  let r = await fetchAt(SITE, "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json", "content-length": String(huge.length) }, body: huge });
-  ok(r.status === 413, "an oversized notice is refused by its Content-Length, before it is read");
-  // (a body with no Content-Length: a stream of one byte, then held until the answer is in: a server that read the
-  // body would wait for ever (the time limit says so), and with no write in flight when it answers and closes, the
-  // answer isn't lost to a reset: deterministic.  One byte, not none: Miniflare's dispatch sends nothing before the body's
-  // first bytes, so a body held with none is never answered.  Measured: one byte then held, the 411 in 200 of 200; the
-  // 50 KB below, a reset in 3 of 200 (a DEV probe's results))
-  const held = () => {
-    let release, pulls = 0;
-    const gate = new Promise((go) => (release = go));
-    const body = new ReadableStream({ async pull(c) { if (pulls++ === 0) return c.enqueue(new TextEncoder().encode("{")); await gate; c.close(); } });
-    return { body, release, pulled: () => pulls };
-  };
-  const answerOf = (p) => Promise.race([p.then((x) => x.status), new Promise((go) => setTimeout(() => go("no answer in 10 s: the body was waited for"), 10_000))]);
-  for (const route of ["/api/admin/limits", "/api/admin/purge"]) {
-    const h = held();
-    const s = await answerOf(fetchAt(SITE, route, { method: "POST", headers: { "content-type": "application/json" }, body: h.body, duplex: "half" }));
-    const pulled = h.pulled();
-    h.release();
-    ok(s === 411 && pulled <= 2, `${route} with no Content-Length is refused before its body is read, its end never sent (${s}, ${pulled} pulls)`);
-  }
-  // (and with the body already on its way (50 KB queued): the server answers and closes on bytes it never read, so
-  // the client may see its answer or, if it's still writing then, the connection reset; exactly those two, told apart)
-  const stream = () => new ReadableStream({ start(c) { for (let i = 0; i < 10; i++) c.enqueue(new TextEncoder().encode(huge)); c.close(); } });
-  const s = await statusOrReset(fetchAt(SITE, "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json" }, body: stream(), duplex: "half" }));
-  ok(s === 411 || s === "reset", "a notice with no Content-Length, its body in flight, is refused unread: the 411, or the reset of the server closing on it (" + s + ")");
-  // (the classification itself: only a reset or a broken pipe under undici's "fetch failed" is one; anything else throws)
-  const fails = (code, message = "fetch failed") => Object.assign(new TypeError(message), { cause: Object.assign(new Error("write " + code), { code }) });
-  ok((await statusOrReset(Promise.reject(fails("ECONNRESET")))) === "reset" && (await statusOrReset(Promise.reject(fails("EPIPE")))) === "reset" && (await statusOrReset(Promise.resolve({ status: 411 }))) === 411, "statusOrReset: a reset or broken pipe is \"reset\", an answer its status");
-  const thrown = [];
-  for (const e of [fails("ECONNREFUSED"), fails("ECONNRESET", "other"), new RangeError("fetch failed"), Object.assign(new TypeError("fetch failed"), { cause: undefined })]) thrown.push(await statusOrReset(Promise.reject(e)).then(() => "taken", () => "thrown"));
-  ok(thrown.join() === "thrown,thrown,thrown,thrown", "statusOrReset: anything else is thrown, not taken for a reset: " + thrown.join());
-  r = await fetchAt(SITE, "/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "content-length": String(huge.length) }, body: huge });
-  ok(r.status === 413, "so is an oversized purge, before sync or sharing read it");
-  // (share-purge-411, core #211: sync's gate answers as sharing's adminLength does, for both its admin POSTs. The
-  // lengths a client can send here: 0 (no body), 4096, 4097, 5000; none is the held-body case above. Those the
-  // runtime refuses or rewrites before the Worker ("+10", "0x10", ...) are adminLength's own cases, in test-share)
-  const sent = [["0", "", 411], ["4096", "x".repeat(4096), null], ["4097", "x".repeat(4097), 413], ["5000", huge, 413]];
   const got = [];
-  for (const route of ["/api/admin/limits", "/api/admin/purge"])
-    for (const [name, body, want] of sent) {
-      const s = (await fetchAt(SITE, route, { method: "POST", headers: { "content-type": "application/json" }, body })).status;
-      // (null: past the gate, so refused by its signature instead)
-      got.push({ route, name, s, want, same: want === null ? s === 401 : s === want });
-    }
-  ok(got.every((g) => g.same), "share-purge-411: both admin POSTs answer as sharing's adminLength: 0 is 411, 4096 passes the gate (401, its signature), 4097 and 5000 are 413: " + JSON.stringify(got.filter((g) => !g.same)));
-  const src = readFileSync(join(here, "server.ts"), "utf8");
-  const gateSrc = src.slice(src.indexOf("async function adminGate("), src.indexOf("\n}\n", src.indexOf("async function adminGate(")));
-  ok(/import \{[^}]*\badminLength\b[^}]*} from "\.\.\/share\/server\.ts"/.test(src) && gateSrc.includes("adminLength(req.headers.get(\"content-length\"))") && !/content-length[^\n]*\/\^/.test(gateSrc),
-    "share-purge-411: adminGate judges the length with sharing's adminLength, imported, and keeps no check of its own");
-  await clearOfMinuteEdge();
-  const codes = [];
-  for (let i = 0; i < 4; i++) codes.push((await fetchAt("https://tight.test", "/api/admin/limits", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.5" }, body: "{}" })).status);
-  ok(codes.join() === "401,401,429,429", "the admin routes have a per-IP limit before any signature check: " + codes.join());
-  const pc = [];
-  for (let i = 0; i < 3; i++) pc.push((await fetchAt("https://tight.test", "/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.7" }, body: '{"account_id":"x","request_id":"00000000-0000-4000-8000-000000000000"}' })).status);
-  ok(pc[2] === 429, "and the purge route, before sync or sharing read the body: " + pc.join());
-  const gc = [];
-  for (let i = 0; i < 3; i++) gc.push((await dispatch(mf, "https://tight.test/api/admin/sync-purge/00000000-0000-4000-8000-000000000000", { headers: { "cf-connecting-ip": "192.0.2.6" } })).status);
-  ok(gc[2] === 429, "and the purge status too: " + gc.join());
-  r = await dispatch(mf, "https://nolimit.test/api/admin/limits", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-  ok(r.status === 404, "without the admin limit bound, sync's admin routes are off");
+  for (const [m, path] of [["POST", "/api/admin/limits"], ["POST", "/api/admin/purge"], ["POST", "/api/admin/sync-reset"], ["GET", "/api/admin/sync-retention/" + A], ["GET", "/api/admin/sync-purge/00000000-0000-4000-8000-000000000000"]]) {
+    const r = await fetchAt(SITE, path, { method: m, ...(m === "POST" ? { headers: { "content-type": "application/json" }, body: "{}" } : {}) });
+    got.push([path, r.status]);
+  }
+  ok(got.every(([, st]) => st === 404), "CoCalc's signed sync routes are removed: each is 404: " + JSON.stringify(got));
 }
 
-// ---- deleting (§7, §9): "Delete my synced data", and CoCalc's purge
+// ---- deleting (§7, §9): "Delete my synced data", and an admin purge an account object already has
 {
   const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
   const listed = async (prefix) => (await bucket.list({ prefix })).objects.length;
@@ -1710,25 +1598,27 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const h2 = await hello(s2, dev1);
   ok(h2.welcome?.next_dseq === 1 && h2.index?.ops?.length === 0 && h2.welcome.generation === 2, "and starts empty, as generation 2");
   s2.ws.close();
-  // CoCalc's purge of a deleted account: sharing's and sync's parts
+  // an admin purge (kind admin: CoCalc's signed purge of a deleted account, whose route is removed; an account object
+  // already in that state, as the RPC makes it here, still finishes it)
   const rid = crypto.randomUUID();
-  const pb = JSON.stringify({ account_id: B, request_id: rid });
-  r = await signedPost(PURGE_KEY, "/api/admin/purge", pb);
-  ok(r.status === 202, "CoCalc's signed purge is accepted (sharing's part answers)");
+  const acctB0 = acctNs.get(acctNs.idFromName("acct:" + hashOf(B)));
+  const pB = await acctB0.purge({ request_id: rid, kind: "admin" });
+  ok(pB?.state === "deleting" && pB.kind === "admin" && pB.request_id === rid, "an admin purge started in the account object: deleting, kind admin: " + JSON.stringify(pB));
   state = null;
   for (let w = 0; w < 60 && state !== "purged"; w++) {
     await new Promise((res) => setTimeout(res, 250));
     state = (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(B)).first())?.state;
   }
-  ok(state === "purged" && (await listed(sP(B))) === 0, "and sync's part deletes B's synced data");
-  const st = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${rid}`);
-  ok(st.status === 200 && (await st.json()).state === "purged", "its status, signed, by the request id");
-  ok((await signedGet(LIMITS_KEY, `/api/admin/sync-purge/${rid}`)).status === 401, "the status needs the purge key");
+  const recB = await db.prepare("SELECT kind, request_id FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(B)).first();
+  ok(state === "purged" && (await listed(sP(B))) === 0 && recB?.kind === "admin" && recB.request_id === rid, "and it deletes B's synced data, its record (kind admin, its request id) written by the account object: " + JSON.stringify(recB));
+  const stB = await (await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: await signIn(B), origin: SITE } })).json();
+  ok(stB.available === false && stB.reason === "deleted", "and the account stays deleted: status says so: " + JSON.stringify(stB));
 }
 
-// ---- the cutover's sync reset (plan-exact-only r1 §4, the coordinator's ruling B): POST /api/admin/sync-reset, signed with
-// PURGE_KEY, runs one account's own deletion (purge kind self): its synced data goes, sharing's stays, the account isn't
-// marked deleted, and turning sync on again starts empty as the next generation.  B1b (fencing) and R1 (the reset) on it
+// ---- "Delete my synced data" of an account with documents, a blob and a shared file (purge kind self; once also the
+// operators' signed sync reset, POST /api/admin/sync-reset, which ran exactly this and is removed): its synced data goes,
+// sharing's stays, the account isn't marked deleted, and turning sync on again starts empty as the next generation.
+// B1b (fencing) and R1 (the deletion) on it
 {
   const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
@@ -1736,7 +1626,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const sP = (id) => `s/${hashOf(id).slice(0, 32)}/`, aP = (id) => `a/${hashOf(id).slice(0, 32)}/`;
   const row = (id) => db.prepare("SELECT * FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first();
   const sharingPurges = async (id) => Number((await db.prepare("SELECT COUNT(*) AS n FROM purges WHERE account_hash = ?1").bind(hashOf(id)).first())?.n ?? 0);
-  const reset = (account_id, generation, key = PURGE_KEY, extra = {}) => signedPost(key, "/api/admin/sync-reset", JSON.stringify({ account_id, generation, ...extra }));
+  const reset = (generation) => post(s1, "/api/sync/v1/delete", { confirm: "delete", generation });
   const untilPurged = async (id) => {
     let st = null;
     for (let w = 0; w < 60 && st !== "purged"; w++) {
@@ -1768,31 +1658,10 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const tCached = (await a1.ask({ t: "ticket", doc: nbR }))?.ticket;
   ok(/^[0-9a-f]{32}$/.test(tCached ?? ""), "(and a ticket issued before it, kept, not used)");
 
-  // the signature: PURGE_KEY, over this route's own path; else 401, and nothing is touched
-  const body1 = JSON.stringify({ account_id: RS1, generation: 1 });
-  ok((await fetchAt(SITE, "/api/admin/sync-reset", { method: "POST", headers: { "content-type": "application/json" }, body: body1 })).status === 401, "sync-reset: unsigned is refused 401");
-  ok((await reset(RS1, 1, LIMITS_KEY)).status === 401, "sync-reset: signed with another key (LIMITS_KEY) is refused 401");
-  const ts = Math.floor(Date.now() / 1000);
-  const purgeSig = "sha256=" + createHmac("sha256", PURGE_KEY).update(`${ts}\nPOST\n/api/admin/purge\n${body1}`).digest("hex");
-  ok((await fetchAt(SITE, "/api/admin/sync-reset", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": purgeSig }, body: body1 })).status === 401, "sync-reset: a signature made for /api/admin/purge is refused 401 (the path is signed)");
-  // one account per call, named with the generation to delete, and nothing else
-  ok((await reset(RS1, 1, PURGE_KEY, { request_id: crypto.randomUUID() })).status === 400, "sync-reset: exactly {account_id, generation}: another field is refused 400");
-  ok((await signedPost(PURGE_KEY, "/api/admin/sync-reset", JSON.stringify({ account_id: [RS1, RS2], generation: 1 }))).status === 400, "sync-reset: one account per call: a list is refused 400");
-  ok((await signedPost(PURGE_KEY, "/api/admin/sync-reset", JSON.stringify({ account_id: RS1 }))).status === 400, "sync-reset: the generation to delete is required, 400 without it");
-  // the generation named: an account on another one is left alone (a reviewer: a late or retried reset)
-  let r = await reset(RS1, 2);
+  // the deletion
+  let r = await reset(1);
   let j = await r.json();
-  ok(r.status === 409 && j.error === "stale" && j.generation === 1, "sync-reset: a generation the account isn't on is refused 409 stale, naming the one it is on: " + JSON.stringify(j));
-  ok((await listed(sP(RS1))) === before.synced && (await row(RS1))?.state === "active" && a1.closed === null && d1.closed === null, "sync-reset: after every refusal, nothing of RS1's is deleted and its sockets are open");
-  // RS2, never on: a defined answer, and nothing written
-  r = await reset(RS2, 1);
-  j = await r.json();
-  ok(r.status === 404 && j.error === "unknown_account" && (await row(RS2)) === null && (await acctNs.get(acctNs.idFromName("acct:" + hashOf(RS2))).inspect({})) === null, "sync-reset: an account never turned on gets 404 unknown_account, and no row or storage is made: " + JSON.stringify(j));
-
-  // the reset
-  r = await reset(RS1, 1);
-  j = await r.json();
-  ok(r.status === 202 && j.state === "deleting" && j.generation === 1, "sync-reset: accepted, 202 deleting, generation 1, the route's own answer: " + JSON.stringify(j));
+  ok(r.status === 202 && j.state === "deleting" && j.generation === 1, "delete: accepted, 202 deleting, generation 1: " + JSON.stringify(j));
   for (let w = 0; w < 40 && a1.closed === null; w++) await new Promise((res) => setTimeout(res, 50));
   ok(a1.closed === 4410, "B1b: the account socket opened before the reset is closed (4410), so its next op goes nowhere: " + a1.closed);
   // (the document socket's batch is decided by the account object, which may be busy purging: its answer is waited for,
@@ -1810,9 +1679,6 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(d1.closed !== null || (dAns?.t === "error" && dAns.code !== undefined), "B1b: the document socket attached before it: its next batch is refused, never acknowledged (or it is closed): " + JSON.stringify({ closed: d1.closed, dAns }));
   const late = await socket(s1, SITE, docPath(tCached));
   ok(late.status !== 101, "B1b: the ticket issued before the reset, used after it, opens nothing: " + late.status);
-  r = await reset(RS1, 1);
-  j = await r.json();
-  ok((r.status === 202 && j.state === "deleting") || (r.status === 200 && j.state === "purged"), "sync-reset: repeated at once, it joins the reset (202 deleting) or, done already, answers purged (200): " + JSON.stringify({ s: r.status, j }));
   ok((await untilPurged(RS1)) === "purged", "R1: the reset finishes, from the account object's alarm");
   // R1: what the route guarantees
   const after = await row(RS1);
@@ -1821,10 +1687,6 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok((await pullOf(RS1, nbR, 1))?.error?.code === "unknown_doc" && (await pullOf(RS1, bdR, 1))?.error?.code === "unknown_doc", "R1: its notebook and board are gone");
   ok((await acctNs.get(acctNs.idFromName("acct:" + hashOf(RS1))).inspect({})) === null, "R1: the account object holds nothing");
   ok((await listed(aP(RS1))) === before.shared && (await sharingPurges(RS1)) === 0, "R1: sharing's bytes are untouched, and no purge of sharing's was started for RS1");
-  r = await reset(RS1, 1);
-  j = await r.json();
-  const afterRepeat = await row(RS1);
-  ok(r.status === 200 && j.state === "purged" && j.generation === 1 && afterRepeat.request_id === after.request_id && afterRepeat.finished === after.finished && afterRepeat.kind === "self", "sync-reset: repeated once done, it answers purged again, deletes nothing more, and leaves the row's record as it was (request_id, finished, kind): " + JSON.stringify({ j, before: [after.request_id, after.finished], now: [afterRepeat.request_id, afterRepeat.finished] }));
   // R1: turned on again (a cleared browser, a v3 client): the next generation, empty, and it syncs
   const st = await (await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: s1, origin: SITE } })).json();
   ok(st.reason !== "deleted", "R1: the account isn't marked deleted: " + JSON.stringify(st));
@@ -1861,78 +1723,24 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const pl3 = await a2.ask({ t: "pull", doc: nbR, epoch: 1, after: 0 });
   ok(wr?.t === "error" && wr.code === "forbidden" && n3 >= 1 && pl3?.items?.length === n3, "B1b: another device writing as a client this device claimed in generation 2 is refused forbidden (the writer binding), and nothing is written: " + JSON.stringify({ wr, before: n3, after: pl3?.items?.length }));
   a3.ws.close();
-  // a late reset of generation 1 (a retry, after the account turned on again) deletes nothing of generation 2
-  r = await reset(RS1, 1);
+  // a late deletion of generation 1 (a retry, after the account turned on again) deletes nothing of generation 2
+  r = await reset(1);
   j = await r.json();
-  ok(r.status === 409 && j.error === "stale" && j.generation === 2 && (await row(RS1))?.state === "active" && a2.closed === null && (await a2.ask({ t: "pull", doc: nb2, epoch: 1, after: 0 }))?.items?.length === 1, "sync-reset: a late reset of generation 1 after the account is on generation 2 is refused stale, and generation 2 is untouched: " + JSON.stringify(j));
+  ok(r.status === 202 && j.state === "stale" && j.generation === 2 && (await row(RS1))?.state === "active" && a2.closed === null && (await a2.ask({ t: "pull", doc: nb2, epoch: 1, after: 0 }))?.items?.length === 1, "delete: a late deletion of generation 1 after the account is on generation 2 is stale, and generation 2 is untouched: " + JSON.stringify(j));
   a2.ws.close();
-  // R-3 (a reviewer's lagging row): the account object has finished the reset, D1's record of it hasn't landed yet; a repeat
-  // (or a late older generation) answers purged and leaves the row to that record: never restamped in its own name
-  const s4 = await signIn(RS4);
-  ok((await post(s4, "/api/sync/v1/enable", {})).status === 200, "(RS4 turns sync on)");
-  const acct4 = acctNs.get(acctNs.idFromName("acct:" + hashOf(RS4)));
-  await acct4.setFailRecord({ on: true });
-  r = await reset(RS4, 1);
-  j = await r.json();
-  const rid4 = j.request_id;
-  ok(r.status === 202 && typeof rid4 === "string", "(RS4 reset, D1's purge record held failing): " + JSON.stringify(j));
-  ok(await until(async () => (await acct4.lifecycle())?.retired === 1 && (await acct4.lifecycle())?.record_pending === true), "(the account object is done, its D1 record still to write)");
-  const lag = await row(RS4);
-  ok(lag?.state === "deleting" && lag.request_id === rid4, "(D1: deleting, in the reset's name): " + JSON.stringify(lag));
-  r = await reset(RS4, 1);
-  j = await r.json();
-  const lag2 = await row(RS4);
-  ok(r.status === 200 && j.state === "purged" && lag2?.state === "deleting" && lag2.request_id === rid4 && lag2.finished === lag.finished, "sync-reset: a repeat while D1's record lags answers purged and leaves the row alone, in the first reset's name: " + JSON.stringify({ j, lag2 }));
-  await acct4.setFailRecord({ on: false });
-  ok(await until(async () => (await row(RS4))?.state === "purged"), "(then the account object's own record lands)");
-  const done4 = await row(RS4);
-  ok(done4?.request_id === rid4 && done4.kind === "self", "sync-reset: the record that lands is the reset's own (its request id, kind self): " + JSON.stringify(done4));
-  // N-2: the reset's own D1 "deleting" mark fails after its purge started (RS5, the seam): 503 busy, naming the
-  // generation; the deletion goes on and ends purged; a repeat, as the runbook says, answers purged
-  const s5 = await signIn(RS5);
-  ok((await post(s5, "/api/sync/v1/enable", {})).status === 200, "(RS5 turns sync on)");
-  r = await reset(RS5, 1);
-  // (read as text first: a failure here may not be JSON, and must be a FAIL line, not a crash)
-  j = await r.text().then((t) => { try { return JSON.parse(t); } catch { return { raw: t.slice(0, 200) }; } });
-  ok(r.status === 503 && j.error === "busy" && j.generation === 1 && /started/.test(j.message ?? ""), "sync-reset: its D1 mark failing after the purge started answers 503 busy, with the generation, and says the reset started: " + JSON.stringify({ s: r.status, j }));
-  ok((await untilPurged(RS5)) === "purged", "sync-reset: and the deletion goes on, to purged (the account object's own record)");
-  r = await reset(RS5, 1);
-  j = await r.json();
-  ok(r.status === 200 && j.state === "purged", "sync-reset: a repeat after the 503 (runbook r4b) answers purged: " + JSON.stringify(j));
-  // RS3, deleted by CoCalc's purge (an account CoCalc deleted): a reset is refused, and it stays deleted
-  const s3 = await signIn(RS3);
-  ok((await post(s3, "/api/sync/v1/enable", {})).status === 200, "(RS3 turns sync on)");
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: RS3, request_id: crypto.randomUUID() }))).status === 202, "(CoCalc purges RS3, a deleted account)");
-  ok((await untilPurged(RS3)) === "purged", "(and the purge finishes)");
-  r = await reset(RS3, 1);
-  j = await r.json();
-  ok(r.status === 409 && j.error === "deleted", "sync-reset: an account CoCalc's purge deleted is refused 409 deleted: " + JSON.stringify(j));
-  // (CoCalc's purge also ended RS3's sessions, sharing's part: its account object is asked directly)
-  const en3 = await acctNs.get(acctNs.idFromName("acct:" + hashOf(RS3))).enable({ account: RS3, hash: hashOf(RS3) });
-  ok(en3?.error?.code === "forbidden" && /deleted/.test(en3.error.message ?? ""), "and it stays deleted: turning sync on is still refused, \"this account was deleted\" (the admin purge's own guarantee, unchanged): " + JSON.stringify(en3));
+  // (R-3, N-2, an account never on and one CoCalc's purge deleted were the signed reset's own answers: removed with it)
 }
 
 // ---- a reviewer's slice-4 findings (CORR-5E2-1..3)
 {
   const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
-  // CORR-5E2-3: a fetch of the limits, held while a newer notice lands, doesn't undo it
+  // (CORR-5E2-3, a fetch of the limits held while a newer CoCalc plan notice landed, went with the notice)
   const sf = await signIn(F);
   await post(sf, "/api/sync/v1/enable", {});
-  ok((await put(sf, Buffer.from("f"))).status === 201, "(F's limits cached: issued 10, 1,000 bytes)");
-  await new Promise((r) => setTimeout(r, 1200)); // (the cache is old: the next upload fetches)
-  await setPlan(F, { ...sync(1000, 1 << 20), issued: 15 });
-  await holdPlan(F, true);
-  const upload = put(sf, Buffer.alloc(500, 5));
-  await new Promise((r) => setTimeout(r, 200));
-  const nb = JSON.stringify({ request_id: crypto.randomUUID(), account_id: F, issued: 20, limits: sync(1, 1 << 20) });
-  ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", nb)).json()).applied === true, "(a notice, issued 20: 1 byte, while the fetch waits)");
-  await holdPlan(F, false);
-  ok((await upload).status === 507, "the fetch's older answer doesn't stand: the upload meets the notice's 1-byte limit (CORR-5E2-3)");
   // CORR-5E2-1: a purge while F's first document is being made
-  // (F's limit is 1 byte now; a document needs room for its 4 KiB of meta first, r9 §5.7, so F gets room again)
-  await setPlan(F, sync(1 << 20, 1 << 20));
-  ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: F, issued: Date.now(), limits: sync(1 << 20, 1 << 20) }))).json()).applied === true, "(F: room for a document again)");
+  // (F's plan has 1,000 bytes; a document needs room for its 4 KiB of meta first, r9 §5.7, so F gets room)
+  ok((await replan(F, sync(1 << 20, 1 << 20)))?.storage_bytes === 1 << 20, "(F: room for a document)");
   const acctF = acctNs.get(acctNs.idFromName("acct:" + hashOf(F)));
   const sxf = await socket(sf);
   await hello(sxf, "device-f-purge01");
@@ -2218,13 +2026,14 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await acctE.setFailRecord({ on: false });
   ok(await until(async () => (await acctE.lifecycle())?.record_pending === false, 10000), "D1 recovers: the record is written at its next attempt");
   ok((await rowOf(E))?.state === "purged" && (await rowOf(E))?.generation === 14 && (await acctE.lifecycle())?.meta_rows === 1, "D1's row of 14 is purged; the tombstone holds only retired");
-  // CoCalc's purge of an account with no storage: every generation the object retired is purged in D1,
-  // and nothing more (a stray row left active, as a lost write would leave it)
+  // a purge of an account with no storage ("Delete my synced data" of its last generation, again): every generation the
+  // object retired is purged in D1, and nothing more (a stray row left active, as a lost write would leave it)
   await db.prepare("UPDATE sync_accounts SET state = 'active' WHERE account_hash = ?1").bind(hashOf(E)).run();
-  const ridE = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: E, request_id: ridE }))).status === 202, "(CoCalc purges E, which holds nothing)");
+  const dE = await post(seE, "/api/sync/v1/delete", { confirm: "delete", generation: 14 });
+  const dEB = await dE.json();
+  ok(dE.status === 202 && dEB.state === "none" && dEB.retired === 14, "(E: Delete my synced data again, though it holds nothing: none, retired 14)");
   const regE6 = await rowOf(E);
-  ok(regE6?.state === "purged" && regE6.generation === 14 && regE6.request_id === ridE, "the account object answers none, retired 14: D1's row of 14 is purged, under CoCalc's request id");
+  ok(regE6?.state === "purged" && regE6.generation === 14 && regE6.request_id === dEB.request_id, "the account object answers none, retired 14: D1's row of 14 is purged, under that request's id");
 
   // CORR-A62-1: I's first enable is answered (generation 1, registering) and held before D1; a delete; the held registration arrives last
   const si = await signIn(I);
@@ -2243,24 +2052,22 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
     "the held registration, arriving after, is refused as retired, and the row it made is marked purged; no write is taken (CORR-A62-1)");
   const enI = await (await post(si, "/api/sync/v1/enable", {})).json();
   ok(enI.generation === 2 && enI.state === "active" && (await rowOf(I))?.generation === 2 && (await put(si, Buffer.from("I's file, generation 2"))).status === 201, "a fresh enable makes generation 2, which takes writes");
-  // K: a registration held while CoCalc purges the account, and resumed during the purge, then again after it
+  // K: a registration held while the account's synced data is deleted ("Delete my synced data" of the generation it
+  // registers), and resumed during the deletion, then again after it
   const sk = await signIn(K);
   const acctK = acctNs.get(acctNs.idFromName("acct:" + hashOf(K)));
   ok((await (await post(sk, "/api/sync/v1/enable", {})).json()).held === 1, "(K's first enable: generation 1, held before D1)");
   await acctK.holdPurge({ on: true });
-  const ridK = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: K, request_id: ridK }))).status === 202 && (await acctK.lifecycle())?.state === "deleting", "(CoCalc purges K while it registers: the account object, not D1, has it)");
+  ok((await post(sk, "/api/sync/v1/delete", { confirm: "delete", generation: 1 })).status === 202 && (await acctK.lifecycle())?.state === "deleting", "(K: Delete my synced data while it registers: the account object, not D1, has it)");
   const midK = await resume(K, 1);
   const midKB = await midK.json();
   const regMidK = await rowOf(K);
   ok(midK.status === 409 && midKB.error === "deleting" && regMidK?.generation === 1, "the held registration, resumed during the purge, is refused (deleting): its row exists, and nothing is taken");
   await acctK.holdPurge({ on: false });
   ok(await until(async () => (await rowOf(K))?.state === "purged"), "the purge's record, from the tombstone, marks that row purged");
-  const stK = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridK}`);
-  ok(stK.status === 200 && (await stK.json()).state === "purged", "and CoCalc's status finds it by its own request id");
   const lastK = await resume(K, 1);
   const regLastK = await rowOf(K);
-  ok(lastK.status === 409 && regLastK?.state === "purged" && regLastK.generation === 1 && [401, 403].includes((await put(sk, Buffer.from("K's file"))).status), "the same registration once more, after: D1 stays purged, nothing is taken (the purge signed K out too)");
+  ok(lastK.status === 409 && regLastK?.state === "purged" && regLastK.generation === 1 && [401, 403].includes((await put(sk, Buffer.from("K's file"))).status), "the same registration once more, after: D1 stays purged, nothing is taken");
   // the guards on late D1 writes, staged with D1 answers held at the Worker (a reviewer's staging of item 11)
   const gateSet = (name, on) => fetchAt(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
   const sl = await signIn(L);
@@ -2304,133 +2111,9 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(nd1.record_pending && nd1.record_calls - nd0.record_calls <= 3 && nd1.record_tries >= nd0.record_tries && nd1.record_calls - nd0.record_calls === nd1.record_tries - nd0.record_tries && nd1.alarm !== null && nd1.alarm >= nd1.record_retry_at - 5, "with no D1 bound, an alarm doesn't re-arm at once: at most a backed-off attempt or two in a second, the alarm at the record's retry: " + JSON.stringify([nd1.record_calls - nd0.record_calls, nd1.record_tries]));
   await acctL.setNoDb({ on: false });
   ok(await until(async () => (await acctL.lifecycle())?.record_pending === false && (await rowOf(L))?.state === "purged"), "once D1 is bound again, the record is written at its next attempt");
-  // CORR-BF3-1 (a reviewer's trace): a self-delete's record fails; the next generation, made in the account
-  // object but never in D1, is purged by CoCalc; the coalesced record then still answers CoCalc's id
-  ok((await (await post(sl, "/api/sync/v1/enable", {})).json()).generation === 4, "(L: generation 4)");
-  await acctL.setFailRecord({ on: true });
-  ok((await post(sl, "/api/sync/v1/delete", { confirm: "delete", generation: 4 })).status === 202 && (await until(async () => (await acctL.lifecycle())?.state === null && (await acctL.lifecycle())?.retired === 4)), "(4 is deleted by its owner; D1's record fails: the row says deleting, under the self id)");
-  ok((await acctL.enable({ account: L, hash: hashOf(L) }))?.ok?.state === "registering", "(the account object makes 5, registering; it never reaches D1)");
-  const ridL = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: L, request_id: ridL }))).status === 202 && (await until(async () => (await acctL.lifecycle())?.retired === 5)), "(CoCalc purges L: 5 is deleted, and the account fenced)");
-  await acctL.setFailRecord({ on: false });
-  ok(await until(async () => (await acctL.lifecycle())?.record_pending === false), "(the coalesced record is written)");
-  const stL = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridL}`);
-  const stLB = await stL.json();
-  const rowL = await rowOf(L);
-  ok(stL.status === 200 && stLB.state === "purged" && rowL?.state === "purged" && rowL.generation === 4, "CoCalc's status finds its request by its own id though its generation never reached D1; the row stays at 4 (CORR-BF3-1): " + JSON.stringify([stL.status, rowL]));
-  const ridL2 = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: L, request_id: ridL2 }))).status === 202, "(CoCalc purges L again, with a new id: the object holds nothing)");
-  const stL2 = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridL2}`);
-  ok(stL2.status === 200 && (await stL2.json()).state === "purged", "a repeated purge, answered none, is found by its own id too, though the row was purged already");
-  // CORR-1C2-1: each request keeps its own receipt; a later one, or a retry, changes no other's
-  const stL1b = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridL}`);
-  ok(stL1b.status === 200 && (await stL1b.json()).state === "purged", "the earlier request, polled after the later one, is still found: 200 purged (CORR-1C2-1)");
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: L, request_id: ridL }))).status === 202, "(CoCalc retries the first request, same id)");
-  const [stR, stR2] = await Promise.all([signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridL}`), signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridL2}`)]);
-  const stRB = await stR.json();
-  ok(stR.status === 200 && stRB.state === "purged" && stR2.status === 200 && (await stR2.json()).state === "purged", "a retry answers its own receipt, and the later request's is untouched");
-  const rcpt = await db.prepare("SELECT request_id, state FROM sync_admin_requests WHERE account_hash = ?1 ORDER BY created").bind(hashOf(L)).all();
-  ok(rcpt.results.length === 2 && rcpt.results.every((x) => x.state === "purged"), "one receipt per request id, a retry adding none: " + JSON.stringify(rcpt.results));
-  // their lifetime: pruned by the daily job once past it (test: 2 s after finishing; 30 days deployed)
-  // (aged deterministically: finished 100 s ago, well past the test's 2 s lifetime)
-  await db.prepare("UPDATE sync_admin_requests SET finished = finished - 100 WHERE account_hash = ?1").bind(hashOf(L)).run();
-  const invL = await (await fetchAt(SITE, "/__test/inventory", {})).text();
-  ok((await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridL}`)).status === 404 && (await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridL2}`)).status === 404 && (await db.prepare("SELECT COUNT(*) AS n FROM sync_admin_requests WHERE account_hash = ?1").bind(hashOf(L)).first()).n === 0, "past their polling lifetime, the daily job prunes the receipts " + JSON.stringify([Math.floor(Date.now() / 1000), (await db.prepare("SELECT * FROM sync_admin_requests WHERE account_hash = ?1").bind(hashOf(L)).all()).results, await invL]));
-  // CORR-E0D-1: a request id names one account for good. O's purge is held (deleting, its file still
-  // there); CoCalc's same id for another account, P, is refused before anything changes
-  const bkt = await mf.getR2Bucket("SHARE_BUCKET", "sync");
-  const so = await signIn(O);
-  const acctO = acctNs.get(acctNs.idFromName("acct:" + hashOf(O)));
-  const acctP = acctNs.get(acctNs.idFromName("acct:" + hashOf(P)));
-  ok((await post(so, "/api/sync/v1/enable", {})).status === 200 && (await put(so, Buffer.from("O's file"))).status === 201, "(O: on, with a file)");
-  await acctO.holdPurge({ on: true });
-  const ridO = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: O, request_id: ridO }))).status === 202 && (await acctO.lifecycle())?.state === "deleting", "(CoCalc purges O, request R: held, deleting)");
-  const cross = await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: P, request_id: ridO }));
-  const crossB = await cross.json();
-  const rcO = await db.prepare("SELECT account_hash, state FROM sync_admin_requests WHERE request_id = ?1").bind(ridO).first();
-  const stO = await (await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridO}`)).json();
-  const lcP = await acctP.lifecycle();
-  ok(cross.status === 409 && crossB.error === "conflict" && rcO?.account_hash === hashOf(O) && rcO.state === "deleting" && stO.state === "deleting" && lcP?.deleted === false && (await bkt.list({ prefix: `s/${hashOf(O).slice(0, 32)}/` })).objects.length > 0,
-    "the same id for another account is refused (409) before its account object is asked: R's receipt still names O, deleting, and O's file is still there (CORR-E0D-1): " + JSON.stringify([cross.status, rcO, stO.state, lcP]));
-  await acctO.holdPurge({ on: false });
-  ok(await until(async () => (await (await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridO}`)).json()).state === "purged") && (await bkt.list({ prefix: `s/${hashOf(O).slice(0, 32)}/` })).objects.length === 0, "and R completes only when O's own purge does, its file gone");
-  // LIMIT-233-1: every purge is admitted (sharing's deletion never waits on sync); the receipts are
-  // bounded by total: at most 8 an account, a new id evicting the oldest, and none for an account that
-  // never synced
+  // (CORR-BF3-1, CORR-1C2-1, CORR-E0D-1, LIMIT-233-1, CORR-5D0-1 and CORR-E9C-1 were CoCalc's signed purge: its request
+  // ids, receipts and status route, removed.  Receipts already stored are still pruned by the daily job:)
   const nowS = () => Math.floor(Date.now() / 1000);
-  const ridsL = [];
-  for (let i = 0; i < 10; i++) {
-    const id = crypto.randomUUID();
-    ridsL.push(id);
-    ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: L, request_id: id }))).status === 202, `(CoCalc purges L again, request ${i + 1} of 10: admitted)`);
-  }
-  const keptL = (await db.prepare("SELECT request_id FROM sync_admin_requests WHERE account_hash = ?1").bind(hashOf(L)).all()).results.map((x) => x.request_id);
-  const stFirst = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridsL[0]}`);
-  const stLast = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridsL[9]}`);
-  ok(keptL.length === 8 && ridsL.slice(2).every((id) => keptL.includes(id)) && stFirst.status === 404 && stLast.status === 200, "10 requests for one account: all admitted, the newest 8 receipts kept, the oldest evicted: " + keptL.length);
-  const ridRetry = ridsL[5];
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: L, request_id: ridRetry }))).status === 202 && (await db.prepare("SELECT COUNT(*) AS n FROM sync_admin_requests WHERE account_hash = ?1").bind(hashOf(L)).first()).n === 8 && (await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridsL[2]}`)).status === 200, "a retried id evicts nothing");
-  const ridP = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: P, request_id: ridP }))).status === 202 && (await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridP}`)).status === 404 && (await db.prepare("SELECT COUNT(*) AS n FROM sync_admin_requests WHERE account_hash = ?1").bind(hashOf(P)).first()).n === 0 && (await acctP.lifecycle())?.deleted === true,
-    "an account that never synced is purged (and fenced), and keeps no receipt");
-  // CORR-5D0-1: the status names the account, and the account object answers whenever no receipt says
-  // purged: certain for every case the adapter meets
-  const status = async (rid, acct) => { const r = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${rid}${acct ? "/" + acct : ""}`); return [r.status, await r.json()]; };
-  const [sP, bP] = await status(ridP, P);
-  ok(sP === 200 && bP.state === "never_synced" && bP.source === "account", "never synced: 200 never_synced, from the account object (done: nothing to wait for): " + JSON.stringify(bP));
-  const [sE0, bE0] = await status(ridsL[0], L);
-  ok(sE0 === 200 && bE0.state === "purged" && bE0.source === "account", "completed, then its receipt evicted: 200 purged, from the account object: " + JSON.stringify(bE0));
-  const [sNo, bNo] = await status(crypto.randomUUID(), crypto.randomUUID());
-  ok(sNo === 404 && bNo.state === "not_requested", "an account no CoCalc purge has reached: 404 not_requested (send it again), never done");
-  const [sX] = await status(ridsL[3], P);
-  ok(sX === 409, "a request id asked about under another account: 409");
-  // the object can't be reached: nothing recorded, 503 for CoCalc to send it again; no receipt left
-  const ridRF = crypto.randomUUID();
-  const rf = await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: RF, request_id: ridRF }));
-  ok(rf.status === 503 && (await rf.json()).error === "busy" && (await db.prepare("SELECT COUNT(*) AS n FROM sync_admin_requests WHERE account_hash = ?1").bind(hashOf(RF)).first()).n === 0 && (await status(ridRF, RF))[0] === 404,
-    "a purge whose account object can't be reached answers 503, keeps no receipt, and its status is 404 not_requested");
-  // pending, then evicted: Q's purge is held; 8 more ids evict R's receipt; the account object still says deleting
-  const sq = await signIn(Q);
-  const acctQ = acctNs.get(acctNs.idFromName("acct:" + hashOf(Q)));
-  ok((await post(sq, "/api/sync/v1/enable", {})).status === 200 && (await put(sq, Buffer.from("Q's file"))).status === 201, "(Q: on, with a file)");
-  await acctQ.holdPurge({ on: true });
-  const ridQ = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: Q, request_id: ridQ }))).status === 202 && (await status(ridQ, Q))[1].state === "deleting", "(CoCalc purges Q, request R, held: deleting)");
-  for (let i = 0; i < 8; i++) await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: Q, request_id: crypto.randomUUID() }));
-  const [sQ, bQ] = await status(ridQ, Q);
-  const rcQ = await db.prepare("SELECT 1 AS x FROM sync_admin_requests WHERE request_id = ?1").bind(ridQ).first();
-  ok(rcQ === null && sQ === 200 && bQ.state === "deleting" && bQ.source === "account", "pending, then its receipt evicted: still 200 deleting, from the account object, never done: " + JSON.stringify(bQ));
-  await acctQ.holdPurge({ on: false });
-  ok(await until(async () => (await status(ridQ, Q))[1].state === "purged"), "and purged once the account object is done");
-  // CORR-E9C-1: one new id for two accounts at once, both past the point a read would have been; the id
-  // is bound before any account object acts, so the one refused is never touched
-  const ss1 = await signIn(S1);
-  const acctS1 = acctNs.get(acctNs.idFromName("acct:" + hashOf(S1)));
-  const acctS2 = acctNs.get(acctNs.idFromName("acct:" + hashOf(S2)));
-  ok((await post(ss1, "/api/sync/v1/enable", {})).status === 200 && (await put(ss1, Buffer.from("S1's file"))).status === 201, "(S1: on, with a file)");
-  const race = async (first, second) => {
-    await gateSet("purge-bound", true);
-    const rid = crypto.randomUUID();
-    const p1 = signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: first, request_id: rid }));
-    await new Promise((r) => setTimeout(r, 150));
-    const p2 = signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: second, request_id: rid }));
-    await new Promise((r) => setTimeout(r, 300));
-    await gateSet("purge-bound", false);
-    return [await p1, await p2];
-  };
-  // (1) never-synced S2 binds the id first; S1, with a file, is refused and never touched
-  const [r1a, r1b] = await race(S2, S1);
-  const l1S1 = await acctS1.lifecycle();
-  ok(r1a.status === 202 && r1b.status === 409 && (await acctS2.lifecycle())?.deleted === true && l1S1?.deleted === false && l1S1.state === "active" && (await put(ss1, Buffer.from("S1's file, still on"))).status === 201,
-    "one new id for two accounts at once, both held after binding: the second (S1, with data) gets 409, its account object untouched, still on and taking writes (CORR-E9C-1): " + JSON.stringify({ a: r1a.status, b: r1b.status, l1S1 }));
-  // (2) S1 binds a new id first; never-synced S3 is refused, and not fenced either
-  const S3 = "f6f6f6f6-f6f6-4f6f-8f6f-f6f6f6f6f6f6";
-  const acctS3 = acctNs.get(acctNs.idFromName("acct:" + hashOf(S3)));
-  const [r2a, r2b] = await race(S1, S3);
-  ok(r2a.status === 202 && r2b.status === 409 && (await acctS1.lifecycle())?.deleted === true && (await acctS3.lifecycle())?.deleted === false,
-    "and the other way round: a never-synced account refused (409) is not fenced: " + JSON.stringify({ a: r2a.status, b: r2b.status, s3: await acctS3.lifecycle() }));
-  await db.prepare("DELETE FROM sync_admin_requests WHERE account_hash = ?1").bind(hashOf(L)).run();
   // the prune drains a backlog beyond one run's capacity (test: 2 kinds x 3 pages x 50 = 300 a run)
   await new Promise((r) => setTimeout(r, 1100));
   await (await fetchAt(SITE, "/__test/inventory", {})).text(); // (whatever is due now goes first)
@@ -2443,28 +2126,17 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
     runsP.push([r.pruned, await seedLeft()]);
   }
   ok(runsP.every(([n]) => n <= 300) && runsP[0][0] === 300 && runsP[2][1] === 0, "a backlog of 800 expired receipts drains in 3 runs, at most 300 each: " + JSON.stringify(runsP));
-  // each prune and the cap's count use their own index
+  // each prune uses its own index
   const plan = async (sql, ...b) => JSON.stringify((await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(...b).all()).results.map((r) => r.detail));
   const pDone = await plan("SELECT request_id FROM sync_admin_requests WHERE state = 'purged' AND finished < ?1 LIMIT ?2", 1, 1);
   const pOpen = await plan("SELECT request_id FROM sync_admin_requests WHERE state = 'deleting' AND created < ?1 LIMIT ?2", 1, 1);
-  const pAcct = await plan("SELECT request_id FROM sync_admin_requests WHERE account_hash = ?1 ORDER BY rowid DESC LIMIT -1 OFFSET 7", "x");
-  ok(pDone.includes("sync_admin_requests_finished") && pOpen.includes("sync_admin_requests_open") && pAcct.includes("sync_admin_requests_account") && !/SCAN sync_admin_requests(?! USING)/.test(pDone + pOpen + pAcct), "the query plans use their indexes, no table scan: " + [pDone, pOpen, pAcct].join(" | "));
-  // an account with no row at all: N registers in the account object only; CoCalc purges it; its
-  // receipt is completed by the record, though no row ever existed
-  const acctN = acctNs.get(acctNs.idFromName("acct:" + hashOf(N)));
-  ok((await acctN.enable({ account: N, hash: hashOf(N) }))?.ok?.state === "registering" && (await rowOf(N)) === null, "(N: generation 1, registering, no row)");
-  const ridN = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: N, request_id: ridN }))).status === 202 && (await until(async () => (await acctN.lifecycle())?.state === null && (await acctN.lifecycle())?.record_pending === false)), "(CoCalc purges N)");
-  const stN = await signedGet(PURGE_KEY, `/api/admin/sync-purge/${ridN}`);
-  // (the body read at once, before another call to the Worker)
-  const stNB = await stN.json();
-  const rowN = await rowOf(N);
-  ok(stN.status === 200 && stNB.state === "purged" && rowN === null, "CoCalc's status finds it by its receipt: purged, with no row ever made");
-  // CORR-B92-1: CoCalc's purge leaves the account deleted for good, storage or none: an enable or a
-  // request already past its session check (a reviewer's probe) is refused when it arrives
+  ok(pDone.includes("sync_admin_requests_finished") && pOpen.includes("sync_admin_requests_open") && !/SCAN sync_admin_requests(?! USING)/.test(pDone + pOpen), "the query plans use their indexes, no table scan: " + [pDone, pOpen].join(" | "));
+  // CORR-B92-1: an admin purge (kind admin: CoCalc's signed purge, removed; an account object already in that state, as
+  // the RPC makes it here, keeps it) leaves the account deleted for good, storage or none: an enable or a request
+  // already past its session check (a reviewer's probe) is refused when it arrives
   const sm = await signIn(M);
   const acctM = acctNs.get(acctNs.idFromName("acct:" + hashOf(M)));
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: M, request_id: crypto.randomUUID() }))).status === 202, "(CoCalc purges M, which never synced)");
+  ok((await acctM.purge({ request_id: crypto.randomUUID(), kind: "admin" }))?.state === "none", "(an admin purge of M, which never synced)");
   const lcM = await acctM.lifecycle();
   const lateEnM = await acctM.enable({ account: M, hash: hashOf(M) });
   const lateResM = await acctM.reserve({ account: M, sha256: sha(Buffer.from("m")), ct_sha256: sha(Buffer.from("m")), size: 1 });
@@ -2474,7 +2146,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const acctB = acctNs.get(acctNs.idFromName("acct:" + hashOf(B)));
   const lateEnB = await acctB.enable({ account: B, hash: hashOf(B) });
   const lateConfB = await acctB.confirm({ account: B, generation: 2 });
-  ok((await acctB.lifecycle())?.deleted === true && lateEnB?.error?.code === "forbidden" && lateConfB?.error?.code === "forbidden" && (await acctB.lifecycle())?.state === null, "an account CoCalc deleted with storage keeps the fence through its tombstone: a late enable or confirm is refused");
+  ok((await acctB.lifecycle())?.deleted === true && lateEnB?.error?.code === "forbidden" && lateConfB?.error?.code === "forbidden" && (await acctB.lifecycle())?.state === null, "an account deleted by an admin purge with storage keeps the fence through its tombstone: a late enable or confirm is refused");
   // and a fresh object is left alone, whatever its account
   const fresh = `s/${hashOf(G).slice(0, 32)}/${"c".repeat(36)}`;
   await bucket.put(fresh, "fresh");
@@ -2579,9 +2251,8 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const syIn = await put(st2, Buffer.from("1"));
   ok(shIn.status === 413 && syIn.status === 507, "with sync in the ceiling, sharing refuses even one byte (its check is already over, never wrapped), and so do sync's files: " + JSON.stringify([shIn.status, syIn.status]));
   // T2: a downgrade below what is held refuses growth and deletes nothing
-  // (as a plan source would: its plan and its notice both say 5,000)
-  await setPlan(T2, sync(5000, 1 << 20));
-  ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: T2, issued: Date.now(), limits: sync(5000, 1 << 20) }))).json()).applied === true, "(T2 downgraded to 5,000)");
+  // (as a plan source would: its plan says 5,000, asked again at once)
+  ok((await replan(T2, sync(5000, 1 << 20)))?.storage_bytes === 5000, "(T2 downgraded to 5,000)");
   const after = await s2.ask(batch(docT2, 1, [[okT2 + 1, pid(okT2 + 1, "clientT2CE"), [pid(okT2, "clientT2CE")], "e"]]));
   const pulled = await s2.ask({ t: "pull", doc: docT2, epoch: 1, after: 0 });
   ok(after?.code === "storage_full" && (await acctT2.budget()).documents === t2Documents && (pulled?.items?.length ?? 0) === okT2, "after the downgrade, a new batch is refused and nothing is deleted: the document still reads in full");
@@ -2680,8 +2351,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   // (and a second upload's raise queued behind it, with the limit as it was when it asked)
   const pr2b = acctU2.reserve({ account: U2, sha256: sha(Buffer.from("u2 raise, queued")), ct_sha256: sha(Buffer.from("u2 raise, queued")), size: 4000 });
   await new Promise((r) => setTimeout(r, 200));
-  await setPlan(U2, sync(0, 1 << 20));
-  ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: U2, issued: Date.now(), limits: sync(0, 1 << 20) }))).json()).applied === true, "(meanwhile, a downgrade to 0)");
+  ok((await replan(U2, sync(0, 1 << 20)))?.storage_bytes === 0, "(meanwhile, a downgrade to 0)");
   await gs("claim-raise-answer", false);
   const rr2 = await pr2;
   const rr2b = await pr2b;
@@ -2706,8 +2376,7 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await gs("claim-raise-answer", true);
   const prv = acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 raise")), ct_sha256: sha(Buffer.from("v1 raise")), size: 5000 });
   ok(await until(async () => (await claimOf(V1)) >= 5000), "(the raise's statement ran in D1: its answer held)");
-  await setPlan(V1, sync(0, 1 << 20));
-  ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now(), limits: sync(0, 1 << 20) }))).json()).applied === true, "(meanwhile, a downgrade to 0)");
+  ok((await replan(V1, sync(0, 1 << 20)))?.storage_bytes === 0, "(meanwhile, a downgrade to 0)");
   await acctV1.setFailClaim({ on: true });
   await gs("claim-raise-answer", false);
   const rv = await prv;
@@ -2719,17 +2388,15 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await acctV1.setFailClaim({ on: false });
   ok(await until(async () => (await claimOf(V1)) <= 1 && (await acctV1.budget()).claim <= 1 && (await acctV1.budget()).dirty === false), "with no further request, the alarm gives the unusable grant back, in D1 too (CORR-BDA-1): " + (await claimOf(V1)));
   // (and a lower limit alone: slack within 2 chunks of the old one, beyond 2 of the new, is given back)
-  await setPlan(V1, sync(10_000, 1 << 20));
-  await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now(), limits: sync(10_000, 1 << 20) }));
+  await replan(V1, sync(10_000, 1 << 20));
   const rv2 = await acctV1.reserve({ account: V1, sha256: sha(Buffer.from("v1 small")), ct_sha256: sha(Buffer.from("v1 small")), size: 100 });
   await acctV1.abandon({ id: rv2.ok.id });
-  // (until no alarm is pending at all: the upload's own end has passed, so only the notice can arm one)
+  // (until no alarm is pending at all: the upload's own end has passed, so only the plan change can arm one)
   ok(await until(async () => (await acctV1.budget()).alarm === null, 10_000), "(nothing pending: no alarm)");
   const slack = await claimOf(V1);
   ok(rv2?.ok?.id && slack >= 100 && slack <= 2 * 156, "(an unused claim of " + slack + ", within 2 chunks of 10,000: kept)");
-  await setPlan(V1, sync(1000, 1 << 20));
-  await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: V1, issued: Date.now() + 1, limits: sync(1000, 1 << 20) }));
-  ok(await until(async () => (await claimOf(V1)) <= 64), "a notice lowering the limit to 1,000 (chunk 64) has the alarm give back what is beyond 2 chunks of it, with no further request: " + (await claimOf(V1)));
+  await replan(V1, sync(1000, 1 << 20));
+  ok(await until(async () => (await claimOf(V1)) <= 64), "a plan lowering the limit to 1,000 (chunk 64) has the alarm give back what is beyond 2 chunks of it, with no further request: " + (await claimOf(V1)));
   // (the cache's refusal says it is temporary)
   const full1 = await s3u_full_probe();
   async function s3u_full_probe() {
@@ -2749,8 +2416,9 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
 
 // ---- after a membership ends (§6.2): read-only, then the purge at sync.retention_days, unless renewed
 {
-  const notice = (account, enabled, issued) => signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: account, issued, limits: plan(enabled) }));
-  const retentionOf = async (account) => { const r = await signedGet(LIMITS_KEY, `/api/admin/sync-retention/${account}`); return [r.status, await r.json()]; };
+  // (a membership's end or renewal: the account's plan changed and asked again at once, replan; where it stands, as /me says)
+  const notice = async (account, enabled) => (await replan(account, plan(enabled)))?.sync?.enabled === enabled;
+  const retentionOf = async (session) => (await (await fetchAt(SITE, "/api/share/me", { headers: { cookie: session } })).json()).sync_retention;
   const rowState = async (id) => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first())?.state;
   const bkt = await mf.getR2Bucket("SHARE_BUCKET", "sync");
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
@@ -2758,19 +2426,19 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   const sr1 = await signIn(R1);
   ok((await post(sr1, "/api/sync/v1/enable", {})).status === 200 && (await put(sr1, Buffer.from("R1's file"))).status === 201, "(R1: on, with a file)");
   const t1 = Date.now();
-  ok((await (await notice(R1, false, t1)).json()).applied === true, "(R1's membership ends: a notice, sync off)");
-  const [g1, b1] = await retentionOf(R1);
-  ok(g1 === 200 && b1.state === "readonly" && b1.readonly_since === t1 && b1.purge_after === t1 + 3000, "the account is read-only, its clock started at the notice's issue time, the deletion due retention_days later: " + JSON.stringify(b1));
+  ok(await notice(R1, false), "(R1's membership ends: its plan, sync off)");
+  const t1b = Date.now();
+  const b1 = await retentionOf(sr1);
+  ok(b1?.state === "readonly" && b1.readonly_since >= t1 && b1.readonly_since <= t1b && b1.purge_after === b1.readonly_since + 3000, "the account is read-only, its clock started when the plan changed, the deletion due retention_days later: " + JSON.stringify(b1));
   const x1 = await socket(sr1);
   await hello(x1, dev1);
   const rb = await x1.ask(batch("5151aaaa5151", 1, [[1, pid(1, "clientR1RO"), [], "edit"]], { kind: "board" }));
   const ru = await put(sr1, Buffer.from("R1, read-only"));
   ok(rb?.code === "readonly" && ru.status === 409, "every write is refused, readonly: a batch and an upload (" + rb?.code + ", " + ru.status + ")");
   const me1 = await (await fetchAt(SITE, "/api/share/me", { headers: { cookie: sr1 } })).json();
-  ok(me1.sync_retention?.purge_after === t1 + 3000, "and /me says when the synced data will be deleted");
-  await setPlan(R1, plan(true));
-  ok((await (await notice(R1, true, t1 + 1)).json()).applied === true, "(R1 renews, inside the window)");
-  const [, b1b] = await retentionOf(R1);
+  ok(me1.sync_retention?.purge_after === b1.purge_after, "and /me says when the synced data will be deleted");
+  ok(await notice(R1, true), "(R1 renews, inside the window)");
+  const b1b = await retentionOf(sr1);
   ok(b1b.state === "active" && b1b.readonly_since === null && b1b.purge_after === null && (await put(sr1, Buffer.from("R1, renewed"))).status === 201, "renewed inside the window: the clock ends, and writes go again");
   await new Promise((r) => setTimeout(r, 3500));
   ok((await acctNs.get(acctNs.idFromName("acct:" + hashOf(R1))).lifecycle())?.state === "active" && (await rowState(R1)) === "active", "past the old deadline, nothing was deleted");
@@ -2778,31 +2446,28 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   // R2: lapse past the window: the same purge as Delete my synced data
   const sr2 = await signIn(R2);
   ok((await post(sr2, "/api/sync/v1/enable", {})).status === 200 && (await put(sr2, Buffer.from("R2's file"))).status === 201, "(R2: on, with a file)");
-  await setPlan(R2, plan(false));
-  ok((await (await notice(R2, false, Date.now())).json()).applied === true, "(R2's membership ends)");
+  ok(await notice(R2, false), "(R2's membership ends)");
   ok(await until(async () => (await rowState(R2)) === "purged", 10_000), "past retention_days, the account object deletes its synced data, as Delete my synced data does");
   ok((await bkt.list({ prefix: `s/${hashOf(R2).slice(0, 32)}/` })).objects.length === 0 && (await acctNs.get(acctNs.idFromName("acct:" + hashOf(R2))).lifecycle())?.state === null, "nothing of R2's is left in R2, and its account object is a tombstone");
-  // R3: repeated and late notices neither reset the clock nor end it
+  // R3: the plan without sync again, later, doesn't reset the clock.  (A late CoCalc notice saying sync was back, issued
+  // before the lapse, was refused by its `issued`: that rule went with the notice)
   const sr3 = await signIn(R3);
   ok((await post(sr3, "/api/sync/v1/enable", {})).status === 200, "(R3: on)");
-  const t3 = Date.now();
-  await notice(R3, false, t3);
-  const again = await (await notice(R3, false, t3 + 500)).json();
-  const [, b3] = await retentionOf(R3);
-  ok(again.applied === true && b3.readonly_since === t3 && b3.purge_after === t3 + 3000, "a repeated notice, newer, doesn't reset the clock: readonly_since stays the first");
-  const late = await (await notice(R3, true, t3 - 1000)).json();
-  const [, b3b] = await retentionOf(R3);
-  ok(late.applied === false && b3b.state === "readonly" && b3b.readonly_since === t3, "a late notice (issued before the lapse) saying sync is back is not applied: still read-only, the same clock");
+  await notice(R3, false);
+  const b3a = await retentionOf(sr3);
+  await new Promise((r) => setTimeout(r, 500));
+  const again = await notice(R3, false);
+  const b3 = await retentionOf(sr3);
+  ok(again && b3a?.readonly_since > 0 && b3.readonly_since === b3a.readonly_since && b3.purge_after === b3a.readonly_since + 3000, "the plan without sync, asked again later, doesn't reset the clock: readonly_since stays the first: " + JSON.stringify([b3a, b3]));
   // R4: the clock at the boundary
   const sr4 = await signIn(R4);
   const acctR4 = acctNs.get(acctNs.idFromName("acct:" + hashOf(R4)));
   ok((await post(sr4, "/api/sync/v1/enable", {})).status === 200, "(R4: on)");
-  const t4 = Date.now();
-  await notice(R4, false, t4);
+  await notice(R4, false);
   // (the purge runs at the deadline plus a delay of 0 to an hour, a 24th of a day, fixed per account: never before)
   const pat = await acctR4.retentionPurgeAt();
-  const [, b4] = await retentionOf(R4);
-  ok(b4.purge_after === t4 + 3000 && pat >= b4.purge_after && pat < b4.purge_after + 1000 / 24, "the purge time is the deadline plus this account's delay, within an hour after it, never before; purge_after stays the deadline: " + JSON.stringify({ deadline: b4.purge_after, purge_at: pat }));
+  const b4 = await retentionOf(sr4);
+  ok(b4?.purge_after === b4.readonly_since + 3000 && pat >= b4.purge_after && pat < b4.purge_after + 1000 / 24, "the purge time is the deadline plus this account's delay, within an hour after it, never before; purge_after stays the deadline: " + JSON.stringify({ deadline: b4.purge_after, purge_at: pat }));
   const atDeadline = await acctR4.retainAt({ at: b4.purge_after - 1 });
   const before = await acctR4.retainAt({ at: pat - 1 });
   ok(atDeadline === "keep" && before === "keep" && (await acctR4.lifecycle())?.state === "readonly", "before the deadline, and one millisecond before the purge time: kept, read-only");
@@ -2845,13 +2510,8 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   ok(y2b.state === "readonly" && y2b.purge_after === y2a.purge_after, "renewed at the deadline exactly, its period omitted: the purge stands, the deadline unmoved (CORR-445-1)");
   const [y3a, y3b] = await lapseThen(Y3, plan(true, 90), 1);
   ok(y3b.state === "readonly" && y3b.purge_after === y3a.purge_after, "renewed 1 ms after it, with a longer period: the purge stands, the deadline unmoved");
-  // the clock rule: max(issued + retention_days, received + 14 days); a late notice never deletes without warning
-  const sy4 = await signIn(Y4);
-  ok((await post(sy4, "/api/sync/v1/enable", {})).status === 200, "(Y4: on)");
-  const recv = Date.now();
-  await notice(Y4, false, recv - 100 * 1000);
-  const [, b4b] = await retentionOf(Y4);
-  ok(b4b.state === "readonly" && b4b.readonly_since === recv - 100 * 1000 && b4b.purge_after >= recv + 1000 && b4b.purge_after < recv + 1000 + 2000, "a notice issued 100 days ago: the clock starts then, but the purge is no sooner than the floor after it arrived (14 days; 1 in tests): " + JSON.stringify(b4b));
+  // (the clock rule's floor, max(issued + retention_days, received + 14 days), was shown with a CoCalc notice issued 100
+  // days before it arrived: removed with the notice)
   // CORR-445-2: the plan is read before sync admits any write
   // and a plan without sync from the start isn't turned on at all: enable says so, and nothing is made
   const sx1 = await signIn(X1);
@@ -2892,16 +2552,13 @@ const signedGet = (key, path, ts = Math.floor(Date.now() / 1000)) => fetchAt(SIT
   await gz("claim-raise-answer", true);
   const prz = acctZ1.reserve({ account: Z1, sha256: sha(Buffer.from("z1 raise")), ct_sha256: sha(Buffer.from("z1 raise")), size: 40_000 });
   ok(await until(async () => ((await db.prepare("SELECT claim_bytes FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z1)).first())?.claim_bytes ?? 0) >= 40_000), "(the raise's statement ran in D1: its answer held)");
-  await setPlan(Z1, plan(false, 100));
   // (a 100-day retention: its deadline's alarm is far off, so only the grant's own can give it back soon)
-  ok((await (await signedPost(LIMITS_KEY, "/api/admin/limits", JSON.stringify({ request_id: crypto.randomUUID(), account_id: Z1, issued: Date.now(), limits: plan(false, 100) }))).json()).applied === true, "(meanwhile, the membership ends: sync off, storage_bytes unchanged)");
+  ok((await replan(Z1, plan(false, 100)))?.sync?.enabled === false, "(meanwhile, the membership ends: sync off, storage_bytes unchanged)");
   await gz("claim-raise-answer", false);
   const rz = await prz;
   const bz = await acctZ1.budget();
   ok(rz?.error?.code === "readonly" && bz.files === 0 && bz.alarm !== null && bz.alarm < Date.now() + 60_000, "the upload is refused readonly, nothing reserved, and the alarm is armed for the unused grant, not the deadline 100 days away: " + JSON.stringify({ r: rz?.error?.code, claim: bz.claim, alarm_in: bz.alarm - Date.now() }));
   ok(await until(async () => ((await db.prepare("SELECT claim_bytes FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z1)).first())?.claim_bytes ?? 0) <= 16_384), "with no further request, the alarm gives the grant back, to at most a chunk (CORR-AB4-1)");
-  const [g5, b5] = await retentionOf(crypto.randomUUID());
-  ok(g5 === 404, "CoCalc asking about an account that never synced: 404");
 }
 
 // ---- an op may name the folder it puts something in by its fid, `parent` (§3): checked for its form only,
@@ -3071,7 +2728,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const s4 = await signIn(ST4);
   [c, b] = await status(s4);
   await setPlan(ST4, sync(1 << 20, 1 << 20));
-  ok(b.available === false && b.reason === "cocalc_unreachable" && b.retry_after === 5000 && b.state === "off" && (await nothing(ST4)), "no plan to be had: cocalc_unreachable, with retry_after, nothing made: " + JSON.stringify(b));
+  ok(b.available === false && b.reason === "plan_unavailable" && b.retry_after === 5000 && b.state === "off" && (await nothing(ST4)), "no plan to be had: plan_unavailable, with retry_after, nothing made: " + JSON.stringify(b));
   await new Promise((r) => setTimeout(r, 600));
   [c, b] = await status(s4);
   ok(b.available === true, "and once there is a plan, after the moment it isn't asked: available");
@@ -3118,7 +2775,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const en6 = await post(s6, "/api/sync/v1/enable", {});
   await new Promise((r) => setTimeout(r, 600));
   polls.push((await status(s6))[1]);
-  ok(polls.every((x) => x.reason === "cocalc_unreachable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
+  ok(polls.every((x) => x.reason === "plan_unavailable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
     "8 statuses and an enable with no plan to be had, then one more status after the retry gate: each unreachable with retry_after, nothing made: " + JSON.stringify({ en: en6.status }));
   await new Promise((r) => setTimeout(r, 600));
   // and a status from another site is refused like every sync request
@@ -4311,12 +3968,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(JSON.stringify(ba) === JSON.stringify(bb) && bb.limits !== null && JSON.stringify(ra) === JSON.stringify(rb), "…and nothing changed: the stored plan, limits_rev, the caps, the claim, D1's row: " + JSON.stringify({ before: bb, after: ba }));
   const s3 = await signIn(SL3);
   const f3 = await stOf(s3);
-  ok(f3.read === "failed" && keyed(f3.b) && f3.b.limit_bytes === null && f3.b.used_bytes === null && f3.b.available === true && f3.b.state === "off" && f3.b.account === hashOf(SL3), "the sharing read fails, off (CoCalc's plan known): both null, available, off: " + JSON.stringify(f3.b));
+  ok(f3.read === "failed" && keyed(f3.b) && f3.b.limit_bytes === null && f3.b.used_bytes === null && f3.b.available === true && f3.b.state === "off" && f3.b.account === hashOf(SL3), "the sharing read fails, off (its plan known): both null, available, off: " + JSON.stringify(f3.b));
   ok(paired(a2.b) && paired(f2.b) && paired(f3.b) && Number.isSafeInteger(a2.b.limit_bytes), "(the pairing: the control's both numbers, the failures' both null)");
   // (no plan: the read isn't made at all, so the seam bound for SL4 is never reached)
   const s4 = await signIn(SL4);
   const f4 = await stOf(s4);
-  ok(f4.read === null && f4.b.reason === "cocalc_unreachable" && keyed(f4.b) && f4.b.limit_bytes === null && f4.b.used_bytes === null, "no plan known: both null, and the sharing read skipped (its seam never reached): " + JSON.stringify(f4.b));
+  ok(f4.read === null && f4.b.reason === "plan_unavailable" && keyed(f4.b) && f4.b.limit_bytes === null && f4.b.used_bytes === null, "no plan known: both null, and the sharing read skipped (its seam never reached): " + JSON.stringify(f4.b));
 
   // (4) the precondition
   const s5 = await signIn(SL5), s6 = await signIn(SL6);

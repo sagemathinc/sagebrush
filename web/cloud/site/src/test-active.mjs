@@ -6,7 +6,7 @@
 //   ACTIVE_CONTROL=none node …/test-active.mjs       the cases only
 // Each control is one fixed set of text substitutions (each asserted to match once) in a copy of the sources, built and
 // started afresh; the cases that fail must EQUAL its closed set.
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -22,7 +22,7 @@ const require = createRequire(join(web, "site", "package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 const SITE = "https://sagebrush.test", COCALC = "https://cocalc.test";
-const SECRET = "client-secret", SESSION_KEY = "session-key", PURGE_KEY = "purge-key";
+const SECRET = "client-secret", SESSION_KEY = "session-key";
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const b64url = (b) => Buffer.from(b).toString("base64url");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -70,7 +70,7 @@ async function start(script, dir) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
       ratelimits: { ACTIVE_LIMIT: { namespace_id: "9001", simple: { limit: 10, period: 60 } } },
-      bindings: { COCALC_ORIGIN: COCALC, COCALC_CLIENT_SECRET: SECRET, SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE, ADMIN_ACCOUNTS: ADMIN }, outboundService: cocalc }],
+      bindings: { SESSION_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE, ADMIN_ACCOUNTS: ADMIN }, outboundService: cocalc }],
   }));
   const db = await mf.getD1Database("SHARE_DB");
   // (the share database's migrations in order, core's and web/cloud/share's merged, with this run's copy of 0008)
@@ -186,13 +186,12 @@ async function cases() {
     await site("/__test/hold?on=0"); await pending; await sleep(400);
     const r = await row(ymd(T0), "account"); c("T-A3.self", r === null || r.first_day === 0, J(r)); }
 
-  // T-A3.admin (restated: an admin purge tombstones the account, which can't sign in again): after an admin purge, the
+  // T-A3.admin (restated: an admin purge tombstones the account, which can't sign in again): after an admin purge (one an
+  // older deployment recorded from CoCalc's signed call, which is gone; the scheduled job still runs it to its end), the
   // sign-in is refused and counts nothing
   { await wipe(); const a = randomUUID(); await setT(T0); await signIn(a);
-    const body = J({ account_id: a, request_id: randomUUID() }), ts = Math.floor(Date.now() / 1000);
-    const sig = "sha256=" + createHmac("sha256", PURGE_KEY).update(`${ts}\nPOST\n/api/admin/purge\n${body}`).digest("hex");
-    await dispatch(R.mf, SITE + "/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sig }, body });
-    for (let i = 0; i < 100 && (await R.db.prepare("SELECT 1 AS x FROM accounts WHERE account_id = ?1").bind(a).first()); i++) await sleep(50);
+    await R.db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(randomUUID(), sha("sagebrush-account\n" + a), a, Math.floor(Date.now() / 1000)).run();
+    for (let i = 0; i < 100 && (await R.db.prepare("SELECT 1 AS x FROM accounts WHERE account_id = ?1").bind(a).first()); i++) { await site("/__test/scheduled"); await sleep(50); }
     const before = await row(ymd(T0), "account");
     let refused = false; try { await signIn(a); } catch (e) { refused = /403/.test(String(e)); }
     const r = await row(ymd(T0), "account");

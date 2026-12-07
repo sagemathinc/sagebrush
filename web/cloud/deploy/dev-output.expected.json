@@ -1,5 +1,5 @@
 {
- "//": "The DEV site Build Output control data the automatic deploy accepts, compared EXACTLY (web/cloud/deploy/worker-config.mjs checkDevOutput): config.json, and worker.config.json as cf build --mode dev writes it with domains removed (stripDomains). A cloudflare.config.ts change that changes it needs a reviewed change here. Taken from the build-only run 40951971796 (cloud 54aa0429, core f08497cc); the env then changed by hand for WorkOS sign-in on DEV (AUTH_PROVIDER, AUTH_ENV, AUTH_ORIGIN and four WorkOS secrets in; CoCalc's origin, client secret, purge key and plan key out), checked against cf build --mode dev with checkDevOutput, the artifact as uploaded: cf build --mode dev, domains already stripped. b4a (remotes, inert) added REMOTE_RELAY, REMOTE_ACCOUNT, REMOTE_PREAUTH and the exports RemoteRelay and RemoteAccount by hand, in the same form as SYNC_DOC, SYNC_PREAUTH and SyncDoc; the next build-only run confirms them. b4b (remotes on, DEV) added REMOTE_CHAL_DERIVE and REMOTE_ACCOUNTS, text bindings, the same way. Release n19 (agents on, DEV) added SYNC_AGENT (text), SYNC_AGENT_FAIL (rate-limit, namespace 4107) and GRANT_TAG_KEY (secret, set by hand) the same way. The two sync ingress limits (SYNC_INGRESS_IP 4108, SYNC_ACCOUNT_INGRESS 4109) were added by hand with the cloudflare.config.ts change that binds them. The network relay's token route (DEV only) added RELAY_HMAC (secret, set by hand) and RELAY_EMAIL_DOMAIN (text) the same way, and Linux in a tab (/linux/, DEV only) LINUX_ASSETS (R2, the private bucket sagebrush-linux-dev). The signer origin added SIGNER_ORIGIN (text, DEV: https://keys-dev.sagebrush.space) without a change here; the deploy run 47136286685 (8396c4c8) stopped on it before any deploy, and its build (as uploaded) is exactly this file. Removing CoCalc's sign-in mode removed REMOTE_TIERS (text) by hand, with the cloudflare.config.ts change that unbinds it (the fixture under fixtures/dev-output the same way).",
+ "//": "The DEV site Build Output control data the automatic deploy accepts, compared EXACTLY (web/cloud/deploy/worker-config.mjs checkDevOutput): config.json, and worker.config.json as cf build --mode dev writes it with domains removed (stripDomains). A cloudflare.config.ts change that changes it needs a reviewed change here. Taken from the build-only run 40951971796 (cloud 54aa0429, core f08497cc); the env then changed by hand for WorkOS sign-in on DEV (AUTH_PROVIDER, AUTH_ENV, AUTH_ORIGIN and four WorkOS secrets in; CoCalc's origin, client secret, purge key and plan key out), checked against cf build --mode dev with checkDevOutput, the artifact as uploaded: cf build --mode dev, domains already stripped. b4a (remotes, inert) added REMOTE_RELAY, REMOTE_ACCOUNT, REMOTE_PREAUTH and the exports RemoteRelay and RemoteAccount by hand, in the same form as SYNC_DOC, SYNC_PREAUTH and SyncDoc; the next build-only run confirms them. b4b (remotes on, DEV) added REMOTE_CHAL_DERIVE and REMOTE_ACCOUNTS, text bindings, the same way. Release n19 (agents on, DEV) added SYNC_AGENT (text), SYNC_AGENT_FAIL (rate-limit, namespace 4107) and GRANT_TAG_KEY (secret, set by hand) the same way. The two sync ingress limits (SYNC_INGRESS_IP 4108, SYNC_ACCOUNT_INGRESS 4109) were added by hand with the cloudflare.config.ts change that binds them. The network relay's token route (DEV only) added RELAY_HMAC (secret, set by hand) and RELAY_EMAIL_DOMAIN (text) the same way, and Linux in a tab (/linux/, DEV only) LINUX_ASSETS (R2, the private bucket sagebrush-linux-dev). The signer origin added SIGNER_ORIGIN (text, DEV: https://keys-dev.sagebrush.space) without a change here; the deploy run 47136286685 (8396c4c8) stopped on it before any deploy, and its build (as uploaded) is exactly this file. Removing CoCalc's sign-in mode removed REMOTE_TIERS (text) by hand, and removing CoCalc's signed admin calls SYNC_ADMIN_LIMIT (rate-limit, namespace 4102), with the cloudflare.config.ts changes that unbind them (the fixture under fixtures/dev-output the same way).",
  "config": {
   "buildContext": {
    "isPreview": false,
@@ -117,14 +117,6 @@
     "namespace": "4109",
     "simple": {
      "limit": 3000,
-     "period": 60
-    }
-   },
-   "SYNC_ADMIN_LIMIT": {
-    "type": "rate-limit",
-    "namespace": "4102",
-    "simple": {
-     "limit": 120,
      "period": 60
     }
    },

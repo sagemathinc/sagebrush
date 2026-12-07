@@ -45,7 +45,7 @@ const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).d
 const G3 = "6d6d6d6d-0013-4d6d-8d6d-6d6d6d6d6d13";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 // (SYNC_TEST_PIN_MS: the test entry's seams on, so the alarm gives back a claim's slack in 300 ms, not a minute)
-const shareBindings = { SYNC_TEST_PIN_MS: "1000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key" };
+const shareBindings = { SYNC_TEST_PIN_MS: "1000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const dir = mkdtempSync(join(tmpdir(), "sync-guard-"));
 const worker = (bindings) =>
   new Miniflare(convertV4MiniflareOptions({
@@ -57,7 +57,7 @@ const worker = (bindings) =>
       bindings,
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["guard.test/*"],
-      ratelimits: { SYNC_PREAUTH: { namespace_id: "1031", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81031", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91031", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1032", simple: { limit: 100000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1033", simple: { limit: 100000, period: 60 } } },
+      ratelimits: { SYNC_PREAUTH: { namespace_id: "1031", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81031", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91031", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1032", simple: { limit: 100000, period: 60 } } },
     }],
   }));
 // (D1 alone, on the same storage: no Durable Object runs, so nothing wakes while its table is moved)
