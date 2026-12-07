@@ -449,3 +449,26 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.equal(r("x=2", "try: print(eval('ｘʹ2'))\nexcept NameError: print('none')"), null);
   assert.equal(r("x=2", "print(__import__('__main__').__dict__['x'], x)"), null);
 });
+
+test("B1303 re-land: a var() call refuses renaming only where renaming reaches (the museum-tour board)", () => {
+  const cellsOf = (codes: string[], name: string) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has(name), reads: a.refs.has(name) }; });
+  // (f(x) = ... above both definitions of x: it keeps x, and the later R.<x> is renamed)
+  const museum = cellsOf(["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"], "x");
+  const r = renameRedefinitions(museum, "x", new Set(["x", "f", "R"]), "sage", "ʹ");
+  assert.ok(r, "renamed");
+  assert.deepEqual([...r!.keys()], ["c2"]);
+  // (below a definition, a cell that calls var('x') without defining it still refuses: B1303 review 6)
+  assert.equal(renameRedefinitions(cellsOf(["R.<x> = QQ[]", "f(x) = x^2", "R.<x> = QQ[]"], "x"), "x", new Set(["x", "f", "R"]), "sage", "ʹ"), null);
+});
+
+test("B1303 re-land: a name already written as the renamer would write a new one is in `taken`, not a refusal; one that only NFKC makes so refuses", () => {
+  const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i); return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+  // (the notebook's own names, as the scheduler gives them: every identifier written)
+  const taken = (codes: string[]) => new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_ʹ]*/gu)].map((m) => m[0])));
+  const a = ["x = 1", "x = 2", "print(x + xʹ20)"];
+  const r = renameRedefinitions(cellsOf(a), "x", taken(a), "python", "ʹ");
+  assert.ok(r, "renamed");
+  assert.equal(r!.get("c2"), "print(xʹ2 + xʹ20)");
+  const b = ["x = 1", "x = 2", "print(ｘʹ2)"];
+  assert.equal(renameRedefinitions(cellsOf(b), "x", taken(b), "python", "ʹ"), null);
+});
