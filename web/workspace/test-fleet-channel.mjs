@@ -29,7 +29,7 @@ const { responder } = makeNoise(nobleCrypto);
 const seen = [];
 // (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
 //  socket's close, never one left over from the row before)
-const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
+const files = { tree: new Map(), stages: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
 // ---- the host: one session per socket, after checking the open as the listener would
 const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
@@ -84,9 +84,26 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
             if (files.mode === "bad-utf8") { await st.send(Uint8Array.from([...core.enc(`{"id":${q.id},"ok":true,"result":"`), 0xff, ...core.enc(`"}`)])); continue; }
             const p = q.params ?? {};
             if (q.verb === "workspace.write") {
+              // (staged parts as the host's files provider takes them; "old-host" is a host from before them)
+              if (p.stage && files.mode === "old-host") { await answer({ ok: false, error: "bad_form" }); continue; }
+              const text = p.content.text ?? Buffer.from(p.content.base64, "base64").toString("latin1");
+              if (text.length > 512 * 1024) { await answer({ ok: false, error: "too_large", detail: { size: text.length, write_max: 512 * 1024 } }); continue; }
               const cur = files.tree.get(p.path);
+              if (p.stage && p.stage.part > 0) {
+                const g = files.stages.get(p.stage.id);
+                if (!g || g.next !== p.stage.part || p.base !== undefined) { await answer({ ok: false, error: "bad_form" }); continue; }
+                g.text += text; g.next++;
+                if (!p.stage.last) { await answer({ ok: true, result: { stage: p.stage.id, size: g.text.length, next: g.next } }); continue; }
+                files.stages.delete(p.stage.id);
+                if (cur?.revision !== g.base) { await answer({ ok: false, error: "conflict", detail: cur }); continue; }
+                const e = { path: p.path, kind: "file", size: g.text.length, mtime_ms: 1, revision: `r${++files.rev}`, text: g.text };
+                files.tree.set(p.path, e);
+                await answer({ ok: true, result: { ...e, text: undefined } });
+                continue;
+              }
               if (cur && p.base !== cur.revision) { await answer({ ok: false, error: "conflict", detail: cur }); continue; }
-              const e = { path: p.path, kind: "file", size: p.content.text.length, mtime_ms: 1, revision: `r${++files.rev}`, text: p.content.text };
+              if (p.stage && !p.stage.last) { files.stages.set(p.stage.id, { base: p.base, text, next: 1 }); await answer({ ok: true, result: { stage: p.stage.id, size: text.length, next: 1 } }); continue; }
+              const e = { path: p.path, kind: "file", size: text.length, mtime_ms: 1, revision: `r${++files.rev}`, text };
               files.tree.set(p.path, e);
               await answer({ ok: true, result: { ...e, text: undefined } });
             } else if (q.verb === "workspace.read") {
@@ -168,7 +185,7 @@ try {
     ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
     // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)
     const seedKept = await P.ev(`(async () => { const m = await import("/fleet-channel.js"); return Object.keys(m).sort(); })()`);
-    ok(JSON.stringify(seedKept) === '["HostFilesError","KERNEL_LANGS","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles, HostFilesError and KERNEL_LANGS only (nothing that holds a device key or a session)", seedKept);
+    ok(JSON.stringify(seedKept) === '["HOST_STAGE_MAX","HOST_WRITE_MAX","HostFilesError","KERNEL_LANGS","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles, HostFilesError, KERNEL_LANGS and the two write caps only (nothing that holds a device key or a session)", seedKept);
   }
   {
     // ---- the host's files (a remote view: sagebrush-agent's files provider protocol), from the page
@@ -213,6 +230,26 @@ try {
     files.mode = null;
     const r5 = await fx(`try { await f.call("workspace.write", { path: "/big", content: { text: "x".repeat(1100 * 1024) } }); return null; } catch (e) { return e.code; }`);
     ok(r5 === "too_large", "F-5: a request over the files stream's cap is refused before it is sent", r5);
+    // (staged writes: a file over the host's WRITE_MAX saved in parts, ruled for before the rehearsal)
+    files.seen.length = 0;
+    const big = `(() => { const u = new Uint8Array(512 * 1024 * 2 + 300); for (let i = 0; i < u.length; i++) u[i] = 97 + (i % 26); return u; })()`;
+    const r6 = await fx(`const w = await f.write("/big.txt", ${big}); return { size: w.size };`);
+    const want = Array.from({ length: 512 * 1024 * 2 + 300 }, (_, i) => String.fromCharCode(97 + (i % 26))).join("");
+    r6.same = files.tree.get("/big.txt")?.text === want;
+    const parts = files.seen.filter((q) => q.params?.path === "/big.txt" && q.verb === "workspace.write").map((q) => q.params.stage);
+    const oneId = parts.every((x) => x && x.id === parts[0].id && /^[A-Za-z0-9_-]{16,43}$/.test(x.id));
+    ok(r6.size === 512 * 1024 * 2 + 300 && r6.same && oneId && JSON.stringify(parts.map((x) => [x.part, x.last ?? false])) === "[[0,false],[1,false],[2,true]]" && files.seen.every((q) => JSON.stringify(q).length <= 1024 * 1024),
+      "F-7: a file over the host's write cap is saved in staged parts (0, 1, 2 last; one id; each request under the stream cap) and the host holds it whole", { r6, parts });
+    files.seen.length = 0;
+    const r7 = await fx(`const w0 = await f.write("/small.txt", new TextEncoder().encode("hi")); const w1 = await f.write("/small.txt", new TextEncoder().encode("hi again"), w0.revision);
+      let c = null; try { await f.write("/small.txt", new TextEncoder().encode("x")); } catch (e) { c = e.code; } return { size: w1.size, c };`);
+    ok(r7.size === 8 && r7.c === "conflict" && files.seen.every((q) => q.params?.stage === undefined), "F-8: a small file is one whole write (no stage), its base carried; a stale one is conflict", { r7 });
+    const r8 = await fx(`try { await f.write("/huge", new Uint8Array(64 * 1024 * 1024 + 1)); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    ok(r8?.code === "too_large" && /too large to save.*64\.0 MiB/.test(r8.message), "F-9: over the host's stage cap: too_large with a plain message, before anything is sent", r8);
+    files.mode = "old-host";
+    const r9 = await fx(`try { await f.write("/old.txt", ${big}); return null; } catch (e) { return { code: e.code, message: e.message }; }`);
+    files.mode = null;
+    ok(r9?.code === "too_large" && /too large to save.*limit is 0\.50 MiB/.test(r9.message) && !files.tree.has("/old.txt"), "F-10: a host from before staged writes: the save says plainly the file is too large (never a silent failure)", r9);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
