@@ -40,6 +40,28 @@ const FN = [
   ["lines-default", "plot (\\x,{\\x/5})"],
   ["tension1-fn", "plot[smooth, tension=1, domain=0:2, samples=5] (\\x,{\\x*\\x})"],
   ["scope-samples", "[domain=0:1, samples=3] plot[smooth] (\\x,{\\x})"],
+  // (domains a sample count doesn't divide evenly in binary: how many points TeX Live draws, and where the last is)
+  ["nd-01-s7", "plot[domain=0:1, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-01-s10", "plot[domain=0:1, samples=10] (\\x,{\\x*\\x/4})"],
+  ["nd-01-s25", "plot[domain=0:1, samples=25] (\\x,{\\x*\\x/4})"],
+  ["nd-010-s7", "plot[domain=0:10, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-010-s10", "plot[domain=0:10, samples=10] (\\x,{\\x*\\x/4})"],
+  ["nd-0314-s4", "plot[domain=0:3.14, samples=4] (\\x,{\\x*\\x/4})"],
+  ["nd-0314-s9", "plot[domain=0:3.14, samples=9] (\\x,{\\x*\\x/4})"],
+  ["nd-0314-s13", "plot[domain=0:3.14, samples=13] (\\x,{\\x*\\x/4})"],
+  ["nd-pm314-s7", "plot[domain=-3.14:3.14, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-pm314-s25", "plot[domain=-3.14:3.14, samples=25] (\\x,{\\x*\\x/4})"],
+  ["nd-007-s3", "plot[domain=0:0.7, samples=3] (\\x,{\\x*\\x/4})"],
+  ["nd-007-s25", "plot[domain=0:0.7, samples=25] (\\x,{\\x*\\x/4})"],
+  ["nd-123-s7", "plot[domain=1:2.3, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-m103-s7", "plot[domain=-1:0.3, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-m103-s9", "plot[domain=-1:0.3, samples=9] (\\x,{\\x*\\x/4})"],
+  ["nd-0471-s6", "plot[domain=0:4.71, samples=6] (\\x,{\\x*\\x/4})"],
+  ["nd-0628-s4", "plot[domain=0:6.28, samples=4] (\\x,{\\x*\\x/4})"],
+  ["nd-0628-s7", "plot[domain=0:6.28, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-10-s7", "plot[domain=1:0, samples=7] (\\x,{\\x*\\x/4})"],
+  ["nd-cos-0628-s9", "plot[smooth, domain=0:6.28, samples=9] (\\x,{cos(\\x r)})"],
+  ["nd-smooth-01-s7", "plot[smooth, domain=0:1, samples=7] (\\x,{\\x*\\x})"],
 ];
 for (const [id, p] of FN) PLOTS.push({ id: "fn-" + id, body: id === "scope-samples" ? `\\draw${p};` : `\\draw ${p};` });
 
@@ -54,6 +76,7 @@ export const FOREACH = [
   ["letters-down", "e,...,a"], ["plain-list", "1,2,4,8"], ["empty", ""], ["spaces", " 1 , 3 , ... , 9 "],
   ["unit-like", "0cm,1cm,...,3cm"], ["two-ranges", "1,...,3,10,...,12"], ["exp-step", "1,2,...,1"],
   ["frac-third", "0,0.333,...,1"], ["large-n", "1,...,40"],
+  ["two-ranges-b", "1,...,3,5,...,8"], ["two-ranges-c", "2,4,...,8,9,...,11"],
 ];
 
 // ---- BibTeX's plain style: groups, each a .bib and the keys cited, in order ("*": all)
