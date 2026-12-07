@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // lib/sympy: a subset of SymPy's interface over the symbolic engine.  The
 // expected lines are SymPy 1.14's own output for the same programs
@@ -147,6 +150,18 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
     "NotImplementedError",
     "",
   ].join("\n"));
+});
+
+test("sympy: a Matrix in a script named numpy.py: the facade never imports numpy for plain entries", () => {
+  // (a check for NumPy arrays among the entries that imported numpy loaded the script itself as numpy)
+  const dir = mkdtempSync(join(tmpdir(), "sympy-numpy-name-"));
+  try {
+    writeFileSync(join(dir, "numpy.py"), 'from sympy import Matrix\nif __name__ == "__main__":\n    print(Matrix([[1, 2], [3, 4]]))\n');
+    const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "numpy.py"], { cwd: dir, encoding: "utf8" });
+    assert.equal(out, "Matrix([[1, 2], [3, 4]])\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("sympy: jacobian's arguments checked as SymPy 1.14's: each a row or a column, an empty one refused", () => {
