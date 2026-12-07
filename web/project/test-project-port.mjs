@@ -163,6 +163,16 @@ function session(opts = {}) {
   ok((await s.req("rename", { from: "/course/hw1/b.txt", to: "/course/hw1/c.txt" })) === true, "a rename");
   ok(dec(s.fs.get("/course/hw1/c.txt")) === "b" && !s.fs.get("/course/hw1/b.txt"), "a pending file is pushed before its rename");
   ok((await s.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false })) === true && s.fs.trashed.includes("/course/hw1/a.txt"), "a removal is a move into Trash");
+  // a folder isn't moved or removed: the notebooks and hidden files in it would go too, unchecked
+  s.fs.put("/course/hw1/sub/inner.ipynb", "{}");
+  s.fs.put("/course/hw1/sub/.git/config", "x");
+  ok((await s.req("rename", { from: "/course/hw1/sub", to: "/course/hw1/sub2" })).error === "EACCES", "a folder's rename: EACCES (its notebooks and hidden files would move unchecked)");
+  ok((await s.req("remove", { path: "/course/hw1/sub", folder: null, recursive: true })).error === "EACCES", "a folder's recursive removal: EACCES");
+  ok((await s.req("remove", { path: "/course/hw1/sub", folder: true, recursive: false })).error !== undefined, "a folder's rmdir: refused");
+  ok(s.fs.get("/course/hw1/sub/inner.ipynb") && s.fs.get("/course/hw1/sub/.git/config") && !s.fs.trashed.includes("/course/hw1/sub"), "…nothing in it moved or trashed");
+  // a notebook's suffix in any case
+  ok((await s.writeAll("/course/hw1/X.IPYNB", "{}")).error === "EACCES", "X.IPYNB isn't written from Python (the suffix in any case)");
+  ok((await s.writeAll("/course/hw1/ipynb.txt", "ok")).error === undefined, "…while a name merely containing ipynb is");
   ok((await s.req("mkdir", { path: "/course/hw1/new", recursive: false })).error === "EACCES", "a new folder: EACCES, PermissionError in Python (the service has no mkdir yet)");
   ok((await s.req("mkdir", { path: "/course/hw1", recursive: true })) === true, "makedirs of a folder that is there: fine");
   // with the service's mkdir (asked of the facade): parents first, one at a time; only in the notebook's folder

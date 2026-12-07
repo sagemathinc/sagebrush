@@ -13,7 +13,8 @@
 //   read at (writeIfUnchanged), or an exclusive create for a new file: a file changed elsewhere meanwhile is never
 //   overwritten; the push is dropped and reported (`failed`), and Python's next read sees the project's file.  Each
 //   push that lands is reported (`wrote`), for the status line.  So a file written in many small pieces is sent once.
-// - Delete is a move into the project's Sagebrush Trash.  Folders can't be made through the service yet: mkdir of a
+// - Delete is a move into the project's Sagebrush Trash, of a file: a folder isn't moved or removed from Python (its
+//   hidden files and notebooks aren't all visible here, so they can't be checked).  Folders can't be made through the service yet: mkdir of a
 //   missing folder is refused as PermissionError (a write into an existing folder is fine).
 import { failureCode, type FileSync, type ListEntry } from "./file-sync";
 import type { FilePort } from "../shell/file-channel";
@@ -183,7 +184,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (!open) throw refuse("EBADF", p, "this session has ended");
     if (!within(p, writable)) throw refuse("EACCES", p, "Python writes to the project only in the notebook's folder");
     if (p.split("/").some((s) => s.startsWith("."))) throw refuse("EACCES", p, "a hidden path: Python doesn't change those in the project");
-    if (p.endsWith(".ipynb")) throw refuse("EACCES", p, "a notebook: edit it in its editor");
+    // (a notebook by its name's suffix, in any case: X.IPYNB opens as one too)
+    if (p.slice(p.lastIndexOf("/") + 1).toLowerCase().endsWith(".ipynb")) throw refuse("EACCES", p, "a notebook: edit it in its editor");
     const may = o.allowed ? o.allowed(p) : true;
     if (may !== true) throw refuse("EACCES", p, may);
   }
@@ -205,6 +207,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     });
     queue = next.catch(() => {});
     return next as any;
+  }
+
+  // A folder isn't moved or removed from Python: what is in it can't all be seen (the service lists no hidden paths), so
+  // its notebooks and hidden files would go with it unchecked.  Files are; a folder, in the file browser.
+  async function noFolder(p: string, what: string) {
+    if (pending.has(proj(p))) return;
+    const e = await stat(p);
+    if (e?.kind === "folder") throw refuse("EACCES", p, `a folder isn't ${what} from Python in the project: use the file browser`);
   }
 
   // One pending write pushed (one at a time, in order): the content as it is when its push starts, by compare-and-swap
@@ -321,7 +331,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     },
     async rm(p: string, _recursive: boolean, _empty = false) {
       mutating(p);
-      if (p === writable) throw refuse("EACCES", p, "the notebook's own folder isn't removed from Python");
+      await noFolder(p, "removed");
       await settleUnder(proj(p));
       await client.trash(proj(p));
       used.ops++;
@@ -331,6 +341,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     async mv(a: string, b: string) {
       mutating(a);
       mutating(b);
+      await noFolder(a, "moved");
       await settleUnder(proj(a));
       await settleUnder(proj(b));
       await client.rename(proj(a), proj(b));
