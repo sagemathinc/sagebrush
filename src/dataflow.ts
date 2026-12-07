@@ -114,6 +114,11 @@ export interface CellAnalysis {
    * values shown by the cells above it (ours; src/notebook-graph.ts gives the edges)
    */
   outputs?: Set<string>;
+  /**
+   * the defs only Sage's var() or function() binds (ours): soft definitions, which yield to an ordinary definition in
+   * another cell and never conflict with each other (src/notebook-graph.ts)
+   */
+  injects?: Set<string>;
 }
 
 const clone = (x: any): any =>
@@ -512,22 +517,41 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const tree = parse(source, "exec") as Node;
   if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"));
   const handlers = exceptNames(tree);
-  const injectedAt = opts.mode === "sage" ? sageInjected(tree) : new Map<string, number>();
-  const injected = [...injectedAt.keys()];
   // (strict: exactly marimo's analysis, without our corrections for Python's
   // scoping: class scopes, defaults, `x += 1`, `del` in a class body)
   const v = new Visitor("cell_" + cellId, !!opts.strict);
   v.visit(tree);
   const top = v.blocks[0];
+  // (a cell that binds var or function itself calls its own, which binds nothing)
+  const injectedAt = opts.mode === "sage" ? sageInjected(tree, new Set(["var", "function"].filter((n) => top.defs.has(n)))) : new Map<string, number>();
+  const injected = [...injectedAt.keys()];
   const defs = new Set([...top.defs].filter((n) => !isLocal(n)));
+  // (the names only var() or function() binds: soft definitions, which yield to an ordinary one in another cell and
+  // never conflict with each other: src/notebook-graph.ts)
+  const injects = new Set<string>();
   for (const n of injected) {
     // (a private _x of var('_x') is the cell's own: privateVars)
-    if (!isLocal(n)) defs.add(n);
+    if (isLocal(n)) continue;
+    if (!defs.has(n)) injects.add(n);
+    defs.add(n);
   }
-  // (an injected name is the cell's own only after its var(): a read in an earlier statement is the earlier
-  // provider's, as running the cell reads it then)
-  const readBefore = (n: string): boolean => tree.body.slice(0, injectedAt.get(n)).some((st: Node) => loads(st, n));
-  const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readBefore(n)));
+  // (an injected name is the cell's own only after its var() runs: a read before it, or in the var() statement
+  // itself (its arguments), is the earlier provider's.  Each statement up to the last var() read on its own, as
+  // Python scopes it (a comprehension's own u isn't a read): linear)
+  const readEarly = new Set<string>();
+  if (injectedAt.size) {
+    // (a loop, not a spread: a cell may bind any number of names)
+    let last = 0;
+    const seen = new Set<string>(), at = new Map<number, string[]>();
+    for (const [n, i] of injectedAt) { (at.get(i) ?? at.set(i, []).get(i)!).push(n); if (i > last) last = i; }
+    for (let i = 0; i <= last; i++) {
+      const sv = new Visitor("cell_" + cellId, !!opts.strict);
+      sv.visit({ _type: "Module", body: [tree.body[i]], type_ignores: [] });
+      for (const n of sv.refs.keys()) seen.add(n);
+      for (const n of at.get(i) ?? []) if (seen.has(n)) readEarly.add(n);
+    }
+  }
+  const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
     // the translation's own machinery reads globals(), locals(), BaseException)
@@ -543,6 +567,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     unbinds: new Set([...handlers].filter((n) => !defs.has(n) && !isLocal(n))),
     // (Python and Sage: the languages with IPython's output names; MATLAB's and Magma's translations have none)
     outputs: ipython ? new Set(OUTPUT_NAMES.filter((n) => v.outputReads.has(n))) : new Set<string>(),
+    ...(injects.size ? { injects } : {}),
   };
 }
 
@@ -668,7 +693,8 @@ const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 // private names are.  In place, in pyparse's tree.
 function privateVars(tree: Node): void {
   tree.body = tree.body.map((st: any) => {
-    const call = st._type === "Expr" ? st.value : null;
+    // (the call alone, or its value assigned: the private names bound too, as the cell's own)
+    const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
     if (call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return st;
     if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return st;
     const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
@@ -680,31 +706,25 @@ function privateVars(tree: Node): void {
     // (one string: SR.var('a b') gives a tuple for several names; keywords
     // such as domain= kept)
     const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
-    return { _type: "Assign", targets: [target], value: { ...call, func, args: [arg] }, type_comment: null, ...pos };
+    const targets = st._type === "Assign" ? [...st.targets, target] : st._type === "AnnAssign" ? [st.target, target] : [target];
+    return { _type: "Assign", targets, value: { ...call, func, args: [arg] }, type_comment: null, ...pos };
   });
 }
 
-// The names a Sage cell's top-level `var("x y")`, `var("x", "y")` or
-// `function("f")` statements bind in the notebook's namespace, with the index of the first statement that binds
-// each; an assignment of the call's value (`a = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`) binds
-// them too.
-function sageInjected(tree: Node): Map<string, number> {
+// The names a Sage cell's top-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
+// bind in the notebook's namespace, with the index of the first statement that binds each: the call alone, or its
+// value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or
+// function the cell binds itself (`shadowed`).
+function sageInjected(tree: Node, shadowed: Set<string>): Map<string, number> {
   const out = new Map<string, number>();
   tree.body.forEach((st: Node, i: number) => {
-    const call = st._type === "Expr" || st._type === "Assign" ? st.value : null;
-    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id)) return;
-    for (const a of call.args) {
+    const call = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
+    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || shadowed.has(call.func.id)) return;
+    const strs = call.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
+    for (const a of strs) {
       if (a._type !== "Constant" || typeof a.value !== "string") continue;
       for (const n of a.value.split(/[\s,]+/)) if (IDENT.test(n) && !out.has(n)) out.set(n, i);
     }
   });
   return out;
-}
-
-// Whether a statement reads the name n anywhere in it.
-function loads(n: any, name: string): boolean {
-  if (!n || typeof n !== "object") return false;
-  if (Array.isArray(n)) return n.some((x) => loads(x, name));
-  if (n._type === "Name" && n.id === name && n.ctx?._type === "Load") return true;
-  return Object.keys(n).some((k) => k !== "_type" && loads(n[k], name));
 }

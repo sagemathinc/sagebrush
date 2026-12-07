@@ -5057,7 +5057,8 @@ ln = log
 
 
 def function(name, nargs=None, latex_name=None, **kwds):
-    """function('f'): an undefined symbolic function f(x).
+    """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
+    variables; function('f g') gives a tuple of them.
 
     EXAMPLES::
 
@@ -5065,14 +5066,26 @@ def function(name, nargs=None, latex_name=None, **kwds):
         f(x)
         sage: f(x).diff(x)
         diff(f(x), x)
+        sage: a, b = function('foo bar'); foo(2), bar(1)
+        (foo(2), bar(1))
     """
-    if name in _functions:
-        return _functions[name]
-
-    def f(*args):
-        return _one("fun", name, *[_expr(a)._s for a in args])
-    f.__name__ = name
-    return f
+    names = name.replace(",", " ").split() if isinstance(name, str) else [name]
+    out = []
+    for n in names:
+        if n in _functions:
+            f = _functions[n]
+        else:
+            def f(*args, _n=n):
+                return _one("fun", _n, *[_expr(a)._s for a in args])
+            f.__name__ = n
+        out.append(f)
+    import sys
+    main = sys.modules.get("__main__")
+    if main is not None:
+        for n, f in zip(names, out):
+            if isinstance(n, str) and n.isidentifier():
+                setattr(main, n, f)
+    return out[0] if len(out) == 1 else tuple(out)
 
 
 pi = Expression("cp")

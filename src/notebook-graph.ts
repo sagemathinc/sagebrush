@@ -145,6 +145,7 @@ export interface AnalysisView {
   readonly imports?: MapView<string, string>;
   readonly unbinds?: SetView<string>;
   readonly outputs?: SetView<string>;
+  readonly injects?: SetView<string>;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -158,6 +159,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.imports ? { imports: new MapView<string, string>(a.imports) } : {}),
     ...(a.unbinds ? { unbinds: new SetView(a.unbinds) } : {}),
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
+    ...(a.injects ? { injects: new SetView(a.injects) } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -317,11 +319,19 @@ export class NotebookGraph {
       childrenOf.get(p)!.add(c);
       parentsOf.get(c)!.add(p);
     };
+    // (ours: a name only Sage's var() or function() binds in a cell (its analysis's injects) is a soft definition: it
+    // yields to an ordinary definition in another cell, which alone defines the name then, and soft ones never
+    // conflict with each other, as running the cells in page order rebinds the name each time)
+    const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
+    if (!this.strict) for (const [name, ds] of definers) {
+      const hard = ds.filter((d) => !soft(d, name));
+      if (hard.length && hard.length < ds.length) definers.set(name, hard);
+    }
     for (const [name, ds] of definers) {
       const rs = readers.get(name);
       // (ours: the same import in several cells defines the same thing)
       const what = ds.map((d) => this.nodes.get(d)!.analysis?.imports?.get(name));
-      const sameImport = !this.strict && what[0] !== undefined && what.every((w) => w === what[0]);
+      const sameImport = !this.strict && ((what[0] !== undefined && what.every((w) => w === what[0])) || ds.every((d) => soft(d, name)));
       if (ds.length > 1 && (this.strict || rs) && !sameImport) {
         for (const d of ds) addError(d, { kind: "multiple-definition", name, cells: ds.filter((x) => x !== d) });
         // #1477: and on the cells reading it, which may be the ones that made it an error
