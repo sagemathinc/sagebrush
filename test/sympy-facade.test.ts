@@ -193,6 +193,68 @@ for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2
   ].join("\n"));
 });
 
+test("sympy: a product's sum factors in SymPy's order ((X - 1)*(X + 2)), and a lone sum numerator unparenthesized in LaTeX's \\frac, as SymPy 1.14", () => {
+  const out = py(`
+from sympy import Float
+from sympy.abc import X, Y
+for e in ((X+2)*(X-1), (X+Y)*(X-Y), 3*(X+2)*(X-1), (X+2)**2*(X-1), (X-1)*X*(Y+1), (2*X+1)*(X-3), (X**2+1)*(X+1), Y*(X+1), (X+2)*(X-1)/3, (2-X)*(X+2)):
+    print(e)
+for e in ((X + 1)/(Y - 5), 2*(X + 1)/Y, (X + 1)**2/(Y + 1), (X - 1)*(X + 2)/(Y + 3)):
+    print(e._repr_latex_())
+print(Float(1e-5))
+from sympy import Integer, Rational
+from sympy.abc import Z
+for e in ((X*Y)**0.5*(X + 1), (X + 1)**Y*(Z + 1), (X**Y + 1)*(Y + 2), (X + 1)*Integer(2)**Rational(1, 3), Z*X**Y, (X + 1)**(Y + 1)*(X + 2)):
+    print(e)
+f = Y
+for _ in range(8):
+    f = (1 + f)/X
+print(f, f._repr_latex_())
+print(X + Integer(2)**Rational(1, 2), (X + Integer(2)**Rational(1, 2))._repr_latex_())
+str(Z*(X + 0.5000000000000001*Y + 1))
+e = (X + 0.5*Y + 1)*(X + Rational(10000000000000001, 20000000000000000)*Y + 2)
+print(e)
+# (SymPy prints the sum X**Y + Y; the facade's term order is the printer's, unchanged here, and the factors stay in
+# SymPy's order)
+print((Y + X**Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
+print((X + 1)*(X + Integer(2)**Rational(1, 2)), 1/((X + 1)*(X + Integer(2)**Rational(1, 2))))
+g = 0.5*Y
+for _ in range(8):
+    g = (1 + g)/X
+print(g)
+`);
+  assert.equal(out, [
+    "(X - 1)*(X + 2)",
+    "(X - Y)*(X + Y)",
+    "(X - 1)*(3*X + 6)",
+    "(X - 1)*(X + 2)**2",
+    "X*(X - 1)*(Y + 1)",
+    "(X - 3)*(2*X + 1)",
+    "(X + 1)*(X**2 + 1)",
+    "Y*(X + 1)",
+    "(X - 1)*(X + 2)/3",
+    "(2 - X)*(X + 2)",
+    "$\\displaystyle \\frac{X + 1}{Y - 5}$",
+    "$\\displaystyle \\frac{2 X + 2}{Y}$",
+    "$\\displaystyle \\frac{\\left(X + 1\\right)^{2}}{Y + 1}$",
+    "$\\displaystyle \\frac{\\left(X - 1\\right) \\left(X + 2\\right)}{Y + 3}$",
+    "1.00000000000000e-5",
+    "(X*Y)**0.5*(X + 1)",
+    "(X + 1)**Y*(Z + 1)",
+    "(X**Y + 1)*(Y + 2)",
+    "2**(1/3)*(X + 1)",
+    "X**Y*Z",
+    "(X + 1)**(Y + 1)*(X + 2)",
+    "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (Y + 1)/X)/X)/X)/X)/X)/X)/X)/X $\\displaystyle \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{Y + 1}{X}}{X}}{X}}{X}}{X}}{X}}{X}}{X}$",
+    "X + sqrt(2) $\\displaystyle X + \\sqrt{2}$",
+    "(X + 0.5*Y + 1)*(X + 10000000000000001*Y/20000000000000000 + 2)",
+    "(Y + X**Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{Y + X^{Y}}$",
+    "(X + 1)*(X + sqrt(2)) 1/((X + 1)*(X + sqrt(2)))",
+    "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (0.5*Y + 1)/X)/X)/X)/X)/X)/X)/X)/X",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: a complex result (SymPy's I) is refused by name, wherever it appears, never left to fail when printed", () => {
   const out = py(`
 from sympy import Rational, Integer
