@@ -383,3 +383,39 @@ test("B1307 last round 7: YAML's escapes in code-cell metadata", async () => {
   const doc = fromMyst("t.md", MYST_FM + '```{code-cell} python\n---\nnote: "a\\N b\\_ c\\e"\n---\nx\n```\n', newId);
   assert.equal(doc.cells[0].metadata.note, "a\u0085 b  c\u001b");
 });
+
+// ---- Codex's last round on #5473 (coordinator ruling: all block)
+
+test("B1307 last round (#5473) 1, 7: long inline math; emphasis around code in a heading", () => {
+  const tex = "x+".repeat(1000) + "x";
+  assert.match(one("A {math}`" + tex + "` end.\n").html, /<span class="math" data-tex="x\+x\+/);
+  assert.equal(titleOf("# **Run `pip install` now**\n"), "Run pip install now");
+  const { html } = one("(p)=\n## **Run `pip install` now**\n\n{ref}`p`\n");
+  assert.match(html, /data-myst-ref="p">Run pip install now<\/a>/);
+});
+
+test("B1307 last round (#5473) 2: a script block ends at its own closing tag, not another raw tag's", () => {
+  const { idx, html } = one('<script type="text/plain">\n</pre>\n  (ghost)=\n</script>\n\n(real)=\n## Real target\n\nSee {ref}`real`.\n');
+  assert.equal(idx.labels.size, 1);
+  assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("real")!.anchor}"`));
+});
+
+test("B1307 last round (#5473) 3: a caption that is YAML text is read; numbers and dates aren't text", () => {
+  for (const c of [".", "'1'", "v1.2b", "-"]) assert.ok("toc" in parseToc(`format: jb-book\nroot: i\nparts:\n- caption: ${c}\n  chapters:\n  - file: a\n`), c);
+  for (const c of ["1", "1.5", "1:20", "2026-12-07", "true", "~"]) assert.ok("refused" in parseToc(`format: jb-book\nroot: i\nparts:\n- caption: ${c}\n  chapters:\n  - file: a\n`), c);
+});
+
+test("B1307 last round (#5473) 4, 5, 6: a trailing comma, a 140000-item block list, an indented cell's body", async () => {
+  const { fromMyst } = await load();
+  assert.deepEqual(fromMyst("t.md", MYST_FM + "```{code-cell} python\n:tags: [hide-input,]\nx\n```\n", newId).cells[0].metadata, { tags: ["hide-input"] });
+  const big = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\nvalues:\n" + "- 0\n".repeat(140000) + "---\nx\n```\n", newId);
+  assert.equal(big.cells[0].metadata.values.length, 140000);
+  const ind = fromMyst("t.md", MYST_FM + "  ~~~{code-cell} python\n  x = 1\n  ~~~\n", newId);
+  assert.equal(ind.cells[0].code, "x = 1");
+});
+
+test("B1307 last round (#5473) 8: a comment after a key, and block scalars", async () => {
+  const { fromMyst } = await load();
+  const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
+  assert.deepEqual(d.cells[0].metadata, { tags: ["hide-input"], description: "first line second line\n", literal: "a\nb" });
+});
