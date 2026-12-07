@@ -37,10 +37,11 @@ const key = () => core.keyFromSeed(new Uint8Array(32).fill(seedN++ & 255).map((x
 const text = (b) => new TextDecoder().decode(b);
 const enc = (s) => new TextEncoder().encode(s);
 
+const ISSUER = "https://api.workos.com/user_management/client_test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
-const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) } }] }));
+const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED), WORKOS_ISSUER: ISSUER } }] }));
 const db = await mf.getD1Database("FLEET_DB");
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0019_fleet_host_liveness.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0019_fleet_host_liveness.sql", "0020_fleet_pair_attestations.sql"];
 for (const m of MIGRATIONS) for (const stmt of readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const one = async (sql, ...v) => (await all(sql, ...v))[0] ?? null;
@@ -203,6 +204,85 @@ let happy;
   await fill(256 - 64, 1);
   r = await approve();
   ok(r.json?.error === "limit" && r.json.cap === "host_rows" && r.json.max === 256, "HC-2: 256 rows, none live: limit, cap host_rows, max 256", r.json);
+}
+
+// ---- AT (P1'): an attested approve. GPU control's attestation (its pair-attestation token, signed as control signs it)
+// for exactly this pairing, environment and person: verified before anything is written, then recorded with the
+// gpu-course marker in the pairing's own batch. Every refusal pairs nothing and leaves the pairing to be approved.
+{
+  const b64u = (b) => Buffer.from(b).toString("base64url");
+  const CK = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]), XK = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const pin = `k1 ${b64u(new Uint8Array(await crypto.subtle.exportKey("raw", CK.publicKey)))}`;
+  const SUB = "user_01JPAIRTEST";
+  const nowS = Math.floor(NOW / 1000);
+  const token = async (h, code, over = {}, { key = CK, kid = "k1" } = {}) => {
+    const c = { v: 1, kind: "pair-attestation", jti: b64u(crypto.getRandomValues(new Uint8Array(16))), iat: nowS - 10, exp: nowS + 590, mch: "m_gpu7", inc: 2,
+      code: `${code.slice(0, 4)}-${code.slice(4)}`.toUpperCase(), hfp: core.showFingerprint(core.unb64(h.fingerprint, 32)), sub: SUB, ...over };
+    const hd = b64u(enc(JSON.stringify({ alg: "EdDSA", kid }))), pl = b64u(enc(JSON.stringify(c)));
+    return { c, t: `${hd}.${pl}.${b64u(new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, enc(`${hd}.${pl}`))))}` };
+  };
+  const approveAtt = async (f, h, pairing, att, { identity = `${ISSUER} ${SUB}`, keyPin = pin, advance } = {}) => {
+    const headers = { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-test-now": String(NOW), ...(advance !== undefined ? { "x-test-advance-before-claim": String(advance) } : {}), ...(identity ? { "x-test-identity": identity } : {}), ...(keyPin ? { "x-test-attest-key": keyPin } : {}) };
+    const body = { pairing, approval: await approvalOf(f, h, pairing), cert: await certOf(f, h), ...(att === undefined ? {} : { attestation: att }) };
+    return call("/api/fleet/v1/pairings/approve", { body: JSON.stringify(body), headers });
+  };
+  const paired = async (h) => !!(await one("SELECT host FROM fleet_hosts WHERE host = ?1", h.host));
+  const f = await fleetOf();
+  // AT-1: the attested approve pairs, records the attestation and marks the host gpu-course
+  {
+    const { h, pairing, code } = await asked("gpu-pod");
+    const { c, t } = await token(h, code);
+    const r = await approveAtt(f, h, pairing, t);
+    ok(r.status === 200 && r.json?.attested === true && r.json.host === h.host, "AT-1: an attested approve pairs the host, attested", r.json);
+    const rec = await one("SELECT jti, fleet, kid, mch, inc, exp_s FROM fleet_pair_attestations WHERE host = ?1", h.host);
+    ok(rec?.jti === c.jti && rec.fleet === f.fleet && rec.kid === "k1" && rec.mch === "m_gpu7" && rec.inc === "2" && rec.exp_s === c.exp, "AT-1: its record: jti, kid, machine and incarnation", rec);
+    const lv = await one("SELECT kind, seen_ms, expired_ms FROM fleet_host_liveness WHERE host = ?1", h.host);
+    ok(lv?.kind === "gpu-course" && lv.seen_ms === NOW && lv.expired_ms === null, "AT-1: the host is marked gpu-course, seen at the approve", lv);
+    // AT-2: the same attestation again, on another pairing: used, nothing paired
+    // (its own code and fingerprint, but the spent jti: everything else checks, and the jti is refused)
+    const second = await asked("gpu-pod");
+    const r2 = await approveAtt(f, second.h, second.pairing, (await token(second.h, second.code, { jti: c.jti })).t);
+    ok(r2.status === 409 && r2.json?.error === "attestation_used" && !(await paired(second.h)), "AT-2: a spent attestation on another pairing: attestation_used, nothing paired", r2.json);
+  }
+  // AT-3..: each refusal, before anything is written; then the pairing is still approvable
+  const refused = async (what, build, opts, reason) => {
+    const { h, pairing, code } = await asked("gpu-pod");
+    const att = await build(h, code);
+    const r = await approveAtt(f, h, pairing, att, opts);
+    const want = reason === "bad_form" ? r.json?.error === "bad_form" : r.json?.error === "attestation_invalid" && r.json.reason === reason;
+    ok(want && !(await paired(h)) && !(await one("SELECT host FROM fleet_host_liveness WHERE host = ?1", h.host)), `AT: ${what}: refused (${reason}), nothing written`, r.json);
+    const again = await approveAtt(f, h, pairing, undefined);
+    ok(again.status === 200 && again.json?.attested === undefined && (await paired(h)) && !(await one("SELECT host FROM fleet_host_liveness WHERE host = ?1", h.host)), `AT: ${what}: the pairing is still approvable, hand-typed (no marker)`, again.json);
+  };
+  await refused("another person (the token's sub isn't the session's)", async (h, code) => (await token(h, code, { sub: "user_02OTHER" })).t, {}, "sub");
+  await refused("the session's identity under another issuer", async (h, code) => (await token(h, code)).t, { identity: `https://other.example ${SUB}` }, "session identity");
+  await refused("a session with no identity", async (h, code) => (await token(h, code)).t, { identity: null }, "session identity");
+  await refused("another pairing's code", async (h) => (await token(h, "abcdefgh")).t, {}, "code");
+  await refused("another host's fingerprint", async (h, code) => (await token(h, code, { hfp: "AAAA-AAAA-AAAA-AAAA-AAAA" })).t, {}, "hfp");
+  await refused("the full fingerprint instead of its shown form", async (h, code) => (await token(h, code, { hfp: h.fingerprint })).t, {}, "hfp");
+  await refused("a key that isn't pinned", async (h, code) => (await token(h, code, {}, { key: XK })).t, {}, "signature");
+  await refused("an unpinned kid", async (h, code) => (await token(h, code, {}, { kid: "k9" })).t, {}, "unknown kid");
+  await refused("nothing pinned", async (h, code) => (await token(h, code)).t, { keyPin: null }, "unknown kid");
+  await refused("another environment's aud", async (h, code) => (await token(h, code, { aud: "https://sagebrush.space" })).t, {}, "aud");
+  await refused("expired", async (h, code) => (await token(h, code, { iat: nowS - 700, exp: nowS - 100 })).t, {}, "expired");
+  await refused("an attestation that isn't a string", async () => 42, {}, "bad_form");
+  // AT-X: the attestation's life is checked again at the claim's fresh clock, as the approval's and the sign-in's are:
+  // one valid when verified but run out (past exp + the skew) by the claim is refused, with nothing claimed or written
+  {
+    const { h, pairing, code } = await asked("gpu-pod");
+    const state = async () => JSON.stringify([await one("SELECT claim, fleet FROM fleet_pairings WHERE pairing = ?1", pairing),
+      await one("SELECT COUNT(*) AS n FROM fleet_pairing_approvals WHERE pairing = ?1", pairing),
+      await one("SELECT host FROM fleet_hosts WHERE host = ?1", h.host), await one("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host),
+      await one("SELECT jti FROM fleet_pair_attestations WHERE host = ?1", h.host), await one("SELECT host FROM fleet_host_liveness WHERE host = ?1", h.host)]);
+    const before = await state();
+    const { t } = await token(h, code, { iat: nowS - 10, exp: nowS + 30 });
+    const r = await approveAtt(f, h, pairing, t, { advance: (30 + 60 + 1) * 1000 });
+    ok(r.json?.error === "attestation_invalid" && r.json.reason === "expired" && (await state()) === before,
+      "AT-X: run out between the verify and the claim: attestation_invalid (expired); the pairing, its approvals, the host and the record unchanged", r.json);
+    // (the inside-window control: the same token with the claim's clock still inside exp + the skew pairs)
+    const r2 = await approveAtt(f, h, pairing, (await token(h, code, { iat: nowS - 10, exp: nowS + 30 })).t, { advance: (30 + 60 - 2) * 1000 });
+    ok(r2.status === 200 && r2.json?.attested === true, "AT-X: still inside the window at the claim: paired, attested", r2.json);
+  }
 }
 
 // ---- R: the request

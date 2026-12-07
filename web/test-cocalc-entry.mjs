@@ -62,6 +62,10 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   ok(/framing not exactly/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, "$1; frame-ancestors 'self'"))) ?? ""), "two frame-ancestors directives: refused");
   ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  X-Frame-Options: ALLOWALL"))) ?? ""), "a second X-Frame-Options: refused");
   ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  x-frame-options: ALLOWALL"))) ?? ""), "…in another case too (x-frame-options): refused");
+  ok(!/set-cookie/i.test(h), "sec2 U1: the entry's headers set no cookie");
+  for (const at of ["/runner/*", "/sw.js"]) ok(/Set-Cookie on the project entry/.test(throws(() => entryHeaders(HEADERS + `\n${at}\n  set-cookie: s=1; Path=/`)) ?? ""), `a Set-Cookie in the site's headers (${at}, any case): refused`);
+  ok(/Set-Cookie on the project entry/.test(throws(() => entryHeaders(HEADERS.replace(/^\/\n/m, "/\n  Set-Cookie: s=1\n"))) ?? ""), "…in the notebook page's own rule (/): refused");
+  ok(/Set-Cookie on the project entry/.test(throws(() => entryHeaders(HEADERS + "\n/stub.txt\nSet-Cookie: fixture=1")) ?? ""), "…unindented, at column one: refused");
   {
     // (header names in lower case, as HTTP allows: the page made unframeable and given wss: all the same)
     // (the policy's name alone, as the security review's probe, and both names)

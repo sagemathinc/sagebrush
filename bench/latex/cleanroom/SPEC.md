@@ -101,5 +101,5 @@ expansions: the corpus decides (`months`, `journals`).
 
 3.4 Ordering, labels, capitalization of titles, name formatting (von, Jr., "and others"), punctuation, the
 `\newblock` structure and the `\begin{thebibliography}{<widest label>}` argument are not given in [BTX] for the
-plain style: match the corpus's `.bbl` files byte for byte (`expected/bibtex/*.bbl`), and the warnings TeX Live
-gives (`expected/bibtex.json`).
+plain style: match the corpus's `.bbl` files byte for byte (`expected/bibtex/*.bbl`). The warnings TeX Live gives
+are recorded beside them (`expected/bibtex.json`) for reference; the preview's formatter writes the `.bbl` only.
