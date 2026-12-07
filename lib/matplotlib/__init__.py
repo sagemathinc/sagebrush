@@ -299,8 +299,11 @@ def _v_fontsize(key, v):
     if s in _FONTSIZES:
         return s
     try:
-        # (bytes-like values as CPython's float() reads them: their ASCII text, b'8' and memoryview(b'8') are 8.0)
-        return float(bytes(s).decode("ascii") if isinstance(s, (bytes, bytearray, memoryview)) else s)
+        # (as CPython's float(): a value's own __float__ first, a subclass of bytes too; then bytes-like values as
+        # their ASCII text, b'8' and memoryview(b'8') 8.0)
+        if isinstance(s, (bytes, bytearray, memoryview)) and not hasattr(type(s), "__float__"):
+            return float(bytes(s).decode("ascii"))
+        return float(s)
     except ValueError:
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 

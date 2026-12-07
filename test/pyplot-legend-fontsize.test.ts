@@ -65,3 +65,9 @@ test("rcParams['legend.fontsize'] as matplotlib's validator keeps it (any case, 
     "13.89 27.78 13.89\n" +
     "nan False\ninf False\n1e308 False\n");
 });
+
+test("a bytes subclass with its own __float__ is read through it, as CPython's float() reads it; a very large finite size still draws its legend", () => {
+  // (the first two lines are Matplotlib 3.11.1's for the same program)
+  const out = run("import io\nimport matplotlib.pyplot as plt\nclass B(bytes):\n    def __float__(self): return 10.0\nclass BA(bytearray):\n    def __float__(self): return 10.0\nfor v in [B(b'8'), BA(b'8')]:\n    plt.rcParams['legend.fontsize'] = v; plt.plot([1, 2], label='a'); print(type(v).__name__, repr(float(plt.rcParams['legend.fontsize'])), [t.get_fontsize() for t in plt.legend().get_texts()]); plt.close('all')\nplt.rcParams['legend.fontsize'] = 'medium'\nplt.plot([1, 2], label='a'); plt.legend(fontsize=10_000_000, loc='upper left', borderaxespad=0); buf = io.StringIO(); plt.savefig(buf, format='svg'); plt.close('all')\ns = buf.getvalue()\nprint('sb-legend' in s, 'nan' in s.replace('dominant', ''), 'inf' in s)");
+  assert.equal(out, "B 10.0 [10.0]\nBA 10.0 [10.0]\nTrue False False\n");
+});

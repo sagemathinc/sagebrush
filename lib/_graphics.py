@@ -2897,8 +2897,8 @@ class Panel:
         # (the entries scaled by their font size, legend(fontsize=...): their text, rows, swatches and gaps, as
         # matplotlib's legend measures them in its font size; the title at its own)
         k = float(o.get("legend_fontsize") or 10) / 10
-        if not (k == k and k < 1e6):
-            return ""  # (a size that isn't finite, or past any page: no legend, never a non-finite coordinate)
+        if not math.isfinite(k * 1e6):
+            return ""  # (a size that isn't finite, or so large its geometry overflows: no legend, never a non-finite coordinate)
         w = max([(len(mk.plain(s) if mk else str(s)) * 6.6 + 40) * k for _, s in items] + ([len(str(title)) * 6.6 + 16] if title else []))
         h = len(items) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
