@@ -80,3 +80,13 @@ test("Python and Sage cells still complete Python's names", async () => {
   const [m] = await s.complete("ra", {});
   assert.ok(m.includes("raise") && m.includes("range"), String(m));
 });
+
+test("at the terminal prompt, Tab inside a character vector or string is a tab (audit B1297); outside one, completion", () => {
+  const { matlabPromptTab } = require("../src/matlab-complete");
+  assert.deepEqual(matlabPromptTab("disp(length('x "), [["\t"], ""]);
+  assert.deepEqual(matlabPromptTab("disp('ra"), [["ra\t"], "ra"]);
+  assert.deepEqual(matlabPromptTab('x = "it'), [["it\t"], "it"]);
+  assert.deepEqual(matlabPromptTab("disp('it''s ze"), [["ze\t"], "ze"]);
+  // (outside a literal: a closed one, a transpose, a comment, or nothing typed)
+  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 "]) assert.equal(matlabPromptTab(line), null, line);
+});

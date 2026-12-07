@@ -42,6 +42,15 @@ export function matlabCompletions(main: any, line: string): [string[], string] {
   return [[...hits].sort(), word];
 }
 
+/** At a terminal prompt, Tab inside a character vector or string is a character of it, as MATLAB's Command Window
+ * inserts it (audit B1297): [[the text before the caret's last word and a tab], that word], the one completion
+ * readline inserts in place; null outside a literal.  The prompt's own (src/cli.ts): a notebook or Jupyter cell
+ * keeps the editor's Tab. */
+export function matlabPromptTab(line: string): [string[], string] | null {
+  const word = /[A-Za-z]\w*$/.exec(line)?.[0] ?? "";
+  return inString(line.slice(0, line.length - word.length)) ? [[word + "\t"], word] : null;
+}
+
 // Whether the end of `s` is inside a '...' or "..." literal: a quote opens one where a value can't end before it
 // (after an identifier, a number, a closing bracket or a transpose, ' is the transpose); doubled quotes stay in.
 function inString(s: string): boolean {
