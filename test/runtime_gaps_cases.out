@@ -1,0 +1,37 @@
+[<class '__main__.A'>] -> can only assign tuple to C.__bases__, not list
+() -> can only assign non-empty tuple to C.__bases__, not ()
+(3,) -> C.__bases__ must be tuple of classes, not 'int'
+(<class '__main__.D'>,) -> a __bases__ item causes an inheritance cycle
+(<class 'int'>,) -> __bases__ assignment: 'int' deallocator differs from 'A'
+del -> cannot delete '__bases__' attribute of immutable type 'C'
+int -> cannot set '__bases__' attribute of immutable type 'int'
+S -> __bases__ assignment: 'S' object layout differs from 'A'
+(<class '__main__.C'>, <class '__main__.B'>, <class 'object'>) (<class '__main__.D'>, <class '__main__.C'>, <class '__main__.B'>, <class 'object'>) [] [<class '__main__.C'>] True False
+dup -> duplicate base class B
+((6, 2, 11, 3, 7, 10), ['L', 'G'], {'z': 4}) 10 8
+eval("1", {}, globals={}) -> argument for eval() given by name ('globals') and position (2)
+eval("1", {}, {}, locals={}) -> eval() takes at most 3 arguments (4 given)
+exec("x=1", closure=None) -> None
+eval("1", source=1) -> eval() got an unexpected keyword argument 'source'
+exec("x=1", {}, globals={}) -> argument for exec() given by name ('globals') and position (2)
+exec("x=1", closure=(1,)) -> closure can only be used when source is a code object
+exec("x=1", {}, {}, locals={}) -> argument for exec() given by name ('locals') and position (3)
+exec("x=1", {}, {}, foo=1) -> exec() got an unexpected keyword argument 'foo'
+exec("x=1", {}, {}, {}) -> exec() takes at most 3 positional arguments (4 given)
+eval("1", {}, {}, {}) -> eval() takes at most 3 arguments (4 given)
+n ('m',) None NameError('m')
+x 3 ('m',) None
+NameError() got an unexpected keyword argument 'nme'. Did you mean 'name'?
+NameError() got an unexpected keyword argument 'zzz'
+NameError() got an unexpected keyword argument 'obj'
+NameError() got an unexpected keyword argument 'name_'. Did you mean 'name'?
+AttributeError() got an unexpected keyword argument 'nam'. Did you mean 'name'?
+AttributeError() got an unexpected keyword argument 'ob'. Did you mean 'obj'?
+AttributeError() got an unexpected keyword argument 'Name'. Did you mean 'name'?
+undefined_thing name 'undefined_thing' is not defined
+('later', 'NameError')
+nope 3
+q 1 ('x',)
+set
+('m',) x
+False 2

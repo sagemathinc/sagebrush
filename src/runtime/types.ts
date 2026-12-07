@@ -12,6 +12,8 @@ import {
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
+  rebase,
+  raiseNameError,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -179,7 +181,29 @@ export function typeModule(c: PyType): any {
 }
 getset(type, "__module__", typeModule, (c, v) => c.$dict.set("__module__", v));
 getset(type, "__mro__", (c) => tuple(c.$mro.slice()));
-getset(type, "__bases__", (c) => tuple(c.$bases.slice()));
+// (assignable on a class a class statement made, as CPython's type_set_bases: a tuple of classes, none of them below
+// it, whose best base has the old one's instance layout)
+getset(
+  type,
+  "__bases__",
+  (c) => tuple(c.$bases.slice()),
+  (c, v) => {
+    if (c.$heap !== true) raise(T.TypeError, `cannot set '__bases__' attribute of immutable type '${c.$name}'`);
+    if (typeOf(v) !== T.tuple) raise(T.TypeError, `can only assign tuple to ${c.$name}.__bases__, not ${typeName(v)}`);
+    const bases = [...v];
+    if (!bases.length) raise(T.TypeError, `can only assign non-empty tuple to ${c.$name}.__bases__, not ()`);
+    for (const b of bases) {
+      if (!isType(b)) raise(T.TypeError, `${c.$name}.__bases__ must be tuple of classes, not '${typeName(b)}'`);
+      if (b.$mro.includes(c)) raise(T.TypeError, "a __bases__ item causes an inheritance cycle");
+    }
+    for (let i = 0; i < bases.length; i++) if (bases.indexOf(bases[i]) !== i) raise(T.TypeError, `duplicate base class ${bases[i].$name}`);
+    const was = bestBase(c.$bases), now = bestBase(bases);
+    const a = solidBase(was), b = solidBase(now);
+    if (a !== b) raise(T.TypeError, `__bases__ assignment: '${now.$name}' ${a.$slotLayout === true || b.$slotLayout === true ? "object layout" : "deallocator"} differs from '${was.$name}'`);
+    rebase(c, bases);
+  },
+  (c) => raise(T.TypeError, `cannot delete '__bases__' attribute of immutable type '${c.$name}'`),
+);
 getset(type, "__base__", (c) => c.$bases[0] ?? null);
 // types.MappingProxyType: a read-only view of a mapping, as CPython's (what
 // a class's __dict__ is)
@@ -575,7 +599,7 @@ getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.Va
 export const newCell = (v?: any) => new PyCell(v);
 // A function's free __class__, from its class's cell
 export function classCellGet(c: PyCell): any {
-  if (c.v === undefined) raise(T.NameError, "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
+  if (c.v === undefined) raiseNameError("__class__", "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
   return c.v;
 }
 // Zero-argument super() compiles to superOf(cell, firstArg): the cell
@@ -1262,6 +1286,69 @@ method(NotYetError, "__reduce__", (self: any) => {
   if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
   return tuple([AttributeError, tuple([notYetStr(self)]), state]);
 });
+// (CPython's keyword-typo hint, Python/suggestions.c: the nearest of `candidates` to `name` by its Levenshtein distance,
+// a move costing 2 and a case change 1, within (len(name) + len(candidate) + 3) * 2 / 6; "" when none is)
+function kwSuggestion(name: string, candidates: string[]): string {
+  const MOVE = 2, CASE = 1, MAX = 40;
+  const dist = (a: string, b: string, maxCost: number): number => {
+    if (a === b) return 0;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    a = a.slice(i); b = b.slice(i);
+    let j = 0;
+    while (j < a.length && j < b.length && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    a = a.slice(0, a.length - j); b = b.slice(0, b.length - j);
+    if (!a.length || !b.length) return (a.length + b.length) * MOVE;
+    if (a.length > MAX || b.length > MAX) return maxCost + 1;
+    if (a.length > b.length) [a, b] = [b, a];
+    if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1;
+    const row = Array.from({ length: a.length }, (_, k) => (k + 1) * MOVE);
+    let result = 0;
+    for (let bi = 0; bi < b.length; bi++) {
+      let distance = (result = bi * MOVE), minimum = Infinity;
+      for (let ai = 0; ai < a.length; ai++) {
+        const sub = a[ai] === b[bi] ? 0 : a[ai].toLowerCase() === b[bi].toLowerCase() ? CASE : MOVE;
+        const viaSub = distance + sub;
+        distance = row[ai];
+        result = Math.min(result + MOVE, distance + MOVE, viaSub);
+        row[ai] = result;
+        if (result < minimum) minimum = result;
+      }
+      if (minimum > maxCost) return maxCost + 1;
+    }
+    return result;
+  };
+  let best = "", bestDistance = Infinity;
+  for (const c of candidates) {
+    if (c === name) continue;
+    const maxDistance = Math.min(Math.floor(((name.length + c.length + 3) * MOVE) / 6), bestDistance - 1);
+    const d = dist(name, c, maxDistance);
+    if (d > maxDistance) continue;
+    best = c;
+    bestDistance = d;
+  }
+  return best;
+}
+// (an exception's keyword-only members, as CPython 3.10's NameError(name=) and AttributeError(name=, obj=): args set
+// first, as BaseException_init sets them, then the keywords, a bad one refused with CPython's hint)
+function keywordMembers(c: PyType, label: string, members: string[]) {
+  const init = c.$mro.find((m: any) => m.$dict.has("__init__"))?.$dict.get("__init__");
+  const kw = (pos: any[], names: string[], values: any[]) => {
+    const [self, ...args] = pos;
+    for (const k of names) {
+      if (members.includes(k)) continue;
+      const hint = kwSuggestion(k, members);
+      raise(T.TypeError, `${label}() got an unexpected keyword argument '${k}'${hint ? `. Did you mean '${hint}'?` : ""}`);
+    }
+    if (init !== undefined) init(self, ...args);
+    else self.args = tuple(args);
+    names.forEach((k, i) => setattr(self, k, values[i]));
+    return null;
+  };
+  const own = method(c, "__init__", (self: any, ...args: any[]) => (init !== undefined ? init(self, ...args) : ((self.args = tuple(args)), null)));
+  own.$kw = kw;
+}
+keywordMembers(AttributeError, "AttributeError", ["name", "obj"]);
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and
@@ -1291,6 +1378,9 @@ const ImportError = exc("ImportError", Exception, (c) => {
 exc("ModuleNotFoundError", ImportError);
 exc("MemoryError", Exception);
 const NameError = exc("NameError", Exception);
+// (its name member, None until set, as CPython 3.10's; NameError(msg, name=...) sets it)
+getset(NameError, "name", (o: any) => (o.$name_ !== undefined ? o.$name_ : null), (o: any, v: any) => void setAttrSlot(o, "$name_", v), (o: any) => void delete o.$name_);
+keywordMembers(NameError, "NameError", ["name"]);
 exc("UnboundLocalError", NameError);
 const OSError = exc("OSError", Exception);
 T.IOError = T.EnvironmentError = OSError;

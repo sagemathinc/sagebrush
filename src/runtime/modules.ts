@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { bumpVersion } from "./object";
+import { bumpVersion, raiseNameError } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -365,7 +365,7 @@ export function builtinName(b: any, k: string, G?: any): any {
       const w = lazyName(lazy, k);
       if (w !== undefined) return w;
     }
-    raise(T.NameError, `name '${k}' is not defined`);
+    raiseNameError(k, `name '${k}' is not defined`);
   }
   return v;
 }

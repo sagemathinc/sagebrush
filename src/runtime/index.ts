@@ -511,7 +511,7 @@ function mappingNamespace(m: any): any {
       try {
         O.delitem(m, k);
       } catch {
-        raise(T.NameError, `name '${k}' is not defined`);
+        Obj.raiseNameError(k, `name '${k}' is not defined`);
       }
       return true;
     },
@@ -546,7 +546,7 @@ function layered(front: any, back: any): any {
     // (del deletes from the locals only: unbound there, the NameError even
     // when the globals bind it, as DELETE_NAME)
     deleteProperty: (_t, k) => {
-      if (typeof k === "string" && front[NS_MAPPING] !== true && own(k) === undefined) raise(T.NameError, `name '${k}' is not defined`);
+      if (typeof k === "string" && front[NS_MAPPING] !== true && own(k) === undefined) Obj.raiseNameError(k, `name '${k}' is not defined`);
       delete front[k];
       return true;
     },
@@ -559,7 +559,7 @@ function layered(front: any, back: any): any {
 }
 // `del name` of a name unbound there (a builtin's too)
 export function unboundName(k: string): never {
-  return raise(T.NameError, `name '${k}' is not defined`);
+  return Obj.raiseNameError(k, `name '${k}' is not defined`);
 }
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
@@ -593,13 +593,13 @@ export function delName(ns: any, k: string): void {
   const lazy = ns[Obj.NS_GLOBALS] === undefined ? ns[Obj.NS_LAZY] : undefined;
   if (lazy !== undefined) {
     const unloaded = Obj.callObj(Obj.getattr(lazy, "_delete"), [k]) === true;
-    if (ns[k] === undefined && !unloaded) raise(T.NameError, `name '${k}' is not defined`);
+    if (ns[k] === undefined && !unloaded) Obj.raiseNameError(k, `name '${k}' is not defined`);
     delete ns[k];
     return;
   }
   // (a layered namespace checks its locals itself; elsewhere a builtin's
   // name is unbound too, unlike a load's, CPython's DELETE_NAME/GLOBAL)
-  if (ns[Obj.NS_GLOBALS] === undefined && ns[k] === undefined) raise(T.NameError, `name '${k}' is not defined`);
+  if (ns[Obj.NS_GLOBALS] === undefined && ns[k] === undefined) Obj.raiseNameError(k, `name '${k}' is not defined`);
   delete ns[k];
 }
 
@@ -998,8 +998,39 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   B.stdout.write(prompt + line + "\n");
   return line;
 }, "input");
-B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined) => execIn(src, gl ?? null, lo, null, null), "exec");
-B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined) => evalIn(src, gl ?? null, lo, null, null), "eval");
+B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+  if (more.length) raise(T.TypeError, `exec() takes at most 3 positional arguments (${3 + more.length} given)`);
+  return execIn(src, gl ?? null, lo, null, null);
+}, "exec");
+B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+  if (more.length) raise(T.TypeError, `eval() takes at most 3 arguments (${3 + more.length} given)`);
+  return evalIn(src, gl ?? null, lo, null, null);
+}, "eval");
+// (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
+// takes: None here, a source string having none)
+for (const name of ["eval", "exec"]) {
+  const f = B.builtins[name];
+  const params = ["source", "globals", "locals", ...(name === "exec" ? ["closure"] : [])];
+  f.$kw = (pos: any[], names: string[], values: any[]) => {
+    // (eval counts globals and locals with the positional ones first, as CPython's; exec, whose arguments CPython
+    // parses as a signature, names a duplicate first)
+    if (name === "eval" && pos.length + names.length > 3) raise(T.TypeError, `eval() takes at most 3 arguments (${pos.length + names.length} given)`);
+    if (pos.length > 3) raise(T.TypeError, `${name}() takes at most 3 arguments (${pos.length} given)`);
+    const args = [...pos];
+    for (let i = 0; i < names.length; i++) {
+      const at = params.indexOf(names[i]);
+      if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+      if (at < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${names[i]}') and position (${at + 1})`);
+      args[at] = values[i];
+    }
+    if (!pos.length) raise(T.TypeError, `${name}() takes at least 1 positional argument (0 given)`);
+    if (args.length > 3) {
+      if (args[3] !== undefined && args[3] !== null) raise(T.TypeError, "closure can only be used when source is a code object");
+      args.length = 3;
+    }
+    return f(...args);
+  };
+}
 B.builtins.globals = Obj.builtin(() => raise(T.RuntimeError, "globals() called indirectly is not supported"), "globals");
 B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called indirectly is not supported"), "locals");
 // The builtins the compiler runs in place (introspection calls, consuming

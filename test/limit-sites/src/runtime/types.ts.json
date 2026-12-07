@@ -4,6 +4,41 @@
   "owner": "python (@sagebrush-python)",
   "reason": "not a cap: object.__format__ accepts only an empty format spec and raises TypeError for any other, as CPython's object___format___impl"
  },
+ "src/runtime/types.ts :: dist :: const d = dist(name, c, maxDistance); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/types.ts :: dist :: const dist = (a: string, b: string, maxCost: number): number => { #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/types.ts :: dist :: const maxDistance = Math.min(Math.floor(((name.length + c.length + 3) * MOVE) / 6), bestDistance - 1); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/types.ts :: dist :: if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/types.ts :: dist :: if (a.length > MAX || b.length > MAX) return maxCost + 1; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/types.ts :: dist :: if (d > maxDistance) continue; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/types.ts :: dist :: if (minimum > maxCost) return maxCost + 1; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",
@@ -31,6 +66,11 @@
   "class": "2",
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
+ },
+ "src/runtime/types.ts :: kwSuggestion :: const MOVE = 2, CASE = 1, MAX = 40; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
  },
  "src/runtime/types.ts :: reduceBytearray :: if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
   "class": "none",

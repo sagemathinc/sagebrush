@@ -182,6 +182,43 @@ export function lookupType(cls: PyType, name: string): any {
   return undefined;
 }
 
+// (type.__bases__ assignment, src/runtime/types.ts: the class's new bases, and the MROs of it and of every class
+// below it computed again, each after its own bases', as CPython's type_set_bases and mro_hierarchy; an MRO that can't
+// be made leaves every class as it was)
+export function rebase(cls: PyType, bases: PyType[]) {
+  const below = new Set<PyType>();
+  const walk = (c: PyType) => {
+    if (below.has(c)) return;
+    below.add(c);
+    for (const s of c.$subclasses) walk(s);
+  };
+  walk(cls);
+  const order: PyType[] = [];
+  const done = new Set<PyType>();
+  const visit = (c: PyType) => {
+    if (done.has(c)) return;
+    done.add(c);
+    for (const b of c === cls ? bases : c.$bases) if (below.has(b)) visit(b);
+    order.push(c);
+  };
+  for (const c of below) visit(c);
+  const oldBases = cls.$bases;
+  const saved = order.map((c) => [c, c.$mro] as const);
+  try {
+    for (const c of order) {
+      const bs = c === cls ? bases : c.$bases;
+      c.$mro = [c, ...c3Merge([...bs.map((b) => b.$mro), bs])];
+    }
+  } catch (e) {
+    for (const [c, m] of saved) c.$mro = m;
+    throw e;
+  }
+  cls.$bases = bases;
+  for (const b of oldBases) b.$subclasses = b.$subclasses.filter((x) => x !== cls);
+  for (const b of bases) b.$subclasses.push(cls);
+  bumpVersion(cls);
+}
+
 export function bumpVersion(cls: PyType) {
   cls.$ver = versionCounter++;
   refreshFlags(cls);
@@ -1518,6 +1555,15 @@ export function setContext(e: any): void {
 
 export function raise(cls: PyType, msg?: string): never {
   const e = newException(cls, msg === undefined ? [] : [msg]);
+  if (handledExceptions.length !== 0) setContext(e);
+  throw e;
+}
+
+// (a name lookup's miss, as CPython's _PyEval_FormatExcCheckArg: a NameError whose name member is the name; an
+// unbound local's UnboundLocalError has none)
+export function raiseNameError(name: string, msg: string): never {
+  const e = newException(T.NameError, [msg]);
+  Object.defineProperty(e, "$name_", { value: name, writable: true, enumerable: false, configurable: true });
   if (handledExceptions.length !== 0) setContext(e);
   throw e;
 }
