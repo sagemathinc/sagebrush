@@ -335,15 +335,16 @@ class interp1d(_Interpolator1D):
             if type(_y) is np.ndarray and _y.ndim == 2 and _y.shape[1] <= _FAST_X_MAX:
                 pts = _fast_points(x)
         if pts is not None:
-            y = self._evaluate_points(pts[0], pts[1])
+            y, finished = self._evaluate_points(pts[0], pts[1])
             if y is not None:
-                return y
+                # (_finish_y called once, here, as on the general path, unless the runtime call made its shape)
+                return y if finished else self._finish_y(y, pts[1])
         return _Interpolator1D.__call__(self, x)
 
     def _evaluate_points(self, vs, x_shape):
-        """_evaluate at the Python floats vs, of shape x_shape, for float64 x and data, then _finish_y; or None where
-        that would not be exactly what _evaluate gives (other dtypes, a zero-width interval, a bounds error, a fill to
-        convert)."""
+        """_evaluate at the Python floats vs, of shape x_shape, for float64 x and data, and whether that is already
+        _finish_y's result; or None where that would not be exactly what _evaluate gives (other dtypes, a zero-width
+        interval, a bounds error, a fill to convert)."""
         x = self.x
         call = self._call
         if call is interp1d._call_linear_np:
@@ -360,39 +361,39 @@ class interp1d(_Interpolator1D):
             else:
                 y = _numpy.interp1d_linear_points(vs, x, self.y, False, self.bounds_error, self._fill_value_below,
                                                   self._fill_value_above, shape)
-            return y if y is None or plain else self._finish_y(y, x_shape)
+            return y, plain
         if type(x) is not np.ndarray or x.dtype != _F64 or x.ndim != 1 or x.shape[0] < 2:
-            return None
+            return None, False
         # (bounds_error a bool, whose truth _check_bounds reads at every call; anything else the general path's)
         if not self._extrapolate and type(self.bounds_error) is not bool:
-            return None
+            return None, False
         n = x.shape[0]
         _y = self._y
         if type(_y) is not np.ndarray or _y.ndim != 2 or _y.shape[0] != n:
-            return None
+            return None, False
         dtype = _y.dtype
         ncols = _y.shape[1]
         # (float64 data only, and a few columns: a wide row is the array kernels' to make faster)
         if dtype != _F64 or ncols > _FAST_X_MAX:
-            return None
+            return None, False
         rows = []
         if call is interp1d._call_linear:
             # (_call_linear's interval, clipped to the inner ones, and its two weights, in its order)
             if dtype != _F64:
-                return None
+                return None, False
             for v in vs:
                 hi = min(max(_bisect_left(x, v), 1), n - 1)
                 lo = hi - 1
                 x_lo, x_hi = float(x[lo]), float(x[hi])
                 dx = x_hi - x_lo
                 if dx == 0:
-                    return None
+                    return None, False
                 a = (v - x_lo) / dx
                 b = (x_hi - v) / dx
                 row = [a * p + b * q for p, q in zip(_y[hi].tolist(), _y[lo].tolist())]
                 for r in row:
                     if r != r:
-                        return None  # (a NaN: the array kernels' to make, sign bit and all)
+                        return None, False  # (a NaN: the array kernels' to make, sign bit and all)
                 rows.append(row)
         elif call is interp1d._call_nearest or call is interp1d._call_previousnext:
             if call is interp1d._call_nearest:
@@ -401,13 +402,13 @@ class interp1d(_Interpolator1D):
                 ind = self._ind
                 bds, shift, i_lo, i_hi = self._x_shift, ind - 1, 1 - ind, n - ind
             if type(bds) is not np.ndarray or bds.dtype != _F64 or bds.ndim != 1:
-                return None
+                return None, False
             search = _bisect_left if self._side == "left" else _bisect_right
             for v in vs:
                 i = min(max(search(bds, v), i_lo), i_hi) + shift
                 rows.append(_y[i].tolist())
         else:
-            return None
+            return None, False
         if not self._extrapolate:
             # (_check_bounds: a bounds error is the general path's to raise; then the fills, below before above,
             # which _evaluate assigns even where no point is out of range: a fill to convert (its warnings) or to
@@ -416,17 +417,17 @@ class interp1d(_Interpolator1D):
             below = [v < x0 for v in vs]
             above = [v > x1 for v in vs]
             if (True in below or True in above) and self.bounds_error:
-                return None
+                return None, False
             fill_below = _fill_row(self._fill_value_below, ncols, dtype)
             fill_above = _fill_row(self._fill_value_above, ncols, dtype)
             if fill_below is None or fill_above is None:
-                return None
+                return None, False
             for k in range(len(vs)):
                 if above[k]:
                     rows[k] = fill_above
                 elif below[k]:
                     rows[k] = fill_below
-        return self._finish_y(np.array(rows, dtype=dtype).reshape((len(vs), ncols)), x_shape)
+        return np.array(rows, dtype=dtype).reshape((len(vs), ncols)), False
 
     def _call_linear_np(self, x_new):
         return np.interp(x_new, self.x, self.y)

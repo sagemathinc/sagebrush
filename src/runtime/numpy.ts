@@ -6927,8 +6927,6 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
       od[i] = r;
-      // (a NaN quieted, its sign and payload kept, as the loop's rows, a list of floats, store it)
-      if (r !== r) new Uint32Array(od.buffer, od.byteOffset + 8 * i, 2)[1] |= 0x80000;
     }
     if (shape === null) return reshape(out, [k]);
     // (the points' shape, a tuple of non-negative ints of product k; anything else refused)
