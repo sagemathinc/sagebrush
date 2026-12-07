@@ -14,7 +14,7 @@
 //   overwritten; the push is dropped and reported (`failed`), and Python's next read sees the project's file.  Each
 //   push that lands is reported (`wrote`), for the status line.  So a file written in many small pieces is sent once.
 // - Delete is a move into the project's Sagebrush Trash.  Folders can't be made through the service yet: mkdir of a
-//   missing folder is EROFS (a write into an existing folder is fine).
+//   missing folder is refused as PermissionError (a write into an existing folder is fine).
 import { failureCode, type FileSync, type ListEntry } from "./file-sync";
 import type { FilePort } from "../shell/file-channel";
 
@@ -306,7 +306,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const e = await stat(p);
       if (e && (!recursive || e.kind !== "folder")) throw refuse("EEXIST", p);
       if (e) return;
-      if (!service.mkdir) throw refuse("EROFS", p, "making folders in the project isn't supported yet: write into an existing folder");
+      // (PermissionError in Python, with these words)
+      if (!service.mkdir) throw refuse("EACCES", p, "making folders in the project isn't supported yet: write into an existing folder");
       // (one folder at a time, its parents first: the service makes no parent folders)
       const missing: string[] = [];
       for (let q = p; q !== "/" && !(await stat(q)); q = parentOf(q)) missing.unshift(q);

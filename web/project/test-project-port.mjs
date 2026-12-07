@@ -163,7 +163,7 @@ function session(opts = {}) {
   ok((await s.req("rename", { from: "/course/hw1/b.txt", to: "/course/hw1/c.txt" })) === true, "a rename");
   ok(dec(s.fs.get("/course/hw1/c.txt")) === "b" && !s.fs.get("/course/hw1/b.txt"), "a pending file is pushed before its rename");
   ok((await s.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false })) === true && s.fs.trashed.includes("/course/hw1/a.txt"), "a removal is a move into Trash");
-  ok((await s.req("mkdir", { path: "/course/hw1/new", recursive: false })).error === "EROFS", "a new folder: EROFS (the service has no mkdir yet)");
+  ok((await s.req("mkdir", { path: "/course/hw1/new", recursive: false })).error === "EACCES", "a new folder: EACCES, PermissionError in Python (the service has no mkdir yet)");
   ok((await s.req("mkdir", { path: "/course/hw1", recursive: true })) === true, "makedirs of a folder that is there: fine");
   // with the service's mkdir (asked of the facade): parents first, one at a time; only in the notebook's folder
   const m = session();
