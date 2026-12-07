@@ -1,17 +1,19 @@
 // ci: checks.3 order=157 runner=bun
 // The per-project CoCalc entry's site (web/cocalc-entry.mts; plan v3.24 §0, §5, S5), made from a small built site
 // here, and from web/dist when it is built:
-//   - only the notebook page and the runners are served: the other pages' directories are left out, and a page the
-//     builder doesn't know stops it;
+//   - only the notebook page and the runners are served: the other pages' directories are left out, and a document a
+//     browser runs script in (.html, .htm, .svg, .xml...) that the builder doesn't know stops it, leaving the last
+//     good entry as it was; OUT is never DIST, inside it, or holding it;
 //   - the notebook page's rules (/ and /index.html) say frame-ancestors 'none' and X-Frame-Options DENY; the runner's
-//     keep 'self' (the page frames it); the other pages' rules are gone; isolation and nosniff are kept;
+//     keep 'self' (the page frames it); framing must be exactly 'self' and each rule there once, else refused; the page's
+//     connect-src admits wss:; the other pages' rules are gone; isolation and nosniff are kept;
 //   - the page carries the entry's meta tag, and nothing else of it changes (its scripts, so their hashes, intact);
 //   - the service worker's record of the page has the new page's SHA-256 and size and the entry's headers.
 //   bun web/test-cocalc-entry.mjs
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { ENTRY_META, buildEntry, entryHeaders, entryPage, parseHeaders } from "./cocalc-entry.mts";
 
 let n = 0;
@@ -52,8 +54,18 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   ok(!rule(h, "/agents/*") && !rule(h, "/frame/*") && !rule(h, "/s/og.png"), "the left-out pages' rules are gone");
   ok(["  Cross-Origin-Opener-Policy: same-origin", "  Cross-Origin-Embedder-Policy: require-corp", "  X-Content-Type-Options: nosniff"].every((x) => rule(h, "/*")?.headers.includes(x)), "isolation and nosniff kept");
   ok(rule(h, "/").headers.find((x) => /Content-Security-Policy/.test(x)).includes("img-src 'self' data: blob: https: http:") && rule(h, "/").headers.find((x) => /Content-Security-Policy/.test(x)).includes("connect-src 'self' https: http:"), "the page policy otherwise as the site's (https: for CoCalc's pictures and the host's sockets)");
-  ok(/not both there/.test(throws(() => entryHeaders(HEADERS.replace(/^\/index\.html$/m, "/other.html"))) ?? ""), "a site without /index.html's rule: refused");
-  ok(/frame-ancestors 'self'/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)frame-ancestors 'self'/m, "$1frame-ancestors *"))) ?? ""), "a page policy without frame-ancestors 'self': refused, not passed through");
+  ok(/not one rule for the notebook page's \/index\.html \(0\)/.test(throws(() => entryHeaders(HEADERS.replace(/^\/index\.html$/m, "/other.html"))) ?? ""), "a site without /index.html's rule: refused");
+  ok(/not one rule for the notebook page's \/ \(2\)/.test(throws(() => entryHeaders(HEADERS.replace(/^\/index\.html$/m, "/"))) ?? ""), "two / rules and no /index.html rule: refused");
+  ok(/framing not exactly/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)frame-ancestors 'self'/m, "$1frame-ancestors *"))) ?? ""), "a page policy without frame-ancestors 'self': refused, not passed through");
+  ok(/framing not exactly/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)frame-ancestors 'self'/m, "$1frame-ancestors 'self' https://other.example"))) ?? ""), "frame-ancestors 'self' plus another source: refused (never 'none' beside it)");
+  ok(/framing not exactly/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, "$1; frame-ancestors 'self'"))) ?? ""), "two frame-ancestors directives: refused");
+  ok(/X-Frame-Options/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*\n  X-Frame-Options: SAMEORIGIN)$/m, "$1\n  X-Frame-Options: ALLOWALL"))) ?? ""), "a second X-Frame-Options: refused");
+  {
+    const p = rule(h, "/").headers.find((x) => /Content-Security-Policy/.test(x));
+    ok(/connect-src 'self' https: http: wss:(;|$)/.test(p) && (p.match(/wss:/g) ?? []).length === 1, "the page policy's connect-src admits wss: (the project host's socket), once");
+    const again = rule(entryHeaders(HEADERS.replace(/connect-src 'self' https: http:/g, "connect-src 'self' https: http: wss:")), "/").headers.find((x) => /Content-Security-Policy/.test(x));
+    ok((again.match(/wss:/g) ?? []).length === 1, "…not added twice when the site's already has it");
+  }
 }
 // the page
 {
@@ -79,6 +91,30 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   const dir = site({ "docs/index.html": "<html>docs</html>" }), out = join(dir, "..", "sb-entry-out2-" + Date.now());
   ok(/docs\/index\.html/.test(throws(() => buildEntry(dir, out)) ?? ""), "a page the builder doesn't know (docs/index.html): the build stops, naming it");
   rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
+}
+for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page.xhtml", "lib/x.shtml"]) {
+  const dir = site({ [doc]: "<html><script>x()</script></html>" }), out = join(dir, "..", "sb-entry-doc-" + Date.now());
+  ok(throws(() => buildEntry(dir, out))?.includes(doc) && !existsSync(out), `a document a browser runs script in, unknown (${doc}): the build stops, naming it, nothing made`);
+  rmSync(dir, { recursive: true, force: true });
+}
+// a refused rebuild leaves the last good entry as it was
+{
+  const dir = site(), out = join(dir, "..", "sb-entry-keep-" + Date.now());
+  buildEntry(dir, out);
+  const before = readFileSync(join(out, "_headers"), "utf8");
+  writeFileSync(join(dir, "help.html"), "<html>help</html>");
+  const err = throws(() => buildEntry(dir, out));
+  ok(/help\.html/.test(err ?? "") && !existsSync(join(out, "help.html")) && readFileSync(join(out, "_headers"), "utf8") === before && readFileSync(join(out, "index.html"), "utf8").includes(ENTRY_META), "a refused rebuild: the last entry kept whole, the unknown page not in it");
+  ok(!readdirSync(join(dir, "..")).some((e) => e.startsWith(basename(out) + ".building-")), "…and no half-made directory left beside it");
+  rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
+}
+// OUT never DIST, inside it, or holding it
+{
+  const dir = site();
+  ok(/neither the site's/.test(throws(() => buildEntry(dir, dir)) ?? "") && existsSync(join(dir, "index.html")) && existsSync(join(dir, "agents/index.html")), "OUT the same as DIST: refused, the site intact");
+  ok(/neither the site's/.test(throws(() => buildEntry(dir, join(dir, "entry"))) ?? "") && existsSync(join(dir, "index.html")), "OUT inside DIST: refused");
+  ok(/neither the site's/.test(throws(() => buildEntry(dir, dirname(dir))) ?? "") && existsSync(join(dir, "index.html")), "OUT holding DIST: refused, nothing deleted");
+  rmSync(dir, { recursive: true, force: true });
 }
 // web/dist, when built
 {

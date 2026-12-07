@@ -15,7 +15,8 @@ For a test that must see what reaches the server (G-10, web/test-runner.mjs), tw
 Without them it serves as before."""
 import http.server, json, os, posixpath, sys, time, urllib.parse
 
-DIST = os.environ.get("SB_DIST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
+# (absolute: the server changes into it, and reads its _headers on each request)
+DIST = os.path.abspath(os.environ.get("SB_DIST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist"))
 
 def rules():
     """The rules of web/dist/_headers: [(path pattern, [(header, value)])],

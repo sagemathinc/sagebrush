@@ -2,7 +2,8 @@
 // The per-project CoCalc entry's site in headless Chromium (web/cocalc-entry.mts; plan v3.24 §0, §5, S5): made from
 // web/dist into a temporary directory and served with its own _headers (web/serve.py, SB_DIST), the notebook page
 //   - is cross-origin isolated (COOP/COEP from the entry's _headers) and says it is the entry (its meta tag);
-//   - is sent with frame-ancestors 'none' and X-Frame-Options DENY, and the left-out pages aren't there (404);
+//   - is sent with frame-ancestors 'none' and X-Frame-Options DENY (a relative SB_DIST too), and the left-out pages
+//     aren't there (404);
 //   - runs Python (the engine and its worker under the entry's headers);
 //   - and with the server gone, the service worker serves this page from its cache, with the entry's headers (its record of the
 //     page made the entry's), not the site's or none.
@@ -11,7 +12,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "./test-port.mjs";
 
@@ -37,6 +38,14 @@ try {
   ok(/frame-ancestors 'none'/.test(csp) && !/frame-ancestors 'self'/.test(csp) && res.headers.get("x-frame-options") === "DENY", "the page: frame-ancestors 'none', X-Frame-Options DENY");
   ok(res.headers.get("cross-origin-opener-policy") === "same-origin" && res.headers.get("cross-origin-embedder-policy") === "require-corp", "…cross-origin isolation headers");
   for (const p of ["agents/", "s/", "frame/board/", "board/", "space/"]) ok((await fetch(base + p)).status === 404, `${p}: not served (404)`);
+  // (web/serve.py with a relative SB_DIST serves it with its headers too)
+  {
+    const rel = spawn("python3", [join(here, "serve.py"), "0"], { cwd: dirname(out), env: { ...process.env, SB_DIST: basename(out) }, stdio: ["ignore", "pipe", "ignore"] });
+    const relPort = await new Promise((r) => rel.stdout.once("data", (d) => r(Number(String(d).trim()))));
+    const r = await fetch(`http://127.0.0.1:${relPort}/`);
+    ok(r.headers.get("x-frame-options") === "DENY" && /frame-ancestors 'none'/.test(r.headers.get("content-security-policy") ?? "") && r.headers.get("x-content-type-options") === "nosniff", "a relative SB_DIST: the same headers");
+    rel.kill("SIGKILL");
+  }
 
   at = "starting Chrome";
   const cdp = await devtoolsPort(profile);
