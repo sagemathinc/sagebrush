@@ -8,10 +8,10 @@
 //     through the wasm-publish environment, which installs nothing and runs only the publisher; the build job no secret.
 //   node scripts/test-agent-releases.mjs
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEYS, TYPE, file, key, publish, readChecked, s3FromEnv, wanted } from "./agent-releases.mjs";
+import { KEYS, TYPE, file, key, pack, publish, readChecked, s3FromEnv, wanted } from "./agent-releases.mjs";
 
 let n = 0, fails = 0;
 const ok = (c, what) => { n++; if (!c) { fails++; console.log(`FAIL ${what}`); } };
@@ -80,7 +80,7 @@ for (const [what, setup, re] of [
   const d = good();
   const same = bucket({}, { race: { [key("0.2.0")]: bytes["0.2.0"] } });
   const r = await publish({ dir: d, s3: same, releases, log: quiet });
-  ok(r.put.length === 3 && sha(same.objects[key("0.2.0")]) === releases.get("0.2.0"), "raced with the reviewed bytes: kept (412), the run succeeds");
+  ok(r.put.length === 2 && !r.put.includes("0.2.0") && r.kept === 1 && sha(same.objects[key("0.2.0")]) === releases.get("0.2.0"), `raced with the reviewed bytes: kept (412), counted as kept, the run succeeds (${JSON.stringify(r)})`);
   const other = bucket({}, { race: { [key("0.2.0")]: Buffer.from("someone else's") } });
   await rejects(publish({ dir: d, s3: other, releases, log: quiet }), /0\.2\.0\.tgz didn't read back as its reviewed bytes/, "raced with other bytes: the run fails");
   ok(other.objects[key("0.2.0")].toString() === "someone else's", "…and those bytes were never replaced (the put only-if-absent got 412)");
@@ -92,6 +92,29 @@ for (const [what, setup, re] of [
   await rejects(publish({ dir: d, s3: bucket({}, { putStatus: 500 }), releases, log: quiet }), /PUT agent\/sagebrush-agent-0\.1\.0\.tgz: 500/, "a failed put stops the run");
   await rejects(publish({ dir: d, s3: bucket({}, { corrupt: true }), releases, log: quiet }), /didn't read back as its reviewed bytes/, "a put that reads back other bytes stops the run");
   rmSync(d, { recursive: true, force: true });
+}
+// pack's output directory: absent or empty, never a link, refused before anything is fetched (npm pack writes through an
+// entry already there: a hard link left in it would have another file overwritten)
+{
+  const top = mkdtempSync(join(tmpdir(), "agent-pack-"));
+  try {
+    const keep = join(top, "independent"), out = join(top, "out");
+    writeFileSync(keep, "independent file: retain these bytes");
+    mkdirSync(out);
+    linkSync(keep, join(out, file("0.1.0")));
+    let err = null;
+    try { pack(out, releases); } catch (e) { err = e.message; }
+    ok(/must be absent or an empty directory/.test(err ?? "") && readFileSync(keep, "utf8") === "independent file: retain these bytes", `a hard link left in the output directory: refused, the other file untouched (${err})`);
+    const target = join(top, "target"), linked = join(top, "linked");
+    mkdirSync(target); symlinkSync(target, linked);
+    err = null;
+    try { pack(linked, releases); } catch (e) { err = e.message; }
+    ok(/not a link/.test(err ?? ""), `an output directory that is a symbolic link: refused (${err})`);
+    writeFileSync(join(top, "afile"), "x");
+    err = null;
+    try { pack(join(top, "afile"), releases); } catch (e) { err = e.message; }
+    ok(/must be absent or an empty directory/.test(err ?? ""), "an output path that is a file: refused");
+  } finally { rmSync(top, { recursive: true, force: true }); }
 }
 // the client: only agent keys, credentials from the environment
 {

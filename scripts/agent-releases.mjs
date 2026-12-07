@@ -14,7 +14,7 @@
 // Prints versions, keys and counts, never a credential.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,6 +52,9 @@ export function readChecked(dir, releases) {
 }
 
 export function pack(out, releases = wanted()) {
+  // (into an empty directory of its own only, checked before anything else: npm pack writes through an entry already
+  //  there, so a hard or symbolic link left in OUT would have another file overwritten)
+  if (existsSync(out) && (!lstatSync(out).isDirectory() || readdirSync(out).length)) throw new Error(`pack's output directory must be absent or an empty directory (not a link): ${out}`);
   mkdirSync(out, { recursive: true });
   const work = mkdtempSync(join(tmpdir(), "agent-releases-"));
   try {
@@ -76,15 +79,18 @@ export async function publish({ dir, s3, releases = wanted(), log = console.log 
     else if (g.status !== 200) throw new Error(`couldn't tell whether ${key(v)} is there (GET ${g.status})`);
     else if (sha(g.body) !== h) throw new Error(`${key(v)} is in the bucket with OTHER bytes (sha256 ${sha(g.body).slice(0, 16)}...): refusing to write anything`);
   }
+  const put = [];
   for (const v of missing) {
     const r = await s3.put(key(v), bytes.get(v), TYPE, { onlyIfAbsent: true });
-    // (412: another publisher put it there since the read; kept, and the read back below decides whether it is the release)
+    // (412: another publisher put it there since the read; kept, not counted as written, and the read back below decides
+    //  whether it is the release)
     if (r.status !== 200 && r.status !== 412) throw new Error(`PUT ${key(v)}: ${r.status}`);
     const back = await s3.get(key(v));
     if (back.status !== 200 || sha(back.body) !== releases.get(v)) throw new Error(`${key(v)} didn't read back as its reviewed bytes (GET ${back.status})`);
+    if (r.status === 200) put.push(v);
   }
-  log(`agent releases: ${missing.length} put and read back (${missing.join(", ") || "none"}), ${releases.size - missing.length} already there with their reviewed bytes`);
-  return { put: missing, kept: releases.size - missing.length };
+  log(`agent releases: ${put.length} put and read back (${put.join(", ") || "none"}), ${releases.size - put.length} already there with their reviewed bytes`);
+  return { put, kept: releases.size - put.length };
 }
 
 export function s3FromEnv(env = process.env, fetchImpl = globalThis.fetch) {
