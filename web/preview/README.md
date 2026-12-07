@@ -6,9 +6,11 @@ lane's fake backend. The initial hosted target is `https://latex.sagebrush.cloud
 
 ## First preview and review gates
 
-The manager deploys `web/preview/cloudflare.config.ts` only after security review by astra3
-and astra5 and limits review by daybreak2. It has one native bucket binding,
-`PREVIEWS` -> `sagebrush-preview`, no secret bindings, and no origin server. Its
+The manager deploys `web/preview/cloudflare.config.ts` only after security review by the
+two security reviewers and a limits review. It has two native bucket bindings, each
+with the platform's full read and write capability: `PREVIEWS` -> `sagebrush-preview`,
+and `RELEASES` -> `sagebrush-releases`, which the code only reads, on the agents host's
+release paths (below). It has no secret bindings and no origin server. Its
 route is `*.sagebrush.cloud/*`; the apex is not an app. The previously configured
 14-day R2 object lifecycle also expires policy sidecars.
 
@@ -169,7 +171,11 @@ live lock. A normal completion or thrown failure removes the locks it acquired.
 
 ## Runtime behavior
 
-The Worker validates the hostname and each path component before R2 access. It
+The Worker validates the hostname and each path component before R2 access. On the agents host only, a
+sagebrush-agent release tarball (`/agents/sagebrush-agent-X.Y.Z.tgz`) is read first from
+the `RELEASES` binding (`sagebrush-releases`, key `agent/sagebrush-agent-X.Y.Z.tgz`, kept
+with no expiry by `scripts/agent-releases.mjs`), and from the preview bucket only when the
+release isn't there; no other host or path reads `RELEASES`. It
 serves exact files and directory `index.html` files; missing APIs do not become an
 SPA fallback. Only GET and HEAD are admitted. Dotfiles, `.preview` policy sidecars,
 `_headers` and `_redirects` are not public routes. There is no authentication; every

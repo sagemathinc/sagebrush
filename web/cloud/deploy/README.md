@@ -29,9 +29,11 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 ## The rules (dev-auto-deploy r3)
 
 - **One switch.** `web/cloud/deploy/auto-dev.config.json` at master's head: `{"enabled": true}` turns on the scheduled
-  deploy.  Anything else is off.  The workflow's schedule is on exactly when the switch is (`check-workflow.mjs`
-  holds the two together): turning it on is one reviewed change of both.  Off, a person's dispatch (mode `deploy`)
-  still deploys.
+  deploy.  Anything else is off.  The schedule is `cloud-dev-tick.yml`'s, on exactly when the switch is
+  (`check-workflow.mjs` holds the two together): turning it on is one reviewed change of both.  Every 15 minutes the
+  tick dispatches `cloud-dev.yml` (mode `deploy`, `tick` true, decided as a schedule event) only when no run of it is
+  queued or running, so a tick never cancels a person's dispatch waiting for the lock.  Off, a person's dispatch
+  (mode `deploy`) still deploys.
 - **The candidate.** Master's head M, once its push run of `ci` is green on its first attempt, with the hosted
   jobs and the lti jobs among them (`plan.mjs`, read from the API, never from an event's payload), and its wasm pins
   its own build.

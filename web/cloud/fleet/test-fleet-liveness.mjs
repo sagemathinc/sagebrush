@@ -248,15 +248,22 @@ const anyRequest = async (headers = {}) => (await dispatch(mf, `${SITE}/api/flee
   ok(imports.length === 0, "L-7: outside web/cloud/fleet, nothing of the fleet store or its routes is imported but shareSession", imports);
   const person = read(`${fleetDir}person.ts`);
   const share = person.slice(person.indexOf("export function shareSession"), person.indexOf("\n}\n", person.indexOf("export function shareSession")));
-  ok(share.length > 0 && !/FLEET_DB|fleet_|prepare\(/.test(share), "L-7: shareSession reads no fleet table");
+  // (its one read, the session's own identity for an attested approve, is of share's sessions and identities)
+  ok(share.length > 0 && !/FLEET_DB|\bfleet_[a-z_]+/.test(share), "L-7: shareSession reads no fleet table");
   const server = read(`${fleetDir}server.ts`);
   const body = server.slice(server.indexOf("export async function handleFleet"));
   ok(body.indexOf("expireQuietHosts") > 0 && body.indexOf("expireQuietHosts") < body.indexOf("handlePerson(") && body.indexOf("handlePerson(") < body.indexOf("handlePairing("), "L-7: handleFleet sweeps before its first route");
-  // (the marker: one INSERT, in markHostLiveness; and nothing but tests calls it until P1''s approval does)
+  // (the marker: one INSERT statement, MARK_LIVENESS_SQL, used by markHostLiveness and attestedPairStmts; and the only
+  //  route that marks a host is P1''s attested approve, through attestedPairStmts)
   const inserts = files.filter((f) => !isTest(f) && /INSERT[^"`]*INTO fleet_host_liveness/.test(read(f)));
-  ok(JSON.stringify(inserts) === JSON.stringify([`${fleetDir}store.ts`]) && (read(`${fleetDir}store.ts`).match(/INTO fleet_host_liveness/g) ?? []).length === 1, "L-7: the marker's only writer is markHostLiveness", inserts);
+  const st = read(`${fleetDir}store.ts`);
+  ok(JSON.stringify(inserts) === JSON.stringify([`${fleetDir}store.ts`]) && (st.match(/INTO fleet_host_liveness/g) ?? []).length === 1 && (st.match(/\bMARK_LIVENESS_SQL\b/g) ?? []).length === 3,
+    "L-7: the marker's only statement is MARK_LIVENESS_SQL, used by markHostLiveness and attestedPairStmts", inserts);
   const callers = files.filter((f) => !isTest(f) && f !== `${fleetDir}store.ts` && /\bmarkHostLiveness\b/.test(read(f)));
-  ok(callers.length === 0, "L-7: no route calls markHostLiveness yet (P1''s approval will, and update this row)", callers);
+  ok(callers.length === 0, "L-7: no route calls markHostLiveness", callers);
+  const attested = files.filter((f) => !isTest(f) && f !== `${fleetDir}store.ts` && /\battestedPairStmts\b/.test(read(f)));
+  ok(JSON.stringify(attested) === JSON.stringify([`${fleetDir}pairing.ts`]) && /if \(typeof b\.attestation === "string"\)/.test(read(`${fleetDir}pairing.ts`)),
+    "L-7: only pairing.ts's attested approve marks a host (attestedPairStmts)", attested);
 }
 
 await mf.dispose();

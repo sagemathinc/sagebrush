@@ -471,6 +471,13 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
 test("plan: decides only for the commit its scripts came from", async () => {
   await assert.rejects(planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: OLD }), /master moved during this cycle/);
   assert.equal((await planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: M })).main, M);
+  // (master moves after the first read, while the records and CI are read: the decision is refused, not returned)
+  const api = fakeApi(world());
+  let reads = 0;
+  const get = api.gh.get.bind(api.gh);
+  const gh = Object.assign(Object.create(api.gh), { get: async (path, ...rest) => (path === `/repos/${REPO}/branches/master` && ++reads > 1 ? { commit: { sha: OLD } } : get(path, ...rest)) });
+  await assert.rejects(planCycle({ ...api, gh, git: git(), repo: REPO, nOf, checkoutHead: M }), /master was 33333333 and is 77777777: master moved during this cycle/);
+  assert.equal(reads, 2);
 });
 test("plan CLI: CHECKOUT_HEAD is required", () => {
   const p = fileURLToPath(new URL("./plan.mjs", import.meta.url));
