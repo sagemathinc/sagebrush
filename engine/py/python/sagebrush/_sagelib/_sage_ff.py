@@ -423,6 +423,14 @@ class IntegerModRing_:
             if all(v == 0 for v in x._c[1:]):
                 return self(x._c[0] if x._c else _F(0))
             raise TypeError("Unable to coerce %r to a rational" % (x,))
+        if tn == "Expression":
+            # (a symbolic constant converts by its value, as in Sage: GF(3)(SR(1/2)) is 2, never int()'s
+            # truncation to 0; a non-numeric one, SR(pi), is Sage's TypeError)
+            try:
+                v = x.pyobject()
+            except TypeError:
+                raise TypeError("unable to convert %r to an element of %r" % (x, self))
+            return self(v)
         if hasattr(x, "lift") and not isinstance(x, (list, tuple)):
             return self(x.lift())
         if isinstance(x, float) or type(x).__name__ in ("RealNumberMP", "_RealLiteralMP"):
