@@ -1216,9 +1216,13 @@ def _expr_sort_key(e):
     """SymPy's default_sort_key of e (Expr.sort_key: the class of e without
     its numeric coefficient, its arguments' keys, the exponent's key, the
     coefficient), for numbers, symbols, and sums, products and powers of
-    them; None for anything else (a function).  Memoized by e's exact form
-    (its floats in hex: 0.5 and 0.5000000000000001 print alike)."""
-    r = _exact_form(e)
+    them; None for anything else (a function).  Memoized by e's printed
+    form, or by its exact form when it has a float."""
+    r = repr(e)
+    if "." in r:
+        # (a float in it: 0.5 and 0.5000000000000001 print alike, so its exact form; integers, rationals and
+        # symbols print exactly)
+        r = _exact_form(e)
     if r in _KEY_CACHE:
         return _KEY_CACHE[r]
     if len(_KEY_CACHE) > 4096:
@@ -1270,7 +1274,9 @@ def _expr_sort_key_of(e):
             cls = (1, 0, "Number") if kind == "num" else (2, 0, "Symbol")
             return (cls, (1, (str(expr),)), x, coeff)
         if kind == "add":
-            cls, args = (3, 1, "Add"), [_expr_sort_key(t) for t in _ordered_terms(expr)]
+            # (its terms in SymPy's own order, generators by the whole sort key, X**Y before Y, as its key reads
+            # them; the printed order stays the printer's)
+            cls, args = (3, 1, "Add"), [_expr_sort_key(t) for t in _ordered_terms(expr, _factor_key)]
         elif kind == "mul":
             # (a product as a power's base keeps its numbers among its factors, as as_ordered_factors)
             cls, args = (3, 0, "Mul"), _sorted_keys(expr.operands())
@@ -1326,14 +1332,15 @@ def _monomial(t):
     return m
 
 
-def _ordered_terms(e):
+def _ordered_terms(e, gen_key=None):
     terms = list(e.operands())
     mons = [_monomial(t) for t in terms]
     gens = {}
     for m in mons:
         for s, (g, k) in m.items():
             gens[s] = g
-    order = sorted(gens, key=lambda s: _gen_key(gens[s]))
+    gen_key = gen_key or _gen_key
+    order = sorted(gens, key=lambda s: gen_key(gens[s]))
     keyed = [(tuple(m[s][1] if s in m else 0 for s in order), i) for i, m in enumerate(mons)]
     keyed.sort(key=lambda p: p[0], reverse=True)
     out = [terms[i] for _, i in keyed]

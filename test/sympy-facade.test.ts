@@ -214,6 +214,9 @@ print(X + Integer(2)**Rational(1, 2), (X + Integer(2)**Rational(1, 2))._repr_lat
 str(Z*(X + 0.5000000000000001*Y + 1))
 e = (X + 0.5*Y + 1)*(X + Rational(10000000000000001, 20000000000000000)*Y + 2)
 print(e)
+# (SymPy prints the sum X**Y + Y; the facade's term order is the printer's, unchanged here, and the factors stay in
+# SymPy's order)
+print((Y + X**Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
 `);
   assert.equal(out, [
     "(X - 1)*(X + 2)",
@@ -240,6 +243,7 @@ print(e)
     "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (Y + 1)/X)/X)/X)/X)/X)/X)/X)/X $\\displaystyle \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{Y + 1}{X}}{X}}{X}}{X}}{X}}{X}}{X}}{X}$",
     "X + sqrt(2) $\\displaystyle X + \\sqrt{2}$",
     "(X + 0.5*Y + 1)*(X + 10000000000000001*Y/20000000000000000 + 2)",
+    "(Y + X**Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{Y + X^{Y}}$",
     "",
   ].join("\n"));
 });
