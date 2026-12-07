@@ -156,7 +156,9 @@ function attribute(tag: string, name: string, value: string, o: SafeOptions): st
     case "href": return tag === "a" ? safeLink(value) : null;
     case "src": return tag === "img" ? safeImage(value, o) : null;
     case "width": case "height": case "border": case "cellpadding": case "cellspacing": return SIZE.test(value.trim()) ? value.trim() : null;
-    case "colspan": case "rowspan": case "span": case "start": case "value": case "size": return /^-?\d{1,4}$/.test(value.trim()) ? value.trim() : null;
+    case "colspan": case "rowspan": case "span": case "size": return /^-?\d{1,4}$/.test(value.trim()) ? value.trim() : null;
+    // (a list's first number, or an item's, as written: <ol start="10000"> counts from 10000, within an int's range)
+    case "start": case "value": return /^-?\d{1,9}$/.test(value.trim()) ? value.trim() : null;
     case "align": return /^(left|right|center|justify)$/i.test(value.trim()) ? value.trim() : null;
     case "valign": return /^(top|middle|bottom|baseline)$/i.test(value.trim()) ? value.trim() : null;
     case "dir": return /^(ltr|rtl|auto)$/i.test(value.trim()) ? value.trim() : null;
