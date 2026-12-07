@@ -88,7 +88,7 @@ async function main() {
       step('bun', ['scripts/preview/examples.ts']);
       const output = prepare(join(root, 'web/dist'), host, mocks, source, { noStore });
       // (the agents host serves the sagebrush-agent releases: every reviewed one stays there, scripts/preview/releases.mjs)
-      const releases = name === 'agents' ? agentsReleases(join(root, 'web/agents/test-agents-site.mjs')) : undefined;
+      const releases = name === 'agents' ? agentsReleases(join(root, 'web/agents/release-sha256.json')) : undefined;
       // A single remote deadline covers listing, every PUT/DELETE, and body consumption.
       const remoteSignal = AbortSignal.timeout(20 * 60 * 1000);
       try {

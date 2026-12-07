@@ -12,7 +12,7 @@ import * as deployEntry from './entry.mjs';
 import { mockEnabled } from './mock.js';
 import { checkNoticeBrowser } from './browser-notice.mjs';
 import { prepare, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAULT_CACHE_CONTROL, NO_STORE } from '../../scripts/preview/prepare.mjs';
-import { R2, MAX_PREVIOUS_OBJECTS, ATTEMPTS } from '../../scripts/preview/r2.mjs';
+import { R2, MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES, ATTEMPTS } from '../../scripts/preview/r2.mjs';
 import { upload, UPLOAD_CONCURRENCY, RELEASE_TARBALL } from '../../scripts/preview/upload.mjs';
 import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/preview/releases.mjs';
 
@@ -306,7 +306,7 @@ test('previous listing admits 6000 and refuses 6001 before any writes', async ()
     globalThis.fetch = pages(false);
     assert.equal((await new R2(credentials, 'latex').list()).length, MAX_PREVIOUS_OBJECTS);
     globalThis.fetch = pages(true);
-    await assert.rejects(new R2(credentials, 'latex').list(), /6000 objects or 6 pages/);
+    await assert.rejects(new R2(credentials, 'latex').list(), /exceeds 6000 objects/);
   } finally { globalThis.fetch = original; }
 });
 test('remote-phase abort cancels an active request instead of granting another 30 seconds', async () => {
@@ -543,9 +543,10 @@ test("the agents publish: every reviewed release in the build or on the host wit
     ['a reviewed release on the host with other bytes', [page, [tgz('0.3.0'), c]], [`agents/${tgz('0.2.0')}`], { [`agents/${tgz('0.2.0')}`]: a.sha256 }, /: 0\.2\.0 /],
     ['a reviewed release on the host without its signed digest', [page, [tgz('0.3.0'), c]], [`agents/${tgz('0.2.0')}`], {}, /: 0\.2\.0 /],
     ['two missing, named in RELEASE_SHA256 order', [page], [], {}, /: 0\.2\.0, 0\.3\.0 /],
-    ['a reviewed release in the build with other bytes', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), a]], [], {}, /agents\/sagebrush-agent-0\.3\.0\.tgz is not the reviewed sagebrush-agent 0\.3\.0/],
-    ['an unreviewed release in the build', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), c], [tgz('0.4.0'), c]], [], {}, /sagebrush-agent-0\.4\.0\.tgz is not the reviewed/],
-    ['a retired release in the build with other bytes', [page, [tgz('0.1.0'), b], [tgz('0.2.0'), b], [tgz('0.3.0'), c]], [], {}, /sagebrush-agent-0\.1\.0\.tgz is not the reviewed/],
+    ['a reviewed release in the build with other bytes', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), a]], [], {}, /not the reviewed sagebrush-agent release[^:]*: agents\/sagebrush-agent-0\.3\.0\.tgz$/],
+    ['two in the build with other bytes, both named', [page, [tgz('0.2.0'), a], [tgz('0.3.0'), a]], [], {}, /: agents\/sagebrush-agent-0\.2\.0\.tgz, agents\/sagebrush-agent-0\.3\.0\.tgz$/],
+    ['an unreviewed release in the build', [page, [tgz('0.2.0'), b], [tgz('0.3.0'), c], [tgz('0.4.0'), c]], [], {}, /: agents\/sagebrush-agent-0\.4\.0\.tgz$/],
+    ['a retired release in the build with other bytes', [page, [tgz('0.1.0'), b], [tgz('0.2.0'), b], [tgz('0.3.0'), c]], [], {}, /: agents\/sagebrush-agent-0\.1\.0\.tgz$/],
   ]) {
     const host = fakeHost(keys, stored);
     await assert.rejects(run(files, host), re, what);
@@ -555,36 +556,71 @@ test("the agents publish: every reviewed release in the build or on the host wit
   await upload(fakeHost([]), 'latex', { files: new Map([page]) }, new AbortController().signal);
 });
 
-test("the agents host's releases: RELEASE_SHA256 read whole, the retired ones named in it", () => {
-  const file = new URL('../agents/test-agents-site.mjs', import.meta.url).pathname;
+test("the agents host's releases: web/agents/release-sha256.json read whole, the retired ones named in it", () => {
+  const file = new URL('../agents/release-sha256.json', import.meta.url).pathname;
   const r = agentsReleases(file);
   assert.equal(r.sha256.get('0.8.16'), '6a5bf14a119388d7806dcbc63891b6974ef786e1eded429cd65d6d176f727613');
   assert.equal(r.sha256.get('0.8.18'), '4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237');
   assert.ok(r.sha256.size >= 23 && [...r.retired].every((v) => r.sha256.has(v)) && r.retired.has('0.7.1') && Object.keys(RETIRED_RELEASES).length === r.retired.size);
   const dir = mkdtempSync(join(tmpdir(), 'releases-'));
   try {
-    const body = (lines) => `x\nconst RELEASE_SHA256 = {\n${lines.join('\n')}\n};\ny\n`;
-    const ok = [`  "0.7.1": "${'a'.repeat(64)}",`, `  // a comment`, ``, `  "0.8.0": "${'b'.repeat(64)}"`];
-    writeFileSync(join(dir, 'ok.mjs'), body(ok));
-    assert.deepEqual([...readReleases(join(dir, 'ok.mjs'))], [['0.7.1', 'a'.repeat(64)], ['0.8.0', 'b'.repeat(64)]]);
+    const A = 'a'.repeat(64), B = 'b'.repeat(64);
+    writeFileSync(join(dir, 'ok.json'), `{\n  "0.7.1": "${A}",\n  "0.8.0": "${B}"\n}\n`);
+    assert.deepEqual([...readReleases(join(dir, 'ok.json'))], [['0.7.1', A], ['0.8.0', B]]);
     for (const [what, text, re] of [
-      ['a line it cannot read', body([...ok, `  ["0.9.0"]: "${'c'.repeat(64)}",`]), /not one version/],
-      ['a short digest', body([`  "0.7.1": "${'a'.repeat(63)}",`]), /not one version/],
-      ['a version twice', body([...ok, `  "0.8.0": "${'c'.repeat(64)}",`]), /not one version/],
-      ['two lists', body(ok) + body(ok), /not one RELEASE_SHA256/],
-      ['no list', 'const OTHER = {};\n', /not one RELEASE_SHA256/],
-      ['an empty list', body([]), /empty/],
-      ['the retired release not in it', body([`  "0.8.0": "${'b'.repeat(64)}",`]), /retired release 0\.7\.1/],
+      ['a comment (as a commented-out older list might be)', `{\n  // "0.9.0": "${A}",\n  "0.7.1": "${A}"\n}\n`, /not JSON/],
+      ['a trailing comma', `{ "0.7.1": "${A}", }`, /not JSON/],
+      ['a missing comma', `{ "0.7.1": "${A}" "0.8.0": "${B}" }`, /not JSON/],
+      ['an array', `[["0.7.1", "${A}"]]`, /not one object/],
+      ['a version twice (JSON.parse keeps the last)', `{ "0.7.1": "${A}", "0.8.0": "${A}", "0.8.0": "${B}" }`, /written twice/],
+      ['a key that is not a version', `{ "0.7.1": "${A}", "latest": "${B}" }`, /written twice, or a key|not one version/],
+      ['a short digest', `{ "0.7.1": "${'a'.repeat(63)}" }`, /not one version/],
+      ['an upper-case digest', `{ "0.7.1": "${'A'.repeat(64)}" }`, /not one version/],
+      ['an empty list', `{}`, /empty|retired/],
+      ['the retired release not in it', `{ "0.8.0": "${B}" }`, /retired release 0\.7\.1/],
     ]) {
-      writeFileSync(join(dir, 'x.mjs'), text);
-      assert.throws(() => readReleases(join(dir, 'x.mjs')), re, what);
+      writeFileSync(join(dir, 'x.json'), text);
+      assert.throws(() => readReleases(join(dir, 'x.json')), re, what);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('the reviewed release list has one home: the agents site test and the app bundle test read web/agents/release-sha256.json', async () => {
+  const { readFileSync } = await import('node:fs');
+  const site = readFileSync(new URL('../agents/test-agents-site.mjs', import.meta.url), 'utf8');
+  assert.match(site, /const RELEASE_SHA256 = JSON\.parse\(readFileSync\(new URL\("\.\/release-sha256\.json", import\.meta\.url\), "utf8"\)\);/);
+  assert.ok(!/"\d+\.\d+\.\d+": "[0-9a-f]{64}"/.test(site), 'no second, inline list');
+  assert.match(readFileSync(new URL('../test-app-agent-bundle.mjs', import.meta.url), 'utf8'), /JSON\.parse\(readFileSync\(join\(here, "agents", "release-sha256\.json"\), "utf8"\)\)\[AGENT\.version\]/);
+});
+
+test('kept release tarballs have their own room in the listing: 6000 other objects and the releases are admitted', async () => {
+  const original = globalThis.fetch;
+  const credentials = { accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) };
+  // (the review's case: an interrupted publish left 5,996 objects, and 22 release tarballs are kept)
+  const listing = (others, releases) => {
+    const all = [...Array.from({ length: others }, (_, i) => `agents%2Ff${i}.js`), ...Array.from({ length: releases }, (_, i) => `agents%2Fagents%2Fsagebrush-agent-0.${Math.floor(i / 100)}.${i % 100}.tgz`)];
+    let page = 0;
+    return async () => {
+      const keys = all.slice(page * 1000, (page + 1) * 1000).map((k) => `<Contents><Key>${k}</Key></Contents>`).join('');
+      page++;
+      return new Response(`<ListBucketResult><EncodingType>url</EncodingType>${keys}<IsTruncated>${page * 1000 < all.length}</IsTruncated><NextContinuationToken>page${page}</NextContinuationToken></ListBucketResult>`);
+    };
+  };
+  try {
+    globalThis.fetch = listing(5996, 22);
+    assert.equal((await new R2(credentials, 'agents').list()).length, 6018);
+    globalThis.fetch = listing(MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES);
+    assert.equal((await new R2(credentials, 'agents').list()).length, 7000);
+    globalThis.fetch = listing(MAX_PREVIOUS_OBJECTS + 1, 0);
+    await assert.rejects(new R2(credentials, 'agents').list(), /exceeds 6000 objects/);
+    globalThis.fetch = listing(0, MAX_PREVIOUS_RELEASES + 1);
+    await assert.rejects(new R2(credentials, 'agents').list(), /exceeds 1000 release tarballs/);
+  } finally { globalThis.fetch = original; }
+});
+
 test('the publisher checks the agents host\'s releases, and only that host\'s', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const releases = name === 'agents' \? agentsReleases\(join\(root, 'web\/agents\/test-agents-site\.mjs'\)\) : undefined;/);
+  assert.match(src, /const releases = name === 'agents' \? agentsReleases\(join\(root, 'web\/agents\/release-sha256\.json'\)\) : undefined;/);
   assert.match(src, /await upload\(client, name, output, remoteSignal, releases\);/);
 });
 

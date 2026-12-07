@@ -78,9 +78,9 @@ const withManifest = tree("manifest", false);
 writeFileSync(join(withManifest, "MANIFEST.json"), "{}");
 throws(() => manifestBytes({ agent: AGENT, node: NODE, root: withManifest }), /already has a MANIFEST/, "a tree that already has a manifest");
 
-// (the pinned release is a reviewed one: the sha256 the agents site's own test has for that version)
-const site = readFileSync(join(here, "agents", "test-agents-site.mjs"), "utf8");
-const reviewed = new RegExp(`^  "${AGENT.version.replaceAll(".", "\\.")}": "([0-9a-f]{64})",?$`, "m").exec(site)?.[1];
+// (the pinned release is a reviewed one: the sha256 web/agents/release-sha256.json has for that version, the list the
+//  agents site's own test checks the pages against)
+const reviewed = JSON.parse(readFileSync(join(here, "agents", "release-sha256.json"), "utf8"))[AGENT.version];
 ok(reviewed === AGENT.sha256, `the pinned agent ${AGENT.version} is a reviewed release (${reviewed})`);
 
 rmSync(temp, { recursive: true, force: true });

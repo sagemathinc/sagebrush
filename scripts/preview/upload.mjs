@@ -22,10 +22,8 @@ export const RELEASE_TARBALL = /^agents\/sagebrush-agent-(\d+\.\d+\.\d+)\.tgz$/;
 // tarball in the build is a reviewed release with its reviewed bytes, and each reviewed release not retired is in the
 // build or already on the host with those bytes (its signed preview-sha256).
 export async function checkReleases(client, name, files, previous, { sha256, retired }, signal) {
-  for (const [path, file] of files) {
-    const v = RELEASE_TARBALL.exec(path)?.[1];
-    if (v !== undefined && sha256.get(v) !== file.sha256) throw new Error(`Preview agents: ${path} is not the reviewed sagebrush-agent ${v} (RELEASE_SHA256)`);
-  }
+  const wrong = [...files].filter(([path, file]) => { const v = RELEASE_TARBALL.exec(path)?.[1]; return v !== undefined && sha256.get(v) !== file.sha256; }).map(([path]) => path).sort();
+  if (wrong.length) throw new Error(`Preview agents: not the reviewed sagebrush-agent release (web/agents/release-sha256.json): ${wrong.join(', ')}`);
   const absent = new Set();
   const wanted = [...sha256].filter(([v]) => !retired.has(v) && !files.has(`agents/sagebrush-agent-${v}.tgz`));
   await pool(wanted, async ([v, want], check) => {

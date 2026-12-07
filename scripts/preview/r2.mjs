@@ -3,7 +3,11 @@
 import { createHash, createHmac } from 'node:crypto';
 import { NAME } from '../../web/preview/worker.mjs';
 import { MAX_OBJECTS } from './prepare.mjs';
+import { RELEASE_TARBALL } from './upload.mjs';
 export const MAX_PREVIOUS_OBJECTS = 2 * MAX_OBJECTS;
+// (the release tarballs a host keeps for good, scripts/preview/upload.mjs: counted apart, so the ones kept never use up
+//  the room an interrupted publish's leftovers need)
+export const MAX_PREVIOUS_RELEASES = 1000;
 const BUCKET = 'sagebrush-preview';
 const sha = (v) => createHash('sha256').update(v).digest('hex');
 const hmac = (k, v) => createHmac('sha256', k).update(v).digest();
@@ -100,8 +104,9 @@ export class R2 {
   async list() {
     const keys = [];
     let token = '';
+    let releases = 0;
     // Finite even if R2 repeats a token or another publisher keeps adding files.
-    for (let page = 0; page < 6; page++) {
+    for (let page = 0; page < 7; page++) {
       const query = {
         'list-type': '2', prefix: this.prefix, 'max-keys': '1000', 'encoding-type': 'url',
         ...(token ? { 'continuation-token': token } : {}),
@@ -128,14 +133,15 @@ export class R2 {
         const key = decodeURIComponent(xml(match[1]));
         this.validateKey(key);
         keys.push(key);
-        if (keys.length > MAX_PREVIOUS_OBJECTS) throw new Error('Preview previous listing exceeds 6000 objects');
+        if (RELEASE_TARBALL.test(key.slice(this.prefix.length))) { if (++releases > MAX_PREVIOUS_RELEASES) throw new Error('Preview previous listing exceeds 1000 release tarballs'); }
+        else if (keys.length - releases > MAX_PREVIOUS_OBJECTS) throw new Error('Preview previous listing exceeds 6000 objects');
       }
       if (/<IsTruncated>false<\/IsTruncated>/.test(text)) return keys;
       const next = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(text)?.[1];
       if (!next || xml(next) === token) throw new Error('Invalid R2 continuation token');
       token = xml(next);
     }
-    throw new Error('Preview previous listing exceeds 6000 objects or 6 pages; no uploads or deletions started');
+    throw new Error('Preview previous listing exceeds 6000 objects and 1000 release tarballs, or 7 pages; no uploads or deletions started');
   }
   async put(key, bytes, type, cacheControl, check) {
     const response = await this.request('PUT', key, {}, bytes, type, cacheControl, check);
