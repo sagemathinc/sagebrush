@@ -452,13 +452,16 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
 
 test("B1303 re-land: a var() call refuses renaming only where renaming reaches (the museum-tour board)", () => {
   const cellsOf = (codes: string[], name: string) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has(name), reads: a.refs.has(name) }; });
-  // (f(x) = ... above both definitions of x: it keeps x, and the later R.<x> is renamed)
-  const museum = cellsOf(["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"], "x");
-  const r = renameRedefinitions(museum, "x", new Set(["x", "f", "R"]), "sage", "ʹ");
-  assert.ok(r, "renamed");
-  assert.deepEqual([...r!.keys()], ["c2"]);
-  // (below a definition, a cell that calls var('x') without defining it still refuses: B1303 review 6)
-  assert.equal(renameRedefinitions(cellsOf(["R.<x> = QQ[]", "f(x) = x^2", "R.<x> = QQ[]"], "x"), "x", new Set(["x", "f", "R"]), "sage", "ʹ"), null);
+  // (f(x) = ... above both definitions of x, or between them as on the museum-tour board: it keeps x, and the later
+  // R.<x> is renamed)
+  for (const codes of [["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"], ["R.<x> = QQ[]\nprint(x^2)", "f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^3)"]]) {
+    const r = renameRedefinitions(cellsOf(codes, "x"), "x", new Set(["x", "f", "R"]), "sage", "\u02b9");
+    assert.ok(r, JSON.stringify(codes));
+    assert.deepEqual([...r!.keys()], ["c2"]);
+  }
+  // (after the second definition, where renaming reaches, a cell that calls var('x') without defining it still refuses:
+  // B1303 review 6)
+  assert.equal(renameRedefinitions(cellsOf(["R.<x> = QQ[]", "R.<x> = QQ[]", "f(x) = x^2"], "x"), "x", new Set(["x", "f", "R"]), "sage", "\u02b9"), null);
 });
 
 test("B1303 re-land: a name already written as the renamer would write a new one is in `taken`, not a refusal; one that only NFKC makes so refuses", () => {

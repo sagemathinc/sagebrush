@@ -1499,11 +1499,15 @@ export function renameRedefinitions(
   // (a quoted annotation naming it, in any cell, resolves to the global as
   // written: refused, REACT-9848-1)
   if (cells.some((c) => forwardRefers(c.code, name, mode))) return null;
-  if (cells.some((c) => renameUnsafe(c.code, name, mode))) return null;
+  // (renaming starts at the second definition: a cell before it keeps the name and is not touched, so what refuses only a
+  // renamed cell (a symbolic function's argument, a var() call rebinding it) does not count there, B1303 re-land)
+  const defs = cells.map((c, i) => (c.defines ? i : -1)).filter((i) => i >= 0);
+  const renamedFrom = defs.length > 1 ? defs[1] : cells.length;
+  if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom))) return null;
   // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)
-  if (mode === "sage" && cells.some((c) => bindsVar(c.code) || (!c.defines && varCalls(c.code, name).length > 0))) return null;
+  if (mode === "sage" && cells.some((c, i) => bindsVar(c.code) || (i >= renamedFrom && !c.defines && varCalls(c.code, name).length > 0))) return null;
   const out = new Map<string, string>();
   let current = name, k = 1, seen = false;
   const fresh = () => {
@@ -1635,7 +1639,7 @@ const isStmt = (n: any) => STATEMENTS.has(n._type);
 //   `__dict__` or `__globals__`, `__main__`, `sys.modules`) and has a string naming it (8);
 // - Sage: a symbolic function's definition `f(x) = ...` binds x itself, by var (11).
 // Python and Sage only: MATLAB's renamer is its own.
-function renameUnsafe(code: string, name: string, mode: Mode): boolean {
+function renameUnsafe(code: string, name: string, mode: Mode, reached = true): boolean {
   if (mode !== "python" && mode !== "sage") return false;
   let tree: any;
   try {
@@ -1646,6 +1650,10 @@ function renameUnsafe(code: string, name: string, mode: Mode): boolean {
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const spells = new RegExp(`(?<![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_])${esc}\u02b9`, "u");
   const word = new RegExp(`(?<![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_])${esc}(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\u02b9])`, "u");
+  // (an identifier that spells a name the renamer may make (xʹ2): a refusal only when NFKC makes it so, its text
+  // written otherwise (ｘʹ2); one written as it is (xʹ20) is among the notebook's names, `taken`, which the
+  // renamer never makes, B1303 re-land)
+  const spellsNew = (id: string): boolean => { const n = id.normalize("NFKC"); return spells.test(n) && !code.includes(n); };
   const REFLECT = new Set(["globals", "vars", "locals", "eval", "exec"]);
   // (spelled: anywhere; reflects and named: within one statement, its own expressions)
   let spelled = false, reflects = false, named = false, unsafe = false, callsGlobals = false, namedAnywhere = false;
@@ -1680,7 +1688,7 @@ function renameUnsafe(code: string, name: string, mode: Mode): boolean {
         }
         return;
       case "Name":
-        if (spells.test(String(n.id).normalize("NFKC"))) spelled = true;
+        if (spellsNew(String(n.id))) spelled = true;
         if (!isLocal && n.id === "__main__") reflects = true;
         return;
       case "Call":
@@ -1689,13 +1697,13 @@ function renameUnsafe(code: string, name: string, mode: Mode): boolean {
         if (n.func?._type === "Name" && (n.func.id === "globals" || (REFLECT.has(n.func.id) && !isLocal))) callsGlobals = true;
         break;
       case "arg":
-        if (spells.test(String(n.arg).normalize("NFKC"))) spelled = true;
+        if (spellsNew(String(n.arg))) spelled = true;
         break;
       case "Attribute":
         if (!isLocal && (n.attr === "__dict__" || n.attr === "__globals__" || (n.attr === "modules" && n.value?._type === "Name" && n.value.id === "sys"))) reflects = true;
         break;
       case "FunctionDef": case "AsyncFunctionDef": case "Lambda": {
-        if (n.name && spells.test(String(n.name).normalize("NFKC"))) spelled = true;
+        if (n.name && spellsNew(String(n.name))) spelled = true;
         for (const k of Object.keys(n)) if (k !== "_type" && k !== "body") walk(n[k], isLocal);
         walk(n._type === "Lambda" ? [n.body] : n.body, local(n));
         return;
@@ -1715,7 +1723,7 @@ function renameUnsafe(code: string, name: string, mode: Mode): boolean {
   };
   walk(tree.body, false);
   if (spelled || unsafe || (callsGlobals && namedAnywhere)) return true;
-  if (mode === "sage") {
+  if (mode === "sage" && reached) {
     for (const m of preparse(code).matchAll(/(?:^|;)[ \t]*__tmp__\s*=\s*var\(\s*"([^"]*)"\s*\)/gm)) if (m[1].split(/[\s,]+/).includes(name)) return true;
   }
   return false;
