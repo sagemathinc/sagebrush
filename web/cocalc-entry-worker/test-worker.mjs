@@ -11,21 +11,21 @@ const answer = new Response("<!doctype html>", { status: 200, headers: { "cross-
 const env = { ASSETS: { fetch: async (req) => { asked.push(req.url); return answer; } } };
 const get = (url, method = "GET") => worker.fetch(new Request(url, { method }), env);
 
-const r = await get(`https://p-${K}.cocalc.sagebrush.space/`);
+const r = await get(`https://p-${K}.sagebrushusercontent.com/`);
 ok(r === answer && asked.length === 1, "a project origin: the assets binding's own response, untouched (no header added or changed)");
-ok((await get(`https://p-${K}.cocalc-dev.sagebrush.space/engine/x/y.wasm`)) === answer, "the -dev family too, any path the build has (the binding answers 404 for the rest)");
-ok((await get(`https://p-${K}.cocalc.sagebrush.space/`, "HEAD")) === answer, "HEAD is served");
+ok((await get(`https://p-${K}.sagebrushusercontent.dev/engine/x/y.wasm`)) === answer, "the .dev root too, any path the build has (the binding answers 404 for the rest)");
+ok((await get(`https://p-${K}.sagebrushusercontent.com/`, "HEAD")) === answer, "HEAD is served");
 const n = asked.length;
-for (const host of [`p-${K.slice(1)}.cocalc.sagebrush.space`, `p-${K}x.cocalc.sagebrush.space`, `p-${K.slice(0, 25)}1.cocalc.sagebrush.space`,
-  `q-${K}.cocalc.sagebrush.space`, `x.p-${K}.cocalc.sagebrush.space`, "cocalc.sagebrush.space", "sagebrush.space", `p-${K}.cocalc.sagebrush.space.evil.example`]) {
+for (const host of [`p-${K.slice(1)}.sagebrushusercontent.com`, `p-${K}x.sagebrushusercontent.com`, `p-${K.slice(0, 25)}1.sagebrushusercontent.com`,
+  `q-${K}.sagebrushusercontent.com`, `x.p-${K}.sagebrushusercontent.com`, "sagebrushusercontent.com", "files.sagebrushusercontent.com", "run.sagebrushusercontent.com", `p-${K}.sagebrush.space`, "sagebrush.space", `p-${K}.sagebrushusercontent.com.evil.example`]) {
   const x = await get(`https://${host}/`);
   ok(x.status === 404 && x.headers.get("cache-control") === "no-store", `${host}: 404, never the build`, x.status);
 }
-ok((await get(`https://p-${K}.cocalc.sagebrush.space:8443/`)).status === 404, "a non-default port: 404");
-ok((await get(`http://p-${K}.cocalc.sagebrush.space/`)).status === 404, "plain http: 404");
-for (const m of ["POST", "PUT", "DELETE", "OPTIONS"]) ok((await get(`https://p-${K}.cocalc.sagebrush.space/`, m)).status === 405, `${m}: 405`);
+ok((await get(`https://p-${K}.sagebrushusercontent.com:8443/`)).status === 404, "a non-default port: 404");
+ok((await get(`http://p-${K}.sagebrushusercontent.com/`)).status === 404, "plain http: 404");
+for (const m of ["POST", "PUT", "DELETE", "OPTIONS"]) ok((await get(`https://p-${K}.sagebrushusercontent.com/`, m)).status === 405, `${m}: 405`);
 ok(asked.length === n, "no refused request reached the assets binding");
-ok(HOST_RE.test(`p-${K}.cocalc.sagebrush.space`) && !HOST_RE.test(`p-${K}.cocalc.sagebrush.space.`), "HOST_RE: exact, anchored");
+ok(HOST_RE.test(`p-${K}.sagebrushusercontent.com`) && !HOST_RE.test(`p-${K}.sagebrushusercontent.com.`), "HOST_RE: exact, anchored");
 
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
