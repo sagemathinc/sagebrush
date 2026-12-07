@@ -157,7 +157,8 @@ def _object_scalar(x):
     by its type, NumPy's ndarray: a symbol that only carries such attributes
     is no array.  numpy is never imported for it (a script named numpy.py
     would be)."""
-    if not any(t.__name__ == "ndarray" and t.__module__.split(".")[0] == "numpy" for t in type(x).__mro__):
+    if not any(t.__name__ == "ndarray" and str(getattr(t, "__module__", "")).split(".")[0] == "numpy"
+               for t in type(x).__mro__):
         return False
     return x.ndim == 0 and x.dtype.kind == "O"
 
