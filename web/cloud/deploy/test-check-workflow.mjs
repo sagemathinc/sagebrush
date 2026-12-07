@@ -415,3 +415,60 @@ test("DEV's D1 step: migrations_applied anywhere but plan's decision and this st
   refuses(once("          MIGRATIONS: ${{ inputs.migrations_applied }}\n", "          MIGRATIONS: ${{ inputs.ack_drift }}\n"), /doesn't take the input migrations_applied/);
   refuses(once("      - id: out\n        run: ", "      - id: out\n        env:\n          A: ${{ inputs.migrations_applied }}\n        run: "), /migrations_applied doesn't reach exactly/);
 });
+
+// ---- PROD's D1 step (cloud-prod.yml, checkProd): in deploy (Environment prod), after npm ci, before cf deploy
+import { checkProd, DEPLOY_SECRETS } from "./check-workflow.mjs";
+const prod = readFileSync(new URL("../../../.github/workflows/cloud-prod.yml", import.meta.url), "utf8");
+const pOnce = (a, b) => {
+  assert.equal(prod.split(a).length, 2, `the mutation's anchor isn't in cloud-prod.yml exactly once: ${a}`);
+  return prod.replace(a, b);
+};
+const refusesProd = (text, re) => {
+  assert.notEqual(text, prod, "the mutation applied");
+  const p = checkProd(text);
+  assert.ok(p.some((x) => re.test(x)), `expected ${re}, got ${JSON.stringify(p)}`);
+};
+const PROD_D1_HEAD = "      - name: PROD's D1 migrations, exactly the files named (pending list, apply, pending list []; before the Workers)\n";
+const PROD_CF_HEAD = "      - name: deploy the PROD site and files Workers (cf deploy --prebuilt; their secrets as they are)\n";
+const PROD_D1 = prod.slice(prod.indexOf(PROD_D1_HEAD), prod.indexOf(PROD_CF_HEAD));
+const PROD_NPM = "      - name: the cf CLI, from the lockfiles, without install scripts\n";
+test("PROD's D1 step: the real workflow is clean; the reviewed script in mode prod, in deploy (Environment prod), after npm ci, before cf deploy", () => {
+  assert.deepEqual(checkProd(prod), []);
+  assert.ok(PROD_D1.startsWith(PROD_D1_HEAD) && PROD_D1.length > PROD_D1_HEAD.length);
+  assert.ok(PROD_D1.includes(d1StepLines("prod").join("\n") + "\n"));
+  const deploy = prod.indexOf("\n  deploy:\n");
+  assert.ok(deploy > 0 && deploy < prod.indexOf(PROD_NPM) && prod.indexOf(PROD_NPM) < prod.indexOf(PROD_D1_HEAD) && prod.indexOf(PROD_D1_HEAD) < prod.indexOf(PROD_CF_HEAD));
+  assert.match(prod.slice(deploy), /^ {4}environment: prod$/m);
+  assert.match(PROD_D1, /\n          CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CF_PROD_D1_TOKEN \}\}\n/);
+  assert.match(prod, /\n      migrations:\n        description: "[^"\n]+"\n        type: string\n        default: ""\n/);
+  // (the guard keeps the D1 token out of every other workflow)
+  assert.ok(DEPLOY_SECRETS.includes("CF_PROD_D1_TOKEN"));
+  // (the header says what an empty input means: no cf call, and PROD's D1 unchecked; the check runs whenever files are named)
+  assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): the step does nothing, no cf call and no use of the token/m);
+  assert.match(prod, /PROD's D1 ISN'T CHECKED/);
+  assert.match(prod, /^# {3}- Files named: the pending-set check always runs, FAIL CLOSED\./m);
+});
+test("PROD's D1 step: removed, skippable, unscanned, a pending check that can't fail, after cf deploy or before npm ci: refused", () => {
+  d1Refusals(prod, PROD_D1, refusesProd, "CF_PROD_D1_TOKEN", "      - name: PROD serves the artifact's n and exactly its stamp\n");
+  refusesProd(pOnce(PROD_D1, "").replace(PROD_NPM, PROD_D1 + PROD_NPM), /doesn't run after npm ci --ignore-scripts/);
+  refusesProd(pOnce(PROD_D1, PROD_D1.replace("plan --mode prod", "plan --mode dev")), /no D1 migrations step/);
+  // (in another job, or the deploy job out of Environment prod: refused)
+  refusesProd(pOnce("    timeout-minutes: 20\n", "    timeout-minutes: 20\n    environment: prod\n"), /job evidence's environment is prod/);
+  refusesProd(pOnce("    environment: prod\n", "    environment: dev\n"), /job deploy's environment is dev/);
+});
+test("PROD's D1 step: CF_PROD_D1_TOKEN anywhere but that step's CLOUDFLARE_API_TOKEN, or another secret: refused", () => {
+  const TOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}\n", WTOK = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n";
+  // (the tokens swapped, or the D1 token beside the Worker token in cf deploy's step)
+  refusesProd(pOnce(WTOK, TOK), /secret CF_PROD_D1_TOKEN isn't exactly once|secret CF_PROD_WORKER_TOKEN isn't exactly once/);
+  refusesProd(pOnce(WTOK, WTOK + "          D1: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  // (at the job level, or in the evidence job)
+  refusesProd(pOnce("      PROD_MESSAGE: cloud-prod run", "      T: ${{ secrets.CF_PROD_D1_TOKEN }}\n      PROD_MESSAGE: cloud-prod run"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce("          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n", "          DEV_RUN: ${{ steps.run.outputs.dev_run }}\n          T: ${{ secrets.CF_PROD_D1_TOKEN }}\n"), /secret CF_PROD_D1_TOKEN isn't exactly once/);
+  refusesProd(pOnce(TOK, TOK + "          X: ${{ secrets.SESSION_KEY }}\n"), /secret SESSION_KEY, not one of/);
+});
+test("PROD's D1 step: the input migrations missing, or reaching anything but the step's MIGRATIONS: refused", () => {
+  refusesProd(pOnce('        type: string\n        default: ""\n', '        type: string\n        default: "[]"\n'), /no input migrations/);
+  refusesProd(pOnce("          MIGRATIONS: ${{ inputs.migrations }}\n", ""), /doesn't reach exactly the D1 migrations step|doesn't take the input migrations/);
+  refusesProd(pOnce("          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n        run: |\n          echo check-artifact", "          COMMIT: ${{ inputs.commit }}\n          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}\n          M: ${{ inputs.migrations }}\n        run: |\n          echo check-artifact"), /doesn't reach exactly the D1 migrations step/);
+  refusesProd(pOnce("  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n"), /a trigger other than workflow_dispatch/);
+});

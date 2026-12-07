@@ -172,6 +172,8 @@ export const STEP_REVIEWED = {
     "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
   "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
     "the cloud-prod.yml deploy, the cf CLI: echo to $RUNNER_TEMP/step, npm ci --ignore-scripts in the site and files Workers' dirs (their lockfiles), each in ( )",
+  "5e9b13e0bda4ed0e2e27494c5419612fb2a154b53e12ba44e80506abb9a691ba":
+    "the cloud-prod.yml deploy, PROD's D1 migrations: the same script as cloud-dev.yml's in mode prod: set -o pipefail, echo to $RUNNER_TEMP/step, node deploy/d1-migrate.mjs plan --mode prod (writes the flat migration dirs under $RUNNER_TEMP/d1) and check, for loops, [ ], cat in $( ), npx cf d1 migrations list and apply (the lockfile's cf, in ( ), stdin /dev/null) logged to $RUNNER_TEMP/d1, node deploy/scan-log.mjs, tail",
   "153ada80d9731f6ed246ff4f04e8521df1a927bb7ecbbdd6dfcaa17a1e892e26":
     "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "f538f1cac39a5e68560427ded42ff0e5ad56c3d57e03312d82d482466ab77282":
@@ -221,13 +223,13 @@ export const ENV_REVIEWED = {
   RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
   COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps",
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
-  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token)",
+  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",
   DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs; token-check.mjs --files-only signs one URL with it, for the files Worker's check",
-  MIGRATIONS: "the cloud-dev.yml D1 migrations step: migrations_applied, the files named, read by d1-migrate.mjs plan",
+  MIGRATIONS: "the D1 migrations steps (cloud-dev.yml's migrations_applied, cloud-prod.yml's migrations): the files named, read by d1-migrate.mjs plan",
   SCAN_NAMES: "scan-log.mjs: the variables whose values must not appear in cf's log",
   NO_COLOR: "the cf CLI's output without color",
   CF_SEND_TELEMETRY: "the cf CLI's telemetry, off",

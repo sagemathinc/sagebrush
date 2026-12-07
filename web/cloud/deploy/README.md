@@ -102,6 +102,15 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
+- **PROD's D1.** Before the Workers, the deploy job applies PROD's D1 migrations (`d1-migrate.mjs --mode prod`, the
+  same script DEV's deploy runs), with its own secret `CF_PROD_D1_TOKEN` (D1 edit on PROD's databases only), held only
+  by that step and scanned for in every cf output before it is printed.  The dispatch input `migrations` names the
+  files: `[{"name": "<full path>", "sha256": "<hex>"}]`; William's approval of the run is his OK of each.  Empty (`""`
+  or `[]`): the step does nothing, no cf call and no use of the token, and PROD's D1 isn't checked at all.  Whenever
+  files are named the pending-set check runs and fails closed: each sha256 must be the file's own at the commit;
+  PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; after the apply the
+  list must be `[]`.  The fleet database is migrated once `FLEET_DB_ID.prod` is set; until then a named fleet file is
+  refused.
 
 ## The keys Worker
 

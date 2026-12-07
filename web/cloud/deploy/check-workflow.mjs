@@ -36,6 +36,7 @@
 //     RUNNER_ALLOWED may leave a fixed GitHub-hosted image (runs-on: ubuntu-<version>), and each of them holds nothing:
 //     no environment, no secret, every permission read or none (comments stripped; any other form refused), and no
 //     sudo, docker, service or container.
+// The PROD workflow, cloud-prod.yml, is checked by checkProd (below) on every run of the CLI.
 //   node web/cloud/deploy/check-workflow.mjs [workflow.yml]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
@@ -233,6 +234,56 @@ export function checkD1Step(lines, { mode, token, input, after }) {
   return problems;
 }
 
+// The PROD deploy workflow's credential rules (.github/workflows/cloud-prod.yml), checked on its text:
+//   - permissions: {}; concurrency group cloud-prod, never cancelling; workflow_dispatch its only trigger; only the
+//     deploy job has an environment, and it's prod;
+//   - each secret (PROD_SECRETS) exactly once in the workflow, as CLOUDFLARE_API_TOKEN in the env of its own step of the
+//     deploy job: CF_PROD_WORKER_TOKEN in cf deploy's, CF_PROD_D1_TOKEN in the D1 migrations step's; no other secret;
+//   - the input migrations (a string, default "") reaches only the D1 migrations step, as MIGRATIONS;
+//   - the D1 migrations step (checkD1Step, mode prod): after the artifact's check and the cf CLI's npm ci, before cf
+//     deploy, never skipped, SCAN_NAMES beside the token, exactly the reviewed script (nothing named: no cf call, no
+//     token use, PROD's D1 unchecked; files named: the pending check runs and fails closed).
+export const PROD_SECRETS = { CF_PROD_WORKER_TOKEN: "npx cf deploy --prebuilt", CF_PROD_D1_TOKEN: "d1-migrate.mjs plan --mode prod" };
+export function checkProd(text) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const lines = text.split("\n");
+  if (!/\npermissions: \{\}\n/.test(text)) fail("the workflow's permissions aren't {}");
+  if (!/\nconcurrency:\n {2}group: cloud-prod\n {2}cancel-in-progress: false\n/.test(text)) fail("concurrency isn't group cloud-prod without cancelling");
+  if (/^ {2}(?!workflow_dispatch:)[a-z_]+:\s*$/m.test(text.slice(0, text.indexOf("\npermissions:")))) fail("a trigger other than workflow_dispatch");
+  if (/^\s*(pull_request_target|workflow_run)\s*:/m.test(text)) fail("a pull_request_target or workflow_run trigger");
+  if (!/\n {6}migrations:\n {8}description: "[^"\n]+"\n {8}type: string\n {8}default: ""\n/.test(text)) fail('no input migrations (a string, default "")');
+  const start = lines.indexOf("jobs:");
+  if (start < 0) return [...problems, "no jobs:"];
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (cur) jobs[cur].push(lines[i]);
+  }
+  for (const [name, body] of Object.entries(jobs)) {
+    const env = body.map((l) => /^ {4}environment: (.*)$/.exec(l)?.[1]).find((x) => x !== undefined);
+    if (name === "deploy" ? env !== "prod" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+  }
+  const dj = jobs.deploy ?? [];
+  if (!dj.length) return [...problems, "no deploy job"];
+  const steps = [];
+  for (const l of dj) {
+    if (/^ {6}- /.test(l)) steps.push([l]);
+    else if (steps.length && !/^ {0,4}\S/.test(l)) steps.at(-1).push(l);
+  }
+  for (const [i, l] of lines.entries()) for (const m of l.matchAll(/secrets\s*[.[]\s*['"]?([A-Za-z0-9_]+)/g)) if (!(m[1] in PROD_SECRETS)) fail(`line ${i + 1}: secret ${m[1]}, not one of ${Object.keys(PROD_SECRETS).join(", ")}`);
+  for (const [s, marker] of Object.entries(PROD_SECRETS)) {
+    const n = lines.filter((l) => new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(l)).length;
+    const at = steps.findIndex((st) => st.some((l) => l.includes(marker)));
+    if (n !== 1 || at < 0 || !steps[at].includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${s} }}`)) fail(`secret ${s} isn't exactly once in the workflow, as CLOUDFLARE_API_TOKEN in the env of the deploy job's step that runs ${marker}`);
+  }
+  if (lines.filter((l) => /inputs\.migrations\b/.test(l)).length !== 1) fail("the input migrations doesn't reach exactly the D1 migrations step, as MIGRATIONS");
+  for (const x of checkD1Step(dj, { mode: "prod", token: "CF_PROD_D1_TOKEN", input: "migrations", after: ["check-artifact.mjs", "npm ci --ignore-scripts"] })) fail(x);
+  return problems;
+}
+
 // The keys Worker's job (keys-dev): FAIL-SAFE, after the site's deploy (DEV only, after the site's deploy has fully
 // finished and been verified; a keys failure never blocks the site's deploy, never triggers its rollback or a halt,
 // never makes its record a failure, and never stops a future cycle).  jobs: { name: [[line, text]] }.
@@ -403,7 +454,7 @@ export function secretClosure(text, read, owned) {
 // deploy environments or name a deploy secret, since an environment hands its secrets to any job on master that names
 // it, whatever workflow it is in.  An environment given by an expression is refused there too.
 export const DEPLOY_ENVIRONMENTS = ["dev", "prod"];
-export const DEPLOY_SECRETS = ["CF_DEV_WORKER_TOKEN", "CF_PROD_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "DOCKERHUB"];
+export const DEPLOY_SECRETS = ["CF_DEV_WORKER_TOKEN", "CF_PROD_WORKER_TOKEN", "CF_PROD_D1_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "DOCKERHUB"];
 export function guardEnvironments(files) {
   const problems = [];
   for (const [name, text] of Object.entries(files)) {
@@ -440,6 +491,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const enabled = enabledFrom(readFileSync(fileURLToPath(new URL("./auto-dev.config.json", import.meta.url)), "utf8"));
   const p = [...check(readFileSync(file, "utf8"), { enabled }), ...checkTokenScript(readFileSync(fileURLToPath(new URL("./token-check.mjs", import.meta.url)), "utf8")), ...checkKeysScript(readFileSync(fileURLToPath(new URL("./keys-dev.mjs", import.meta.url)), "utf8"))];
   p.push(...runnerPolicy(readFileSync(wf("cloud-selfhost.yml"), "utf8"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
+  p.push(...checkProd(readFileSync(wf("cloud-prod.yml"), "utf8")).map((x) => `cloud-prod.yml: ${x}`));
   const owned = ownedBy(readFileSync(`${root}.github/CODEOWNERS`, "utf8"));
   for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(readFileSync(wf(n), "utf8"), read, owned).map((x) => `${n}: ${x}`));
   for (const x of p) console.log("FAIL", x);
