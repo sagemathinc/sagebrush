@@ -3588,6 +3588,34 @@ def concatenate(arrays, axis=0, out=None, dtype=None):
 concat = concatenate
 
 
+def _r_linspace(start, stop, num):
+    """np.r_'s num points from start to stop inclusive, computed as NumPy 2.5.1's linspace computes them, in the
+    endpoints' own float dtype (result_type(start, stop, float)): delta = stop - start, the points
+    arange(num) * (delta / (num - 1)) + start, the last one stop (float32 endpoints: float32 arithmetic throughout,
+    so the points and an overflow, [nan, inf, stop], are NumPy's).  Ported from NumPy 2.5.1
+    (numpy/_core/function_base.py, linspace), BSD 3-Clause."""
+    dt = result_type(start, stop, float(num))
+    s = asarray(start, dtype=dt)
+    e = asarray(stop, dtype=dt)
+    with errstate(over="ignore", invalid="ignore"):
+        delta = e - s
+        y = arange(0, num, dtype=dt)
+        div = num - 1
+        if div > 0:
+            step = delta / div
+            if step == 0:
+                y = y / div
+                y = y * delta
+            else:
+                y = y * step
+        else:
+            y = y * delta
+        y = y + s
+    if num > 1:
+        y[-1] = e
+    return y
+
+
 class _AxisConcatenator:
     """Translates slice objects to concatenation along an axis: the class of
     np.r_ and np.c_.  Ported from NumPy 2.5.1's lib/_index_tricks_impl.py
@@ -3618,7 +3646,7 @@ class _AxisConcatenator:
                         if isinstance(end, (complexfloating, complex)) or ndim(end) != 0:
                             raise NotImplementedError("np.r_/np.c_ slice with complex or array endpoints is not in Sagebrush yet")
                     num = int(abs(step))
-                    newobj = linspace(start, item.stop, num=num, dtype=result_type(start, item.stop, float(num)))
+                    newobj = _r_linspace(start, item.stop, num)
                 else:
                     for end in (start, item.stop):
                         if isinstance(end, (complexfloating, complex)):

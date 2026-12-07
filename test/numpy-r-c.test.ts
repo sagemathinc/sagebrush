@@ -81,3 +81,14 @@ test("a complex-step slice's points are in NumPy's linspace dtype: float32 endpo
     "np.c_[np.float32(0):np.float32(1):3j] float32 [[0.0], [0.5], [1.0]]\n" +
     "np.r_[0:1:3j, np.float32(2)] float64 [0.0, 0.5, 1.0, 2.0]\n");
 });
+
+test("float32 complex-step points are computed in float32, as NumPy's linspace computes them: each point, and an overflow's nan and inf (NumPy 2.5.1's lines)", () => {
+  const out = run("import numpy as np\nfor e in ['np.r_[np.float32(0):np.float32(1):7j]', 'np.r_[np.float32(0):np.float32(1):11j]', 'np.r_[np.float32(-3e38):np.float32(3e38):3j]', 'np.r_[np.float32(0.1):np.float32(0.7):4j]', 'np.r_[np.float32(5):np.float32(5):3j]', 'np.r_[np.float32(1):np.float32(2):1j]']:\n    a = eval(e); print(e, a.dtype, [float(v) for v in a])");
+  assert.equal(out,
+    "np.r_[np.float32(0):np.float32(1):7j] float32 [0.0, 0.1666666716337204, 0.3333333432674408, 0.5, 0.6666666865348816, 0.8333333730697632, 1.0]\n" +
+    "np.r_[np.float32(0):np.float32(1):11j] float32 [0.0, 0.10000000149011612, 0.20000000298023224, 0.30000001192092896, 0.4000000059604645, 0.5, 0.6000000238418579, 0.699999988079071, 0.800000011920929, 0.9000000357627869, 1.0]\n" +
+    "np.r_[np.float32(-3e38):np.float32(3e38):3j] float32 [nan, inf, 3.0000000054977558e+38]\n" +
+    "np.r_[np.float32(0.1):np.float32(0.7):4j] float32 [0.10000000149011612, 0.29999998211860657, 0.4999999701976776, 0.699999988079071]\n" +
+    "np.r_[np.float32(5):np.float32(5):3j] float32 [5.0, 5.0, 5.0]\n" +
+    "np.r_[np.float32(1):np.float32(2):1j] float32 [1.0]\n");
+});
