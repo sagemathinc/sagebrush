@@ -53,12 +53,12 @@ class Signer:
 class Kernel:
     """`python -m sagebrush.remote.fd --gateway-fd N` on one end of a socketpair; this test holds the other (the host)."""
 
-    def __init__(self, *extra):
+    def __init__(self, *extra, cwd=None):
         self.host, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
         env = {**os.environ, "PYTHONPATH": PY + os.pathsep + os.environ.get("PYTHONPATH", "")}
         self.p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.fd", "--gateway-fd", str(child.fileno()), *extra],
                                   pass_fds=[child.fileno()], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                  stderr=subprocess.PIPE, start_new_session=True)
+                                  stderr=subprocess.PIPE, start_new_session=True, cwd=cwd)
         child.close()
         self.host.settimeout(60)
         self.buf = b""
@@ -175,6 +175,32 @@ def test_end_to_end_cpython_then_unpair():
     finally:
         k.end()
         sg.close()
+
+
+def test_relative_dir_runs_there():
+    """--dir given relative (to the spawning host's cwd) is resolved once: the kernel runs, in that directory."""
+    if not need_node():
+        return
+    import tempfile
+    base = tempfile.mkdtemp(prefix="sb-fd-dir-")
+    os.mkdir(os.path.join(base, "work"))
+    sg, k = Signer(), Kernel("--dir", "work", cwd=base)
+    try:
+        k.send(hello(sg))
+        r = k.recv()["result"]
+        page = Page(k, sg, r["token"], r["nonce"])
+        page.answer(page.request("g.bind", {}, {}))
+        payload = {"code": "import os\nprint(os.getcwd())", "mode": "python"}
+        st, a = page.answer(page.request("g.run", {"b": "b1"}, {"request": "r1", "epoch": 1, "payload": payload}))
+        assert st == 202, (st, a)
+        ev = page.events(page.request("g.events", {"b": "b1", "r": "r1", "after": 0}))
+        text = "".join(e.get("text", "") for e in ev if e["type"] == "stream")
+        assert ev[-1]["type"] == "terminal" and ev[-1]["outcome"]["status"] == "ok", ev
+        assert os.path.realpath(text.strip()) == os.path.realpath(os.path.join(base, "work")), text
+    finally:
+        k.end()
+        sg.close()
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def test_hello_refusals_close_the_stream():

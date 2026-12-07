@@ -277,6 +277,9 @@ def main(argv=None):
         sys.stderr.write("sagebrush.remote.fd: %s\n" % e)
         return 2
     if cwd:
+        # (resolved once, before the chdir: the kernel child is started in cwd too, so a relative --dir applied again
+        #  from inside it would name a directory below itself)
+        cwd = os.path.abspath(cwd)
         os.chdir(cwd)
     return asyncio.run(serve_fd(sock, cwd=cwd))
 
