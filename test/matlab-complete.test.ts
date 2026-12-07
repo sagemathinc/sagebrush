@@ -98,6 +98,8 @@ test("at the terminal prompt, Tab inside a character vector or string is a tab (
   assert.deepEqual(matlabPromptTab("fprintf '<%s>\\n' 'zer"), [["zer\t"], "zer"]);
   assert.deepEqual(matlabPromptTab("fprintf '<%s>\\n' 'x "), [["\t"], ""]);
   assert.deepEqual(matlabPromptTab("y = 1; disp 'a' 'b "), [["\t"], ""]);
+  // (but a statement starting with a keyword is no command: if 'x' ' == 120 transposes (Codex at 23271674))
+  assert.deepEqual(matlabPromptTab("if 'x' ' == 120 && length('zer"), [["zer\t"], "zer"]);
   // (outside a literal: a closed one, a transpose, a comment, or nothing typed)
-  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze", "fprintf '%s' 'a'; y = x ' * ze"]) assert.equal(matlabPromptTab(line), null, line);
+  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze", "fprintf '%s' 'a'; y = x ' * ze", "while 'a' ' == 97, x = ze", "switch 'a' ' + ze", "elseif 'a' ' == ze", "case 'a' ' * ze", "return 'a' ' ze"]) assert.equal(matlabPromptTab(line), null, line);
 });

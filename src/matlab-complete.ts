@@ -87,6 +87,8 @@ function transpose(s: string, i: number, inner: string | undefined, stmt: number
   if (j < 0 || !/[\w)\]}.'"]/.test(s[j])) return false;
   if (j === i - 1) return true;
   if (inner === "[" || inner === "{") return false;
-  if (inner === undefined && /^\s*[A-Za-z]\w*[ \t]+'/.test(s.slice(stmt, i + 1))) return false;
+  const cmd = /^\s*([A-Za-z]\w*)[ \t]+'/.exec(s.slice(stmt, i + 1));
+  // (but a keyword starts no command: if 'x' ' == 120 transposes)
+  if (inner === undefined && cmd && !KEYWORDS.includes(cmd[1])) return false;
   return true;
 }
