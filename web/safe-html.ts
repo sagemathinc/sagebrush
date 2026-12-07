@@ -84,8 +84,9 @@ export interface SafeOptions {
 }
 
 // A CoCalc notebook's pasted picture (plan v3.24 §7, sagebrush#4192): `/blobs/<name>?uuid=<uuid>`, served by CoCalc
-// without auth (the uuid is the capability). Only that exact form: a plain file name, then the uuid and nothing else.
-const COCALC_BLOB = /^\/blobs\/([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+// without auth (the uuid is the capability). Only that exact form: a plain file name (not only dots: `..` would climb
+// to the site's root), then the uuid and nothing else.
+const COCALC_BLOB = /^\/blobs\/(?!\.+\?)([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
 /** A CoCalc pasted picture's address on CoCalc's site (`cocalcBlobs`), or null: not such a picture, or not on the entry. */
 export function cocalcBlobUrl(src: string, origin: string | null | undefined): string | null {

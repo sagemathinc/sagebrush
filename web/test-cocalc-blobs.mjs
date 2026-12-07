@@ -41,7 +41,7 @@ for (const [what, o] of [["no cocalcBlobs", { remote: "click" }], ["cocalcBlobs 
 }
 
 // not one of CoCalc's pictures: ordinary handling (a relative picture is never shown)
-for (const src of [`/blobs/../x.png?uuid=${U}`, `/blobs/a/b.png?uuid=${U}`, "/blobs/a.png?uuid=not-a-uuid", `/blobs/a.png?uuid=${U}&x=1`, `/blobs/a.png?x=1&uuid=${U}`, `/blobs/a.png#uuid=${U}`, `//evil.example/blobs/a.png?uuid=${U}`, `https://evil.example/blobs/a.png?uuid=${U}`]) {
+for (const src of [`/blobs/..?uuid=${U}`, `/blobs/.?uuid=${U}`, `/blobs/...?uuid=${U}`, `/blobs/../x.png?uuid=${U}`, `/blobs/a/b.png?uuid=${U}`, "/blobs/a.png?uuid=not-a-uuid", `/blobs/a.png?uuid=${U}&x=1`, `/blobs/a.png?x=1&uuid=${U}`, `/blobs/a.png#uuid=${U}`, `//evil.example/blobs/a.png?uuid=${U}`, `https://evil.example/blobs/a.png?uuid=${U}`]) {
   const h = render(`![q](${src})`, entry) + safeHtml(`<img src="${src}" alt="q">`, entry);
   ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: ${src}`);
 }
