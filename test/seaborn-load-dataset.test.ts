@@ -52,6 +52,10 @@ print([t.get_text() for t in ax.get_xticklabels()])`), "(4, 7) ['total_bill', 't
     page.requests = [];
     assert.equal(await run(`class Name(str):\n    pass\nprint(sns.load_dataset(Name("tips")).shape)`), "(4, 7)\n");
     assert.deepEqual(page.requests.map((r) => r.params), [{ name: "tips" }]);
+    // (a str subclass whose __str__ says otherwise: the name seaborn writes into its URL, an f-string's, round 2)
+    page.requests = [];
+    assert.equal(await run(`class Alias(str):\n    def __str__(self):\n        return "tips"\nprint(sns.load_dataset(Alias("iris"), cache=False).shape)`), "(4, 7)\n");
+    assert.deepEqual(page.requests.map((r) => r.params), [{ name: "tips" }]);
 
     // a name the repository doesn't have, and names no file could have (refused here, nothing asked): seaborn's error
     page.requests = [];
@@ -89,9 +93,23 @@ print([t.get_text() for t in ax.get_xticklabels()])`), "(4, 7) ['total_bill', 't
       recorded_by: "test" };
     writeFileSync(join(snap, "snapshot.json"), JSON.stringify({ format: "sagebrush-data", version: 1, revision: 1,
       entries: { ["GET " + url]: entry } }));
-    const cli = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--pkgset", join(out, "pkgset", S + ".json"),
-      "--data-root", dir, "-c", "import seaborn as sns\nprint(sns.load_dataset('tips').shape)"], { encoding: "utf8", cwd: dir });
-    assert.equal(cli, "(4, 7)\n");
+    const cliRun = (at: string, code: string) => execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--pkgset",
+      join(out, "pkgset", S + ".json"), "--data-root", at, "-c", code], { encoding: "utf8", cwd: at });
+    assert.equal(cliRun(dir, "import seaborn as sns\nprint(sns.load_dataset('tips').shape)"), "(4, 7)\n");
+    // (what the snapshot pins is the answer, a failure too: a 404 pinned, or a blob whose bytes aren't the pinned
+    // ones, is the error the replay gives, never a live download instead; round 2)
+    const pinned = (status: number, bytes: Buffer) => {
+      const d2 = mkdtempSync(join(out, "pin-"));
+      const s2 = join(d2, ".sagebrush-data");
+      mkdirSync(join(s2, "blobs", "sha256", sha.slice(0, 2)), { recursive: true });
+      writeFileSync(join(s2, "blobs", "sha256", sha.slice(0, 2), sha), bytes);
+      writeFileSync(join(s2, "snapshot.json"), JSON.stringify({ format: "sagebrush-data", version: 1, revision: 1,
+        entries: { ["GET " + url]: { ...entry, status } } }));
+      return d2;
+    };
+    const probe = "import seaborn as sns\nfrom urllib.error import URLError\ntry:\n    print(sns.load_dataset('tips').shape)\nexcept URLError as e:\n    print('URLError', e.reason)";
+    assert.equal(cliRun(pinned(404, body), probe), `URLError seaborn's example dataset 'tips' is downloaded from ${url}, which Sagebrush can't do here (Not Found)\n`);
+    assert.match(cliRun(pinned(200, Buffer.concat([body, Buffer.from("x")])), probe), /^URLError seaborn's example dataset 'tips' is downloaded from .*, which Sagebrush can't do here \(invalid-blob: /);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

@@ -1988,36 +1988,42 @@ def load_dataset(name, cache=True, data_home=None, **kws):
     import pandas as pd
     import _sbdata_live
     from urllib.error import URLError
-    url = "%s/%s.csv" % (_DATASET_SOURCE, name)
+    # (the name as seaborn writes it into the URL, an f-string: a str subclass's own __str__ too)
+    key = f"{name}"
+    url = "%s/%s.csv" % (_DATASET_SOURCE, key)
     # (seaborn's own check: a name that isn't one of the repository's datasets; here a name no file could have is
     # refused before anything is asked)
-    unknown = ValueError("'%s' is not one of the example datasets." % (name,))
-    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+    unknown = ValueError("'%s' is not one of the example datasets." % (key,))
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key):
         raise unknown
     text = None
     if cache:
-        # (the folder's snapshot first, where it pins the URL: urlopen replays it, never the network)
+        # (the folder's snapshot first, as urlopen replays it, never the network: what it pins, a failure too, is
+        # the answer; only no snapshot, or none pinning the URL, leaves it to the live fetch)
         from urllib.request import urlopen
         try:
             with urlopen(url) as r:
                 text = r.read().decode("utf-8")
-        except (URLError, OSError, UnicodeDecodeError):
-            text = None
+        except URLError as e:
+            reason = str(getattr(e, "reason", e))
+            if reason.split(":")[0] not in ("no-snapshot", "outside-root", "not-pinned"):
+                raise URLError("seaborn's example dataset %r is downloaded from %s, which Sagebrush can't do here (%s)"
+                               % (key, url, reason)) from None
     try:
         if text is None:
-            text = _sbdata_live.seaborn_dataset(name)
+            text = _sbdata_live.seaborn_dataset(key)
     except _sbdata_live.LiveDataError as e:
         if e.code == "not_found":
             raise unknown from None
         if e.code == "timeout":
             raise URLError("seaborn's example dataset %r needs a download from %s, which didn't finish in time"
-                           % (name, url)) from None
+                           % (key, url)) from None
         raise URLError("seaborn's example dataset %r needs a download from %s; this session has no network"
-                       % (name, url)) from None
+                       % (key, url)) from None
     df = pd.read_csv(io.StringIO(text), **kws)
     if len(df) and all(_missing_value(v) for v in df.iloc[-1].tolist()):  # (a last row of nothing, dropped)
         df = df.iloc[:-1]
-    orders = _DATASET_ORDERS.get(name)
+    orders = _DATASET_ORDERS.get(key)
     if orders:
         import weakref
         _LOADED.append((weakref.ref(df), orders))

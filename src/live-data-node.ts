@@ -14,26 +14,22 @@
 // past the deadline it is a timeout.  Never in a graded run, as in a notebook
 // (src/notebook-session.ts).
 
-import { Worker, workerData } from "worker_threads";
+import { Worker } from "worker_threads";
 import { checkAnswer, checkParams, datasetText, seabornDatasetUrl, waitForAnswer, writeAnswer, LIVE_DEADLINE_MS, LIVE_MAX_BYTES, SEABORN_MAX_BYTES, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR, INTR_GRADING } from "./runtime/interrupt";
 
 /** One fetch of `url`: its bytes, or the closed error.  (Replaced in tests: no network there.) */
 export type FetchOnce = (url: string) => Uint8Array | { error: "not_found" | "unavailable" | "timeout" | "interrupted" };
 
-/** The file a fetch's worker starts from: this CLI's entry, as src/cli.ts's cliEntry finds it; null if none. */
-function entry(): string | null {
-  return workerData?.sagebrushCli?.entry ?? require.main?.filename ?? process.argv[1] ?? null;
-}
-
-/** fetchOnce, with where its worker starts and how long it may take given (the tests'). */
-export function fetchWith(url: string, o: { entry?: string | null; deadlineMs?: number } = {}): ReturnType<FetchOnce> {
-  const from = o.entry === undefined ? entry() : o.entry;
-  if (!from || typeof SharedArrayBuffer !== "function") return { error: "unavailable" };
+/** fetchOnce, with how long it may take given (the tests').  Its worker starts from this process's entry, as the
+ * CLI's other workers do (src/notebook.ts): the bundle, which dispatches workerData.sagebrushLiveFetch. */
+export function fetchWith(url: string, o: { deadlineMs?: number } = {}): ReturnType<FetchOnce> {
+  const entry = require.main?.filename ?? process.argv[1];
+  if (!entry || typeof SharedArrayBuffer !== "function") return { error: "unavailable" };
   const buffer = new SharedArrayBuffer(8 + LIVE_MAX_BYTES);
   let worker: Worker;
   try {
-    worker = new Worker(from, { workerData: { sagebrushLiveFetch: { url, buffer } }, stdout: true, stderr: true });
+    worker = new Worker(entry, { workerData: { sagebrushLiveFetch: { url, buffer } }, stdout: true, stderr: true });
   } catch {
     return { error: "unavailable" };
   }
