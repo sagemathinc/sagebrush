@@ -57,7 +57,9 @@ export default {
       ...(advance !== null && clock !== null ? { beforeClaim: async () => { at = clock + advance; } } : {}),
       ...(seam?.startsWith("wait-after-claim:") ? { afterClaim: () => new Promise<void>((res) => setTimeout(res, Number(seam.slice(17)))) } : {}),
     };
-    return (await handleFleet(req, env, { ...(change ? { beforeIssue: async (db) => { await change(db); } } : {}), ...(deadline !== null ? { issueDeadlineMs: deadline } : {}), ...(stallChain !== null ? { beforeChain: () => new Promise<void>((res) => setTimeout(res, stallChain)) } : {}), pairing }, person)) ?? new Response("not the fleet API", { status: 404 });
+    // (x-test-sweep: fail makes the liveness sweep's store fail)
+    const sweepFails = req.headers.get("x-test-sweep") === "fail";
+    return (await handleFleet(req, env, { ...(sweepFails ? { beforeSweep: async () => { throw new Error("the store failed (test seam)"); } } : {}), ...(change ? { beforeIssue: async (db) => { await change(db); } } : {}), ...(deadline !== null ? { issueDeadlineMs: deadline } : {}), ...(stallChain !== null ? { beforeChain: () => new Promise<void>((res) => setTimeout(res, stallChain)) } : {}), pairing }, person)) ?? new Response("not the fleet API", { status: 404 });
   },
 };
 

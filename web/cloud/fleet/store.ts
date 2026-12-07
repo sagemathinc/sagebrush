@@ -230,11 +230,16 @@ export async function hostGen(db: D1, fleet: string, host: string): Promise<numb
 /**
  * Spend a read's nonce: ONE batch, this host's nonces older than keep_ms pruned, then the insert if absent. True only
  * if the insert wrote its row. (The window is 5 minutes, so a pruned nonce's request is refused before it gets here.)
+ * The same batch refreshes a gpu-course host's liveness (migration 0019): every route spends its nonce only after the
+ * host's signature verified, so only a host-signed request refreshes it, and only one whose nonce is spent now (a
+ * replay's row keeps its older time). An expired row is never refreshed: a quiet host stays revoked.
  */
 export async function spendRequestNonce(db: D1, d: { fleet: string; host: string; nonce: string; now: number }, keepMs: number): Promise<boolean> {
   const res = await db.batch([
     db.prepare("DELETE FROM fleet_request_nonces WHERE fleet = ?1 AND host = ?2 AND created_ms < ?3").bind(d.fleet, d.host, d.now - keepMs),
     db.prepare("INSERT INTO fleet_request_nonces (fleet, host, nonce, created_ms) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING").bind(d.fleet, d.host, d.nonce, d.now),
+    db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?4 WHERE host = ?2 AND fleet = ?1 AND expired_ms IS NULL AND seen_ms < ?4" +
+      " AND EXISTS (SELECT 1 FROM fleet_request_nonces WHERE fleet = ?1 AND host = ?2 AND nonce = ?3 AND created_ms = ?4)").bind(d.fleet, d.host, d.nonce, d.now),
   ]);
   return (res[1]?.meta?.changes ?? 0) === 1;
 }
@@ -329,6 +334,46 @@ export async function revokeHostSelf(db: D1, d: { fleet: string; host: string; s
   if ((res[0]?.meta?.changes ?? 0) === 1) return "revoked";
   const row = (res[2]?.results?.[0] ?? null) as { revoked: number } | null;
   return row && row.revoked === 1 ? "already" : "stale";
+}
+
+// ---- the gpu-course liveness expiry (migration 0019; W3's backstop)
+
+/** A gpu-course host unseen for MORE than this long (ms) is revoked: exactly 24 h is still live. */
+export const LIVENESS_MS = 86_400_000;
+const DUE = "kind = 'gpu-course' AND expired_ms IS NULL AND seen_ms < ?1";
+/** The sweep's check on every fleet request: one search of migration 0019's index (test-fleet-liveness.mjs pins the plan). */
+export const LIVENESS_DUE_SQL = `SELECT 1 AS due FROM fleet_host_liveness WHERE ${DUE} LIMIT 1`;
+
+/**
+ * Mark a host gpu-course, its liveness starting at `at_ms`: P1''s approval calls this for a host its verified attestation
+ * names, and nothing else does (test-fleet-liveness.mjs pins the callers). Only a paired, unrevoked host of `fleet`; a
+ * host already marked keeps its row. True if this call wrote the row.
+ */
+export async function markHostLiveness(db: D1, d: { fleet: string; host: string; at_ms: number }): Promise<boolean> {
+  const r = await db.prepare("INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) SELECT ?1, ?2, 'gpu-course', ?3" +
+    " WHERE EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?1 AND revoked = 0) ON CONFLICT DO NOTHING").bind(d.fleet, d.host, d.at_ms).run();
+  return (r.meta?.changes ?? 0) === 1;
+}
+
+/**
+ * The sweep, before every fleet request (server.ts handleFleet): every gpu-course host unseen for more than LIVENESS_MS
+ * at `now` is revoked. One indexed read (fleet_host_liveness_due) finds whether any is due; only then ONE batch revokes
+ * them (fleet_hosts.revoked = 1, so every reader of a host's revocation applies unchanged) and records expired_ms, both
+ * under the same predicate. Returns how many rows it expired. A store fault throws: the caller answers 503.
+ */
+export async function expireQuietHosts(db: D1, now: number): Promise<number> {
+  const cut = now - LIVENESS_MS;
+  if (!(await db.prepare(LIVENESS_DUE_SQL).bind(cut).first())) return 0;
+  const res = await db.batch([
+    db.prepare(`UPDATE fleet_hosts SET revoked = 1 WHERE revoked = 0 AND host IN (SELECT host FROM fleet_host_liveness WHERE ${DUE})`).bind(cut),
+    db.prepare(`UPDATE fleet_host_liveness SET expired_ms = ?2 WHERE ${DUE}`).bind(cut, now),
+  ]);
+  return res[1]?.meta?.changes ?? 0;
+}
+
+/** A host's liveness row (migration 0019), or null. */
+export async function livenessRow(db: D1, host: string): Promise<{ fleet: string; kind: string; seen_ms: number; expired_ms: number | null } | null> {
+  return db.prepare("SELECT fleet, kind, seen_ms, expired_ms FROM fleet_host_liveness WHERE host = ?1").bind(host).first();
 }
 
 /** The receipt of a host's own revocation (migration 0018), or null. */

@@ -48,7 +48,7 @@ const worker = (d1, bindings = { FLEET_AUD: AUD }, src = script) => new Miniflar
 const entry = execFileSync("bun", ["build", join(here, "worker.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const deployed = (d1, bindings = { FLEET_AUD: AUD, AUTH_PROVIDER: "local" }) => worker(d1, bindings, entry);
 const run = async (d, files) => { for (const f of files) for (const stmt of readFileSync(f, "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await d.prepare(stmt).run(); };
-const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"].map((m) => join(here, "migrations", m));
+const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0019_fleet_host_liveness.sql"].map((m) => join(here, "migrations", m));
 const mf = worker(["FLEET_DB"]);
 const db = await mf.getD1Database("FLEET_DB");
 await run(db, FLEET_MIGRATIONS);

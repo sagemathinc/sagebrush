@@ -80,6 +80,8 @@ const db = await mf.getD1Database("FLEET_DB");
 for (const stmt of MIGRATION.replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 // (and the lease nonces' floor, which the lease batch reads, #2539 SEC hold)
 for (const stmt of statementsOfSql(readFileSync(join(here, "migrations/0015_fleet_lease_nonce_floor.sql"), "utf8"))) await db.prepare(stmt).run();
+// (and the gpu-course liveness table, which the sweep before every fleet route reads)
+for (const stmt of statementsOfSql(readFileSync(join(here, "migrations/0019_fleet_host_liveness.sql"), "utf8"))) await db.prepare(stmt).run();
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const reset = async () => {
