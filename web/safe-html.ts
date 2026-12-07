@@ -91,10 +91,22 @@ export interface SafeOptions {
 // only then checked.
 const COCALC_BLOB = /^\/blobs\/(?!\.+\?)([\w.-]{1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
-/** A CoCalc pasted picture's address on CoCalc's site (`cocalcBlobs`), or null: not such a picture, or not on the entry. */
+// (whether `origin` is this page's own, as the browser compares them: by its parsed origin, so a case or default-port
+// spelling of the same one is the same; false outside a page; true for one that doesn't parse, a port over 65535, so
+// it is never used)
+const sameOrigin = (origin: string) => {
+  let parsed: string;
+  try { parsed = new URL(origin).origin; } catch { return true; }
+  const here = globalThis.location?.origin;
+  return typeof here === "string" && here !== "null" && parsed === here;
+};
+/** A CoCalc pasted picture's address on CoCalc's site (`cocalcBlobs`), or null: not such a picture, or not on the entry,
+ * or CoCalc's site given as this page's own origin. (crossorigin="anonymous" is the "same-origin" credentials mode: a
+ * picture from the page's own origin would carry its cookies, so it is never fetched from there; on the entry the page,
+ * p-<k>.sagebrushusercontent.com, and CoCalc's site are always different origins.) */
 export function cocalcBlobUrl(src: string, origin: string | null | undefined): string | null {
   const m = COCALC_BLOB.exec(src.trim());
-  if (!m || !origin || !COCALC_ORIGIN.test(origin)) return null;
+  if (!m || !origin || !COCALC_ORIGIN.test(origin) || sameOrigin(origin)) return null;
   return `${origin}/blobs/${encodeURIComponent(m[1])}?uuid=${m[2]}`;
 }
 /** Whether an address is a CoCalc pasted picture's (`/blobs/<name>?uuid=<uuid>`). */

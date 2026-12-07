@@ -70,6 +70,31 @@ for (const [what, h] of [["Markdown", render(`![plot](/blobs/my&UnderBar;plot.pn
   const src = readFileSync(new URL("./safe-html.ts", import.meta.url), "utf8");
   ok(/import \{ decodeHTMLAttribute \} from "entities\/decode";/.test(src) && /colon: ":" \};/.test(src), "web/safe-html.ts reads sources with entities' decodeHTMLAttribute; its own decoder's names as before");
 }
+// #5398 item 2: CoCalc's site given as the page's own origin is never fetched from (crossorigin="anonymous" sends a
+// same-origin request's cookies): a placeholder, as off the entry
+{
+  const had = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const at = (origin) => Object.defineProperty(globalThis, "location", { configurable: true, value: { origin } });
+  const pic = `/blobs/a.png?uuid=${U}`;
+  at(CC);
+  const own = cocalcBlobUrl(pic, CC), ownSpelled = cocalcBlobUrl(pic, "https://COCALC.ai:443");
+  const h = render(`![p](${pic})`, entry);
+  at("https://p-k1.sagebrushusercontent.com");
+  const other = cocalcBlobUrl(pic, CC);
+  at("null");
+  const opaque = cocalcBlobUrl(pic, CC);
+  if (had) Object.defineProperty(globalThis, "location", had); else delete globalThis.location;
+  ok(cocalcBlobUrl(pic, "https://cocalc.ai:99999") === null, "a CoCalc site whose port is out of range: not used, never a throw");
+  ok(own === null && ownSpelled === null, "cocalcBlobs equal to the page's own origin (also spelled with case or :443): not fetched");
+  ok(imgs(h).length === 0 && /class="cocalc-blob"/.test(h), "…the Markdown picture is CoCalc's placeholder there");
+  ok(other === `${CC}/blobs/a.png?uuid=${U}` && opaque === `${CC}/blobs/a.png?uuid=${U}`, "…and from another origin (the entry's page, or an opaque one) it is shown as before");
+}
+// #5398 item 3: the Markdown renderer's options take cocalcBlobs (typed callers: no TS2353)
+{
+  const src = readFileSync(new URL("./markdown.ts", import.meta.url), "utf8");
+  const options = /export interface Options \{([\s\S]*?)\n\}/.exec(src)?.[1] ?? "";
+  ok(/\n  cocalcBlobs\?: string \| null;/.test(options), "web/markdown.ts Options declares cocalcBlobs?: string | null");
+}
 // the notebook passes its host's cocalcBlobs to a Markdown cell's renders
 {
   const src = readFileSync(new URL("./notebook/notebook.js", import.meta.url), "utf8");
