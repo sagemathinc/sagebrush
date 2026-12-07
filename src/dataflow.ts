@@ -512,7 +512,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const tree = parse(source, "exec") as Node;
   if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"));
   const handlers = exceptNames(tree);
-  const injected = opts.mode === "sage" ? sageInjected(tree) : [];
+  const injectedAt = opts.mode === "sage" ? sageInjected(tree) : new Map<string, number>();
+  const injected = [...injectedAt.keys()];
   // (strict: exactly marimo's analysis, without our corrections for Python's
   // scoping: class scopes, defaults, `x += 1`, `del` in a class body)
   const v = new Visitor("cell_" + cellId, !!opts.strict);
@@ -523,7 +524,10 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     // (a private _x of var('_x') is the cell's own: privateVars)
     if (!isLocal(n)) defs.add(n);
   }
-  const refs = new Set([...v.refs.keys()].filter((n) => !injected.includes(n)));
+  // (an injected name is the cell's own only after its var(): a read in an earlier statement is the earlier
+  // provider's, as running the cell reads it then)
+  const readBefore = (n: string): boolean => tree.body.slice(0, injectedAt.get(n)).some((st: Node) => loads(st, n));
+  const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readBefore(n)));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
     // the translation's own machinery reads globals(), locals(), BaseException)
@@ -681,15 +685,26 @@ function privateVars(tree: Node): void {
 }
 
 // The names a Sage cell's top-level `var("x y")`, `var("x", "y")` or
-// `function("f")` statements bind in the notebook's namespace.
-function sageInjected(tree: Node): string[] {
-  const out: string[] = [];
-  for (const st of tree.body) {
-    const call = st._type === "Expr" ? st.value : null;
-    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id)) continue;
+// `function("f")` statements bind in the notebook's namespace, with the index of the first statement that binds
+// each; an assignment of the call's value (`a = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`) binds
+// them too.
+function sageInjected(tree: Node): Map<string, number> {
+  const out = new Map<string, number>();
+  tree.body.forEach((st: Node, i: number) => {
+    const call = st._type === "Expr" || st._type === "Assign" ? st.value : null;
+    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id)) return;
     for (const a of call.args) {
-      if (a._type === "Constant" && typeof a.value === "string") out.push(...a.value.split(/[\s,]+/).filter((n: string) => IDENT.test(n)));
+      if (a._type !== "Constant" || typeof a.value !== "string") continue;
+      for (const n of a.value.split(/[\s,]+/)) if (IDENT.test(n) && !out.has(n)) out.set(n, i);
     }
-  }
+  });
   return out;
+}
+
+// Whether a statement reads the name n anywhere in it.
+function loads(n: any, name: string): boolean {
+  if (!n || typeof n !== "object") return false;
+  if (Array.isArray(n)) return n.some((x) => loads(x, name));
+  if (n._type === "Name" && n.id === name && n.ctx?._type === "Load") return true;
+  return Object.keys(n).some((k) => k !== "_type" && loads(n[k], name));
 }
