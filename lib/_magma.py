@@ -98,9 +98,6 @@ def _where(line, col, frames="", lines=None):
 # assignment of it named (h := function ...), or the name it was defined with; one never named is [file:line],
 # the line its definition starts on (in a session, <main> and that line counted without the empty ones).
 
-_FNS = {}  # a user function's code -> (label, line, source lines, parameters, body): _fninfo
-
-
 def _names(names):
     """a function's parameters, given as one string "a,~b,c=c_" (the translator's form: ~ a reference parameter,
     =py its Python name where it differs), as (Magma name, Python name, reference) each"""
@@ -112,44 +109,74 @@ def _names(names):
     return tuple(out)
 
 
-def _fninfo(f, label, line, names, procedure, body=None):
-    """A user function made (a function or procedure's def, or a func< >'s lambda): registered by its code, so
-    that an error ending a call of it finds its frame in the traceback (_frames), and marked with its parameters,
-    for printing it as Magma does (function(x) ... end function).  body: a func< >'s body's start, where an
-    error in it with no place of its own is said (a def's statements set _mpos)."""
+def _fninfo(f, label, line, names, procedure):
+    """A user function made (a function or procedure's def, or _func's wrapper of a func< >): what its frame shows
+    (its label, the line its definition starts on, the source that line is in, its parameters) and how it prints,
+    as Magma's Minimal level does (function(x) ... end function)."""
     params = _names(names)
+    f._mframe = (label, line, _src[1], params)
     f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
     f._mproc = procedure
-    _FNS[f.__code__] = (label, line, _src[1], params, body)
     return f
-
-
-def _func(f, label, line, names, body):
-    """func< params | body >: the lambda itself, registered as a function is (_fninfo)."""
-    return _fninfo(f, label, line, names, False, body)
 
 
 _UNASSIGNED = object()  # (a parameter deleted in the body: <unassigned>, as Magma's frame shows it)
 
 
+def _frame(e, f, loc, pos):
+    """e leaving a call of the user function f (its body's handler): its frame put first among those e has met
+    (the innermost met first, so outermost first in the end), its parameters' values those of the body's locals
+    then (loc); the innermost also gives where in its body the error happened (pos: the statement's start, for an
+    error without a place of its own).  An error statement's (error "...") lists none, as Magma's."""
+    info = getattr(f, "_mframe", None)
+    if info is None or isinstance(e, _UserError):
+        return
+    label, line, lines, params = info
+    _frame_put(e, label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params], pos)
+
+
+def _frame_put(e, label, line, lines, values, pos):
+    frames = getattr(e, "_mframes", None)
+    if frames is None:
+        frames = []
+        try:
+            e._mframes = frames
+            e._mbody = (pos, lines)
+        except AttributeError:
+            return  # (an exception that takes no attributes: no frames)
+    frames.insert(0, (label, line, lines, values))
+
+
+def _func(f, label, line, names, body_line, body_col, opts):
+    """func< params | body >: the lambda, its calls' frames given as a function's are; an error in its body with
+    no place of its own is said at the body's start.  A call with other arguments than its parameters, or a
+    keyword that isn't one of its optional parameters, never starts (no frame)."""
+    params = _names(names)
+    n, keys = len(params), frozenset(opts.split(",")) if opts else frozenset()
+
+    def call(*args, **kw):
+        if len(args) != n or not keys.issuperset(kw):
+            return f(*args, **kw)
+        try:
+            return f(*args, **kw)
+        except Exception as e:
+            if not isinstance(e, _UserError):
+                label_, line_, lines, _ = call._mframe
+                _frame_put(e, label_, line_, lines, [(m, v) for (m, _, _), v in zip(params, args)],
+                           (body_line, body_col))
+            raise
+    return _fninfo(call, label, line, names, False)
+
+
 def _frames(e):
-    """The calls of user functions an error ended, outermost first, from its traceback: each (label, line, source
-    lines, [(name, value)]), its values those of the frame's parameters when the error happened; and where in the
-    innermost body it happened: (line, col) or None, with that body's source lines.  An error statement's (error
-    "...") has none, as Magma's."""
-    if isinstance(e, _UserError):
+    """The calls of user functions an error ended (_frame), outermost first: each (label, line, source lines,
+    [(name, value)]); and where in the innermost body it happened, (line, col) or None, with that body's source
+    lines."""
+    frames = getattr(e, "_mframes", None)
+    if not frames:
         return [], None, None
-    out, body, src = [], None, None
-    tb = e.__traceback__
-    while tb is not None:
-        info = _FNS.get(tb.tb_frame.f_code)
-        if info is not None:
-            label, line, lines, params, at = info
-            loc = tb.tb_frame.f_locals
-            out.append((label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params]))
-            body, src = (loc.get("_mpos") if at is None else at), lines
-        tb = tb.tb_next
-    return out, body, src
+    pos, lines = e._mbody
+    return frames, pos, lines
 
 
 def _frame_value(v):
@@ -9110,18 +9137,7 @@ def _call_pos(name):
         if n == name:
             return pos
     line, col = _pos[0], _pos[1]
-    lines = _src[1]
-    # (inside a user function: from the statement of its body being run, in the source it was defined in)
-    f = _sys._getframe(1)
-    while f is not None:
-        info = _FNS.get(f.f_code)
-        if info is not None:
-            at = info[4] if info[4] is not None else f.f_locals.get("_mpos")
-            if at is not None:
-                (line, col), lines = at, info[2]
-            break
-        f = f.f_back
-    text = lines[line - 1] if 0 < line <= len(lines) else ""
+    text = _src[1][line - 1] if 0 < line <= len(_src[1]) else ""
     rx = _re.compile(r"%s\s*\(" % _re.escape(name))
     i, n = max(0, col - 1), len(text)
     while i < n:

@@ -1400,10 +1400,22 @@ class Parser {
     this.localsOpen = true;
     try {
       this.block(() => {
-        // value semantics: arguments are the callee's own copies
-        for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
-        this.statements(["end"]);
-        if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
+        // (the call's frame, for Magma's list of the calls being made when an error ends them: its parameters'
+        // values then (locals(), a deleted one <unassigned>), and where in the body it happened, _mpos, set
+        // before each statement: _m._frame; the handler is dropped below where it would nest the body too deep)
+        this.emit("_mpos = None");
+        this.emit("try:");
+        this.block(() => {
+          // value semantics: arguments are the callee's own copies
+          for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
+          this.statements(["end"]);
+          if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
+        });
+        this.emit("except Exception as _mfe:");
+        this.block(() => {
+          this.emit(`_m._frame(_mfe, ${name}, locals(), _mpos)`);
+          this.emit("raise");
+        });
       });
     } finally {
       this.capturing--;
@@ -1437,8 +1449,8 @@ class Parser {
     const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
-    // (its frame when an error ends a call of it, found in the error's traceback by its code, and how it prints:
-    // function(x) ... end function; _mpos, set before each statement of its body, is where in it the error happened)
+    if (tooDeep(lines.map((l) => saveInd + l))) lines = withoutFrame(lines);
+    // (what its frame shows, and how it prints: function(x) ... end function)
     lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"})`);
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
@@ -1941,7 +1953,7 @@ class Parser {
         if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
-        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, (${bodyAt.line}, ${bodyAt.col}))`;
+        return `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${bodyAt.line}, ${bodyAt.col}, ${JSON.stringify(p.optNames.join(","))})`;
       }
       this.fail("proc<...> is not supported yet");
     }
@@ -2414,6 +2426,13 @@ interface Frame {
 }
 // (a function's parameter names as one string, "a,b", not a list: no nesting the parser's depth bound counts)
 const paramNames = (names: string[]) => JSON.stringify(names.join(","));
+/** A function's lines (functionBody) without its frame's handler, the body one level less deep: for a function
+ * nested so deep that the handler's level would refuse it (as before frames, it then lists no frame). */
+function withoutFrame(lines: string[]): string[] {
+  const t = lines.indexOf("    try:"), x = lines.indexOf("    except Exception as _mfe:");
+  if (lines[t - 1] !== "    _mpos = None" || x < 0) return lines;
+  return [...lines.slice(0, t - 1), ...lines.slice(t + 1, x).map((l) => (l.startsWith("        ") ? l.slice(4) : l)), ...lines.slice(x + 3)];
+}
 const frameLabel = (f: Frame) => (f.label === null ? "None" : JSON.stringify(f.label));
 interface ChainMark {
   w: number;
