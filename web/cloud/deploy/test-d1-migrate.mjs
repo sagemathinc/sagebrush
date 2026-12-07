@@ -501,6 +501,18 @@ test("the config, the narrow check's 3: a uuid's letter case hides no alias, in 
   const twice = config.replace("export default defineConfig({", `const unused = { A: bindings.d1({ name: "x-dev", id: "${X}" }), B: bindings.d1({ name: "x", id: "${X.toUpperCase()}" }) };\nexport default defineConfig({`);
   for (const mode of ["dev", "prod"]) assert.match(dbIds(twice, mode).reason ?? "", /binds 0123abcd-0000-4000-8000-0000000000aa as a DEV database and as a PROD one/, mode);
 });
+test("the config, the narrow check's round 2: a line comment ends at CR, CRLF, U+2028 and U+2029 too, hiding no binding", () => {
+  for (const end of ["\r", "\r\n", "\u2028", "\u2029", "\n"]) {
+    const c = setProdFleet(config.replace(DEV_SHARE_LINE, `// a comment${end}SHARE_DB: bindings.d1({ name: "sagebrush-share-dev", id: "${devShareId}" })`), devShareId);
+    assert.match(dbIds(c, "prod").reason ?? "", /other mode's database/, JSON.stringify(end));
+    assert.equal(canonical(`a // x${end}b`).text, "a b", JSON.stringify(end));
+  }
+  assert.match(canonical('a = "x\u2028y";').reason ?? "", /fail closed/);
+});
+test("the config: a -dev binding to an upper-case copy of a PROD id is refused in both modes", () => {
+  const c = config.replace("export default defineConfig({", `const unused = { X_DB: bindings.d1({ name: "sagebrush-other-dev", id: "${prodShareId.toUpperCase()}" }) };\nexport default defineConfig({`);
+  for (const mode of ["dev", "prod"]) assert.match(dbIds(c, mode).reason ?? "", /as a DEV database and as a PROD one/, mode);
+});
 test("canonical: comments and whitespace dropped, strings kept; what a scan can't read refused", () => {
   assert.equal(canonical('const  a = "x // y";  // z\n/* w */ b . c ( \'q\' )').text, 'const a="x // y";b.c("q")');
   for (const bad of ["a = b / c;", "a = /re/;", "a = `t`;", 'a = "x\\"y";', "a = 'it\"s';", "/* open", "a = 'open"]) assert.match(canonical(bad).reason ?? "", /fail closed/, bad);
@@ -513,6 +525,7 @@ for (const [what, text, mode, re] of [
   ["a commented-out selector", SWAPPED, "prod", /doesn't take FLEET_DB_ID\.prod as its id/],
   ["a commented-out selector", SWAPPED, "dev", /doesn't take FLEET_DB_ID\.dev as its id/],
   ["an upper-case uuid", UPPER, "prod", /prod's FLEET_DB_ID\.prod is the other mode's database/],
+  ["a line comment ending in a bare CR", setProdFleet(config.replace(DEV_SHARE_LINE, `// a comment\rSHARE_DB: bindings.d1({ name: "sagebrush-share-dev", id: "${devShareId}" })`), devShareId), "prod", /prod's FLEET_DB_ID\.prod is the other mode's database/],
 ]) test(`the step, ${mode}, the reproduction with ${what}: a fleet file named, refused before any cf call`, () => {
   const dir = mkdtempSync(join(tmpdir(), "d1-repro-"));
   try {

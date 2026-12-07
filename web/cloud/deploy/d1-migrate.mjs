@@ -64,7 +64,8 @@ export function canonical(config) {
   for (let i = 0; i < config.length; ) {
     const c = config[i];
     if (/\s/.test(c)) { i++; gap = true; continue; }
-    if (c === "/" && config[i + 1] === "/") { const e = config.indexOf("\n", i); i = e < 0 ? config.length : e; gap = true; continue; }
+    // (a line comment ends at any of JavaScript's line terminators: LF, CR, U+2028, U+2029; Codex #5665 narrow check 2)
+    if (c === "/" && config[i + 1] === "/") { const e = config.slice(i).search(/[\n\r\u2028\u2029]/); i = e < 0 ? config.length : i + e; gap = true; continue; }
     if (c === "/" && config[i + 1] === "*") { const e = config.indexOf("*/", i + 2); if (e < 0) return no("an unclosed comment"); i = e + 2; gap = true; continue; }
     if (c === "/") return no('a "/" outside a comment (a regex literal or a division)');
     if (c === "`") return no("a template literal");
@@ -72,7 +73,7 @@ export function canonical(config) {
       const e = config.indexOf(c, i + 1);
       if (e < 0) return no("an unclosed string");
       const v = config.slice(i + 1, e);
-      if (/[\\\n\r"]/.test(v)) return no("a string holding a backslash, a line break or a double quote");
+      if (/[\\\n\r\u2028\u2029"]/.test(v)) return no("a string holding a backslash, a line break or a double quote");
       out += `"${v}"`;
       i = e + 1;
       gap = false;
