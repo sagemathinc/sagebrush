@@ -137,12 +137,18 @@ def _float_op(name):
             q = _frac(other._e)
             if q and float(self) == float(self) and abs(float(self)) != float("inf"):
                 # (a Float over a rational divides by the rational rounded to 53 bits, the quotient rounded to 53
-                # bits, as SymPy's Float division: Float(0.3) / Rational(1, 5) is 1.4999999999999998; SymPy's
-                # other mixed operations are exact.  Outside a float's normal range, the exact path below.)
+                # bits with no bound on its exponent, as SymPy's Float division: Float(0.3) / Rational(1, 5) is
+                # 1.4999999999999998; SymPy's other mixed operations are exact.  A quotient a float can't hold, past
+                # its range or a subnormal needing more bits than it has, is refused)
                 from fractions import Fraction
                 r = _round53(Fraction(float(self)) / _round53(q))
-                if r == 0 or 2.2250738585072014e-308 <= abs(r) <= 1.7976931348623157e308:
-                    return Integer(0) if r == 0 else Float(float(r))
+                if r == 0:
+                    return Integer(0)
+                x = float(r) if abs(r) <= Fraction(1.7976931348623157e308) else None
+                if x is None or Fraction(x) != r:
+                    raise NotImplementedError("Float division with a result of %s, which a float can't hold, is not "
+                                              "part of Sagebrush's sympy, which covers %s" % (r, _COVERED))
+                return Float(x)
         return NotImplemented
     op.__name__ = name
     return op

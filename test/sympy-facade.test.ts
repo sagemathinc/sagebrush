@@ -204,10 +204,12 @@ m = sympify("0.3 / (5**-1) - 1.5")
 print(m, m < 0, float(Float(0.3) / Rational(1, 5)).hex(), float(0.3 / Rational(1, 5)).hex(), float(Rational(1, 5) / Float(0.3)).hex())
 print(sympify("alpha + theta*mu"), sympify("x1 + delta"), sympify(" True"), sympify("False"), sympify("None"))
 print(Float(2.0**1000) / Rational(2**1026, 3), Float(2.0**-1022) / Rational(1, 2**1076), Float(2.0**-1022) / Rational(3, 2**1075))
-try:
-    Float(2.0**1000) / Rational(1, 3 * 2**30)
-except NotImplementedError:
-    print("NotImplementedError")  # (SymPy: 3.45157081893565e+310, beyond a float)
+print(float(Float(2.0**-1000) / Rational(2**60, 1)).hex(), float(Float(2.0**-1022) / 2).hex())
+for f in (lambda: Float(2.0**1000) / Rational(1, 3 * 2**30), lambda: Float(31 * 2.0**-1022) / Rational(31 * 2**52 + 41, 2**52)):
+    try:
+        f()
+    except NotImplementedError:
+        print("NotImplementedError")  # (SymPy: 3.45157081893565e+310, and a 53-bit subnormal; neither fits a float)
 `);
   assert.equal(out, [
     "1/10 0.00100000000000000 1/1000 1/2 2",
@@ -226,6 +228,8 @@ except NotImplementedError:
     "-2.22044604925031e-16 True 0x1.7ffffffffffffp+0 0x1.8000000000000p+0 0x1.5555555555556p-1",
     "alpha + mu*theta delta + x1 True False None",
     "4.47034835815430e-8 1.80143985094820e+16 3.00239975158033e+15",
+    "0x0.0000000004000p-1022 0x0.8000000000000p-1022",
+    "NotImplementedError",
     "NotImplementedError",
     "",
   ].join("\n"));
