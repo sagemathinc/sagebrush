@@ -441,9 +441,13 @@ await section("rates: the grant's, then the account's", async () => {
   ok((await answer(await agent(g1.token, "stat", { path: "/x" }))).limit === "requests_per_minute", "with the minute and the hour both spent, the refusal names the minute's limit");
   // (grader S4c) retry_after is the time until one request refills: 2 a 2 s window here, so about 1 s after the second
   await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2000, resetRates: true });
+  // (bounded by the time this test itself took, not a fixed lower bound: on a loaded runner the two requests and the
+  // refusal can take hundreds of ms, and retry_after is then that much less than 1 s)
+  const t0 = Date.now();
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" }));
-  ok(ra.limit === "requests_per_minute" && ra.retry_after > 700 && ra.retry_after <= 1000, "retry_after is the time until a request refills (about 1 s here): " + ra.retry_after);
+  const took = Date.now() - t0;
+  ok(ra.limit === "requests_per_minute" && ra.retry_after > 0 && ra.retry_after >= 1000 - took - 50 && ra.retry_after <= 1000, `retry_after is the time until a request refills (about 1 s here, less the ${took} ms the requests took): ` + ra.retry_after);
   await seam(RT, { perMinute: 100, perHour: 2, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const h = await answer(await agent(g1.token, "stat", { path: "/x" }));
