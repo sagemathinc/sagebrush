@@ -4,7 +4,7 @@ name: cloud-dev-d1-inspect
 #                 the rows of its migrations tables (names and timestamps), and the fleet database's time-travel bookmark.
 #   mark-applied  one write, to DEV's fleet database only: record a prefix of the fleet migration files (0001 up to some
 #                 N, the input names, in file order) as applied in cf's own migrations table, never running a file.  It
-#                 takes the time-travel bookmark first (the undo), checks each named file is pending, writes cf's own
+#                 takes the time-travel bookmark first (the undo), checks read-only that nothing is recorded, writes cf's own
 #                 CREATE TABLE IF NOT EXISTS and INSERT rows as one batch, and checks the pending list is then exactly the
 #                 files past N.  (DEV's fleet DB listed every fleet migration as pending, though its tables were made by
 #                 hand; fleet2's plan, the coordinator's OK, Dec 7 2026.)
@@ -80,9 +80,16 @@ jobs:
             node web/cloud/deploy/d1-inspect.mjs mark-sql "$NAMES" > "$T/mark.sql"
             # (the undo first: a restore to this bookmark puts the database back as it was)
             run fleet-bookmark d1 time-travel get-bookmark "$fleet"
+            # (the before check reads only: sqlite_master, then the table's names; cf's own list would create its table)
+            run fleet-exists d1 query "$fleet" --sql "$(node web/cloud/deploy/d1-inspect.mjs exists-sql)"
+            state=$(node web/cloud/deploy/d1-inspect.mjs table-state "$T/fleet-exists")
+            if [ "$state" = table ]; then
+              run fleet-recorded d1 query "$fleet" --sql "$(node web/cloud/deploy/d1-inspect.mjs recorded-sql)"
+              node web/cloud/deploy/d1-inspect.mjs mark-check before "$NAMES" "$T/fleet-recorded"
+            else
+              node web/cloud/deploy/d1-inspect.mjs mark-check before "$NAMES" -
+            fi
             mkdir "$T/files" && cp web/cloud/fleet/migrations/*.sql "$T/files/"
-            run fleet-before d1 migrations list "$fleet" --dir "$T/files"
-            node web/cloud/deploy/d1-inspect.mjs mark-check before "$NAMES" "$T/fleet-before"
             echo "== the write"; cat "$T/mark.sql"
             run fleet-write d1 query "$fleet" --sql "$(cat "$T/mark.sql")"
             run fleet-after d1 migrations list "$fleet" --dir "$T/files"

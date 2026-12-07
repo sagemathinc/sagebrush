@@ -10,35 +10,55 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SCHEMA_SQL, migrationTables, rowsSql, fleetFiles, markNames, markSql, markRefusal, CF_CREATE } from "./d1-inspect.mjs";
+import { SCHEMA_SQL, migrationTables, rowsSql, fleetFiles, markNames, markSql, markRefusal, CF_CREATE, parseRows, tableState, recordedNames, EXISTS_SQL, RECORDED_SQL } from "./d1-inspect.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const cli = (...a) => spawnSync(process.execPath, ["web/cloud/deploy/d1-inspect.mjs", ...a], { cwd: ROOT, encoding: "utf8" });
 const FILES = ["0001_a.sql", "0002_b.sql", "0004_d.sql", "0005_e.sql"];
 
-test("the read-only SQL: the schema only, never a row of a data table", () => {
+const cfOut = (rows) => JSON.stringify([{ results: rows, success: true, meta: {} }], null, 2);
+
+test("the read-only SQL: the schema only, internal prefixes compared literally, never a row of a data table", () => {
   assert.match(SCHEMA_SQL, /^SELECT type, name, tbl_name, sql FROM sqlite_master /);
-  assert.doesNotMatch(SCHEMA_SQL, /;/);
-  assert.equal(rowsSql("d1_migrations"), 'SELECT * FROM "d1_migrations" ORDER BY 1');
+  assert.doesNotMatch(SCHEMA_SQL, /;|LIKE/);
+  assert.match(SCHEMA_SQL, /substr\(name, 1, 7\) <> 'sqlite_' AND substr\(name, 1, 4\) <> '_cf_'/);
+  // (Codex r1 item 5: names a LIKE with _ as a wildcard hid, kept by the literal prefixes)
+  const keep = (n) => n.slice(0, 7) !== "sqlite_" && n.slice(0, 4) !== "_cf_";
+  assert.deepEqual(["sqlitePreview", "acfbmigrations", "sqlite_sequence", "_cf_KV"].filter(keep), ["sqlitePreview", "acfbmigrations"]);
+  // (Codex r1 item 4: d1_migrations' three columns by name, never SELECT *)
+  assert.equal(rowsSql("d1_migrations"), 'SELECT id, name, applied_at FROM "d1_migrations" ORDER BY id');
+  assert.equal(EXISTS_SQL, "SELECT type, name FROM sqlite_master WHERE name = 'd1_migrations'");
+  assert.equal(RECORDED_SQL, 'SELECT name FROM "d1_migrations" ORDER BY id');
 });
 
-test("migrations tables: rows only from cf's own d1_migrations; any other *migrations* table is named, never read", () => {
-  const out = JSON.stringify([{ results: [{ type: "table", name: "fleet_leases" }, { type: "table", name: "d1_migrations" }, { type: "table", name: "fleet_migrations_requests" }, { type: "table", name: "Migrations_old" }, { type: "index", name: "d1_migrations" }] }]);
-  assert.deepEqual(migrationTables(out), { read: ["d1_migrations"], unread: ["Migrations_old", "fleet_migrations_requests"] });
-  assert.deepEqual(migrationTables("[]"), { read: [], unread: [] });
+test("cf's answer: the rows of its results lists, else null (fail closed)", () => {
+  assert.deepEqual(parseRows(cfOut([{ a: 1 }, { a: 2 }])), [{ a: 1 }, { a: 2 }]);
+  assert.deepEqual(parseRows("Executed:\n" + cfOut([])), []);
+  assert.deepEqual(parseRows(JSON.stringify([{ a: 1 }])), [{ a: 1 }]);
+  for (const bad of ["", "no rows", "{ not json", JSON.stringify({ ok: true }), JSON.stringify([1, 2])]) assert.equal(parseRows(bad), null, bad);
+});
+
+test("migrations tables: rows only from cf's own d1_migrations, and only as a table; any other *migrations* object is named, never read", () => {
+  const out = cfOut([{ type: "table", name: "fleet_leases" }, { type: "table", name: "d1_migrations" }, { type: "table", name: "fleet_migrations_requests" }, { type: "table", name: "Migrations_old" }]);
+  assert.deepEqual(migrationTables(out), { read: ["d1_migrations"], unread: ["table Migrations_old", "table fleet_migrations_requests"] });
+  assert.deepEqual(migrationTables(cfOut([])), { read: [], unread: [] });
+  // (Codex r1 item 3: a view or an index, even one named d1_migrations, is never read)
+  assert.deepEqual(migrationTables(cfOut([{ type: "view", name: "d1_migrations" }, { type: "view", name: "recent_migrations" }, { type: "index", name: "share_migrations_by_name" }])),
+    { read: [], unread: ["index share_migrations_by_name", "view d1_migrations", "view recent_migrations"] });
   // (a quote inside a name can't hide it, nor make it read)
-  assert.deepEqual(migrationTables(JSON.stringify([{ name: 'x"; DROP TABLE y; --migrations' }])), { read: [], unread: ['x"; DROP TABLE y; --migrations'] });
+  assert.deepEqual(migrationTables(cfOut([{ type: "table", name: 'x"; DROP TABLE y; --migrations' }])), { read: [], unread: ['table x"; DROP TABLE y; --migrations'] });
+  assert.throws(() => migrationTables("garbage"), /fail closed/);
   for (const bad of ["fleet_migrations_requests", "D1_MIGRATIONS", "d1_migrations_old", 'd1_migrations"; DROP TABLE x; --']) {
     assert.throws(() => rowsSql(bad), /isn't an allowlisted migrations table/, bad);
   }
-  // (the CLI: a non-allowlisted table gets no SELECT, only a note on stderr)
+  // (the CLI: a non-allowlisted object gets no SELECT, only a note on stderr)
   const d = mkdtempSync(join(tmpdir(), "d1-inspect-"));
   writeFileSync(join(d, "schema"), out);
   const r = cli("rows-sql", join(d, "schema"));
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, 'd1_migrations\tSELECT * FROM "d1_migrations" ORDER BY 1\n');
-  assert.match(r.stderr, /not read .*"Migrations_old"/);
-  assert.match(r.stderr, /not read .*"fleet_migrations_requests"/);
+  assert.equal(r.stdout, 'd1_migrations\tSELECT id, name, applied_at FROM "d1_migrations" ORDER BY id\n');
+  assert.match(r.stderr, /not read .*"table Migrations_old"/);
+  assert.match(r.stderr, /not read .*"table fleet_migrations_requests"/);
 });
 
 test("the ids: DEV's, from the site's config (the share DB, and the fleet DB once set)", () => {
@@ -71,34 +91,45 @@ test("mark-applied SQL: cf's own CREATE TABLE IF NOT EXISTS, then one INSERT per
   assert.equal(r.stdout, "");
 });
 
-test("mark-applied checks: each named pending before; after, pending exactly the rest", () => {
+test("mark-applied before (read-only): nothing recorded; d1_migrations absent or an empty table, anything else refused", () => {
+  assert.equal(tableState(cfOut([])), "absent");
+  assert.equal(tableState(cfOut([{ type: "table", name: "d1_migrations" }])), "table");
+  assert.throws(() => tableState(cfOut([{ type: "view", name: "d1_migrations" }])), /not as one table/);
+  assert.throws(() => tableState("??"), /fail closed/);
+  assert.deepEqual(recordedNames(null), []);
+  assert.deepEqual(recordedNames(cfOut([{ name: "0001_a.sql" }])), ["0001_a.sql"]);
+  assert.throws(() => recordedNames(cfOut([{ id: 1 }])), /fail closed/);
+  assert.throws(() => recordedNames("??"), /fail closed/);
   const names = ["0001_a.sql", "0002_b.sql"];
-  assert.equal(markRefusal("before", names, FILES, FILES), null);
-  assert.match(markRefusal("before", names, ["0002_b.sql", "0004_d.sql", "0005_e.sql"], FILES), /pending before is .*not exactly/);
-  // (TESTS' HOLD: a pending set the after would refuse is refused before the write: a file past N already recorded, or
-  //  an unknown extra)
-  assert.match(markRefusal("before", names, ["0001_a.sql", "0002_b.sql", "0004_d.sql"], FILES), /not exactly/);
-  assert.match(markRefusal("before", names, [...FILES, "0006_f.sql"], FILES), /not exactly/);
-  assert.match(markRefusal("before", names, ["0002_b.sql", "0001_a.sql", "0004_d.sql", "0005_e.sql"], FILES), /not exactly/);
-  assert.match(markRefusal("before", names, null, FILES), /fail closed/);
+  assert.equal(markRefusal("before", names, [], FILES), null);
+  // (TESTS' HOLD: anything recorded at all is refused before the write, a file past N included)
+  for (const rec of [["0004_d.sql"], ["0001_a.sql"], ["0001_a.sql", "0002_b.sql"], ["9999_x.sql"]]) assert.match(markRefusal("before", names, rec, FILES), /already records/, JSON.stringify(rec));
+  const d = mkdtempSync(join(tmpdir(), "d1-inspect-"));
+  const two = JSON.stringify(fleetFiles().slice(0, 2));
+  writeFileSync(join(d, "empty"), cfOut([]));
+  writeFileSync(join(d, "one"), cfOut([{ name: "0002_fleet_writers_chain_hosts.sql" }]));
+  assert.equal(cli("mark-check", "before", two, "-").status, 0);
+  assert.equal(cli("mark-check", "before", two, join(d, "empty")).status, 0);
+  const r = cli("mark-check", "before", two, join(d, "one"));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /mark-applied before: d1_migrations already records/);
+});
+
+test("mark-applied after: cf's pending list exactly the files past the names", () => {
+  const names = ["0001_a.sql", "0002_b.sql"];
   assert.equal(markRefusal("after", names, ["0004_d.sql", "0005_e.sql"], FILES), null);
   assert.match(markRefusal("after", names, ["0002_b.sql", "0004_d.sql", "0005_e.sql"], FILES), /not exactly/);
   assert.match(markRefusal("after", names, ["0004_d.sql"], FILES), /not exactly/);
   assert.match(markRefusal("after", names, [], FILES), /not exactly/);
-  // (the CLI reads cf's stdout: its one JSON list of {name})
+  assert.match(markRefusal("after", names, null, FILES), /fail closed/);
   const d = mkdtempSync(join(tmpdir(), "d1-inspect-"));
-  const all = fleetFiles();
-  writeFileSync(join(d, "before"), `Migrations to be applied:\n${JSON.stringify(all.map((name) => ({ name })))}\n`);
+  const all = fleetFiles(), two = JSON.stringify(all.slice(0, 2));
   writeFileSync(join(d, "after"), JSON.stringify(all.slice(2).map((name) => ({ name }))));
-  const two = JSON.stringify(all.slice(0, 2));
-  assert.equal(cli("mark-check", "before", two, join(d, "before")).status, 0);
+  writeFileSync(join(d, "all"), `Migrations to be applied:\n${JSON.stringify(all.map((name) => ({ name })))}\n`);
   assert.equal(cli("mark-check", "after", two, join(d, "after")).status, 0);
-  const r = cli("mark-check", "after", two, join(d, "before"));
+  const r = cli("mark-check", "after", two, join(d, "all"));
   assert.equal(r.status, 1);
   assert.match(r.stderr, /mark-applied after: pending after is/);
-  const b = cli("mark-check", "before", two, join(d, "after"));
-  assert.equal(b.status, 1);
-  assert.match(b.stderr, /mark-applied before: pending before is/);
 });
 
 test("the workflow holds cloud-dev.yml's own lock (group cloud-dev, never cancelling), so it can't overlap a deploy's D1 step", () => {
