@@ -100,6 +100,8 @@ test("at the terminal prompt, Tab inside a character vector or string is a tab (
   assert.deepEqual(matlabPromptTab("y = 1; disp 'a' 'b "), [["\t"], ""]);
   // (but a statement starting with a keyword is no command: if 'x' ' == 120 transposes (Codex at 23271674))
   assert.deepEqual(matlabPromptTab("if 'x' ' == 120 && length('zer"), [["zer\t"], "zer"]);
+  // (and a quote right after a keyword opens a literal: case 'ab (the TESTS review at 0c924be7))
+  for (const line of ["case 'ab", "switch x, case 'ab", "switch x\ncase 'ab", "if 'ab", "while 'x", "elseif 'q", "global 'x"]) assert.deepEqual(matlabPromptTab(line), [[(/\w+$/.exec(line)?.[0] ?? "") + "\t"], /\w+$/.exec(line)?.[0] ?? ""], line);
   // (outside a literal: a closed one, a transpose, a comment, or nothing typed)
-  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze", "fprintf '%s' 'a'; y = x ' * ze", "while 'a' ' == 97, x = ze", "switch 'a' ' + ze", "elseif 'a' ' == ze", "case 'a' ' * ze", "return 'a' ' ze"]) assert.equal(matlabPromptTab(line), null, line);
+  for (const line of ["disp('a'); ze", "x = y' * ze", "x = 1 % 'ab", "", "x = 1 ", "y = x '", "y = length('ab') ' * ze", "fprintf '%s' 'a'; y = x ' * ze", "while 'a' ' == 97, x = ze", "switch 'a' ' + ze", "elseif 'a' ' == ze", "case 'a' ' * ze", "return 'a' ' ze", "y = x(end)' * ze", "y = x(end') + ze", "y = x(end ') * ze"]) assert.equal(matlabPromptTab(line), null, line);
 });

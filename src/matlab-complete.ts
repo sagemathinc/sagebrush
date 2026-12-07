@@ -85,6 +85,9 @@ function transpose(s: string, i: number, inner: string | undefined, stmt: number
   let j = i - 1;
   while (j >= 0 && (s[j] === " " || s[j] === "\t")) j--;
   if (j < 0 || !/[\w)\]}.'"]/.test(s[j])) return false;
+  // (a keyword is no value: case 'ab opens a literal; but end in an index is one, x(end)')
+  const w = /[A-Za-z]\w*$/.exec(s.slice(0, j + 1));
+  if (w && KEYWORDS.includes(w[0]) && !(w[0] === "end" && inner !== undefined)) return false;
   if (j === i - 1) return true;
   if (inner === "[" || inner === "{") return false;
   const cmd = /^\s*([A-Za-z]\w*)[ \t]+'/.exec(s.slice(stmt, i + 1));
