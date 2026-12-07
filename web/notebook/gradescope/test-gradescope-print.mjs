@@ -408,6 +408,32 @@ try {
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
   }
 
+  // a write that settles while the reopened template is still measuring the exercises (an image in one not yet
+  // decoded): Saved or why not shown then, Remove outline free again, not only once the exercises are measured
+  {
+    const pic = notebook(outline([1, 3, 1]));
+    pic.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await load(pic);
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const removeHeld = `[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline").disabled`;
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsSavedM = nb.saved; nb.saved = () => new Promise((_, no) => { window.__gsFailM = no; }); return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    await click("Save outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    const held = await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000) && (await ev(`/Saving…/.test(${tpl}.innerText) && ${removeHeld}`));
+    await ev(`(window.__gsFailM(new Error("the write timed out")), 1)`);
+    const mid = await until(`/Measuring/.test(${tpl}.innerText) && /Not saved: the write timed out/.test(${tpl}.innerText) && !${removeHeld}`, 5000);
+    ok(held && mid, `a write that fails while the reopened template still measures says so then, Remove outline free again: ${(await ev(`${tpl}.innerText`)).replace(/\s+/g, " ").slice(0, 200)}`);
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    ok(await until(`!/Measuring/.test(${tpl}.innerText)`, 20000) && /Not saved: the write timed out/.test(await ev(`${tpl}.innerText`)), "...and still once the exercises are measured");
+    await ev(`(() => { sagebrush.notebook.saved = window.__gsSavedM; return 1; })()`);
+    await ev(`${tpl}?.remove()`);
+  }
+
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);
