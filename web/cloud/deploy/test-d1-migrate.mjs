@@ -6,11 +6,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dbIds, dbOf, parseNamed, filesRefusal, parseList, pendingRefusal, plan, CONFIG, MAX_SPANS } from "./d1-migrate.mjs";
+import { dbIds, dbOf, parseNamed, filesRefusal, parseList, pendingRefusal, plan, CONFIG, MAX_SPANS, d1Bindings, fleetIds } from "./d1-migrate.mjs";
 import { PROD } from "./worker-config.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -375,6 +375,88 @@ test("the step's script at a commit without d1-migrate.mjs: empty input exits 0 
       assert.match(r.stdout, /::error::d1-migrate\.mjs is not in 0123456789abcdef0123456789abcdef01234567: promote a commit that has it/);
       assert.equal(existsSync(calls), false, "node or cf ran");
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- the config read structurally: whitespace and line breaks anywhere, either key order, either quote; an unreadable
+// bindings.d1( refuses the whole config; every id of one mode kept from the other's
+const DEV_SHARE_LINE = /SHARE_DB: bindings\.d1\(\{ name: "sagebrush-share-dev", id: "([^"]*)" \}\)/;
+const devShareId = DEV_SHARE_LINE.exec(config)[1];
+const setProdFleet = (c, id) => c.replace(/(FLEET_DB_ID[^=]*= \{ dev: "[^"]*", prod: )"[^"]*"/, `$1"${id}"`);
+// (the reproduction: a line break after { in DEV's share binding, and FLEET_DB_ID.prod set to DEV's share id)
+const REPRO = setProdFleet(config.replace(DEV_SHARE_LINE, `SHARE_DB: bindings.d1({\n                name: "sagebrush-share-dev", id: "${devShareId}" })`), devShareId);
+test("the config, structurally: line breaks, key order and quotes don't hide a binding; the reproduction is refused", () => {
+  assert.notEqual(REPRO, config);
+  assert.match(dbIds(REPRO, "prod").reason ?? "", /prod's FLEET_DB_ID\.prod is the other mode's database/);
+  const want = { dev: dbIds(config, "dev"), prod: dbIds(config, "prod") };
+  // (each variant of DEV's and PROD's share bindings, and of FLEET_DB_ID, reads the same ids)
+  const variants = [
+    (c) => c.replace(DEV_SHARE_LINE, `SHARE_DB: bindings.d1({ id: "${devShareId}", name: "sagebrush-share-dev" })`),
+    (c) => c.replace(DEV_SHARE_LINE, `SHARE_DB: bindings.d1({ name: 'sagebrush-share-dev', id: '${devShareId}' })`),
+    (c) => c.replace(DEV_SHARE_LINE, `SHARE_DB: bindings.d1(\n  {\n\tid:'${devShareId}',\n  name:\n "sagebrush-share-dev",\n }\n)`),
+    (c) => c.replace(/SHARE_DB: bindings\.d1\(\{ name: "sagebrush-share", id: "([^"]*)" \}\)/, "SHARE_DB: bindings.d1({ id: '$1',\n name: 'sagebrush-share' })"),
+    (c) => c.replace(/= \{ dev: "([^"]*)", prod: "([^"]*)" \};/, "= {\n  prod: '$2',\n  dev: '$1',\n};"),
+    (c) => c.replace(/const FLEET_DB_ID: \{ dev: string; prod: string \} =/, "const FLEET_DB_ID:\n  { dev: string;\n    prod: string }\n  ="),
+  ];
+  for (const [i, v] of variants.entries()) {
+    const c = v(config);
+    assert.notEqual(c, config, `variant ${i} applied`);
+    assert.deepEqual({ dev: dbIds(c, "dev"), prod: dbIds(c, "prod") }, want, `variant ${i}`);
+  }
+  // (and each of them, with FLEET_DB_ID.prod set to DEV's share id: refused)
+  for (const [i, v] of variants.slice(0, 4).entries()) assert.match(dbIds(setProdFleet(v(config), devShareId), "prod").reason ?? "", /other mode's database/, `variant ${i}`);
+  assert.deepEqual(fleetIds(variants[4](config)), fleetIds(config));
+});
+test("the config, fail closed: a bindings.d1( the parser can't read, a second FLEET_DB_ID, a fleet binding not taking its id from FLEET_DB_ID", () => {
+  const n = d1Bindings(config);
+  assert.equal(n.reason, undefined, n.reason);
+  assert.equal(n.literal.length + n.fleet, config.split("bindings.d1(").length - 1);
+  for (const extra of ['  X_DB: bindings.d1({ name: "sagebrush-x", id: someId }),\n', "  X_DB: bindings.d1(cfg),\n", '  X_DB: bindings.d1({ name: "a", id: "b", extra: "c" }),\n', '  X_DB: bindings.d1({ name: "a", name: "b" }),\n', '  X_DB: bindings.d1({ name: `sagebrush-x`, id: "b" }),\n']) {
+    const c = config.replace("export default defineConfig({", `const unused = {\n${extra}};\nexport default defineConfig({`);
+    assert.notEqual(c, config);
+    assert.match(d1Bindings(c).reason ?? "", /fail closed/, extra);
+    for (const mode of ["dev", "prod"]) assert.match(dbIds(c, mode).reason ?? "", /fail closed/, `${mode} ${extra}`);
+  }
+  assert.match(dbIds(config.replace("const FLEET_DB_ID:", 'const OTHER = 1;\nconst FLEET_DB_ID = { dev: "", prod: "" };\nconst FLEET_DB_ID:'), "prod").reason ?? "", /FLEET_DB_ID once/);
+  // (a second FLEET_DB_ID that isn't a literal, shadowing the declared one where the fleet binding reads it: refused)
+  assert.match(dbIds(config.replace("const id = dev ? FLEET_DB_ID.dev", "const FLEET_DB_ID = OTHER_IDS;\n  const id = dev ? FLEET_DB_ID.dev"), "prod").reason ?? "", /FLEET_DB_ID once/);
+  const U = "0123abcd-0000-4000-8000-000000000000";
+  assert.equal(dbIds(setProdFleet(config, U), "prod").fleet, U);
+  assert.match(dbIds(setProdFleet(config, U).replace("const id = dev ? FLEET_DB_ID.dev : FLEET_DB_ID.prod;", "const id = dev ? FLEET_DB_ID.prod : FLEET_DB_ID.dev;"), "prod").reason ?? "", /doesn't take FLEET_DB_ID\.prod as its id/);
+});
+test("the config: no id selected for one mode is bound to the other's name anywhere in the file, nor FLEET_DB_ID's other id", () => {
+  const X = "0123abcd-0000-4000-8000-0000000000aa", Y = "0123abcd-0000-4000-8000-0000000000bb";
+  const withBinding = (name, id) => config.replace("export default defineConfig({", `const unused = { X_DB: bindings.d1({ name: "${name}", id: "${id}" }) };\nexport default defineConfig({`);
+  // (PROD's fleet is the id of a -dev binding that isn't the share: refused; PROD's share likewise)
+  assert.match(dbIds(setProdFleet(withBinding("sagebrush-other-dev", X), X), "prod").reason ?? "", /prod's FLEET_DB_ID\.prod \(.*\) is bound to a DEV database/);
+  const prodShare = dbIds(config, "prod").share;
+  assert.match(dbIds(withBinding("sagebrush-other-dev", prodShare), "prod").reason ?? "", /prod's SHARE_DB \(.*\) is bound to a DEV database/);
+  // (DEV's fleet is the id of a PROD binding: refused)
+  const devFleetTo = (c, id) => c.replace(/(FLEET_DB_ID[^=]*= \{ dev: )"[^"]*"/, `$1"${id}"`);
+  assert.match(dbIds(devFleetTo(withBinding("sagebrush-other", Y), Y), "dev").reason ?? "", /dev's FLEET_DB_ID\.dev \(.*\) is bound to a PROD database/);
+  // (an unrelated binding of each mode, its own id: fine)
+  assert.equal(dbIds(withBinding("sagebrush-other-dev", X), "prod").reason, undefined);
+});
+// (the reproduction through the step itself, against a fake cf: refused before any cf call)
+test("the step, the reproduction: PROD's fleet set to DEV's share id behind a line-broken binding, a fleet file named: refused before any cf call", () => {
+  const dir = mkdtempSync(join(tmpdir(), "d1-repro-"));
+  try {
+    const repo = join(dir, "repo"), bin = join(dir, "bin"), calls = join(dir, "calls");
+    for (const d of ["web/cloud/deploy", "web/cloud/auto-dev", "web/share/migrations", "web/cloud/share/migrations"]) cpSync(ROOT + d, join(repo, d), { recursive: true });
+    mkdirSync(join(repo, "web/cloud/site"), { recursive: true });
+    mkdirSync(join(repo, "web/cloud/fleet/migrations"), { recursive: true });
+    writeFileSync(join(repo, CONFIG), REPRO);
+    const sql = "create table review (x);\n";
+    writeFileSync(join(repo, "web/cloud/fleet/migrations/0001_review.sql"), sql);
+    mkdirSync(bin);
+    writeFileSync(join(bin, "npx"), `#!/bin/bash\necho "$*" >> "${calls}"\necho '[]'\n`, { mode: 0o755 });
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, COMMIT: "f".repeat(40), SCAN_NAMES: "CLOUDFLARE_API_TOKEN", CLOUDFLARE_API_TOKEN: "a-fake-token-for-the-scan", MIGRATIONS: JSON.stringify([{ name: "web/cloud/fleet/migrations/0001_review.sql", sha256: sha(sql) }]) };
+    const r = spawnSync("bash", ["-e", "-c", d1StepLines("prod").map((l) => l.slice(10)).join("\n")], { cwd: repo, encoding: "utf8", env });
+    assert.notEqual(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stderr, /prod's FLEET_DB_ID\.prod is the other mode's database/);
+    assert.equal(existsSync(calls), false, "cf was called");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -15,7 +15,9 @@
 //     (SHARE_DB: sagebrush-share-dev, sagebrush-share), migrated from web/share/migrations and
 //     web/cloud/share/migrations merged into one flat dir (one numbering, merged by name, web/cloud/share/migrations.mjs);
 //     the fleet database (FLEET_DB_ID's, from web/cloud/fleet/migrations) only once that mode's id is set: until then a
-//     named fleet file is refused;
+//     named fleet file is refused.  The config is read structurally (d1Bindings, fleetIds: any whitespace, either key
+//     order or quote), every bindings.d1( must be read or nothing is, and no id of one mode may be any database the
+//     file binds to the other (a -dev name, or FLEET_DB_ID's other id);
 //   - before: cf's list of the database's pending migrations, against the full flat dir.  PROD: exactly the named files
 //     of that database, nothing more, nothing less (none named: none pending).  DEV: every pending file named (the input
 //     is the plan's gate's migrations_applied, exactly the new files since DEV's baseline: any of them applied by hand
@@ -49,23 +51,66 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FILE = /^(?!-)(?!.*\.\.)[^/\\\x00-\x1f\x7f]+\.sql$/;
 const base = (p) => p.slice(p.lastIndexOf("/") + 1);
 
+// Every D1 binding in the site's config text, read structurally: whitespace and line breaks anywhere, the keys name and
+// id in either order, quotes " or '.  { literal: [{ name, id }], fleet: n } (fleet: the bindings of the fleet database,
+// `bindings.d1({ name: dev ? "sagebrush-fleet-dev" : "sagebrush-fleet", id })`, whose id is FLEET_DB_ID's), or { reason }.
+// FAIL CLOSED: every `bindings.d1(` in the file must be one of the two forms, or the config isn't read at all.
+export const FLEET_BINDING = 'name:dev?"sagebrush-fleet-dev":"sagebrush-fleet",id';
+export const FLEET_SELECT = "constid=dev?FLEET_DB_ID.dev:FLEET_DB_ID.prod;";
+export function d1Bindings(config) {
+  const t = config.replace(/\s+/g, " ");
+  const calls = t.split("bindings.d1(").length - 1;
+  const literal = [];
+  let fleet = 0;
+  for (const m of t.matchAll(/bindings\.d1\( ?\{([^{}()]*)\} ?\)/g)) {
+    const inner = m[1].trim().replace(/ ?,$/, "");
+    if (inner.replace(/ /g, "").replace(/'/g, '"') === FLEET_BINDING) { fleet++; continue; }
+    const props = inner.split(",").map((x) => /^ ?(name|id) ?: ?(["'])([^"'\\]*)\2 ?$/.exec(x));
+    if (props.length !== 2 || props.includes(null) || props[0][1] === props[1][1]) continue;
+    const o = Object.fromEntries(props.map((x) => [x[1], x[3]]));
+    literal.push({ name: o.name, id: o.id });
+  }
+  if (literal.length + fleet !== calls) return { reason: `${CONFIG} has ${calls} bindings.d1( calls, and only ${literal.length + fleet} of them read as a binding by literal name and id, or the fleet's: refused (fail closed)` };
+  return { literal, fleet };
+}
+
+// FLEET_DB_ID's two ids, read the same whitespace-insensitive way (either key order, either quote): { dev, prod } or
+// { reason }
+export function fleetIds(config) {
+  const t = config.replace(/\s+/g, " ");
+  const m = [...t.matchAll(/const FLEET_DB_ID ?(?:: ?\{ ?dev ?: ?string ?; ?prod ?: ?string ?;? ?\} ?)?= ?\{([^{}]*)\} ?;/g)];
+  if (m.length !== 1 || (t.match(/\bFLEET_DB_ID ?[:=]/g) ?? []).length !== 1) return { reason: `${CONFIG} doesn't declare FLEET_DB_ID once, as a literal of two strings` };
+  const props = m[0][1].trim().replace(/ ?,$/, "").split(",").map((x) => /^ ?(dev|prod) ?: ?(["'])([^"'\\]*)\2 ?$/.exec(x));
+  if (props.length !== 2 || props.includes(null) || props[0][1] === props[1][1]) return { reason: `${CONFIG} doesn't declare FLEET_DB_ID once, as a literal of two strings` };
+  return Object.fromEntries(props.map((x) => [x[1], x[3]]));
+}
+
 // A mode's database ids, from the site's config text: { share, fleet } (fleet "" until that mode's D1 exists), or
-// { reason }.  DEV's and PROD's are never the same database.
+// { reason }.  DEV's and PROD's are never the same database: no id of one mode is any id of the other (every binding
+// to a -dev name, and FLEET_DB_ID.dev, is DEV's; every other one, and FLEET_DB_ID.prod, is PROD's).
 export function dbIds(config, mode) {
   if (!MODES.includes(mode)) return { reason: `no mode ${mode} (dev or prod)` };
-  const shareOf = (m) => [...config.matchAll(new RegExp(`SHARE_DB: bindings\\.d1\\(\\{ name: "${SHARE_NAME[m]}", id: "([^"]*)" \\}\\)`, "g"))].map((x) => x[1]);
+  const bs = d1Bindings(config);
+  if (bs.reason) return { reason: bs.reason };
+  const shareOf = (m) => bs.literal.filter((x) => x.name === SHARE_NAME[m]).map((x) => x.id);
   const share = shareOf(mode), other = shareOf(mode === "dev" ? "prod" : "dev");
   if (share.length !== 1 || !UUID.test(share[0])) return { reason: `${CONFIG} doesn't bind ${mode}'s SHARE_DB (${SHARE_NAME[mode]}) once, by a uuid: ${JSON.stringify(share)}` };
-  const fleet = [...config.matchAll(/const FLEET_DB_ID: \{ dev: string; prod: string \} = \{ dev: "([^"]*)", prod: "([^"]*)" \};/g)];
-  if (fleet.length !== 1) return { reason: `${CONFIG} doesn't declare FLEET_DB_ID once, as a literal of two strings` };
-  const ids = { dev: fleet[0][1], prod: fleet[0][2] };
+  const ids = fleetIds(config);
+  if (ids.reason) return { reason: ids.reason };
   for (const m of MODES) if (ids[m] !== "" && !UUID.test(ids[m])) return { reason: `FLEET_DB_ID.${m} isn't empty or a uuid: ${JSON.stringify(ids[m])}` };
   if (ids.dev !== "" && ids.dev === ids.prod) return { reason: "FLEET_DB_ID's dev and prod are the same database" };
+  // (a fleet id in use: the fleet's binding takes its id from FLEET_DB_ID, by mode, exactly once)
+  if (ids[mode] && (bs.fleet !== 1 || config.replace(/\s+/g, "").split(FLEET_SELECT).length !== 2)) return { reason: `${CONFIG}'s fleet binding doesn't take FLEET_DB_ID.${mode} as its id (${FLEET_SELECT}, and the fleet's bindings.d1 once)` };
   // (no database of this mode is one of the other mode's, share or fleet, nor its own share and fleet one database: a
   // PROD id can never alias a DEV database, or the reverse)
   const theirs = new Set([...other, ids[mode === "dev" ? "prod" : "dev"]].filter(Boolean));
   for (const [what, id] of [["SHARE_DB", share[0]], [`FLEET_DB_ID.${mode}`, ids[mode]]]) if (id && theirs.has(id)) return { reason: `${mode}'s ${what} is the other mode's database (${id})` };
   if (ids[mode] === share[0]) return { reason: `${mode}'s FLEET_DB_ID is its own SHARE_DB` };
+  // (every id in the file, by mode: any binding to a -dev name is DEV's, any other PROD's)
+  const devIds = new Set([...bs.literal.filter((x) => x.name.endsWith("-dev")).map((x) => x.id), ids.dev].filter(Boolean));
+  const prodIds = new Set([...bs.literal.filter((x) => !x.name.endsWith("-dev")).map((x) => x.id), ids.prod].filter(Boolean));
+  const others = mode === "prod" ? devIds : prodIds;
+  for (const [what, id] of [["SHARE_DB", share[0]], [`FLEET_DB_ID.${mode}`, ids[mode]]]) if (id && others.has(id)) return { reason: `${mode}'s ${what} (${id}) is bound to a ${mode === "prod" ? "DEV" : "PROD"} database in ${CONFIG}` };
   return { share: share[0], fleet: ids[mode] };
 }
 
