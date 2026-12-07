@@ -308,8 +308,35 @@ def _v_fontsize(key, v):
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
 
+_LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower right", "right", "center left",
+                     "center right", "lower center", "upper center", "center")
+
+
+def _v_legend_loc(key, v):
+    """rcParams' legend.loc as matplotlib's _validate_legend_loc: a location's name in any case (made lower case), a
+    code 0 to 10, a pair of numbers, or a string of a code or a pair; else ValueError, nothing set"""
+    import re
+    from numbers import Real
+    if isinstance(v, str):
+        if v.lower() in _LEGEND_LOC_NAMES:
+            return v.lower()
+        # (a code or a pair written out, as matplotlib's ast.literal_eval reads them)
+        t = v.strip()
+        num = r"\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\s*"
+        if re.fullmatch(r"[-+]?\d+", t):
+            v = int(t)
+        elif re.fullmatch(r"\(" + num + "," + num + r"\)", t):
+            a, b = t[1:-1].split(",")
+            v = tuple(int(x) if re.fullmatch(r"\s*[-+]?\d+\s*", x) else float(x) for x in (a, b))
+    if isinstance(v, int) and 0 <= v <= 10:
+        return v
+    if isinstance(v, tuple) and len(v) == 2 and all(isinstance(e, Real) for e in v):
+        return v
+    raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
+
+
 _VALIDATE = {
-    "legend.fontsize": _v_fontsize,
+    "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,
     "ytick.color": _v_color, "grid.color": _v_color, "figure.facecolor": _v_color,

@@ -3037,10 +3037,16 @@ class Panel:
 
     def _best_legend_loc(self, P, place, w, h):
         """matplotlib's loc 'best' (Legend._find_best_position): of its locations in order, the first whose box
-        covers the fewest data vertices, markers and line segments (and bars' boxes)"""
+        covers the fewest data vertices, markers and line segments (and bars' and texts' boxes)"""
         verts, segs, boxes = [], [], []
         for p in self.primitives:
             if p.options.get("hidden"):
+                continue
+            if isinstance(p, Text):
+                # (a text on the Axes: its box, as matplotlib counts a Text's window extent)
+                a = _anchor(P, p.x, p.y, p.options) if p.x is not None and p.y is not None else None
+                if a is not None and p.string:
+                    boxes.append(p._extent(a))
                 continue
             if isinstance(p, (Line, Points)):
                 pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
@@ -3133,7 +3139,14 @@ class Panel:
         k = float(o.get("legend_fontsize") or 10) / 10
         if not math.isfinite(k * 1e6):
             return ""  # (a size that isn't finite, or so large its geometry overflows: no legend, never a non-finite coordinate)
-        w = max([(len(mk.plain(s) if mk else str(s)) * 6.6 + 40) * k for _, s in items] + ([len(str(title)) * 6.6 + 16] if title else []))
+        meas = o.get("text_measure")
+
+        def tw(t, size):
+            # (a text's width: measured as matplotlib's renderer measures DejaVu Sans where the panel can (pyplot's),
+            # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
+            t = mk.plain(t) if mk else str(t)
+            return meas(t, size)[0] if meas is not None else len(t) * 0.6 * size
+        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11) + 16] if title else []))
         h = len(items) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):

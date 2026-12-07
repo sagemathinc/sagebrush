@@ -3840,7 +3840,10 @@ class Axes:
             # (none given: rcParams' legend.loc, "best" by default, as matplotlib's Legend; a figure's legend, which
             # can't be placed by the data, "upper right" for "best")
             loc = rcParams.get("legend.loc", "best")
-            if self.__dict__.get("_legend_figure") is not None and loc in ("best", 0) and not isinstance(loc, bool):
+            # (validated when set (matplotlib.rcParams): a name, a code (a bool one too, as matplotlib's) or a pair)
+            if isinstance(loc, bool):
+                loc = int(loc)
+            if self.__dict__.get("_legend_figure") is not None and loc in ("best", 0):
                 loc = "upper right"
         if loc is not None:
             # (as matplotlib checks it; "best" placed where it covers the least data)

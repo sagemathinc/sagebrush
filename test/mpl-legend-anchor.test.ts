@@ -130,3 +130,55 @@ except ValueError as e:
   assert.equal(out, "default upper left\nrc lower right\ngiven upper right\nfig upper right\n" +
     "ValueError Automatic legend placement (loc='best') not implemented for figure legend\n");
 });
+
+test("rcParams' legend.loc as matplotlib validates it, the figure's fallback, and 'best' kept off an Axes' text (Codex round 1 on #5821)", () => {
+  // (the expected text is what Matplotlib 3.11.1 prints for the same program, its legends' sides by their window extents)
+  const out = py(`import sys
+import matplotlib
+CPY = False
+if CPY:
+    matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+def side(fig, leg):
+    if CPY:
+        fig.canvas.draw(); b = leg.get_window_extent(); W, H = fig.canvas.get_width_height()
+        cx, cy, w, h = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, W, H
+        up = cy > h / 2
+    else:
+        import re
+        svg = fig._repr_svg_()
+        x, y, bw, bh = [float(v) for v in re.findall(r'class="sb-legend"><rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', svg)[-1]]
+        vx, vy, w, h = [float(v) for v in re.search(r'viewBox="([^"]*)"', svg).group(1).split()]
+        cx, cy = x + bw / 2 - vx, y + bh / 2 - vy
+        up = cy < h / 2
+    return ("upper" if up else "lower") + " " + ("right" if cx > w / 2 else "left")
+for v in ["UPPER LEFT", "2", "BEST", "(0.15, 0.15)", True]:
+    matplotlib.rcdefaults(); plt.close("all")
+    matplotlib.rcParams["legend.loc"] = v
+    fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1], label="a")
+    print(repr(v), repr(matplotlib.rcParams["legend.loc"]), side(fig, ax.legend()), side(fig, fig.legend()))
+matplotlib.rcdefaults(); plt.close("all")
+fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1], label="a")
+try:
+    matplotlib.rcParams["legend.loc"] = "invalid"
+except ValueError as e:
+    print("ValueError", e)
+print("fig after invalid", side(fig, fig.legend()))
+plt.close("all"); fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+ax.plot([.1, .3], [.1, .3], label="III III III III"); ax.scatter([.76], [.94]); ax.text(.03, .97, "Observed data", ha="left", va="top")
+print("annotation default", side(fig, ax.legend()))
+plt.close("all"); fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+ax.plot([.1, .3], [.1, .3], label="L"); ax.text(.97, .97, "Hello!", ha="right", va="top")
+print("text best", side(fig, ax.legend(loc="best")))
+`);
+  assert.equal(out, `'UPPER LEFT' 'upper left' upper left upper left
+'2' 2 upper left upper left
+'BEST' 'best' upper left upper right
+'(0.15, 0.15)' (0.15, 0.15) lower left lower left
+True True upper right upper right
+ValueError Key legend.loc: invalid is not a valid legend location.
+fig after invalid upper right
+annotation default upper right
+text best upper left
+`);
+});
