@@ -86,7 +86,7 @@ export async function ltiScheduled(env: Env): Promise<string[]> {
 }
 
 /** The content wake's schedule (amendment 3 §2.5: every 10 min); every other trigger is the daily job. */
-export const CONTENT_CRON = "*/10 * * * *";
+const CONTENT_CRON = "*/10 * * * *";
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
