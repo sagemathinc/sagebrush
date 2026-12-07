@@ -1,0 +1,53 @@
+Point(x=3, y=4) 25 True True {'x': <class 'float'>, 'y': <class 'float'>, 'return': None}
+0.0 ('x', 'y') True True False
+[Version(major=1, minor=9), Version(major=2, minor=0), Version(major=2, minor=1)] True True
+FrozenInstanceError cannot assign to field 'major' True
+Version(major=1, minor=7) {'major': 1, 'minor': 9, 'label': 'x'} (1, 9, 'x')
+TypeError Version.__init__() got an unexpected keyword argument 'nope'
+Bag(items=[9], count=0) Bag(items=[1, 2], count=6) [] ['items', 'count']
+ValueError mutable default <class 'list'> for field xs is not allowed: use default_factory
+TypeError non-default argument 'b' follows default argument 'a'
+K(a=1, b=2) TypeError K.__init__() takes 1 positional argument but 2 were given
+Mixed(a=1, b=2) Mixed(a=1, b=5)
+S(a=1, b='s') ('a', 'b') False
+Derived(a=0, b=10, c=2) ['a', 'b', 'c']
+{'value': 1, 'children': [{'value': 2, 'children': []}, {'value': 3, 'children': [{'value': 4, 'children': []}]}]}
+(1, [(2, []), (3, [(4, [])])])
+True True
+C(x=3, z=0, y=[]) 6 [('x', <class 'int'>), ('z', ForwardRef('Any', module='typing')), ('y', 'list')]
+False True
+True
+None
+True
+Rec(a=[...])
+_MISSING_TYPE
+True False True 35 ['_', 'case', 'match', 'type']
+{'a': <class 'int'>, 'b': 'Point', 'return': list[int]} {'a': <class 'int'>, 'b': <class '__main__.Point'>, 'return': list[int]}
+{'x': <class 'float'>, 'y': <class 'float'>} {'c': <class 'int'>, 'b': <class 'int'>} {'x': <class 'float'>, 'y': <class 'float'>}
+4 3 int __main__.Point list[int]
+ForwardRef('Point') True <class '__main__.Point'>
+TypeError 3 does not have annotations
+Slotted(a=1, b=2) Slotted+Base(1) 3 ('a', 'b')
+FS(x=1) True True
+frozen cannot assign to field 'x'
+True True
+['name', 'meta'] m {'unit': 'm'} n
+origin x-axis 4 1,2 ('x', 'y')
+[('y', 2), ('x', 1)] [1, 2]
+False True NotImplemented
+Child(base=1, extra=3) ['parent', 'child']
+Opt(a=1, b=5) Opt(a=7, b=5)
+True Field(name='a',type=<class 'int'>,defaul
+TypeError must be called with a dataclass type or instance
+TypeError asdict() should be called on dataclass instances
+Manual(a=8)
+WithInit(a=1, b=2) WithInit(a=5, b=6)
+True False
+Pt.__init__ Pt.__repr__ Pt.__eq__
+(x: int, y: int) -> None (b: int = 2, *, a: int = 1) -> None (base: int, log: list = <factory>, extra: int = 0) -> None
+Pt(x: int, y: int)
+N 1 Meta Meta
+(<class 'dict'>, <class 'int'>) (<class 'object'>,) Meta
+(<class 'types.Q'>, <class 'dict'>, <class 'object'>) Entry
+True None False False 2
+TypeError _clear_type_descriptors() argument must be type, not int

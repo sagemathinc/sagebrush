@@ -1,0 +1,265 @@
+# dataclasses, annotationlib, keyword, types.new_class and sys._clear_type_descriptors, as CPython 3.14.10 prints them
+# (test/dataclasses.test.ts; the .out is CPython's, python3 -I).
+import dataclasses, keyword, annotationlib, copy
+from dataclasses import dataclass, field, fields, asdict, astuple, replace, make_dataclass, is_dataclass, InitVar, KW_ONLY, FrozenInstanceError
+
+@dataclass
+class Point:
+    x: float
+    y: float = 0.0
+    def norm2(self): return self.x * self.x + self.y * self.y
+p = Point(3, 4)
+print(p, p.norm2(), p == Point(3, 4), p != Point(3, 5), Point.__init__.__annotations__)
+print(repr(Point.__dataclass_fields__["y"].default), Point.__match_args__, is_dataclass(p), is_dataclass(Point), is_dataclass(3))
+
+@dataclass(order=True, frozen=True)
+class Version:
+    major: int
+    minor: int = 0
+    label: str = field(default="", compare=False, repr=False)
+vs = sorted([Version(2, 1), Version(1, 9, "x"), Version(2, 0)])
+print(vs, Version(1) < Version(1, 1), hash(Version(1, 2)) == hash(Version(1, 2, "z")))
+try:
+    vs[0].major = 5
+except FrozenInstanceError as e:
+    print(type(e).__name__, e, isinstance(e, AttributeError))
+print(replace(vs[0], minor=7), asdict(vs[0]), astuple(vs[0]))
+try:
+    replace(vs[0], nope=1)
+except TypeError as e:
+    print("TypeError", e)
+
+@dataclass
+class Bag:
+    items: list = field(default_factory=list)
+    count: int = field(init=False, default=0)
+    scale: InitVar[int] = 1
+    def __post_init__(self, scale):
+        self.count = len(self.items) * scale
+b1, b2 = Bag(), Bag([1, 2], scale=3)
+b1.items.append(9)
+print(b1, b2, Bag().items, [f.name for f in fields(Bag)])
+try:
+    @dataclass
+    class Bad:
+        xs: list = []
+except ValueError as e:
+    print("ValueError", e)
+try:
+    @dataclass
+    class Order:
+        a: int = 1
+        b: int
+except TypeError as e:
+    print("TypeError", e)
+
+@dataclass(kw_only=True)
+class K:
+    a: int
+    b: int = 2
+print(K(a=1), end=" ")
+try:
+    K(1)
+except TypeError as e:
+    print("TypeError", e)
+
+@dataclass
+class Mixed:
+    a: int
+    _: KW_ONLY
+    b: int = 5
+print(Mixed(1, b=2), Mixed(1))
+
+@dataclass(slots=True)
+class S:
+    a: int
+    b: str = "s"
+s = S(1)
+print(s, S.__slots__, hasattr(s, "__dict__"))
+
+@dataclass
+class Base:
+    a: int
+    b: int = 1
+@dataclass
+class Derived(Base):
+    c: int = 2
+    b: int = 10
+print(Derived(0), [f.name for f in fields(Derived)])
+
+@dataclass
+class Tree:
+    value: int
+    children: list = field(default_factory=list)
+t = Tree(1, [Tree(2), Tree(3, [Tree(4)])])
+print(asdict(t))
+print(astuple(t))
+t2 = copy.deepcopy(t)
+print(t2 == t, t2 is not t)
+
+C = make_dataclass("C", [("x", int), "z", ("y", "list", field(default_factory=list))], namespace={"twice": lambda self: 2 * self.x})
+c = C(3, z=0)
+print(c, c.twice(), [(f.name, f.type) for f in fields(C)])
+
+@dataclass(eq=False)
+class NoEq:
+    a: int
+print(NoEq(1) == NoEq(1), NoEq.__hash__ is object.__hash__)
+@dataclass(unsafe_hash=True)
+class H:
+    a: int
+print(hash(H(5)) == hash((5,)))
+@dataclass
+class Unhash:
+    a: int
+print(Unhash.__hash__)
+@dataclass(repr=False)
+class NoRepr:
+    a: int
+print(repr(NoRepr(1)).startswith("<__main__.NoRepr object at"))
+@dataclass
+class Rec:
+    a: list
+r = Rec([])
+r.a.append(r)
+print(r)
+print(type(dataclasses.MISSING).__name__)
+
+print(keyword.iskeyword("lambda"), keyword.iskeyword("match"), keyword.issoftkeyword("match"), len(keyword.kwlist), keyword.softkwlist)
+def g(a: int, b: "Point") -> list[int]: pass
+print(annotationlib.get_annotations(g), annotationlib.get_annotations(g, eval_str=True))
+print(annotationlib.get_annotations(Point), annotationlib.get_annotations(Derived), annotationlib.get_annotations(Point, format=annotationlib.Format.FORWARDREF))
+print(annotationlib.Format.STRING, int(annotationlib.Format.FORWARDREF), annotationlib.type_repr(int), annotationlib.type_repr(Point), annotationlib.type_repr(list[int]))
+fr = annotationlib.ForwardRef("Point")
+print(fr, fr == annotationlib.ForwardRef("Point"), fr.evaluate(globals=globals()))
+try:
+    annotationlib.get_annotations(3)
+except TypeError as e:
+    print("TypeError", e)
+
+# ---- part 2: slots with super(), properties, match, factories, inheritance, signatures
+import dataclasses, weakref
+from dataclasses import dataclass, field, fields, asdict, astuple, replace
+
+@dataclass
+class Base:
+    a: int
+    def describe(self): return f"Base({self.a})"
+@dataclass(slots=True)
+class Slotted(Base):
+    b: int = 2
+    def describe(self): return "Slotted+" + super().describe()
+    @property
+    def total(self): return self.a + self.b
+    @classmethod
+    def make(cls): return cls(1)
+s = Slotted.make()
+print(s, s.describe(), s.total, type(s).__slots__)
+
+@dataclass(frozen=True, slots=True)
+class FS:
+    x: int
+    def again(self): return super().__repr__()
+fs = FS(1)
+print(fs, hash(fs) == hash((1,)), fs.again().startswith("<__main__.FS object at "))
+try:
+    fs.x = 2
+except dataclasses.FrozenInstanceError as e:
+    print("frozen", e)
+
+@dataclass(slots=True, weakref_slot=True)
+class W:
+    v: int
+w = W(3)
+print(weakref.ref(w)() is w, "__weakref__" in W.__slots__)
+
+@dataclass
+class Cfg:
+    name: str = "n"
+    meta: dict = field(default_factory=dict, metadata={"unit": "m"})
+print([f.name for f in fields(Cfg)], fields(Cfg)[1].metadata["unit"], dict(fields(Cfg)[1].metadata), Cfg().name)
+
+@dataclass
+class Pt:
+    x: int
+    y: int
+def where(p):
+    match p:
+        case Pt(0, 0): return "origin"
+        case Pt(x, 0): return f"x-axis {x}"
+        case Pt(x=x, y=y): return f"{x},{y}"
+print(where(Pt(0, 0)), where(Pt(4, 0)), where(Pt(1, 2)), Pt.__match_args__)
+
+print(asdict(Pt(1, 2), dict_factory=lambda kv: sorted(kv, reverse=True)), astuple(Pt(1, 2), tuple_factory=list))
+print(Pt(1, 2) == (1, 2), Pt(1, 2) == Pt(1, 2), Pt(1, 2).__eq__(3))
+
+@dataclass
+class Parent:
+    base: int
+    log: list = field(default_factory=list, repr=False)
+    def __post_init__(self):
+        self.log.append("parent")
+@dataclass
+class Child(Parent):
+    extra: int = 0
+    def __post_init__(self):
+        super().__post_init__()
+        self.log.append("child")
+c = Child(1, extra=3)
+print(c, c.log)
+
+@dataclass
+class Opt:
+    a: int = field(default=1, kw_only=True)
+    b: int = 2
+print(Opt(5), Opt(5, a=7))
+print(dataclasses.fields(Opt(1))[0].kw_only, repr(fields(Opt)[0])[:40])
+try:
+    fields(3)
+except TypeError as e:
+    print("TypeError", e)
+try:
+    asdict(Pt)
+except TypeError as e:
+    print("TypeError", e)
+
+@dataclass(init=False)
+class Manual:
+    a: int
+    def __init__(self, v): self.a = v * 2
+print(Manual(4))
+@dataclass
+class WithInit:
+    a: int
+    b: int = field(init=False)
+    def __post_init__(self): self.b = self.a + 1
+print(WithInit(1), replace(WithInit(5)))
+print(dataclasses.is_dataclass(WithInit(1)), dataclasses.fields(WithInit)[1].init)
+print(Pt.__init__.__qualname__, Pt.__repr__.__qualname__, Pt.__eq__.__qualname__)
+import inspect
+print(inspect.signature(Pt), inspect.signature(Opt), inspect.signature(Child))
+print(Pt.__doc__)
+
+# ---- part 3: the class-creation functions and the descriptor clearing slots=True needs
+import types, sys
+class Meta(type):
+    def __new__(mcls, name, bases, ns, **kw):
+        ns["made_by"] = "Meta"
+        return super().__new__(mcls, name, bases, ns)
+def body(ns):
+    ns["x"] = 1
+N = types.new_class("N", (), {"metaclass": Meta}, body)
+print(N.__name__, N.x, N.made_by, type(N).__name__)
+class Entry:
+    def __mro_entries__(self, bases):
+        return (dict,)
+print(types.resolve_bases((Entry(), int)), types.get_original_bases(N), types.prepare_class("P", (), {"metaclass": Meta})[0].__name__)
+Q = types.new_class("Q", (Entry(),))
+print(Q.__mro__, types.get_original_bases(Q)[0].__class__.__name__)
+class T:
+    y = 2
+print("__dict__" in T.__dict__, sys._clear_type_descriptors(T), "__dict__" in T.__dict__, "__weakref__" in T.__dict__, T.y)
+try:
+    sys._clear_type_descriptors(3)
+except TypeError as e:
+    print("TypeError", e)

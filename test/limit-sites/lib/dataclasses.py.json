@@ -1,0 +1,17 @@
+{
+ "lib/dataclasses.py :: _make_annotate_function.__annotate__ :: raise NotImplementedError(format) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "Python's annotate-function protocol (PEP 649/749): an __annotate__ raises NotImplementedError for a format it does not give, and its caller falls back to another; CPython's own (dataclasses.py is CPython 3.14.10's), refuses nothing of Sagebrush's"
+ },
+ "lib/dataclasses.py :: make_dataclass.annotate_method.get_any :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "Python's annotate-function protocol (PEP 649/749): an __annotate__ raises NotImplementedError for a format it does not give, and its caller falls back to another; CPython's own (dataclasses.py is CPython 3.14.10's), refuses nothing of Sagebrush's"
+ },
+ "lib/dataclasses.py :: make_dataclass.annotate_method.get_any :: raise NotImplementedError #1": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "Python's annotate-function protocol (PEP 649/749): an __annotate__ raises NotImplementedError for a format it does not give, and its caller falls back to another; CPython's own (dataclasses.py is CPython 3.14.10's), refuses nothing of Sagebrush's"
+ }
+}

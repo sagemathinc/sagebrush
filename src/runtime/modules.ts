@@ -2,6 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
+import { bumpVersion } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -553,6 +554,10 @@ newBuiltinModule("sys", (m) => {
     const lib = (globalThis as any).__PYJS_LIB__;
     return lib !== undefined && typeof rel === "string" && Object.prototype.hasOwnProperty.call(lib, rel) ? lib[rel] : null;
   }, "_sagebrush_lib_file");
+  // a function's class cell (types.CellType), the one its __class__ and zero-argument super() read, or None:
+  // CPython's free __class__ in co_freevars and __closure__, which Sagebrush's functions don't list
+  // (lib/dataclasses.py, slots=True)
+  m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;
   m.stderr = stderr;
@@ -617,6 +622,17 @@ newBuiltinModule("sys", (m) => {
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);
   fn(m, "intern", (s: string) => s);
+  // (CPython 3.14's: a class's __dict__ and __weakref__ descriptors taken out of its dict, as dataclasses' slots=True
+  // does before it makes the class again with __slots__)
+  fn(m, "_clear_type_descriptors", (t: any) => {
+    if (!isType(t)) raise(T.TypeError, `_clear_type_descriptors() argument must be type, not ${typeName(t)}`);
+    t.$dict.delete("__dict__");
+    t.$dict.delete("__weakref__");
+    // (and the __dict__ descriptor the class's __dict__ view shows for the first class giving a __dict__: types.ts)
+    (t as any).$dictDescrCleared = true;
+    bumpVersion(t);
+    return null;
+  });
   fn(m, "audit", (..._a: any[]) => null);
   fn(m, "addaudithook", (_f: any) => null);
   fn(m, "getsizeof", (_x: any) => 64);
@@ -1954,6 +1970,11 @@ newBuiltinModule("types", (m) => {
   // (CPython's own Python class, from lib/_pytypes.py; enum.py imports it)
   m.DynamicClassAttribute = importModule("_pytypes").DynamicClassAttribute;
   setattr(m.DynamicClassAttribute, "__module__", "types");
+  // (and CPython's class-creation functions, Python there too: dataclasses.make_dataclass uses new_class)
+  for (const n of ["new_class", "resolve_bases", "prepare_class", "get_original_bases"]) {
+    m[n] = importModule("_pytypes")[n];
+    setattr(m[n], "__module__", "types");
+  }
   // (the runtime's own descriptor types, so that isinstance with these is true of them, as inspect needs)
   m.WrapperDescriptorType = (T as any).wrapper_descriptor;
   m.MethodDescriptorType = (T as any).method_descriptor;

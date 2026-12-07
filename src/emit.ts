@@ -1209,6 +1209,10 @@ export class Emitter {
     if (live) this.w("} finally { R.frameLeave($live); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
+    // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
+    // dataclasses' slots=True points at the class it makes again; sys._sagebrush_class_cell)
+    const cc = resolve(scope, "__class__");
+    if (cc.kind === "classcell" && cc.scope.cellName !== null && lines.some((l) => new RegExp(`\\${cc.scope.cellName}\\b`).test(l.text))) this.w(`${f}.$classCell = ${cc.scope.cellName};`);
     if (st.annotations?.length) this.w(`${f}.$annotate = ${this.annotateFn(this.fn.scope.child(st.annotations), st.annotations.map(([key, expr]) => ({ key, expr, gate: null })), scope.qualname)};`);
     this.w(this.storeName(st.name, decs.reduceRight((acc, d) => `callObj(${d}, [${acc}])`, f)));
   }
