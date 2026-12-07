@@ -88,50 +88,30 @@ for (const status of [204, 205, 304]) {
   ok(r.status === 201 && r.statusText === "Made" && r.headers.get("content-type") === "text/plain", "status, statusText and headers are kept");
   ok(JSON.stringify(r.headers.getSetCookie()) === JSON.stringify(["a=1; Path=/", "b=2; Path=/"]), "each set-cookie is kept, separately");
 }
-// ---- no cookie from a user-content host (sec2 U1, C3): it throws; the app's own host may set one
+// ---- no cookie from a user-content host (sec2 U1, C3): with redirects not followed, it throws; the app may set one
 {
-  const cookie = () => new Response("x", { headers: { "set-cookie": "s=1; Path=/" } });
+  const cookie = (status = 200) => new Response(status === 204 || status === 304 ? null : "x", { status, headers: { "set-cookie": "s=1; Path=/" } });
   const K = "abcdefghijklmnopqrstuvwxyz".slice(0, 20) + "234567";
-  for (const url of ["https://files.test/c/x", "https://files.sagebrushusercontent.com/c/x", "https://run.sagebrushusercontent.dev/", "https://render.x.test/", `https://p-${K}.sagebrushusercontent.com/`, "https://tightfiles.test/p/x/t", new Request("https://files.test/r"), new URL("https://files.test/u")]) {
-    const got = await dispatch(fake(cookie()), url).catch((e) => e);
-    ok(got instanceof Error && /user-content host set a cookie/.test(got.message), `a Set-Cookie from ${String(url.url ?? url)} throws`);
+  for (const url of ["https://files.test/c/x", "https://FILES.sagebrushusercontent.com/c/x", "https://run.sagebrushusercontent.dev/", "https://render.x.test/", `https://p-${K}.sagebrushusercontent.com/`, "https://tightfiles.test/p/x/t", new URL("https://files.test/u")]) {
+    const got = await dispatch(fake(cookie()), url, { redirect: "manual" }).catch((e) => e);
+    ok(got instanceof Error && /user-content host set a cookie/.test(got.message), `redirect manual: a Set-Cookie from ${String(url)} throws`);
   }
-  for (const status of [204, 304]) {
-    const got = await dispatch(fake(new Response(null, { status, headers: { "set-cookie": "s=1" } })), "https://files.test/").catch((e) => e);
-    ok(got instanceof Error, `…a bodiless ${status} too`);
-  }
-  ok((await dispatch(fake(new Response("x")), "https://files.test/")).status === 200, "a files answer without one passes");
+  ok((await dispatch(fake(cookie()), "https://files.test/e", { redirect: "error" }).catch((e) => e)) instanceof Error, "…redirect error too");
+  ok((await dispatch(fake(cookie()), new Request("https://files.test/r", { redirect: "manual" })).catch((e) => e)) instanceof Error, "…a Request that asks manual too");
+  ok((await dispatch(fake(cookie(302)), "https://files.test/a", { redirect: "manual" }).catch((e) => e)) instanceof Error, "…a files redirect that sets one");
+  for (const status of [204, 304]) ok((await dispatch(fake(cookie(status)), "https://files.test/", { redirect: "manual" }).catch((e) => e)) instanceof Error, `…a bodiless ${status}`);
+  ok((await dispatch(fake(new Response("x")), "https://files.test/", { redirect: "manual" })).status === 200, "a files answer without one passes");
   for (const url of ["https://sagebrush.test/auth/x", "https://dev.sagebrush.space/", "https://p-short.sagebrushusercontent.com/", "https://myfiles.test/"]) {
-    const r = await dispatch(fake(cookie()), url).catch((e) => e);
+    const r = await dispatch(fake(cookie()), url, { redirect: "manual" }).catch((e) => e);
     ok(r instanceof Response && r.headers.get("set-cookie") === "s=1; Path=/", `${url}: not a user-content host; its cookie is kept`);
   }
-}
-
-// ---- redirects: one dispatchFetch, init as given (Miniflare follows or not, as asked); a manual redirect is checked
-{
+  // (followed: Miniflare's answer may be another host's, so it isn't checked; one call, init as given)
   const calls = [];
-  const m = { dispatchFetch: async (url, init) => (calls.push(init), new Response(null, { status: 302, headers: { location: "https://files.test/b", "set-cookie": "s=1" } })) };
-  ok((await dispatch(m, "https://files.test/a", { redirect: "manual" }).catch((e) => e)) instanceof Error, "a files 302 that sets a cookie (redirect: manual): throws");
+  const m = { dispatchFetch: async (u, i) => (calls.push(i), cookie()) };
   const init = { method: "POST", body: "b" };
-  await dispatch({ dispatchFetch: async (url, i) => (calls.push(i), new Response("x")) }, "https://sagebrush.test/x", init);
-  ok(calls.length === 2 && calls[1] === init, "one call, its init passed on as given (no redirect handling of its own)");
-  // (a followed answer with a cookie: asked once more, manual, to see whose it is)
-  const both = (first, own) => { const seen = []; return { seen, dispatchFetch: async (u, i) => (seen.push(i?.redirect), seen.length === 1 ? first() : own()) }; };
-  const withCookie = () => new Response("app", { headers: { "set-cookie": "fixture=1" } });
-  let f = both(withCookie, () => new Response(null, { status: 302, headers: { location: "https://sagebrush.test/b" } }));
-  const got = await dispatch(f, "https://files.test/a");
-  ok(got.headers.get("set-cookie") === "fixture=1" && JSON.stringify(f.seen) === JSON.stringify([undefined, "manual"]), "a cookie-free files 302 to an app answer that sets one: the app's answer, its cookie kept", f.seen);
-  f = both(withCookie, withCookie);
-  ok((await dispatch(f, "https://files.test/a").catch((e) => e)) instanceof Error, "…the files host's own answer with the cookie: throws");
-  f = both(withCookie, () => new Response(null, { status: 302, headers: { location: "/b", "set-cookie": "s=1" } }));
-  ok((await dispatch(f, "https://files.test/a").catch((e) => e)) instanceof Error, "…a files redirect that sets one itself: throws");
-  f = both(withCookie, () => { throw new Error("gone"); });
-  ok((await dispatch(f, "https://files.test/a").catch((e) => e)) instanceof Error, "…the second ask failing: throws");
-  f = both(() => new Response("x"), withCookie);
-  await dispatch(f, "https://files.test/a");
-  ok(f.seen.length === 1, "no cookie: one request only");
-  f = both(withCookie, () => new Response(null, { status: 302, headers: { location: "/b" } }));
-  ok((await dispatch(f, "https://files.test/a", { redirect: "manual" }).catch((e) => e)) instanceof Error && f.seen.length === 1, "redirect: manual, a cookie: throws at once (nothing was followed)");
+  const got = await dispatch(m, "https://files.test/a", init);
+  ok(got.headers.get("set-cookie") === "s=1; Path=/" && calls.length === 1 && calls[0] === init, "redirects followed (the default): not checked, one call, its init as given");
+  ok((await dispatch(m, "https://files.test/a", { redirect: "follow" })).status === 200 && calls.length === 2, "…redirect follow said outright: the same");
 }
 
 console.log(`${count - failures}/${count} passed`);
