@@ -21,3 +21,4 @@ function F4(x : P := 0) return x eq 0 select P else $$(N(x-1) : P := N(P+1)); en
 function F5(x : P:=0) return P; end function;
 print F5(M(1) : P := M(2), P := M(3));
 print F5(1 : P := 2, P := 3);
+print F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := F3(N(1) : P := N(1)))))))))))));

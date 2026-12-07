@@ -1716,7 +1716,7 @@ class Parser {
     return b;
   }
 
-  args(close: string): { code: string; refs: Target[]; refPos: number[] } {
+  args(close: string): { code: string; refs: Target[]; refPos: number[]; kwc?: string } {
     const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [];
     const kw: [string, string][] = [];
     if (!this.at(close) && !this.at(":")) {
@@ -1740,12 +1740,11 @@ class Parser {
     }
     // (Magma evaluates a call's parameters before its arguments, and of a parameter given twice keeps the first:
     // where the order could show (a literal can't do anything, a name's read can fail) or a name is repeated, the
-    // parameters go first, through _m._kw, a positional argument of nothing, and come back as _m._kwtake())
+    // callee is bound to them first, _m._kwc(f, "P", v, ...), and called with the arguments: no deeper, no new scope)
     const literal = (x: string) => /^(?:-?\d+|True|False|None|"[^"\\]*")$/.test(x);
     const repeated = new Set(kw.map(([k]) => k)).size < kw.length;
     if (repeated || (kw.some(([, v]) => !literal(v)) && pos.some((x) => !literal(x)))) {
-      const pairs = kw.map(([k, v]) => `(${JSON.stringify(k)}, ${v})`).join(", ");
-      return { code: [`*_m._kw(${pairs})`, ...pos, "**_m._kwtake()"].join(", "), refs, refPos };
+      return { code: pos.join(", "), refs, refPos, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", ") };
     }
     return { code: [...pos, ...opts].join(", "), refs, refPos };
   }
@@ -1780,6 +1779,7 @@ class Parser {
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
+        if (a.kwc) e = `_m._kwc(${e}, ${a.kwc})`;
         if (a.refs.length) e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code})`;
         else {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value

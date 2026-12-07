@@ -2886,21 +2886,23 @@ def _short_self(make):
     return cell[0]
 
 
-# a call's parameters evaluated before its arguments (Parser.args): f(*_kw(("P", v), ...), x, **_kwtake()) evaluates
-# them, in order, while _kw's own arguments are, then its positional ones; the first of a name given twice is kept
-_KWARGS = []
+# a call's parameters evaluated before its arguments (Parser.args): _kwc(f, "P", v, ...)(x, ...) evaluates f, then
+# them, in order, then the arguments; the first of a name given twice is kept.  _call and _refcall see f itself
+class _KwBound:
+    __slots__ = ("f", "kw")
+
+    def __init__(self, f, kw):
+        self.f, self.kw = f, kw
+
+    def __call__(self, *args):
+        return self.f(*args, **self.kw)
 
 
-def _kw(*pairs):
+def _kwc(f, *flat):
     d = {}
-    for k, v in pairs:
-        d.setdefault(k, v)
-    _KWARGS.append(d)
-    return ()
-
-
-def _kwtake():
-    return _KWARGS.pop()
+    for i in range(0, len(flat), 2):
+        d.setdefault(flat[i], flat[i + 1])
+    return _KwBound(f, d)
 
 
 def _not_supported(what, pos=None):
@@ -7366,6 +7368,8 @@ _REFCALL = [None]
 def _refcall(f, refs, *args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
     reference."""
+    if isinstance(f, _KwBound):
+        f, kw = f.f, {**f.kw, **kw}
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
     try:
@@ -8900,6 +8904,8 @@ def _call(pos, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
+    if isinstance(f, _KwBound):
+        f, kw = f.f, {**f.kw, **kw}
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
