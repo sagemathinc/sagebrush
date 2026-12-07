@@ -157,8 +157,8 @@ function attribute(tag: string, name: string, value: string, o: SafeOptions): st
     case "src": return tag === "img" ? safeImage(value, o) : null;
     case "width": case "height": case "border": case "cellpadding": case "cellspacing": return SIZE.test(value.trim()) ? value.trim() : null;
     case "colspan": case "rowspan": case "span": case "size": return /^-?\d{1,4}$/.test(value.trim()) ? value.trim() : null;
-    // (a list's first number, or an item's, as written: <ol start="10000"> counts from 10000, within an int's range)
-    case "start": case "value": return /^-?\d{1,9}$/.test(value.trim()) ? value.trim() : null;
+    // (a list's first number, or an item's, as written: <ol start="10000"> counts from 10000; any 32-bit integer)
+    case "start": case "value": { const v = value.trim(); return /^-?\d{1,10}$/.test(v) && Math.abs(+v) <= 2147483647 + (v[0] === "-" ? 1 : 0) ? v : null; }
     case "align": return /^(left|right|center|justify)$/i.test(value.trim()) ? value.trim() : null;
     case "valign": return /^(top|middle|bottom|baseline)$/i.test(value.trim()) ? value.trim() : null;
     case "dir": return /^(ltr|rtl|auto)$/i.test(value.trim()) ? value.trim() : null;

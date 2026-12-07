@@ -38,31 +38,53 @@ export interface MystHook {
 // ---- math is taken out before the Markdown is read and put back after, as JupyterLab does, so that nothing in a
 // formula is read as Markdown (a table's |, an emphasis's *, a link's ]) and nothing of the Markdown splits a formula.
 // Ported from JupyterLab 4.6 (packages/rendermime/src/latex.ts, removeMath and processMath), BSD-3-Clause, Copyright
-// (c) 2015-2026 Project Jupyter Contributors (NOTICE.md): the same splitting, pairing, brace counting and code-span protection. Here, a held
-// piece is a private-use marker \uE000n\uE001 (never in a notebook's text: any already there are held as text first),
-// single-backslash \( \[ delimiters are kept as before, and a <pre> written in the cell is held whole, so its blank
-// lines don't end it.
-type Held = { kind: "math" | "text" | "pre"; src: string };
+// (c) 2015-2026 Project Jupyter Contributors (NOTICE.md): the same splitting, pairing, brace counting (a formula left
+// open with its braces unbalanced ends at its last possible close, and the search goes on after it) and protection
+// of code. Here, more is protected from the search than code's dollars, as master's renderer never read math there:
+// a backslash too, so \( in code is no delimiter; fences indented up to three spaces and code spans across lines; HTML
+// code, pre, kbd and samp; a tag's attributes; a link's destination and title, an image's alt, a reference's label.
+// A held formula is a marker @<c1>n<c2>@, its two characters private-use ones the cell doesn't hold (as characters or
+// as character references), the @ punctuation so that emphasis around it is read as around JupyterLab's @@n@@.
+// One-backslash \( \[ delimiters are kept, as before.
+type Held = { src: string; display: boolean };
 const MATHSPLIT = /(\$\$?|\\(?:begin|end)\{[a-z]*\*?\}|\\[{}$]|[{}]|(?:\n\s*)+|\\\\(?:\(|\)|\[|\])|\\(?:\(|\)|\[|\]))/i;
-const mark = (n: number) => "\uE000" + n + "\uE001";
-function holdMath(text: string): { text: string; held: Held[] } {
+// (a protected stretch: ~D for $, ~B for \, ~L for <, ~T for a tilde of the text, while the math is found)
+const guard = (s: string, lt = false) => s.replace(/\$/g, "~D").replace(/\\/g, "~B").replace(lt ? /</g : /(?!)/g, "~L");
+const unguard = (s: string) => s.replace(/~([TDBL])/g, (_w, c) => ({ T: "~", D: "$", B: "\\", L: "<" })[c as "T"]);
+function markers(text: string): [string, string] {
+  const used = new Set<number>();
+  for (const c of text) { const n = c.codePointAt(0)!; if (n >= 0xe000 && n <= 0xf8ff) used.add(n); }
+  for (const m of text.matchAll(/&#(x[0-9a-f]+|\d+);?/gi)) used.add(m[1][0] === "x" || m[1][0] === "X" ? parseInt(m[1].slice(1), 16) : +m[1]);
+  const free: string[] = [];
+  for (let n = 0xe000; n <= 0xf8ff && free.length < 2; n++) if (!used.has(n)) free.push(String.fromCharCode(n));
+  return [free[0], free[1]];
+}
+function holdMath(text: string): { text: string; held: Held[]; open: string; close: string } {
   const held: Held[] = [];
-  text = text.replace(/\r\n?/g, "\n").replace(/[\uE000\uE001]/g, (c) => (held.push({ kind: "text", src: c }), mark(held.length - 1)));
-  // (a dollar in code, fenced or inline, is never math: ~D while the math is found, ~T for a tilde of the text)
-  let unTilde = (t: string) => t;
-  if (text.includes("`") || text.includes("~")) {
-    text = text.replace(/~/g, "~T")
-      .replace(/^(?<fence>`{3,}|(~T){3,})[^`\n]*\n([\s\S]*?)^\k<fence>`*$/gm, (w) => w.replace(/\$/g, "~D"))
-      .replace(/(^|[^\\])(`+)([^\n]*?[^`\n])\2(?!`)/gm, (w) => w.replace(/\$/g, "~D"));
-    unTilde = (t) => t.replace(/~([TD])/g, (_w, c) => (c === "T" ? "~" : "$"));
-  }
-  // (a <pre> written in the cell: whole, its blank lines and dollars its own)
-  text = text.replace(/<pre\b[^>]*>[\s\S]*?<\/pre\s*>/gi, (w) => (held.push({ kind: "pre", src: unTilde(w) }), mark(held.length - 1)));
+  text = text.replace(/\r\n?/g, "\n");
+  const [c1, c2] = markers(text), open = "@" + c1, close = c2 + "@";
+  // (what math is never read in)
+  text = text.replace(/~/g, "~T")
+    .replace(/^( {0,3})(`{3,}|(?:~T){3,})([^`\n]*\n[\s\S]*?)(?:^ {0,3}\2(?:`|~T)*[ \t]*$|(?![\s\S]))/gm, (w) => guard(w, true))
+    .replace(/(^|[^\\`])(`+)((?:[^`\n]|\n(?![ \t]*\n))*?[^`\n])\2(?!`)/gm, (w) => guard(w, true))
+    .replace(/<(code|pre|kbd|samp)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (w) => w.replace(/^(<[^>]*>)([\s\S]*?)(<\/[^>]*>)$/, (_m, a, b, c) => guard(a) + guard(b) + c))
+    .replace(/<[a-zA-Z][^<>]*>/g, (w) => guard(w))
+    .replace(/!\[([^\]\n]*)\]/g, (w) => guard(w))
+    .replace(/\]\(((?:[^()\n]|\([^()\n]*\))*)\)/g, (w) => guard(w))
+    .replace(/\]\[([^\]\n]+)\]/g, (w) => guard(w))
+    .replace(/^( {0,3}\[)([^\]\n]+)(\]:)/gm, (w) => guard(w));
+  // (a blank line written inside a <pre> would end the HTML block it is in: a line break of its own instead)
+  text = text.replace(/<pre\b[^>]*>[\s\S]*?<\/pre\s*>/gi, (w) => w.replace(/\n[ \t]*\n/g, "\n&#10;"));
   const blocks = text.split(MATHSPLIT);
   const take = (i: number, j: number) => {
-    held.push({ kind: "math", src: unTilde(blocks.slice(i, j + 1).join("")) });
+    let src = unguard(blocks.slice(i, j + 1).join(""));
+    // (a formula across lines of a quote: the quote's > are the quote's, not the formula's)
+    const before = blocks.slice(0, i).join(""), line = before.slice(before.lastIndexOf("\n") + 1);
+    if (/^[ \t]*(?:>[ \t]?)+[ \t]*$/.test(line)) src = src.replace(/\n[ \t]*(?:>[ \t]?)+/g, "\n");
+    const display = /^(?:\$\$|\\\\?\[|\\begin)/.test(src);
+    held.push({ src, display });
     for (let k = j; k > i; k--) blocks[k] = "";
-    blocks[i] = mark(held.length - 1);
+    blocks[i] = open + (held.length - 1) + close;
   };
   let start: number | null = null, end: string | null = null, last: number | null = null, braces = 0;
   for (let i = 1; i < blocks.length; i += 2) {
@@ -72,7 +94,7 @@ function holdMath(text: string): { text: string; held: Held[] } {
         if (braces) last = i;
         else { take(start, i); start = end = last = null; }
       } else if (/\n.*\n/.test(b)) {
-        if (last !== null) take(start, last);
+        if (last !== null) { i = last; take(start, last); }
         start = end = last = null; braces = 0;
       } else if (b === "{") braces++;
       else if (b === "}" && braces) braces--;
@@ -80,42 +102,49 @@ function holdMath(text: string): { text: string; held: Held[] } {
     else if (b === "\\\\(" || b === "\\\\[") { start = i; end = b[2] === "(" ? "\\\\)" : "\\\\]"; braces = 0; }
     else if (b === "\\(" || b === "\\[") { start = i; end = b[1] === "(" ? "\\)" : "\\]"; braces = 0; }
     else if (b.slice(1, 6) === "begin") { start = i; end = "\\end" + b.slice(6); braces = 0; }
+    // (the end, with a formula left open after one that could close: it ends there, and the search goes on after it)
+    if (i + 2 >= blocks.length && start !== null && last !== null) { i = last; take(start, last); start = end = last = null; braces = 0; }
   }
-  if (start !== null && last !== null) take(start, last);
-  return { text: unTilde(blocks.join("")), held };
+  // (a displayed formula on a line of its own, outside any quote, list or HTML: a block of its own, as before)
+  const own = new RegExp(`^${open}(\\d+)${close}$`, "gm");
+  text = blocks.join("").replace(own, (w, k, at, all) => {
+    if (!held[+k]?.display) return w;
+    const prev = all.slice(0, at).replace(/\n$/, "");
+    return /(^|\n)[ \t]*<[^\n]*$/.test(prev) ? w : `\n${w}\n`;
+  });
+  return { text: unguard(text), held, open, close };
 }
-// A held formula's TeX and whether it is displayed: $$ and \[ (one backslash or two) and environments are.
-function texOf(src: string): { tex: string; display: boolean } {
-  if (src.startsWith("$$")) return { tex: src.slice(2, -2), display: true };
-  if (src.startsWith("$")) return { tex: src.slice(1, -1), display: false };
-  if (src.startsWith("\\\\")) return { tex: src.slice(3, -3), display: src[2] === "[" };
-  if (src.startsWith("\\(") || src.startsWith("\\[")) return { tex: src.slice(2, -2), display: src[1] === "[" };
-  return { tex: src, display: true };
+// A held formula's TeX: $$ and \[ (one backslash or two) and environments are displayed.
+function texOf(src: string): string {
+  if (src.startsWith("$$")) return src.slice(2, -2);
+  if (src.startsWith("$")) return src.slice(1, -1);
+  if (src.startsWith("\\\\")) return src.slice(3, -3);
+  if (src.startsWith("\\(") || src.startsWith("\\[")) return src.slice(2, -2);
+  return src;
 }
-// The rendered HTML with the held pieces back: a formula as an element the page typesets (web/math.ts), but as its
-// text where it isn't read as math: in code or preformatted text, or inside a tag (an attribute's value).
-function putBack(html: string, held: Held[], opts: Options): string {
-  const textOf = (s: string) => s.replace(/\uE000(\d+)\uE001/g, (_w, k) => esc(held[+k]?.src ?? ""));
-  const math = (h: Held) => { const { tex, display } = texOf(h.src); return `<span class="math${display ? " display" : ""}" data-tex="${esc(tex.trim())}">${esc(h.src)}</span>`; };
+// The rendered HTML with the held formulas back: an element the page typesets (web/math.ts), but their text where
+// they aren't read as math: in code or preformatted text, or inside a tag (an attribute's value).
+function putBack(html: string, held: Held[], open: string, close: string): string {
+  const M = new RegExp(`${open}(\\d+)${close}`, "g");
+  const textOf = (s: string) => s.replace(M, (_w, k) => esc(held[+k]?.src ?? ""));
+  const math = (h: Held) => `<span class="math${h.display ? " display" : ""}" data-tex="${esc(texOf(h.src).trim())}">${esc(h.src)}</span>`;
   // (a paragraph that is only a displayed formula: a block of its own, as a $$ line was)
-  html = html.replace(/<p>\uE000(\d+)\uE001<\/p>/g, (w, k) => {
+  html = html.replace(new RegExp(`<p>${open}(\\d+)${close}</p>`, "g"), (w, k) => {
     const h = held[+k];
-    if (h?.kind !== "math" || !texOf(h.src).display) return w;
-    return math(h).replace(/^<span/, "<div").replace(/<\/span>$/, "</div>");
+    return h?.display ? math(h).replace(/^<span/, "<div").replace(/<\/span>$/, "</div>") : w;
   });
   let code = 0;
-  return html.replace(/<(\/?)(code|pre)\b[^>]*>|<[^>]*>|\uE000(\d+)\uE001/gi, (w, close, tag, k) => {
-    if (tag) { code = Math.max(0, code + (close ? -1 : 1)); return textOf(w); }
+  return html.replace(new RegExp(`<(\\/?)(code|pre)\\b[^>]*>|<[^>]*>|${open}(\\d+)${close}`, "gi"), (w, slash, tag, k) => {
+    if (tag) { code = Math.max(0, code + (slash ? -1 : 1)); return textOf(w); }
     if (k === undefined) return textOf(w);
     const h = held[+k];
     if (!h) return "";
-    if (h.kind === "pre") return textOf(safeHtml(h.src, opts));
-    return h.kind === "math" && !code ? math(h) : esc(h.src);
+    return code ? esc(h.src) : math(h);
   });
 }
-function withMath(src: string, opts: Options, parse: (s: string) => string): string {
-  const { text, held } = holdMath(src);
-  return held.length ? putBack(parse(text), held, opts) : parse(text);
+function withMath(src: string, parse: (s: string) => string): string {
+  const { text, held, open, close } = holdMath(src);
+  return held.length ? putBack(parse(text), held, open, close) : parse(text);
 }
 
 export function render(src: string, opts: Options = {}): string {
@@ -149,9 +178,9 @@ export function render(src: string, opts: Options = {}): string {
     const depth = opts.depth ?? 0;
     md.use(opts.myst.extension({
       render: (s) => render(s, { ...opts, depth: depth + 1 }),
-      inline: (s) => withMath(s, opts, (t) => md.parseInline(t, { async: false }) as string),
+      inline: (s) => withMath(s, (t) => md.parseInline(t, { async: false }) as string),
       depth,
     }) as any);
   }
-  return withMath(src, opts, (t) => md.parse(t, { async: false }) as string);
+  return withMath(src, (t) => md.parse(t, { async: false }) as string);
 }

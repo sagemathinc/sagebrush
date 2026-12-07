@@ -20,8 +20,13 @@ has("*$a*b$*", [["a*b", false]], "P1 4: emphasis around a formula with * in it",
 has("[see $x \\in [a,b)$](#x)", [["x \\in [a,b)", false]], "P1 4: a link around a formula with brackets in it", (h) => /<a href="#x">see <span/.test(h));
 has("$`$x$`", [], "P1 5: an unmatched $ before inline code stays text; the code keeps its dollars", (h) => /<p>\$<code>\$x\$<\/code><\/p>/.test(h));
 has("<code>$x$</code>", [], "P1 6: HTML code's dollars are text", (h) => /<code>\$x\$<\/code>/.test(h));
-has("<div><pre>a\n\nb</pre></div>", [], "P1 7: a <pre> in HTML keeps its blank line", (h) => h.includes("<pre>a\n\nb</pre>"));
+// (the blank line written as a line break of its own, &#10;, which the page reads as the same blank line)
+has("<div><pre>a\n\nb</pre></div>", [], "P1 7: a <pre> in HTML keeps its blank line", (h) => h.includes("<pre>a\n&#10;b</pre></div>"));
 check(render('<ol start="10000"><li>x</li></ol>').includes('<ol start="10000">'), "P1 8: an HTML list's start is kept", render('<ol start="10000"><li>x</li></ol>'));
+{
+  const h = render('<ol start="2147483647"><li>x</li><li value="-2147483648">y</li><li value="2147483648">z</li></ol>');
+  check(h.includes('start="2147483647"') && h.includes('value="-2147483648"') && !h.includes('value="2147483648"'), "P1 8: list numbers to a 32-bit integer's bounds, and no further", h);
+}
 
 // ---- the P2s the same change settles
 has("$x+\ny$ and $z$", [["x+\ny", false], ["z", false]], "P2 9: a formula across a line break");
@@ -31,6 +36,40 @@ has("Before \\\\(x\\\\) after", [["x", false]], "P2 11: \\\\( \\\\) delimiters")
 has("Before \\\\[x\\\\] after", [["x", true]], "P2 11: \\\\[ \\\\] delimiters");
 has("<p>$x$</p>", [["x", false]], "P2 12: a formula in an HTML paragraph");
 has("$x_{\\verb|$|}$", [["x_{\\verb|$|}", false]], "P2 13: a dollar inside braces doesn't end the formula");
+
+// ---- the review's round 1 (Codex, a8c74a88): each as master renders it
+const lit = (src, want, what) => { const h = render(src); check(!/class="math/.test(h) && h.includes(want), what, h); };
+lit("`<pre>x</pre>`", "<code>&lt;pre&gt;x&lt;/pre&gt;</code>", "R1 1: HTML in inline code stays text");
+lit("```html\n<pre>x</pre>\n```", "&lt;pre&gt;x&lt;/pre&gt;</code></pre>", "R1 1: HTML in a fence stays text");
+lit("> <pre>a\n>\n> b</pre>", "<blockquote>\n<pre>a\n\nb</pre></blockquote>", "R1 2: a <pre> in a quote: no quote markers in it");
+check(render("<pre>a\nb</pre>") === "<pre>a\nb</pre>", "R1 2: a <pre> alone: no paragraphs around it", render("<pre>a\nb</pre>"));
+has("   ```text\n   $5\n   ```\n$x$", [["x", false]], "R1 3: an indented fence's dollar stays in it", (h) => h.includes("<code data-lang=\"text\">$5</code>"));
+has("`a $5\nb` and $x$", [["x", false]], "R1 3: a code span across a line keeps its dollar");
+has("<code>$5</code> and $x$", [["x", false]], "R1 3: HTML code keeps its dollar");
+has("`\\(` and $x$", [["x", false]], "R1 4: \\( in code is no delimiter", (h) => h.includes("<code>\\(</code>"));
+has("```\n\\begin{align}\n```\n$x$", [["x", false]], "R1 4: \\begin in a fence is no delimiter");
+{
+  // (a highlighter that wraps each digit, as Python's numbers are: a marker in the code would be split by it)
+  const highlight = (c) => c.replace(/[&<>]/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[x]).replace(/\d/g, (d) => `<b>${d}</b>`);
+  const h = render("```\n\\(x\\)\n```", { highlight });
+  check(h.includes("<code>\\(x\\)</code>") && !/[\uE000-\uF8FF]/.test(h), "R1 5: a fence's \\(x\\) stays its text, highlighted, no marker in it", h);
+}
+has('[price](#item "$5") and $x$', [["x", false]], "R1 6: a link title's dollar is the title's", (h) => h.includes('title="$5">price</a>'));
+has('<a href="#i" title="$5">p</a> and $x$', [["x", false]], "R1 6: an HTML attribute's dollar is the attribute's", (h) => h.includes('title="$5"'));
+has("![cost $5](x.png) and $x$", [["x", false]], "R1 6: an image's alt keeps its dollar");
+{
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const h = render("![photo](attachment:figure-$x$.png)", { attachments: { "figure-$x$.png": { "image/png": png } } });
+  check(/<img src="data:image\/png;base64,/.test(h) && !/class="math/.test(h), "R1 7: an attachment named with $...$ is found", h);
+}
+has("[see][eq-$x$]\n\n[eq-$x$]: #ok", [], "R1 8: a reference label with $...$ still resolves", (h) => h.includes('<a href="#ok">see</a>'));
+has("> $$\n> x=1\n> $$", [["x=1", true]], "R1 9: a quoted displayed formula: the quote's > not in its TeX");
+has("intro\n$$x$$\nafter", [["x", true]], "R1 10: a $$ line between lines: its own block, as before", (h) => h === '<p>intro</p>\n<div class="math display" data-tex="x">$$x$$</div>\n<p>after</p>\n');
+has("$\\text{<pre>x</pre>}$", [["\\text{&lt;pre&gt;x&lt;/pre&gt;}", false]], "R1 12: HTML in a formula is the formula's");
+has("$\\text{\uE000}$", [["\\text{\uE000}", false]], "R1 12: a private-use character in a formula is the formula's");
+has('<abbr title="&#57344;0&#57345;">Title</abbr> $x$', [["x", false]], "R1 13: a tooltip's character references are kept", (h) => h.includes('title="\uE0000\uE001"'));
+has("$a_{b$ then **$$y$$**\n\nz", [["a_{b", false], ["y", true]], "R1 14: after a formula left open, the next one is found");
+has("a*$x*y$*b", [["x*y", false]], "R1 15: asterisks either side of a formula stay text, as JupyterLab's", (h) => h.includes("a*<span") && !h.includes("<em>"));
 
 // ---- what stays as it was
 has("$$\nx=1\n$$", [["x=1", true]], "a $$ block on its own lines: a displayed block", (h) => /^<div class="math display"/.test(h));
