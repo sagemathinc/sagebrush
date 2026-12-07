@@ -153,8 +153,10 @@ def _is_sequence(x):
 
 
 def _object_scalar(x):
-    """Whether x is a 0-d NumPy array of objects (np.array(X, dtype=object))."""
-    return getattr(x, "ndim", None) == 0 and getattr(getattr(x, "dtype", None), "kind", None) == "O"
+    """Whether x is a 0-d NumPy array of objects (np.array(X, dtype=object)),
+    by its type: a symbol that only carries such attributes is no array."""
+    import numpy as np
+    return isinstance(x, np.ndarray) and x.ndim == 0 and x.dtype.kind == "O"
 
 
 def _sized(rows, nrows, ncols):

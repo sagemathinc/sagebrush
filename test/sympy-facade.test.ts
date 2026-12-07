@@ -119,7 +119,13 @@ from sympy.abc import X, Y
 F = Matrix([X*Y, X + Y])
 print(Matrix(np.empty((0, 1), dtype=object)).jacobian([X, Y]).shape, Matrix(np.empty((1, 0), dtype=object)).jacobian([X, Y]).shape, F.jacobian(np.empty((0, 1), dtype=object)).shape)
 print(Matrix(np.array([1.5, 2], dtype=np.float64)).tolist(), Matrix(np.array([[1, 2], [3, 4]], dtype=np.int64)).tolist())
-print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist())
+from sympy import Symbol
+class TypedSymbol(Symbol):
+    ndim, shape, dtype = 0, (), np.dtype(object)
+    def item(self):
+        return self
+x = TypedSymbol("x")
+print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]))
 for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
           lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
           lambda: Matrix([[np.array(True, dtype=object), np.array(False, dtype=object)]])):
@@ -131,7 +137,7 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
   assert.equal(out, [
     "(0, 2) (0, 2) (2, 0)",
     "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
-    "Matrix([[3], [4]]) [[1, 2], [3, 4]]",
+    "Matrix([[3], [4]]) [[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]])",
     "NotImplementedError",
     "TypeError",
     "NotImplementedError",
