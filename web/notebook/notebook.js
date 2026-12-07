@@ -24,6 +24,7 @@ import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
+import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
@@ -290,6 +291,9 @@ export function createNotebook(root, opts = {}) {
   // elsewhere never brings, index.html's openDocument), else each when
   // clicked, as one can't be measured before it is decoded (William, SEC-89C-3)
   const remotePictures = () => (opts.remotePictures ?? (meta.here === true ? true : "click"));
+  // CoCalc's pasted pictures (/blobs/...): from CoCalc's site on the entry inside cocalc.ai, which says so
+  // (opts.cocalcBlobs, its origin: plan v3.24 §7); elsewhere, a placeholder (web/safe-html.ts cocalcBlobMarkup)
+  const cocalcBlobs = typeof opts.cocalcBlobs === "string" ? opts.cocalcBlobs : null;
   root.addEventListener("click", loadRemotePicture);
   let execCount = 0;
   const listeners = {};
@@ -1484,7 +1488,7 @@ export function createNotebook(root, opts = {}) {
             analyses.set(key, opts.analyzer.analyze(code, mode).then((a) => {
               // (the analyzer failed, not the code: not kept, so that the next run asks again)
               if (a.error?.kind === "analyzer") analyses.delete(key);
-              return a.error ? a : { defs: new Set(a.defs), refs: new Set(a.refs), deleted: new Set(a.deleted), mutations: new Set(a.mutations ?? []), imports: new Map(a.imports ?? []), outputs: new Set(a.outputs ?? []) };
+              return a.error ? a : analysisFromWire(a);
             }));
           }
           return analyses.get(key);
@@ -1644,7 +1648,8 @@ export function createNotebook(root, opts = {}) {
     const info = await Promise.all(code.map(async (c) => {
       const a = await r.host.analyze(c.ta.value);
       if (!a.error) for (const n of [...a.defs, ...a.refs]) taken.add(n);
-      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), reads: !a.error && a.refs.has(name) };
+      // (soft: a name only var() or function() binds (injects), which the renamer does not start renaming at)
+      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), soft: !a.error && !!a.injects?.has(name), reads: !a.error && a.refs.has(name) };
     }));
     const sources = await opts.analyzer.rename({ name, cells: info, taken: [...taken], mode });
     if (!sources) return null;
@@ -2308,7 +2313,7 @@ export function createNotebook(root, opts = {}) {
   document.addEventListener("selectionchange", onSelectionChange);
   async function renderMd(cell) {
     closeBlocks(cell);
-    cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
+    cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
     cell.el.classList.add("rendered");
     if (cell.md.querySelector(".math")) typesetMath(cell.md);
     schedule();
@@ -2329,7 +2334,7 @@ export function createNotebook(root, opts = {}) {
   function openBlocks(cell) {
     if (cell.blocks || opts.readOnly) return cell.blocks;
     const b = new BlockEditor(cell.ta.value, {
-      render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell, true) }),
+      render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
       highlight: (src) => highlightMarkdown(src, isSage()),
       placeholder: "Text: Markdown, with math: $x^2$",
@@ -2632,6 +2637,14 @@ export function createNotebook(root, opts = {}) {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
         if ((busy.get(mine)?.seq ?? Infinity) <= seq) busy.delete(mine);
         if (mine.busyError && mine.busySeq <= seq) mine.busyError = null;
+        if (t && typeof t === "object" && t.policy === "ask") {
+          // (a store that asks rather than merges: a notebook opened from a cocalc.ai project, web/cocalc/store.js.
+          //  Nothing is merged and nothing is applied here; the page asks Overwrite / Reload / Cancel (the plan's
+          //  "changed on disk" rule) with the disk's document, and the store keeps this edit until it's answered)
+          if (lastJson === json) lastJson = null;
+          emit("diskChanged", t.conflict ?? null);
+          return;
+        }
         if (t && typeof t === "object" && t.conflict) {
           // (answered, not failed: an older failure of this notebook no longer stands; what it had is merged, or kept)
           saveSucceeded(mine, seq);

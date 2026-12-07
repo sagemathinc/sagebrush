@@ -481,6 +481,9 @@ def _int_op(name):
                 return NotImplemented
         if isinstance(other, float):
             r = getattr(float, name)(float(self), other)
+            if isinstance(r, complex):
+                # (Integer(-4)**0.5: SymPy's 2.0*I)
+                raise _complex_refused(r)
             return Integer(0) if r == 0 else Float(r)
         if name in ("__pow__", "__rpow__"):
             b, x = (int(self), other) if name == "__pow__" else (other, int(self))
@@ -598,12 +601,23 @@ def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
     if e.is_numeric():
-        v = e.pyobject()
+        try:
+            v = e.pyobject()
+        except TypeError:
+            v = None
         if isinstance(v, int):
             return Integer(v)
         name = type(v).__name__
+        if name.startswith("Complex") and v.imag() == 0:
+            # (a complex value with no imaginary part, 2*I - 2*I + 0.5: no complex number, kept as the engine's
+            # value, as before, which prints 0.500000000000000 and keeps its own range and rounding checks)
+            return Expr(e)
         if name in ("RealNumber", "RealNumberMP", "RealDoubleElement") or isinstance(v, float):
             return Integer(0) if float(v) == 0 else Float(float(v))
+        if _has_complex(e):
+            raise _complex_refused(e)
+    elif _has_complex(e):
+        raise _complex_refused(e)
     return Expr(e)
 
 

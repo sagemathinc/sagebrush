@@ -185,7 +185,9 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
-`numpy/lib/_type_check_impl.py`), `lib/numpy/polynomial/` (NumPy's
+`numpy/lib/_type_check_impl.py`; `r_` and `c_`, NumPy's `AxisConcatenator`, from
+`numpy/lib/_index_tricks_impl.py`, their complex-step points as `linspace` computes them
+(`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
@@ -703,6 +705,8 @@ Sagebrush's estimate, not FreeType's; the font-size loop jumps to near where
 matplotlib's steps of 1 stop; text past 2**15 pixels is refused.
 `lib/matplotlib/text.py`'s `_font_size` ports `FontProperties.set_size` and
 `font_scalings` from matplotlib 3.11.1's `lib/matplotlib/font_manager.py`.
+`lib/matplotlib/__init__.py`'s `_v_fontsize` is `validate_fontsize` from matplotlib 3.11.1's
+`lib/matplotlib/rcsetup.py`.
 
 `lib/matplotlib/pyplot.py`'s `Axes.axis` is ported from matplotlib 3.11.1's `_AxesBase.axis`: its forms (a list of
 four, `xmin=`...`ymax=`, a bool, `'on'`/`'off'` and the string options), their order of autoscaling and aspect, and its
@@ -768,6 +772,42 @@ products or services of Licensee, or any third party.
 8. By copying, installing or otherwise using matplotlib ,
 Licensee agrees to be bound by the terms and conditions of this License
 Agreement.
+```
+
+### plotly.py 7.1.0 (MIT)
+
+`lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
+`BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
+`BasePlotlyType.update` and `_vals_equal` (`plotly/basedatatypes.py`): the selector forms, patch then keywords, every key
+checked before any is set, the merge into a line or marker, `overwrite`. `lib/plotly/_validators.py`
+is ported from its `_plotly_utils/basevalidators.py` (the number, boolean, string, enumeration, flaglist,
+color, data array and compound validators, their messages and the named colors) and
+`_plotly_utils/utils.py` (`levenshtein`, `find_closest_string`). The changes made: only the properties
+of a scatter3d trace that Sagebrush's plotly draws have validators, and per-point arrays are refused.
+The property names listed are plotly 7.1.0's.
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Plotly Technologies Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ### Dragon4 (MIT, Ryan Juckett's, as NumPy has it)

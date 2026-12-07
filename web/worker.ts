@@ -73,7 +73,11 @@ declare const __SB_SKLTREE_HASH__: string;
 import "../build/cli/lib-meta.gen.js";
 import { onChunkInstalled, onOfflineMissing, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
-import { __hooks, load as loadFiles, mount, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { __hooks, load as loadFiles, mount, mediate, put as putFile, scratch, setWritable, startIn } from "./shims/fs";
+import { relayChannel } from "./file-relay";
+import { consumeCtrlC } from "../src/runtime/interrupt";
+import { listingEpoch } from "../src/runtime/listing-epoch";
+import { raise, T } from "../src/runtime/object";
 import { decide, policyOf } from "./notebook/confine.js";
 import { startDirOf } from "./start-dir";
 import { ndWarm, ndWarmAsked } from "../src/runtime/nd";
@@ -98,6 +102,8 @@ const mine = (p: string) => !p.startsWith("/$pyjs");
 // runtime waits for the init message's limits, and runs nothing before it is
 // given them (src/notebook-session.ts); runs that come earlier wait; failed
 // is final, and every run is then answered with its message.
+// (this worker's files are a cocalc.ai project's, on the page's file channel: {projectFiles}, at most once)
+let projectMode = false;
 let gate: "awaiting-init" | "validating" | "ready" | "failed" = "awaiting-init";
 let failure = "";
 let giveLimits: (l: LimitsText) => void = () => {}, refuseLimits: (e: Error) => void = () => {};
@@ -393,6 +399,20 @@ self.onmessage = async (ev: MessageEvent) => {
     if (sys.path[0] !== d) sys.path.unshift(d);
     return;
   }
+  if (m.projectFiles === true) {
+    // (a notebook inside a cocalc.ai project, the Jan 4 plan's S10: every path but the scratch trees is the project's,
+    // each operation asked of the page as input() asks for a line, on a buffer of its own (web/file-relay.ts); nothing
+    // of the project is kept here.  Once, before any run; with no shared memory, refused: the files stay the worker's
+    // own)
+    if (projectMode || typeof SharedArrayBuffer !== "function" || !(R.INTR.buffer instanceof SharedArrayBuffer)) return;
+    mediate(relayChannel((x) => postMessage(x), R.INTR), () => {
+      consumeCtrlC(R.INTR);
+      return raise(T.KeyboardInterrupt);
+    });
+    projectMode = true;
+    listingEpoch.n++;
+    return;
+  }
   if (m.files) return loadFiles(m.files);
   if (m.fsPut !== undefined) return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
   if (m.mount) return mount(m.mount);
@@ -415,6 +435,8 @@ self.onmessage = async (ev: MessageEvent) => {
     } else p.catch(() => {});
   }
   if (m.code !== undefined) {
+    // (inside a project, its folders can change between runs, elsewhere: the import search lists them again)
+    if (projectMode) listingEpoch.n++;
     if (pkgsetUnfetched !== null) loadSet(pkgsetUnfetched);
     await pkgsetReady;
     await prefetchFor(m.code, fetchBytes);

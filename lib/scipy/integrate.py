@@ -29,6 +29,7 @@ from bisect import bisect_left, bisect_right
 from operator import index as _odeint_index
 
 import numpy as np
+import _numpy
 from scipy import _lsoda
 from _numpy import _rk_stage, _rk_bcomb, _rk_error_norm, _rk_scale, _rk_interp_q
 
@@ -376,11 +377,20 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
     conv = complex if is_complex else float
     dtype = complex if is_complex else float
 
+    # (a float64 array of the state's n values, or a 0-d one, the common returns: their list in one runtime call, the
+    # values the conversions below give)
+    fast = not vectorized and not is_complex
+    odeint = who == "odeint"
+
     def g(t, y):
         ya = np.array(y, dtype=dtype)
         if vectorized:
             ya = ya.reshape(n, 1)
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
+        if fast:
+            out = _numpy.rhs_floats(r, n, odeint)
+            if out is not None:
+                return out
         if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
             # (odeint casts a zero-dimensional array safely, as SciPy: a complex or object one is refused)
             raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
