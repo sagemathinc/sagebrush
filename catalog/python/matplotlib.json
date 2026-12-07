@@ -1072,5 +1072,23 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.2"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_legend_handles_labels",
+    "kind": "method",
+    "signature": "(self, legend_handler_map=None)",
+    "summary": "(handles, labels) a legend would show: the lines, patches and collections as added, then the bar containers; labels starting with _ left out.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0, 1], [0, 1], label='up')\nax.plot([0, 1], [1, 0])\nax.scatter([0.5], [0.5], label='mid')\nh, l = ax.get_legend_handles_labels()\nprint(len(h), l)",
+        "expected": "2 ['up', 'mid']\n[figure 1: Plot: line \"up\" through 2 points, line through 2 points, 1 point \"mid\"; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
+      "The handles are the artists themselves (Line2D, collections, patches, containers); legend_handler_map is accepted and not used."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]
