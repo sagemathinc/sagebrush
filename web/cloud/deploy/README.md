@@ -107,7 +107,9 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   narrow D1 tokens per database); used only by this step, for PROD's ids read from cloudflare.config.ts, and scanned
   for in cf's stdout and stderr before either is printed.  The dispatch input `migrations` names the
   files: `[{"name": "<full path>", "sha256": "<hex>"}]`; William's approval of the run is his OK of each.  Empty (`""`
-  or `[]`): the step does nothing, no cf call and no use of the token, and PROD's D1 isn't checked at all.  Whenever
+  or `[]`): the step does nothing, no cf call and no use of the token, and PROD's D1 isn't checked at all (decided in
+  the shell before any node call, so a commit from before `d1-migrate.mjs` still promotes; with files named such a
+  commit is refused).  Every database's pending list is checked before any is applied.  Whenever
   files are named the pending-set check runs and fails closed: each sha256 must be the file's own at the commit;
   PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; apply runs on a
   dir holding only the named files of that database (cf can't apply anything else), and not at all on a database

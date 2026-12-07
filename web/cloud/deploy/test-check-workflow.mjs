@@ -394,10 +394,22 @@ const d1Refusals = (text, step, refuse, token, afterCf) => {
   refuse(inStep('          echo d1-migrate > "$RUNNER_TEMP/step"\n', ""), /isn't exactly the reviewed one/);
   // (the empty-input skip: each database the plan didn't write is skipped before any cf call; without it, or after
   // the cf call, nothing named would still call cf with the token: refused)
-  const GUARD = '            [ -f "$D/$db.id" ] || continue\n';
+  const GUARD = '              [ -f "$D/$db.id" ] || continue\n';
   refuse(inStep(GUARD, ""), /doesn't skip each database the plan didn't write/);
-  refuse(inStep(GUARD, '            [ -f "$D/$db.id" ] || true\n'), /doesn't skip each database the plan didn't write/);
+  refuse(inStep(GUARD, '              [ -f "$D/$db.id" ] || true\n'), /doesn't skip each database the plan didn't write/);
   refuse(inStep(GUARD, "").replace("            done\n          done\n", "            done\n" + GUARD + "          done\n"), /doesn't skip each database the plan didn't write/);
+  // (an empty input skipped in the shell before any node call, so an older commit without d1-migrate.mjs promotes: the
+  // skip removed, or after the plan's node call; and the refusal of a commit without the script, removed or after it)
+  const SKIP = '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi\n';
+  const PLAN = step.split("\n").find((l) => l.includes("d1-migrate.mjs plan --mode")) + "\n";
+  refuse(inStep(SKIP, ""), /empty-input skip doesn't come before any node call/);
+  refuse(inStep(SKIP, "").replace(PLAN, PLAN + SKIP), /empty-input skip doesn't come before any node call/);
+  refuse(inStep("          M=$(printf '%s' \"${MIGRATIONS:-}\" | tr -d '[:space:]')\n", ""), /empty-input skip doesn't come before any node call/);
+  const PRESENT = step.split("\n").find((l) => l.includes("[ -f web/cloud/deploy/d1-migrate.mjs ]")) + "\n";
+  refuse(inStep(PRESENT, ""), /doesn't refuse a commit without d1-migrate\.mjs before calling it/);
+  refuse(inStep(PRESENT, "").replace(PLAN, PLAN + PRESENT), /doesn't refuse a commit without d1-migrate\.mjs before calling it/);
+  // (the database loop outside the phase loop: a database changed before another's preflight: refused)
+  refuse(inStep("          for phase in before apply after; do\n            for db in share fleet; do\n", "          for db in share fleet; do\n            for phase in before apply after; do\n"), /doesn't preflight every database before any apply/);
   refuse(inStep('          echo d1-migrate > "$RUNNER_TEMP/step"\n', '          echo d1-migrate > "$RUNNER_TEMP/step"\n          echo "$CLOUDFLARE_API_TOKEN"\n'), /names \$CLOUDFLARE_API_TOKEN/);
   // (after cf deploy: refused)
   assert.equal(text.split(afterCf).length, 2, afterCf);

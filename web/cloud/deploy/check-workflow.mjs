@@ -173,7 +173,9 @@ export function check(text, { enabled = false } = {}) {
 // every step in `after` (npm ci's, ...) and before cf deploy, with no if: and no continue-on-error; the job's token only
 // as CLOUDFLARE_API_TOKEN, with SCAN_NAMES: CLOUDFLARE_API_TOKEN; the input only as MIGRATIONS; and exactly the
 // reviewed script (d1StepLines): set -o pipefail, echo d1-migrate to the step file, the plan in its mode, then for each
-// database the phases before, apply and after: the lists against the full flat dir, apply against <db>-apply (only that
+// phase (before, apply, after) every database in turn, so no database is changed unless all of them passed before;
+// an empty input exits before any node call (an older commit, without d1-migrate.mjs, still promotes), and a commit
+// without the script is refused when files are named; the lists against the full flat dir, apply against <db>-apply (only that
 // database's named files, so cf can't apply an unnamed one) and not at all when the plan wrote no such dir; cf's stdout
 // and stderr logged apart (only stdout is parsed), both scanned by scan-log.mjs before tail prints either; cf's failure
 // an exit; then d1-migrate.mjs check of that phase on the stdout log, alone on its line, so nothing (|| true, ;) can
@@ -182,12 +184,15 @@ export function check(text, { enabled = false } = {}) {
 export const d1StepLines = (mode) => [
   "          set -o pipefail",
   '          echo d1-migrate > "$RUNNER_TEMP/step"',
+  "          M=$(printf '%s' \"${MIGRATIONS:-}\" | tr -d '[:space:]')",
+  '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi',
+  '          [ -f web/cloud/deploy/d1-migrate.mjs ] || { echo "::error::d1-migrate.mjs is not in ${COMMIT:-the commit deployed}: promote a commit that has it"; exit 1; }',
   '          D="$RUNNER_TEMP/d1"',
   `          node web/cloud/deploy/d1-migrate.mjs plan --mode ${mode} "$D"`,
-  "          for db in share fleet; do",
-  '            [ -f "$D/$db.id" ] || continue',
-  '            id=$(cat "$D/$db.id")',
-  "            for phase in before apply after; do",
+  "          for phase in before apply after; do",
+  "            for db in share fleet; do",
+  '              [ -f "$D/$db.id" ] || continue',
+  '              id=$(cat "$D/$db.id")',
   '              verb=list; dir="$D/$db"',
   '              if [ "$phase" = apply ]; then',
   '                [ -d "$D/$db-apply" ] || continue',
@@ -235,8 +240,16 @@ export function checkD1Step(lines, { mode, token, input, after }) {
     const cf = script.filter((l) => l.includes("npx cf d1 migrations"));
     if (cf.length !== 1 || cf[0] !== want.find((l) => l.includes("npx cf d1 migrations"))) fail("the D1 migrations step's cf call isn't the reviewed one: stdout and stderr logged apart (no 2>&1), --dir \"$dir\"");
     if (!script.includes('                verb=apply; dir="$D/$db-apply"') || !script.includes('                [ -d "$D/$db-apply" ] || continue') || script.filter((l) => /verb=apply/.test(l)).length !== 1) fail("the D1 migrations step's apply doesn't use only <db>-apply (the named files), skipped when the plan wrote none");
-    const guard = script.indexOf(want[5]);
+    const guard = script.indexOf('              [ -f "$D/$db.id" ] || continue');
     if (guard < 0 || !(guard < at("npx cf d1 migrations"))) fail("the D1 migrations step doesn't skip each database the plan didn't write before any cf call (nothing named: no cf call, no token use)");
+    // (an empty input: done before any node call, so an older commit without d1-migrate.mjs still promotes; files named
+    // and the script missing: a clear refusal before it is called)
+    const skip = script.indexOf(want[3]), firstNode = script.findIndex((l) => /(^|[\s;(&|])node /.test(l));
+    if (skip < 0 || script.indexOf(want[2]) < 0 || !(script.indexOf(want[2]) < skip) || !(skip < firstNode)) fail("the D1 migrations step's empty-input skip doesn't come before any node call (an older commit has no d1-migrate.mjs)");
+    const present = script.indexOf(want[4]);
+    if (present < 0 || !(present < at("d1-migrate.mjs plan"))) fail("the D1 migrations step doesn't refuse a commit without d1-migrate.mjs before calling it");
+    // (every database's before check, then the applies, then every after: the phase loop outside the database loop)
+    if (!(at("for phase in before apply after; do") >= 0 && at("for phase in before apply after; do") < at("for db in share fleet; do"))) fail("the D1 migrations step doesn't preflight every database before any apply (for phase outside for db)");
     const chk = script.filter((l) => l.includes("d1-migrate.mjs check"));
     if (chk.length !== 1 || chk[0] !== want.at(-3)) fail("the D1 migrations step's pending check doesn't fail closed (d1-migrate.mjs check, alone on its line)");
   }

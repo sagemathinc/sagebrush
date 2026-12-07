@@ -3,7 +3,10 @@
 // the run his OK of each file named).
 //   - an empty input ("" or []): nothing to do.  No database is planned, so the step makes no cf call and never uses its
 //     token: "no migrations named: D1 untouched".  (DEV: plan.mjs's D1 gate already stops a deploy when new migration
-//     files arrived since the baseline unnamed.  PROD: an empty input means PROD's D1 isn't checked at all.)
+//     files arrived since the baseline unnamed.  PROD: an empty input means PROD's D1 isn't checked at all.)  The step's
+//     shell decides this before calling this script, so a commit from before it still deploys with nothing named.
+//   - the step runs every database's before, then the applies, then every after: nothing is changed unless every
+//     database passed its before check.
 // Whenever a file is named, every database of the mode is checked, and each step fails closed:
 //   - the input (MIGRATIONS): "" or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's
 //     migrations_applied; each name a .sql file in one of the migration dirs, each once; each sha256 must be the file's
@@ -40,7 +43,10 @@ export const DB_DIRS = { share: SHARE_MIGRATION_DIRS, fleet: FLEET_MIGRATION_DIR
 export const CONFIG = "web/cloud/site/cloudflare.config.ts";
 export const SHARE_NAME = { dev: "sagebrush-share-dev", prod: "sagebrush-share" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const FILE = /^\d{4}_[A-Za-z0-9_.-]+\.sql$/;
+// (a migration's file name: what the DEV gate's inventory and acknowledgment accept, since a name never reaches a shell
+// (only the dirs do): anything but "/", "\\", NUL and other control characters (newlines included), ending in .sql, with
+// no ".." and no leading "-")
+const FILE = /^(?!-)(?!.*\.\.)[^/\\\x00-\x1f\x7f]+\.sql$/;
 const base = (p) => p.slice(p.lastIndexOf("/") + 1);
 
 // A mode's database ids, from the site's config text: { share, fleet } (fleet "" until that mode's D1 exists), or
@@ -50,12 +56,16 @@ export function dbIds(config, mode) {
   const shareOf = (m) => [...config.matchAll(new RegExp(`SHARE_DB: bindings\\.d1\\(\\{ name: "${SHARE_NAME[m]}", id: "([^"]*)" \\}\\)`, "g"))].map((x) => x[1]);
   const share = shareOf(mode), other = shareOf(mode === "dev" ? "prod" : "dev");
   if (share.length !== 1 || !UUID.test(share[0])) return { reason: `${CONFIG} doesn't bind ${mode}'s SHARE_DB (${SHARE_NAME[mode]}) once, by a uuid: ${JSON.stringify(share)}` };
-  if (other.includes(share[0])) return { reason: `${mode}'s SHARE_DB is the other mode's database` };
   const fleet = [...config.matchAll(/const FLEET_DB_ID: \{ dev: string; prod: string \} = \{ dev: "([^"]*)", prod: "([^"]*)" \};/g)];
   if (fleet.length !== 1) return { reason: `${CONFIG} doesn't declare FLEET_DB_ID once, as a literal of two strings` };
   const ids = { dev: fleet[0][1], prod: fleet[0][2] };
   for (const m of MODES) if (ids[m] !== "" && !UUID.test(ids[m])) return { reason: `FLEET_DB_ID.${m} isn't empty or a uuid: ${JSON.stringify(ids[m])}` };
   if (ids.dev !== "" && ids.dev === ids.prod) return { reason: "FLEET_DB_ID's dev and prod are the same database" };
+  // (no database of this mode is one of the other mode's, share or fleet, nor its own share and fleet one database: a
+  // PROD id can never alias a DEV database, or the reverse)
+  const theirs = new Set([...other, ids[mode === "dev" ? "prod" : "dev"]].filter(Boolean));
+  for (const [what, id] of [["SHARE_DB", share[0]], [`FLEET_DB_ID.${mode}`, ids[mode]]]) if (id && theirs.has(id)) return { reason: `${mode}'s ${what} is the other mode's database (${id})` };
+  if (ids[mode] === share[0]) return { reason: `${mode}'s FLEET_DB_ID is its own SHARE_DB` };
   return { share: share[0], fleet: ids[mode] };
 }
 

@@ -39,6 +39,14 @@ test("the databases, read from web/cloud/site/cloudflare.config.ts: each mode's 
   // (the TESTS review: a share id that isn't a uuid: refused)
   assert.match(dbIds(config.replaceAll(`id: "${prod.share}"`, 'id: "not-a-uuid"'), "prod").reason, /doesn't bind prod's SHARE_DB \(sagebrush-share\) once, by a uuid/);
   assert.match(dbIds(config.replaceAll(`id: "${dev.share}"`, `id: "${dev.share.toUpperCase()}"`), "dev").reason, /doesn't bind dev's SHARE_DB/);
+  // (no PROD id may be a DEV database, share or fleet, nor the reverse, nor a mode's fleet its own share: the PROD fleet
+  // set to the DEV share's id, or to the DEV fleet's, or the DEV fleet set to the PROD share's: refused)
+  const prodFleet = (id) => config.replace(/(FLEET_DB_ID[^=]*= \{ dev: "[^"]*", prod: )"[^"]*"/, `$1"${id}"`);
+  assert.match(dbIds(prodFleet(dev.share), "prod").reason, /prod's FLEET_DB_ID\.prod is the other mode's database/);
+  assert.match(dbIds(prodFleet(prod.share), "prod").reason, /its own SHARE_DB/);
+  assert.match(dbIds(config.replace(/(FLEET_DB_ID[^=]*= \{ dev: )"[^"]*"/, `$1"${prod.share}"`), "dev").reason, /dev's FLEET_DB_ID\.dev is the other mode's database/);
+  assert.match(dbIds(config.replace(/(FLEET_DB_ID[^=]*= \{ dev: )"[^"]*"/, `$1"${prod.share}"`), "prod").reason, /prod's SHARE_DB is the other mode's database/);
+  if (dev.fleet) assert.match(dbIds(config.replaceAll(`id: "${prod.share}"`, `id: "${dev.fleet}"`), "prod").reason, /prod's SHARE_DB is the other mode's database/);
   // (with PROD's fleet id set, PROD migrates its fleet database)
   const U = "0123abcd-0000-4000-8000-000000000000";
   assert.equal(dbIds(config.replace(/(FLEET_DB_ID[^=]*= \{ dev: "[^"]*", prod: )"[^"]*"/, `$1"${U}"`), "prod").fleet, U);
@@ -65,10 +73,21 @@ test("the input: empty for none, else exactly [{name, sha256}] by full path, eac
   assert.equal(dbOf("web/share/migrations/0001_init.sql"), "share");
   assert.equal(dbOf("web/cloud/fleet/migrations/0001_fleet_leases.sql"), "fleet");
   assert.equal(dbOf("web/cloud/support/migrations/0001_x.sql"), null);
-  // (the TESTS review: a dir's name is a whole path segment; a file name is digits, _ and [A-Za-z0-9_.-] only)
-  for (const name of ["web/cloud/share/migrations-x/0021_a.sql", "web/cloud/share/migrationsX0021_a.sql", "web/share/migrations_0021_a.sql", "web/cloud/share/migrations/0021_a b.sql", "web/cloud/share/migrations/0021_[x].sql", "web/cloud/share/migrations/0021_a\nb.sql"]) {
+  // (the TESTS review: a dir's name is a whole path segment)
+  for (const name of ["web/cloud/share/migrations-x/0021_a.sql", "web/cloud/share/migrationsX0021_a.sql", "web/share/migrations_0021_a.sql"]) {
     assert.equal(dbOf(name), null, name);
     assert.match(parseNamed(JSON.stringify([{ name, sha256: H }])).reason ?? "", /by its full path/, name);
+  }
+  // (a file name matches the base gate (its inventory and migrations_applied accept any tracked name, and cf lists it);
+  // names never reach a shell, only the dirs do: a space, brackets and other punctuation are accepted; "/", "\\", a
+  // newline or other control character, "..", a leading "-", or no .sql: refused)
+  for (const f of ["0001_add column.sql", "0021_[x].sql", "0021_a,b;c(d)'e\"f$g.sql", "x.sql"]) {
+    assert.equal(dbOf(`web/cloud/share/migrations/${f}`), "share", f);
+    assert.deepEqual(parseNamed(JSON.stringify([{ name: `web/cloud/share/migrations/${f}`, sha256: H }])).named?.length, 1, f);
+  }
+  for (const f of ["0021_a\nb.sql", "0021_a\u0007.sql", "0021_a\u007f.sql", "0021_a\u0000.sql", "x/0021_a.sql", "0021\\a.sql", "a..b.sql", "-0021_a.sql", "0021_a.txt", ".sql"]) {
+    assert.equal(dbOf(`web/cloud/share/migrations/${f}`), null, JSON.stringify(f));
+    assert.match(parseNamed(JSON.stringify([{ name: `web/cloud/share/migrations/${f}`, sha256: H }])).reason ?? "", /by its full path/, JSON.stringify(f));
   }
 });
 
@@ -291,7 +310,7 @@ test("the step's script, run: apply's --dir holds only the named files; no apply
       `echo "$4 $5 $(basename "$7") $(ls "$7" | tr '\\n' ' ')" >> "${calls}"`,
       "echo '[WARNING] compat flags: []' >&2",
       `if [ "$4" = apply ]; then touch "${applied}"; echo "[{\"name\": \"${base}\", \"status\": \"ok\"}]"; exit 0; fi`,
-      `if [ "$(basename "$7")" = share ] && [ ! -f "${applied}" ]; then echo "\${STRAY:-}"; echo 'Migrations to apply:'; echo '[{"Name": "${base}"}]'; else echo '[]'; fi`,
+      `if [ "$(basename "$7")" = share ] && [ ! -f "${applied}" ]; then echo "\${STRAY:-}"; echo 'Migrations to apply:'; echo '[{"Name": "${base}"}]'; elif [ "$(basename "$7")" = fleet ] && [ -n "\${FLEET_PENDING:-}" ]; then echo '[{"Name": "0099_unnamed.sql"}]'; else echo '[]'; fi`,
       "",
     ].join("\n"), { mode: 0o755 });
     const step = (mode, extra = {}) => {
@@ -306,15 +325,55 @@ test("the step's script, run: apply's --dir holds only the named files; no apply
       assert.equal(r.status, 0, r.stdout + r.stderr);
       const want = [`list ${ids.share} share `, `apply ${ids.share} share-apply ${base} `, `list ${ids.share} share `];
       // (the fleet database, when the mode has one: listed before and after, never applied: nothing in it is named)
-      if (ids.fleet) want.push(`list ${ids.fleet} fleet `, `list ${ids.fleet} fleet `);
+      // (every before, then the applies, then every after)
+      if (ids.fleet) want.splice(1, 0, `list ${ids.fleet} fleet `), want.push(`list ${ids.fleet} fleet `);
       assert.deepEqual(r.calls.map((c) => c.replace(/ (share|fleet) [^ ].*$/, (m, d) => ` ${d} `)), want, r.calls.join("\n"));
       assert.ok(r.calls[0].includes("0001_init.sql") && r.calls[0].includes(base), "the lists see the full dir");
       assert.ok(!r.calls.some((c) => c.startsWith("apply") && c.trim().split(" ").length !== 4), "apply's dir: the named file only");
       // (a stray [] on stdout, beside the real list: refused before any apply)
+      // (every database is preflighted before any is changed: DEV's share named, its fleet holding an unnamed pending
+      // file, means no apply call at all)
+      if (ids.fleet) {
+        const f = step(mode, { FLEET_PENDING: "1" });
+        assert.notEqual(f.status, 0);
+        assert.match(f.stderr, /fleet before: the pending migrations are \["0099_unnamed\.sql"\]/);
+        assert.deepEqual(f.calls.map((c) => c.split(" ")[0] + " " + c.split(" ")[2]), ["list share", "list fleet"], f.calls.join("\n"));
+      }
       const s = step(mode, { STRAY: "flags: []" });
       assert.notEqual(s.status, 0);
       assert.match(s.stderr, /isn't a JSON list of \{name\}: refused \(fail closed\)/);
       assert.ok(!s.calls.some((c) => c.startsWith("apply")), s.calls.join("\n"));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the step's script at a commit without d1-migrate.mjs: empty input exits 0 before any node call; files named, a clear refusal", () => {
+  const dir = mkdtempSync(join(tmpdir(), "d1-old-"));
+  try {
+    const bin = join(dir, "bin"), calls = join(dir, "calls"), old = join(dir, "checkout");
+    mkdirSync(bin);
+    mkdirSync(old);
+    // (no node and no cf may run: either one records the call)
+    for (const b of ["npx", "node"]) writeFileSync(join(bin, b), `#!/bin/bash\necho "${b} $*" >> "${calls}"\nexit 1\n`, { mode: 0o755 });
+    for (const mode of ["dev", "prod"]) {
+      const step = (MIGRATIONS) => {
+        rmSync(calls, { force: true });
+        const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, COMMIT: "0123456789abcdef0123456789abcdef01234567", SCAN_NAMES: "CLOUDFLARE_API_TOKEN" };
+        if (MIGRATIONS === undefined) delete env.MIGRATIONS; else env.MIGRATIONS = MIGRATIONS;
+        return spawnSync("bash", ["-e", "-c", d1StepLines(mode).map((l) => l.slice(10)).join("\n")], { cwd: old, encoding: "utf8", env });
+      };
+      for (const raw of [undefined, "", "  \n", "[]", " [ ] "]) {
+        const r = step(raw);
+        assert.equal(r.status, 0, `${mode} ${JSON.stringify(raw)}: ${r.stdout}${r.stderr}`);
+        assert.equal(r.stdout.trim(), "no migrations named: D1 untouched");
+        assert.equal(existsSync(calls), false, `${mode} ${JSON.stringify(raw)}: node or cf ran`);
+      }
+      const r = step(LAST_NAMED);
+      assert.equal(r.status, 1);
+      assert.match(r.stdout, /::error::d1-migrate\.mjs is not in 0123456789abcdef0123456789abcdef01234567: promote a commit that has it/);
+      assert.equal(existsSync(calls), false, "node or cf ran");
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

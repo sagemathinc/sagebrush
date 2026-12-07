@@ -18,15 +18,17 @@ name: cloud-prod
 # or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's migrations_applied, and William's
 # approval of the run is his OK of each file it names.
 #   - EMPTY ("" or []): the step does nothing, no cf call and no use of the token ("no migrations named: D1
-#     untouched"), and PROD's D1 ISN'T CHECKED: a pending migration there goes unnoticed by this run.
+#     untouched"), and PROD's D1 ISN'T CHECKED: a pending migration there goes unnoticed by this run.  The shell
+#     decides this before any node call, so a commit from before d1-migrate.mjs still promotes; with files named, such
+#     a commit is refused ("d1-migrate.mjs is not in <commit>").
 #   - Files named: the pending-set check always runs, FAIL CLOSED.  The databases are read from
 #     web/cloud/site/cloudflare.config.ts at the commit: the share database (its migrations, web/share and
 #     web/cloud/share's, merged into one flat dir) and the fleet database once FLEET_DB_ID.prod is set (until then a
 #     named fleet file is refused).  Each named file's sha256 must be its own at the commit; PROD's pending list (cf d1
 #     migrations list, read from cf's stdout only, and only when exactly one JSON list is in it) must be exactly the
-#     named files, nothing more or less, or the run stops before anything is applied; then cf d1 migrations apply on a
-#     dir holding only the named files of that database (none named in it: no apply), and the list after it must be
-#     [].  Only then are the Workers deployed.
+#     named files, nothing more or less, every database's list before any apply, or the run stops before anything is
+#     applied; then cf d1 migrations apply on a dir holding only the named files of each database (none named in it:
+#     no apply), and every list after must be [].  Only then are the Workers deployed.
 # No schedule, no pull_request_target, no automatic rollback: a failure is recorded and reported, and William decides.
 on:
   workflow_dispatch:
@@ -148,18 +150,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_D1_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           MIGRATIONS: ${{ inputs.migrations }}
+          COMMIT: ${{ inputs.commit }}
           SCAN_NAMES: CLOUDFLARE_API_TOKEN
           NO_COLOR: "1"
           CF_SEND_TELEMETRY: "false"
         run: |
           set -o pipefail
           echo d1-migrate > "$RUNNER_TEMP/step"
+          M=$(printf '%s' "${MIGRATIONS:-}" | tr -d '[:space:]')
+          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi
+          [ -f web/cloud/deploy/d1-migrate.mjs ] || { echo "::error::d1-migrate.mjs is not in ${COMMIT:-the commit deployed}: promote a commit that has it"; exit 1; }
           D="$RUNNER_TEMP/d1"
           node web/cloud/deploy/d1-migrate.mjs plan --mode prod "$D"
-          for db in share fleet; do
-            [ -f "$D/$db.id" ] || continue
-            id=$(cat "$D/$db.id")
-            for phase in before apply after; do
+          for phase in before apply after; do
+            for db in share fleet; do
+              [ -f "$D/$db.id" ] || continue
+              id=$(cat "$D/$db.id")
               verb=list; dir="$D/$db"
               if [ "$phase" = apply ]; then
                 [ -d "$D/$db-apply" ] || continue
