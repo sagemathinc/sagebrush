@@ -212,7 +212,9 @@ export function renameTaken(cells: { code: string; analysis?: CellAnalysis }[]):
   for (const { code, analysis: a } of cells) {
     if (a) for (const n of [...a.defs, ...(a.unbinds ?? []), ...a.refs]) taken.add(n);
     // (as written and as Python reads it, NFKC: a fullwidth ｘ_3 is the name x_3, Codex round 2 of #6394)
-    for (const m of code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)) { taken.add(m[0]); taken.add(m[0].normalize("NFKC")); }
+    // (Python's identifier classes, ID_Start and ID_Continue, which hold every connector punctuation: a fullwidth low
+    // line in \uff58\uff3f\uff13 is part of the name, coordinator check of #6394)
+    for (const m of code.matchAll(/[\p{ID_Start}_][\p{ID_Continue}\u02b9]*/gu)) { taken.add(m[0]); taken.add(m[0].normalize("NFKC")); }
   }
   return taken;
 }
