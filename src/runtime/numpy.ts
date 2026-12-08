@@ -1863,17 +1863,17 @@ function getitem(a: NDArray, key: any): any {
   // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
   // bounded, with resolveIndex's error, the values copied as they are stored (float32 by its bits)
   if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && !a.dt.cplx
-      && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0) {
+      && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && (key.ndim === 1 || key.isC())) {
     const n = a.shape[0], kd = key.data, ad = f32Bits(a.data), ao = a.offset, as = a.strides[0];
     const out = empty(key.shape.slice(), a.dt), od = f32Bits(out.data);
-    let k = 0;
-    const one = (raw: number) => {
-      const v = raw < 0 ? raw + n : raw;
+    // (a 1-D index read through its stride, a C-ordered one in order; Stop polled every 1024 elements, as loop1)
+    const ks = key.ndim === 1 ? key.strides[0] : 1;
+    for (let k = 0, p = key.offset; k < key.size; k++, p += ks) {
+      const raw = kd[p], v = raw < 0 ? raw + n : raw;
       if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
-      od[k++] = ad[ao + v * as];
-    };
-    if (key.isC()) for (let i = 0, p = key.offset; i < key.size; i++, p++) one(kd[p]);
-    else loop1(key.shape, key.strides, key.offset, (p) => one(kd[p]));
+      od[k] = ad[ao + v * as];
+      if (((k + 1) & 1023) === 0) O.pollInterrupt();
+    }
     return out;
   }
   // a[mask] with a boolean mask of a's shape
@@ -1914,7 +1914,8 @@ function setitem(a: NDArray, key: any, value: any) {
   // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
   // path's cast gives it)
   if (typeof key === "number" && Number.isInteger(key) && a.ndim === 1 && a.dt === D.float64
-      && (typeof value === "number" || value instanceof Obj.FloatBox || typeName(value) === "float64")) {
+      && (typeof value === "number" || (value instanceof Obj.FloatBox && Obj.typeOf(value) === T.float)
+        || (scalarCtors.float64 !== undefined && Obj.typeOf(value) === scalarCtors.float64))) {
     const n = a.shape[0], i = key < 0 ? key + n : key;
     if (i >= 0 && i < n) {
       a.data[a.offset + i * a.strides[0]] = toNum(value, D.float64);
@@ -6915,16 +6916,14 @@ newBuiltinModule("_numpy", (m) => {
   fn("median_flat", (x: any) => {
     const a = x as NDArray, dt = a.dt;
     if (!(a instanceof NDArray) || dt.cplx || dt.kind === "b" || !(dt === D.float64 || (dt.isInt && dt.name !== "uint64"))) return null;
+    // (small arrays only, where a call's overhead is the cost; a 1-D one read through its stride or a C-ordered one
+    // in order, its scratch admitted first; Stop polled every 1024 elements, as loop1)
     const n = a.size;
-    if (n === 0 || n > 1 << 20) return null;
-    const buf = new Float64Array(n), d = a.data;
-    if (a.isC()) buf.set(d.subarray(a.offset, a.offset + n));
-    else {
-      let k = 0;
-      loop1(a.shape, a.strides, a.offset, (p) => {
-        buf[k++] = d[p];
-      });
-    }
+    if (n === 0 || n > 1024 || !(a.ndim === 1 || a.isC())) return null;
+    admitArray([n], D.float64);
+    const buf = new Float64Array(n), d = a.data, st = a.ndim === 1 ? a.strides[0] : 1;
+    for (let k = 0, p = a.offset; k < n; k++, p += st) buf[k] = d[p];
+    if (n === 1024) O.pollInterrupt();
     for (let i = 0; i < n; i++) if (buf[i] !== buf[i]) return null;
     buf.sort();
     const h = n >> 1;

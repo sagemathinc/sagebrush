@@ -49,3 +49,20 @@ print(r1.tolist() == r2.tolist(), r1.dtype)
 show(lambda: np.random.randint(5, 5, 3))
 show(lambda: np.random.randint(0, 5, -1))
 show(lambda: np.random.randint(0, 5, 0))
+# (views with a singleton axis of a huge step, a float64-named complex subclass stored with its warning)
+import warnings
+v = np.arange(24.).reshape(3, 2, 4)[:, 1:2:2**57, ::2]
+show(lambda: np.median(v))
+show(lambda: np.arange(25)[np.arange(24).reshape(3, 2, 4)[:, 1:2:2**57, ::2]])
+show(lambda: np.median(np.random.RandomState(1).random_sample(2000)))
+
+
+class float64(np.complex128):
+    pass
+
+
+z = np.zeros(1)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    z[0] = float64(3 + 4j)
+print(z.tolist(), [type(c.message).__name__ for c in caught])
