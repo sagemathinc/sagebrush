@@ -422,6 +422,42 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.diag_indices",
+    "kind": "function",
+    "signature": "(n, ndim=2)",
+    "summary": "The indices of the main diagonal of an n x n (x ...) array: one copy of arange(n) per axis.",
+    "examples": [
+      {
+        "code": "np.diag_indices(3)",
+        "expected": "(array([0, 1, 2]), array([0, 1, 2]))\n"
+      }
+    ],
+    "differs": [
+      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.diag_indices_from",
+    "kind": "function",
+    "signature": "(arr)",
+    "summary": "The indices of the main diagonal of arr, whose dimensions must all be equal.",
+    "examples": [
+      {
+        "code": "np.diag_indices_from(np.zeros((2, 2, 2)))",
+        "expected": "(array([0, 1]), array([0, 1]), array([0, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.vander",
     "kind": "function",
     "signature": "(x, N=None, increasing=False)",
