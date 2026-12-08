@@ -222,6 +222,11 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
         // (dashu's convention)
         return (a.clone(), IBig::ONE, IBig::ZERO);
     }
+    if bits(b) >= CF_MIN_BITS {
+        if let Some(r) = common_factor(a, b) {
+            return r;
+        }
+    }
     // (a, b) = m (x, y)
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut m = Mat::identity();
@@ -295,6 +300,67 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     debug_assert!(mm(&ag, &gi) == IBig::from(a.clone()) && mm(&bg, &gi) == IBig::from(b.clone()));
     let (cx, cy) = euclid_form(cx, cy, &ag, &bg);
     (g, cx, cy)
+}
+
+/// The bits of the operands' tops `common_factor` reads, and the smaller
+/// operand's size from which `xgcd` tries it.
+const CF_TOP_BITS: usize = 3072;
+const CF_MIN_BITS: usize = 2 * CF_TOP_BITS;
+
+#[cfg(test)]
+thread_local! {
+    /// `common_factor`'s outcomes (test counters): answered, and tried by
+    /// the product check but refused (the pair took the half-gcd).
+    static CF_ANSWERED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static CF_REFUSED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The extended gcd of a > b when a = P g and b = Q g with P and Q small
+/// (a large common factor g): then P / Q is a convergent of the continued
+/// fraction of a / b, and of the ratio of their tops (CF_TOP_BITS bits),
+/// whose Euclidean remainder falls to the truncation's size at that step
+/// (within the convergent's own size) where an ordinary pair's stays far
+/// above it.  At that step, with P and Q within a third of the tops' bits,
+/// one check decides: a Q = b P, two products by small numbers.  If it
+/// holds, gcd(P, Q) = 1 (a convergent) makes g = a / P the gcd and P's and
+/// Q's Euclidean cofactors a's and b's (the same quotients); otherwise, or
+/// if no step falls that far, None, and the pair takes the half-gcd as any
+/// other.  A pair the check refuses costs the two products; an ordinary
+/// pair, the Euclidean steps on its tops.
+fn common_factor(a: &UBig, b: &UBig) -> Option<(UBig, IBig, IBig)> {
+    use dashu_base::ExtendedGcd;
+    let sh = bits(a) - CF_TOP_BITS;
+    let (mut r0, mut r1) = (a >> sh, b >> sh);
+    // the convergents p_k / q_k of r0 / r1, (p_{k-2}, p_{k-1}), (q_{k-2}, q_{k-1})
+    let (mut p0, mut p1) = (UBig::ZERO, UBig::ONE);
+    let (mut q0, mut q1) = (UBig::ONE, UBig::ZERO);
+    while !r1.is_zero() {
+        let (c, r2) = (&r0).div_rem(&r1);
+        let p2 = &c * &p1 + &p0;
+        let q2 = &c * &q1 + &q0;
+        let w = bits(&p2).max(bits(&q2));
+        if w > CF_TOP_BITS / 3 {
+            // beyond what the tops determine
+            return None;
+        }
+        if bits(&r2) <= w + 8 {
+            if a * &q2 != b * &p2 {
+                #[cfg(test)]
+                CF_REFUSED.with(|c| c.set(c.get() + 1));
+                return None;
+            }
+            #[cfg(test)]
+            CF_ANSWERED.with(|c| c.set(c.get() + 1));
+            let g = a / &p2;
+            let (_, u, v) = (&p2).gcd_ext(&q2);
+            let (u, v) = euclid_form(u, v, &IBig::from(p2), &IBig::from(q2));
+            return Some((g, u, v));
+        }
+        (r0, r1) = (r1, r2);
+        (p0, p1) = (p1, p2);
+        (q0, q1) = (q1, q2);
+    }
+    None
 }
 
 /// The Euclidean cofactors of a >= b > 0 (dashu's gcd_ext's), given
@@ -481,5 +547,70 @@ mod tests {
                 assert_eq!(det(&p), if p.neg { IBig::NEG_ONE } else { IBig::ONE }, "product, bits {bits}");
             }
         }
+    }
+
+    /// `common_factor` against dashu's extended gcd (the plain Euclidean
+    /// answer): pairs P g, Q g (P, Q coprime, of 1 to 900 bits, both orders)
+    /// are answered by it, with dashu's exact cofactors; P of 1,500 bits is
+    /// beyond the tops it reads and falls back; perturbed pairs (P g + e, Q g)
+    /// pass the remainder test but fail the product check and fall back;
+    /// ordinary pairs never reach the check.  Every result equals dashu's.
+    #[test]
+    fn common_factor_fuzz_against_euclid() {
+        use dashu_base::{ExtendedGcd, Gcd};
+        let mut seed = 0x6366_6675_7a7a_6572u64;
+        let counts = || (CF_ANSWERED.with(|c| c.get()), CF_REFUSED.with(|c| c.get()));
+        let check = |a: &UBig, b: &UBig, what: &str| {
+            let want = a.gcd_ext(b);
+            assert_eq!(xgcd_from(a, b, 130), want, "{what}, bits {} {}", a.bit_len(), b.bit_len());
+            assert_eq!(xgcd_from(b, a, 130), { let (g, x, y) = b.gcd_ext(a); (g, x, y) }, "{what}, swapped");
+        };
+        let coprime = |seed: &mut u64, bits: usize| -> (UBig, UBig) {
+            loop {
+                let p = rand_ubig(bits, seed) | UBig::ONE;
+                let q = rand_ubig(bits.max(2) - 1, seed) | UBig::ONE;
+                if !q.is_zero() && (&p).gcd(&q) == UBig::ONE && p > q {
+                    return (p, q);
+                }
+            }
+        };
+        for gbits in [7000usize, 20_000] {
+            let g = rand_ubig(gbits, &mut seed) | (UBig::ONE << (gbits - 1));
+            // answered: P / Q within a third of the tops
+            for pbits in [3usize, 20, 64, 300, 900] {
+                for _ in 0..3 {
+                    let (p, q) = coprime(&mut seed, pbits);
+                    let before = counts();
+                    check(&(&g * &p), &(&g * &q), "answered");
+                    assert_eq!(counts().0 - before.0, 2, "pbits {pbits}: answered both orders");
+                }
+            }
+            // beyond the tops: falls back, never refused (no check made)
+            let (p, q) = coprime(&mut seed, 1500);
+            let before = counts();
+            check(&(&g * &p), &(&g * &q), "beyond");
+            assert_eq!(counts(), before, "beyond the tops: no answer, no check");
+            // perturbed: the tops look like a collapse, the check refuses
+            for e in [1u64, 12345, u64::MAX] {
+                let (p, q) = coprime(&mut seed, 40);
+                let before = counts();
+                check(&(&g * &p + UBig::from(e)), &(&g * &q), "perturbed");
+                let after = counts();
+                assert_eq!(after.0, before.0, "perturbed by {e}: never answered");
+                assert!(after.1 > before.1, "perturbed by {e}: refused by the check");
+            }
+            // ordinary pairs: no check
+            for _ in 0..3 {
+                let (a, b) = (rand_ubig(gbits + 50, &mut seed), rand_ubig(gbits + 40, &mut seed));
+                let before = counts();
+                check(&a, &b, "ordinary");
+                assert_eq!(counts(), before, "ordinary pair reached the check");
+            }
+        }
+        // the review's pairs, and the tie
+        let g = (UBig::ONE << 9000usize) - UBig::ONE;
+        check(&(&g * UBig::from(89u8)), &(&g * UBig::from(55u8)), "89g, 55g");
+        assert_eq!(xgcd_from(&(&g * UBig::from(89u8)), &(&g * UBig::from(55u8)), 130), (g.clone(), IBig::from(-21), IBig::from(34)));
+        assert_eq!(xgcd_from(&(&g * UBig::from(5u8)), &(&g * UBig::from(2u8)), 130), (g.clone(), IBig::ONE, IBig::from(-2)));
     }
 }
