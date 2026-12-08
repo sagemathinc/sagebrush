@@ -771,7 +771,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <button class="primary" id="dldepsgo">Download .zip</button> <span id="dldepsprogress" class="note"></span>
   <p class="result" id="dldepsresult" aria-live="polite"></p>
 </dialog>
-<input id="importinput" type="file" accept=".ipynb,.py,.sage,.m,.mag,.sbreplay" hidden>
+<input id="importinput" type="file" accept=".ipynb,.py,.sage,.m,.mag,.r,.sbreplay" hidden>
 <dialog id="docdlg" aria-labelledby="doctitle">
   <div class="dhead"><h2 id="doctitle"></h2><button id="docclose">Close</button></div>
   <pre id="docbody"></pre>
@@ -838,7 +838,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
-import { toIpynb, toScript, fromFile, cellId } from "./notebook/ipynb.js";
+import { toIpynb, toScript, scriptFile, fromFile, cellId } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
@@ -3597,9 +3597,9 @@ const shareDialog = createShareDialog({
     saveNow();
     if (!nbHistory) return null;
     const mod = await loadHistory();
-    const a = await mod.publishedHistory(nbHistory);
     const { cells, mode } = nb.snapshot();
-    const json = JSON.stringify({ format: BUNDLE, version: 1, notebook: { name: docName(), mode, cells }, history: a.envs, blobs: {} });
+    const a = await mod.publishedBundle(nbHistory, { name: docName(), mode, cells });
+    const json = a.json;
     const data = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
     return { path: fileBase() + ".sbreplay", data, versions: a.versions };
   },
@@ -4138,7 +4138,12 @@ const gradescopeShown = () => {
   const b = fileMenu.querySelector('[data-f="gradescope"]');
   if (b) b.hidden = !nb.store || readOutline(nb.snapshot().metadata) === null;
 };
-new MutationObserver(() => { if (!fileMenu.hidden) gradescopeShown(); }).observe(fileMenu, { attributes: true, attributeFilter: ["hidden"] });
+// (Download ▸ the script: named as the file this notebook's mode downloads, .py, .sage, .m or .R (scriptFile))
+const scriptShown = () => {
+  const b = fileMenu.querySelector('[data-f="py"]');
+  if (b?.firstChild) b.firstChild.textContent = scriptFile(nb.mode).ext;
+};
+new MutationObserver(() => { if (!fileMenu.hidden) { gradescopeShown(); scriptShown(); } }).observe(fileMenu, { attributes: true, attributeFilter: ["hidden"] });
 // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys)
 document.addEventListener("keydown", (e) => {
   const it = fileMenuKey(e);
@@ -4450,7 +4455,7 @@ fileMenu.addEventListener("click", async (e) => {
       });
       break;
     }
-    case "py": download(fileBase() + (isSage() ? ".sage" : isMagma() || isMatlab() ? ".m" : ".py"), toScript(nb.snapshot()), isMagma() || isMatlab() ? "text/plain" : "text/x-python"); break;
+    case "py": { const f = scriptFile(nb.mode); download(fileBase() + f.ext, toScript(nb.snapshot()), f.type); break; }
     case "marimo": {
       // (each cell's arguments and return values: the names it reads and defines)
       // (of the code as written: page-order scoping's renames are not in the file)
@@ -4466,7 +4471,7 @@ fileMenu.addEventListener("click", async (e) => {
       break;
     }
     case "bundle": saveNow(); download(fileBase() + ".sbreplay", await makeBundle(), "application/gzip"); break;
-    case "import": { const inp = $("#importinput"); inp.multiple = !!ws; inp.accept = ws ? "" : ".ipynb,.py,.sage,.m,.mag,.sbreplay"; inp.click(); break; }
+    case "import": { const inp = $("#importinput"); inp.multiple = !!ws; inp.accept = ws ? "" : ".ipynb,.py,.sage,.m,.mag,.r,.sbreplay"; inp.click(); break; }
     case "openfile": {
       // (the desktop app: its own dialog, which grants the file picked; a phone: the dialog plugin's path)
       const p = desktopApp() ? await TAURI.core.invoke("file_open_dialog") : await TAURI.dialog.open({ multiple: false, filters: [{ name: "Notebooks", extensions: ["ipynb", "sage", "py", "m"] }] });

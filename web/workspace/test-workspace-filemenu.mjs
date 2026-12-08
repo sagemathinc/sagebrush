@@ -80,6 +80,15 @@ try {
   // the same items in the same order, on both pages
   const nbShape = await shape(NB), nbLabels = await labels(NB);
   check(JSON.stringify(nbShape) === JSON.stringify(["new▸[newNotebook,newBoard,newFolder,fromExample]", "open", "examples", "recent▸[]", "upload", "-", "saveCopy", "rename", "download▸[.ipynb,.py,marimo (.py),with its files (.zip),with history (.sbreplay),Gradescope template…,Everything (.zip)…]", "print", "share", "-", "delete"]), "the notebook page's File menu: " + JSON.stringify(nbShape));
+  // (Download ▸ the script, named as the file the notebook's mode downloads: .R in an R notebook, .py again in Python)
+  const scriptLabel = async (mode) => {
+    await ev(`(sagebrush.notebook.setMode(${JSON.stringify(mode)}, false), document.querySelector("#filebtn").click(), 1)`);
+    const label = (await until(`document.querySelector('#filemenu [data-f="py"]')?.textContent !== undefined && !document.querySelector("#filemenu").hidden`, 5000), await sleep(50), await ev(`document.querySelector('#filemenu [data-f="py"]').textContent`));
+    await ev(`(document.querySelector("#filebtn").click(), 1)`);
+    return label;
+  };
+  const rLabel = await scriptLabel("r"), pyLabel = await scriptLabel("python");
+  check(rLabel === ".R" && pyLabel === ".py", `Download's script entry is named as its file: ${rLabel} in R, ${pyLabel} in Python`);
   await ev(`(() => { document.querySelector("#filebtn").click(); document.querySelector("#filemenu [data-group=new]").click(); return 1; })()`);
   check(await ev(`!document.querySelector("#filemenu").hidden && !document.querySelector("#filemenu [data-group=new]").nextElementSibling.hidden`), "New ▸ opens in place, the menu staying open");
   check(await ev(`document.querySelector("#filemenu [data-group=download]").nextElementSibling.getBoundingClientRect().height === 0`), "…a group not opened shows nothing");

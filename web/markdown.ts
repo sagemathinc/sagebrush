@@ -29,6 +29,9 @@ export interface Options {
   // itself for its bodies, with these same options one level deeper (`depth`), and the inline renderer for titles
   myst?: MystHook;
   depth?: number;
+  // CoCalc's site, on the per-project entry only: a CoCalc notebook's pasted pictures are shown from there (safe-html.ts
+  // SafeOptions.cocalcBlobs)
+  cocalcBlobs?: string | null;
 }
 
 export interface MystHook {

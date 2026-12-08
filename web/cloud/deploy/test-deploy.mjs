@@ -323,16 +323,17 @@ test("output: the real build's DEV control data (domains stripped) passes; expec
   assert.deepEqual(expected.worker.env.SYNC_ACCOUNT_INGRESS, { type: "rate-limit", namespace: "4109", simple: { limit: 3000, period: 60 } });
   assert.deepEqual(expected.worker.exports.SyncDoc, { type: "durable-object", storage: "sqlite" });
 });
-test("output: the fleet's DEV bindings: its own D1 and audience, no lease secret before the seed sets it, nothing of PROD's", () => {
+test("output: the fleet's DEV bindings: its own D1 and audience, its lease secrets declared once the seed is set, nothing of PROD's", () => {
   // (cloud #263/#265/#266: the fleet mounted in the site Worker, DEV's database bound; the lease key id and seed are
   //  declared only once the lease-seed command has set them, since a deploy refuses a declared secret without a value
-  //  (run 46485380320); the PROD names and origin are refused anywhere in the output by checkDevOutput itself)
+  //  (run 46485380320): DEV's has run, so both are declared, as placeholders; the PROD names and origin are refused
+  //  anywhere in the output by checkDevOutput itself)
   const env = expected.worker.env;
   assert.deepEqual(env.FLEET_DB, { type: "d1", name: "sagebrush-fleet-dev", id: "d98bf41f-98d0-471c-889e-d00e6bd41adf" });
   assert.deepEqual(env.FLEET_AUD, { type: "text", value: "https://dev.sagebrush.space" });
-  assert.ok(!("LEASE_KEY_ID" in env) && !("LEASE_KEY_SEED" in env), "no lease secret declared before the seed");
+  assert.deepEqual([env.LEASE_KEY_ID, env.LEASE_KEY_SEED], [{ type: "secret" }, { type: "secret" }], "both lease secrets declared, as placeholders");
   refused(devOut(set("env.FLEET_DB.name", "sagebrush-fleet")), /PROD resource sagebrush-fleet|control data differs.*env.FLEET_DB/);
-  refused(devOut(set("env.LEASE_KEY_SEED", { type: "secret" })), /control data differs.*env.LEASE_KEY_SEED/);
+  refused(devOut(set("env.LEASE_KEY_SEED", { type: "text", value: "x" })), /control data differs.*env.LEASE_KEY_SEED|secret/);
 });
 test("output: the config's DEV Durable Object bindings are exactly the expected file's, each a class dev.ts exports", () => {
   // (a review's r111 D3: a misspelled exportName in web/cloud/site/cloudflare.config.ts would pass CI and only be refused at the
