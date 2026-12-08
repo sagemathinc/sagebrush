@@ -838,5 +838,280 @@ try {
   } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 
+// ---- the rebalance (@sagebrush, Dec 8): GitHub's medians as weights, matrix combinations as units, the engine group split
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  const plan = { units: true, jobs: [
+    { name: "web-sync", runs: 4, timeout_minutes: 30 }, { name: "checks", runs: 1, timeout_minutes: 25 },
+    { name: "engine-rust", runs: 1, timeout_minutes: 40 }, { name: "engine-wasm", runs: 1, timeout_minutes: 60 },
+    { name: "node-tests", runs: 3, timeout_minutes: 30 }, { name: "engine-cpython", runs: 2, timeout_minutes: 30 },
+    { name: "new-job", runs: 1, timeout_minutes: 200 }, { name: "wasm-pins", runs: 1, timeout_minutes: 5 } ] };
+  const durations = { minutes: { "web-sync": 9, checks: 13, "engine-rust": 10, "engine-wasm": 3, "node-tests": 14, "engine-cpython": 10 } };
+  const sh = C.planShards(plan, 4, { units: true, engineBuild: true, durations });
+  const all = sh.flatMap((s) => s.jobs);
+  ok(JSON.stringify([...all].sort()) === JSON.stringify(["checks", "engine-cpython.0", "engine-cpython.1+", "engine-rust", "engine-wasm", "new-job", "node-tests.0", "node-tests.1", "node-tests.2+",
+    "web-sync.0", "web-sync.1", "web-sync.2", "web-sync.3+"]), `every job's combinations are units, each in one shard, the last one i+ (${all.join(" ")})`);
+  ok(sh.every((s) => Object.entries(s.runs).every(([n, k]) => k === (n.includes(".") ? 1 : plan.jobs.find((j) => j.name === n).runs))), "... a unit counts one run");
+  const wasmShard = sh.find((s) => s.jobs.includes("engine-wasm"));
+  ok(!wasmShard.engine && !wasmShard.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n))), "engine-wasm's own job runs in a shard with no engine build and no job that tests the engine");
+  ok(sh.every((s) => !!s.engine === s.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n)))), "... and every shard holding an engine-testing unit builds M's engine first (engine), no other");
+  const newJob = sh.find((s) => s.jobs.includes("new-job"));
+  ok(newJob.weight >= 45, "a job with no GitHub median weighs its timeout, capped at 45");
+  const total = 4 * 9 + 13 + 10 + 3 + 3 * 14 + 2 * 10 + 45 + 3 * sh.filter((s) => s.engine).length;
+  ok(Math.abs(sh.reduce((t, s) => t + s.weight, 0) - total) < 0.01, `weights are the medians, plus engine-wasm's for each shard that builds (${total})`);
+  const e = sh.find((s) => s.engine);
+  const lim = (n) => { const j = plan.jobs.find((x) => x.name === C.unitJob(n)); return j.timeout_minutes * (n.includes(".") && !n.endsWith("+") ? 1 : j.runs); };
+  ok(e.minutes === e.jobs.reduce((t, n) => t + lim(n), 0) + 60,
+    "a shard's limit is its units' timeouts (the last, i+, the whole job's: a PR may add combinations) plus the engine build's (engine-wasm's timeout)");
+  {
+    // (Codex #2: a matrix a PR grows: the last unit runs the new combinations within its job's whole limit)
+    const g = C.planShards({ units: true, jobs: [{ name: "web-sync", runs: 2, timeout_minutes: 30 }] }, 2, { units: true, durations: { minutes: { "web-sync": 26 } } });
+    const last = g.find((x) => x.jobs.includes("web-sync.1+"));
+    ok(last.minutes === 60 && g.find((x) => x.jobs.includes("web-sync.0")).minutes === 30, `the i+ unit's limit is the job's whole (2 x 30 = 60, so 3 combinations of 26 fit in 60 + 20), the others one combination's (${g.map((x) => x.minutes)})`);
+    // (Codex #6: a train's Train-Jobs plan without engine-wasm still counts the build in a building shard's limit)
+    const T6 = await import("../ci/pretest/train.mjs");
+    const fp = T6.filterPlan({ units: true, jobs: [{ name: "engine-wasm", runs: 1, timeout_minutes: 18 }, { name: "node-tests", runs: 1, timeout_minutes: 40 }] }, ["node-tests"]);
+    const ts = C.planShards(fp, 2, { units: true, engineBuild: true, durations: { minutes: {} } });
+    const b = ts.find((x) => x.engine);
+    ok(fp.engineWasm?.timeout_minutes === 18 && b && b.minutes === 40 + 18, `a partial train's building shard counts the build: 40 + 18 (+ 20 margin at exec) (${b?.minutes})`);
+  }
+  const one = C.planShards(plan, 1, { units: true, engineBuild: true, durations });
+  ok(one.length === 1 && !one[0].engine, "one shard: no build split (engine-wasm's own job rebuilds, as before)");
+  const old = C.planShards(plan, 4, { durations });
+  ok(old.some((s) => ["engine-rust", "engine-wasm", "node-tests", "engine-cpython"].every((n) => s.jobs.includes(n))) && !old.some((s) => s.engine) && !old.flatMap((s) => s.jobs).some((n) => n.includes(".")),
+    "without the options, the plan is as before: the engine group together, jobs whole (oneshot's)");
+  ok(C.planShards({ ...plan, units: false }, 4, { units: true, durations }).flatMap((s) => s.jobs).every((n) => !n.includes(".")), "a plan whose ci-local can't take job#i isn't split");
+  ok(C.SHARDS === 8 && C.parseArgs(["--prs", "1", "--bare", "/b", "--master-checkout", "/m", "--out", "/o"]).shards === 8, "8 shards by default");
+
+  // (@sagebrush: the current ci.yml at 8 shards, by GitHub's medians: no shard over 70 GitHub-minutes, so a job's growth
+  //  that breaks the 120-minute budget fails here, in review)
+  const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
+  const cur = JSON.parse(r.stdout);
+  const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
+  const max = Math.max(...s8.map((s) => s.weight));
+  ok(s8.length === 8 && max <= 70, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 70): ${s8.map((s) => s.weight).join(", ")}`);
+  // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
+  //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
+  const curLong = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);
+  const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
+  const maxL = Math.max(...l8.map((s) => s.weight));
+  ok(maxL <= 80, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 80)`);
+  for (const [tier, p] of [["short", cur], ["long", curLong]]) {
+    const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
+      try { const x = C.planShards(p, k, { units: true, engineBuild: true }); return !x.every((sh) => !(sh.engine && sh.jobs.includes("engine-wasm"))) || x.flatMap((sh) => sh.jobs).length !== new Set(x.flatMap((sh) => sh.jobs)).size; } catch { return true; }
+    });
+    ok(bad.length === 0, `the ${tier} plan at 2 to 16 shards: planned, each unit once, engine-wasm never with a build${bad.length ? ` (fails at ${bad.join(",")})` : ""}`);
+  }
+  ok(Object.keys(C.DURATIONS.minutes ?? {}).length > 0 && C.DURATIONS.window?.runs >= 40, `durations.json is GitHub's (scripts/pretest-durations.mjs), over ${C.DURATIONS.window?.runs} runs`);
+  const missing = cur.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && !Number.isFinite(Number(C.DURATIONS.minutes?.[j.name]))).map((j) => j.name);
+  ok(missing.length <= 3, `at most 3 planned jobs without a GitHub median (weighed by timeout): ${missing.join(" ") || "none"}`);
+
+  // (the worker's side: units as ci-local's job#i, report entries back under their units)
+  ok(W.onlyItems(["a", "b.2", "b.3+"]).join() === "a,b#2,b#3+", "units are ci-local's job#i and job#i+");
+  ok(W.unitOf(["a", "b.0", "b.2+"], "a", 3) === "a" && W.unitOf(["b.0", "b.2+"], "b", 0) === "b.0" && W.unitOf(["b.0", "b.2+"], "b", 4) === "b.2+" && W.unitOf(["b.0", "b.2+"], "b", 1) === null
+    && W.unitOf(["b.1+", "b.3+"], "b", 4) === "b.3+" && W.unitOf(["b.0"], "c", 0) === null, "a report entry goes to its unit: the job whole, its combination, or the last i+ below it; else none");
+  ok(W.parseArgs(["--repo", "r", "--master", "a".repeat(40), "--head", "b".repeat(40), "--tree", "c".repeat(40), "--jobs", "x.0,x.1+,y", "--out", "o", "--engine-build"]).engineBuild === true, "the worker takes units and --engine-build");
+  for (const bad of ["x.a", "x.1.2", "x.+", "x.12345"]) {
+    let threw = false;
+    try { W.parseArgs(["--repo", "r", "--master", "a".repeat(40), "--head", "b".repeat(40), "--tree", "c".repeat(40), "--jobs", bad, "--out", "o"]); } catch { threw = true; }
+    ok(threw, `... and refuses a unit outside the form (${bad})`);
+  }
+  ok(JSON.stringify(C.workerArgv({ repo: "r", master: "a", head: "b", tree: "c", jobs: ["x.0"], long: false, engine: true }).slice(-1)) === '["--engine-build"]'
+    && !C.workerArgv({ repo: "r", master: "a", head: "b", tree: "c", jobs: ["x"], long: false }).includes("--engine-build"), "the controller asks for the build only for a shard that builds");
+
+  // (readResult: the build believed only for a shard that asked for one, and only in its own form)
+  const T2 = "c".repeat(40);
+  const res = (engine) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }], engine }));
+  const ushard = { jobs: ["node-tests.0"], runs: { "node-tests.0": 1 }, engine: true };
+  const D = "d".repeat(64);
+  ok(C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: ushard }).engine.digest === D && C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: ushard }).jobs["node-tests.0"] === "pass", "a unit's result and the shard's build digest are read");
+  ok(C.readResult(res({ ok: true, digest: "x" }), { tree: T2, shard: ushard }).engine.ok === false && C.readResult(res(null), { tree: T2, shard: ushard }).engine.ok === false, "... a digest out of form, or none, is no build");
+  ok(!("engine" in C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: { ...ushard, engine: false } })), "... and a shard that didn't ask for one has none");
+
+  // (measurePr: the builds' digests equal or the run is red, and the line says them)
+  const builds = (d0, d1) => fakeVm({ fetch: (name) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }, { name: "node-tests.1+", ok: true, seconds: 5 }], engine: { ok: true, digest: name.endsWith("-0") ? d0 : d1 } })) });
+  const two = [{ jobs: ["node-tests.0"], runs: { "node-tests.0": 1 }, minutes: 30, weight: 14, engine: true }, { jobs: ["node-tests.1+"], runs: { "node-tests.1+": 1 }, minutes: 30, weight: 14, engine: true }];
+  const same = await C.measurePr(builds(D, D), { pr: 7, master: M, head: H, tree: T2, shards: two, repo: C.REPO, long: false, run: "7-r" });
+  ok(same.outcome === "green" && same.engine_digests.length === 2 && same.engine_digests.every((x) => x.digest === D && x.ok) && !("why" in same), "two shards that built the same engine: green, both digests on the line");
+  const diff = await C.measurePr(builds(D, "e".repeat(64)), { pr: 7, master: M, head: H, tree: T2, shards: two, repo: C.REPO, long: false, run: "7-r" });
+  ok(diff.outcome === "red" && diff.why === "engine_digest_mismatch" && diff.engine_digests.map((x) => x.digest[0]).join() === "d,e", "two different engines: red, engine_digest_mismatch, the digests on the line");
+  const G = await import("../ci/pretest/github.mjs");
+  ok(G.checkText(same).summary.includes(`- engine builds: 2 shards, one digest ${D.slice(0, 16)}`) && G.checkText(diff).summary.includes("(differ: red)"), "the check run's summary gives the builds' digests");
+  ok(G.checkText(same).title.includes("2 jobs"), "... and counts the units as jobs");
+
+  // (Codex round 1, the controller's side)
+  {
+    // #1: a unit beyond M's combinations (the PR shrank the matrix) passes, believed only for this shard's own combination units
+    const sh1 = { jobs: ["web-sync.0", "web-sync.1", "web-sync.2+", "other"], runs: { "web-sync.0": 1, "web-sync.1": 1, "web-sync.2+": 1, other: 1 } };
+    const b1 = (beyond) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, beyond, jobs: [{ name: "web-sync.0", ok: true, seconds: 1 }, { name: "web-sync.1", ok: true, seconds: 1 }] }));
+    const r1 = C.readResult(b1(["web-sync.2+"]), { tree: T2, shard: sh1 });
+    ok(r1.jobs["web-sync.2+"] === "pass" && r1.jobs.other === "missing", `a shrunk matrix: the unit past M's combinations passes, a job not run is still missing (${JSON.stringify(r1.jobs)})`);
+    const r1b = C.readResult(b1(["other", "web-sync.9", "x.0"]), { tree: T2, shard: sh1 });
+    ok(r1b.jobs.other === "missing" && r1b.jobs["web-sync.2+"] === "missing", "... beyond is believed only for this shard's own combination units, never a whole job");
+    // backlog: a digest that isn't a string of 64 hex is no build; a build asked for and not reported leaves the engine units missing
+    const eb = (engine) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }], ...(engine === undefined ? {} : { engine }) }));
+    ok(C.readResult(eb({ ok: true, digest: ["f".repeat(64)] }), { tree: T2, shard: ushard }).engine.ok === false, "a digest that's an array, not a string, is no build");
+    const none = C.readResult(eb(undefined), { tree: T2, shard: ushard });
+    ok(none.engine.ok === false && none.jobs["node-tests.0"] === "missing", "a build asked for and not reported: its engine units are missing (red), never green");
+    // #8: two different successful builds are red even with a shard lost to infra; the summary agrees
+    const three = [...two, { jobs: ["x"], runs: { x: 1 }, minutes: 30, weight: 1 }];
+    const pre = fakeVm({ exec: (name) => (name.includes("-2") ? { code: null, preempted: true } : { code: 0 }), fetch: (name) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }, { name: "node-tests.1+", ok: true, seconds: 5 }], engine: { ok: true, digest: name.endsWith("-0") ? D : "e".repeat(64) } })) });
+    const l8 = await C.measurePr(pre, { pr: 7, master: M, head: H, tree: T2, shards: three, repo: C.REPO, long: false, run: "7-r" });
+    ok(l8.outcome === "red" && l8.why === "engine_digest_mismatch", `two different engines are red even when another shard is lost to infra (${l8.outcome})`);
+    ok(G.checkText(l8).summary.includes("- outcome: red") && G.checkText(l8).summary.includes("(differ: red)"), "... and the summary's outcome and digest line agree");
+    // backlog: digests sharing their first 16 hex digits are still two
+    const pfx = { ...same, engine_digests: [{ shard: 0, ok: true, digest: "f".repeat(16) + "a".repeat(48) }, { shard: 1, ok: true, digest: "f".repeat(16) + "b".repeat(48) }] };
+    ok(!G.checkText(pfx).summary.includes("one digest") && G.checkText(pfx).summary.includes("(differ: red)"), "the summary compares digests whole: a shared 16-digit prefix is still two engines");
+    // #7: a train's shards get the 60-minute alarm too
+    const Tr = await import("../ci/pretest/train.mjs");
+    ok(/alarm: C\.shardAlarm\(log, `train \$\{id\}`\)/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "a train's measurement sets the shard alarm, as a PR's does");
+    const said = [];
+    C.shardAlarm((l) => said.push(l), "train t1")(3, { jobs: ["a", "b"], weight: 12.5, engine: true });
+    ok(said[0] === "train t1: shard 3 still running at 60 min (2 jobs, weight 12.5 GitHub-min, engine build): a b", `the alarm's line names the run, shard, jobs and weight (${said[0]})`);
+    // #9: the duration window is filled from later pages past an unreadable run, or nothing is written
+    const D9 = await import("./pretest-durations.mjs");
+    const all = Array.from({ length: 101 }, (_, i) => ({ id: 1000 - i, created_at: `2026-12-07T${String(i % 24).padStart(2, "0")}:00:00Z` }));
+    const w9 = D9.readWindow({ list: (page) => all.slice((page - 1) * 100, page * 100), jobs: (id) => { if (id === 1000) throw new Error("502"); return []; }, window: 100 });
+    ok(w9.runs.length === 100 && JSON.stringify(w9.unread) === "[1000]" && w9.runs.at(-1).id === 900, `a window of 100 with the newest run unreadable is filled from page 2 (${w9.runs.length} runs, unread ${w9.unread})`);
+    // (Codex round 2 #3: a new success between page reads shifts run 901 onto page 2: it's counted once, 900 still read)
+    const shifted = [{ id: 1001, created_at: "2026-12-08T00:00:00Z" }, ...all];
+    const w9s = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 100) : shifted.slice(100, 200)), jobs: (id) => { if (id === 1000) throw new Error("502"); return []; }, window: 100 });
+    ok(w9s.runs.length === 100 && new Set(w9s.runs.map((r) => r.id)).size === 100 && w9s.runs.some((r) => r.id === 900) && w9s.runs.filter((r) => r.id === 901).length === 1,
+      `pages that overlap (the list shifted between reads) count each run once: 100 distinct, 900 included (${new Set(w9s.runs.map((r) => r.id)).size} distinct)`);
+    const short = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 40) : []), jobs: (id) => { if (id % 2) throw new Error("502"); return []; }, window: 40 });
+    ok(short.runs.length < 40, "... and one GitHub can't fill comes back short, which the script refuses to write");
+    ok(readFileSync(join(root, "scripts", "pretest-durations.mjs"), "utf8").split("\n").some((l) => l.includes("if (runs.length < window)") && l.includes("process.exit(1)")), "the script exits 1, writing nothing, when the window comes back short");
+  }
+
+  // (the soft alarm: at ALARM_MIN, once for each shard still at work, never for one done)
+  {
+    let fire = null, cleared = false;
+    const timer = (f, ms) => { fire = { f, ms }; return { unref() {} }; };
+    const saw = [];
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const slow = fakeVm({ exec: async (name) => { if (name.endsWith("-1")) await gate; return { code: 0 }; }, fetch: () => greenResult });
+    const p = C.measurePr(slow, { pr: 7, master: M, head: H, tree: T, shards: [shard, { ...shard }], repo: C.REPO, long: false, run: "7-r", alarm: (i, s) => saw.push(i), timer });
+    await new Promise((r) => setTimeout(r, 20));
+    ok(fire && fire.ms === C.ALARM_MIN * 60_000 && C.ALARM_MIN === 60, "the alarm is set for 60 minutes after the run's start");
+    fire.f();
+    release();
+    const line = await p;
+    ok(JSON.stringify(saw) === "[1]" && line.outcome === "green", `... and names only the shard still at work (${saw.join()})`);
+  }
+
+  // (the worker end to end: units through ci-local's job#i, and its own engine build with the digest)
+  const d9 = mkdtempSync(join(tmpdir(), "pretest-units-"));
+  try {
+    const o = join(d9, "origin");
+    mkdirSync(join(o, "scripts"), { recursive: true });
+    mkdirSync(join(o, ".github", "workflows"), { recursive: true });
+    copyFileSync(join(root, "scripts", "ci-local.py"), join(o, "scripts", "ci-local.py"));
+    writeFileSync(join(o, "scripts", "wasm-fetch.mjs"), "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('wasm', { recursive: true });\nwriteFileSync('wasm/sagebrush-engine.wasm', 'pinned');\n");
+    // (the build: a partial one writes a module and fails; a hanging one leaves a helper that would write a marker later)
+    writeFileSync(join(o, "scripts", "build-engine.mjs"), [
+      "import { writeFileSync } from 'node:fs';", "import { spawn } from 'node:child_process';",
+      "if (process.env.PRETEST_BUILD_FAIL) { writeFileSync('wasm/sagebrush-engine.wasm', 'partial'); process.exit(4); }",
+      "if (process.env.PRETEST_BUILD_HANG) { spawn(process.execPath, ['-e', `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(process.env.PRETEST_BUILD_HANG)}, 'late'), 3000)`], { stdio: 'ignore' }); setInterval(() => {}, 1000); }",
+      "else writeFileSync('wasm/sagebrush-engine.wasm', 'built from M');", ""].join("\n"));
+    writeFileSync(join(o, "scripts", "check-fresh-wasm.mjs"), "process.exit(0);\n");
+    writeFileSync(join(o, ".github", "workflows", "ci.yml"),
+      "name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    strategy:\n      matrix:\n        k: [a, b, c]\n    steps:\n      - env:\n          ENGINE_FULL: \"false\"\n        run: test \"$ENGINE_FULL\" = true && grep -qx 'built from M' wasm/sagebrush-engine.wasm && test -f wasm/fixtures/f.txt && test -f wasm/cache/warm.bin && echo ${{ matrix.k }} >> ran.txt\n  other:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: grep -qx pinned wasm/sagebrush-engine.wasm && test -f wasm/fixtures/f.txt && test -f wasm/cache/warm.bin\n");
+    // (wasm/ as the repository has it: a tracked fixture in a directory of its own, and an ignored warm cache, neither of
+    //  which any restore may touch: Codex round 2)
+    mkdirSync(join(o, "wasm", "fixtures"), { recursive: true });
+    writeFileSync(join(o, "wasm", "fixtures", "f.txt"), "fixture\n");
+    writeFileSync(join(o, ".gitignore"), "wasm/*.wasm\nwasm/cache/\nran.txt\n");
+    git(o, "init", "-q", "-b", "master");
+    git(o, "add", ".");
+    git(o, "commit", "-q", "-m", "base");
+    const mm = git(o, "rev-parse", "HEAD");
+    const env9 = join(d9, "env.json");
+    writeFileSync(env9, JSON.stringify({}));
+    const go = (extra = {}, jobs = "node-tests.0,node-tests.1+,other", flag = ["--engine-build"]) => {
+      const repo = join(d9, `repo-${Math.random().toString(36).slice(2)}`);
+      git(d9, "clone", "-q", o, repo);
+      mkdirSync(join(repo, "wasm", "cache"), { recursive: true });
+      writeFileSync(join(repo, "wasm", "cache", "warm.bin"), "warm");
+      const out = join(d9, `r-${Math.random().toString(36).slice(2)}.json`);
+      spawnSync("node", [workerPath, "--repo", o, "--master", mm, "--head", mm, "--tree", git(o, "rev-parse", "HEAD^{tree}"), "--jobs", jobs, "--out", out, "--dir", repo, "--env", env9, ...flag],
+        { encoding: "utf8", env: { ...process.env, ...extra }, timeout: 120_000 });
+      // (a worker that didn't finish within 2 minutes, a process of its build holding its output open, has no result)
+      return { r: existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : { jobs: [] }, repo };
+    };
+    const { r: w9, repo: rp } = go();
+    const names = w9.jobs.map((j) => j.name);
+    ok(w9.error === null && names.filter((n) => n === "node-tests.0").length === 1 && names.filter((n) => n === "node-tests.1+").length === 2 && names.includes("other") && w9.jobs.every((j) => j.ok),
+      `the worker runs units as ci-local's job#i (its combinations 1 and 2 under node-tests.1+), the engine jobs against the engine it built with ENGINE_FULL true (Codex #3), the other job against the pins (${names.join(" ")})`);
+    ok(w9.engine?.ok === true && w9.engine.digest === W.modulesDigest(join(rp, "wasm")) && /^[0-9a-f]{64}$/.test(w9.engine.digest), "... and records its build's digest, the modules' own");
+    const rd = C.readResult(Buffer.from(JSON.stringify(w9)), { tree: w9.tree, shard: { jobs: ["node-tests.0", "node-tests.1+", "other"], runs: { "node-tests.0": 1, "node-tests.1+": 1, other: 1 }, engine: true } });
+    ok(rd.ok && Object.values(rd.jobs).every((x) => x === "pass") && rd.engine.ok, "... which the controller reads unit by unit");
+    const { r: f9, repo: fr } = go({ PRETEST_BUILD_FAIL: "1" });
+    ok(f9.engine?.ok === false && f9.engine.digest === null && !f9.jobs.some((j) => j.name.startsWith("node-tests")) && f9.jobs.some((j) => j.name === "other" && j.ok),
+      "a failed build runs none of the shard's engine-testing jobs (missing: red), the rest still run");
+    ok(readFileSync(join(fr, "wasm", "sagebrush-engine.wasm"), "utf8") === "pinned", "... and a partial build's module is put back to the pin: the other job saw the pin, not the partial build (Codex #4)");
+    const marker = join(d9, "late-marker");
+    const t0 = Date.now();
+    const { r: h9 } = go({ PRETEST_BUILD_HANG: marker, PRETEST_BUILD_MS: "1500" });
+    await new Promise((r) => setTimeout(r, 4000));
+    ok(h9.engine?.ok === false && Date.now() - t0 < 30_000 && !existsSync(marker) && h9.jobs.some((j) => j.name === "other" && j.ok),
+      "a build past its bound is stopped with every process it started: its helper never writes its marker (Codex #5), and the other job still runs");
+    // (Codex round 2 #1: restoreDir puts back only the top level's own files, with their modes; directories untouched)
+    {
+      const rd = join(d9, "restore");
+      mkdirSync(join(rd, "fixtures"), { recursive: true });
+      mkdirSync(join(rd, "cache"), { recursive: true });
+      writeFileSync(join(rd, "fixtures", "f.txt"), "fixture");
+      writeFileSync(join(rd, "cache", "warm.bin"), "warm");
+      writeFileSync(join(rd, "a.wasm"), "pin", { mode: 0o755 });
+      const snap = W.snapshotDir(rd);
+      writeFileSync(join(rd, "a.wasm"), "built");
+      writeFileSync(join(rd, "b.wasm"), "added");
+      W.restoreDir(rd, snap);
+      ok(readFileSync(join(rd, "a.wasm"), "utf8") === "pin" && (statSync(join(rd, "a.wasm")).mode & 0o777) === 0o755 && !existsSync(join(rd, "b.wasm"))
+        && readFileSync(join(rd, "fixtures", "f.txt"), "utf8") === "fixture" && readFileSync(join(rd, "cache", "warm.bin"), "utf8") === "warm",
+        "restoreDir puts the top level's files back with their modes, removes one added, and never touches a directory (a tracked fixture, a warm cache)");
+    }
+    // (Codex round 2 #2: a first ci-local run that ends with a process it couldn't reap stops the shard: no engine run)
+    {
+      const o2 = join(d9, "origin-unresolved");
+      mkdirSync(join(o2, "scripts"), { recursive: true });
+      copyFileSync(join(o, "scripts", "wasm-fetch.mjs"), join(o2, "scripts", "wasm-fetch.mjs"));
+      copyFileSync(join(o, "scripts", "build-engine.mjs"), join(o2, "scripts", "build-engine.mjs"));
+      copyFileSync(join(o, "scripts", "check-fresh-wasm.mjs"), join(o2, "scripts", "check-fresh-wasm.mjs"));
+      // (a stand-in ci-local: the plan, and a run that reports its job done but a process unresolved, noting each call)
+      writeFileSync(join(o2, "scripts", "ci-local.py"), [
+        "import json, sys",
+        "a = sys.argv[1:]",
+        "if '--list-json' in a:",
+        "    print(json.dumps({'jobs': [{'name': 'other', 'runs': 1, 'timeout_minutes': 2}, {'name': 'node-tests', 'runs': 1, 'timeout_minutes': 2}], 'skipped': [], 'units': True})); sys.exit(0)",
+        "only = a[a.index('--only') + 1]",
+        "open('calls.txt', 'a').write(only + '\\n')",
+        "rep = a[a.index('--report-json') + 1]",
+        "json.dump({'v': 1, 'failed': True, 'unresolved': 'pid 4242 left running', 'jobs': [{'name': n, 'ok': True, 'seconds': 1} for n in only.split(',')]}, open(rep, 'w'))",
+        "sys.exit(1)", ""].join("\n"));
+      writeFileSync(join(o2, ".gitignore"), "wasm/\ncalls.txt\n");
+      git(o2, "init", "-q", "-b", "master");
+      git(o2, "add", ".");
+      git(o2, "commit", "-q", "-m", "base");
+      const m2 = git(o2, "rev-parse", "HEAD");
+      const repo2 = join(d9, "repo-unresolved");
+      git(d9, "clone", "-q", o2, repo2);
+      const out2 = join(d9, "r-unresolved.json");
+      spawnSync("node", [workerPath, "--repo", o2, "--master", m2, "--head", m2, "--tree", git(o2, "rev-parse", "HEAD^{tree}"), "--jobs", "other,node-tests", "--out", out2, "--dir", repo2, "--env", env9, "--engine-build"], { encoding: "utf8", timeout: 120_000 });
+      const u2 = JSON.parse(readFileSync(out2, "utf8"));
+      ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
+        `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
+    }
+    // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
+    const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
+    ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
+    const { r: n9 } = go({}, "node-tests.0", []);
+    ok(!("engine" in n9) && n9.jobs.length === 1 && n9.jobs[0].ok === false, "without --engine-build, no build: the pinned engine (its test fails here)");
+  } finally {
+    rmSync(d9, { recursive: true, force: true });
+  }
+}
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
