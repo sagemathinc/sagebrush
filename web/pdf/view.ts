@@ -92,6 +92,23 @@ export async function renderPdfPage(bytes: Uint8Array, pageNumber: number, scale
   }
 }
 
+/** Page `pageNumber`'s text (1-based), as PDF.js reads it: its items' strings joined.  What a CJK font's codes mean
+ * comes from the CMaps, so this is a check of them that no installed font changes. */
+export async function pdfPageText(bytes: Uint8Array, pageNumber: number): Promise<string> {
+  const { task, doc } = await open(bytes);
+  try {
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > doc.numPages) throw new Error(`Page ${pageNumber} is out of range: this PDF has ${doc.numPages} page${doc.numPages === 1 ? "" : "s"}`);
+    const page = await doc.getPage(pageNumber);
+    try {
+      return (await page.getTextContent()).items.map((i: any) => i.str ?? "").join("");
+    } finally {
+      page.cleanup();
+    }
+  } finally {
+    await task.destroy();
+  }
+}
+
 /** A viewer of the PDF `bytes` in `host`: one page at a time on a canvas, Previous and Next ("Page i of N", and
  * ArrowLeft/ArrowRight, PageUp/PageDown while it has focus), zoom − and + and Fit width, drawn at the screen's pixel
  * ratio.  Rejects if the bytes aren't a PDF or its first page can't be drawn; `dispose` lets go of everything.  An

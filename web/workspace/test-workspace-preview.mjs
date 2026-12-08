@@ -360,9 +360,14 @@ try {
     const dark = (img) => { let n = 0; for (let i = 0; i < img.data.length; i += 4) if (img.data[i] + img.data[i + 1] + img.data[i + 2] < 384) n++; return n; };
     const cjk = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_CJK)}), 1), jpx = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_JPX)}), 1);
     const at = (100 * jpx.width + 100) * 4;
-    return { cjkDark: dark(cjk), jpx: [...jpx.data.slice(at, at + 3)] };
+    // (whether this browser has a font for 日本語 at all: drawn on a canvas, it differs from a private-use character no
+    // font draws; without one (a CI runner's), PDF.js can't draw the glyphs either, and only the text is checked)
+    const draw = (t) => { const c = new OffscreenCanvas(200, 60), x = c.getContext("2d"); x.font = "40px serif"; x.fillText(t, 4, 46); return x.getImageData(0, 0, 200, 60).data.join(); };
+    const canCjk = draw("日本語") !== draw("\uE000\uE001\uE002");
+    return { cjkDark: dark(cjk), canCjk, text: await m.pdfPageText(new Uint8Array(${JSON.stringify(PDF_CJK)}), 1), jpx: [...jpx.data.slice(at, at + 3)] };
   })()`);
-  check(data.cjkDark > 50, "renderPdfPage: 日本語 in a CJK font by a predefined CMap is drawn (not a white page): " + JSON.stringify(data.cjkDark));
+  check(data.text === "日本語", "pdfPageText: 日本語 read through the predefined CMap UniJIS-UCS2-H: " + JSON.stringify(data.text));
+  check(!data.canCjk || data.cjkDark > 50, "renderPdfPage: 日本語 in a CJK font by a predefined CMap is drawn (not a white page), where the browser has a CJK font: " + JSON.stringify(data));
   check(data.jpx.every((x, i) => Math.abs(x - JPX_COLOUR[i]) <= 8), "renderPdfPage: a JPEG 2000 image is drawn, its colour: " + JSON.stringify(data.jpx));
   check(requests.some((u) => /\/sagebrush-pdf-cmaps\.bin$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-openjpeg\.wasm$/.test(u)), "…the CMaps' pack and the JPEG 2000 decoder fetched from beside the chunk", requests.filter((u) => /pdf/.test(u)));
   await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/small.pdf", { content: new Uint8Array(${JSON.stringify(PDF_SMALL)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); return 1; })()`);
@@ -371,7 +376,7 @@ try {
   await closePanel();
   await openRow("/cjk.pdf");
   const cjkShown = await until(`${V}?.dataset.page === "1"`, 30000) && await ev(`(() => { const cv = ${V}.querySelector("canvas"), d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 384) n++; return n; })()`);
-  check(cjkShown > 50, "the preview of a CJK font's PDF: its text drawn: " + cjkShown);
+  check(!data.canCjk || cjkShown > 50, "the preview of a CJK font's PDF: its text drawn, where the browser has a CJK font: " + cjkShown);
   await closePanel();
   // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
   // Fit width fits it in the viewer, below the least zoom)
