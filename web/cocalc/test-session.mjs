@@ -599,6 +599,49 @@ for (const [what, old] of [["SID_DEAD", { status: 401, body: { code: "SID_DEAD" 
   ok(r?.name === "read" && !session.lapsed && lapses.length === 0 && renews === 1, `the old renew answering ${what} after a re-auth: the read renews for the fresh session and succeeds, not lapsed`, { r: r?.code ?? r?.name, lapsed: session.lapsed, renews });
 }
 
+// ---- the TESTS lane's four recommended checks (#5926)
+{
+  // (backoff grows 1 s, 5 s, 15 s, then 60 s, and resets after a success)
+  const w = world();
+  await w.open();
+  const renews = () => w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  w.answers["/api/sagebrush/renew"] = ["offline", "offline", "offline", "offline", "offline"];
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  const at = [];
+  for (const gap of [1000, 5000, 15_000, 60_000, 60_000]) { const n = renews(); await w.advance(gap - 1); const early = renews() === n; await w.advance(1); at.push(early && renews() === n + 1); }
+  ok(at.every(Boolean), "renew backoff grows: 1 s, 5 s, 15 s, 60 s, 60 s, none sent early", at);
+  // (the next renew succeeds: the following failure starts again at 1 s)
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  w.answers["/api/sagebrush/renew"] = ["offline"];
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  const n = renews(); await w.advance(999); const still = renews() === n; await w.advance(1);
+  ok(still && renews() === n + 1, "after a success, the next failure backs off from 1 s again");
+}
+{
+  // (a reload whose renew answers PROJECT_ARCHIVED: the session opens lapsed, with that reason)
+  const saved = JSON.stringify({ token: "old", exp_ms: 1, sid: "sid-1", project: { id: PROJECT, title: "Lab" }, account: { account_id: ACCOUNT, name: "Student" }, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" }, path: "x.ipynb" });
+  const w = world({ hash: "", saved });
+  w.answers["/api/sagebrush/renew"] = [{ status: 409, body: { code: "PROJECT_ARCHIVED" } }];
+  const { files, session } = await w.open();
+  ok(session.lapsed && session.lapseReason === "PROJECT_ARCHIVED" && await code(files.read("a")) === "AUTH_LAPSED", "reload into an archived project: opens lapsed, reason PROJECT_ARCHIVED, calls refused");
+}
+{
+  // (a second reauth() while the first attempt's exchange is in flight: the same promise, no second window)
+  const w = world();
+  const { session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  let go; w.answers["/api/sagebrush/exchange"] = [{ defer: new Promise((r) => { go = r; }), res: { status: 200, body: { token: "t-n", exp: 9e12, project: { id: PROJECT }, account: { account_id: ACCOUNT }, host: w.host } } }];
+  const p1 = session.reauth();
+  const windows = w.opened.length;
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "IN", project: PROJECT });
+  await settle();
+  const p2 = session.reauth();
+  ok(p2 === p1 && w.opened.length === windows, "reauth() during an in-flight exchange: the same promise, no new window");
+  go(); await p1;
+  ok(!session.lapsed, "…and it resolves when that exchange answers");
+}
+
 // ---- sign out
 {
   const w = world();
