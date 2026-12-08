@@ -1,8 +1,18 @@
 {
+ "engine/bigint/src/hgcd.rs :: common_factor_fuzz_against_euclid :: for e in [1u64, 12345, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: perturbations of a common-factor pair for the product check; refuses nothing"
+ },
  "engine/bigint/src/hgcd.rs :: xgcd_from :: fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) { #0": {
   "class": "none",
   "owner": "bigint",
   "reason": "the half-gcd's crossover to dashu's extended gcd (an algorithm choice from the operands' size); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: if bits(b) >= threshold.max(CF_MIN_BITS) && bits(a) - bits(b) <= 64 { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "whether the common-factor shortcut is tried (an algorithm choice from the operands' sizes); refuses nothing"
  },
  "engine/bigint/src/hgcd.rs :: xgcd_from :: if y.is_zero() || bits(&y) < threshold { #0": {
   "class": "none",
