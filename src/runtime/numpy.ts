@@ -6907,7 +6907,7 @@ newBuiltinModule("_numpy", (m) => {
       else {
         let l = 0, h = n;
         while (l < h) {
-          const m = (l + h) >>> 1;
+          const m = l + Math.floor((h - l) / 2);
           if (v < ad[ao + m * as]) h = m;
           else l = m + 1;
         }
@@ -6953,7 +6953,7 @@ newBuiltinModule("_numpy", (m) => {
     else {
       let l = 0, h = n;
       while (l < h) {
-        const m = (l + h) >>> 1;
+        const m = l + Math.floor((h - l) / 2);
         if (v < ad[ao + m * as]) h = m;
         else l = m + 1;
       }
@@ -6982,9 +6982,81 @@ newBuiltinModule("_numpy", (m) => {
   // column, as the Python loop's array.  Null where the loop would not give it: x or y not exactly float64 1-d
   // ndarrays of one length n >= 2; a point not a float; be not a bool, or true with a point out of range; a fill not
   // exactly a 1-element float64 1-d ndarray
+  // interp1d's point-by-point linear path on 2-d data (lib/scipy's _evaluate_points for _call_linear): vs a list of at
+  // most 16 Python floats, x the interpolator's, y its _y (n rows of at most 16 columns), ext whether it
+  // extrapolates, else be its bounds_error and below and above its fill values.  Each point as the Python loop's:
+  // bisect_left over x, the interval clipped to the inner ones, its weights a and b and the row a * y[hi] + b * y[lo];
+  // then the fills, above before below.  The rows, a new C-order (k, ncols) float64 array; null wherever the loop
+  // returns None (a zero-width interval, a NaN in any row, be not a bool or true with a point out of range, a fill
+  // not exactly a float64 1-d ndarray of 1 or ncols values) or would not run (x or y not exactly float64 ndarrays of
+  // those shapes, a point not a float).
+  fn("interp1d_linear_rows", (vs: any, xp: any, yp: any, ext: any, be: any, below: any, above: any) => {
+    if (!(xp instanceof NDArray && Obj.typeOf(xp) === A && xp.dt === D.float64 && xp.shape.length === 1)) return null;
+    if (!(yp instanceof NDArray && Obj.typeOf(yp) === A && yp.dt === D.float64 && yp.shape.length === 2)) return null;
+    const n = xp.shape[0], ncols = yp.shape[1];
+    // (more knots than a double counts exactly, a broadcast view's: the Python path, whose lists refuse it)
+    if (n < 2 || n > Number.MAX_SAFE_INTEGER || yp.shape[0] !== n || ncols > 16) return null;
+    if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
+    const k = vs.length, pts = new Float64Array(k);
+    for (let i = 0; i < k; i++) {
+      const v = vs[i];
+      if (typeof v === "number" && !Number.isInteger(v)) pts[i] = v;
+      else if (v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float) pts[i] = v.v;
+      else return null;
+    }
+    const fills = ext !== true;
+    if (fills && typeof be !== "boolean") return null;
+    const ad = xp.data, ao = xp.offset, as = xp.strides[0];
+    const yd = yp.data, yo = yp.offset, rs = yp.strides[0], cs = yp.strides[1];
+    const out = empty([k, ncols], D.float64);
+    const od = out.data as Float64Array;
+    for (let i = 0; i < k; i++) {
+      const v = pts[i];
+      // (bisect_left: a[mid] < v moves right, as the bisect module's)
+      let l = 0, h = n;
+      while (l < h) {
+        const m = l + Math.floor((h - l) / 2);
+        if (ad[ao + m * as] < v) l = m + 1;
+        else h = m;
+      }
+      const hi = Math.min(Math.max(l, 1), n - 1), lo = hi - 1;
+      const xlo = ad[ao + lo * as], xhi = ad[ao + hi * as];
+      const dx = xhi - xlo;
+      if (dx === 0) return null;
+      const a = (v - xlo) / dx, b = (xhi - v) / dx;
+      for (let c = 0; c < ncols; c++) {
+        const r = a * yd[yo + hi * rs + c * cs] + b * yd[yo + lo * rs + c * cs];
+        if (r !== r) return null;
+        od[i * ncols + c] = r;
+      }
+    }
+    if (fills) {
+      const x0 = ad[ao], x1 = ad[ao + (n - 1) * as];
+      let out_ = false;
+      for (let i = 0; i < k; i++) if (pts[i] < x0 || pts[i] > x1) out_ = true;
+      if (out_ && be) return null;
+      // (_fill_row's: a float64 1-d ndarray of ncols values, or of 1 repeated)
+      const rows: Float64Array[] = [];
+      for (const f of [below, above]) {
+        if (!(f instanceof NDArray && Obj.typeOf(f) === A && f.dt === D.float64 && f.shape.length === 1)) return null;
+        const m = f.shape[0];
+        if (m !== ncols && m !== 1) return null;
+        const r = new Float64Array(ncols);
+        for (let c = 0; c < ncols; c++) r[c] = f.data[f.offset + (m === 1 ? 0 : c * f.strides[0])];
+        rows.push(r);
+      }
+      const [fb, fa] = rows;
+      for (let i = 0; i < k; i++) {
+        const f = pts[i] > x1 ? fa : pts[i] < x0 ? fb : null;
+        if (f !== null) od.set(f, i * ncols);
+      }
+    }
+    return out;
+  });
   fn("interp1d_linear_points", (vs: any, xp: any, fp: any, ext: any, be: any, below: any, above: any, shape: any) => {
     for (const a of [xp, fp]) if (!(a instanceof NDArray && Obj.typeOf(a) === A && a.dt === D.float64 && a.shape.length === 1)) return null;
-    if (xp.shape[0] < 2 || fp.shape[0] !== xp.shape[0]) return null;
+    // (more knots than a double counts exactly, a broadcast view's: the Python path, whose lists refuse it)
+    if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null;
     if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
     const k = vs.length, pts = new Float64Array(k);
     for (let i = 0; i < k; i++) {
@@ -7018,7 +7090,7 @@ newBuiltinModule("_numpy", (m) => {
       else {
         let l = 0, h = n;
         while (l < h) {
-          const m = (l + h) >>> 1;
+          const m = l + Math.floor((h - l) / 2);
           if (v < ad[ao + m * as]) h = m;
           else l = m + 1;
         }
