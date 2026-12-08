@@ -1849,6 +1849,8 @@ if (ws) {
       ...(desktopApp ? { reveal: (p: string) => TAURI!.core.invoke("disk_reveal", { path: p }), where: () => boardWsFolder } : {}),
       // (the Storage panel's export: its lazy chunk at the site's root, beside the notebook page)
       exportUrl: (f) => new URL("/" + f, location.href).href,
+      // (a file's preview: the PDF preview's lazy chunk, at the site's root as the export's is)
+      assetUrl: (f) => new URL("/" + f, location.href).href,
       // (and this board's own saves settled first, as settled() waits for them before the page goes elsewhere:
       // what is being written kept, every save made, a refused save said, never a second writer (astra's E1-A5))
       saveOpen: async () => {

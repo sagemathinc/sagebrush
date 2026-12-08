@@ -49,6 +49,17 @@ export function tabStorage(win) {
     removeItem: (k) => { mem.delete(k); real((x) => x.removeItem(k)); },
   };
 }
+// (this origin's storage shared by its tabs (localStorage), where a sign-out is recorded for the project's other tabs,
+//  #6318; null where the browser refuses it: the broadcast alone then reaches the tabs that are open)
+export function sharedStorage(win) {
+  let s = null;
+  try { s = win.localStorage; s?.getItem("sb-cocalc-probe"); } catch { return null; }
+  if (!s) return null;
+  return {
+    getItem: (k) => { try { return s.getItem(k); } catch { return null; } },
+    setItem: (k, v) => { try { s.setItem(k, v); } catch {} },
+  };
+}
 // (the session as the store sees it in M1: the same object, its caps.write false)
 const readOnlyView = (session) => Object.create(session, { caps: { value: Object.freeze({ ...(session.caps ?? {}), write: false }) } });
 
@@ -67,6 +78,7 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
     hub, location: win.location, history: win.history, storage: tabStorage(win),
     fetch, channel: (name) => new win.BroadcastChannel(name), connect: typeof seam?.connect === "function" ? seam.connect : connect,
     openWindow: (url) => win.open(url, "_blank"),
+    shared: sharedStorage(win),
   });
   // (handled by finishCocalcEntry; never an unhandled rejection while the page loads)
   ready.catch(() => {});

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
+import { pretestVm } from "../ci/pretest/vm.mjs";
 
 let failed = 0;
 const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
@@ -245,6 +246,10 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     let since = null, pidAlone = null, arg = null;
     await S.marked(d6, async (st) => { arg = st; since = readFileSync(g, "utf8"); pidAlone = readFileSync(f, "utf8"); }, { pid: 4242, now: () => 1796700000999 });
     ok(arg === 1796700000999, "the measurement is given the run's start, the same moment busy-since holds (Codex on #6070 #1)");
+    let bArg = null;
+    await S.marked(d6, async (st, b) => { bArg = b; }, { pid: 4242, now: () => 1796700000999, steady: () => 5_000_000 });
+    ok(bArg === 5_000_000, "... and the same start on the budget's clock (Codex on #6305: the deadline's origin never passes through the wall clock)");
+    ok(/marked\(state, async \(started, budgetStart\) => .*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")) && /marked\(state, \(started, budgetStart\) => T\.measureTrain\(\{ [^}]*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "... passed on to a PR's run and a train's");
     ok(since === "1796700000\n" && pidAlone === "4242\n" && !existsSync(g), "busy-since holds the run's start in Unix seconds (busy the pid alone, as before), and is gone after it");
     threw = false;
     try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
@@ -341,7 +346,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   ];
   const deleted = [], logs = [], recs = [];
   const vm = { live: async () => vms.filter((v) => !deleted.includes(v.name)), destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
-  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l), record: (o) => recs.push(o), now: () => T0 + 5000 });
+  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l), record: (o) => recs.push(o), now: () => T0 + 5000, sleep: async () => {} });
   ok(JSON.stringify(gone) === JSON.stringify(["pretest-w-5161-mxckl5g0-0", "pretest-w-5161-mxckl5g0-1r"]) && JSON.stringify(deleted) === JSON.stringify(gone),
     `the reap deletes only workers of a run not its own, created before it started (${gone.join(" ")})`);
   ok(!deleted.some((n) => /5225|5300|preflight|9-/.test(n)), "... never one created since, one of its own runs, a preflight VM, one whose run label doesn't match its name, one without the worker label or a run, one without a creation time, or a name that isn't <run>-<shard>");
@@ -351,19 +356,47 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     "... each delete recorded for runs.jsonl with its reason (a failed one isn't)");
   ok(S.measured(recs.map((r) => JSON.stringify(r)).join("\n")).size === 0, "... and a reap record is never read as a measured head");
   let gone2 = false;
-  const n2 = await S.reapOrphans({ live: async () => (gone2 ? [] : [vms[0]]), destroy: async () => { gone2 = true; } }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); } });
+  const n2 = await S.reapOrphans({ live: async () => (gone2 ? [] : [vms[0]]), destroy: async () => { gone2 = true; } }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); }, sleep: async () => {} });
   ok(n2.length === 1, "a record that fails never costs the reap");
   // (Codex on #6070: a delete that returns but leaves the VM running (an operation that ended in INTERNAL_ERROR) is no reap)
   const logs3 = [], recs3 = [];
-  const n3 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: (l) => logs3.push(l), record: (o) => recs3.push(o) });
+  const n3 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: (l) => logs3.push(l), record: (o) => recs3.push(o), sleep: async () => {} });
   ok(n3.length === 0 && recs3.length === 0 && logs3.some((l) => /still listed: left to its lifetime limit/.test(l)), "a delete that returned with the VM still listed is no reap: none counted, no record, said so");
   let first = true;
   const logs4 = [], recs4 = [];
-  const n4 = await S.reapOrphans({ live: async () => { if (first) { first = false; return [vms[0]]; } throw new Error("list 503"); }, destroy: async () => {} }, { started: T0, log: (l) => logs4.push(l), record: (o) => recs4.push(o) });
+  const n4 = await S.reapOrphans({ live: async () => { if (first) { first = false; return [vms[0]]; } throw new Error("list 503"); }, destroy: async () => {} }, { started: T0, log: (l) => logs4.push(l), record: (o) => recs4.push(o), sleep: async () => {} });
+  // (a PENDING delete: the VM is still listed on the first reading after it, gone on the next: one reap, one record)
+  let reads = 0;
+  const recs5 = [], waits5 = [];
+  const n5 = await S.reapOrphans({ live: async () => (reads++ < 2 ? [vms[0]] : []), destroy: async () => {} }, { started: T0, log: () => {}, record: (o) => recs5.push(o), sleep: async (ms) => { waits5.push(ms); } });
+  ok(n5.length === 1 && recs5.length === 1 && JSON.stringify(waits5) === JSON.stringify([S.REAP_CONFIRM_MS]), `a delete still running at the first reading, done at the next: confirmed then, one reap and one record (${n5.length}, waits ${waits5})`);
+  const waits6 = [];
+  await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: () => {}, sleep: async (ms) => { waits6.push(ms); } });
+  ok(waits6.length === S.REAP_CONFIRM_TRIES - 1, `a VM that stays listed is read ${S.REAP_CONFIRM_TRIES} times, then left (${waits6.length} waits)`);
   ok(n4.length === 0 && recs4.length === 0 && logs4.some((l) => /couldn't be read to confirm/.test(l)), "... nor one whose deletion the listing can't confirm");
   let threw = false;
   try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
   ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");
+  // (Codex on #6305, final round: after a PENDING delete, a 200 listing whose worker's zone carries Compute's own
+  //  UNREACHABLE warning (no top-level unreachables) proves nothing: no reap, no record. Through the real live())
+  {
+    const d9 = mkdtempSync(join(tmpdir(), "pretest-reap-unreach-"));
+    try {
+      // (two readings with the worker: the reap's own, and destroy's lookup of its zone; the confirmations after the
+      //  delete have the zone UNREACHABLE)
+      let lists = 0;
+      const inst = { name: "pretest-w-5161-mxckl5g0-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "5161-mxckl5g0" }, creationTimestamp: new Date(T0 - 3_600_000).toISOString() };
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: lists++ < 2 ? { items: { "zones/us-central1-b": { instances: [inst] } } } : { items: { "zones/us-central1-b": { warning: { code: "UNREACHABLE", message: "zone unreachable" } } } } };
+        if (method === "DELETE") return { status: 200, json: { status: "PENDING" } };
+        return { status: 404, json: {} };
+      };
+      const v9 = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d9, "k"), ledger: join(d9, "l.jsonl") });
+      const logs9 = [], recs9 = [];
+      const n9 = await S.reapOrphans(v9, { started: T0, log: (l) => logs9.push(l), record: (o) => recs9.push(o), sleep: async () => {} });
+      ok(n9.length === 0 && recs9.length === 0 && lists === 2 + S.REAP_CONFIRM_TRIES && logs9.some((l) => /couldn't be read to confirm/.test(l)), `a listing with the worker's zone UNREACHABLE confirms no reap: none counted, no record (${n9.length}, ${recs9.length})`);
+    } finally { rmSync(d9, { recursive: true, force: true }); }
+  }
 }
 
 // ---- the unit's start: an earlier marker removed, the reap before the first pass with the start time, and a failed
