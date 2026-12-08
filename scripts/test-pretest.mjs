@@ -520,9 +520,42 @@ runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pr
   const rK = await C.runShard(vmK, { run: "7-k", index: 0, shard: { jobs: ["a"], runs: { a: 1 }, minutes: 5 }, repo: C.REPO, master: M, head: H, tree: T, long: false, deadline: Date.now() + 3_600_000 }, Date.now, () => new Promise(() => {}));
   ok(rK.attempts.every((a) => a.why === "check_rules" && a.detail === "a link's DNS is the metadata address") && rK.final.outcome === "infra" && !vmK.calls.some((c) => c[0] === "exec"),
     `a failed check records which checks failed, runs nothing, and is infra as before (${JSON.stringify(rK.attempts)})`);
+  // (Codex on #6509: boot.sh's gate, run for real with a stub check: a pass after the deadline, or a check that stalls
+  //  past it, is a refusal; a prompt pass is a pass)
+  {
+    const bootSrc = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+    const gate = bootSrc.slice(bootSrc.indexOf("first=\"\" t0="), bootSrc.indexOf("\n", bootSrc.indexOf('echo "pretest-boot: check-rules passed after')) + 1);
+    const dG = mkdtempSync(join(tmpdir(), "pretest-gate-"));
+    try {
+      const go = (stub, secs) => {
+        const sh = join(dG, "check.sh");
+        writeFileSync(sh, `#!/bin/sh\n${stub}\n`, { mode: 0o755 });
+        const script = `set -euo pipefail\ndeadline=$(( $(date +%s) + ${secs} ))\n` + gate.replaceAll("/opt/pretest/check-rules.sh", sh).replaceAll("/run/pretest-check.out", join(dG, "out"));
+        const t0 = Date.now();
+        const r = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 20_000 });
+        return { status: r.status, ms: Date.now() - t0, err: r.stderr };
+      };
+      const quick = go("exit 0", 3), late = go("sleep 4; exit 0", 2), never = go("echo 'check-rules: v4 reject missing' >&2; exit 1", 2);
+      ok(quick.status === 0, `boot gate: a check that passes at once passes (${quick.status})`);
+      ok(late.status === 1 && late.ms < 3500 && /didn't pass in 90 s/.test(late.err), `boot gate: a check still running at the deadline is cut off there and refused, no host key (${late.status}, ${late.ms} ms)`);
+      ok(never.status === 1 && /v4 reject missing/.test(never.err), `boot gate: a check that keeps failing is refused, naming what failed first (${never.status})`);
+    } finally { rmSync(dG, { recursive: true, force: true }); }
+  }
+  // (Codex on #6509: the failed checks' names reach the saved record, per attempt)
+  {
+    const vmR = fakeVm({ check: () => false, fetch: () => greenResult });
+    const real = vmR.check;
+    let k = 0;
+    vmR.check = async (name, o) => { o?.onItems?.([k++ === 0 ? "v4 reject missing" : "v6 reject missing"]); return real.call(vmR, name, o); };
+    const line = await C.measurePr(vmR, { pr: 7, master: M, head: H, tree: T, shards: [{ jobs: ["a"], runs: { a: 1 }, minutes: 5, weight: 5 }], repo: C.REPO, long: false, run: "7-q" }, Date.now, () => new Promise(() => {}));
+    const saved = JSON.parse(JSON.stringify(C.recorded(line)));
+    ok(JSON.stringify(saved.shards[0].attempts.map((a) => a.checks_failed)) === JSON.stringify([["v4 reject missing"], ["v6 reject missing"]]), `the saved record names each attempt's failed checks (${JSON.stringify(saved.shards[0].attempts)})`);
+  }
+  // (check-rules.sh: a resolver query that fails is itself a failure, named (Codex's backlog on #6509))
+  ok(/if dns=\$\(resolvectl dns 2>\/dev\/null\); then[\s\S]*else\n  no "resolver query failed"\nfi/.test(readFileSync(join(root, "ci", "pretest", "image", "check-rules.sh"), "utf8")), "check-rules.sh: a resolver that can't be queried fails the check");
   const boot = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
-  const gateAt = boot.indexOf("why=$(/opt/pretest/check-rules.sh 2>&1)"), keyAt = boot.indexOf("guest-attributes/pretest/hostkey");
-  ok(gateAt > 0 && keyAt > gateAt && /\[ "\$passed" = 1 \] \|\| \{.*no host key" >&2; exit 1; \}/.test(boot) && /while \[ "\$\(date \+%s\)" -lt "\$deadline" \]; do\n  if why=\$\(\/opt\/pretest\/check-rules\.sh/.test(boot),
+  const gateAt = boot.indexOf('timeout -k 2 "$left" /opt/pretest/check-rules.sh'), keyAt = boot.indexOf("guest-attributes/pretest/hostkey");
+  ok(gateAt > 0 && keyAt > gateAt && /\[ "\$passed" = 1 \] \|\| \{.*no host key" >&2; exit 1; \}/.test(boot) && /&& \[ "\$\(date \+%s\)" -lt "\$deadline" \]; then passed=1/.test(boot),
     "boot.sh runs the full rule check before it publishes the host key, within the 90 s, and publishes nothing when it doesn't pass");
 }
 

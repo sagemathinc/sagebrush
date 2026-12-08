@@ -24,7 +24,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { clean } from "./vm.mjs";
+import { CHECK_ITEMS, clean } from "./vm.mjs";
 import { boundTail, ENGINE_USERS, redact, redactLine, TAIL_LINES, TAIL_JOB_MAX, TAIL_JOBS, TAIL_ALL_MAX } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -447,7 +447,9 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
-    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
+    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}),
+      // (which rule checks failed: check-rules.sh's own fixed names, allowlisted twice, so they go in the record (Codex on #6509))
+      ...(a.why === "check_rules" && typeof a.detail === "string" && a.detail ? { checks_failed: a.detail.split("; ").filter((x) => CHECK_ITEMS.includes(x)) } : {}) })) })),
     jobs, seconds,
     // (a run its budget stopped says so, with the budget: the reap and its reason in runs.jsonl)
     ...(results.some((r) => r.final.why === "run_budget") ? { why: "run_budget", budget_minutes: RUN_BUDGET_MIN } : {}),

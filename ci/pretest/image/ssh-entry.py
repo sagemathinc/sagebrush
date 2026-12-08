@@ -12,7 +12,7 @@ NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 DIR = "/var/lib/pretest"
 PR_UID = 2000
 CHECK_ITEMS = {"check-rules: " + x for x in (
-    "v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
+    "resolver query failed", "v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
     "resolv.conf isn't the stub", "resolv.conf names the metadata address", "a link's DNS is the metadata address",
     "resolved.conf isn't root's")}
 

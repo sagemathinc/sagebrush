@@ -58,9 +58,14 @@ done
 #  sec2, Dec 8)
 first="" t0=$(date +%s) passed=0
 while [ "$(date +%s)" -lt "$deadline" ]; do
-  if why=$(/opt/pretest/check-rules.sh 2>&1); then passed=1; break; fi
-  [ -n "$first" ] || first=$(printf '%s' "$why" | tr '\n' ';' | cut -c1-300)
-  sleep 2
+  # (each run bounded by what's left of the 90 s, and a pass counts only if it ended before the deadline (Codex on #6509))
+  left=$(( deadline - $(date +%s) ))
+  [ "$left" -gt 0 ] || break
+  # (its output to a file, not a pipe: a child the check left behind can't hold the wait open past the deadline)
+  if timeout -k 2 "$left" /opt/pretest/check-rules.sh > /run/pretest-check.out 2>&1 && [ "$(date +%s)" -lt "$deadline" ]; then passed=1; break; fi
+  [ -n "$first" ] || first=$(tr '\n' ';' < /run/pretest-check.out | cut -c1-300)
+  # (the pause between tries, never past the deadline)
+  left=$(( deadline - $(date +%s) )); [ "$left" -gt 0 ] && sleep $(( left < 2 ? left : 2 ))
 done
 [ "$passed" = 1 ] || { echo "pretest-boot: check-rules didn't pass in 90 s (${first:-no output}): no host key" >&2; exit 1; }
 echo "pretest-boot: check-rules passed after $(( $(date +%s) - t0 )) s${first:+ (failing first: $first)}"

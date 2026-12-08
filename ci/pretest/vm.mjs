@@ -89,7 +89,7 @@ const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
 export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
 
 // (check-rules.sh's own names for its checks, as ssh-entry.py relays them: nothing else is believed)
-export const CHECK_ITEMS = Object.freeze(["v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
+export const CHECK_ITEMS = Object.freeze(["resolver query failed", "v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
   "resolv.conf isn't the stub", "resolv.conf names the metadata address", "a link's DNS is the metadata address", "resolved.conf isn't root's"]);
 export const checkItems = (out) => [...new Set(String(out ?? "").split("\n").map((l) => l.replace(/^check-rules: /, "").trim()).filter((l) => CHECK_ITEMS.includes(l)))];
 export class VmError extends Error {
@@ -431,7 +431,8 @@ export function pretestVm(opts = {}) {
   async function check(name, { onItems = null } = {}) {
     const v = vms.get(name);
     if (!v?.ip) return false;
-    const r = await run("ssh", sshArgs(v, ["check"]), 60_000);
+    // (its stdout read, at most 4 KB: the failed checks' names, which ssh-entry.py relays (Codex on #6509: ignored before))
+    const r = await run("ssh", sshArgs(v, ["check"]), 60_000, { maxOut: 4096 });
     if (r.code === 0 && !r.timedOut) return true;
     try { onItems?.(checkItems(r.out)); } catch { /* (a record never changes the check's answer) */ }
     return false;
