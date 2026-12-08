@@ -38,12 +38,13 @@ const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "u
 function readPr(n) {
   const p = gh(`repos/${repo}/pulls/${n}`);
   const files = [];
-  for (let page = 1; page <= 3; page++) {
+  // (all of them: GitHub lists up to 3,000 of a pull request's files, 100 a page)
+  for (let page = 1; page <= 30; page++) {
     const f = gh(`repos/${repo}/pulls/${n}/files?per_page=100&page=${page}`);
     files.push(...f.map((x) => ({ filename: x.filename, additions: x.additions, deletions: x.deletions })));
     if (f.length < 100) break;
   }
-  return { number: p.number, title: p.title, body: p.body ?? "", merged_at: p.merged_at, merge_sha: p.merge_commit_sha, files, filesCapped: files.length >= 300 };
+  return { number: p.number, title: p.title, body: p.body ?? "", merged_at: p.merged_at, merge_sha: p.merge_commit_sha, files, filesCapped: files.length >= 3000 };
 }
 
 /** One fresh model run: its answer's text, and its token use (added into `usage`). */

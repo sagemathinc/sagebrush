@@ -33,6 +33,10 @@ for (const [bad, what] of [[{ ...good, headline: 7 }, "a number headline"], [{ .
   ok(validate(bad).length > 0, `refused: ${what}`);
 }
 ok(sentences("Use `np.linalg.solve(a. b)` now. Then `x.y`.") === 2 && sentences("") === 0, "inline code isn't counted for sentences");
+ok(validate({ ...good, summary: "`a.b` works. `c.d` too. `e.f` also. `g.h` as well." }).length > 0, "four sentences that begin with inline code: refused");
+ok(validate({ ...good, summary: "Plots in more formats, e.g. SVG, e.g. PDF and e.g. PNG, all at once." }).length === 0, "one sentence with e.g. three times: passes");
+ok(validate({ headline: "Faster builds", summary: "", tags: ["internal"], audience: "internal" }).length > 0, "an empty summary from a model: refused (the fallback's alone)");
+ok(validate({ ...good, headline: ["a"] }).length > 0 && validate({ ...good, summary: true }).length > 0, "an array headline, a boolean summary: refused");
 
 // the gate: each kind of word it keeps out
 // (the handle and the path are put together here, so this file holds neither: the repository's public-text check)
@@ -40,12 +44,13 @@ const handle = "@sagebrush-" + "tes" + "ts5", agent = "tes" + "ts5", path = "/ho
 for (const [text, what] of [["Reviewed by " + handle, "handle"], ["Thanks to " + agent + " for the check", "agent"], ["Codex found it", "codex"],
   ["After the final round", "round"], ["A carry from the earlier head", "carry"], ["The SIZE lane passed", "lane"], ["SEC CLEAR", "verdict"],
   ["For the Q4L-R course", "code name"], ["Fixes K9T labs", "code name"], ["See PR #6339", "pr"], ["In " + path, "path"],
-  ["Fixed after CI failed", "CI"], ["Found in code review", "review"], ["Thanks @9lives", "a digit-led handle"], ["Carry over from the earlier check", "carry"]]) {
+  ["Fixed after CI failed", "CI"], ["Found in code review", "review"], ["Thanks @9lives", "a digit-led handle"], ["Fixes for pull requests", "plural"], ["The reviewers approved this change", "reviewers"], ["Carry over from the earlier check", "carry"]]) {
   ok(gate({ headline: "x", summary: text }).length > 0, `the gate keeps out ${what}: ${JSON.stringify(text)}`);
 }
 ok(gate(good).length === 0, "an ordinary note passes the gate");
 ok(gate({ headline: "Fix for Acme University's course", summary: "" }, ["Acme University"]).length > 0, "a private name, given from outside the repository, is kept out");
 ok(gate({ headline: "Lists display carrying their names", summary: "The clear button is back." }).length === 0, "ordinary words that contain a banned one (carrying, clear) pass");
+ok(gate({ headline: "Plots carry their labels into the export", summary: "Each animation lane has its own controls." }).length === 0, "carry and lane in their ordinary senses pass");
 ok(gate({ headline: "Carry units through matrix products", summary: "Units carry over to the result, and 1/2 stays exact." }).length === 0, "carry in its ordinary sense, and a fraction, pass");
 ok(fallback(["Internal change"]).headline !== "Internal change" && gate(fallback(["Internal change"]), ["Internal change"]).length === 0, "the fallback itself passes the gate, even when a private name matches its first wording");
 const blocked = ["Internal change", "Internal update", "Maintenance", "Update"];

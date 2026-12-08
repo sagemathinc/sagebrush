@@ -22,10 +22,10 @@ const BANNED = [
   [/\b(?:codex|rlead|numeric-lead)\b/i, "a reviewer's name"],
   [/\bround (?:[12]|one|two)\b|\bfinal round\b/i, "review rounds"],
   [/\bcarr(?:y|ies|ied)\b(?=\s+(?:from|at|check|over from|for the (?:review|head)))|\bcarry[- ]check\b/i, "a review carry"],
-  [/\blanes?\b/i, "a review lane"],
+  [/\b(?:size|sec|security|tests|correctness|review|merge|coordinator)\s+lanes?\b|\blanes?\s+(?:check|verdict|review|passed|cleared)\b/i, "a review lane"],
   [/\b(?:SEC|TESTS|HOLD|CLEAR)\b/, "review verdicts"],
   [/\b(?:Q4L|K9T)(?:-[A-Z0-9]+)?\b/i, "a customer's code name"],
-  [/\bthis PR\b|\bpull request\b|\bPR #?\d+/i, "talk of pull requests"],
+  [/\bthis PR\b|\bpull requests?\b|\bPRs?\b/i, "talk of pull requests"],
   [/\bCI\b|\bcode review\b|\breviewers?\b/i, "talk of CI or review"],
   [/(?:^|[\s(`'"])\/[A-Za-z0-9._-]+\/[A-Za-z0-9._\/-]*/, "an absolute path"],
   [new RegExp(PUBLIC_TEXT, "i"), "a path or name the repository never shows"],
@@ -45,7 +45,8 @@ export function validate(note) {
     if (headline.length > LIMITS.headlineChars) p.push(`the headline is over ${LIMITS.headlineChars} characters`);
     if (/\.\s*$/.test(headline)) p.push("the headline ends with a full stop");
   }
-  if (typeof summary !== "string" || (audience === "user" && !summary.trim())) p.push("no summary (a string)");
+  // (an empty summary is the fallback's alone: an internal note headed with one of its wordings)
+  if (typeof summary !== "string" || (!summary.trim() && !(audience === "internal" && FALLBACKS.includes(headline)))) p.push("no summary (a string)");
   else {
     if (summary.length > LIMITS.summaryChars) p.push(`the summary is over ${LIMITS.summaryChars} characters`);
     if (sentences(summary) > LIMITS.summarySentences) p.push(`the summary is over ${LIMITS.summarySentences} sentences`);
@@ -66,7 +67,8 @@ export function validate(note) {
 /** How many sentences: inline code counted as one word (its dots aren't full stops), then each full stop, question
  * or exclamation mark followed by a space or the end. */
 export function sentences(text) {
-  const t = text.replace(/`[^`]*`/g, "x").trim();
+  // (and a common abbreviation's dots aren't either: e.g., i.e., etc., vs., cf.)
+  const t = text.replace(/`[^`]*`/g, "x").replace(/\b(?:e\.g|i\.e|etc|vs|cf)\./gi, "x").trim();
   return t ? t.split(/(?<=[.!?])\s+(?=\S)/).length : 0;
 }
 
@@ -80,10 +82,12 @@ export function gate(note, extra = []) {
   return [...new Set(found)];
 }
 
+export const FALLBACKS = ["Internal change", "Internal update", "Maintenance", "Update"];
+
 /** The note when nothing better passes: an internal change, said as such (the first wording the gate lets through);
  * null when the gate lets none through, so that no note is written. */
 export function fallback(extra = []) {
-  for (const headline of ["Internal change", "Internal update", "Maintenance", "Update"]) {
+  for (const headline of FALLBACKS) {
     const note = { headline, summary: "", tags: ["internal"], audience: "internal" };
     if (!gate(note, extra).length) return note;
   }
