@@ -469,7 +469,7 @@
 @media (max-width: 399.98px) {
   [data-sbb=top] { gap: 3px; padding-right: 8px; }
   .sbb-wide { display: none; }
-  [data-sbb=home] { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -6px 0; }
+  [data-sbb=home] { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; min-height: 44px; margin: -6px 0; }
   [data-sbb=fit] { display: none; }
   [data-sbb=top] > [data-sbb=runpaused] { white-space: nowrap; padding-left: 5px; padding-right: 5px; }
   :where(.sbb, .sbb-layer) .menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
