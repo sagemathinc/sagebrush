@@ -445,7 +445,9 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
 // (widgets_changed) keep their values.
 export function interactNote(spec: any): string {
   const q = (s: string) => "'" + s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n") + "'";
-  const num = (x: any, ints: boolean) => (ints ? String(Math.round(+x)) : String(+(+x).toPrecision(6)));
+  // (an integer's digits all written, as Python writes a float's integer value: String(2**60) is 1152921504606847000)
+  const int = (x: number) => (Number.isFinite(x) && Math.abs(x) >= 2 ** 53 ? BigInt(x).toString() : String(x));
+  const num = (x: any, ints: boolean) => (ints ? int(Math.round(+x)) : String(+(+x).toPrecision(6)));
   const text = (c: any): string | null => {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);

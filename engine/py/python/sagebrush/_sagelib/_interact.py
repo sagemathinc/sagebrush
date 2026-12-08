@@ -74,18 +74,16 @@ class Control:
 
 
 def _wide(n):
-    """Whether the integer n is past what a float holds exactly (its float differs, or there is none).
+    """Whether the integer n is past 2^53, where a float, and so the page's number, no longer stands for it digit for
+    digit (2^60 is a float, but JavaScript writes it 1152921504606847000).
 
     EXAMPLES::
 
         sage: from _interact import _wide  # sagebrush only
-        sage: _wide(2^53), _wide(2^53 + 1), _wide(10^400)  # sagebrush only
-        (False, True, True)
+        sage: _wide(2^53), _wide(2^53 + 1), _wide(2^60), _wide(-2^60), _wide(10^400)  # sagebrush only
+        (False, True, True, True, True)
     """
-    try:
-        return float(n) != n
-    except OverflowError:
-        return True
+    return abs(int(n)) > 2**53
 
 
 class _Slider(Control):
@@ -699,8 +697,8 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         s = c.spec()
         s["name"] = name
         s["label"] = c.label if c.label is not None else name
-        # (an integer slider's default past a float's 53 bits: its exact digits too, as the function gets it, for the
-        # Jupyter kernel's note; the page's numbers stay floats)
+        # (an integer slider's default past 2^53: its exact digits too, as the function gets it, for the Jupyter
+        # kernel's note; the page's numbers stay floats)
         if s.get("ints"):
             v = c._initial()
             vs = v if isinstance(v, tuple) else (v,)

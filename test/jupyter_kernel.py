@@ -192,6 +192,14 @@ out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: an integer default past 2^53 shown exactly", r["status"] == "ok" and out ==
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so big ran once with its default values: "
       "b=9007199254740993, r=(9007199254740993, 1152921504606846975)]\n9007199254740993 (9007199254740993, 1152921504606846975)\n", (r["status"], out))
+# (past 2^53 even where a float holds the value exactly: 2^60, -2^60 and a range of two such ends, written digit for
+# digit as the function gets them, never as JavaScript writes the float)
+r, m = run(kc, "@interact\ndef exact(a=slider(2^60, 2^60 + 256, 1, 2^60), n=slider(-2^60, 0, 1, -2^60), r=range_slider(0, 2^61, 1, (2^60, 2^60 + 256))):\n    print(a, n, r)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: integer defaults past 2^53 that floats hold exactly shown digit for digit", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so exact ran once with its default values: "
+      "a=1152921504606846976, n=-1152921504606846976, r=(1152921504606846976, 1152921504606847232)]\n"
+      "1152921504606846976 -1152921504606846976 (1152921504606846976, 1152921504606847232)\n", (r["status"], out))
 # (past 12 values, the rest counted; a button there is not one of them)
 r, m = run(kc, "from _interact import button\ninteract(lambda **kw: None, **{**{'c%d' % i: True for i in range(12)}, 'go': button('Go'), 'c12': True})")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
