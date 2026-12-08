@@ -2215,10 +2215,10 @@ export function createNotebook(root, opts = {}) {
     if (!files.length) return;
     if (!(e.type === "paste" && dt.getData("text/plain"))) { e.preventDefault(); e.stopPropagation(); }
     // (a paste's screen scale, read when it is made: a screenshot has that many pixels per CSS pixel; a dropped file
-    //  isn't a screenshot of this screen and keeps its pixel size)
-    void addImages(cell, files, e.type === "paste" ? (window.devicePixelRatio || 1) : 1);
+    //  isn't a screenshot of this screen and keeps its pixel size: null)
+    void addImages(cell, files, e.type === "paste" ? (window.devicePixelRatio || 1) : null);
   }
-  async function addImages(cell, files, scale = 1) {
+  async function addImages(cell, files, scale = null) {
     if (files.length > IMAGES_AT_ONCE) return images.say(IMAGE_COPY.tooMany);
     const lines = [];
     // (the cell pasted into still shown, still Markdown: another document loaded takes it out of the page)
@@ -2249,13 +2249,15 @@ export function createNotebook(root, opts = {}) {
   // pixel width over that scale, so a screenshot shows at the size it was copied at on any screen (on a 2x screen it
   // has twice the pixels of what was seen). Jupyter takes that form too. The width is read from the file's header,
   // never decoded (so the decode limits hold and pastes keep their order); a header that can't be read keeps the
-  // plain form. (The pasted bytes don't say which screen they were captured on: a 1x screenshot pasted on a 2x screen
-  // shows at half its size, inherent to this rule, as the coordinator ruled; a PNG's pHYs density, which could tell,
-  // rarely survives the clipboard.)
+  // plain form. A pasted PNG whose density says it was taken at 2x, 3x or 4x (pngScale) is scaled by that when it's
+  // more than the screen's: a Retina screenshot pasted on a 1x screen shows at the size it was copied at too. (Without
+  // that, the pasted bytes don't say which screen they were captured on: a 1x screenshot pasted on a 2x screen shows
+  // at half its size, inherent to this rule, as the coordinator ruled.) A dropped file (scale null) keeps its size.
   function imageLine(name, path, bytes, scale) {
+    const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+    const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
+    if (scale !== null) scale = Math.max(scale, type === "image/png" ? pngScale(bytes) : 1);
     if (scale > 1) {
-      const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-      const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
       // (a size only for a picture whose bytes reach its format's end: one cut short keeps the plain form, its drawn
       //  size not to be counted on (a PNG cut after its header shows at 0 x 0; one cut in its data at its full size,
       //  part blank); bytes after the end, as a phone's motion photo's video, change nothing)
@@ -2265,6 +2267,22 @@ export function createNotebook(root, opts = {}) {
       if (w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(w / scale))}">`;
     }
     return `![image](attachment:${name})`;
+  }
+  // The screen scale a PNG's density (its pHYs chunk, before its image data) says it was captured at: 2, 3 or 4 for
+  // exactly 144, 216 or 288 dots per inch (72 a scale, as macOS writes a Retina screenshot's), its unit meters, the
+  // same both ways; else 1 (none, 72 dpi, Windows' 96, a density not of a screen).
+  function pngScale(b) {
+    const u32 = (i) => b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
+    for (let i = 8; i + 8 <= b.length; ) {
+      const len = u32(i), t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      if (t === "IDAT" || t === "IEND") break;
+      if (t === "pHYs" && len === 9 && i + 17 <= b.length) {
+        const x = u32(i + 8), dpi = Math.round(x * 0.0254);
+        return x === u32(i + 12) && b[i + 16] === 1 && [144, 216, 288].includes(dpi) ? dpi / 72 : 1;
+      }
+      i += 12 + len;
+    }
+    return 1;
   }
   // Whether a picture's bytes reach its format's end, read from its structure without decoding it (anything after
   // the end allowed, as browsers allow it): a PNG's chunks, by their lengths, to IEND; a JPEG's segments to its scan,
