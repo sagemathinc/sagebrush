@@ -12,6 +12,8 @@
 //   parseAppVersion(x), appStampText(v) -> the app's version, checked as strictly, and its line.
 // The stamp names the Worker that answered; it is not an attestation of what was built.
 
+import { deployFor, deployedText, parseDeploys } from "./deploys.ts";
+
 export interface SiteVersion {
   core: string;
   n: number;
@@ -103,6 +105,27 @@ export async function mountVersionStamp(el: HTMLElement | null, fetchImpl: typeo
     el.textContent = stampText(v);
     el.title = `core ${v.core}, release n${v.n}, built ${v.built}`;
     el.hidden = false;
+    await linkDeploy(el, v, fetchImpl);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The stamp, once shown, says when its build was deployed (in the reader's time) and links to "What changed"
+ * (/changes, web/changes.ts), from /deploys.json; without that file, or the build in it, the stamp stays as it is. */
+export async function linkDeploy(el: HTMLElement, v: SiteVersion, fetchImpl: typeof fetch = fetch, now: Date = new Date()): Promise<boolean> {
+  try {
+    const res = await fetchImpl("/deploys.json", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!res.ok) return false;
+    const deploys = parseDeploys(await res.json());
+    if (!deploys) return false;
+    const d = deployFor(deploys, v);
+    const a = el.ownerDocument.createElement("a");
+    a.href = "/changes";
+    a.textContent = d ? `core ${v.core.slice(0, 8)} · cloud n${v.n} · ${deployedText(d.at, now)}` : stampText(v);
+    a.title = (d ? `deployed ${d.at}; ` : "") + "what changed in each deploy";
+    el.replaceChildren(a);
     return true;
   } catch {
     return false;
