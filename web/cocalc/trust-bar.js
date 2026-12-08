@@ -147,6 +147,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
       await d.discardAll();
       await clearLocal();
+      // (and again after the history went: a draft another tab or notebook kept meanwhile goes too, as chosen)
+      await d.discardAll();
       await session.signOut();
     } catch (e) {
       if (!gone) {

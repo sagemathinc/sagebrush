@@ -141,7 +141,8 @@ export class Drafts {
    *  user chose it. Returns how many were deleted. */
   async discardAll() {
     let n = 0;
-    for (const key of await this.kv.keys(PREFIX)) { await this.kv.del(key); n++; }
+    // (each deletion counted only by the call that found the entry there: two at once count it once)
+    for (const key of await this.kv.keys(PREFIX)) await update(this.kv, key, (e) => (e === undefined || e === null ? undefined : (n++, null)));
     return n;
   }
 }

@@ -348,6 +348,27 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   ok(!discard.hidden, "an archived project offers it");
 }
 
+// (Codex at 7b99dffc) a draft written while the history is deleted is discarded too; drafts go before the history;
+// two discards at once count each entry once
+{
+  const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+  let draftsWhenHistory = -1;
+  const clearLocal = async () => { draftsWhenHistory = kv.m.size; await kv.put(draftKey("p", "hw/b.ipynb", "t2"), { kind: "draft", doc: { cells: [] }, baseSha: "y", editGen: 1, time: NOW }); };
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal, root, doc });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved");
+  await discard.onclick(); await discard.onclick();
+  ok(draftsWhenHistory === 0, "the drafts are discarded before the history is deleted");
+  ok(kv.m.size === 0 && h.calls.includes("signOut"), "a draft another notebook kept while the history went is discarded too, then signed out");
+  const kv2 = memKv();
+  kv2.update = async (k, f) => { const r = f(kv2.m.get(k)); if (r === null) kv2.m.delete(k); else if (r !== undefined) kv2.m.set(k, r); };
+  await kv2.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+  const [n1, n2] = await Promise.all([originDrafts(kv2).discardAll(), originDrafts(kv2).discardAll()]);
+  ok(n1 + n2 === 1 && kv2.m.size === 0, `two discards at once count the one entry once (${n1} + ${n2})`);
+}
+
 await settle();
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
 process.exit(fails.length ? 1 : 0);
