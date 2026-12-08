@@ -34,6 +34,9 @@ Copyright (c) 2001 Python Software Foundation. See
   error object and character data buffering, ported to Python over the parser described under libexpat below.
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
+- `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, `get_annotations`,
+  `call_annotate_function` and their helpers), changed (the PSF License's clause 3 on derivative works): without
+  what needs the `ast` module or a function's code object, each change marked.
 - `lib/dataclasses.py`: CPython 3.14's `Lib/dataclasses.py`, changed (the PSF License's clause 3 on derivative
   works): with `slots=True`, a method's `__class__` cell comes from `sys._sagebrush_class_cell`, as Sagebrush's
   functions list no `co_freevars` or `__closure__`.

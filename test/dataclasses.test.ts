@@ -85,13 +85,24 @@ class A:
         return inner
     @staticmethod
     def st(): return 2
+    def text(self): return '$cc0'
+    lam = lambda self: super().__repr__()
 cell = sys._sagebrush_class_cell(A.sup)
 print(type(cell).__name__, cell.cell_contents is A)
 print(sys._sagebrush_class_cell(A.named) is cell, sys._sagebrush_class_cell(A.outer) is cell, sys._sagebrush_class_cell(A().outer()) is cell)
 print(sys._sagebrush_class_cell(A.plain), sys._sagebrush_class_cell(A.__dict__["st"].__func__), sys._sagebrush_class_cell(len), sys._sagebrush_class_cell(3))
+print(sys._sagebrush_class_cell(A.text), sys._sagebrush_class_cell(A.lam) is cell)
+def make():
+    __class__ = int
+    def inner(): return __class__
+    return inner
+c2 = sys._sagebrush_class_cell(make())
+print(c2.cell_contents is int, type(c2).__name__)
+c2.cell_contents = str
+print(make.__name__, c2.cell_contents is str)
 def top(): return 1
 print(sys._sagebrush_class_cell(top))
 `),
-    "cell True\nTrue True True\nNone None None None\nNone\n",
+    "cell True\nTrue True True\nNone None None None\nNone True\nTrue cell\nmake True\nNone\n",
   );
 });

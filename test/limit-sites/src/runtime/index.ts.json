@@ -4,6 +4,16 @@
   "owner": "the display formatters (agents UI)",
   "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
  },
+ "src/runtime/index.ts :: interrupted :: annotateNoString: (): never => raise(T.NotImplementedError), #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "Python's annotate protocol (PEP 649/749): an __annotate__ or ForwardRef.evaluate refuses a format it doesn't give (NotImplementedError); CPython's ValueError for an unknown format; no annotation text where unparse can't write one (STRING falls back). Refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: interrupted :: return raise(T.NotImplementedError); #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "Python's annotate protocol (PEP 649/749): an __annotate__ or ForwardRef.evaluate refuses a format it doesn't give (NotImplementedError); CPython's ValueError for an unknown format; no annotation text where unparse can't write one (STRING falls back). Refuses nothing of Sagebrush's"
+ },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",

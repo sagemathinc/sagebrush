@@ -557,6 +557,21 @@ newBuiltinModule("sys", (m) => {
   // a function's class cell (types.CellType), the one its __class__ and zero-argument super() read, or None:
   // CPython's free __class__ in co_freevars and __closure__, which Sagebrush's functions don't list
   // (lib/dataclasses.py, slots=True)
+  // an __annotate__ called for FORWARDREF or STRING as annotationlib calls it: a compiled one then gives them itself
+  // (src/emit.ts annotateFn), where called directly it refuses them, as CPython's does
+  // (its result, and whether a compiled __annotate__ gave that format itself)
+  m._sagebrush_annotate = builtin((f: any, format: any) => {
+    const was = Ty.annotateState.extended, served = Ty.annotateState.served;
+    Ty.annotateState.extended = f;
+    Ty.annotateState.served = false;
+    try {
+      const r = callObj(f, [format]);
+      return tuple([r, Ty.annotateState.served]);
+    } finally {
+      Ty.annotateState.extended = was;
+      Ty.annotateState.served = served;
+    }
+  }, "_sagebrush_annotate");
   m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;
@@ -626,6 +641,8 @@ newBuiltinModule("sys", (m) => {
   // does before it makes the class again with __slots__)
   fn(m, "_clear_type_descriptors", (t: any) => {
     if (!isType(t)) raise(T.TypeError, `_clear_type_descriptors() argument must be type, not ${typeName(t)}`);
+    // (a builtin type, object's among them, as CPython's: immutable)
+    if ((t as any).$heap !== true) raise(T.TypeError, "argument is immutable");
     t.$dict.delete("__dict__");
     t.$dict.delete("__weakref__");
     // (and the __dict__ descriptor the class's __dict__ view shows for the first class giving a __dict__: types.ts)
