@@ -22,8 +22,8 @@ const FACADES = ["matplotlib", "mpl_toolkits", "numpy", "plotly", "scipy", "seab
 const OWN_MISS = ["seaborn"];
 const OTHER: Record<string, string[]> = {
   // (CPython's standard library, written or kept for Sagebrush: not a library it stands in for)
-  stdlib: ["abc", "annotationlib", "base64", "bisect", "calendar", "codecs", "collections", "colorsys", "contextlib", "copy", "copyreg", "csv", "ctypes",
-    "dataclasses", "datetime", "decimal", "difflib", "encodings", "enum", "errno", "fnmatch", "fractions", "functools", "genericpath", "glob", "hashlib",
+  stdlib: ["abc", "annotationlib", "base64", "bisect", "calendar", "codecs", "collections", "colorsys", "compression", "contextlib", "copy", "copyreg", "csv", "ctypes",
+    "dataclasses", "datetime", "decimal", "difflib", "encodings", "enum", "errno", "fnmatch", "fractions", "functools", "genericpath", "glob", "gzip", "hashlib",
     "heapq", "hmac", "html", "importlib", "inspect", "io", "ipaddress", "itertools", "json", "keyword", "locale", "logging", "ntpath", "numbers",
     "operator", "pathlib", "pickle", "platform", "posixpath", "pprint", "pyexpat", "random", "reprlib", "shutil", "ssl", "stat",
     "statistics", "string", "tempfile", "textwrap", "threading", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zoneinfo"],
