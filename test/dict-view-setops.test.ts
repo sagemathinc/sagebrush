@@ -24,3 +24,43 @@ test("dict_view_setops_cases.out is what CPython 3.14.10 prints", (t) => {
   if (v !== "3.14.10") return t.skip(`python3 is ${v}, not the recording's 3.14.10`);
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), readFileSync(OUT, "utf8"));
 });
+
+// (a Python program in a worker, Stop (the shared interrupt flag) set after ms: the last line of its traceback, or
+// "finished"; as test/file-once.test.ts's)
+function stopAfter(code: string, ms: number): Promise<string> {
+  const { Worker } = require("node:worker_threads");
+  const w = new Worker(
+    `
+    const { parentPort, workerData } = require("node:worker_threads");
+    const c = require(workerData.dist + "/src/compile.js");
+    Promise.resolve(c.initParser && c.initParser()).then(() => {
+      c.R.importModule("sys").path.push(c.libDir());
+      parentPort.postMessage({ intr: c.R.INTR.buffer });
+      try {
+        c.execModule(workerData.code, "<test>", "__main__");
+        parentPort.postMessage({ done: "finished" });
+      } catch (e) {
+        parentPort.postMessage({ done: c.R.formatException(e).trim().split("\\n").pop() });
+      }
+    });
+    `,
+    { eval: true, workerData: { dist: __dirname + "/..", code } },
+  );
+  return new Promise((resolve, reject) => {
+    let stop: any;
+    const timer = setTimeout(() => (w.terminate(), resolve("not interrupted")), ms + 60000);
+    w.on("message", (m: any) => {
+      if (m.intr) stop = setTimeout(() => Atomics.store(new Int32Array(m.intr), 0, 1), ms);
+      if (m.done) (clearTimeout(timer), clearTimeout(stop), w.terminate(), resolve(m.done));
+    });
+    w.on("error", reject);
+  });
+}
+
+// (a long walk of the other operand polls Stop, as CPython's checks its interrupts: & on either side, and a
+// reflected | building its set)
+for (const code of ["{0: 0}.keys() & range(10 ** 9)", "range(10 ** 9) & {0: 0}.keys()", "range(10 ** 9) | {0: 0}.keys()"]) {
+  test(`Stop interrupts ${code}`, async () => {
+    assert.equal(await stopAfter(`r = ${code}`, 300), "KeyboardInterrupt");
+  });
+}

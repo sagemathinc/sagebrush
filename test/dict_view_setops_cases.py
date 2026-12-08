@@ -59,3 +59,59 @@ show("K & big keys", lambda: K & dict.fromkeys(range(10)).keys())
 show("I & odd", lambda: I & [(1, "a"), (1,), "ab", (3, "b", 0), [5, "c"]])
 show("odd & I", lambda: [(1, "a"), 7, (5, "c")] & I)
 show("I & [[1]]", lambda: I & [[1], (3, "b")])
+print("== review round 1")
+calls = []
+
+
+class Logged:
+    def __hash__(self):
+        calls.append(1)
+        return 0
+
+    def __eq__(self, other):
+        return self is other
+
+
+obj = Logged()
+s = {obj}
+for label, f in (("K & s", lambda: {0: 0}.keys() & s), ("s & K", lambda: s & {0: 0}.keys()), ("s | K", lambda: s | {0: 0}.keys()),
+                 ("s - K", lambda: s - {0: 0}.keys()), ("s ^ K", lambda: s ^ {0: 0}.keys())):
+    calls.clear()
+    r = f()
+    print(label, len(r), len(calls))
+show("K & {True}", lambda: [type(x).__name__ for x in {1: 0}.keys() & {True}])
+show("{True} & K", lambda: [type(x).__name__ for x in {True} & {1: 0}.keys()])
+show("I & {(True, a)}", lambda: [type(x[0]).__name__ for x in {1: "a"}.items() & {(True, "a"), (2, "b")}])
+
+
+class L(list):
+    def __iter__(self):
+        return iter([2])
+
+
+class T(tuple):
+    def __iter__(self):
+        return iter([2])
+
+
+class SS(set):
+    def __iter__(self):
+        return iter([2, 2, 3])
+
+
+class FS(frozenset):
+    def __iter__(self):
+        return iter([2, 2, 3])
+
+
+k3, k2 = {3: 0}.keys(), {2: 0}.keys()
+for name, left, k in (("L", L([1]), k3), ("T", T([1]), k3), ("SS", SS({1}), k2), ("FS", FS({1}), k2)):
+    show(f"{name} | k", lambda: left | k)
+    show(f"{name} - k", lambda: left - k)
+    show(f"{name} ^ k", lambda: left ^ k)
+a, b = {1: []}.items(), {1: [], 2: 3}.items()
+show("a.__rxor__(b)", lambda: a.__rxor__(b))
+show("b ^ a", lambda: b ^ a)
+show("a ^ b", lambda: a ^ b)
+show("{0} & bad items", lambda: {0} & {1: []}.items())
+show("bad items & {0}", lambda: {1: []}.items() & {0})
