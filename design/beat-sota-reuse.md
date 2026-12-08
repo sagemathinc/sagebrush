@@ -23,8 +23,11 @@ Sagebrush alone.
   existing destination and reuse scratch where one exists, through dashu's fused `add_mul_assign` /
   `sub_mul_assign` and exact division; (2) an explicit square reaches the squaring kernel directly.
 - Targets (ratios to GMP 6.3.0 on the off-repository harness, same machine): the sum of 256 rational products at
-  most 1.5x (from 4.95x); the 50x50 Bareiss determinant at most 1.6x (from 2.23x); add at 1-32 words in loops that
-  can reuse their destination at most 1.6x; square at 1-2 words at most 1.9x.
+  most 1.5x (from 4.95x); add at 1-32 words in loops that can reuse their destination at most 1.6x; square at 1-2
+  words at most 1.9x. (Revised 2026-12-08: the 50x50 Bareiss determinant's target, at most 1.6x from 2.23x, is not
+  this lever's. A probe of the fused update with exact division gave about 9% (108.8 to 98.5 ms on the bench's
+  matrix): its entries grow to about 78 words, where the time is the multiply and division kernels themselves
+  (1.6-1.9x and 2.7-3.7x GMP in the report), the report's levers 3 and 4, not allocation.)
 - Correctness: every result identical to today's; the bench checks both workloads against the values the harness
   recorded (where they agreed with GMP), and each grid operation against another way to compute it.
 - Resources: nothing refused that is refused today, nothing newly refused; scratch bounded by its operands and
@@ -79,19 +82,22 @@ The native workload times match the harness's own Sagebrush times (2.97 ms and 1
 
 1. This bench, its checks and its CI report.
 2. Explicit squares: a facade `square`, equal operands routed to it, a two-word square.
-3. Bareiss: the fused update into a reused buffer and exact division into the destination, in det_bareiss and its
-   copies.
-4. Rational loops: products accumulated over a common denominator with the fused calls, and exact division after
-   the gcd, where the engine sums products of rationals.
+3. Rational arithmetic: the facade's `rational` module, products and sums of reduced fractions by Knuth's algorithms
+   (TAOCP vol. 2, 4.5.1; gcds only with the small common factors, results reduced, cross products accumulated in
+   place), then the engine's loops that sum products of rationals moved onto it, each its own pull request.
+   num-rational's sum takes an lcm and reduces the whole result, its product reduces twice: the probe measured the
+   256-product sum at 2.91 ms with num-rational's operators and 0.89 ms with these.
+4. Bareiss: the fused update into a reused buffer and exact division into the destination, in det_bareiss and its
+   copies (about 9%).
 5. Others the bench shows (dot products over ZZ, `ZMat::mul`), each its own pull request.
 
 ## Effort (agent-days)
 
 | share | predicted | actual |
 |---|---:|---:|
-| research (code paths, dashu's APIs) | 0.4 | 0.2 |
-| bench, checks, CI report | 1.0 | |
-| running benchmarks (native and wasm) | 0.4 | |
+| research (code paths, dashu's APIs) | 0.4 | 0.3 |
+| bench, checks, CI report | 1.0 | 0.3 |
+| running benchmarks (native and wasm) | 0.4 | 0.2 (one spot-VM session so far) |
 | implementing (2-5) | 1.2 | |
 | tests (identity, checks, mutants) | 0.5 | |
 | performance rounds | 0.6 | |
