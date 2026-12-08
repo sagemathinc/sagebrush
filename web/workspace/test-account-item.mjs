@@ -286,7 +286,8 @@ try {
         await ev(`window.sagebrush.board.load(${J(doc)}).then(() => 1)`); await sleep(300);
         await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = ${!paused}, 1)`); await sleep(150);
         const b = await barOut(acct);
-        if (!(b.acct && b.acct[0] >= 0 && b.acct[1] <= b.width && b.covered === null && !b.out.length)) bad.push({ here, ...b });
+        // (with 8 px to spare: the bar's width is the fonts', and CI's measure a few pixels wider than a developer's)
+        if (!(b.acct && b.acct[0] >= 0 && b.acct[1] <= b.width - 8 && b.covered === null && !b.out.length)) bad.push({ here, ...b });
         if (!names.length) continue;
         // (⋯'s Page item: the whole name of the page shown (the page the board is on: it keeps the one last shown), in
         //  the window)
