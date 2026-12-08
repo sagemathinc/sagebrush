@@ -1,0 +1,255 @@
+// ci: web-runner order=474 runner=bun
+// The per-project CoCalc entry's boot (web/cocalc/entry-boot.js), end to end against fakes: the real session
+// (web/cocalc/session.js) with a fake hub and a fake host connection over a fake project (web/cocalc/fake-session.js),
+// the real store (web/cocalc/store.js), the real trust bar on a tiny fake DOM, and the page's open standing in as the
+// notebook's attach. Off the entry nothing happens; on it the landing fragment goes before anything else, the
+// session's file opens read-only through its store, the trust bar names the project, and a failure is said, not thrown.
+// And index.html wires it: started before the page reads location.hash, cocalcBlobs given to the notebook, the entry's
+// branch before the page's own first notebook, and no share-link handling on the entry.
+//   bun web/cocalc/test-entry-boot.mjs
+import { readFileSync } from "node:fs";
+import { COCALC_HUB, ENTRY_WRITES, finishCocalcEntry, startCocalcEntry, tabStorage } from "./entry-boot.js";
+import { connect as noConnect } from "./connect.js";
+import { fakeSession } from "./fake-session.js";
+import { Drafts } from "./drafts.js";
+
+let checks = 0;
+const fails = [];
+const ok = (c, what) => { checks++; if (!c) { fails.push(what); console.log("FAIL " + what); } else console.log("ok   " + what); };
+const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+setTimeout(() => { console.log(`TIMEOUT after ${checks} checks`); process.exit(1); }, 30_000).unref?.();
+
+const PROJECT = "6a1d2c3b-0000-4000-8000-000000000001";
+const NB = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "c1", cell_type: "markdown", source: "# Lab 1", metadata: {} }] });
+
+// (a fake DOM: elements with children and textContent; innerHTML is a trap; the entry's meta when `entry`)
+function fakeDoc(entry) {
+  const mk = (tag) => {
+    const el = { tag, children: [], textContent: "", parent: null, hidden: false, disabled: false, attrs: {},
+      append(...cs) { for (const c of cs) { c.parent = el; el.children.push(c); } },
+      remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); el.parent = null; },
+      setAttribute(k, v) { el.attrs[k] = v; } };
+    Object.defineProperty(el, "innerHTML", { set() { throw new Error("innerHTML used"); }, get() { return ""; } });
+    return el;
+  };
+  return { createElement: mk, querySelector: (sel) => (entry && sel === 'meta[name="sagebrush-entry"][content="cocalc"]' ? {} : null) };
+}
+const all = (el) => [el, ...el.children.flatMap(all)];
+
+// (a window: the hub answers the exchange; the host's connection is the project's files in the wire's shapes)
+function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, exchange = null, write = false } = {}) {
+  const project = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  const w = { log: [], storage: new Map(), project, connects: [] };
+  w.location = { hash, pathname: "/", search: "" };
+  w.history = { replaceState: (_s, _t, url) => { w.log.push("replaceState"); w.location.hash = ""; } };
+  w.sessionStorage = { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) };
+  w.fetch = async (url) => {
+    w.log.push(`fetch ${new URL(url).pathname}`);
+    if (exchange) return { ok: false, status: exchange.status, json: async () => exchange.body };
+    return { ok: true, status: 200, json: async () => ({ token: "tok-1", exp: Date.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab <1>" },
+      account: { account_id: "a1", name: "Student" }, host: { id: "host-a", connect_url: "https://host-a.cocalc.ai" }, path: "hw/lab1.ipynb", caps: { write } }) };
+  };
+  w.BroadcastChannel = class { constructor(n) { this.name = n; } postMessage() {} close() {} };
+  w.open = () => null;
+  // (files.project-<id> as connectProjectFiles gives it, over the fake project: list answers {entries})
+  w.connect = ({ host, token, projectId }) => {
+    w.connects.push({ host: host.id, token: token(), projectId });
+    const f = project.files;
+    return { close() {}, read: (p) => f.read(p), versions: (ps) => f.versions(ps), list: async (d) => ({ entries: await f.list(d) }),
+      writeIfUnchanged: () => { throw Object.assign(new Error("read-only"), { code: "PROJECT_NOT_RESIDENT" }); } };
+  };
+  return w;
+}
+
+// off the entry: nothing starts, nothing is read or removed
+{
+  const w = fakeWin();
+  ok(startCocalcEntry({ doc: fakeDoc(false), win: w, connect: w.connect }) === null && w.log.length === 0 && w.location.hash.startsWith("#code="), "off the entry: no session, no request, the fragment untouched");
+}
+
+// on the entry: the fragment goes at once, the file opens read-only through its store, the trust bar names the project
+{
+  const w = fakeWin();
+  const doc = fakeDoc(true);
+  const entry = startCocalcEntry({ doc, win: w, connect: w.connect });
+  ok(entry && entry.hub === COCALC_HUB && w.log[0] === "replaceState" && w.location.hash === "", "on the entry: the landing fragment removed synchronously, in startCocalcEntry, before the page reads location.hash");
+  const opened = [];
+  const root = doc.createElement("div"), statuses = [];
+  const e = await finishCocalcEntry(entry, { doc, root, status: (t) => statuses.push(t), open: async (store, path) => { opened.push({ path, doc: await store.load(), state: store.state }); } });
+  ok(w.log.includes("fetch /api/sagebrush/exchange") && w.connects[0]?.host === "host-a" && w.connects[0]?.projectId === PROJECT, "the code exchanged with the hub; the project's host connected", w.connects);
+  ok(opened.length === 1 && opened[0].path === "hw/lab1.ipynb" && opened[0].doc?.cells?.[0]?.code === "# Lab 1", "the session's file opened through its store, its cells read from the project", opened[0]?.doc);
+  ok(e.store.path === "hw/lab1.ipynb" && !w.project.calls.writeIfUnchanged && ["clean", "readOnly"].includes(opened[0].state), "opened as the store's document, nothing written to the project (milestone M1: the store never writes)", opened[0].state);
+  const text = all(root).find((x) => x.tag === "span")?.textContent ?? "";
+  ok(root.children[0]?.className === "sb-trust-bar" && text.includes("Files in CoCalc project Lab <1> · signed in as Student."), "the trust bar above the page, naming the project and account as text", text);
+  ok(all(root).find((x) => x.tag === "a")?.href === `${COCALC_HUB}/projects/${PROJECT}/files/hw/lab1.ipynb` && statuses.length === 0, "Open in CoCalc goes to that file; nothing said in the status");
+  e.store.close?.();
+}
+
+// a session with no file: the bar, and a status asking to open one from CoCalc
+{
+  const w = fakeWin({ hash: `#code=C2&project=${PROJECT}` });
+  w.fetch = async () => ({ ok: true, status: 200, json: async () => ({ token: "t", exp: Date.now() + 900_000, sid: "s", project: { id: PROJECT, title: "Lab" }, account: { account_id: "a", name: "S" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "" }) });
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  let opens = 0;
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, status: (t) => statuses.push(t), open: async () => { opens++; } });
+  ok(e.store === null && opens === 0 && root.children.length === 1 && /Open a notebook from CoCalc/.test(statuses[0] ?? ""), "no file named: nothing opened, the trust bar shown, the status says to open one from CoCalc");
+}
+
+// a refused exchange: said in the status as plain text, nothing opened, no bar
+{
+  const w = fakeWin({ exchange: { status: 401, body: { code: "CODE_INVALID", message: "code used" } } });
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  let opens = 0;
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, status: (t) => statuses.push(t), open: async () => { opens++; } });
+  ok(e.failed?.code === "AUTH_LAPSED" && opens === 0 && root.children.length === 0 && /^Couldn't open this from CoCalc: .*Open the notebook from CoCalc again\.$/.test(statuses[0] ?? ""), "a used code: said, nothing opened, no trust bar", statuses);
+}
+
+// a re-auth landing: its code handed to the waiting tab, nothing else
+{
+  const w = fakeWin({ hash: `#code=C3&project=${PROJECT}&reauth=1` });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, open: async () => {} });
+  ok(e.handedOff === true && !w.log.some((x) => x.startsWith("fetch")) && root.children.length === 0, "a re-auth landing: handed off (the page closes it), no request, no bar");
+}
+
+// the default connection, until the conat client lands: every call refused OFFLINE, never hanging
+{
+  const c = noConnect({ host: { id: "h" }, token: () => "t", projectId: PROJECT });
+  const r = await c.read("a").then(() => "read", (e) => e.code + ":" + e.reason);
+  ok(r === "OFFLINE:NO_CONNECT" && typeof c.close === "function", "the default connect refuses OFFLINE (NO_CONNECT) until the conat client is swapped in");
+  const w = fakeWin();
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: noConnect }), { doc, root, status: (t) => statuses.push(t), open: async (store) => { await store.load(); } });
+  ok(e.store?.state === "refused" || e.store?.problem, "…and the entry with it opens to the store's refusal, not a hang", e.store?.state);
+  e.store?.close?.();
+}
+
+// the review's findings (Codex round 1 at 3a10bdc7)
+{
+  // (1) read-only in M1: the store refuses a save as read-only, never reports it saved
+  const w = fakeWin();
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, open: async (store) => { await store.load(); } });
+  const saved = await e.store.save({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "100+9" }] }).then(() => "saved", (x) => x.message);
+  ok(ENTRY_WRITES === false && e.store.state === "readOnly" && saved === "not saved: read-only here" && !w.project.calls.writeIfUnchanged, `M1: the store sees a read-only session; a save is refused as read-only (${saved}), nothing written`);
+  e.store.close?.();
+}
+// the coordinator's narrow check at 899e9f23
+{
+  // (1) an edit refused as read-only, then Sign out: refused, the edit kept (still unsaved in the store), still signed in
+  const w = fakeWin();
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  let downloads = 0, signedOutCalls = 0;
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, open: async (store) => { await store.load(); }, onDownload: () => downloads++, onSignedOut: () => signedOutCalls++ });
+  const edit = { name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "100+9" }] };
+  const refused = await e.store.save(edit).then(() => "saved", (x) => x.message);
+  await all(root).find((x) => x.textContent === "Sign out of Sagebrush").onclick();
+  const st = all(root).find((x) => x.className === "sb-trust-status").textContent;
+  ok(refused === "not saved: read-only here" && /^Not signed out: this notebook has changes that can't be saved to CoCalc, because it is read-only here\. Download it to keep them, or sign out and discard them\. Nothing was cleared\./.test(st) && !e.session.lapsed && e.store.unsynced() && e.store.refusedDoc?.cells[0].code === "100+9" && !e.store.closed, `a refused edit, then Sign out: refused, the edit kept, still signed in, read-only said plainly (${st})`);
+  const btn = (t) => all(root).find((x) => x.textContent === t);
+  const dl = btn("Download this notebook"), discard = btn("Sign out and discard what isn't saved");
+  ok(dl && !dl.hidden && discard && !discard.hidden, "…Download and Sign out and discard offered");
+  // (this origin's drafts, in memory here (no IndexedDB in this test), as the bar finds them on the store: in place before the first click, so
+  //  that click would sign out if it didn't only ask again)
+  const m = new Map([["sb-cocalc-session", { at: 0 }]]);
+  e.store.drafts = new Drafts({ kv: { get: async (k) => m.get(k), put: async (k, v) => void m.set(k, v), del: async (k) => void m.delete(k), keys: async (p) => [...m.keys()].filter((k) => k.startsWith(p)) }, project: PROJECT, path: "", tab: "" });
+  dl.onclick();
+  await discard.onclick();
+  ok(downloads === 1 && !e.session.lapsed && e.store.unsynced() && signedOutCalls === 0 && m.has("sb-cocalc-session") && /^Click again/.test(discard.textContent), "…Download gives the page's copy; one click on discard changes nothing (asked again; the session marker still there)");
+  await btn("Click again to discard: changes not saved to CoCalc are lost").onclick();
+  const st2 = all(root).find((x) => x.className === "sb-trust-status").textContent;
+  ok(/^Signed out of Sagebrush/.test(st2) && e.session.lapsed && !e.store.unsynced() && e.store.closed && signedOutCalls === 1, `…confirmed: signed out, the edit discarded, the store closed, the page told (${st2.slice(0, 60)})`);
+}
+{
+  // (2) Sign out while the file is still being read: the read, when it comes, is discarded; nothing attached, no check
+  // scheduled, nothing said over the bar's "signed out"
+  const w = fakeWin();
+  let release;
+  const connect = w.connect;
+  w.connect = (o) => { const c = connect(o); const read = c.read; c.read = (p) => new Promise((r) => (release = () => r(read(p)))); return c; };
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  let attached = null, store = null;
+  const done = finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, status: (t) => statuses.push(t), open: async (s) => { store = s; attached = await s.load(); } });
+  for (let i = 0; i < 50 && !release; i++) await settle();
+  await all(root).find((x) => x.textContent === "Sign out of Sagebrush").onclick();
+  const signed = all(root).find((x) => x.className === "sb-trust-status").textContent;
+  release();
+  const e = await done;
+  ok(/^Signed out of Sagebrush/.test(signed) && store?.closed && attached === null && statuses.length === 0 && e.bar && store.offs.length === 0 && store.timer === null, `signed out during the first read: the read discarded, nothing attached, no check scheduled, nothing said (${JSON.stringify({ signed: signed.slice(0, 40), attached, statuses })})`);
+}
+{
+  // (3) the browser refusing storage: the fragment still goes first, and the session opens in this page's memory
+  const w = fakeWin();
+  Object.defineProperty(w, "sessionStorage", { get() { throw Object.assign(new Error("denied"), { name: "SecurityError" }); } });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const entry = startCocalcEntry({ doc, win: w, connect: w.connect });
+  ok(w.location.hash === "" && w.log[0] === "replaceState", "storage refused: the landing fragment still removed at once");
+  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { await store.load(); } });
+  ok(e.session?.projectId === PROJECT && e.store?.path === "hw/lab1.ipynb", "…and the session opens in memory, the file read");
+  const ts = tabStorage({ get sessionStorage() { throw new Error("denied"); } });
+  ts.setItem("k", "v");
+  ok(ts.getItem("k") === "v" && (ts.removeItem("k"), ts.getItem("k") === null), "tabStorage: this page's memory where sessionStorage is refused");
+  // (Codex final round at 831e14c4) storage full: a renewal's larger value can't be kept; the older copy goes from the
+  // tab's storage (a reload never reopens with it), the new one is kept in memory, and a sign-out's removal clears both
+  const real = new Map([["sb-cocalc-session", "old-token"], ["other", "o"]]);
+  const full = tabStorage({ sessionStorage: { getItem: (k) => real.get(k) ?? null, removeItem: (k) => real.delete(k), setItem: (k, v) => { if (v.length > 5) throw Object.assign(new Error("quota"), { name: "QuotaExceededError" }); real.set(k, v); } } });
+  full.setItem("sb-cocalc-session", "new-longer-token");
+  ok(!real.has("sb-cocalc-session") && full.getItem("sb-cocalc-session") === "new-longer-token" && full.getItem("other") === "o", "storage full: the stale copy removed from the tab's storage, the new one kept in memory, other keys still read");
+  full.removeItem("sb-cocalc-session");
+  ok(full.getItem("sb-cocalc-session") === null && !real.has("sb-cocalc-session"), "…and a sign-out's removal leaves no session anywhere");
+  full.setItem("sb-cocalc-session", "short");
+  ok(real.get("sb-cocalc-session") === "short" && full.getItem("sb-cocalc-session") === "short", "…and once it fits again, the tab's storage keeps it");
+  e.store?.close?.();
+}
+{
+  // (4) a file not read because the sign-in had lapsed is read again once reconnected
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const opened = [];
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { opened.push(await store.load()); } });
+  ok(e.store.state === "refused" && opened.length === 1, "the first read refused (a lapsed sign-in): the store's refusal", e.store.state);
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && opened.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opened.length === 2 && opened[1]?.cells?.[0]?.code === "# Lab 1", "reconnected: the file read again and shown", opened.length);
+  e.store.close?.();
+}
+{
+  // (9) a malformed answer (a path that isn't a string): said in the status, never thrown
+  const w = fakeWin();
+  const real = w.fetch;
+  w.fetch = async (...a) => { const r = await real(...a); const body = await r.json(); return { ok: true, status: 200, json: async () => ({ ...body, path: 7 }) }; };
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, status: (t) => statuses.push(t), open: async () => {} });
+  ok(e.failed && /^Couldn't open this from CoCalc: /.test(statuses[0] ?? ""), "a path that isn't a string: said in the status, no throw", statuses);
+}
+{
+  // (the test seam: used on a loopback page only, never on another host)
+  const seam = { fetch: async () => ({ ok: true, status: 200, json: async () => ({ token: "t", exp: Date.now() + 900_000, sid: "s", project: { id: PROJECT, title: "T" }, account: { account_id: "a", name: "N" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "" }) }), connect: () => ({ close() {} }) };
+  const loop = fakeWin(); loop.location.hostname = "127.0.0.1"; loop.__SAGEBRUSH_TEST_COCALC__ = seam;
+  const r1 = await startCocalcEntry({ doc: fakeDoc(true), win: loop, connect: loop.connect }).ready;
+  ok(r1.session?.project?.title === "T" && !loop.log.some((x) => x.startsWith("fetch")), "on a loopback page the test seam's hub answers");
+  const away = fakeWin(); away.location.hostname = "p-abc.sagebrushusercontent.com"; away.__SAGEBRUSH_TEST_COCALC__ = seam;
+  const r2 = await startCocalcEntry({ doc: fakeDoc(true), win: away, connect: away.connect }).ready;
+  ok(r2.session?.project?.title === "Lab <1>" && away.log.includes("fetch /api/sagebrush/exchange"), "on an entry's own host the seam is ignored: the real hub is asked");
+}
+
+// index.html wires it so
+{
+  const src = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const start = src.indexOf("const ENTRY = startCocalcEntry();"), hashRead = src.indexOf("if (!pairLink() && !location.search && !location.hash)");
+  ok(start > 0 && hashRead > start, "index.html starts the entry before the page first reads location.hash");
+  ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
+  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,1200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
+  ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
+  ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
+  ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
+  ok(/function startKernel\(e\) \{\n  if \(e\.started \|\| !kernelsMayStart \|\| entryGone\) return;/.test(src) && /async function toggleConsole\(show = consoleEl\.hidden\) \{\n  if \(entryGone\) return;/.test(src) && /sagebrush-console\.js", location\.href\)\.href\);[^\n]*\n[^\n]*\n  if \(entryGone\) \{ consoleEl\.hidden = true;/.test(src) && /const signedOut = \(\) => \{\n      entryGone = true;/.test(src) && /lockEdits: \(on\) => \{ if \(on\) \{[^}]*nb\.setReadOnly\(true\); \} else if \(!entryGone\) nb\.setReadOnly\(editsWereReadOnly\); \},/.test(src), "…signed out, no interpreter or console starts again (one still loading included), and the editor is locked while sign-out runs");
+  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;\s*try \{ nb\.discardUnsaved\(\); \} catch \{\}[\s\S]{0,200}replaceChildren\(\);[\s\S]{0,200}void dropEntryNotebook\(\)\.finally\(\(\) => \{ historyQueue = \[\]; location\.reload\(\); \}\);/.test(src) && /async function dropEntryNotebook\(\) \{\n  const endSwitch = await navLease\(\);\n  try \{\n    try \{ nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\); \} catch \{\}\n  \} finally \{ endSwitch\(\); \}/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, removes the view, empties the model holding the navigation lease, then loads the page again (a cancelled leave prompt keeps nothing of it)");
+  ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
+}
+
+await settle();
+console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
+process.exit(fails.length ? 1 : 0);
