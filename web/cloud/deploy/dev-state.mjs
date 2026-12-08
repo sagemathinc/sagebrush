@@ -247,15 +247,20 @@ export async function verify({ decision, release, stamp, afterState, cf, fetchIm
     took = Math.max(0, now() - t);
   }
   if (r.bad.length) why.push(...r.bad, `(still so after ${Math.round(waited() / 1000)} s, ${reads} site reads)`);
-  try {
-    const again = await cf.activeVersion();
-    if (again !== afterState.ours) why.push(`${notOurs(again)}: it changed while the site was read`);
-  } catch (e) { why.push(`the live version can't be read again: ${e.message}`); }
   const s = r.s ?? { served: null, stamp: null };
   try {
     const names = await cf.secretNames();
     if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the ${DEV_SECRETS.length} declared (${names.length} names; values never read)`);
   } catch (e) { why.push(`the secret names can't be read: ${e.message}`); }
+  // (ownership again, last of all: another version going live during any read above refuses; a failed read is read
+  //  again, up to 3 tries pollMs apart, since a lookup error isn't a mismatch)
+  let again, err;
+  for (let i = 0; i < 3; i++) {
+    if (i) await sleep(pollMs);
+    try { again = await cf.activeVersion(); err = null; break; } catch (e) { err = e; }
+  }
+  if (err) why.push(`the live version can't be read again (3 tries): ${err.message}`);
+  else if (again !== afterState.ours) why.push(`${notOurs(again)}: it changed while the site and secrets were read`);
   if (why.length) throw new Error(why.join("; "));
   return { served: s.served, stamp: s.stamp };
 }

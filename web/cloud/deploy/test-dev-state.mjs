@@ -332,7 +332,19 @@ test("verify: the site is read again until it serves the artifact (a new version
   const site2 = fakeSite({ [V1]: SITES[V0], [V2]: SITES[V1] }, w2.state);
   const swap = async (url) => { if (new URL(String(url)).pathname === "/api/client-floor" && ++n2 === 2) w2.deploy(V2); return site2(url); };
   const c4 = clock();
-  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w2.cf, fetchImpl: swap, now: c4.now, sleep: c4.sleep }), /live version 2{8}-.*isn't this run's own.*changed while the site was read/);
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w2.cf, fetchImpl: swap, now: c4.now, sleep: c4.sleep }), /live version 2{8}-.*isn't this run's own.*changed while the site and secrets were read/);
+  // (another version goes live while the secret names are read, after the site matched: refused, ownership is read last)
+  const w3 = fakeCf();
+  w3.deploy(V1, MSG);
+  const late = { activeVersion: () => w3.cf.activeVersion(), secretNames: async () => { const n = await w3.cf.secretNames(); w3.deploy(V2); return n; } };
+  const c6 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: late, fetchImpl: fakeSite({ [V1]: SITES[V1], [V2]: SITES[V1] }, w3.state), now: c6.now, sleep: c6.sleep }), /changed while the site and secrets were read/);
+  // (the ownership recheck failing once, then answering: verified, not refused; failing 3 times: refused, saying so)
+  const flaky = (fails) => { let calls = 0; return { activeVersion: async () => { if (++calls > 1 && calls <= 1 + fails) throw new Error("HTTP 503"); return w.cf.activeVersion(); }, secretNames: () => w.cf.secretNames() }; };
+  const c7 = clock();
+  assert.equal((await verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: flaky(1), fetchImpl: fakeSite(SITES, w.state), now: c7.now, sleep: c7.sleep })).served, 38);
+  const c8 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: flaky(3), fetchImpl: fakeSite(SITES, w.state), now: c8.now, sleep: c8.sleep }), /can't be read again \(3 tries\): HTTP 503/);
   // (each site read takes 1 s: no read starts past waitMs, so the refusal comes by 90 s)
   const slow = (() => { let t = 0; return { now: () => t, sleep: async (ms) => { t += ms; }, tick: () => t }; })();
   const lag = lagging(1000);
