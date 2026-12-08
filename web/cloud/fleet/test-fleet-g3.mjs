@@ -30,14 +30,17 @@ const norm = (t) => t.replace(/(["'`])\s*\+\s*\1/g, "").replace(/\s+/g, " ");
 
 /** The tables that bind a host to something (a fleet, a grant, an agent, a move, a lease). */
 const BIND = ["fleet_hosts", "fleet_host_certs", "fleet_grants", "fleet_agents", "fleet_transfers", "fleet_host_queue", "lease_pending", "lease_clock"];
-// (every SQLite form that writes a row: INSERT [OR x] INTO, REPLACE INTO, UPDATE [OR x], DELETE FROM)
+// (every SQLite form that writes a row: INSERT [OR x] INTO, REPLACE INTO, UPDATE [OR x], DELETE FROM,
+//  in any letter case, since SQLite reads its keywords so)
 const VERB = "INSERT(?: OR [A-Z]+)? INTO|REPLACE INTO|UPDATE(?: OR [A-Z]+)?|DELETE FROM";
-const WRITE = new RegExp(`\\b(${VERB}) (${BIND.join("|")})\\b`, "g");
-const NEXT = new RegExp(`\\b(?:${VERB}) [a-z_]+\\b| (?:write|db\\.prepare)\\(`);
+const WRITE = new RegExp(`\\b(${VERB}) (${BIND.join("|")})\\b`, "gi");
+const NEXT = new RegExp(`\\b(?:${VERB}) [a-z_]+\\b| (?:write|db\\.prepare)\\(`, "i");
 
 // (where pairHost's body is, in writers.ts's normalized text: the only place a new host id is inserted)
 const W_NORM = norm(read("web/cloud/fleet/writers.ts"));
 const PAIR_FROM = W_NORM.indexOf("export async function pairHost("), PAIR_TO = W_NORM.indexOf("async function ", PAIR_FROM + 30);
+// (pairHost renamed or gone: the exemption has no window, so it fails here rather than covering the whole file)
+ok(PAIR_FROM >= 0 && PAIR_TO > PAIR_FROM, "G3-1: pairHost is found in writers.ts (the pairing exemption's window)", { PAIR_FROM, PAIR_TO });
 
 // ---- every write to a binding table, with the statement text that follows it (to the next statement)
 const writes = [];
@@ -46,11 +49,11 @@ for (const f of files) {
   for (const m of t.matchAll(WRITE)) {
     const rest = t.slice(m.index + m[0].length);
     const next = rest.search(NEXT);
-    writes.push({ file: f, at: m.index, verb: m[1], table: m[2], text: m[0] + (next < 0 ? rest : rest.slice(0, next)) });
+    writes.push({ file: f, at: m.index, verb: m[1].toUpperCase(), table: m[2].toLowerCase(), text: m[0] + (next < 0 ? rest : rest.slice(0, next)) });
   }
 }
 // (an UPDATE's SET list, to its WHERE)
-const setList = (w) => (/ SET (.*?)(?: WHERE |$)/.exec(w.text) ?? [, ""])[1];
+const setList = (w) => (/ SET (.*?)(?: WHERE |$)/i.exec(w.text) ?? [, ""])[1];
 
 /** Why a write may bind without the guard, or that it is decided with it; null: neither (a failure). */
 function why(w) {
@@ -90,10 +93,10 @@ ok(writes.every((w) => w.file.startsWith("web/cloud/fleet/")), "G3-1: only the f
 // ---- one person per fleet: fleet_accounts written once, at genesis, only when neither side is bound
 {
   // (every form that writes an owner row: INSERT [OR x] INTO and REPLACE INTO; only a plain INSERT INTO keeps the first)
-  const acct = files.flatMap((f) => [...norm(read(f)).matchAll(/\b(INSERT(?: OR [A-Z]+)? INTO|REPLACE INTO) fleet_accounts\b/g)].map((m) => ({ f, verb: m[1] })));
+  const acct = files.flatMap((f) => [...norm(read(f)).matchAll(/\b(INSERT(?: OR [A-Z]+)? INTO|REPLACE INTO) fleet_accounts\b/gi)].map((m) => ({ f, verb: m[1].toUpperCase() })));
   ok(acct.length === 1 && acct[0].f === "web/cloud/fleet/writers.ts" && acct[0].verb === "INSERT INTO" && /WHERE \?2 = 0 AND NOT EXISTS \(SELECT 1 FROM fleet_accounts WHERE fleet = \?1 OR account = \?6\)/.test(W_NORM),
     "G3-3: fleet_accounts is written once, at genesis (seq 0), by a plain INSERT, only when neither the fleet nor the account is bound: no second person, no owner replaced", acct);
-  const upd = files.filter((f) => /\bUPDATE(?: OR [A-Z]+)? fleet_accounts\b/.test(norm(read(f))));
+  const upd = files.filter((f) => /\bUPDATE(?: OR [A-Z]+)? fleet_accounts\b/i.test(norm(read(f))));
   ok(upd.length === 0, "G3-3: and never rebound", upd);
 }
 
