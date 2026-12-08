@@ -62,7 +62,7 @@ export function fromFile(name, text, mode = "python") {
   // "# %%" starts a cell, "# %% [markdown]" a Markdown cell whose lines are comments (jupytext);
   // in Magma (.mag, or .m with := or "// %%"), "// %%" and "//" comments; in MATLAB (.m),
   // MATLAB's own sections: "%%" (its title, if any, a comment heading the cell), "%" comments
-  const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma"
+  const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma" : /\.r$/i.test(name) ? "r"
     : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : mode;
   const marker = lang === "matlab" ? /^%%(.*)$/ : /^(?:#|\/\/) ?%%(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : /^(?:#|\/\/) ?/;
@@ -79,6 +79,15 @@ export function fromFile(name, text, mode = "python") {
   cells.push(cur);
   for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
   return { name: base, mode: lang, cells: cells.filter((c, i) => c.code || i === 0) };
+}
+
+/** A script's file for a notebook of `mode`: its extension and type (the extension fromFile reads back as that
+ * mode: .sage Sage, .m MATLAB or Magma, .R R, .py Python). */
+export function scriptFile(mode) {
+  if (mode === "sage") return { ext: ".sage", type: "text/x-python" };
+  if (mode === "magma" || mode === "matlab") return { ext: ".m", type: "text/plain" };
+  if (mode === "r") return { ext: ".R", type: "text/plain" };
+  return { ext: ".py", type: "text/x-python" };
 }
 
 /** The cells as a script: "# %%" cells, Markdown and raw cells as comments (jupytext's percent
