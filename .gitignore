@@ -35,3 +35,7 @@ wasm/*.local.json
 # (the notebook scorer's Chrome start tests: their own directories, removed after each test)
 /bench/notebooks/.test-tmp/
 web/dist-cocalc/
+# the vendored dashu crates are excluded from the engine workspace: cargo run in them writes their own
+# lockfiles and target directory (engine/dashu/VENDORED.md)
+/engine/dashu/*/Cargo.lock
+/engine/dashu/target/

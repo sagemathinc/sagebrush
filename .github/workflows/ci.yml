@@ -2026,7 +2026,6 @@ jobs:
     timeout-minutes: 30
     env:
       RUST_BACKTRACE: 1
-      CARGO_TARGET_DIR: ${{ github.workspace }}/engine/dashu/target
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -2035,7 +2034,9 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: engine/dashu/integer -> ../target
+          workspaces: |
+            engine/dashu/base
+            engine/dashu/integer
           cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: dashu
