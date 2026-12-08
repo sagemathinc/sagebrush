@@ -732,10 +732,11 @@ def _urlq(s):
 
 def _page_key(options):
     """A figure's options as one string, by their values: a number by its exact
-    value (a NumPy array's or a memoryview's elements too, so a size that
-    changed, or two sizes printed alike, never share a key), a dict's items in
-    an order of their own, a cycle marked; anything else by its type and repr.
-    Never raises: any options a figure takes give a key.
+    value (a NumPy array's, a 0-d array's or a memoryview's elements too, so a
+    size that changed, or two sizes printed alike, never share a key), a dict's
+    items in an order of their own, a cycle marked, an iterator never read (by
+    its identity); anything else by its type and repr. Never raises: any
+    options a figure takes give a key.
 
     EXAMPLES::
 
@@ -764,12 +765,21 @@ def _page_key(options):
             if isinstance(v, dict):
                 items = sorted((canon(k, seen, depth + 1), canon(x, seen, depth + 1)) for k, x in v.items())
                 return "{" + ",".join("%s:%s" % kv for kv in items) + "}"
-            if hasattr(v, "__index__") and not hasattr(v, "__len__"):
-                return canon(int(v.__index__()), seen, depth)
-            if hasattr(v, "__float__") and not hasattr(v, "__len__"):
+            # (a number: also a NumPy scalar, and a 0-d array, which has __len__ but no length)
+            scalar = getattr(v, "ndim", None) == 0 or not hasattr(v, "__len__")
+            if scalar and hasattr(v, "__index__"):
+                try:
+                    return canon(int(v.__index__()), seen, depth)
+                except Exception:  # (a float array's __index__ refuses: its float, below)
+                    pass
+            if scalar and hasattr(v, "__float__"):
                 return float(v).hex()
-            if hasattr(v, "__iter__"):
+            # (a container by its items; never an iterator (it is its own iter()), which reading would use up: the
+            # display leaves it as it was)
+            if hasattr(v, "__iter__") and iter(v) is not v:
                 return "[" + ",".join(canon(x, seen, depth + 1) for x in list(v)[:4096]) + "]"
+            if hasattr(v, "__iter__"):
+                return "%s@%x" % (type(v).__name__, id(v))
         except Exception:
             pass
         try:

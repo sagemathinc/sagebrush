@@ -90,6 +90,14 @@ test("a page's key: options the base rendered never raise, and sizes that differ
         "buf = bytearray([7, 5]); g = line3d(pts, figsize=memoryview(buf))",
         "p = page(g); buf[:] = bytes([8, 6]); q = page(g)",
         "print(p[0] != q[0], p[1], q[1])",
+        // (an iterator as an axis label: displayed, and still whole after)
+        "label = iter(range(4)); page(line3d(pts, figsize=(7, 5), axes_labels=[label, 'y', 'z']))",
+        "print(list(label))",
+        // (a size held in a 0-d NumPy array, changed past what its repr shows)
+        "import numpy as np",
+        "width = np.array(7.0000499999); g = line3d(pts, figsize=(width, 5))",
+        "p = page(g); width[...] = 7.0000500001; q = page(g)",
+        "print(p[0] != q[0])",
       ].join("\n"),
       dir,
     );
@@ -98,6 +106,8 @@ test("a page's key: options the base rendered never raise, and sizes that differ
       "0 0 560 460",
       "True 0 0 814.4 1003.4 0 0 912.8 657.8",
       "True 0 0 700 500 0 0 800 600",
+      "[0, 1, 2, 3]",
+      "True",
     ], out);
   } finally {
     rmSync(dir, { recursive: true, force: true });
