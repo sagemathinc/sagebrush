@@ -62,8 +62,8 @@ export function fromFile(name, text, mode = "python") {
   // "# %%" starts a cell, "# %% [markdown]" a Markdown cell whose lines are comments (jupytext);
   // in Magma (.mag, or .m with := or "// %%"), "// %%" and "//" comments; in MATLAB (.m),
   // MATLAB's own sections: "%%" (its title, if any, a comment heading the cell), "%" comments.
-  // Windows line ends read as "\n"; a jupytext header ("# ---" to "# ---", comments) is metadata, not a cell; a cell
-  // a marker starts is kept even if empty, as jupytext keeps it
+  // Windows line ends read as "\n"; a jupytext header ("# ---" to "# ---", comments naming "jupyter:") is metadata,
+  // not a cell; a cell a marker starts is kept even if empty, as jupytext keeps it
   text = text.replace(/\r\n?/g, "\n");
   const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma" : /\.r$/i.test(name) ? "r"
     : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : mode;
@@ -72,7 +72,8 @@ export function fromFile(name, text, mode = "python") {
   let lines = text.split("\n");
   if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
     const end = lines.findIndex((l, i) => i > 0 && /^# ---\s*$/.test(l));
-    if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l))) lines = lines.slice(end + 1);
+    // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
+    if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
   }
   const cells = [];
   let cur = { code: "" };

@@ -37,6 +37,11 @@ const str = { mode: "r", cells: [{ id: "a", code: 's <- "first\n// %%\nlast"' },
 check(kinds(fromFile("s.R", toScript(str), "python")) === J([["code", 's <- "first\n// %%\nlast"'], ["code", "print(s)"]]), "an R string holding \"// %%\": the cell kept whole, downloaded and opened again");
 const header = "# ---\n# jupyter:\n#   jupytext:\n#     text_representation:\n#       extension: .R\n#       format_name: percent\n#       format_version: '1.3'\n#       jupytext_version: 1.18.1\n#   kernelspec:\n#     display_name: R\n#     language: R\n#     name: ir\n# ---\n\n";
 check(kinds(fromFile("h.R", header + "# %%\nx <- 2L\n\n# %% [markdown]\n# Notes\n\n# %%\nprint(x+1L)\n", "python")) === three, "jupytext's header is not a cell");
+// (a "# ---" block that isn't jupytext's (a licence banner, no "jupyter:") is the script's own: kept, and downloaded again)
+const banner = "# ---\n# SPDX-License-Identifier: MIT\n# ---\nprint(3)\n";
+const lic = fromFile("license.py", banner, "python");
+check(kinds(lic) === J([["code", "# ---\n# SPDX-License-Identifier: MIT\n# ---\nprint(3)"]]), "a licence banner in \"# ---\" lines is kept: " + kinds(lic));
+check(toScript(lic) === "# %%\n" + banner, "...and downloaded again: " + J(toScript(lic)));
 const empties = { mode: "r", cells: [{ id: "a", code: "x <- 2L" }, { id: "b", code: "" }, { id: "c", type: "markdown", code: "" }, { id: "d", type: "raw", code: "" }, { id: "e", code: "print(x)" }] };
 check(kinds(fromFile("e.R", toScript(empties), "python")) === J([["code", "x <- 2L"], ["code", ""], ["markdown", ""], ["raw", ""], ["code", "print(x)"]]), "empty cells kept, downloaded and opened again: " + kinds(fromFile("e.R", toScript(empties), "python")));
 check(kinds(fromFile("f.R", "# %%\n\n# %%\nx\n", "python")) === J([["code", ""], ["code", "x"]]), "an empty first cell is kept");
