@@ -129,3 +129,7 @@ b4 574
 b5 578 Missing {'x': 'Missing'}
 b5 Missing {'x': 'Missing'}
 b5 Missing {'x': 'Missing'}
+b6 {'x': <class 'int'>}
+b6 Missing
+b6 Missing
+b6 {'x': 'nameerror'}

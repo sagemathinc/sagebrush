@@ -1403,9 +1403,9 @@ function incomplete(fn: string, n: number): never {
 // own code, as CPython runs only its code over the fake globals (with the functions, lambdas and comprehensions made
 // inside it, which take its globals), and a function it calls keeps its own lookups. From the innermost Python frame
 // outward to the function's own (the one at its def's line in its file): true when every frame between is defined
-// within its source block (its def's indented block); false when one is plainly another function's (another file's,
-// or defined before it); null, unknown, otherwise: its own frame not found (a lambda inside a bracketed statement), a
-// frame past the block as indentation reads it (a continuation line at column 0), or frames that can't be verified.
+// within its source block (blockEnd); false when one is another function's (another file's, or defined before or
+// after the block); null, unknown, otherwise: its own frame not found (a lambda inside a bracketed statement), a frame
+// with no line, or frames that can't be verified.
 // Unknown keeps what the misses did before the stack was read)
 Ty.annotateState.ownFrame = (fn: any): boolean | null => {
   if (!engineVerified()) return null;
@@ -1421,26 +1421,51 @@ Ty.annotateState.ownFrame = (fn: any): boolean | null => {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i];
     if (f.file === file && f.first === start) return outside ? false : unsure ? null : true;
-    if (f.file !== file || (f.first !== undefined && f.first < start)) outside = true;
-    else if (f.first === undefined) unsure = true;
+    if (f.first === undefined) unsure = true;
+    else if (f.file !== file || f.first < start) outside = true;
     else {
       if (end === null) end = blockEnd(f.info.lines, start);
-      if (f.first > end) unsure = true;
+      if (f.first > end) outside = true;
     }
   }
   return null;
 };
-// (the last line of the indented block of the def at line `start` (1-based): before the first later non-blank line
-// indented no deeper than the def)
+// (the last line of the source block of the def at line `start` (1-based; its decorators first, if any): its header
+// (decorators and the def, a signature over several lines too), then every line until one, outside brackets, strings
+// and a backslash's continuation, that is indented no deeper than the def; a lambda's, the lines of its brackets)
 function blockEnd(lines: string[], start: number): number {
   const indent = (l: string) => l.length - l.trimStart().length;
   const at = indent(lines[start - 1] ?? "");
-  let end = start;
-  for (let i = start; i < lines.length; i++) {
+  let depth = 0, str: string | null = null, cont = false, header = true, end = start;
+  for (let i = start - 1; i < lines.length; i++) {
     const l = lines[i];
-    if (l.trim() === "" || l.trimStart().startsWith("#")) continue;
-    if (indent(l) <= at && !/^\s*[)\]}]/.test(l)) break;
-    end = i + 1;
+    const t = l.trim();
+    const free = depth === 0 && str === null && !cont;
+    if (!header && free && t !== "" && !t.startsWith("#") && indent(l) <= at) break;
+    cont = false;
+    for (let j = 0; j < l.length; j++) {
+      const c = l[j];
+      if (str !== null) {
+        if (c === "\\") j++;
+        else if (l.startsWith(str, j)) {
+          j += str.length - 1;
+          str = null;
+        }
+        continue;
+      }
+      if (c === "#") break;
+      if (c === '"' || c === "'") {
+        str = l.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+        j += str.length - 1;
+      } else if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) depth = Math.max(0, depth - 1);
+    }
+    // (a one-quote string ends with its line; a backslash continues the line)
+    if (str !== null && str.length === 1) str = null;
+    if (str === null && l.trimEnd().endsWith("\\")) cont = true;
+    if (t !== "") end = i + 1;
+    // (the header ends with the def's line once its brackets close; a decorator's lines are the header's)
+    if (header && depth === 0 && str === null && !cont && !t.startsWith("@")) header = false;
   }
   return end;
 }
