@@ -220,6 +220,17 @@ try {
   const pa = await ev(rect(SLOT + " a"));
   const covered = await ev(`(() => { const a = document.querySelector("${SLOT} a"), r = a.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return a.contains(at) ? null : (at?.id || at?.className || at?.tagName); })()`);
   check(!!pa && pa.top >= 0 && pa.top < 120 && pa.right <= 390 && pa.left >= 0 && covered === null, "a phone: \"Sign in\" at the top, in the window, nothing over it", { pa, covered });
+  // the board page signed in on a 320-px phone: the account's button whole in the window, nothing over it, and every
+  // button of the bar in the window too
+  mode = "in";
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 2, mobile: true });
+  check(await load(base + "board/"), "a 320-px phone, the board page signed in: loaded");
+  check(await until(shown(B + " .sbacct-btn"), 10000), "…the account's button shown");
+  await sleep(300); await shot("phone-320-board");
+  const narrow = await ev(`(() => { const b = document.querySelector(${J(B + " .sbacct-btn")}), r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const out = [...document.querySelectorAll("#board [data-sbb=top] button, #board [data-sbb=top] a")].filter((e) => e.getClientRects().length).map((e) => [e.dataset.sbb || e.className, e.getBoundingClientRect()]).filter(([, q]) => q.left < 0 || q.right > innerWidth).map(([n, q]) => n + "@" + Math.round(q.left) + "-" + Math.round(q.right));
+    return { left: r.left, right: r.right, width: innerWidth, covered: b.contains(at) ? null : (at?.className || at?.tagName), out }; })()`);
+  check(narrow.left >= 0 && narrow.right <= narrow.width && narrow.covered === null && !narrow.out.length, "…its account's button whole in the window, nothing over it; every button of the bar in the window", narrow);
   // ---- the account from the page's own check (accountFrom, mountAccount's host.status): account.ts and the share
   // client's shareStatus, bundled for this page as the site bundles them, on a blank page with fetch answered here
   {

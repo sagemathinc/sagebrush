@@ -462,6 +462,9 @@
 /* (on a phone, the top bar's one line with room for its title: no Share button, since what it offers is File ▸ Download
    ▸ HTML, there too; the name a size down) */
 @media (max-width: 600px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } [data-sbb=home] { font-size: 17px; } }
+/* (a narrow phone, 320 px: the bar's buttons closer, and the wordmark the one thing that gives way, cut at its end, so
+   the account at the bar's right end stays whole in the window) */
+@media (max-width: 400px) { [data-sbb=top] { gap: 4px; padding-right: 8px; } [data-sbb=home] { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; } }
 /* The drawer (drawer.ts): a note's whole content beside the board, its card keeping its size; its left edge resizes
    it.  On a board under 600 px wide, a sheet at the bottom, its top edge resizing it.  The tour's caption and the Edit
    toolbar are centered in the board's clear part beside it, or above the sheet. */
