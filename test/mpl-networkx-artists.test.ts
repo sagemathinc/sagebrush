@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// What networkx's drawing functions use of matplotlib (#6529's course blocker): Figure.set_facecolor, matplotlib.colors'
+// What networkx's drawing functions use of matplotlib: Figure.set_facecolor, matplotlib.colors'
 // to_rgba_array and colorConverter, matplotlib.text and matplotlib.collections reachable from the package, a
 // LineCollection added with add_collection, scatter's set_zorder, update_datalim and autoscale_view, get_figure,
 // set_axis_off and axison, draw_if_interactive, and FancyArrowPatch with ConnectionStyle and ArrowStyle. The first
