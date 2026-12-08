@@ -129,10 +129,17 @@ const ATTRIBUTE = `(() => { const iv = [], open = {}; for (const [w, e, t] of wi
 // show the export's reads at or under the plain read.  So a measurement that fails either is taken once more, plain
 // reads and export both, and only the second decides: an export that adds work (an extra copy in a read: 252 ms against
 // 158) fails both times)
-// (the measurement again is cold: each fixture removed and made again from its own content, a new record and revision,
-// so whatever an export does once per revision runs again; a warm one would hide a first export's stall (Codex #6212
-// r1, 1). And an export measured again that stops proves nothing: it fails, naming the stop (Codex #6212 r1, 2))
-const renew = (paths) => ev(`(async () => { for (const p of ${JSON.stringify(paths)}) { const r = await ${W}.read(p); await ${W}.remove(p); await ${W}.create(p, { content: r.content }); } return 1; })()`);
+// (the measurement again is cold: the page reloaded first, so no cache in its memory survives, whatever its key; then
+// each fixture removed and made again, a new record and revision, from its own content with every large string (1000
+// characters or more: a picture's data URL, an output's text) changed in its last character, the same size and kind,
+// so no cache keyed by content survives either (Codex #6212 r1, 1; final round, 1). A warm one would hide a first
+// export's stall. And an export measured again that stops proves nothing: it fails, naming the stop (Codex #6212 r1, 2))
+const BUMP = `const bump = (v) => typeof v === "string" ? (v.length >= 1000 ? v.slice(0, -1) + (v.endsWith("A") ? "B" : "A") : v) : Array.isArray(v) ? v.map(bump) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bump(x)])) : v;`;
+const renew = async (paths) => {
+  await go(base);
+  if (!(await until(`!!${W}`, 90000))) throw new Error("the page's workspace never came back after the reload before measuring again");
+  return ev(`(async () => { ${BUMP} for (const p of ${JSON.stringify(paths)}) { const r = await ${W}.read(p); await ${W}.remove(p); await ${W}.create(p, { content: bump(r.content) }); } return 1; })()`);
+};
 const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.stopped).slice(0, 200) + ")"];
 async function measuredTwice(label, first, again) {
   if (first.outside.length === 0 && first.inside.every((d) => d <= readBound(first.plain))) return first;
