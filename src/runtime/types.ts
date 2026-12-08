@@ -205,12 +205,16 @@ getset(
       if (below) raise(T.TypeError, "a __bases__ item causes an inheritance cycle");
     }
     for (let i = 0; i < bases.length; i++) if (bases.indexOf(bases[i]) !== i) raise(T.TypeError, `duplicate base class ${bases[i].$name}`);
-    // (best_base: two bases whose layouts can't be one, a builtin's (list and dict) as a slotted class's)
-    const solids = bases.map(solidBase);
-    for (let i = 0; i < solids.length; i++)
-      for (let j = i + 1; j < solids.length; j++)
-        if (!solids[i].$mro.includes(solids[j]) && !solids[j].$mro.includes(solids[i])) raise(T.TypeError, "multiple bases have instance lay-out conflict");
-    const newto = bestBase(bases);
+    // (CPython's best_base, by the layouts compatible_for_assignment compares: the base whose solid base is the most
+    // derived, so (ValueError, OSError)'s is OSError; two bases whose layouts can't be one, its TypeError)
+    let newto = bases[0], winner = layoutSolid(bases[0]);
+    for (let i = 1; i < bases.length; i++) {
+      const s = layoutSolid(bases[i]);
+      if (winner.$mro.includes(s)) continue;
+      if (!s.$mro.includes(winner)) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+      winner = s;
+      newto = bases[i];
+    }
     compatibleForAssignment(tpBase(c), newto, "__bases__");
     rebase(c, bases, v, newto);
   },
@@ -351,7 +355,7 @@ export function layoutSolid(t: any): any {
   const a = layoutOf(t), b = layoutOf(base);
   return a.size !== b.size || a.item !== b.item ? t : base;
 }
-getset(type, "__base__", (c) => c.$bases[0] ?? null);
+getset(type, "__base__", (c) => (c.$heap === true ? tpBase(c) : (c.$bases[0] ?? null)));
 // types.MappingProxyType: a read-only view of a mapping, as CPython's (what
 // a class's __dict__ is)
 export class MappingProxy {

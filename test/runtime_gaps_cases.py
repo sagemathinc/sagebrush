@@ -499,3 +499,20 @@ show("mod", lambda: setattr(mm, "__class__", XM))
 class PM2(_types.ModuleType): __slots__ = ("z",)
 show("mod", lambda: setattr(mm, "__class__", PM2))
 mm.__class__ = _types.ModuleType; print("mod", type(mm).__name__)
+# the final round's: a class body's locals() is a plain dict once the class is made (any key), and __bases__
+# assignment takes CPython's best base by layout (an exception's OSError), which __base__ then is
+class CS:
+    saved = locals()
+CS.saved[42] = "answer"; CS.saved[(1, 2)] = 3
+print("f1", CS.saved[42], CS.saved[(1, 2)], [k for k in CS.saved if not isinstance(k, str)], 42 in CS.__dict__)
+class EX(Exception): pass
+ex = EX()
+show("f2", lambda: setattr(EX, "__bases__", (ValueError, OSError)))
+print("f2", EX.__bases__, isinstance(ex, OSError))
+show("f2", lambda: setattr(EX, "__bases__", (OSError, SyntaxError)))
+class EO(OSError): pass
+EO.__bases__ = (ValueError, OSError); print("f2", EO.__base__, EO.__bases__)
+class SL: __slots__ = ("q",)
+class AL: pass
+class ML(AL, SL): pass
+print("f2", ML.__base__, AL.__base__, bool.__base__, object.__base__)

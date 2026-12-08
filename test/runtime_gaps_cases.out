@@ -172,3 +172,9 @@ mod PM 5
 mod TypeError __class__ assignment: 'XM' object layout differs from 'PM'
 mod TypeError __class__ assignment: 'PM2' object layout differs from 'PM'
 mod module
+f1 answer 3 [42, (1, 2)] False
+f2 TypeError __bases__ assignment: 'OSError' object layout differs from 'Exception'
+f2 (<class 'Exception'>,) False
+f2 TypeError multiple bases have instance lay-out conflict
+f2 <class 'OSError'> (<class 'ValueError'>, <class 'OSError'>)
+f2 <class '__main__.SL'> <class 'object'> <class 'int'> None
