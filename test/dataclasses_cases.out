@@ -125,4 +125,7 @@ b4 Missing ['Missing2'] Missing3 {'x': 'Missing', 'y': '{Missing2}', 'z': '{0: M
 b4 Missing {'x': 'Missing'}
 b4 Missing
 b4 {'x': 42}
-b4 True
+b4 574
+b5 578 Missing {'x': 'Missing'}
+b5 Missing {'x': 'Missing'}
+b5 Missing {'x': 'Missing'}

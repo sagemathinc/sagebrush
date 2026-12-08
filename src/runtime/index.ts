@@ -1401,10 +1401,12 @@ function incomplete(fn: string, n: number): never {
 // int: a negative one is 0), or null past a complete stack's last
 // (annotationlib's fake-globals run of a hand-written function: a lookup miss is the run's only in that function's
 // own code, as CPython runs only its code over the fake globals (with the functions, lambdas and comprehensions made
-// inside it, which take its globals), and a function it calls keeps its own lookups. So from the innermost Python
-// frame outward, every frame up to the function's own must be one defined within its source (its def's indented
-// block). Its own frame is the one at its def's line in its file (a lambda's and a renamed function's too). Where
-// frames can't be verified or read, null: unknown)
+// inside it, which take its globals), and a function it calls keeps its own lookups. From the innermost Python frame
+// outward to the function's own (the one at its def's line in its file): true when every frame between is defined
+// within its source block (its def's indented block); false when one is plainly another function's (another file's,
+// or defined before it); null, unknown, otherwise: its own frame not found (a lambda inside a bracketed statement), a
+// frame past the block as indentation reads it (a continuation line at column 0), or frames that can't be verified.
+// Unknown keeps what the misses did before the stack was read)
 Ty.annotateState.ownFrame = (fn: any): boolean | null => {
   if (!engineVerified()) return null;
   const frames = withSites((s) => (isCallSites(s) ? pyFrames(s) : null), false);
@@ -1412,18 +1414,21 @@ Ty.annotateState.ownFrame = (fn: any): boolean | null => {
   const code = Obj.getattr(fn, "__code__", null);
   const file = code === null ? null : Obj.getattr(code, "co_filename", null);
   const line = code === null ? null : Obj.getattr(code, "co_firstlineno", null);
-  if (file === null || line === null) return false;
+  if (file === null || line === null) return null;
   // (a Python int: a number to compare with the frames' lines)
   const start = Number(Obj.unbox(line));
-  let end: number | null = null;
+  let end: number | null = null, outside = false, unsure = false;
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i];
-    if (f.file !== file || f.first === undefined) return false;
-    if (f.first === start) return true;
-    if (end === null) end = blockEnd(f.info.lines, start);
-    if (!(f.first > start && f.first <= end)) return false;
+    if (f.file === file && f.first === start) return outside ? false : unsure ? null : true;
+    if (f.file !== file || (f.first !== undefined && f.first < start)) outside = true;
+    else if (f.first === undefined) unsure = true;
+    else {
+      if (end === null) end = blockEnd(f.info.lines, start);
+      if (f.first > end) unsure = true;
+    }
   }
-  return false;
+  return null;
 };
 // (the last line of the indented block of the def at line `start` (1-based): before the first later non-blank line
 // indented no deeper than the def)

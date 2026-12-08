@@ -571,4 +571,29 @@ print("b4", call_annotate_function(renamed_hook, Format.FORWARDREF)['x'].__forwa
 gs = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError}}
 exec("def hook():\n    try:\n        return len\n    except NameError:\n        return 42\nhelper = hook\ndef hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': helper()}\n", gs)
 print("b4", call_annotate_function(gs["hook"], Format.FORWARDREF))
-print("b4", (lambda: 0).__code__.co_firstlineno > 1)
+print("b4", (lambda: 0).__code__.co_firstlineno)
+# where the stack can't place the hook's own code, misses do what they did before: a lambda hook inside a bracketed
+# statement, and a hook whose block has a continuation line at column 0 (in brackets, in a string)
+paren_hook = (
+    lambda fmt: decline() if fmt > 2 else {'x': Missing}
+)
+print("b5", paren_hook.__code__.co_firstlineno, call_annotate_function(paren_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(paren_hook, Format.STRING))
+def cont_hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    t = (1,
+0,
+    )
+    def inner():
+        return Missing
+    return {'x': inner()}
+print("b5", call_annotate_function(cont_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(cont_hook, Format.STRING))
+def str_hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    s = """
+x"""
+    def inner():
+        return Missing
+    return {'x': inner()}
+print("b5", call_annotate_function(str_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(str_hook, Format.STRING))
