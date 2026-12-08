@@ -11,7 +11,7 @@ naming those it doesn't yet, and its conflicts for the names Rill's packages mas
 banner lists all nine (rill-tests/dplyr/KNOWN).
 """
 
-from .. import packages
+from .. import library, packages
 
 # (R 4.5.3 + dplyr 1.2.1: the names dplyr exports that stats and base also have)
 MASKED = (("stats", ("filter", "lag")), ("base", ("intersect", "setdiff", "setequal", "union")))
@@ -20,7 +20,7 @@ RULE = "─"
 
 
 def _exports(sess, name):
-    return packages.namespace(sess, name).entries
+    return library.namespace(sess, name).entries
 
 
 def dplyr_startup(sess):
@@ -49,7 +49,7 @@ def tidyverse_startup(sess):
     missing = [p for p in CORE if p not in packages.PACKAGES]
     for p in ("tibble", "tidyr", "dplyr", "ggplot2"):
         if p in have:
-            packages.attach(sess, p)
+            library.attach(sess, p)
     lines = [_rule("Attaching core tidyverse packages", "tidyverse 2.0.0", width)]
     versions = {p: packages.PACKAGES[p].version or "" for p in have}
     nw = max(len(p) for p in have)

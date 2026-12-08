@@ -1,5 +1,5 @@
 """S3 dispatch to the methods a loaded package registered (design/rill.md §5.8): print, format, the Ops group and
-[ / [[ consult a package's METHODS (packages.s3_method) before Rill's own code, by the class attribute, as R's
+[ / [[ consult a package's METHODS (library.s3_method) before Rill's own code, by the class attribute, as R's
 dispatch does for these generics.  Base R's own classes stay in Rill's own code; only package methods are looked
 up here, so a session that loads no package never reaches past the first test.
 """
@@ -17,7 +17,7 @@ def method_for(sess, generic, value):
     cls = attrs.get("class")
     if cls is None:
         return None
-    from .packages import s3_method
+    from .library import s3_method
     return s3_method(sess, generic, cls.data)
 
 

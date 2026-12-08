@@ -2218,7 +2218,7 @@ import json, types
 from _rill.eval import Session, RError, NotSupported
 from _rill.parse import parse
 from _rill.values import RVector
-from _rill import packages
+from _rill import library, packages
 imported = []
 def module(name, entries, **more):
     m = types.ModuleType(name)
@@ -2270,10 +2270,10 @@ r["global-first"] = run("nchar <- function(x) 'mine'; nchar('abc')")
 r["search"] = run("search()")[2][:4]
 r["value-of-library"] = run("x <- library(tdep); x")[2][:3]
 r["exists"] = run('exists("twice")')
-r["method"] = packages.s3_method(s, "print", ["other", "tpkg"]) is twice
-r["no-method"] = packages.s3_method(s, "format", ["tpkg"])
+r["method"] = library.s3_method(s, "print", ["other", "tpkg"]) is twice
+r["no-method"] = library.s3_method(s, "format", ["tpkg"])
 s2 = Session(out.append, err.append)
-r["other-session"] = [s2.attached, "twice" in s2.builtins, packages.s3_method(s2, "print", ["tpkg"])]
+r["other-session"] = [s2.attached, "twice" in s2.builtins, library.s3_method(s2, "print", ["tpkg"])]
 # (a newer package's function masks an older package's value of the same name, as a value too; and a masking
 # function without formals or a preflight of its own never inherits the masked one's)
 from _rill.args import Closure
