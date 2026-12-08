@@ -940,6 +940,7 @@ try {
       const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
       if (method === "POST" && path === `/zones/${Z}/instances`) {
         if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.insertByType) { const x = five.insertByType(String(body?.machineType ?? "").split("/").pop()); if (x) return x; }
         if (five.insert) return five.insert;
         if (!five.noVm) vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
         return { status: 200, json: { name: "operation-123-abc", status: "RUNNING" } };
@@ -947,6 +948,7 @@ try {
       if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
       if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
       if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
+      if (method === "GET" && five.extraOp && path === `/zones/${Z}/operations/operation-first-type`) return { status: 200, json: five.extraOp };
       if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
         polls++;
         if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
@@ -976,8 +978,28 @@ try {
     let t = 0;
     const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
     const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
-    return { okAll, out, calls: f.calls, posts: f.posts, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
+    return { okAll, out, calls: f.calls, posts: f.posts, five: out.find((l) => /^(PASS|FAIL) 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
   };
+  // (Codex on #6508: a stockout of the first worker type moves check 5 to the next type, as vm.mjs does; only the
+  //  policy refusal passes; a stockout on every type, or any other refusal, is a FAIL)
+  {
+    const stockout = { status: 503, json: { error: { errors: [{ reason: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS" }] } } };
+    const { DEFAULTS: D } = await import("../ci/pretest/vm.mjs");
+    const s1 = await run({ insertByType: (type) => (type === D.types[0] ? stockout : null) });
+    ok(/^PASS 5\./.test(s1.five) && s1.out.some((l) => l.startsWith(`INFO 5. ${D.types[0]} out of spot capacity`)) && s1.posts.filter((b) => b?.name === "pretest-w-preflight-1").map((b) => b.machineType.split("/").pop()).join() === `${D.types[0]},${D.types[1]}`,
+      `check 5: the first type out of capacity, the next tried, and the policy refusal passes (${s1.five.slice(0, 60)})`);
+    const s2 = await run({ insertByType: () => stockout });
+    ok(/^FAIL 5\./.test(s2.five) && !s2.okAll, `check 5: every type out of capacity is a FAIL (${s2.five.slice(0, 60)})`);
+    // (Codex's final round: a 429 POOL_CAPACITY_INSUFFICIENT on the first type is capacity too: the next type is tried)
+    const s4 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 429, json: { error: { errors: [{ reason: "POOL_CAPACITY_INSUFFICIENT" }] } } } : null) });
+    ok(/^PASS 5\./.test(s4.five) && s4.okAll !== undefined, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes (${s4.five.slice(0, 50)})`);
+    // (Codex's backlog: a stockout in the first type's OPERATION, then the policy refusal on the next: PASS, and the
+    //  preflight passes on that check)
+    const s5 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 200, json: { name: "operation-first-type" } } : null), extraOp: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS", message: "no capacity" }] } } });
+    ok(/^PASS 5\./.test(s5.five) && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line (${s5.five.slice(0, 50)})`);
+    const s3 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : null) });
+    ok(/^FAIL 5\./.test(s3.five) && s3.posts.filter((b) => b?.name === "pretest-w-preflight-1").length === 1, "check 5: any other refusal of the first type is a FAIL at once, no next type");
+  }
   let r = await run({});
   ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`) && !r.left, `refused in its operation, the constraint named: PASS (${r.five})`);
   ok(r.calls.indexOf(`GET /zones/${Z}/operations/operation-123-abc`) < r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) || !r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`), "the check waits for the operation before it deletes anything");
@@ -995,7 +1017,10 @@ try {
   r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } }, op: "never" }, 10_000);
   ok(!r.okAll && r.five.includes("no answer within 10 s"), `a foreign disk CREATING until the deadline: FAIL (${r.five})`);
   r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
-  ok(!r.okAll && r.five.includes("for another reason: ZONE_RESOURCE_POOL_EXHAUSTED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
+  // (a stockout in every type's operation: each type tried in turn, and still a FAIL (Codex on #6508: it proves nothing))
+  ok(!r.okAll && r.five.includes("failed for capacity") && r.out.filter((l) => /^INFO 5\. .* out of spot capacity/.test(l)).length === 2, `an operation's stockout proves nothing, on every type: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [{ code: "QUOTA_EXCEEDED", message: "no quota" }] } } });
+  ok(!r.okAll && r.five.includes("for another reason: QUOTA_EXCEEDED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
   r = await run({ op403: true });
   ok(!r.okAll && r.five.includes("the insert's operation: HTTP 403") && r.five.includes("compute.zoneOperations.get"), `an unreadable operation: FAIL, naming the missing right (${r.five})`);
   r = await run({ op: "never" }, 10_000);
