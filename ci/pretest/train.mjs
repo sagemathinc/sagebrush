@@ -144,7 +144,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
           const plan = filterPlan(C.masterPlan(a.masterCheckout, a.bare, t.base, true), t.jobs);
           if (plan.why) line = infra(`request: ${plan.why}`);
           else {
-            const shards = C.planShards(plan, a.shards);
+            const shards = C.planShards(plan, a.shards, { units: true, engineBuild: true });
             if (check) runId = await check(null, { head_sha: got.head, status: "in_progress", started_at: new Date(now()).toISOString(), output: text(id, null, { done: 0, of: shards.length }) });
             // (each lane's update after the one before: GitHub sees them in order)
             let chain = Promise.resolve();

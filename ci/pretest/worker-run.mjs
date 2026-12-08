@@ -4,12 +4,16 @@
 //
 //   sudo -n -u pr -- /usr/bin/node /opt/pretest/worker-run.mjs --repo URL --master SHA --head SHA --tree TREE
 //       --jobs a,b,c [--jobs d,e] --out /var/lib/pretest/result.json [--dir /var/lib/pretest/repo] [--long]
-//       [--ci-local FILE] [--tmp DIR] [--wasm-dir DIR]
+//       [--ci-local FILE] [--tmp DIR] [--wasm-dir DIR] [--engine-build]
 //
 // (--ci-local lays a trusted ci-local.py over M's, for merges whose own one predates --list-json and --report-json.
 // --tmp is the TMPDIR of every step: an argument, since glibc drops TMPDIR from the environment of a node with file
 // capabilities.
 // --wasm-dir: the modules the run built once from M's engine (oneshot.mjs), laid into wasm/ instead of the pinned ones.
+// --engine-build: this shard builds M's modules itself, before its jobs (the controller's split engine group: each shard
+// holding an ENGINE_USERS job), and the result carries the build's digest, which the controller holds equal across the
+// run's shards.  A failed build runs none of the shard's ENGINE_USERS jobs, so they're missing (red).
+// A job may be a unit, name.i or name.i+: ci-local's name#i (that matrix combination) or name#i+ (it and every one after).
 // --jobs may repeat: each argv word is at most 200 characters.  sudo resets the environment, so the toolchains'
 // variables come from the image's /opt/pretest/env.json, and are given to git and to ci-local.py's steps.)
 //
@@ -22,11 +26,14 @@
 //    M removed isn't run, so the controller sees it missing);
 // 4. writes the result, strict JSON of at most 1 MB, through a temporary file and a rename, so a half-written file
 //    is never read:
-//      {v: 1, tree, commit, failed, interrupted, unresolved, error, absent, jobs: [{name, ok, seconds}], started_ms, finished_ms}
+//      {v: 1, tree, commit, failed, interrupted, unresolved, error, absent, jobs: [{name, ok, seconds}], engine, started_ms, finished_ms}
+//    (engine, with --engine-build: {ok, digest, seconds}; digest the sha256 of "name sha256" lines of the built modules)
 //    `error` is null, or one of ERRORS: a run that didn't get as far as its jobs.  Nothing here is trusted by the
 //    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -59,7 +66,39 @@ export function imageEnv(file) {
   return e;
 }
 const SHA = /^[0-9a-f]{40}$/;
-const JOB = /^[a-z0-9][a-z0-9-]*$/;
+// (a job, or a unit of one: name.i or name.i+, one matrix combination, or it and every one after)
+const JOB = /^[a-z0-9][a-z0-9-]*(\.[0-9]{1,4}\+?)?$/;
+export const unitJob = (u) => String(u).split(".")[0];
+// (the jobs that test the engine engine-wasm builds: the controller's planShards gives a shard holding any of them
+//  --engine-build)
+export const ENGINE_USERS = ["node-tests", "language-node", "engine-modes", "engine-cpython"];
+// (M's modules, built in the checkout as CI's engine-wasm job builds them, then held to their sources; within
+//  engine-wasm's own bound)
+export const BUILD_STEPS = [["scripts/build-engine.mjs"], ["scripts/check-fresh-wasm.mjs"]];
+export const BUILD_MINUTES = 60;
+// The units' ci-local --only items (name.i -> name#i)
+export const onlyItems = (units) => units.map((u) => u.replace(".", "#"));
+// A report entry's unit: the job named whole, else the unit whose combination it is (i, or the last i+ at or below it)
+export function unitOf(units, name, index) {
+  if (units.includes(name)) return name;
+  let best = null;
+  for (const u of units) {
+    if (unitJob(u) !== name || !u.includes(".")) continue;
+    const t = u.split(".")[1], i = Number(t.replace("+", ""));
+    if (index === i || (t.endsWith("+") && Number.isInteger(index) && index >= i && (best == null || i > best.i))) {
+      if (index === i) return u;
+      best = { u, i };
+    }
+  }
+  return best?.u ?? null;
+}
+// The digest of the modules in dir: sha256 over their "name sha256" lines, by name
+export function modulesDigest(dir) {
+  const names = readdirSync(dir).filter((n) => MODULE.test(n)).sort();
+  if (!names.length) throw new Error(`no modules in ${dir}`);
+  const lines = names.map((n) => `${n} ${createHash("sha256").update(readFileSync(join(dir, n))).digest("hex")}\n`).join("");
+  return createHash("sha256").update(lines).digest("hex");
+}
 const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 
 export function parseArgs(argv) {
@@ -71,6 +110,7 @@ export function parseArgs(argv) {
     else if (k === "--ci-local" && i + 1 < argv.length) a.ciLocal = argv[++i];
     else if (k === "--tmp" && i + 1 < argv.length) a.tmp = argv[++i];
     else if (k === "--wasm-dir" && i + 1 < argv.length) a.wasmDir = argv[++i];
+    else if (k === "--engine-build") a.engineBuild = true;
     else if (["--repo", "--master", "--head", "--tree", "--out", "--dir", "--env"].includes(k) && i + 1 < argv.length) a[k.slice(2)] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
   }
@@ -152,16 +192,32 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     const wf = spawnSync("node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
     if (wf.status !== 0) return fail("wasm_fetch", `wasm-fetch exited ${wf.status ?? wf.signal}`);
   }
+  // (--engine-build: M's modules built over the pinned ones just fetched, and their digest; a failed build leaves the
+  //  shard's engine jobs unrun)
+  let skipUsers = false;
+  if (a.engineBuild) {
+    const t0 = Date.now();
+    let ok = true;
+    for (const step of BUILD_STEPS) {
+      const left = BUILD_MINUTES * 60_000 - (Date.now() - t0);
+      const b = left > 0 ? spawnSync("node", step, { cwd: a.dir, env: { ...ENV, SAGEBRUSH_CPUS: String(cpus().length) }, stdio: ["ignore", "inherit", "inherit"], timeout: left, killSignal: "SIGKILL" }) : { status: null };
+      if (b.status !== 0) { ok = false; log(`engine build: ${step[0]} exited ${b.status ?? b.signal ?? "past its bound"}`); break; }
+    }
+    let digest = null;
+    if (ok) { try { digest = modulesDigest(join(a.dir, "wasm")); } catch (e) { ok = false; log(`engine build: ${e.message}`); } }
+    result.engine = { ok, digest, seconds: Math.round((Date.now() - t0) / 1000) };
+    skipUsers = !ok;
+  }
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
   let have;
   try { have = new Set(JSON.parse(pl.stdout).jobs.map((j) => j.name)); } catch { return fail("no_plan", `ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`); }
-  const jobs = a.jobs.filter((j) => have.has(j));
-  result.absent = a.jobs.filter((j) => !have.has(j));
+  const jobs = a.jobs.filter((j) => have.has(unitJob(j)) && !(skipUsers && ENGINE_USERS.includes(unitJob(j))));
+  result.absent = a.jobs.filter((j) => !have.has(unitJob(j)));
   if (!jobs.length) return (result.failed = false), done(null);
   // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
   const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
   rmSync(report, { force: true });
-  const args = ["scripts/ci-local.py", "--only", jobs.join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
+  const args = ["scripts/ci-local.py", "--only", onlyItems(jobs).join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
   const r = spawnSync("python3", args, { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
   log(`ci-local.py exited ${r.status ?? r.signal}`);
   let rep;
@@ -170,7 +226,8 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   result.failed = rep.failed !== false || r.status !== 0;
   result.interrupted = typeof rep.interrupted === "string" ? rep.interrupted : null;
   result.unresolved = rep.unresolved == null ? null : String(rep.unresolved);
-  result.jobs = rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
+  // (each report entry under its unit: the job named whole, or its combination's unit; one no unit asked for is dropped)
+  result.jobs = rep.jobs.map((j) => ({ name: unitOf(jobs, String(j.name), Number.isInteger(j.index) ? j.index : null), ok: j.ok === true, seconds: Number(j.seconds) || 0 })).filter((j) => j.name != null);
   return done(null);
 }
 

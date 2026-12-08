@@ -838,5 +838,142 @@ try {
   } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 
+// ---- the rebalance (@sagebrush, Dec 8): GitHub's medians as weights, matrix combinations as units, the engine group split
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  const plan = { units: true, jobs: [
+    { name: "web-sync", runs: 4, timeout_minutes: 30 }, { name: "checks", runs: 1, timeout_minutes: 25 },
+    { name: "engine-rust", runs: 1, timeout_minutes: 40 }, { name: "engine-wasm", runs: 1, timeout_minutes: 60 },
+    { name: "node-tests", runs: 3, timeout_minutes: 30 }, { name: "engine-cpython", runs: 2, timeout_minutes: 30 },
+    { name: "new-job", runs: 1, timeout_minutes: 200 }, { name: "wasm-pins", runs: 1, timeout_minutes: 5 } ] };
+  const durations = { minutes: { "web-sync": 9, checks: 13, "engine-rust": 10, "engine-wasm": 3, "node-tests": 14, "engine-cpython": 10 } };
+  const sh = C.planShards(plan, 4, { units: true, engineBuild: true, durations });
+  const all = sh.flatMap((s) => s.jobs);
+  ok(JSON.stringify([...all].sort()) === JSON.stringify(["checks", "engine-cpython.0", "engine-cpython.1+", "engine-rust", "engine-wasm", "new-job", "node-tests.0", "node-tests.1", "node-tests.2+",
+    "web-sync.0", "web-sync.1", "web-sync.2", "web-sync.3+"]), `every job's combinations are units, each in one shard, the last one i+ (${all.join(" ")})`);
+  ok(sh.every((s) => Object.entries(s.runs).every(([n, k]) => k === (n.includes(".") ? 1 : plan.jobs.find((j) => j.name === n).runs))), "... a unit counts one run");
+  const wasmShard = sh.find((s) => s.jobs.includes("engine-wasm"));
+  ok(!wasmShard.engine && !wasmShard.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n))), "engine-wasm's own job runs in a shard with no engine build and no job that tests the engine");
+  ok(sh.every((s) => !!s.engine === s.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n)))), "... and every shard holding an engine-testing unit builds M's engine first (engine), no other");
+  const newJob = sh.find((s) => s.jobs.includes("new-job"));
+  ok(newJob.weight >= 45, "a job with no GitHub median weighs its timeout, capped at 45");
+  const total = 4 * 9 + 13 + 10 + 3 + 3 * 14 + 2 * 10 + 45 + 3 * sh.filter((s) => s.engine).length;
+  ok(Math.abs(sh.reduce((t, s) => t + s.weight, 0) - total) < 0.01, `weights are the medians, plus engine-wasm's for each shard that builds (${total})`);
+  const e = sh.find((s) => s.engine);
+  ok(e.minutes === e.jobs.reduce((t, n) => t + plan.jobs.find((j) => j.name === C.unitJob(n)).timeout_minutes * (n.includes(".") ? 1 : plan.jobs.find((j) => j.name === n).runs), 0) + 60,
+    "a shard's limit is its units' timeouts plus the engine build's (engine-wasm's timeout)");
+  const one = C.planShards(plan, 1, { units: true, engineBuild: true, durations });
+  ok(one.length === 1 && !one[0].engine, "one shard: no build split (engine-wasm's own job rebuilds, as before)");
+  const old = C.planShards(plan, 4, { durations });
+  ok(old.some((s) => ["engine-rust", "engine-wasm", "node-tests", "engine-cpython"].every((n) => s.jobs.includes(n))) && !old.some((s) => s.engine) && !old.flatMap((s) => s.jobs).some((n) => n.includes(".")),
+    "without the options, the plan is as before: the engine group together, jobs whole (oneshot's)");
+  ok(C.planShards({ ...plan, units: false }, 4, { units: true, durations }).flatMap((s) => s.jobs).every((n) => !n.includes(".")), "a plan whose ci-local can't take job#i isn't split");
+  ok(C.SHARDS === 8 && C.parseArgs(["--prs", "1", "--bare", "/b", "--master-checkout", "/m", "--out", "/o"]).shards === 8, "8 shards by default");
+
+  // (@sagebrush: the current ci.yml at 8 shards, by GitHub's medians: no shard over 70 GitHub-minutes, so a job's growth
+  //  that breaks the 120-minute budget fails here, in review)
+  const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
+  const cur = JSON.parse(r.stdout);
+  const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
+  const max = Math.max(...s8.map((s) => s.weight));
+  ok(s8.length === 8 && max <= 70, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 70): ${s8.map((s) => s.weight).join(", ")}`);
+  ok(Object.keys(C.DURATIONS.minutes ?? {}).length > 0 && C.DURATIONS.window?.runs >= 40, `durations.json is GitHub's (scripts/pretest-durations.mjs), over ${C.DURATIONS.window?.runs} runs`);
+  const missing = cur.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && !Number.isFinite(Number(C.DURATIONS.minutes?.[j.name]))).map((j) => j.name);
+  ok(missing.length <= 3, `at most 3 planned jobs without a GitHub median (weighed by timeout): ${missing.join(" ") || "none"}`);
+
+  // (the worker's side: units as ci-local's job#i, report entries back under their units)
+  ok(W.onlyItems(["a", "b.2", "b.3+"]).join() === "a,b#2,b#3+", "units are ci-local's job#i and job#i+");
+  ok(W.unitOf(["a", "b.0", "b.2+"], "a", 3) === "a" && W.unitOf(["b.0", "b.2+"], "b", 0) === "b.0" && W.unitOf(["b.0", "b.2+"], "b", 4) === "b.2+" && W.unitOf(["b.0", "b.2+"], "b", 1) === null
+    && W.unitOf(["b.1+", "b.3+"], "b", 4) === "b.3+" && W.unitOf(["b.0"], "c", 0) === null, "a report entry goes to its unit: the job whole, its combination, or the last i+ below it; else none");
+  ok(W.parseArgs(["--repo", "r", "--master", "a".repeat(40), "--head", "b".repeat(40), "--tree", "c".repeat(40), "--jobs", "x.0,x.1+,y", "--out", "o", "--engine-build"]).engineBuild === true, "the worker takes units and --engine-build");
+  for (const bad of ["x.a", "x.1.2", "x.+", "x.12345"]) {
+    let threw = false;
+    try { W.parseArgs(["--repo", "r", "--master", "a".repeat(40), "--head", "b".repeat(40), "--tree", "c".repeat(40), "--jobs", bad, "--out", "o"]); } catch { threw = true; }
+    ok(threw, `... and refuses a unit outside the form (${bad})`);
+  }
+  ok(JSON.stringify(C.workerArgv({ repo: "r", master: "a", head: "b", tree: "c", jobs: ["x.0"], long: false, engine: true }).slice(-1)) === '["--engine-build"]'
+    && !C.workerArgv({ repo: "r", master: "a", head: "b", tree: "c", jobs: ["x"], long: false }).includes("--engine-build"), "the controller asks for the build only for a shard that builds");
+
+  // (readResult: the build believed only for a shard that asked for one, and only in its own form)
+  const T2 = "c".repeat(40);
+  const res = (engine) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }], engine }));
+  const ushard = { jobs: ["node-tests.0"], runs: { "node-tests.0": 1 }, engine: true };
+  const D = "d".repeat(64);
+  ok(C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: ushard }).engine.digest === D && C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: ushard }).jobs["node-tests.0"] === "pass", "a unit's result and the shard's build digest are read");
+  ok(C.readResult(res({ ok: true, digest: "x" }), { tree: T2, shard: ushard }).engine.ok === false && C.readResult(res(null), { tree: T2, shard: ushard }).engine.ok === false, "... a digest out of form, or none, is no build");
+  ok(!("engine" in C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: { ...ushard, engine: false } })), "... and a shard that didn't ask for one has none");
+
+  // (measurePr: the builds' digests equal or the run is red, and the line says them)
+  const builds = (d0, d1) => fakeVm({ fetch: (name) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }, { name: "node-tests.1+", ok: true, seconds: 5 }], engine: { ok: true, digest: name.endsWith("-0") ? d0 : d1 } })) });
+  const two = [{ jobs: ["node-tests.0"], runs: { "node-tests.0": 1 }, minutes: 30, weight: 14, engine: true }, { jobs: ["node-tests.1+"], runs: { "node-tests.1+": 1 }, minutes: 30, weight: 14, engine: true }];
+  const same = await C.measurePr(builds(D, D), { pr: 7, master: M, head: H, tree: T2, shards: two, repo: C.REPO, long: false, run: "7-r" });
+  ok(same.outcome === "green" && same.engine_digests.length === 2 && same.engine_digests.every((x) => x.digest === D && x.ok) && !("why" in same), "two shards that built the same engine: green, both digests on the line");
+  const diff = await C.measurePr(builds(D, "e".repeat(64)), { pr: 7, master: M, head: H, tree: T2, shards: two, repo: C.REPO, long: false, run: "7-r" });
+  ok(diff.outcome === "red" && diff.why === "engine_digest_mismatch" && diff.engine_digests.map((x) => x.digest[0]).join() === "d,e", "two different engines: red, engine_digest_mismatch, the digests on the line");
+  const G = await import("../ci/pretest/github.mjs");
+  ok(G.checkText(same).summary.includes(`- engine builds: 2 shards, one digest ${D.slice(0, 16)}`) && G.checkText(diff).summary.includes("(differ: red)"), "the check run's summary gives the builds' digests");
+  ok(G.checkText(same).title.includes("2 jobs"), "... and counts the units as jobs");
+
+  // (the soft alarm: at ALARM_MIN, once for each shard still at work, never for one done)
+  {
+    let fire = null, cleared = false;
+    const timer = (f, ms) => { fire = { f, ms }; return { unref() {} }; };
+    const saw = [];
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const slow = fakeVm({ exec: async (name) => { if (name.endsWith("-1")) await gate; return { code: 0 }; }, fetch: () => greenResult });
+    const p = C.measurePr(slow, { pr: 7, master: M, head: H, tree: T, shards: [shard, { ...shard }], repo: C.REPO, long: false, run: "7-r", alarm: (i, s) => saw.push(i), timer });
+    await new Promise((r) => setTimeout(r, 20));
+    ok(fire && fire.ms === C.ALARM_MIN * 60_000 && C.ALARM_MIN === 60, "the alarm is set for 60 minutes after the run's start");
+    fire.f();
+    release();
+    const line = await p;
+    ok(JSON.stringify(saw) === "[1]" && line.outcome === "green", `... and names only the shard still at work (${saw.join()})`);
+  }
+
+  // (the worker end to end: units through ci-local's job#i, and its own engine build with the digest)
+  const d9 = mkdtempSync(join(tmpdir(), "pretest-units-"));
+  try {
+    const o = join(d9, "origin");
+    mkdirSync(join(o, "scripts"), { recursive: true });
+    mkdirSync(join(o, ".github", "workflows"), { recursive: true });
+    copyFileSync(join(root, "scripts", "ci-local.py"), join(o, "scripts", "ci-local.py"));
+    writeFileSync(join(o, "scripts", "wasm-fetch.mjs"), "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('wasm', { recursive: true });\nwriteFileSync('wasm/sagebrush-engine.wasm', 'pinned');\n");
+    writeFileSync(join(o, "scripts", "build-engine.mjs"), "import { writeFileSync } from 'node:fs';\nif (process.env.PRETEST_BUILD_FAIL) process.exit(4);\nwriteFileSync('wasm/sagebrush-engine.wasm', 'built from M');\n");
+    writeFileSync(join(o, "scripts", "check-fresh-wasm.mjs"), "process.exit(0);\n");
+    writeFileSync(join(o, ".github", "workflows", "ci.yml"),
+      "name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    strategy:\n      matrix:\n        k: [a, b, c]\n    steps:\n      - run: grep -qx 'built from M' wasm/sagebrush-engine.wasm && echo ${{ matrix.k }} >> ran.txt\n  other:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"true\"\n");
+    writeFileSync(join(o, ".gitignore"), "wasm/\nran.txt\n");
+    git(o, "init", "-q", "-b", "master");
+    git(o, "add", ".");
+    git(o, "commit", "-q", "-m", "base");
+    const mm = git(o, "rev-parse", "HEAD");
+    const env9 = join(d9, "env.json");
+    writeFileSync(env9, JSON.stringify({}));
+    const go = (extra = {}, jobs = "node-tests.0,node-tests.1+,other", flag = ["--engine-build"]) => {
+      const repo = join(d9, `repo-${Math.random().toString(36).slice(2)}`);
+      git(d9, "clone", "-q", o, repo);
+      const out = join(d9, `r-${Math.random().toString(36).slice(2)}.json`);
+      spawnSync("node", [workerPath, "--repo", o, "--master", mm, "--head", mm, "--tree", git(o, "rev-parse", "HEAD^{tree}"), "--jobs", jobs, "--out", out, "--dir", repo, "--env", env9, ...flag],
+        { encoding: "utf8", env: { ...process.env, ...extra } });
+      return { r: JSON.parse(readFileSync(out, "utf8")), repo };
+    };
+    const { r: w9, repo: rp } = go();
+    const names = w9.jobs.map((j) => j.name);
+    ok(w9.error === null && names.filter((n) => n === "node-tests.0").length === 1 && names.filter((n) => n === "node-tests.1+").length === 2 && names.includes("other") && w9.jobs.every((j) => j.ok),
+      `the worker runs units as ci-local's job#i (its combinations 1 and 2 under node-tests.1+), each against the engine it built (${names.join(" ")})`);
+    ok(w9.engine?.ok === true && w9.engine.digest === W.modulesDigest(join(rp, "wasm")) && /^[0-9a-f]{64}$/.test(w9.engine.digest), "... and records its build's digest, the modules' own");
+    const rd = C.readResult(Buffer.from(JSON.stringify(w9)), { tree: w9.tree, shard: { jobs: ["node-tests.0", "node-tests.1+", "other"], runs: { "node-tests.0": 1, "node-tests.1+": 1, other: 1 }, engine: true } });
+    ok(rd.ok && Object.values(rd.jobs).every((x) => x === "pass") && rd.engine.ok, "... which the controller reads unit by unit");
+    const { r: f9 } = go({ PRETEST_BUILD_FAIL: "1" });
+    ok(f9.engine?.ok === false && f9.engine.digest === null && !f9.jobs.some((j) => j.name.startsWith("node-tests")) && f9.jobs.some((j) => j.name === "other"),
+      "a failed build runs none of the shard's engine-testing jobs (missing: red), the rest still run");
+    const { r: n9 } = go({}, "node-tests.0", []);
+    ok(!("engine" in n9) && n9.jobs.length === 1 && n9.jobs[0].ok === false, "without --engine-build, no build: the pinned engine (its test fails here)");
+  } finally {
+    rmSync(d9, { recursive: true, force: true });
+  }
+}
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

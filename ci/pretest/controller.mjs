@@ -21,11 +21,11 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { clean } from "./vm.mjs";
-import { redact } from "./worker-run.mjs";
+import { ENGINE_USERS, redact } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -41,11 +41,22 @@ export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm"
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
 // (jobs never run by a pretest: master's own writes, which commit, push, open PRs or hold publishing secrets)
 export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp"];
-// (a job's weight in the packing: its runs times its timeout, capped, since a timeout is a bound and not a duration;
-// step 1's measurements replace this)
+// (a job's weight in the packing: its runs times GitHub's own median minutes per run (durations.json, from
+//  scripts/pretest-durations.mjs, never edited by hand); a job without one weighs its timeout, capped, since a timeout
+//  is a bound and not a duration)
 const WEIGHT_CAP = 45;
+export const DURATIONS = (() => {
+  try { return JSON.parse(readFileSync(new URL("./durations.json", import.meta.url), "utf8")); } catch { return { minutes: {} }; }
+})();
+// (worker-run's ENGINE_USERS, the jobs that test the engine engine-wasm builds: with engineBuild, a shard holding any of
+//  them builds M's modules itself first (--engine-build), and engine-wasm's own job runs in a shard with none)
+export { ENGINE_USERS };
 const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
+// (a unit: a job, or one matrix combination of it, name.i, or name.i+ for the i-th and every one after (ci-local's
+//  job#i and job#i+): the last unit of a split job is i+, so a combination a PR adds still runs)
+export const UNIT = /^[a-z0-9][a-z0-9-]*(\.[0-9]{1,4}\+?)?$/;
+export const unitJob = (u) => String(u).split(".")[0];
 
 const git = (dir, args) =>
   spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
@@ -87,6 +98,8 @@ export function masterPlan(checkout, bare, master, long = false, { ciLocal = nul
   if (on.status !== 0) throw new Error(`master's ci.yml runs-on couldn't be read: ${on.stderr.trim().split("\n").pop()}`);
   const other = JSON.parse(on.stdout);
   return {
+    // (units: the plan's ci-local takes job#i, so planShards may split a job's combinations)
+    units: plan.units === true,
     jobs: plan.jobs.filter((j) => !Object.hasOwn(other, j.name)),
     skipped: [...plan.skipped, ...plan.jobs.filter((j) => Object.hasOwn(other, j.name)).map((j) => ({ name: j.name, why: `runs on ${other[j.name]}` }))],
   };
@@ -99,31 +112,60 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // The plan's jobs in K shards: the engine jobs together and in order, the rest packed by weight (largest first,
 // each into the lightest shard).  Each shard's jobs keep the plan's order.  With engineTogether false (a run with no
 // engine-wasm, testing the pinned engine), the engine jobs are packed like any other.
-export function planShards(plan, k, { engineTogether = true } = {}) {
+// With units, a job with several matrix combinations (the plan says units: ci-local takes job#i) is split into one
+// unit per combination, packed apart.  With engineBuild (and at least 2 shards), the engine jobs aren't kept together:
+// each shard holding an ENGINE_USERS unit builds M's modules first (its `engine`, and the build's weight, engine-wasm's),
+// and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run.
+export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
   const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
   if (odd) throw new Error(`a job id this can't pass to a worker: ${JSON.stringify(String(odd.name)).slice(0, 80)}`);
   const jobs = plan.jobs.filter((j) => !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
-  const w = (j) => j.runs * Math.min(j.timeout_minutes, WEIGHT_CAP);
-  const together = (j) => engineTogether && ENGINE_ORDER.includes(j.name);
-  const engine = jobs.filter(together);
-  const units = jobs.filter((j) => !together(j)).map((j) => ({ names: [j.name], weight: w(j) }));
-  if (engine.length) units.push({ names: engine.map((j) => j.name), weight: engine.reduce((s, j) => s + w(j), 0) });
-  units.sort((a, b) => b.weight - a.weight || pos.get(a.names[0]) - pos.get(b.names[0]));
-  const shards = Array.from({ length: k }, () => ({ names: [], weight: 0 }));
-  for (const u of units) {
-    const s = shards.reduce((m, x) => (x.weight < m.weight ? x : m));
-    s.names.push(...u.names);
-    s.weight += u.weight;
-  }
+  const med = (n) => Number(durations?.minutes?.[n]);
+  const perRun = (j) => (Number.isFinite(med(j.name)) && med(j.name) >= 0 ? med(j.name) : Math.min(j.timeout_minutes, WEIGHT_CAP));
+  const w = (j) => j.runs * perRun(j);
+  const build = engineBuild && k >= 2 && jobs.some((j) => ENGINE_USERS.includes(j.name));
+  const together = (j) => !build && engineTogether && ENGINE_ORDER.includes(j.name);
   const byName = new Map(jobs.map((j) => [j.name, j]));
+  // (unit: {names: unit ids, weight, user: tests the engine, wasm: engine-wasm's own job})
+  const list = [];
+  for (const j of jobs.filter((x) => !together(x))) {
+    const flags = { user: build && ENGINE_USERS.includes(j.name), wasm: build && j.name === "engine-wasm" };
+    if (units && plan.units === true && j.runs > 1) {
+      for (let i = 0; i < j.runs; i++) list.push({ names: [`${j.name}.${i}${i === j.runs - 1 ? "+" : ""}`], weight: perRun(j), ...flags });
+    } else list.push({ names: [j.name], weight: w(j), ...flags });
+  }
+  const engine = jobs.filter(together);
+  if (engine.length) list.push({ names: engine.map((j) => j.name), weight: engine.reduce((t, j) => t + w(j), 0) });
+  const order = (u) => pos.get(unitJob(u.names[0])) * 1e4 + (Number(String(u.names[0]).split(".")[1]?.replace("+", "")) || 0);
+  list.sort((a, b) => b.weight - a.weight || order(a) - order(b));
+  const buildW = byName.has("engine-wasm") ? perRun(byName.get("engine-wasm")) : (Number.isFinite(med("engine-wasm")) ? med("engine-wasm") : 0);
+  const shards = Array.from({ length: k }, () => ({ names: [], weight: 0, engine: false, wasm: false }));
+  for (const u of list) {
+    // (engine-wasm's own job never shares a shard with an engine build, whose modules it would rebuild over)
+    const ok = shards.filter((s) => !(u.wasm && s.engine) && !(u.user && s.wasm));
+    const cost = (s) => s.weight + u.weight + (u.user && !s.engine ? buildW : 0);
+    const s = ok.reduce((m, x) => (cost(x) < cost(m) ? x : m));
+    s.weight = cost(s);
+    s.names.push(...u.names);
+    if (u.user) s.engine = true;
+    if (u.wasm) s.wasm = true;
+  }
+  const timeout = (u) => byName.get(unitJob(u)).timeout_minutes * (u.includes(".") ? 1 : byName.get(unitJob(u)).runs);
   return shards
     .filter((s) => s.names.length)
     .map((s) => {
-      const names = s.names.sort((a, b) => pos.get(a) - pos.get(b));
-      return { jobs: names, runs: Object.fromEntries(names.map((n) => [n, byName.get(n).runs])), minutes: names.reduce((t, n) => t + byName.get(n).runs * byName.get(n).timeout_minutes, 0), weight: s.weight };
+      const names = s.names.sort((a, b) => order({ names: [a] }) - order({ names: [b] }));
+      const buildMin = s.engine && byName.has("engine-wasm") ? byName.get("engine-wasm").timeout_minutes : 0;
+      return {
+        jobs: names,
+        runs: Object.fromEntries(names.map((n) => [n, n.includes(".") ? 1 : byName.get(n).runs])),
+        minutes: names.reduce((t, n) => t + timeout(n), 0) + buildMin,
+        weight: Math.round(s.weight * 10) / 10,
+        ...(s.engine ? { engine: true } : {}),
+      };
     });
 }
 
@@ -159,18 +201,21 @@ export function readResult(buf, { tree, shard }) {
     if (jobs[n] !== "fail") jobs[n] = seen[n] >= 1 ? "pass" : "missing";
     seconds[n] = Math.round(seconds[n] ?? 0);
   }
+  // (the shard's engine build, when it was asked for one: believed only in its own form; anything else is no build)
+  const e = r.engine;
+  const engine = shard.engine ? { ok: e?.ok === true && /^[0-9a-f]{64}$/.test(String(e?.digest)), digest: /^[0-9a-f]{64}$/.test(String(e?.digest)) ? e.digest : null } : null;
   // (the run itself failed, its cleanup or the restore of the engine, with no job failed: not a pass)
-  return { ok: true, jobs, seconds, runFailed: r.failed !== false };
+  return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}) };
 }
 
 // The worker's arguments (vm.exec's forced command adds the sudo to the PR uid and worker-run itself)
-export function workerArgv({ repo, master, head, tree, jobs, long }) {
+export function workerArgv({ repo, master, head, tree, jobs, long, engine = false }) {
   const chunks = [];
   for (const n of jobs) {
     if (chunks.length && chunks[chunks.length - 1].length + 1 + n.length <= ARG_MAX) chunks[chunks.length - 1] += "," + n;
     else chunks.push(n);
   }
-  return ["--repo", repo, "--master", master, "--head", head, "--tree", tree, ...chunks.flatMap((c) => ["--jobs", c]), "--out", RESULT, ...(long ? ["--long"] : [])];
+  return ["--repo", repo, "--master", master, "--head", head, "--tree", tree, ...chunks.flatMap((c) => ["--jobs", c]), "--out", RESULT, ...(long ? ["--long"] : []), ...(engine ? ["--engine-build"] : [])];
 }
 
 // ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  A run that
@@ -226,15 +271,16 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
     if ((await vm.check(name)) !== true) return out("infra", { why: "check_rules" });
     const timeoutMs = (jobs.minutes + 20) * 60_000;
-    const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long }), { timeoutMs });
+    const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long, engine: jobs.engine === true }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
     if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}) });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
-    if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code });
-    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code });
+    const eng = res.engine ? { engine: res.engine } : {};
+    if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng });
+    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng });
   } catch (e) {
     return out("infra", { why: "error", detail: detailOf(e) });
   }
@@ -242,15 +288,29 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
 
 // ---- one PR: M, the shards in parallel, one measurement line
 // (progress: called with the count of shards done as each one finishes: a train's check run is updated from it)
-export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null }, now = Date.now, sleep = sleepMs) {
+// (alarm: called once for each shard still at work ALARM_MIN after the run's start, so a straggler shows in the log
+//  before any limit ends it (@sagebrush, Dec 8); timer: setTimeout, a parameter for the tests)
+export const ALARM_MIN = 60;
+export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
   let finished = 0;
-  const results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)
-    .then((r) => { finished++; try { progress?.(finished, shards.length); } catch { /* (a report never costs a result) */ } return r; })));
+  const pending = new Set(shards.map((_, i) => i));
+  const clock = alarm ? timer(() => { for (const i of pending) { try { alarm(i, shards[i]); } catch { /* (a log line never costs a result) */ } } }, ALARM_MIN * 60_000) : null;
+  clock?.unref?.();
+  let results;
+  try {
+    results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)
+      .then((r) => { pending.delete(index); finished++; try { progress?.(finished, shards.length); } catch { /* (a report never costs a result) */ } return r; })));
+  } finally {
+    if (clock != null) clearTimeout(clock);
+  }
   const finals = results.map((r) => r.final.outcome);
+  // (every shard that built M's engine must have built the same modules, as GitHub's single build: two digests is red)
+  const engines = results.map((r, shard) => (r.final.engine ? { shard, ok: r.final.engine.ok, digest: r.final.engine.digest } : null)).filter(Boolean);
+  const digests = new Set(engines.filter((e) => e.ok).map((e) => e.digest));
   const outcome = finals.includes("rights") ? "rights"
     : finals.some((o) => o === "infra" || o === "capacity") ? "infra"
-    : finals.includes("red") ? "red" : "green";
+    : finals.includes("red") || digests.size > 1 ? "red" : "green";
   const jobs = {}, seconds = {};
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
   // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
@@ -261,6 +321,8 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
     shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
     jobs, seconds,
+    ...(engines.length ? { engine_digests: engines } : {}),
+    ...(digests.size > 1 ? { why: "engine_digest_mismatch" } : {}),
   };
   if (details.length) Object.defineProperty(line, DETAILS, { value: details, enumerable: false });
   // (the workers' own details: PR-controlled text, so never in the line itself (a train's check posts it whole) nor in
@@ -279,8 +341,11 @@ export const detailsOf = (line) => line?.[DETAILS] ?? [];
 const WORKER_DETAILS = Symbol("worker details");
 export const recorded = (line) => (line?.[WORKER_DETAILS] ? { ...line, worker_details: line[WORKER_DETAILS] } : line);
 
+// (8 shards (@sagebrush, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
+//  32 (the 128 spot-vCPU quota / 4): a run uses 8, two at once 16, leaving 16 for retries and a deploy's overlap)
+export const SHARDS = 8;
 export function parseArgs(argv) {
-  const a = { shards: 4, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
+  const a = { shards: SHARDS, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--long") a.long = true;
@@ -356,8 +421,9 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
       if (m.conflict) {
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
       } else {
-        const shards = planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards);
-        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run }, now, sleep);
+        const shards = planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards, { units: true, engineBuild: true });
+        const alarm = (i, s) => log(`PR ${pr}: shard ${i} still running at ${ALARM_MIN} min (${s.jobs.length} jobs, weight ${s.weight} GitHub-min${s.engine ? ", engine build" : ""}): ${s.jobs.join(" ").slice(0, 300)}`);
+        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm }, now, sleep);
       }
     } catch (e) {
       // (a head the service chose stays on the line even when its fetch failed, so the try counts against that head's

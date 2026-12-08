@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// GitHub's own job durations for the pretest shard plan (ci/pretest/controller.mjs planShards): the median minutes of
+// each ci.yml job's runs (one per matrix combination), from the last WINDOW successful ci.yml runs on any event, written
+// to ci/pretest/durations.json with the window it came from.  Refreshed by running this, never edited by hand
+// (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
+//
+//   node scripts/pretest-durations.mjs [--window 40] [--out ci/pretest/durations.json]
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+export const REPO = "sagemathinc/sagebrush";
+export const WINDOW = 40;
+
+// A job's name without its matrix suffix: "node-tests (3)" -> "node-tests"
+export const baseName = (name) => String(name).replace(/ \(.*\)$/, "");
+const median = (v) => {
+  const s = [...v].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+// From the window's runs ([{id, created_at, jobs: [{name, conclusion, started_at, completed_at}]}]) -> durations.json's
+// object.  Only a job that succeeded, with both times, counts (a skipped job takes no time and says nothing).
+export function durations(runs, { window = WINDOW, now = () => new Date() } = {}) {
+  const by = new Map();
+  for (const r of runs) {
+    for (const j of r.jobs ?? []) {
+      if (j.conclusion !== "success" || !j.started_at || !j.completed_at) continue;
+      const s = (Date.parse(j.completed_at) - Date.parse(j.started_at)) / 1000;
+      if (!Number.isFinite(s) || s < 0) continue;
+      const n = baseName(j.name);
+      if (!by.has(n)) by.set(n, []);
+      by.get(n).push(s);
+    }
+  }
+  const minutes = {}, samples = {};
+  for (const n of [...by.keys()].sort()) {
+    minutes[n] = Math.round((median(by.get(n)) / 60) * 10) / 10;
+    samples[n] = by.get(n).length;
+  }
+  const created = runs.map((r) => r.created_at).filter(Boolean).sort();
+  return {
+    v: 1,
+    generated_at: now().toISOString(),
+    source: `the last ${window} successful ci.yml runs of ${REPO}, any event: each job's median minutes per run (matrix combination)`,
+    window: { runs: runs.length, first: created[0] ?? null, last: created.at(-1) ?? null, run_ids: runs.map((r) => r.id) },
+    minutes, samples,
+  };
+}
+
+const gh = (path) => {
+  const r = spawnSync("gh", ["api", "--paginate", path], { encoding: "utf8", maxBuffer: 256 << 20 });
+  if (r.status !== 0) throw new Error(`gh api ${path}: ${r.stderr.trim()}`);
+  // (--paginate concatenates pages: one JSON document each)
+  return r.stdout.trim().split(/\n(?=\{)/).map((t) => JSON.parse(t));
+};
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  let window = WINDOW, out = new URL("../ci/pretest/durations.json", import.meta.url).pathname;
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--window") window = Number(argv[++i]);
+    else if (argv[i] === "--out") out = argv[++i];
+    else { console.error(`unknown argument ${argv[i]}`); process.exit(2); }
+  }
+  if (!Number.isInteger(window) || window < 1 || window > 100) { console.error("--window is 1 to 100"); process.exit(2); }
+  // (a run whose job list GitHub keeps failing to serve (a 502, three tries a few seconds apart) is passed over for the
+  //  next one, and named in the file: the window is still the last WINDOW runs that could be read)
+  const list = JSON.parse(spawnSync("gh", ["api", `repos/${REPO}/actions/workflows/ci.yml/runs?status=success&per_page=${Math.min(100, window + 20)}`], { encoding: "utf8", maxBuffer: 64 << 20 }).stdout);
+  const runs = [], unread = [];
+  for (const w of list.workflow_runs) {
+    if (runs.length >= window) break;
+    let jobs = null;
+    for (let t = 0; t < 3 && !jobs; t++) {
+      try { jobs = gh(`repos/${REPO}/actions/runs/${w.id}/jobs?per_page=100&filter=latest`).flatMap((p) => p.jobs); } catch { spawnSync("sleep", ["5"]); }
+    }
+    if (jobs) runs.push({ id: w.id, created_at: w.created_at, jobs });
+    else unread.push(w.id);
+  }
+  const d = durations(runs, { window });
+  d.window.unread = unread;
+  writeFileSync(out, JSON.stringify(d, null, 1) + "\n");
+  console.log(`${out}: ${runs.length} runs, ${runs.at(-1)?.created_at} .. ${runs[0]?.created_at}`);
+}
