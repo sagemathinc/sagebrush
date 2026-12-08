@@ -3043,10 +3043,24 @@ class Panel:
             if p.options.get("hidden"):
                 continue
             if isinstance(p, Text):
-                # (a text on the Axes: its box, as matplotlib counts a Text's window extent)
-                a = _anchor(P, p.x, p.y, p.options) if p.x is not None and p.y is not None else None
-                if a is not None and p.string:
-                    boxes.append(p._extent(a))
+                # (a text on the Axes: its box, as matplotlib counts a Text's window extent; none for an annotation
+                # of a point outside the axes, which it doesn't draw)
+                o = p.options
+                if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
+                    continue
+                a = _anchor(P, p.x, p.y, o) if p.x is not None and p.y is not None else None
+                if a is None or not p.string:
+                    continue
+                x0, y0, x1, y1 = p._extent(a)
+                rot = float(o.get("rotation", 0) or 0)
+                if rot % 180:
+                    # (turned: the box of the turned text, aligned by ha and va as a whole, as matplotlib's)
+                    c, s = abs(math.cos(math.radians(rot))), abs(math.sin(math.radians(rot)))
+                    tw, th = (x1 - x0) * c + (y1 - y0) * s, (x1 - x0) * s + (y1 - y0) * c
+                    x0 = {"left": a[0], "right": a[0] - tw}.get(o.get("horizontal_alignment", "center"), a[0] - tw / 2)
+                    y0 = {"top": a[1], "bottom": a[1] - th, "baseline": a[1] - th}.get(o.get("vertical_alignment", "center"), a[1] - th / 2)
+                    x1, y1 = x0 + tw, y0 + th
+                boxes.append((x0, y0, x1, y1))
                 continue
             if isinstance(p, (Line, Points)):
                 pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
