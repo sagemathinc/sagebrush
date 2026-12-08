@@ -198,22 +198,55 @@ fn gcd_from(a: &UBig, b: &UBig, threshold: usize) -> UBig {
 const PRE_DIVISIONS: usize = 4;
 
 /// From this many bits on (the smaller operand), `xgcd` uses the half-gcd;
-/// below, dashu's Lehmer extended gcd.
-pub const XGCD_THRESHOLD_BITS: usize = 1 << 20;
+/// below, dashu's Lehmer extended gcd.  Measured (xgcd of full-width n-bit
+/// pairs, one core): the two tie at 2^17 bits (17.9 ms each), and at 2^18
+/// the half-gcd is faster (58 ms against 64).
+pub const XGCD_THRESHOLD_BITS: usize = 1 << 18;
+
+/// Where `xgcd`'s half-gcd rounds hand the reduced pair to dashu's extended
+/// gcd: half the smaller operand's bits, at most this.  Measured (one core,
+/// medians of 7): the best hand-over grows with n, 2^17 bits at n = 2^18
+/// (58.8 ms against 64.6), 2^18 at 2^19 (159 against 226), 2^19 at 2^20
+/// (391 against 803: handing over at the dispatch size, as before, left the
+/// half-gcd almost nothing to do there).  From 2^21 on the hand-over stays at
+/// 2^20, as before (2^19 measured within a few percent either way).
+const XGCD_TAIL_MAX_BITS: usize = 1 << 20;
 
 /// (g, x, y) with x a + y b = g = gcd(a, b), the cofactors those of the
 /// Euclidean algorithm (|x| <= b / 2g and |y| <= a / 2g, as dashu's
-/// gcd_ext gives them): half-gcd reductions down to XGCD_THRESHOLD_BITS,
+/// gcd_ext gives them): half-gcd reductions down to `xgcd_tail(a, b)` bits,
 /// keeping the product M of their matrices, then dashu's extended gcd on
 /// the reduced pair, mapped back through M^-1.
 pub fn xgcd(a: &UBig, b: &UBig) -> (UBig, IBig, IBig) {
-    xgcd_from(a, b, XGCD_THRESHOLD_BITS)
+    use dashu_base::ExtendedGcd;
+    if a == b {
+        // (dashu's convention, and (0, 0) without its gcd_ext, which panics)
+        return (a.clone(), IBig::ONE, IBig::ZERO);
+    }
+    if bits(a).min(bits(b)) < XGCD_THRESHOLD_BITS {
+        // (below the dispatch size, dashu's Lehmer as the facade would)
+        return a.gcd_ext(b);
+    }
+    xgcd_from(a, b, xgcd_tail(a, b))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The hand-over `xgcd_from` last received, or None (dashu's path).
+    static XGCD_TAIL_USED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// The hand-over size of `xgcd` (see XGCD_TAIL_MAX_BITS).
+fn xgcd_tail(a: &UBig, b: &UBig) -> usize {
+    XGCD_TAIL_MAX_BITS.min(bits(a).min(bits(b)) / 2).max(1)
 }
 
 /// `xgcd` with half-gcd reductions while the smaller operand has
 /// `threshold` bits or more (tests use small thresholds).
 fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     use dashu_base::ExtendedGcd;
+    #[cfg(test)]
+    XGCD_TAIL_USED.with(|c| c.set(Some(threshold)));
     if a < b {
         let (g, y, x) = xgcd_from(b, a, threshold);
         return (g, x, y);
@@ -713,5 +746,70 @@ mod tests {
             let (x, y) = (&g * UBig::from(pa), &g * UBig::from(pb));
             assert_eq!(xgcd_from(&x, &y, 130), (&x).gcd_ext(&y), "{pa} g, {pb} g");
         }
+    }
+
+    /// `normalize` keeps the determinant's sign through each of its arms
+    /// alone and together: the first coordinate negative (its column
+    /// negated), the second negative, and the swap; from [[1, 6], [1, 5]]
+    /// (determinant -1).
+    #[test]
+    fn normalize_keeps_the_determinant_sign_in_every_arm() {
+        let det = |m: &Mat| { let [a, b, c, d] = &m.m; a * d - b * c };
+        let i = IBig::from;
+        for (x, y, what) in [(-4, 3, "first negative"), (4, -3, "second negative"), (3, 4, "swap"), (-4, -3, "both negative"), (-3, 4, "first negative, swap"), (3, -4, "second negative, swap"), (-3, -4, "both negative, swap"), (4, 3, "none")] {
+            let mut m = Mat { m: [i(1), i(6), i(1), i(5)], neg: true };
+            let (p, q) = m.normalize(i(x), i(y));
+            assert!(p >= q, "{what}");
+            assert_eq!(det(&m), if m.neg { IBig::NEG_ONE } else { IBig::ONE }, "{what}");
+        }
+    }
+
+    /// The hand-over: half the smaller operand, at most 2^20 bits; and the
+    /// dispatch at 2^18 bits hands over at 2^17.
+    #[test]
+    fn xgcd_hands_over_at_half_the_size_up_to_2_20() {
+        let p = |e: usize| UBig::ONE << e;
+        assert_eq!(xgcd_tail(&p(XGCD_THRESHOLD_BITS), &p(XGCD_THRESHOLD_BITS)), 1 << 17);
+        assert_eq!(xgcd_tail(&p(1 << 19), &p(1 << 20)), 1 << 18);
+        assert_eq!(xgcd_tail(&p(1 << 20), &p(1 << 22)), 1 << 19);
+        assert_eq!(xgcd_tail(&p(1 << 22), &p(1 << 21)), 1 << 20);
+        assert_eq!(xgcd_tail(&p(1 << 26), &p(1 << 26)), XGCD_TAIL_MAX_BITS);
+    }
+
+    /// `xgcd` itself takes these paths: below the dispatch size dashu's
+    /// Lehmer (no half-gcd rounds), and from it the half-gcd handing over at
+    /// `xgcd_tail` (half the size at 2^18 bits, 2^19 at 2^20); answers
+    /// dashu's in each case.
+    #[test]
+    fn xgcd_dispatches_and_hands_over_as_measured() {
+        use dashu_base::ExtendedGcd;
+        let mut seed = 0x6469_7370_6174_6368u64;
+        let used = |a: &UBig, b: &UBig| -> Option<usize> {
+            XGCD_TAIL_USED.with(|c| c.set(None));
+            assert_eq!(xgcd(a, b), a.gcd_ext(b), "bits {} {}", a.bit_len(), b.bit_len());
+            XGCD_TAIL_USED.with(|c| c.get())
+        };
+        // below: 8,192 bits, and one bit short of the dispatch size
+        let (a, b) = (rand_ubig(8192, &mut seed), rand_ubig(8190, &mut seed));
+        assert_eq!(used(&a, &b), None, "8,192 bits took the half-gcd");
+        let top = |n: usize, seed: &mut u64| rand_ubig(n, seed) | (UBig::ONE << (n - 1));
+        let (a, b) = (top(XGCD_THRESHOLD_BITS, &mut seed), top(XGCD_THRESHOLD_BITS - 1, &mut seed));
+        assert_eq!(used(&a, &b), None, "one bit short took the half-gcd");
+        // at the dispatch size (a common factor, answered quickly): half
+        let g = top(XGCD_THRESHOLD_BITS, &mut seed);
+        let (a, b) = (&g * UBig::from(5u8), &g * UBig::from(2u8));
+        assert_eq!(used(&a, &b), Some(XGCD_THRESHOLD_BITS / 2), "the hand-over at the dispatch size");
+        // the smaller operand at exactly the dispatch size takes the half-gcd
+        let g = top(XGCD_THRESHOLD_BITS - 1, &mut seed);
+        let (a, b) = (&g * UBig::from(5u8), &g * UBig::from(2u8));
+        assert_eq!(b.bit_len(), XGCD_THRESHOLD_BITS);
+        assert_eq!(used(&a, &b), Some(XGCD_THRESHOLD_BITS / 2), "exactly the dispatch size");
+        // zeros and equal operands: dashu's convention, no panic
+        XGCD_TAIL_USED.with(|c| c.set(None));
+        assert_eq!(xgcd(&UBig::ZERO, &UBig::ZERO), (UBig::ZERO, IBig::ONE, IBig::ZERO));
+        let x = top(XGCD_THRESHOLD_BITS + 5, &mut seed);
+        assert_eq!(xgcd(&x, &UBig::ZERO), (&x).gcd_ext(&UBig::ZERO));
+        assert_eq!(xgcd(&UBig::ZERO, &x), (&UBig::ZERO).gcd_ext(&x));
+        assert_eq!(xgcd(&x, &x), (x.clone(), IBig::ONE, IBig::ZERO));
     }
 }
