@@ -249,7 +249,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     let bArg = null;
     await S.marked(d6, async (st, b) => { bArg = b; }, { pid: 4242, now: () => 1796700000999, steady: () => 5_000_000 });
     ok(bArg === 5_000_000, "... and the same start on the budget's clock (Codex on #6305: the deadline's origin never passes through the wall clock)");
-    ok(/marked\(state, async \(started, budgetStart\) => .*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")) && /marked\(state, \(started, budgetStart\) => T\.measureTrain\(\{ [^}]*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "... passed on to a PR's run and a train's");
+    ok(/marked\(state, async \(started, budgetStart\) => .*budgetStart, prep \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")) && /marked\(state, \(started, budgetStart\) => T\.measureTrain\(\{ [^}]*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "... passed on to a PR's run and a train's");
     ok(since === "1796700000\n" && pidAlone === "4242\n" && !existsSync(g), "busy-since holds the run's start in Unix seconds (busy the pid alone, as before), and is gone after it");
     threw = false;
     try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
@@ -423,6 +423,136 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   } finally {
     rmSync(d7, { recursive: true, force: true });
   }
+}
+
+// ---- lanes: several PRs at once (app.json "lanes", 1 to 4; 1 by default: one after another, as before)
+{
+  const dL = mkdtempSync(join(tmpdir(), "pretest-lanes-"));
+  try {
+    const out = join(dL, "runs.jsonl");
+    // (each measure waits on its own gate, so the test sees how many run at once)
+    const run = async (lanes, n, { failAt = -1, pendAt = -1 } = {}) => {
+      let live = 0, peak = 0;
+      const started = [], gates = [];
+      const ps = Array.from({ length: n }, (_, i) => pr(60 + i));
+      const passP = S.pass({ out, max: 10, ...(lanes ? { lanes } : {}) }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: (k) => new Promise((res, rej) => {
+          live++; peak = Math.max(peak, live); started.push(k);
+          if (started.length - 1 === pendAt) writeFileSync(join(dL, S.DEPLOY_PENDING), "");
+          gates.push(() => { live--; started.length - 1 === failAt ? rej(new Error("GCP refused a right")) : res(true); });
+          if (started.length - 1 === failAt) setImmediate(() => { live--; rej(new Error("GCP refused a right")); });
+        }),
+        log: () => {},
+      });
+      // (release the runs one at a time, oldest first, until the pass ends)
+      let result, error = null, done = false;
+      passP.then((r) => { result = r; done = true; }, (e) => { error = e; done = true; });
+      for (let k = 0; !done && k < 200; k++) {
+        await new Promise((r) => setImmediate(r));
+        const g = gates.shift();
+        if (g && (failAt < 0 || started.indexOf(started[0]) !== failAt)) g();
+      }
+      rmSync(join(dL, S.DEPLOY_PENDING), { force: true });
+      return { peak, started, result, error };
+    };
+    const one = await run(undefined, 3);
+    ok(one.peak === 1 && one.result === 3, `no lanes given: one run at a time, all measured (peak ${one.peak}, ${one.result})`);
+    const two = await run(2, 5);
+    ok(two.peak === 2 && two.result === 5 && two.started.length === 5, `lanes 2: two runs at once, never three, every PR measured (peak ${two.peak}, ${two.result})`);
+    const four = await run(4, 3);
+    ok(four.peak === 3 && four.result === 3, `lanes 4 with 3 PRs: all three at once (peak ${four.peak})`);
+    // (a deploy waiting: no new lane starts; the runs in flight end; the pass ends after them)
+    const dep = await run(2, 5, { pendAt: 1 });
+    ok(dep.started.length === 2 && dep.result === 2, `a deploy waiting stops new lanes, the two in flight finish (${dep.started.length} started, ${dep.result})`);
+  } finally { rmSync(dL, { recursive: true, force: true }); }
+}
+// (a run that fails (a refusal of rights): no new lane starts, and the pass throws once the lanes in flight have ended)
+{
+  const dL = mkdtempSync(join(tmpdir(), "pretest-lanes-f-"));
+  try {
+    const ps = [pr(70), pr(71), pr(72), pr(73)];
+    const started = [], ended = [];
+    let releaseOther;
+    const other = new Promise((r) => { releaseOther = r; });
+    const passP = S.pass({ out: join(dL, "runs.jsonl"), max: 10, lanes: 2 }, {
+      list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+      // (the first run started is slow; the second fails)
+      measure: async (k) => {
+        started.push(k);
+        if (started.length === 1) { await other; ended.push(k); return true; }
+        throw new Error("GCP refused a right the controller should have: stopped");
+      },
+      log: () => {},
+    });
+    let err = null, settled = false;
+    passP.catch((e) => { err = e; }).finally(() => { settled = true; });
+    for (let k = 0; k < 20; k++) await new Promise((r) => setImmediate(r));
+    ok(!settled && started.length === 2, `a failed lane starts no new run, and the pass waits for the lane in flight (${started}, settled ${settled})`);
+    releaseOther();
+    await passP.catch(() => {});
+    ok(/refused a right/.test(String(err?.message)) && ended.length === 1 && ended[0] === started[0] && started.length === 2, "... then throws the failure, the other run finished, nothing more started");
+  } finally { rmSync(dL, { recursive: true, force: true }); }
+}
+// (one lane: the trains are looked at only once the run before has ended, as before lanes)
+{
+  const dT = mkdtempSync(join(tmpdir(), "pretest-lanes-t-"));
+  try {
+    const ps = [pr(80), pr(81)];
+    const order = [];
+    let release;
+    await Promise.all([
+      S.pass({ out: join(dT, "runs.jsonl"), max: 10 }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: async (k) => { order.push(`start ${k}`); if (order.length === 1) await new Promise((r) => { release = r; }); order.push(`end ${k}`); return true; },
+        trains: async () => { order.push("trains"); return []; }, guard: async () => false, measureTrain: async () => {}, log: () => {},
+      }),
+      (async () => { for (let k = 0; k < 500 && !release; k++) await new Promise((r) => setImmediate(r)); for (let k = 0; k < 20; k++) await new Promise((r) => setImmediate(r)); release?.(); })(),
+    ]);
+    const j = order.lastIndexOf("trains");
+    ok(order.filter((x) => x === "trains").length === 2 && j > order.findIndex((x) => x.startsWith("end ")), `with one lane, the trains are looked at after the run before ended (${order.join(", ")})`);
+  } finally { rmSync(dT, { recursive: true, force: true }); }
+}
+// (marked with runs at once: busy while any is in flight; busy-since the NEWEST run's start, so the deploy's wait covers
+//  every run's budget; gone when the last ends)
+{
+  const dM = mkdtempSync(join(tmpdir(), "pretest-lanes-m-"));
+  try {
+    let t = 1_796_700_000_000, endA, endB;
+    const a = S.marked(dM, () => new Promise((r) => { endA = r; }), { pid: 4242, now: () => t, steady: () => 0 });
+    t += 600_000;
+    const b = S.marked(dM, () => new Promise((r) => { endB = r; }), { pid: 4242, now: () => t, steady: () => 0 });
+    const since = () => readFileSync(join(dM, S.BUSY_SINCE), "utf8").trim();
+    ok(since() === String(Math.floor((1_796_700_000_000 + 600_000) / 1000)), `two runs: busy-since is the newer one's start (${since()})`);
+    endB(); await b;
+    ok(existsSync(join(dM, S.BUSY)) && since() === String(Math.floor(1_796_700_000_000 / 1000)), "the newer ends: busy stays, busy-since is the one still in flight");
+    endA(); await a;
+    ok(!existsSync(join(dM, S.BUSY)) && !existsSync(join(dM, S.BUSY_SINCE)), "the last ends: both markers gone");
+  } finally { rmSync(dM, { recursive: true, force: true }); }
+}
+// (the lock: the lanes' shared steps one at a time, in order; a step that throws doesn't block the next)
+{
+  const L = S.lock();
+  let inside = 0, peak = 0;
+  const step = (ms, fail = false) => L(async () => { inside++; peak = Math.max(peak, inside); await new Promise((r) => setTimeout(r, ms)); inside--; if (fail) throw new Error("x"); return ms; });
+  const rs = await Promise.allSettled([step(20), step(5, true), step(1)]);
+  ok(peak === 1 && rs[0].value === 20 && rs[1].status === "rejected" && rs[2].value === 1, `the lock runs one step at a time, and a failed one doesn't block the next (peak ${peak})`);
+  const src = readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "controller.mjs"), "utf8");
+  ok(/await prep\(\(\) => preflight\(log\)\)/.test(src) && /const prepared = await prep\(async \(\) => \{\s*const \{ master, head \} = \(got = fetchPr/.test(src) && /planShards\(masterPlan\(/.test(src.slice(src.indexOf("const prepared"), src.indexOf("if (prepared == null)"))),
+    "the controller's preflight and each PR's fetch, merge and plan run under the lanes' lock");
+  const ssrc = readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8");
+  ok(/measureTrain: \(t\) => prep\(\(\) => marked\(/.test(ssrc), "... and a train whole");
+}
+// (app.json's lanes: 1 to 4, as JSON text; absent: 1)
+{
+  const dA = mkdtempSync(join(tmpdir(), "pretest-lanes-a-"));
+  try {
+    const f = join(dA, "app.json");
+    const rd = (txt) => { writeFileSync(f, txt); try { return S.readApp(f); } catch (e) { return e.message; } };
+    ok(rd('{"app_id": 6050750}').lanes === 1 && rd('{"app_id": 6050750, "lanes": 3}').lanes === 3 && rd('{"app_id": 6050750, "lanes": 4}').lanes === 4, "lanes: absent is 1; 3 and 4 are read");
+    for (const bad of ['5', '0', '"3"', '2.0', '-1', '[2]']) ok(/lanes isn't 1 to 4/.test(String(rd(`{"app_id": 6050750, "lanes": ${bad}}`))), `lanes ${bad} is refused`);
+    ok(S.unitArgs({ appId: "6050750", kmsKeyVersion: 1, lanes: 3 }, dA).lanes === 3 && S.unitArgs(null, dA).lanes === 1, "the unit's arguments carry the lanes");
+  } finally { rmSync(dA, { recursive: true, force: true }); }
 }
 
 console.log(failed ? `${failed} failed` : "all passed");

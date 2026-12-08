@@ -88,11 +88,20 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: () => deployWaiting(dirname(a.out), now) }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
   if (trains) await trainsLook(done);
   const todo = pick(await list(), done, a.max);
-  let ran = 0;
+  // (lanes: up to a.lanes PRs measured at once (1, the default: one after another, as before); each lane's run keeps its
+  //  own budget and cleanup; a new one starts only in a free lane, and none once a deploy waits or a run failed)
+  const lanes = Number.isInteger(a.lanes) && a.lanes >= 1 ? a.lanes : 1;
+  const active = new Set();
+  let ran = 0, failed = null;
+  const slot = async () => { while (active.size >= lanes && !failed) await Promise.race(active); };
   for (const [i, p] of todo.entries()) {
-    if (i > 0 && waiting()) break;
-    // (and again before each PR after the first: a PR's run can take an hour, and a train shouldn't wait it out)
+    if (failed || (i > 0 && waiting())) break;
+    // (a free lane first; then, before each PR after the first, the trains again: a PR's run can take an hour, and a
+    //  train shouldn't wait it out. With one lane, as before: the run before has ended)
+    await slot();
+    if (failed || (i > 0 && waiting())) break;
     if (trains && i > 0) await trainsLook(readDone(a));
+    if (failed || (i > 0 && waiting())) break;
     let now = null;
     try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
     if (!eligible(now) || now.head.sha !== p.head.sha) {
@@ -102,8 +111,14 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     // (and right before it starts: a deploy that began waiting during the head's refresh still goes first)
     if (waiting()) break;
     // (measured: the controller wrote a line for it; a head that moved again before its fetch is skipped there)
-    if (await measure(p.number, p.head.sha)) ran++;
+    const job = Promise.resolve().then(() => measure(p.number, p.head.sha))
+      .then((r) => { if (r) ran++; }, (e) => { failed ??= e; })
+      .finally(() => active.delete(job));
+    active.add(job);
   }
+  // (every lane's run ends before the pass does: a pass never leaves a run behind)
+  await Promise.all(active);
+  if (failed) throw failed;
   log(`pass: ${todo.length} chosen, ${ran} measured`);
   return ran;
 }
@@ -184,6 +199,7 @@ export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
 export const APP_FILE = new URL("./app.json", import.meta.url);
+export const MAX_LANES = 4;
 export function readApp(path = APP_FILE) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
@@ -206,9 +222,14 @@ export function readApp(path = APP_FILE) {
   if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
   if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
   if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
-  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true };
+  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of vm.mjs's 32 workers)
+  if (j.lanes !== undefined && !(num("lanes", MAX_LANES))) throw new Error(`ci/pretest/app.json: lanes isn't 1 to ${MAX_LANES}`);
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true, lanes: j.lanes === undefined ? 1 : Number(src.lanes) };
 }
 export function unitArgs(app, state = STATE) {
+  return { ...unitArgsOnly(app, state), lanes: app?.lanes ?? 1 };
+}
+function unitArgsOnly(app, state) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
     "--ledger", join(state, "ledger.jsonl"),
     ...(app ? ["--post", "--app-id", app.appId, "--kms-key-version", String(app.kmsKeyVersion ?? 1), ...(app.installationId ? ["--installation-id", app.installationId] : []), ...(app.shadow === true ? ["--shadow"] : [])] : [])]);
@@ -284,18 +305,43 @@ export const BUSY = "busy";
 export const BUSY_SINCE = "busy-since";
 // (f also gets the start on the budget's clock (steady: C.steadyNow), read at the same moment, for the controller's
 //  deadline: Codex on #6305)
+// (with lanes, several runs at once: busy stays while any is in flight, and busy-since is the NEWEST run's start, so
+//  the deploy's wait (140 min from busy-since) covers every run's own 120-minute budget: a deploy never reaps a run
+//  within its budget (@sagebrush, Dec 8); gone when the last one ends)
+const inFlight = new Map();
 export async function marked(state, f, { pid = process.pid, now = Date.now, steady = C.steadyNow } = {}) {
   const p = join(state, BUSY), q = join(state, BUSY_SINCE);
   const started = now(), budgetStart = steady();
-  writeFileSync(q, `${Math.floor(started / 1000)}\n`, { mode: 0o644 });
-  writeFileSync(p, `${pid}\n`, { mode: 0o644 });
+  const runs = inFlight.get(state) ?? new Map();
+  inFlight.set(state, runs);
+  const me = Symbol("run");
+  runs.set(me, started);
+  const write = () => {
+    writeFileSync(q, `${Math.floor(Math.max(...runs.values()) / 1000)}\n`, { mode: 0o644 });
+    writeFileSync(p, `${pid}\n`, { mode: 0o644 });
+  };
+  write();
   try {
     // (f gets the run's start, so the controller's budget counts from the same moment as the deploy's wait)
     return await f(started, budgetStart);
   } finally {
-    rmSync(p, { force: true });
-    rmSync(q, { force: true });
+    runs.delete(me);
+    if (runs.size) write();
+    else {
+      inFlight.delete(state);
+      rmSync(p, { force: true });
+      rmSync(q, { force: true });
+    }
   }
+}
+// (one at a time: the lanes' shared steps (the preflight, a PR's fetch, merge and plan, a whole train) run under it)
+export function lock() {
+  let tail = Promise.resolve();
+  return (fn) => {
+    const next = tail.then(() => fn());
+    tail = next.then(() => {}, () => {});
+    return next;
+  };
 }
 
 // ---- the workers an earlier process left: a restart (a deploy, a crash) drops the runs in flight, but their VMs run
@@ -349,11 +395,14 @@ export async function deps(a, { started = Date.now() } = {}) {
   const state = dirname(a.out);
   // (run ids, the run's start and busy-since on the wall clock; only the budget runs on the steady clock (controller.mjs
   //  steadyNow), so a wall-clock step can't stretch a run and the deploy's wall-clock reading of busy-since stays exact)
-  const measure = (pr, head) => marked(state, async (started, budgetStart) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow, budgetStart }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
+  // (lanes: the preflight and each PR's fetch, merge and plan one at a time (they share the bare repository, master's
+  //  checkout and the preflight VM's name), and a train whole, under the one lock; the shards run side by side)
+  const prep = lock();
+  const measure = (pr, head) => marked(state, async (started, budgetStart) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
-    measureTrain: (t) => marked(state, (started, budgetStart) => T.measureTrain({ ...a, runStarted: started, budgetNow: C.steadyNow, budgetStart }, vm, t, { check, text: G.trainCheck })),
+    measureTrain: (t) => prep(() => marked(state, (started, budgetStart) => T.measureTrain({ ...a, runStarted: started, budgetNow: C.steadyNow, budgetStart }, vm, t, { check, text: G.trainCheck }))),
     // (at the unit's start no run is this process's own yet)
     reap: (log) => reapOrphans(vm, { started, log, record: (o) => appendFileSync(a.out, JSON.stringify(o) + "\n") }),
   };
