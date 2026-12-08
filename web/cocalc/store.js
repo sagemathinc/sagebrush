@@ -51,7 +51,7 @@ export class CocalcProjectStore {
     // (the file as last read: its exact text, its version's key, and the placement it was read on)
     this.diskText = null; this.diskKey = null; this.readPlacement = null;
     // (edits since the last save: the notebook's "dirty" event raises editGen; nothing is saved in M1)
-    this.editGen = 0; this.savedGen = 0; this.running = 0;
+    this.editGen = 0; this.savedGen = 0; this.running = 0; this.refusedDoc = null;
     // (a host change since the last read: after one, a changed file always asks, never reloads silently: annex D3)
     this.hostChanged = false;
     this.state = "clean"; this.problem = null;
@@ -88,6 +88,9 @@ export class CocalcProjectStore {
    *  written over such a file). */
   async load() {
     const base = this.name.replace(/\.ipynb$/i, "");
+    // (closed (signed out) while the read was out: what it read is discarded, never shown, and no check is scheduled)
+    const gone = () => Object.assign(new Error("signed out of Sagebrush: not opened"), { code: "CLOSED" });
+    if (this.closed) throw gone();
     // (a signed-in notebook opening: its drafts may be kept, web/cocalc/drafts.js startSession; never once signed out)
     if (this.drafts && !this.session?.lapsed) await this.drafts.startSession().catch(() => {});
     try {
@@ -97,6 +100,7 @@ export class CocalcProjectStore {
       const at = this.placement();
       if (this.lastRev === null) this.lastRev = at;
       const r = await this.files.read(this.path);
+      if (this.closed) throw gone();
       const text = decode(r.bytes);
       let doc;
       try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, "it can't be read as a notebook: open it in CoCalc", "refused", e?.message ? String(e.message) : null); }
@@ -107,6 +111,7 @@ export class CocalcProjectStore {
       this.start();
       return doc;
     } catch (e) {
+      if (this.closed) throw gone();
       // (a service error's message is remote text: it goes only into the state's problem, shown as plain text by the
       //  page, never into the notebook's Markdown: a security review's condition on the S2 contract)
       return this.refuse(base, "it couldn't be read from the project", "refused", e?.message ? String(e.message) : null);
@@ -119,7 +124,11 @@ export class CocalcProjectStore {
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
   save(doc) {
-    if (this.state === "refused" || this.state === "readOnly") return Promise.reject(Object.assign(new Error(this.state === "readOnly" ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
+    // (a session that can't write refuses every save, whatever the state: paused by a lapse or offline too, never "saved")
+    const readOnly = this.state === "readOnly" || this.session?.caps?.write === false;
+    // (the edit refused is still unsaved: kept here, so sign-out never drops it unasked (discardUnsaved does, when chosen))
+    if (this.state === "refused" || readOnly) this.refusedDoc = doc;
+    if (this.state === "refused" || readOnly) return Promise.reject(Object.assign(new Error(readOnly ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
     const text = toIpynb(doc);
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
@@ -376,7 +385,7 @@ export class CocalcProjectStore {
     const d = this.diskSeen();
     if (!d || d.doc === null) return null; // (never "reload" a file that isn't a notebook: nothing changes)
     this.adopt(d);
-    this.pending = null; this.savedGen = this.editGen;
+    this.pending = null; this.savedGen = this.editGen; this.refusedDoc = null;
     // (the changes discarded are no draft to offer or to keep sign-out from clearing: a Codex review)
     this.drafts?.dropDraft().catch(() => {});
     this.resolveWaiters("saved");
@@ -454,7 +463,9 @@ export class CocalcProjectStore {
   runStarted() { this.running++; }
   runEnded() { this.running = Math.max(0, this.running - 1); }
   /** Whether anything here isn't in the project's file. */
-  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null; }
+  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
+  /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
+  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }
 
   close() {
     this.closed = true; this.epoch++;
