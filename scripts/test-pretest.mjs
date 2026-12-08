@@ -475,6 +475,32 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- lanes (#6430): main() runs the preflight and each PR's fetch, merge and plan under a.prep, so two runs at once
+// never share those steps (TESTS: a main() that ignored a.prep passed every suite)
+{
+  const { lock } = await import("../ci/pretest/service.mjs");
+  const dP = mkdtempSync(join(tmpdir(), "pretest-prep-"));
+  try {
+    const L = lock();
+    let inside = 0, peak = 0;
+    const kinds = [];
+    const prep = (fn) => L(async () => { inside++; peak = Math.max(peak, inside); try { return await fn(); } finally { inside--; } });
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const pre = async () => { kinds.push("preflight"); await tick(); return true; };
+    spawnSync("git", ["init", "-q", "--bare", join(dP, "bare.git")]);
+    const base = { prs: [7], bare: join(dP, "bare.git"), masterCheckout: join(dP, "m"), repo: join(dP, "no-such-origin"), expect: new Map([[7, "f".repeat(40)]]), prep };
+    const vmP = fakeVm({ fetch: () => greenResult });
+    await Promise.all([C.main({ ...base, out: join(dP, "a.jsonl") }, vmP, () => {}, Date.now, undefined, pre), C.main({ ...base, out: join(dP, "b.jsonl") }, vmP, () => {}, Date.now, undefined, pre)]);
+    const lines = ["a.jsonl", "b.jsonl"].map((f) => JSON.parse(readFileSync(join(dP, f), "utf8").trim()));
+    ok(kinds.length === 2 && peak === 1 && lines.every((l) => l.outcome === "error" && /fetch of PR 7 failed/.test(l.detail)) && vmP.calls.length === 0,
+      `two main() at once: both preflights and both fetches ran under prep, one at a time (peak ${peak}, ${kinds.length} preflights, ${lines.map((l) => `${l.outcome}: ${String(l.detail).slice(0, 40)}`)}, ${vmP.calls.length} VM calls)`);
+    let calls = 0;
+    const counting = (fn) => { calls++; return fn(); };
+    await C.main({ ...base, out: join(dP, "c.jsonl"), prep: counting }, vmP, () => {}, Date.now, undefined, async () => true);
+    ok(calls === 2, `main() puts the preflight and the PR's fetch/merge/plan each under prep (${calls} calls)`);
+  } finally { rmSync(dP, { recursive: true, force: true }); }
+}
+
 // ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
 {
   const W = await import("../ci/pretest/worker-run.mjs");
