@@ -450,5 +450,65 @@ data, shown = fig._sagebrush_png_(2)
 print(size(data), shown)
 `);
   assert.equal(out, ["True", "True True", "True True", "True", "True",
-    "ValueError figure size must be positive finite not [nan nan]", "0", "(800, 600) (400.0, 300.0)", ""].join("\n"));
+    "ValueError figure size must be positive finite not [nan nan]", "0", "(840, 656) (420.0, 328.0)", ""].join("\n"));
+});
+
+test("savefig(bbox_inches='tight'): ink anywhere in the search found at any figure size, text far outside, and the notebook's PNG cut too", () => {
+  // (the review's three cases, matplotlib 3.11.1's sizes in the comments; Sagebrush's Axes are placed by its own
+  // layout, so its sizes are near them, not equal)
+  const out = py(`
+import io, struct
+import matplotlib.pyplot as plt
+from matplotlib import image, rcParams
+
+
+def size(data):
+    return struct.unpack(">II", data[16:24])
+
+
+def red(data, x0=0):
+    a = image.imread(io.BytesIO(data))[:, x0:]
+    return int(((a[..., 0] > 0.8) & (a[..., 1] < 0.3) & (a[..., 2] < 0.3) & (a[..., 3] > 0.5)).sum())
+
+
+def png(fig, **kw):
+    b = io.BytesIO()
+    fig.savefig(b, format="png", bbox_inches="tight", **kw)
+    return b.getvalue()
+
+
+# (an annotation inside a 200-dpi figure whose Axes are off: matplotlib 618 x 440 pixels, 471 of them red)
+fig = plt.figure(figsize=(4, 4), dpi=200)
+ax = fig.add_axes([0.2, 0.2, 0.5, 0.5])
+ax.axis("off")
+ax.plot([0, 1], [0, 1])
+ax.text(1.25, 0.5, "NOTE", color="red", transform=ax.transAxes)
+data = png(fig, transparent=True, dpi=200)
+w, h = size(data)
+print(600 < w < 640, h, red(data) > 300)
+# (text three Axes widths to the right: matplotlib 1034 x 274, 233 red; the SVG's box reaches it too)
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.plot([0, 1], [0, 1])
+ax.text(3, 0.5, "NOTE", color="red", fontsize=14, transform=ax.transAxes)
+data = png(fig, transparent=True)
+x = float(fig._svg().split('>NOTE<')[0].rsplit('<text x="', 1)[1].split('"')[0])
+s = io.StringIO()
+fig.savefig(s, format="svg", bbox_inches="tight")
+vb = [float(v) for v in s.getvalue().split('viewBox="')[1].split('"')[0].split()]
+print(size(data)[0] > x + 40, red(data, int(x)) > 150, vb[0] + vb[2] > x + 40)
+# (a legend outside the Axes, in the notebook's PNG with rcParams["savefig.bbox"] "tight": the picture cut as
+# matplotlib's inline figure, the legend kept (matplotlib 1037 x 549 at twice the dpi, shown at half that), as a
+# file at twice the dpi is)
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.plot([0, 1], [0, 1], color="red", label="red line")
+ax.legend(bbox_to_anchor=(1.15, 1), loc="upper left")
+print(size(png(fig, dpi=200))[0] > 1000)
+rcParams["savefig.bbox"] = "tight"
+data, shown = fig._sagebrush_png_(2)
+print(size(data) == (2 * shown[0], 2 * shown[1]), shown[0] > 500, red(data, 820) > 20)
+rcParams["savefig.bbox"] = None
+data, shown = fig._sagebrush_png_(2)
+print(size(data), shown)
+`);
+  assert.equal(out, ["True 440 True", "True True True", "True", "True True True", "(800, 600) (400.0, 300.0)", ""].join("\n"));
 });

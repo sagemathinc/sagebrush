@@ -4634,18 +4634,21 @@ class Figure:
         """savefig's bbox_inches="tight": the drawing (svg, drawn with grow, so that a legend outside the figure is in
         it) cut to what it draws and its Axes' boxes, padded by `pad` inches; the SVG, its size in inches and its
         corner. What it draws is found from the drawing itself, rasterized on a transparent background over three
-        times its area (text placed outside the figure counts, as matplotlib's artists do): coarsely within a pixel
-        budget, then at `dpi` within what the coarse pass found."""
+        times its area and around each text placed beyond that (text outside the figure counts, as matplotlib's
+        artists do): coarsely within a pixel budget, then at `dpi` within what the coarse pass found."""
         head, rest = svg.split(">", 1)
         vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
-        box = _ink_box(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, min(float(dpi), math.sqrt(_INK_PIXELS / (9 * vw * vh)) * 100))
-        if box is not None:
-            k = 100.0 / dpi
-            fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
-                            box[3] - box[1] + 4 * box[4], float(dpi)) if box[4] > k else None
-            box = fine or box
+        dpi = float(dpi)
+        boxes = []
+        for region in _ink_regions(svg, vx - vw, vy - vh, 3 * vw, 3 * vh):
+            box = _ink_box(svg, *region, dpi)
+            if box is not None and box[4] > 100.0 / dpi:
+                fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
+                                box[3] - box[1] + 4 * box[4], dpi)
+                box = fine or box
+            if box is not None:
+                boxes.append(box[:4])
         # (each Axes' box counts, drawn or not, as matplotlib's Axes.get_tightbbox)
-        boxes = [] if box is None else [box[:4]]
         for m in _re.finditer(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg):
             x, y, w, h = (float(v) for v in m.group(1).split())
             boxes.append((x, y, x + w, y + h))
@@ -4688,7 +4691,12 @@ class Figure:
     def _sagebrush_png_(self, scale):
         import io
         b = io.BytesIO()
-        # (the inline figure's own size, whatever rcParams["savefig.bbox"] says for files)
+        # (rcParams["savefig.bbox"] "tight": the figure cut to what it draws, a legend outside it included, as
+        # matplotlib's inline figure is; shown at its own size, its pixels over the scale)
+        if rcParams.get("savefig.bbox") == "tight":
+            self.savefig(b, format="png", dpi=self.dpi * scale)
+            png = b.getvalue()
+            return png, (int.from_bytes(png[16:20], "big") / scale, int.from_bytes(png[20:24], "big") / scale)
         old = rcParams.get("savefig.bbox")
         rcParams["savefig.bbox"] = None
         try:
@@ -4844,17 +4852,49 @@ def _svg_background(svg, css, w, h, x=0, y=0):
 _INK_PIXELS = 1 << 22
 
 
+def _ink_regions(svg, x, y, w, h):
+    """The regions (x, y, w, h) the tight box's search rasterizes: (x, y, w, h), and a square around each text
+    anchored where that square leaves it, wide enough for the text in any direction (rotated too) at its font size
+    (the drawing's largest for a text without one, or with parts); past 32 such texts, one region around all of them."""
+    sizes = [float(v) for v in _re.findall(r'font-size="([0-9.eE+-]+)"', svg)]
+    fs = max([v for v in sizes if math.isfinite(v)] + [11.0])
+    out = []
+    for m in _re.finditer(r'<text\b([^>]*)>(.*?)</text>', svg, _re.S):
+        ax, ay = _re.search(r'\bx="([^"]*)"', m.group(1)), _re.search(r'\by="([^"]*)"', m.group(1))
+        try:
+            tx, ty = float(ax.group(1)), float(ay.group(1))
+        except (AttributeError, ValueError):
+            continue
+        own = _re.search(r'font-size="([0-9.eE+-]+)"', m.group(1))
+        size = float(own.group(1)) if own and "<" not in m.group(2) else fs
+        r = size * (len(_re.sub(r'<[^>]*>|&[^;]*;', "x", m.group(2))) + 2)
+        if not (math.isfinite(tx) and math.isfinite(ty) and math.isfinite(r)):
+            continue
+        if not (x <= tx - r and tx + r <= x + w and y <= ty - r and ty + r <= y + h):
+            out.append((tx - r, ty - r, 2 * r, 2 * r))
+    if len(out) > 32:
+        x0, y0 = min(b[0] for b in out), min(b[1] for b in out)
+        out = [(x0, y0, max(b[0] + b[2] for b in out) - x0, max(b[1] + b[3] for b in out) - y0)]
+    return [(x, y, w, h)] + out
+
+
 def _ink_box(svg, x, y, w, h, dpi):
     """The box (x0, y0, x1, y1, pixel) in SVG units of every pixel with ink in the region (x, y, w, h) of the
-    drawing, rasterized at dpi on a transparent background (a character the rasterizer lacks drawn as nothing); None
-    for no ink or a region too large."""
+    drawing, rasterized at dpi, or as near it as _INK_PIXELS allows, on a transparent background (a character the
+    rasterizer lacks drawn as nothing); None for no ink."""
     import io
     import numpy as np
     import _sbraster
     from matplotlib import image
-    k = dpi / 100.0
+    if not (w > 0 and h > 0 and math.isfinite(w) and math.isfinite(h) and math.isfinite(x) and math.isfinite(y)):
+        return None
+    # (the resolution lowered until its pixels, a whole one more on each side, fit the budget)
+    k = min(dpi / 100.0, (math.sqrt(_INK_PIXELS) - 1) / math.sqrt(w * h), 16383.0 / max(w, h))
     pw, ph = int(w * k) + 1, int(h * k) + 1
-    if pw * ph > _INK_PIXELS or pw > 16384 or ph > 16384:
+    while pw * ph > _INK_PIXELS or pw > 16384 or ph > 16384:
+        k *= 0.99
+        pw, ph = int(w * k) + 1, int(h * k) + 1
+    if k <= 0:
         return None
     region = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x), _svg_num(y), _svg_num(pw / k), _svg_num(ph / k)), svg, 1)
     region = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(pw / k), region, 1)
