@@ -474,6 +474,6 @@ def __getattr__(name):
 
 
 try:
-    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+    __import__("_not_yet").install(__name__, "animation", "cm", "collections", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass

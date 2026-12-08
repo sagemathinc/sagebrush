@@ -751,6 +751,45 @@ def to_rgb(c):
     return to_rgba(c)[:3]
 
 
+def to_rgba_array(c, alpha=None):
+    """c as an (n, 4) array of RGBA rows, as matplotlib's: one color (a name, a (color, alpha) pair, a sequence of 3
+    or 4 numbers) one row; a sequence of colors a row each; 'none' no rows; alpha, one or one per row, replacing
+    each row's"""
+    import numpy as np
+    if isinstance(c, str) and c.lower() == "none":
+        return np.zeros((0, 4), dtype=float)
+    try:
+        rows = [to_rgba(c)]
+    except ValueError:
+        if hasattr(c, "tolist"):
+            c = c.tolist()
+        if isinstance(c, str) or not hasattr(c, "__iter__"):
+            raise
+        rows = [to_rgba(x) for x in c]
+    a = np.array(rows, dtype=float).reshape(-1, 4)
+    if alpha is not None:
+        al = np.atleast_1d(np.asarray(alpha, dtype=float))
+        if len(al) != 1 and len(al) != len(a):
+            if len(a) != 1:
+                raise ValueError("The number of colors must match the number of alpha values if there are more than one of each.")
+            a = np.repeat(a, len(al), axis=0)
+        if np.any((al < 0) | (al > 1)):
+            raise ValueError("alpha must be between 0 and 1, inclusive")
+        a[:, 3] = al
+    return a
+
+
+class ColorConverter:
+    """matplotlib's ColorConverter: to_rgb, to_rgba and to_rgba_array as methods (colorConverter is one)."""
+    colors = None
+    to_rgb = staticmethod(to_rgb)
+    to_rgba = staticmethod(to_rgba)
+    to_rgba_array = staticmethod(to_rgba_array)
+
+
+colorConverter = ColorConverter()
+
+
 def to_hex(c, keep_alpha=False):
     rgba = to_rgba(c)
     return "#" + "".join("%02x" % round(v * 255) for v in (rgba if keep_alpha else rgba[:3]))

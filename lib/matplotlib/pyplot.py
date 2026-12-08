@@ -759,8 +759,27 @@ class _LineCollection:
             p.options["clip"] = bool(b)
 
     def set_zorder(self, z):
-        if z != 2:
-            raise NotImplementedError("zorder=%r: sagebrush's matplotlib draws a LineCollection in the order it was added" % (z,))
+        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order)
+        self._z = z
+        for p in self._prims:
+            p.options["zorder"] = z
+
+    def get_zorder(self):
+        return getattr(self, "_z", 2)
+
+    def set_cmap(self, cmap):
+        self._cmap = cmap
+
+    def get_cmap(self):
+        return getattr(self, "_cmap", None)
+
+    def set_clim(self, vmin=None, vmax=None):
+        if vmax is None and vmin is not None and hasattr(vmin, "__len__") and len(vmin) == 2:
+            vmin, vmax = vmin
+        self._clim = tuple(None if v is None else float(v) for v in (vmin, vmax))
+
+    def get_clim(self):
+        return getattr(self, "_clim", (None, None))
 
     def __repr__(self):
         return "<matplotlib.collections.LineCollection object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -1267,6 +1286,15 @@ class _Artist:
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
+
+    def get_zorder(self):
+        from _graphics import _Z_DEFAULT
+        z = self._prim.options.get("zorder")
+        return z if z is not None else _Z_DEFAULT.get(self._prim.kind, 2)
+
+    def set_zorder(self, z):
+        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order)
+        self._prim.options["zorder"] = z
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
@@ -2744,6 +2772,9 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
+        from matplotlib.patches import FancyArrowPatch
+        if isinstance(p, FancyArrowPatch):
+            return p._added(self)
         p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
@@ -2751,6 +2782,54 @@ class Axes:
         if hasattr(p, "_live"):
             p._live()
         return p
+
+    def get_figure(self, root=False):
+        """The figure this Axes is in, as matplotlib's Axes.get_figure."""
+        return self.figure
+
+    def add_collection(self, collection, autolim=True):
+        """A matplotlib.collections LineCollection drawn in this Axes, its segments counting for the data limits
+        (autolim), as matplotlib's add_collection; returns it."""
+        from matplotlib.collections import LineCollection, PathCollection
+        if isinstance(collection, PathCollection):
+            return collection  # (an empty one: nothing to draw)
+        if not isinstance(collection, LineCollection):
+            raise NotImplementedError("add_collection: Sagebrush's matplotlib adds a LineCollection, not a %s" % type(collection).__name__)
+        n = collection._n
+        for p in collection._prims[:n]:
+            if not autolim:
+                p.options["nodata"] = True
+            self._add(p)
+        self._prims += collection._prims[n:]
+        collection.axes = self
+        return collection
+
+    def update_datalim(self, xys, updatex=True, updatey=True):
+        """The data limits widened to the points xys, as matplotlib's update_datalim: an undrawn line through them."""
+        import numpy as np
+        a = np.asarray(xys, dtype=float).reshape(-1, 2)
+        pts = [(float(x), float(y)) for x, y in a.tolist() if math.isfinite(x) and math.isfinite(y)]
+        if not pts:
+            return
+        xs = [x for x, _ in pts] if updatex else [pts[0][0]] * len(pts)
+        ys = [y for _, y in pts] if updatey else [pts[0][1]] * len(pts)
+        self._add(Line(xs, ys, hidden=True, legend_role="none"))
+
+    def autoscale_view(self, tight=None, scalex=True, scaley=True):
+        """As matplotlib's: the view autoscaled to the data limits (here when the figure is drawn)."""
+        if tight is not None:
+            self.autoscale(tight=tight)
+
+    @property
+    def axison(self):
+        """Whether the Axes' decorations are shown (axis('off') hides them), as matplotlib's."""
+        return not self._opts.get("_axis_off", False)
+
+    def set_axis_off(self):
+        self.axis("off")
+
+    def set_axis_on(self):
+        self.axis("on")
 
     def arrow(self, x, y, dx, dy, **kwargs):
         """An arrow from (x, y) to (x + dx, y + dy): a matplotlib.patches.FancyArrow
@@ -3113,7 +3192,8 @@ class Axes:
         return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later)), "text.Text")
+                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       zorder=kw.get("zorder"))), "text.Text")
 
     @property
     def transAxes(self):
@@ -4556,6 +4636,17 @@ class Figure:
                              % ("(" + ",".join(str(d) for d in size.shape) + ")"))
         self._size = (float(size[0]), float(size[1]))
 
+    def set_facecolor(self, color):
+        """The figure's facecolor, as matplotlib's Figure.set_facecolor: an invalid color is to_rgba's ValueError; the
+        figure is then drawn on it (as one given when it was made)."""
+        _css_color(color)
+        self._facecolor, self._facecolor_given = color, True
+
+    def get_facecolor(self):
+        """The figure's facecolor as an RGBA tuple, as matplotlib's."""
+        from matplotlib.colors import to_rgba
+        return to_rgba(self._facecolor)
+
     def get_size_inches(self):
         import numpy as np
         return np.array(self._size)
@@ -5548,6 +5639,16 @@ def ioff():
     pass
 
 
+def draw_if_interactive():
+    """Nothing, as matplotlib's when not interactive: a figure is shown when the cell ends (or by show())."""
+    return None
+
+
+def draw():
+    """Nothing to redraw now: a figure is drawn when it is shown or saved."""
+    return None
+
+
 def _log_base(scale, kw, axis):
     # (a log axis here is base 10: its ticks are powers of 10; another base
     # would label them wrongly, so it is refused)
@@ -6072,6 +6173,11 @@ def __getattr__(name):
         return _colormaps
     msg = "module 'matplotlib.pyplot' has no attribute %r" % (name,)
     raise _missing(msg, name, __name__)
+
+
+# (matplotlib.text reachable as an attribute of the package once pyplot is imported, as matplotlib's pyplot imports
+# it: networkx subclasses mpl.text.Text)
+import matplotlib.text  # noqa: E402,F401
 
 
 try:

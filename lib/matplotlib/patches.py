@@ -490,6 +490,134 @@ class FancyArrow(Polygon):
     def __str__(self):
         return "FancyArrow()"
 
+def _plain_color(c):
+    """A patch's stored color as annotate's arrowprops take it: a string, or an RGB(A) tuple of floats; None as is."""
+    if c is None or isinstance(c, str):
+        return c
+    if hasattr(c, "tolist"):
+        c = c.tolist()
+    return tuple(float(v) for v in c)
+
+
+class _Style:
+    """A style by name, as matplotlib's ArrowStyle(...) and ConnectionStyle(...) make it from a string
+    'name,key=value,...': kept as that string, which an arrow reads (matplotlib._annotations)."""
+
+    _what = "style"
+
+    def __init__(self, stylename, **kw):
+        if not isinstance(stylename, str):
+            raise TypeError("%s: a style name (a str) is expected" % type(self).__name__)
+        spec = stylename + "".join(",%s=%s" % (k, float(v)) for k, v in kw.items())
+        from matplotlib._annotations import _style, _STYLES
+        names = _STYLES[self._what][0].split()
+        name = spec.split(",")[0].strip()
+        if name not in names:
+            raise ValueError("Unknown style: %r" % stylename)
+        _style(spec, self._what, tuple(names))  # (its parameters checked as matplotlib's)
+        self._spec = spec
+
+    def __repr__(self):
+        return "<%s %r>" % (type(self).__name__, self._spec)
+
+
+class ConnectionStyle(_Style):
+    """matplotlib.patches.ConnectionStyle: ConnectionStyle('arc3'), ConnectionStyle('arc3,rad=0.2'); an arrow
+    takes it as its connectionstyle."""
+
+    _what = "connectionstyle"
+
+
+class ArrowStyle(_Style):
+    """matplotlib.patches.ArrowStyle: ArrowStyle('-|>'), ArrowStyle('->', head_length=0.4); an arrow takes it as
+    its arrowstyle."""
+
+    _what = "arrowstyle"
+
+
+class FancyArrowPatch(Patch):
+    """An arrow from posA to posB, in data coordinates, as matplotlib's FancyArrowPatch draws it once added to an
+    Axes (add_patch): its arc3 connection shrunk by shrinkA and shrinkB points at its ends, its arrowstyle's heads
+    mutation_scale points across (matplotlib._annotations, annotate's arrows). zorder 1 unless given."""
+
+    def __init__(self, posA=None, posB=None, *, path=None, arrowstyle="simple", connectionstyle="arc3", patchA=None,
+                 patchB=None, shrinkA=2.0, shrinkB=2.0, mutation_scale=1.0, mutation_aspect=1.0, zorder=None, **kw):
+        if path is not None or posA is None or posB is None:
+            raise NotImplementedError("FancyArrowPatch(path=...): Sagebrush's matplotlib draws an arrow from posA to posB")
+        if patchA is not None or patchB is not None or mutation_aspect != 1:
+            raise NotImplementedError("FancyArrowPatch: patchA, patchB and mutation_aspect are not supported by Sagebrush's matplotlib")
+        style = {k: kw.pop(k) for k in ("linestyle", "ls") if k in kw}
+        super().__init__(**kw)
+        self._posA, self._posB = (float(posA[0]), float(posA[1])), (float(posB[0]), float(posB[1]))
+        self._arrowstyle = arrowstyle._spec if isinstance(arrowstyle, ArrowStyle) else arrowstyle
+        self._connectionstyle = connectionstyle._spec if isinstance(connectionstyle, ConnectionStyle) else connectionstyle
+        self._shrink = (float(shrinkA), float(shrinkB))
+        self._ms = mutation_scale
+        self._ls = style.get("linestyle", style.get("ls"))
+        self._z = 1 if zorder is None else zorder
+        self._prim = None
+
+    def get_zorder(self):
+        return self._z
+
+    def set_zorder(self, z):
+        self._z = z
+        if self._prim is not None:
+            self._prim.options["zorder"] = z
+
+    def get_mutation_scale(self):
+        return self._ms
+
+    def get_arrowstyle(self):
+        return ArrowStyle(self._arrowstyle) if isinstance(self._arrowstyle, str) else self._arrowstyle
+
+    def get_connectionstyle(self):
+        return ConnectionStyle(self._connectionstyle) if isinstance(self._connectionstyle, str) else self._connectionstyle
+
+    def set_positions(self, posA, posB):
+        if self._prim is not None:
+            raise NotImplementedError("FancyArrowPatch.set_positions after it is added: not supported by Sagebrush's matplotlib")
+        if posA is not None:
+            self._posA = (float(posA[0]), float(posA[1]))
+        if posB is not None:
+            self._posB = (float(posB[0]), float(posB[1]))
+
+    def _added(self, ax):
+        """Drawn in ax: an annotation without text from posA to posB (annotate's arrow), at its zorder."""
+        from matplotlib._annotations import annotation
+        if callable(self._connectionstyle) and not isinstance(self._connectionstyle, str):
+            raise NotImplementedError("FancyArrowPatch: a connectionstyle function (such as networkx's self-loops) is not supported by Sagebrush's matplotlib")
+        props = {"arrowstyle": self._arrowstyle, "connectionstyle": self._connectionstyle, "shrinkA": self._shrink[0],
+                 "shrinkB": self._shrink[1], "mutation_scale": float(self._ms)}
+        face, edge = _plain_color(self._face), _plain_color(self._edge)
+        if face is not None:
+            props["facecolor"] = face
+        if edge is not None:
+            props["edgecolor"] = edge
+        if self._lw is not None:
+            props["linewidth"] = self._lw
+        if self._ls is not None:
+            props["linestyle"] = self._ls
+        if self._alpha is not None:
+            props["alpha"] = self._alpha
+        if not self._fill:
+            props["fill"] = False
+        t = annotation("", self._posB, self._posA, "data", "data", props, False, {}, 10.0)
+        t.options["zorder"] = self._z
+        t.options["clip"] = True  # (clipped to the Axes, as a patch is)
+        self._prim = ax._add(t)
+        self._prim._patch = self  # (in Axes.patches, as matplotlib's)
+        self.axes = ax
+        return self
+
+    def __getattr__(self, name):
+        # (matplotlib's FancyArrowPatch internals, which networkx's edge labels read to place each label in display
+        # coordinates: not modelled here)
+        if name in ("_dpi_cor", "_posA_posB", "_convert_xy_units", "patchA", "patchB", "shrinkA", "shrinkB", "get_path"):
+            raise NotImplementedError("FancyArrowPatch.%s (what networkx's draw_networkx_edge_labels reads to place its "
+                                      "labels in display coordinates) is not supported by Sagebrush's matplotlib yet" % name)
+        raise AttributeError("'FancyArrowPatch' object has no attribute %r" % name)
+
 
 try:
     __import__("_not_yet").install(__name__)
