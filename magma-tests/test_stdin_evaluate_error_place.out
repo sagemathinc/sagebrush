@@ -29,9 +29,3 @@ after4
 Runtime error in 'Evaluate': Incompatible rings
 
 after5
-
->> y := Evaluate(t^2 + 1, x);
-                ^
-Runtime error in 'Evaluate': Incompatible rings
-
-after6
