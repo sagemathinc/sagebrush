@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// What networkx imports from the standard library: ast.literal_eval (CPython's, over the node classes built from
+// Sagebrush's parser), queue (CPython's, with _queue's Empty and SimpleQueue), hashlib's blake2b and blake2s, bz2 (its
+// compressor and decompressor not yet), importlib.util.resolve_name and importlib.resources.files/as_file.
+// test/stdlib_imports_cases.py; its .out is CPython 3.14.10's (python3 -I).
+const ROOT = join(__dirname, "../..");
+const CLI = join(__dirname, "../src/cli.js");
+const CASES = join(ROOT, "test/stdlib_imports_cases.py");
+const OUT = join(ROOT, "test/stdlib_imports_cases.out");
+
+test("ast.literal_eval, queue, blake2, bz2 and importlib.util/resources, as CPython 3.14.10", () => {
+  const want = readFileSync(OUT, "utf8").split("\n");
+  const got = execFileSync(process.execPath, [CLI, CASES], { encoding: "utf8" }).split("\n");
+  assert.ok(want.length > 100, "the recording has every case");
+  for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `stdlib_imports_cases.py line ${i + 1}`);
+});
+
+// (the recording's provenance: CI's CPython, when it is 3.14.10, prints the committed .out)
+test("stdlib_imports_cases.out is what CPython 3.14.10 prints", (t) => {
+  const v = execFileSync("python3", ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], { encoding: "utf8" }).trim();
+  if (v !== "3.14.10") return t.skip(`python3 is ${v}, not the recording's 3.14.10`);
+  assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), readFileSync(OUT, "utf8"));
+});
+
+// (what is not here yet says so: NotImplementedError naming it, or bz2's when a stream is made)
+test("what ast, importlib.util, importlib.resources and bz2 don't have yet is refused", () => {
+  const src = String.raw`
+import ast, bz2, importlib.util, importlib.resources
+for f in (lambda: ast.parse, lambda: ast.dump, lambda: importlib.util.find_spec, lambda: importlib.util.LazyLoader,
+          lambda: importlib.resources.read_text, lambda: bz2.compress(b"x"), lambda: bz2.decompress(b"BZh9")):
+    try:
+        f()
+        print("answered")
+    except NotImplementedError as e:
+        print("NotImplementedError", e)
+for f in (lambda: ast.nothing, lambda: importlib.util.nothing):
+    try:
+        f()
+    except AttributeError as e:
+        print("AttributeError", e)
+`;
+  const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(got, [
+    "NotImplementedError ast.parse is not supported yet: Sagebrush's ast has literal_eval and the node classes so far",
+    "NotImplementedError ast.dump is not supported yet: Sagebrush's ast has literal_eval and the node classes so far",
+    "NotImplementedError importlib.util.find_spec is not supported yet: Sagebrush's modules have no specs; importlib.import_module imports a module",
+    "NotImplementedError importlib.util.LazyLoader is not supported yet: Sagebrush's modules have no specs; importlib.import_module imports a module",
+    "NotImplementedError importlib.resources: importlib.resources.read_text is not supported yet in Sagebrush",
+    "NotImplementedError bz2 compression is not supported yet in Sagebrush",
+    "NotImplementedError bz2 decompression is not supported yet in Sagebrush",
+    "AttributeError module 'ast' has no attribute 'nothing'",
+    "AttributeError module 'importlib.util' has no attribute 'nothing'",
+  ]);
+});

@@ -1,4 +1,94 @@
 {
+ "lib/hashlib.py :: _blake2_type :: w, _, _, bs, max_size, salt_size, offset_bytes, iv = _BLAKE2[alg] #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2 :: MAX_DIGEST_SIZE = max_size #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2 :: MAX_KEY_SIZE = max_size #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: \"Python int too large for C unsigned long long\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: def __new__(cls, data=_NO_DATA, *, digest_size=max_size, key=b\"\", salt=b\"\", person=b\"\", fanout=1, depth=1, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: if len(key) > max_size: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: if not 0 <= inner_size <= max_size: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: if not 1 <= digest_size <= max_size: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: leaf_size = _uint(leaf_size, \"leaf_size\", 0xFFFFFFFFFFFFFFFF, \"Python int too large for C unsigned long\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: raise OverflowError(\"leaf_size is too large\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: raise OverflowError(\"node_offset is too large\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: raise ValueError(f\"digest_size for {title} must be between 1 and {max_size} bytes, \" #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: raise ValueError(f\"inner_size must be between 0 and is {max_size}\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: raise ValueError(f\"maximum key length is {max_size} bytes\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: raise ValueError(f\"maximum person length is {salt_size} bytes\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _blake2_type.blake2.__new__ :: raise ValueError(f\"maximum salt length is {salt_size} bytes\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _uint :: def _uint(value, name, limit, too_large): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
+ "lib/hashlib.py :: _uint :: if value > limit: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "BLAKE2's parameter ranges (RFC 7693: digest, key, salt and person lengths, tree fields), CPython's _blake2 checks and messages: the algorithm's own field sizes, not a Sagebrush limit"
+ },
  "lib/hashlib.py :: new :: raise ValueError(\"unsupported hash type \" + name) #0": {
   "class": "coverage",
   "owner": "python (@sagebrush-python)",

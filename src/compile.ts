@@ -6,6 +6,8 @@ import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
 import { homedir } from "os";
 import { initParser, parse, PySyntaxError } from "./parse";
+import { rawTree } from "./frontend";
+import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
@@ -497,6 +499,16 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
   R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns) });
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
+};
+
+// CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
+  try {
+    return astValue(rawTree(src, filename, mode));
+  } catch (e) {
+    if (e instanceof PySyntaxError) throw syntaxError(e);
+    throw e;
+  }
 };
 
 // The pure-Python library (../lib) can be embedded in a single-file build:

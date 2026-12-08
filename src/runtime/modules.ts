@@ -29,10 +29,12 @@ export const loader: {
   load: (name: string) => any | null;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
   graded: (name: string, m: any) => void;
+  astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
 } = {
   load: () => null,
   exec: () => null,
   graded: () => {},
+  astTree: () => null,
 };
 
 export function builtinModuleNames(): string[] {
@@ -302,6 +304,15 @@ newBuiltinModule("_pyjs_import", (m) => {
     importEpoch.n++;
     return null;
   }, "invalidate_caches");
+});
+
+// lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
+// positions), or the SyntaxError compile() gives
+newBuiltinModule("_pyjs_ast", (m) => {
+  m.tree = builtin((src: any, filename: any, mode: any) => {
+    if (typeof src !== "string" || typeof filename !== "string" || (mode !== "exec" && mode !== "eval")) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec' or 'eval')");
+    return loader.astTree(src, filename, mode);
+  }, "tree");
 });
 
 // builtins.__import__, and the import statements, which call a replaced
