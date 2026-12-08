@@ -1468,7 +1468,8 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested.",
+      "float32 input: the result is the correctly rounded float32 of sin (computed in double, then rounded). NumPy 2.5.1's SIMD float32 sin is up to 1 ulp off, for about 15% of arguments in a sweep of [-1e4, 1e4], so a float32 result can differ from NumPy's in its last bit. This is deliberate (correctness over cloning), not a bug. An ill-conditioned computation started from such values can end elsewhere: for example, networkx's kamada_kawai_layout, whose circular_layout start uses float32 angles, can settle into a different, equally valid layout."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -1485,7 +1486,8 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested.",
+      "float32 input: the result is the correctly rounded float32 of cos (computed in double, then rounded). NumPy 2.5.1's SIMD float32 cos is up to 1 ulp off, for about 15% of arguments in a sweep of [-1e4, 1e4], so a float32 result can differ from NumPy's in its last bit. This is deliberate (correctness over cloning), not a bug. An ill-conditioned computation started from such values can end elsewhere: for example, networkx's kamada_kawai_layout, whose circular_layout start uses float32 angles, can settle into a different, equally valid layout."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
