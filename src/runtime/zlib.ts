@@ -715,7 +715,7 @@ function step(d: PyDecompress, room: number): Uint8Array {
   return out;
 }
 
-export function decompressCall(d: PyDecompress, data: any, maxLength: any): PyBytes {
+export function decompressCall(d: PyDecompress, data: any, maxLength: any, strict = false): PyBytes {
   const input = bytesOf(data);
   const ml = maxLength === undefined ? 0 : Number(O.index(maxLength));
   if (ml < 0) raise(T.ValueError, "max_length must be non-negative");
@@ -733,9 +733,11 @@ export function decompressCall(d: PyDecompress, data: any, maxLength: any): PyBy
     d.phase = 1;
   } else if (d.phase === 1) d.inf.feed(input);
   else d.pre = cat(d.pre, input.slice());
-  const out = step(d, ml || Infinity);
+  // (strict, _ZlibDecompressor's: a max_length of 0 is no output at all, the header, empty blocks and the trailer still
+  // read; decompressobj's 0 is no bound)
+  const out = step(d, strict ? ml : ml || Infinity);
   // (stopped by max_length: the input it didn't read is the caller's again)
-  if (ml && out.length === ml && d.phase === 1) d.tail = d.inf.takeUnread();
+  if ((ml || strict) && out.length === ml && d.phase === 1) d.tail = d.inf.takeUnread();
   return new PyBytes(out);
 }
 
@@ -823,6 +825,7 @@ newBuiltinModule("zlib", (m) => {
     if (length !== undefined && Number(O.index(length)) <= 0) raise(T.ValueError, "length must be greater than zero");
     return flushCall(d);
   });
+  Ty.method(D, "_bounded", (d: PyDecompress, data: any, maxLength: any) => decompressCall(d, data, maxLength, true), sig(["self", "data", "max_length"], { posonly: 3 }));
   Ty.method(D, "copy", () => raise(T.NotImplementedError, "zlib: Decompress.copy() is not in Sagebrush's zlib"));
   Ty.getset(D, "unused_data", (d: PyDecompress) => new PyBytes(d.unused.slice()));
   Ty.getset(D, "unconsumed_tail", (d: PyDecompress) => new PyBytes(d.tail.slice()));

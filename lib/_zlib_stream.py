@@ -230,12 +230,9 @@ class _ZlibDecompressor:
         if self._eof:
             raise EOFError("End of stream already reached")
         data = self._tail + data
-        if max_length == 0:
-            # (a bound of 0: nothing made, the input kept; decompressobj's 0 would be no bound)
-            object.__setattr__(self, "_tail", data)
-            object.__setattr__(self, "_needs", not data)
-            return b""
-        out = self._d.decompress(data, max_length if max_length > 0 else 0)
+        # (a bound of 0 or more is strict, 0 making no output while the header, empty blocks and the trailer are still
+        # read, as zlib's; -1 is none)
+        out = self._d._bounded(data, max_length) if max_length >= 0 else self._d.decompress(data)
         object.__setattr__(self, "_tail", self._d.unconsumed_tail)
         if self._d.eof:
             object.__setattr__(self, "_eof", True)

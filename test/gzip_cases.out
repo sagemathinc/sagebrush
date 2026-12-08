@@ -264,3 +264,10 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 5b 2
 5c b'a' 4 b'ef' 0 b'abc' 2 b'cdef'
 5d 6
+(b'', True, False, b'tail')
+(b'', False, True, b'')
+(b'', False, True, b'') (b'', True, False, b'')
+(b'', False, False, b'') (b'', False, False, b'') (b'ab', False, False, b'') (b'c', True, False, b'')
+(b'', True, False, b'x')
+(b'', True, False, b'rest')
+(b'', False, True, b'') (b'', True, False, b'')

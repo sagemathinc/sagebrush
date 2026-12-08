@@ -340,3 +340,19 @@ def round1_gzip():
 round1_zlib()
 round1_io()
 round1_gzip()
+
+
+# ---- final round of review: _ZlibDecompressor with a bound of 0 reads the header, empty blocks and the trailer (an empty
+# member ends, its unused data kept; a partial header still needs input), as zlib's
+def round2_zlib():
+    def st(d, out): return (out, d.eof, d.needs_input, d.unused_data)
+    d = zlib._ZlibDecompressor(); print(st(d, d.decompress(bytes.fromhex('789c030000000001') + b'tail', 0)))
+    d = zlib._ZlibDecompressor(); print(st(d, d.decompress(b'\x78', 0)))
+    d = zlib._ZlibDecompressor(); print(st(d, d.decompress(b'\x78', 0)), st(d, d.decompress(bytes.fromhex('9c030000000001'), 0)))
+    d = zlib._ZlibDecompressor(); g = bytes.fromhex('789c4b4c4a0600024d0127'); print(st(d, d.decompress(g, 0)), st(d, d.decompress(b'', 0)), st(d, d.decompress(b'', 2)), st(d, d.decompress(b'', -1)))
+    d = zlib._ZlibDecompressor(31); e = gzip.compress(b'', 9); print(st(d, d.decompress(e + b'x', 0)))
+    d = zlib._ZlibDecompressor(-15); print(st(d, d.decompress(bytes.fromhex('0300') + b'rest', 0)))
+    d = zlib._ZlibDecompressor(); print(st(d, d.decompress(bytes.fromhex('789c03'), 0)), st(d, d.decompress(bytes.fromhex('0000000001'), 0)))
+
+
+round2_zlib()
