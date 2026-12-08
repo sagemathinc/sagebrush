@@ -77,5 +77,10 @@ ok(asked.join() === "1,2", "paged on past page 1 (its oldest update after the ne
 const two = await newestMerged(2, async (k) => pages[k - 1] ?? []);
 ok(two[0] === 101 && two.length === 2, "the two newest: " + two);
 
+const capped = await newestMerged(1, async (k) => pages[k - 1] ?? [], 1).then(() => "returned", (e) => String(e.message));
+ok(/1 pages read and a later one could still hold a newer merge/.test(capped), "the page cap reached before the list is proved complete: refused, not a partial answer: " + capped);
+const exact = await newestMerged(1, async (k) => pages[k - 1] ?? [], 2);
+ok(exact.join() === "101", "a cap the proof fits within: the answer");
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

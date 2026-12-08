@@ -168,13 +168,15 @@ export async function makeNote(pr, ask, extra = []) {
  * hold a newer merge: paging stops there, not after the first n found (which are in update order, not merge order). */
 export async function newestMerged(n, page, maxPages = 100) {
   const merged = [];
-  for (let k = 1; k <= maxPages; k++) {
+  for (let k = 1; ; k++) {
     const ps = await page(k);
     if (!ps.length) break;
     for (const p of ps) if (p.merged_at) merged.push([p.merged_at, p.number]);
     merged.sort((a, b) => b[0].localeCompare(a[0]));
     const oldestUpdate = ps[ps.length - 1].updated_at;
     if (merged.length >= n && oldestUpdate && oldestUpdate < merged[n - 1][0]) break;
+    // (the cap reached before the list proved complete: refused, never a partial answer that looks whole)
+    if (k >= maxPages) throw new Error(`newestMerged: ${maxPages} pages read and a later one could still hold a newer merge`);
   }
   return merged.slice(0, n).map((x) => x[1]);
 }
