@@ -44,7 +44,7 @@ import * as devEntrypoint from "./src/dev.ts" with { type: "cf-worker" };
 // command): a deploy refuses a declared secret that has no value (auto-dev run 46485380320), so declaring them
 // earlier would stop every deploy of that mode.
 const FLEET_DB_ID: { dev: string; prod: string } = { dev: "d98bf41f-98d0-471c-889e-d00e6bd41adf", prod: "" };
-const LEASE_KEY_SET: { dev: boolean; prod: boolean } = { dev: false, prod: false };
+const LEASE_KEY_SET: { dev: boolean; prod: boolean } = { dev: true, prod: false };
 const fleetBindings = (dev: boolean) => {
   const id = dev ? FLEET_DB_ID.dev : FLEET_DB_ID.prod;
   if (!id) return {};
