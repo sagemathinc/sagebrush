@@ -62,11 +62,11 @@ export async function ciGreen(gh, repo, runs, main) {
 // A person's dispatch inputs, from the environment the workflow gives the plan step (never inside a run: script):
 // ACK, migrations_applied (JSON [{name, sha256}]); ACK_DRIFT, ack_drift (JSON [path]); ACK_SYNC, ack_sync (JSON [path]);
 // RESUME, "true" to clear a halt; ADOPT_RUN, adopt_run (a run id: gates.mjs adoptionOf); ACK_VERSION, ack_version (the
-// live site Worker version a person vouches for: gates.mjs, dev-state.mjs prior); EVENT, the run's event; MODE,
+// live site Worker version a person vouches for, as given, never trimmed: gates.mjs, dev-state.mjs prior); EVENT, the run's event; MODE,
 // the dispatch's mode (empty for a schedule event).
 export function inputsFrom(env) {
   const json = (v) => { if (!(v ?? "").trim()) return null; try { return JSON.parse(v); } catch { return "unparseable"; } };
-  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true", mode: (env.MODE ?? "").trim() || null, adoptRun: (env.ADOPT_RUN ?? "").trim() || null, ackVersion: (env.ACK_VERSION ?? "").trim() || null };
+  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true", mode: (env.MODE ?? "").trim() || null, adoptRun: (env.ADOPT_RUN ?? "").trim() || null, ackVersion: env.ACK_VERSION || null };
 }
 
 // Whether master's history still holds the baseline: on M's first-parent line, and (unless it is the seed, whose n is

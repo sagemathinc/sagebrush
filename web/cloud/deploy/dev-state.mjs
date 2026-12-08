@@ -171,7 +171,9 @@ export async function prior({ decision, cf, fetchImpl }) {
     if (s.stamp && Number.isSafeInteger(b.n) && s.stamp.n !== b.n) diff.push(`stamp n${s.stamp.n}, the baseline's n${b.n}`);
     if (b.stamp && !s.stamp) diff.push("no stamp, where the baseline had one");
     if (acked !== null && !diff.length) {
-      const line = `prior: the live version ${version} is acked by this run's ack_version (the baseline's is ${b.worker_version ?? "unrecorded"}); only the version id differs: DEV serves the baseline's n${b.n}, stamp core ${b.core.slice(0, 8)} n${b.n}`;
+      const line = b.worker_version === version
+        ? `prior: the live version ${version} is acked by this run's ack_version and is the baseline's own: nothing differs; DEV serves the baseline's n${b.n}, stamp core ${b.core.slice(0, 8)} n${b.n}`
+        : `prior: the live version ${version} is acked by this run's ack_version in place of the baseline's ${b.worker_version ?? "(unrecorded)"}; only the version id differs: DEV serves the baseline's n${b.n}, stamp core ${b.core.slice(0, 8)} n${b.n}`;
       console.log(line);
       if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
     }
@@ -263,7 +265,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (cmd === "prior" && b) {
       const p = await prior({ decision: read(a), cf: cf() });
       writeFileSync(b, JSON.stringify(p) + "\n");
-      console.log(`prior: version ${p.version}, served n${p.served}, stamp ${p.stamp ? `core ${p.stamp.core.slice(0, 8)}` : "none"}: the baseline's`);
+      console.log(`prior: version ${p.version}, served n${p.served}, stamp ${p.stamp ? `core ${p.stamp.core.slice(0, 8)}` : "none"}: ${p.acked_version ? "acked by ack_version (the baseline's n and stamp)" : "the baseline's"}`);
     } else if (cmd === "after" && b) {
       let deployLog = "";
       try { deployLog = readFileSync(process.env.DEPLOY_LOG ?? "", "utf8"); } catch {}

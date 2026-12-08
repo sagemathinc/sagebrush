@@ -120,7 +120,7 @@ test("prior, ack_version (this run's decision.deploy.ack_version): the exact liv
     else process.env.GITHUB_STEP_SUMMARY = saved;
   }
   assert.deepEqual(ok, { version: V0, served: 37, stamp: STAMP0, acked_version: V0 });
-  const recorded = new RegExp(`the live version ${V0} is acked by this run's ack_version \\(the baseline's is ${V2}\\); only the version id differs`);
+  const recorded = new RegExp(`the live version ${V0} is acked by this run's ack_version in place of the baseline's ${V2}; only the version id differs`);
   assert.equal(logged.filter((l) => recorded.test(l)).length, 1, "the run log");
   const lines = readFileSync(summary, "utf8").split("\n").filter(Boolean);
   assert.equal(lines.length, 1, "the step summary: one line");
@@ -134,8 +134,22 @@ test("prior, ack_version (this run's decision.deploy.ack_version): the exact liv
   await assert.rejects(prior({ decision: decision(stale, { ack_version: V0 }), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], body: { core: CORE0, n: 99, built: T0 } } }, w.state) }), /stamp n99/);
   await assert.rejects(prior({ decision: decision({ ...stale, stamp: false }, { ack_version: V0 }), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], stamp: false } }, w.state) }), /ack_version needs DEV's stamp/);
   await assert.rejects(prior({ decision: decision({ ...stale, n: null }, { ack_version: V0 }), cf: w.cf, fetchImpl }), /ack_version needs the baseline's n/);
-  // (an ack of the baseline's own live id: nothing to stand in for, and the same checks pass)
-  assert.equal((await prior({ decision: decision({}, { ack_version: V0 }), cf: w.cf, fetchImpl })).acked_version, V0);
+  // (an ack of the baseline's own live id: nothing to stand in for, the same checks pass, and the record says nothing differs)
+  wfs(summary, "");
+  process.env.GITHUB_STEP_SUMMARY = summary;
+  console.log = () => {};
+  let own;
+  try {
+    own = await prior({ decision: decision({ worker_version: V0 }, { ack_version: V0 }), cf: w.cf, fetchImpl });
+  } finally {
+    console.log = log;
+    if (saved === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = saved;
+  }
+  assert.equal(own.acked_version, V0);
+  const ownLine = readFileSync(summary, "utf8");
+  assert.match(ownLine, new RegExp(`the live version ${V0} is acked by this run's ack_version and is the baseline's own: nothing differs`));
+  assert.doesNotMatch(ownLine, /only the version id differs/);
 });
 
 test("prior, adopt_run (this run's decision.deploy.adoption): the live version is the adopted run's own, serving its n and a stamp with its core; else refused", async () => {

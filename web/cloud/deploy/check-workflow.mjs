@@ -21,7 +21,8 @@
 //   - no R2 credential and no engine publisher anywhere (the deploy publishes nothing); deploy checks the engine's
 //     presence and DEV's prior state before cf deploy, and recovers on failure() || cancelled();
 //   - plan doesn't run in token-check mode;
-//   - the input ack_version reaches only plan's decision step, as ACK_VERSION (gates.mjs and dev-state.mjs prior check it);
+//   - the input ack_version, declared once (type string, default ""), reaches only plan's decision step, as ACK_VERSION
+//     (gates.mjs and dev-state.mjs prior check it);
 //   - the input adopt_run reaches only plan's decision step, as ADOPT_RUN, with MODE beside it (gates.mjs refuses it unless
 //     a person's dispatch in mode deploy with resume);
 //   - the keys Worker (keys-dev) is fail-safe (checkKeysJob): a job of its own, only after the site's deploy job
@@ -163,6 +164,11 @@ export function check(text, { enabled = false } = {}) {
   if (lines.filter((l) => /inputs\.adopt_run\b|\bADOPT_RUN\b/.test(l)).length !== 1 || lines.filter((l) => /^\s+MODE:/.test(l)).length !== 1 || !decisionStep.includes(ADOPT) || !decisionStep.includes(MODE)) fail("adopt_run doesn't reach exactly plan's decision step (ADOPT_RUN, with MODE beside it, nowhere else)");
   // (ack_version: likewise one env entry of plan's decision step only; the decision carries it to dev-state.mjs prior)
   if (lines.filter((l) => /inputs\.ack_version\b|\bACK_VERSION\b/.test(l)).length !== 1 || !decisionStep.includes("          ACK_VERSION: ${{ inputs.ack_version }}")) fail("ack_version doesn't reach exactly plan's decision step (ACK_VERSION, nowhere else)");
+  // (and its declaration: a dispatch input of type string whose default is empty, so a blank dispatch acknowledges nothing)
+  const av = lines.flatMap((l, i) => (/^ {6}ack_version:$/.test(l) ? [i] : []));
+  let ae = av[0] + 1; while (av.length === 1 && ae < lines.length && /^ {8}/.test(lines[ae])) ae++;
+  const decl = av.length === 1 ? lines.slice(av[0] + 1, ae).filter((l) => !/^ {8}description: /.test(l)) : null;
+  if (!decl || decl.join("\n") !== '        type: string\n        default: ""') fail('ack_version isn\'t declared once as a dispatch input, type string, default ""');
   if (!/^ {4}needs: \[plan, build\]$/m.test(dj.join("\n"))) fail("deploy doesn't need build (whose build-release.sh writes the release it gates)");
   // (DEV's D1 migrations: after the prior state and the write-ahead attempt, before cf deploy; migrations_applied
   // reaches only plan's decision (ACK) and this step (MIGRATIONS))

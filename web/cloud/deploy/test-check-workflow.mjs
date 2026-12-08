@@ -341,6 +341,13 @@ test("adopt_run: only plan's decision gets it, as ADOPT_RUN with MODE beside it;
   refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version || '*' }}\n"), /ack_version doesn't reach exactly plan's decision step/);
   refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version }}\n          ACK_VERSION2: ${{ inputs.ack_version }}\n"), /ack_version doesn't reach exactly plan's decision step/);
   refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "").replace("      - id: out\n        run: ", "      - id: out\n        env:\n          ACK_VERSION: ${{ inputs.ack_version }}\n        run: "), /ack_version doesn't reach exactly plan's decision step/);
+  // (and its declaration: removed, a non-empty default, another type, required, or declared twice: refused)
+  const AVD = "        type: string\n        default: \"\"\n      tick:\n";
+  refuses(once("      ack_version:\n", "      ack_versionx:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: string\n        default: \"7c023c7d-3944-499c-95b5-398637d088a3\"\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: choice\n        default: \"\"\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: string\n        default: \"\"\n        required: true\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: string\n        default: \"\"\n      ack_version:\n        type: string\n        default: \"\"\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
   refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", "          ADOPT_RUN: ${{ inputs.adopt_run || '1' }}\n"), /adopt_run doesn't reach exactly plan's decision step/);
   // (in the deploy job too, beside its message: refused)
   const env = "\n      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}\n";
