@@ -550,6 +550,12 @@ test("Sage var() with a string the text scan cannot read (raw, escaped, triple-q
     const codes = ["x=1", "x=2", `print(type(var(${arg})).__name__, type(x).__name__)`];
     assert.equal(renameRedefinitions(cellsOf(codes), "x", taken, "sage", "ʹ"), null, arg);
   }
+  // (every argument, and any argument the tree cannot read as strings, which may name it: TESTS review of #6380)
+  for (const arg of ["'y','x'", "['x']", "('x',)", "f'x'", "'%s'%'x'", "str('x')", "n", "*['x']", "name='x'"]) {
+    const codes = ["x=1", "n='x'", "x=2", `print(type(var(${arg})).__name__, type(x).__name__)`];
+    assert.equal(renameRedefinitions(cellsOf(codes), "x", new Set([...taken, "n", "str", "name"]), "sage", "\u02b9"), null, arg);
+  }
+  assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('y', 'z'), var(['w']), x)"]), "x", new Set([...taken, "y", "z", "w"]), "sage", "\u02b9"), null);
   // (a plain var('x') in a reading cell refuses, as before; var() of another name, in any spelling, does not)
   assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('x'), x)"]), "x", taken, "sage", "ʹ"), null);
   assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var(r'y'), x)"]), "x", new Set([...taken, "y"]), "sage", "ʹ"), null);
