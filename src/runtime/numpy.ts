@@ -842,6 +842,8 @@ function assign(out: NDArray, src: NDArray) {
   // general loop's element-for-element copy, without its call per element)
   if (src.dt === out.dt && out.dt.kind === "f" && !out.dt.cplx && sd.constructor === od.constructor && out.shape.length <= 2) {
     const os = out.strides, nd = out.shape.length;
+    // (nothing to copy: no walk along a long dimension beside an empty one)
+    if (out.shape.includes(0)) return;
     if (nd === 1) {
       for (let i = 0, p = out.offset, q = src.offset; i < out.shape[0]; i++, p += os[0], q += sb[0]) od[p] = sd[q];
       return;
@@ -7142,7 +7144,9 @@ function concat(arrs: NDArray[], axis: number): NDArray {
   // (every input of the result's dtype and in C order: the result is each input's block along the axis, in turn,
   // for each index before the axis, copied whole; the same values the general copy below gives, a solver's history
   // grown by np.hstack every step among them)
-  if (arrs.every((a) => a.dt === dt && !dt.cplx && a.data.constructor === out.data.constructor && a.isC())) {
+  // (not bools, whose stored bytes the general copy makes 0 and 1; an empty result, nothing to walk)
+  if (arrs.every((a) => a.dt === dt && !dt.cplx && dt.kind !== "b" && a.data.constructor === out.data.constructor && a.isC())) {
+    if (shape.includes(0)) return out;
     let inner = 1;
     for (let d = ax + 1; d < shape.length; d++) inner *= shape[d];
     let outer = 1;
@@ -7152,7 +7156,12 @@ function concat(arrs: NDArray[], axis: number): NDArray {
     for (let o = 0; o < outer; o++)
       for (const a of arrs) {
         const chunk = a.shape[ax] * inner, from = a.offset + o * chunk;
-        if (chunk) od.set((a.data as any).subarray(from, from + chunk), dst);
+        // (a short block element by element: a typed-array view per block costs more than its copy)
+        if (chunk >= 32) od.set((a.data as any).subarray(from, from + chunk), dst);
+        else {
+          const ad = a.data as any;
+          for (let k = 0; k < chunk; k++) od[dst + k] = ad[from + k];
+        }
         dst += chunk;
       }
     return out;

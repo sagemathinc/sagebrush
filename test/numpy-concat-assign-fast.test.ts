@@ -10,6 +10,6 @@ const TEST = __dirname + "/../../test/";
 test("np.concatenate and slice assignment of same-dtype floats, as NumPy", () => {
   const name = "numpy_concat_assign_fast_cases.py";
   const want = numpyOracle(TEST + name);
-  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8" }).split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8", timeout: 120_000 }).split("\n");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });

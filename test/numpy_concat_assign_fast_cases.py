@@ -23,3 +23,11 @@ m2 = np.zeros((2, 3), dtype=np.float32); m2[:] = np.arange(6.0).reshape(2, 3) / 
 m3 = np.zeros((3, 3)); m3[:] = m3.T + np.arange(9.0).reshape(3, 3); print(m3.tolist())
 m4 = np.arange(9.0).reshape(3, 3); m4[:] = m4.T; print(m4.tolist())
 m5 = np.arange(16.0).reshape(4, 4); m5[1:, 1:] = m5[:-1, :-1]; print(m5.tolist())
+# an empty result beside a huge dimension: nothing walked (a stall before)
+e = np.empty((2**50, 0)); print(np.concatenate((e, e), axis=1).shape)
+e2 = np.empty((2**50, 0)); e[:] = e2; print(e.shape)
+# bools whose stored bytes are not 0 and 1: the result's are
+bb = np.frombuffer(bytes([0, 2, 255, 1]), dtype=np.bool_); cb = np.concatenate((bb, bb)); print(cb.tolist(), np.sum(cb), cb.sum(), int(cb.astype(np.int64).sum()))
+# tall and narrow: one-element blocks; and a C-ordered rank-3 along its last axis
+print(np.concatenate((np.zeros((7, 1)), np.ones((7, 1))), axis=1).tolist())
+print(np.concatenate([c, c[:, :, :1], c[:, :, 2:]], axis=2).tolist())
