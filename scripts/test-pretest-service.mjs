@@ -593,6 +593,8 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     }
   } finally { rmSync(dC, { recursive: true, force: true }); }
 }
+// (TESTS on #6430: the live dependencies pass the day's budget to pass(), from vm.capacity's dayUsdLeft)
+ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "the service's deps give pass() the day's budget left (vm.capacity's dayUsdLeft)");
 // (#4: the markers are never seen empty while runs start and end around one in flight; #5: a marker write that failed
 //  leaves nothing behind)
 {

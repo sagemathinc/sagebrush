@@ -475,6 +475,25 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- the preflight as an awaited child (#6430): ok, a failure, a missing file, and one past its bound killed
+{
+  const dF = mkdtempSync(join(tmpdir(), "pretest-pf-"));
+  try {
+    const f = (name, text) => { writeFileSync(join(dF, name), text); return join(dF, name); };
+    const logs = [];
+    const okF = await C.runPreflight((l) => logs.push(l), { file: f("ok.mjs", "console.log('PASS 1. fine')") });
+    const bad = await C.runPreflight((l) => logs.push(l), { file: f("bad.mjs", "console.log('FAIL 2. no'); process.exit(3)") });
+    const none = await C.runPreflight(() => {}, { file: join(dF, "missing.mjs") });
+    const marker = join(dF, "alive");
+    const t0 = Date.now();
+    const slow = await C.runPreflight(() => {}, { file: f("slow.mjs", `import fs from "node:fs"; setTimeout(() => fs.writeFileSync(${JSON.stringify(marker)}, "x"), 1500);`), timeoutMs: 300 });
+    const took = Date.now() - t0;
+    await new Promise((r) => setTimeout(r, 1700));
+    ok(okF === true && bad === false && none === false && logs.join("|") === "preflight: PASS 1. fine|preflight: FAIL 2. no", `the preflight: ok true, a failure false, a missing file false, its lines logged (${logs.join("|")})`);
+    ok(slow === false && took >= 250 && took < 1000 && !existsSync(marker), `a preflight past its bound is false at once and its process is killed (${took} ms, marker ${existsSync(marker)})`);
+  } finally { rmSync(dF, { recursive: true, force: true }); }
+}
+
 // ---- lanes (#6430): main() runs the preflight and each PR's fetch, merge and plan under a.prep, so two runs at once
 // never share those steps (TESTS: a main() that ignored a.prep passed every suite)
 {
