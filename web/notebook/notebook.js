@@ -2215,10 +2215,10 @@ export function createNotebook(root, opts = {}) {
     if (!files.length) return;
     if (!(e.type === "paste" && dt.getData("text/plain"))) { e.preventDefault(); e.stopPropagation(); }
     // (a paste's screen scale, read when it is made: a screenshot has that many pixels per CSS pixel; a dropped file
-    //  isn't a screenshot of this screen and keeps its pixel size)
-    void addImages(cell, files, e.type === "paste" ? (window.devicePixelRatio || 1) : 1);
+    //  isn't a screenshot of this screen and keeps its pixel size: null)
+    void addImages(cell, files, e.type === "paste" ? (window.devicePixelRatio || 1) : null);
   }
-  async function addImages(cell, files, scale = 1) {
+  async function addImages(cell, files, scale = null) {
     if (files.length > IMAGES_AT_ONCE) return images.say(IMAGE_COPY.tooMany);
     const lines = [];
     // (the cell pasted into still shown, still Markdown: another document loaded takes it out of the page)
@@ -2249,19 +2249,87 @@ export function createNotebook(root, opts = {}) {
   // pixel width over that scale, so a screenshot shows at the size it was copied at on any screen (on a 2x screen it
   // has twice the pixels of what was seen). Jupyter takes that form too. The width is read from the file's header,
   // never decoded (so the decode limits hold and pastes keep their order); a header that can't be read keeps the
-  // plain form. (The pasted bytes don't say which screen they were captured on: a 1x screenshot pasted on a 2x screen
-  // shows at half its size, inherent to this rule, as the coordinator ruled; a PNG's pHYs density, which could tell,
-  // rarely survives the clipboard.)
+  // plain form. A pasted PNG whose density says it was taken at 2x, 3x or 4x (pngScale) is scaled by that when it's
+  // more than the screen's: a Retina screenshot pasted on a 1x screen shows at the size it was copied at too. (Without
+  // that, the pasted bytes don't say which screen they were captured on: a 1x screenshot pasted on a 2x screen shows
+  // at half its size, inherent to this rule, as the coordinator ruled.) A dropped file (scale null) keeps its size.
   function imageLine(name, path, bytes, scale) {
+    const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+    const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
+    if (scale !== null) scale = Math.max(scale, type === "image/png" ? pngScale(bytes) : 1);
     if (scale > 1) {
-      const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-      const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
-      const size = type ? imageSizeOf(type, bytes) : null;
-      // (a JPEG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored height)
-      const w = size && type === "image/jpeg" && jpegTurned(bytes) ? size.h : size?.w;
+      // (a size only for a picture whose bytes reach its format's end: one cut short keeps the plain form, its drawn
+      //  size not to be counted on (a PNG cut after its header shows at 0 x 0; one cut in its data at its full size,
+      //  part blank); bytes after the end, as a phone's motion photo's video, change nothing)
+      const size = type && whole(type, bytes) ? imageSizeOf(type, bytes) : null;
+      // (a JPEG or PNG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored
+      //  height)
+      const w = size && ((type === "image/jpeg" && jpegTurned(bytes)) || (type === "image/png" && pngTurned(bytes))) ? size.h : size?.w;
       if (w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(w / scale))}">`;
     }
     return `![image](attachment:${name})`;
+  }
+  // The screen scale a PNG's density (its pHYs chunk, before its image data) says it was captured at: 2, 3 or 4 for
+  // 144, 216 or 288 dots per inch (72 a scale, as macOS writes a Retina screenshot's), its pixels a meter that
+  // density's to the nearest one (5669 or 5670 for 144), its unit meters, the same both ways; else 1 (none, 72 dpi,
+  // Windows' 96, any other density).
+  function pngScale(b) {
+    const u32 = (i) => b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
+    for (let i = 8; i + 8 <= b.length; ) {
+      const len = u32(i), t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      if (t === "IDAT" || t === "IEND") break;
+      if (t === "pHYs" && len === 9 && i + 17 <= b.length) {
+        const x = u32(i + 8), k = [2, 3, 4].find((k) => Math.abs(x - (72 * k) / 0.0254) < 1);
+        return x === u32(i + 12) && b[i + 16] === 1 && k ? k : 1;
+      }
+      i += 12 + len;
+    }
+    return 1;
+  }
+  // Whether a picture's bytes reach its format's end, read from its structure without decoding it (anything after
+  // the end allowed, as browsers allow it): a PNG's chunks, by their lengths, to IEND; a JPEG's segments to its scan,
+  // its markers in order, each segment by its length, to its end of image (FF D9) (coded data can't hold FF D9; a thumbnail's or a comment's is inside a segment);
+  // a GIF's blocks to its trailer (3B); a WebP's RIFF length all there.
+  function whole(type, b) {
+    const n = b.length, u16 = (i) => (b[i] << 8) | b[i + 1];
+    if (type === "image/png") {
+      for (let i = 8; i + 8 <= n; ) {
+        const len = b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
+        if (b[i + 4] === 0x49 && b[i + 5] === 0x45 && b[i + 6] === 0x4e && b[i + 7] === 0x44) return i + 12 + len <= n;
+        i += 12 + len;
+      }
+      return false;
+    }
+    if (type === "image/jpeg") {
+      // (as a decoder reads it: stray bytes and fill bytes passed over, standalone markers (TEM, RST) taken alone, each
+      //  segment by its length, a COM's bytes included; after a scan's header, its coded data up to the next marker,
+      //  FF 00 and RST being data; whole at a marker FF D9 so found)
+      for (let i = 2; i + 1 < n; ) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1];
+        if (m === 0xff) { i++; continue; }
+        if (m === 0xd9) return true;
+        if (m === 0x00 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+        if (i + 4 > n) return false;
+        i += 2 + u16(i + 2);
+        if (m === 0xda) while (i + 1 < n && !(b[i] === 0xff && b[i + 1] !== 0x00 && b[i + 1] !== 0xff && !(b[i + 1] >= 0xd0 && b[i + 1] <= 0xd7))) i++;
+      }
+      return false;
+    }
+    if (type === "image/gif") {
+      // (its header and screen, then its global color table if it has one)
+      let i = 13 + (n > 10 && b[10] & 0x80 ? 3 << ((b[10] & 7) + 1) : 0);
+      const blocks = () => { while (i < n && b[i] !== 0) i += b[i] + 1; i++; };
+      while (i < n) {
+        if (b[i] === 0x3b) return true;
+        if (b[i] === 0x21) { i += 2; blocks(); }
+        else if (b[i] === 0x2c) { const flags = b[i + 9]; i += 10 + (flags & 0x80 ? 3 << ((flags & 7) + 1) : 0) + 1; blocks(); }
+        else return false;
+      }
+      return false;
+    }
+    if (type === "image/webp") return n >= 12 && (b[4] | (b[5] << 8) | (b[6] << 16)) + b[7] * 16777216 + 8 <= n;
+    return false;
   }
   // Whether a JPEG's EXIF orientation (APP1 "Exif", tag 0x0112) turns it a quarter turn (values 5 to 8), as browsers
   // draw it; false for none or anything that can't be read.
@@ -2272,20 +2340,43 @@ export function createNotebook(root, opts = {}) {
       const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
       if (m === 0xff) { i++; continue; } // (a fill byte before a marker, as JPEG allows)
       if (m === 0xda || m === 0xd9) return false;
-      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") {
-        const t = i + 10, le = b[t] === 0x49;
-        const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
-        const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
-        const ifd = u32(4);
-        if (t + ifd + 2 > b.length) return false;
-        for (let k = 0, n = u16(ifd); k < n; k++) {
-          const e = ifd + 2 + k * 12;
-          if (t + e + 10 > b.length) return false;
-          if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 5 && v <= 8; }
-        }
-        return false;
-      }
+      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") return exifTurned(b, i + 10, i + 2 + len);
       i += 2 + len;
+    }
+    return false;
+  }
+  // (a PNG's EXIF orientation, its eXIf chunk before its image data, as browsers read it: 5 to 8, a quarter turn;
+  //  a chunk whose CRC doesn't match is passed over, as a browser does, the picture shown as stored)
+  function pngTurned(b) {
+    const u32 = (i) => b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
+    for (let i = 8; i + 8 <= b.length; ) {
+      const len = u32(i), t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      if (t === "IDAT" || t === "IEND") return false;
+      if (t === "eXIf") return i + 12 + len <= b.length && crc32(b.subarray(i + 4, i + 8 + len)) === u32(i + 8 + len) && exifTurned(b, i + 8, i + 8 + len);
+      i += 12 + len;
+    }
+    return false;
+  }
+  let crcTable = null;
+  function crc32(u) {
+    crcTable ??= Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    let c = 0xffffffff;
+    for (const v of u) c = crcTable[(c ^ v) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  // (whether the EXIF (TIFF) data from t to end says a quarter turn: its orientation, 5 to 8, as browsers read it:
+  //  under a TIFF header (II*0 or MM0*), one value of type SHORT; anything else, not turned)
+  function exifTurned(b, t, end) {
+    const le = b[t] === 0x49 && b[t + 1] === 0x49 && b[t + 2] === 42 && b[t + 3] === 0;
+    if (!le && !(b[t] === 0x4d && b[t + 1] === 0x4d && b[t + 2] === 0 && b[t + 3] === 42)) return false;
+    const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+    const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
+    const ifd = u32(4);
+    if (t + ifd + 2 > end) return false;
+    for (let k = 0, n = u16(ifd); k < n; k++) {
+      const e = ifd + 2 + k * 12;
+      if (t + e + 12 > end) return false;
+      if (u16(e) === 0x0112) { const v = u16(e + 8); return u16(e + 2) === 3 && u32(e + 4) === 1 && v >= 5 && v <= 8; }
     }
     return false;
   }
@@ -2558,7 +2649,10 @@ export function createNotebook(root, opts = {}) {
   // only a later save of that same notebook that succeeds clears it, never another notebook's; saved() sends a left one
   // again, and rejects, naming it, while any is still failed; a left one stays counted (LIMIT-900-2))
   const failed = new Map();
+  // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
+  const discarded = new WeakSet();
   function saveFailed(mine, st, sent, json, seq, error) {
+    if (discarded.has(mine)) return;
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
     failed.set(mine, { st, sent, json, seq, error });
     outstanding.add(mine);
@@ -2569,6 +2663,7 @@ export function createNotebook(root, opts = {}) {
   // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
   // { refused, message }, passed to the page so that what it names and says is what happened)
   async function keepDetached(key, doc, theirs, why = null) {
+    if (discarded.has(key)) return;
     const what = why ? `couldn't be saved after it was closed here (${why.refused ? "refused" : "failed"}: ${why.message})` : "changed elsewhere after it was closed here";
     try {
       if (!detachedConflict) throw new Error(`${what}, and not kept`);
@@ -3432,6 +3527,9 @@ export function createNotebook(root, opts = {}) {
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
     get store() { return store; },
+    /** Forget every unsaved document, shown or left, and what its failed saves sent (a confirmed discard: signing out
+     *  of a CoCalc project): nothing of it is kept, sent again or asked about before leaving. */
+    discardUnsaved() { if (timer) { clearTimeout(timer); timer = null; } discarded.add(shown); for (const k of outstanding) discarded.add(k); failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard(); },
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
     setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = !!ro; guard(); },
