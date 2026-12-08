@@ -542,3 +542,26 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
   // (Codex on #5599: an ordinary u, a var('u') cell, an `except ... as u` that does not run, then u: Sage prints u)
   assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });
+
+test("a class with keywords or bases in a function, binding the name, reads it from its namespace, else the renamed global (#5629 2)", () => {
+  const P = "ʹ";
+  const run = (codes: string[]) => {
+    const cells = codes.map((code, i) => { const a = analyzeCell(code, "c" + i); return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+    const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_ʹ]*/gu)].map((m) => m[0])));
+    const m = renameRedefinitions(cells, "x", taken, "python", P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  const ns = `(locals()["x"] if "x" in locals() else x${P}2)`;
+  // (Codex's #5608 claim 10: metaclass=type; CPython prints 2 then 2)
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(metaclass=type):\n        print(x)\n        x=3\nf(8)\nprint(x)"])?.c2,
+    `def f(x):\n    class C(metaclass=type):\n        print(${ns})\n        x=3\nf(8)\nprint(x${P}2)`);
+  // (a base's metaclass whose __prepare__ holds x: the namespace's 9, as CPython; #5608 round 1 item 1)
+  const meta = "class M(type):\n    @classmethod\n    def __prepare__(m, name, bases): return {'x': 9}\nclass Base(metaclass=M): pass";
+  assert.equal(run(["x=1", "x=2", meta, "def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x)"])?.c3,
+    `def f(x):\n    class C(Base):\n        print(${ns})\n        x=3\nf(8)\nprint(x${P}2)`);
+  // (after the class binds it, the class's own x: kept; a class that never binds it reads the function's x: kept)
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(metaclass=type):\n        x=3\n        print(x)\nf(8)"])?.c2, undefined);
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(metaclass=type):\n        y=x\n    return C.y\nprint(f(8))"])?.c2, undefined);
+  // (`x += 1` there reads one and binds the other: refused, as before)
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(metaclass=type):\n        x += 1\nf(8)\nprint(x)"]), null);
+});
