@@ -1572,28 +1572,57 @@ function renameVar(source: string, name: string, to: string, before: string): st
   return [...(i ? [head] : []), `${to} = SR.var(${JSON.stringify(name)})`, ...(i + 1 < lines.length ? [tail] : [])].join("\n");
 }
 
-// How many `var(...)` calls in a parsed tree name the name: each argument read as Python reads it (a string, or a list
-// or tuple of strings, and a `name=` keyword); Infinity if one has an argument that is none of those (an f-string, an
-// expression, a variable, `*args`), which may name it (TESTS review of #6380).
-function varCallsInTree(tree: any, name: string): number {
-  let n = 0;
+// Whether a parsed tree has a `var(...)` call (Sage's: not under a function whose own var it is) that may bind the
+// name where the text scan (varCalls) would not see it so: each argument read as Python reads it (a string, a list or
+// tuple of strings, a `name=` keyword), any other argument (an f-string, an expression, a variable, `*args`) taken as
+// naming it; a call that names it, or that the scan reads as naming it, other than as one plain quoted string the scan
+// reads exactly (TESTS review and Codex round 1 of #6380). `text` is the parsed source (for each call's own text).
+function varCallsHidden(tree: any, name: string, text: string): boolean {
+  const lines = text.split("\n");
+  const source = (x: any) => x.lineno === x.end_lineno ? byteSlice(lines[x.lineno - 1] ?? "", x.col_offset, x.end_col_offset)
+    : [byteSlice(lines[x.lineno - 1] ?? "", x.col_offset), ...lines.slice(x.lineno, x.end_lineno - 1), byteSlice(lines[x.end_lineno - 1] ?? "", 0, x.end_col_offset)].join("\n");
   const strings = (a: any): string[] | null =>
     a?._type === "Constant" && typeof a.value === "string" ? [a.value]
     : (a?._type === "List" || a?._type === "Tuple") ? (a.elts.every((e: any) => e?._type === "Constant" && typeof e.value === "string") ? a.elts.map((e: any) => e.value) : null)
     : null;
-  const scan = (x: any): void => {
-    if (!x || typeof x !== "object") return;
-    if (Array.isArray(x)) return x.forEach(scan);
+  // (a function's own var: a parameter, or bound in its body and not declared global)
+  const ownVar = (fn: any): boolean => {
+    const a = fn.args;
+    if (a && [...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].some((p: any) => p?.arg === "var")) return true;
+    let bound = false, glob = false;
+    const scan = (x: any): void => {
+      if (!x || typeof x !== "object") return;
+      if (Array.isArray(x)) return x.forEach(scan);
+      if ((x._type === "Global" || x._type === "Nonlocal") && x.names.includes("var")) glob = true;
+      if (x._type === "Name" && x.id === "var" && x.ctx?._type !== "Load") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(x._type) && x.name === "var") bound = true;
+      if (x._type === "alias" && (x.asname ?? x.name) === "var") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(x._type)) return;
+      for (const k of Object.keys(x)) if (k !== "_type") scan(x[k]);
+    };
+    scan(fn._type === "Lambda" ? [fn.body] : fn.body);
+    return bound && !glob;
+  };
+  let hidden = false;
+  const visit = (x: any): void => {
+    if (hidden || !x || typeof x !== "object") return;
+    if (Array.isArray(x)) return x.forEach(visit);
+    if (["FunctionDef", "AsyncFunctionDef", "Lambda"].includes(x._type) && ownVar(x)) {
+      // (its decorators, defaults and annotations are the enclosing scope's)
+      for (const k of Object.keys(x)) if (k !== "_type" && k !== "body") visit(x[k]);
+      return;
+    }
     if (x._type === "Call" && x.func?._type === "Name" && x.func.id === "var") {
       const args = [...(x.args ?? []), ...(x.keywords ?? []).filter((k: any) => k.arg === "name" || k.arg == null).map((k: any) => (k.arg == null ? { _type: "Starred" } : k.value))];
       const read = args.map(strings);
-      if (read.some((r) => r === null)) n = Infinity;
-      else if (read.some((r) => r!.some((v) => v.split(/[\s,]+/).includes(name)))) n++;
+      const names = read.some((r) => r === null) || read.some((r) => r!.some((v) => v.split(/[\s,]+/).includes(name)));
+      const plain = x.args?.length >= 1 && /^(['"])[^'"\\\n]*\1$/.test(source(x.args[0])) && read.every((r) => r !== null) && x.args.length === 1 && !(x.keywords ?? []).some((k: any) => k.arg === "name" || k.arg == null);
+      if (!plain && (names || varCalls(source(x), name).length > 0)) { hidden = true; return; }
     }
-    for (const k of Object.keys(x)) if (k !== "_type") scan(x[k]);
+    for (const k of Object.keys(x)) if (k !== "_type") visit(x[k]);
   };
-  scan(tree.body);
-  return n;
+  visit(tree.body);
+  return hidden;
 }
 
 // The positions of Sage code's `var('... name ...')` calls (outside strings and comments).
@@ -1717,8 +1746,11 @@ const isStmt = (n: any) => STATEMENTS.has(n._type);
 function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: Set<string> = new Set()): boolean {
   if (mode !== "python" && mode !== "sage") return false;
   let tree: any;
+  // (line magics masked, as the rewrite masks them: a cell with one is read too, Codex round 1 on #6380)
+  const masked = maskMagics(code, null) ?? code;
+  const parsed = mode === "sage" ? preparse(masked) : masked;
   try {
-    tree = parse(mode === "sage" ? preparse(code) : code, "exec");
+    tree = parse(parsed, "exec");
   } catch {
     return false;
   }
@@ -1821,7 +1853,7 @@ function renameUnsafe(code: string, name: string, mode: Mode, reached = true, ta
     // (a var() call naming it in a string the text scan cannot read (r'x', '\170', '''x''', '' 'x'): its string read
     // from the tree, as Python reads it; more such calls than the scan found are calls it would leave to bind the
     // name itself, #5629 1)
-    if (varCallsInTree(tree, name) > varCalls(code, name).length) return true;
+    if (varCallsHidden(tree, name, parsed)) return true;
   }
   return false;
 }
