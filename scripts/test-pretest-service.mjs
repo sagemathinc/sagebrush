@@ -595,6 +595,28 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
 }
 // (TESTS on #6430: the live dependencies pass the day's budget to pass(), from vm.capacity's dayUsdLeft)
 ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "the service's deps give pass() the day's budget left (vm.capacity's dayUsdLeft)");
+// (Codex's final round on #6430: the last run in flight ends while the next lane's budget is read: no hang, it starts)
+{
+  const dH = mkdtempSync(join(tmpdir(), "pretest-lanes-h-"));
+  try {
+    const ps = [pr(120), pr(121)];
+    let endFirst, budgetAsked;
+    const firstDone = new Promise((r) => { endFirst = r; });
+    let n = 0;
+    const p = S.pass({ out: join(dH, "runs.jsonl"), max: 10, lanes: 2 }, {
+      list: async () => ps, get: async (k) => ps.find((x) => x.number === k),
+      budget: () => new Promise((r) => { budgetAsked = () => r(0.05); }),
+      measure: async () => { if (n++ === 0) { await firstDone; } return true; },
+      log: () => {},
+    });
+    for (let k = 0; k < 30 && !budgetAsked; k++) await new Promise((r) => setImmediate(r));
+    endFirst();
+    for (let k = 0; k < 10; k++) await new Promise((r) => setImmediate(r));
+    budgetAsked?.();
+    const res = await Promise.race([p, new Promise((r) => setTimeout(() => r("hung"), 2000))]);
+    ok(res === 2, `the last run ending during the next lane's budget read: the pass goes on and measures both (${res})`);
+  } finally { rmSync(dH, { recursive: true, force: true }); }
+}
 // (#4: the markers are never seen empty while runs start and end around one in flight; #5: a marker write that failed
 //  leaves nothing behind)
 {
@@ -629,6 +651,13 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
     rmSync(join(dW, S.BUSY), { recursive: true, force: true });
     await S.marked(dW, async () => 1, { pid: 4242 });
     ok(threw && !existsSync(join(dW, S.BUSY)) && !existsSync(join(dW, S.BUSY_SINCE)), "a marker write that failed: that run isn't tracked, and the next run's end removes both markers");
+    // (Codex's final round on #6430: a failed write leaves no busy-since and no temporary file behind)
+    mkdirSync(join(dW, S.BUSY));
+    writeFileSync(join(dW, S.BUSY, "x"), "");
+    try { await S.marked(dW, async () => 1, { pid: 4242 }); } catch { /* expected */ }
+    const left = readdirSync(dW).filter((f) => f !== S.BUSY);
+    rmSync(join(dW, S.BUSY), { recursive: true, force: true });
+    ok(left.length === 0, `a failed marker write leaves nothing of its own behind (${left.join(",") || "none"})`);
   } finally { rmSync(dW, { recursive: true, force: true }); }
 }
 // (one lane: the trains are looked at only once the run before has ended, as before lanes)

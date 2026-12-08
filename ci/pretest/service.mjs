@@ -107,7 +107,15 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     try { left = await budget(); } catch { left = 0; }
     return left >= (active.size + 1) * RUN_RESERVE_USD;
   };
-  const slot = async () => { while (!failed && active.size && !(await room())) await Promise.race(active); };
+  // (a free lane, or none in flight: the budget is read while runs may end, so the set is looked at again after the read,
+  //  and an empty one never waits (Promise.race of nothing never settles: Codex's final round on #6430))
+  const slot = async () => {
+    while (!failed && active.size) {
+      if (await room()) return;
+      if (!active.size) return;
+      await Promise.race(active);
+    }
+  };
   let todo = [];
   try {
     if (trains) await trainsLook(done);
@@ -334,7 +342,12 @@ export const BUSY_SINCE = "busy-since";
 //  within its budget (@sagebrush, Dec 8); gone when the last one ends)
 const inFlight = new Map();
 // (each marker written whole, through a temporary file and a rename, so a reader never sees it empty: Codex #4)
-const writeWhole = (f, text) => { const t = `${f}.tmp-${process.pid}`; writeFileSync(t, text, { mode: 0o644 }); renameSync(t, f); };
+const writeWhole = (f, text) => {
+  const t = `${f}.tmp-${process.pid}`;
+  writeFileSync(t, text, { mode: 0o644 });
+  // (a rename that fails leaves no temporary file behind: Codex's final round on #6430)
+  try { renameSync(t, f); } catch (e) { rmSync(t, { force: true }); throw e; }
+};
 export async function marked(state, f, { pid = process.pid, now = Date.now, steady = C.steadyNow } = {}) {
   const p = join(state, BUSY), q = join(state, BUSY_SINCE);
   const started = now(), budgetStart = steady();
@@ -348,8 +361,8 @@ export async function marked(state, f, { pid = process.pid, now = Date.now, stea
     runs.delete(me);
     if (runs.size) { try { write(); } catch { /* (the runs in flight keep the markers they had) */ } return; }
     inFlight.delete(state);
-    rmSync(p, { force: true });
-    rmSync(q, { force: true });
+    // (each removed on its own, busy-since first: one that can't be removed (busy made a directory) never keeps the other)
+    for (const f of [q, p]) { try { rmSync(f, { force: true }); } catch { /* (left: the deploy reads busy only with the unit's pid) */ } }
   };
   inFlight.set(state, runs);
   runs.set(me, started);

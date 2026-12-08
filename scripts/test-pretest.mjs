@@ -490,6 +490,12 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     const took = Date.now() - t0;
     await new Promise((r) => setTimeout(r, 1700));
     ok(okF === true && bad === false && none === false && logs.join("|") === "preflight: PASS 1. fine|preflight: FAIL 2. no", `the preflight: ok true, a failure false, a missing file false, its lines logged (${logs.join("|")})`);
+    // (Codex's final round on #6430: the preflight never blocks the event loop: timers keep firing while it runs)
+    let ticks = 0;
+    const iv = setInterval(() => { ticks++; }, 20);
+    await C.runPreflight(() => {}, { file: f("busy.mjs", "setTimeout(() => {}, 400)") });
+    clearInterval(iv);
+    ok(ticks >= 10, `the event loop runs while a 400 ms preflight does (${ticks} timer ticks)`);
     ok(slow === false && took >= 250 && took < 1000 && !existsSync(marker), `a preflight past its bound is false at once and its process is killed (${took} ms, marker ${existsSync(marker)})`);
   } finally { rmSync(dF, { recursive: true, force: true }); }
 }
