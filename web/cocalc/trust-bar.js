@@ -1,0 +1,202 @@
+// S5's trust bar: the per-project CoCalc entry's always-shown bar (plan v3.25 §5 "Trust bar", §2.5 re-auth, "Sign out of
+// Sagebrush"), on the notebook page only when it is the entry (web/cocalc-entry.mts writes <meta name="sagebrush-entry"
+// content="cocalc"> into it). It says whose files these are and who can read them, links back to CoCalc, signs out of
+// Sagebrush on this origin, and shows a lapsed sign-in with what can be done about it.
+//
+//   session = S2's client (web/cocalc/session.js; its fake, web/cocalc/fake-session.js): project.title, account.name,
+//             cocalcUrl(path), signOut(), reauth(), lapsed, lapseReason, on("authLapse" | "reconnected", cb) -> off
+//   store   = the open notebook's CocalcProjectStore (web/cocalc/store.js): unsynced(), push(), clearOrigin()
+//
+// Sign out pushes first, then clears this origin's drafts, recovery copies and local history (store.clearOrigin, which
+// refuses while anything is unsynced or a copy isn't confirmed), and only then drops the session's token
+// (session.signOut): nothing unsaved is ever lost to it, and a refusal before the drafts are cleared leaves everything
+// as it was, with the reason shown. With no notebook open (no store) it still clears the origin, over the same drafts
+// database and with the same refusals (Drafts.unconfirmed, then clearAll): earlier notebooks and other tabs leave
+// entries there, and a shared computer's next user must not find them (the #5951 security review). Reconnect calls session.reauth() at once in
+// its click handler, as its popup needs. Every text shown is set as text (textContent), never as HTML: the project's
+// title and the account's name come from CoCalc, a service's error message from the wire.
+import { Drafts, idbKv } from "./drafts.js";
+
+/** Whether this page is the per-project CoCalc entry. */
+export const isCocalcEntry = (doc = globalThis.document) => !!doc?.querySelector?.('meta[name="sagebrush-entry"][content="cocalc"]');
+
+/** The bar's statement (plan §5), with the project's title and the account's name as given. */
+export const trustText = (title, name) =>
+  `Files in CoCalc project ${title} · signed in as ${name}. CoCalc can read these files; they are not end-to-end encrypted. ` +
+  "Sagebrush keeps this notebook's edit history, including deleted text and what you ran, in the project's hidden folder " +
+  ".local/share/sagebrush; anyone with access to this project can read it.";
+
+// (a lapsed sign-in, by the wire's reason: what it means here, and whether Reconnect can help; any other reason, or
+//  none, is taken as an ended sign-in. An archived project comes as ARCHIVED, or as the service's PROJECT_ARCHIVED)
+const ARCHIVED = { text: "Not saved to CoCalc: this project is archived. Restore the project in CoCalc, then reload this page.", reconnect: false };
+const LAPSES = Object.freeze({
+  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", reconnect: true },
+  NOT_COLLABORATOR: { text: "Not saved to CoCalc: you are no longer a collaborator on this project.", reconnect: false },
+  EXAM_MODE: { text: "Not saved to CoCalc: this project is in exam mode, so Sagebrush can't reach its files.", reconnect: false },
+  ARCHIVED,
+  PROJECT_ARCHIVED: ARCHIVED,
+});
+/** What a lapse with this reason says, and whether Reconnect is offered (only the table's own keys: never an inherited
+ *  property such as "constructor"). */
+export const lapseFor = (reason) => (typeof reason === "string" && Object.hasOwn(LAPSES, reason) ? LAPSES[reason] : LAPSES.SID_DEAD);
+
+/** This origin's local edit history (web/notebook/stores.js openHistoryDb, and a board's): sign-out deletes it. The
+ *  workspace's own databases are not touched: a notebook kept only on this computer would be lost with them. */
+export const LOCAL_HISTORY_DBS = ["sagebrush-history", "sagebrush-board-history"];
+/** How long sign-out waits for another tab to let go of the local history before it refuses (ms). */
+export const LOCAL_HISTORY_WAIT_MS = 5000;
+/** Delete the local history databases: resolves once all are gone; rejects (LOCAL_HISTORY_BUSY) if one is still held
+ *  open after `ms` (another tab: its deletion goes on once that tab lets go), or on an error. */
+export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HISTORY_DBS, ms = LOCAL_HISTORY_WAIT_MS) {
+  if (!idb) return Promise.resolve();
+  return Promise.all(names.map((name) => new Promise((resolve, reject) => {
+    let timer;
+    const r = idb.deleteDatabase(name);
+    r.onsuccess = () => { clearTimeout(timer); resolve(); };
+    r.onerror = () => { clearTimeout(timer); reject(Object.assign(new Error("this computer's Sagebrush history couldn't be deleted"), { code: "LOCAL_HISTORY_FAILED" })); };
+    r.onblocked = () => {
+      timer ??= setTimeout(() => reject(Object.assign(new Error("another Sagebrush tab of this project still has its history open"), { code: "LOCAL_HISTORY_BUSY" })), ms);
+    };
+  })));
+}
+
+const fault = (code, message) => Object.assign(new Error(message), { code });
+
+/**
+ * @param o.session S2's session; o.store the open notebook's store (or null: nothing open, so nothing to push); o.drafts
+ * the origin's drafts (with no store: the default, this origin's IndexedDB, web/cocalc/drafts.js); o.clearLocal() the
+ * local history's deletion (default deleteLocalHistory); o.root the element the bar goes in; o.doc the document (for
+ * createElement); o.path the open file's path in the project (for Open in CoCalc); o.onSignedOut() once signed out
+ * @returns {el, destroy()}
+ */
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {} }) {
+  const el = doc.createElement("div");
+  el.className = "sb-trust-bar";
+  el.setAttribute?.("role", "region");
+  el.setAttribute?.("aria-label", "Sagebrush in CoCalc");
+  const text = doc.createElement("span");
+  text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""));
+  const open = doc.createElement("a");
+  open.textContent = "Open in CoCalc";
+  open.href = session.cocalcUrl(path);
+  open.target = "_blank";
+  open.rel = "noopener noreferrer";
+  const signOut = doc.createElement("button");
+  signOut.textContent = "Sign out of Sagebrush";
+  const lapse = doc.createElement("span");
+  lapse.className = "sb-trust-lapse";
+  const reconnect = doc.createElement("button");
+  reconnect.textContent = "Reconnect";
+  const status = doc.createElement("span");
+  status.className = "sb-trust-status";
+  el.append(text, open, signOut, lapse, reconnect, status);
+  root.append(el);
+
+  // (each button its own flag: a sign-out waiting on a save never keeps Reconnect from working)
+  let signingOut = false, reconnecting = false, gone = false, lapsed = false, signedOut = false;
+  // (a lapse during a sign-out ends that attempt at once: a save the lapse stopped never settles otherwise)
+  let lapseDuringSignOut = null;
+  // (each lapse shown has its own number: a Reconnect that started before a newer lapse never hides that one)
+  let lapseGen = 0;
+  const showLapse = (reason) => {
+    const l = lapseFor(reason);
+    lapsed = true;
+    lapseGen++;
+    lapse.textContent = l.text;
+    lapse.hidden = false;
+    reconnect.hidden = !l.reconnect;
+  };
+  const hideLapse = () => { lapsed = false; lapse.textContent = ""; lapse.hidden = true; reconnect.hidden = true; };
+  // (a page opened with a dead session starts lapsed: read once now, as well as listening)
+  if (session.lapsed) showLapse(session.lapseReason); else hideLapse();
+  const offs = [
+    // (after a done sign-out the session's events change nothing: the bar stays signed out)
+    session.on("authLapse", (e) => { if (!gone && !signedOut) { showLapse(e?.reason); lapseDuringSignOut?.(e?.reason); } }),
+    session.on("reconnected", () => { if (!gone && !signedOut) { hideLapse(); status.textContent = ""; } }),
+  ];
+
+  reconnect.onclick = () => {
+    if (reconnecting || gone || signedOut) return undefined;
+    reconnecting = true;
+    const gen = lapseGen;
+    // (at once, inside the click: reauth opens a popup, which a later call would have blocked)
+    const p = session.reauth();
+    status.textContent = "Reconnecting in a CoCalc window…";
+    return Promise.resolve(p).then(
+      () => { if (!gone && !signedOut && gen === lapseGen) { hideLapse(); status.textContent = ""; } },
+      () => { if (!gone) status.textContent = "Not reconnected: the CoCalc window was closed or didn't sign you in."; },
+    ).finally(() => { reconnecting = false; });
+  };
+
+  signOut.onclick = async () => {
+    if (signingOut || gone) return;
+    // (nothing can be saved while the sign-in is lapsed: refused at once, so the user reconnects first)
+    if (lapsed) { status.textContent = "Not signed out: reconnect first, so what's here can be saved to CoCalc. Nothing was cleared."; return; }
+    signingOut = true;
+    signOut.disabled = true;
+    status.textContent = "Saving to CoCalc before signing out…";
+    // (how far it got, for what the refusal says: "save" and "check" cleared nothing; "clear" may have cleared some)
+    let stage = "save";
+    const placement = () => store?.placement?.() ?? session.placementRevision?.();
+    const unconfirmed = () => fault("UNCONFIRMED_RECOVERY", "a copy kept on this computer isn't confirmed in CoCalc yet");
+    const unsaved = () => fault("UNSYNCED", "not everything is saved to CoCalc yet");
+    // (every step before the session goes is raced with a lapse: the attempt is refused, never left waiting)
+    const lapsedNow = new Promise((_, reject) => {
+      lapseDuringSignOut = () => reject(fault("AUTH_LAPSED", "your CoCalc sign-in lapsed while saving"));
+    });
+    lapsedNow.catch(() => {});
+    const step = (p) => Promise.race([p, lapsedNow]);
+    try {
+      let d = store?.drafts ?? null;
+      if (store) {
+        await step(store.push());
+        stage = "clear";
+        await step(store.clearOrigin());
+      } else {
+        // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
+        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+        stage = "check";
+        if (await step(d.unconfirmed(placement()))) throw unconfirmed();
+        stage = "clear";
+        if ((await step(d.clearAll(placement()))) > 0) throw unconfirmed();
+      }
+      stage = "cleared";
+      // (checked again after the clearing: an edit typed meanwhile, or a draft another tab kept since the keys were
+      //  read, refuses sign-out; the edit stays in the page and saves as usual)
+      if (store?.unsynced()) throw unsaved();
+      if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
+      await step(clearLocal());
+      // (and once more after the history went, the last check before the session: a draft another tab kept while it
+      //  waited, or an edit, refuses sign-out with both kept)
+      if (store?.unsynced()) throw unsaved();
+      if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
+      await session.signOut();
+    } catch (e) {
+      if (!gone) {
+        const why = e?.code === "UNSYNCED" ? "not everything is saved to CoCalc yet" : String(e?.message ?? e).slice(0, 300);
+        const kept = e?.code === "UNCONFIRMED_RECOVERY" ? " Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "";
+        const left = stage === "save" || stage === "check" || (stage === "clear" && e?.code === "UNSYNCED") ? " Nothing was cleared."
+          : stage === "clear" ? (kept ? "" : " Some of this computer's drafts may have been cleared; the rest were kept.")
+          : " This computer's drafts were cleared; try again to finish.";
+        status.textContent = `Not signed out: ${why}.${kept}${left}`;
+        signOut.disabled = false;
+      }
+      return;
+    } finally {
+      signingOut = false;
+      lapseDuringSignOut = null;
+    }
+    if (gone) return;
+    signedOut = true;
+    status.textContent = "Signed out of Sagebrush on this computer. Your files stay in CoCalc.";
+    signOut.hidden = true;
+    reconnect.hidden = true;
+    // (the page's own follow-up: its failure never turns a done sign-out into "not signed out")
+    try { onSignedOut(); } catch {}
+  };
+
+  return {
+    el,
+    destroy() { gone = true; for (const off of offs) off?.(); el.remove?.(); },
+  };
+}
