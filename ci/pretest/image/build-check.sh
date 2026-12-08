@@ -21,6 +21,7 @@ for b in google-chrome chromium; do
   command -v "$b" >/dev/null || { no "$b not on PATH"; continue; }
   timeout 60 "$b" --headless --no-sandbox --disable-gpu --dump-dom about:blank >/dev/null 2>&1 || no "$b doesn't run headless"
 done
+[ -z "$(find /opt/google -perm /6000 -type f 2>/dev/null)" ] || no "setuid file under /opt/google"
 touch /etc/pretest-probe 2>/dev/null && { rm -f /etc/pretest-probe; no "/etc writable"; }
 [ "$fail" = 0 ] && echo "build-check: ok"
 exit "$fail"

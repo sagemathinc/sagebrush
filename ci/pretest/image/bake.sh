@@ -209,6 +209,9 @@ rm -f /tmp/chrome.deb /etc/apt/sources.list.d/google-chrome.list /etc/apt/source
 [ "$(dpkg-query -W -f '${Version}' google-chrome-stable)" = "$CHROME_DEB_VERSION" ]
 # (the deb's postinst names it google-chrome through update-alternatives; made sure of here)
 command -v google-chrome >/dev/null || ln -sf /usr/bin/google-chrome-stable /usr/local/bin/google-chrome
+# (the deb's chrome-sandbox is setuid root: no new escalation surface where PR code runs as pr, and nothing needs it,
+#  every test starts Chrome with --no-sandbox. The bit dropped, the file kept (dpkg's): sec2 on #6413)
+chmod 0755 /opt/google/chrome/chrome-sandbox
 pwchrome=$(find /opt/pretest/tools/ms-playwright -maxdepth 3 -path '*/chromium-*/chrome-linux*/chrome' -type f | sort | tail -1)
 [ -n "$pwchrome" ] && [ -x "$pwchrome" ]
 ln -sf "$pwchrome" /usr/local/bin/chromium
