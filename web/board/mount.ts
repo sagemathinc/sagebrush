@@ -1719,6 +1719,25 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       el.hidden = !parts.length;
     });
   }
+  // (their keys, with the focus in an open one or on its button, as the account's menu has them: Escape closes it,
+  //  the focus back on its button; the arrows, Home and End move among its items shown; none reaches the board)
+  for (const [b, m] of menus) {
+    const keys = (e: KeyboardEvent) => {
+      if (m.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+      const items = [...m.querySelectorAll<HTMLButtonElement>("button")].filter((x) => x.getClientRects().length && !x.disabled);
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "Escape") { m.hidden = true; b.focus(); }
+      else {
+        const to = e.key === "ArrowDown" ? (at + 1) % items.length : e.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+        if (to < 0 || !items.length) return;
+        items[to].focus();
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    b.addEventListener("keydown", keys);
+    m.addEventListener("keydown", keys);
+  }
   on(window, "click", () => { for (const [, m] of menus) m.hidden = true; });
   // (foo.board.json: the board's file, canonical JSON)
   const fileName = () => ((doc?.title ?? "board").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "board") + ".board.json";

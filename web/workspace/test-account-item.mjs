@@ -238,7 +238,33 @@ try {
   await ev(`document.querySelector('#board [data-sbb="filebtn"]').focus()`);
   await enter();
   check(await until(`!document.querySelector('#board [data-sbb="filemenu"]').hidden`, 3000) && await ev(`!window.board.editing`), "…Enter on the File button opens its menu, not the note's editor", await ev(`window.board.editing`));
+  // (#6268: File open, the focus on its button: PageDown is the menu's, the page and the selection stay)
+  await press("PageDown", "PageDown", 34);
+  await sleep(300);
+  check(await ev(`!!window.board.item("k1") && window.board.grip === "k1" && !document.querySelector('#board [data-sbb="filemenu"]').hidden`), "…File open, the focus on its button: PageDown leaves the page, the selection and the menu");
+  // (Escape in File, an item focused: the menu closes, the focus back on File; the same in ⋯)
+  await ev(`[...document.querySelectorAll('#board [data-sbb="filemenu"] button')].find((b) => b.getClientRects().length).focus()`);
   await press("Escape", "Escape", 27);
+  check(await until(`document.querySelector('#board [data-sbb="filemenu"]').hidden && document.activeElement?.dataset?.sbb === "filebtn"`, 2000) && await ev(`window.board.grip === "k1"`), "…Escape in File, an item focused: the menu closes, the focus back on File, the note still selected", await ev(`[document.activeElement?.dataset?.sbb, document.querySelector('#board [data-sbb="filemenu"]').hidden]`));
+  await ev(`document.querySelector('#board [data-sbb="menubtn"]').click()`);
+  await ev(`document.querySelector('#board [data-sbb="helpitem"]').focus()`);
+  await press("Escape", "Escape", 27);
+  check(await until(`document.querySelector('#board [data-sbb="menu"]').hidden && document.activeElement?.dataset?.sbb === "menubtn"`, 2000) && await ev(`!document.querySelector("#board [data-sbb=helpdlg]")?.open`), "…Escape in ⋯, Help focused: the menu closes, the focus back on ⋯, Help not opened");
+  // (the account's menu: ArrowDown moves to the next item; Escape closes it and the note stays selected)
+  await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+  await until(`document.activeElement?.textContent === "Account…"`, 2000);
+  await press("ArrowDown", "ArrowDown", 40);
+  check(await until(`document.activeElement?.textContent === "Sync and storage…"`, 2000), "…the account's menu: ArrowDown moves to its next item", await ev(`document.activeElement?.textContent`));
+  await press("ArrowUp", "ArrowUp", 38);
+  check(await until(`document.activeElement?.textContent === "Account…"`, 2000), "…and ArrowUp back");
+  await press("Escape", "Escape", 27);
+  check(await until(`!document.querySelector(${J(B + " .sbacct-menu")}) || document.querySelector(${J(B + " .sbacct-menu")}).hidden`, 2000) && await ev(`window.board.grip === "k1"`), "…Escape closes the account's menu and the note stays selected", await ev(`window.board.grip`));
+  // (Enter on a focused button of a panel in the board that isn't a <dialog> (as Submit's is: a role=dialog div, its
+  //  Close), a note selected: the button is pressed, the panel closes, the note's editor doesn't open)
+  await ev(`(() => { const p = document.createElement("div"); p.setAttribute("role", "dialog"); p.id = "kpanel"; const b = document.createElement("button"); b.textContent = "Close"; b.onclick = () => { p.hidden = true; }; p.append(b); document.querySelector("#board").append(p); b.focus(); return 1; })()`);
+  await enter();
+  check(await until(`document.getElementById("kpanel").hidden`, 3000) && await ev(`!window.board.editing && window.board.grip === "k1"`), "…Enter on a panel's focused Close (a role=dialog panel in the board) presses it, not the note's editor", await ev(`[window.board.editing, document.getElementById("kpanel").hidden]`));
+  await ev(`(document.getElementById("kpanel").remove(), 1)`);
   mode = "none";
   check(await load(base + "board/"), "the board page, a 404: loaded");
   check(await ev(`!(${shown(B)})`), "the board page, a 404: nothing");

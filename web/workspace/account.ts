@@ -216,7 +216,18 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       btn.setAttribute("aria-expanded", "true");
       (menu.querySelector("button") as HTMLButtonElement | null)?.focus();
       const down = (e: PointerEvent) => { if (!slot.contains(e.target as Node)) close(); };
-      const key = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); btn.focus(); } };
+      // (its keys, with the focus in it or on its button: Escape closes it, the focus back on the button, and goes no
+      //  further (a board's selection stays); the arrows, Home and End move among its items)
+      const key = (e: KeyboardEvent) => {
+        const here = slot.contains(document.activeElement);
+        if (e.key === "Escape") { close(); btn.focus(); if (here) { e.preventDefault(); e.stopPropagation(); } return; }
+        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+        const to = e.key === "ArrowDown" ? (at + 1) % items.length : e.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+        if (to < 0 || !items.length || !here || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        items[to].focus();
+      };
       document.addEventListener("pointerdown", down, true);
       document.addEventListener("keydown", key, true);
       offDoc = () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); };

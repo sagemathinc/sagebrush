@@ -26,7 +26,17 @@ export function menuKey(e: Event): boolean {
   const t = e.target instanceof Element ? e.target : null;
   if (!t) return false;
   if (t.closest('[role="menu"]:not([hidden]), .menu:not([hidden])')) return true;
-  return e instanceof KeyboardEvent && (e.key === "Enter" || e.key === " ") && !!t.closest("[aria-haspopup]");
+  // (the button of a menu that is open, the focus left on it: its keys are the menu's until it closes (PageDown
+  //  doesn't turn the page behind File))
+  const opener = t.closest("[aria-haspopup]");
+  if (opener?.parentElement?.querySelector(':scope > [role="menu"]:not([hidden]), :scope > .menu:not([hidden])')) return true;
+  return e instanceof KeyboardEvent && (e.key === "Enter" || e.key === " ") && !!opener;
+}
+/** Whether a key is a focused control's own: Enter or Space on a button, link, select or menu item presses it, never
+ * the selected note's editor (Submit's Close, say, closes its panel). */
+export function controlKey(e: KeyboardEvent): boolean {
+  const t = e.target instanceof Element ? e.target : null;
+  return !!t && (e.key === "Enter" || e.key === " ") && !!t.closest('button, a[href], select, summary, [role="button"], [role="menuitem"]');
 }
 export function find(doc: BoardDoc | BoardPage, id: string): Found | null {
   const walk = (list: DocNode[], parent: DocGroup | null): Found | null => {
@@ -1333,7 +1343,7 @@ export class Editor {
     // (the rest are the selection's: not with the focus, or the text selected, in the drawer, whose keys they aren't;
     // nor a menu's (menuKey: the focus in an open menu, or Enter on its button); undo and redo, above, are the
     // board's wherever the focus is)
-    else if (!this.on || this.inDrawer() || menuKey(e)) return;
+    else if (!this.on || this.inDrawer() || menuKey(e) || controlKey(e)) return;
     else if ((e.key === "Delete" || e.key === "Backspace") && this.edgeSel !== null) this.deleteEdge(this.edgeSel);
     else if (e.key === "Enter" && this.edgeSel !== null) this.openEdge(this.edgeSel);
     else if (e.key === "Escape" && this.edgeSel !== null) this.selectEdge(null);
