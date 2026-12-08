@@ -129,10 +129,15 @@ b4 574
 b5 578 Missing {'x': 'Missing'}
 b5 Missing {'x': 'Missing'}
 b5 Missing {'x': 'Missing'}
-b6 {'x': <class 'int'>}
+b6 <class 'int'> len
 b6 len {'x': 'len'}
 b6 len {'x': 'len'}
 b6 {'x': 'nameerror'}
-b7 Missing {'x': 'Missing'}
-b7 {'x': <class 'int'>}
-b7 {'x': <class 'int'>}
+b7 len {'x': 'len'}
+b7 <class 'int'> len
+b7 <class 'int'> len
+b8 lam {'x': 'Missing', 'y': 'len'}
+b8 kept {'x': 42, 'y': 42, 's': 'len'}
+b8 evals {'x': 'Missing'}
+b8 rec {'x': 'len'}
+b8 {'x': 'Missing', 'y': 'len'}

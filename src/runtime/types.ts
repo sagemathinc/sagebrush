@@ -576,10 +576,11 @@ export const newCell = (v?: any) => new PyCell(v);
 // (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
 // _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
 // a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
-export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
-// (ownFrame: whether the innermost Python frame on the stack is fn's own code (and not a function it called), or null
-// where the stack can't tell: src/runtime/index.ts)
-export const annotateState: { fake: FakeRun | null; ownFrame: (fn: any) => boolean | null } = { fake: null, ownFrame: () => null };
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any; created?: { impl: any; active: number }[] };
+// (ownFrame: whether the innermost Python frame on the stack runs with the fake run's lookups (the hook's own code, or a
+// function the run made from it), or null where the stack can't tell; created: a function made while a run is active:
+// src/runtime/index.ts)
+export const annotateState: { fake: FakeRun | null; ownFrame: (fn: any, builtin?: boolean) => boolean | null; created: (impl: any) => any } = { fake: null, ownFrame: () => null, created: (impl) => impl };
 // (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
 // read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
 export function varCell(get: () => any, set: (v: any) => void): PyCell {
