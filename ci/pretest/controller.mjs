@@ -25,7 +25,7 @@ import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, re
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { clean } from "./vm.mjs";
-import { ENGINE_USERS, redact, redactLine, TAIL_LINES, TAIL_JOB_MAX, TAIL_JOBS, TAIL_ALL_MAX } from "./worker-run.mjs";
+import { boundTail, ENGINE_USERS, redact, redactLine, TAIL_LINES, TAIL_JOB_MAX, TAIL_JOBS, TAIL_ALL_MAX } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -238,9 +238,10 @@ export function readTails(t, shard, failed = null) {
     // (the bounds hold for what the worker sent, before redaction shrinks it; and a tail is for a failing unit only)
     if (Buffer.byteLength(lines.join("\n")) > TAIL_JOB_MAX) return null;
     if (failed && !failed.has(u)) return null;
-    const red = lines.map(redactLine);
+    // (redacted again, and bounded again as the worker bounds it: a redaction that lengthens a line (password: [ to
+    //  password: [redacted]) costs that tail's oldest lines, never every job's tail: Codex on #6379)
+    const red = boundTail(lines);
     const n = Buffer.byteLength(red.join("\n"));
-    if (n > TAIL_JOB_MAX) return null;
     all += n;
     out[u] = red;
   }

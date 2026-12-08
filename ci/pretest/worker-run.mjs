@@ -46,19 +46,55 @@ export const MAX_RESULT = 1024 * 1024;
 export const DETAIL_MAX = 2048;
 // (one line, redacted: terminal escapes and controls out, then credentials in URLs, key=value secrets, auth headers and
 //  long opaque runs; the one rule set for a detail's last line and for every line of a failing job's tail: sec2's T1)
-// (the unquoted key: value rule; a key follows any character that can't be part of one: [api_key: x], "password: x";
-//  a quoted key with an unquoted value too ("password": x))
-const KV = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[A-Za-z0-9_.-]*)["']?\s*:(?!\/\/)\s*(?!["'\s])(.+)$/gi;
-const kvValue = (m, pre, k, rest) => (/(?:Error|Exception|Warning)$/.test(k) ? `${pre}${k}: ${rest.replace(KV, kvValue)}` : `${pre}${k}: [redacted]`);
+// (the unquoted key: value rule; a key follows any character that can't be part of one ([api_key: x], "password: x"),
+//  and runs to its colon through any header-token character (X-Api-Key+V2: x); a quoted key with an unquoted value too
+//  ("password": x).  Its keyword ends a word (api_key, apiKey, monkey, passwords), so keyboard: or tokenizer: is no key
+//  (Codex on #6379); an exception's identifier (KeyError, no hyphen) keeps its message, the rule applied to it; key://
+//  is a URL only when the key is a valid scheme (db_password://x is not one))
+const KV = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[^\s:="']*)["']?\s*:\s*(?!["'\s])(.+)$/gi;
+// (an exception's name: an identifier, no hyphen (KeyError, TokenExpiredError; X-Api-KeyError is a header))
+const EXCEPTION = /^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning)$/;
+// (whether a key's keyword ends a word: at its end, before a non-letter, or before a capital after a small letter
+//  (apiKeyValue); a plural s allowed)
+function keywordEnds(k) {
+  const re = /token|key|secret|passw(?:or)?d|credential/gi;
+  for (let m = re.exec(k); m; m = re.exec(k)) {
+    let e = m.index + m[0].length;
+    if (k[e] === "s" || k[e] === "S") e++;
+    const next = k[e];
+    if (next === undefined || !/[A-Za-z]/.test(next) || (/[a-z]/.test(k[e - 1]) && /[A-Z]/.test(next))) return true;
+  }
+  return false;
+}
+const kvValue = (m, pre, k, rest) => {
+  const head = m.slice(0, m.length - rest.length);
+  if (/^[A-Za-z][A-Za-z0-9+.-]*$/.test(k) && rest.startsWith("//")) return m;
+  if (EXCEPTION.test(k) || !keywordEnds(k)) return head + rest.replace(KV, kvValue);
+  return `${pre}${k}: [redacted]`;
+};
+// (quoted keys as in JSON ("api_key": "...", 'secret': '...'): the value redacted.  After an exception's name the scan
+//  goes on from its message, so KeyError: 'monkey' stays and KeyError: "password": "x" is still redacted (TESTS on
+//  #6379); a loop, not recursion, so no line's length reaches the stack)
+const QUOTED = /(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi;
+function quoted(s) {
+  let out = "", last = 0;
+  QUOTED.lastIndex = 0;
+  for (let m = QUOTED.exec(s); m; m = QUOTED.exec(s)) {
+    const [all, q, k, v] = m;
+    if (!q && EXCEPTION.test(k)) { QUOTED.lastIndex = m.index + all.length - v.length; continue; }
+    out += s.slice(last, m.index) + `${q}${k}${q}: "[redacted]"`;
+    last = m.index + all.length;
+  }
+  return out + s.slice(last);
+}
 export function redactLine(text) {
-  let s = typeof text === "string" ? text.trim() : "";
-  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+  // (the input clipped first: the key: value rule recurses once per key, and the output is at most 2 KB anyway, so a
+  //  long line of keys can't overflow the stack: sec2 on #6379)
+  let s = typeof text === "string" ? text.trim().slice(0, 4096) : "";
+  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
-  return s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
-    .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi,
-      // (an exception's name and its quoted message stay (KeyError: 'monkey'); the key: value rule below still reads it)
-      (m, q, k) => (!q && /(?:Error|Exception|Warning)$/.test(k) ? m : `${q}${k}${q}: "[redacted]"`))
+  return quoted(s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@"))
     .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))\s*=\s*\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
     // (unquoted key: value, as YAML and headers have it (password: x, X-Api-Key: x): the rest of the line; an exception's
