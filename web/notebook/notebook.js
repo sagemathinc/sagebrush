@@ -2340,32 +2340,43 @@ export function createNotebook(root, opts = {}) {
       const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
       if (m === 0xff) { i++; continue; } // (a fill byte before a marker, as JPEG allows)
       if (m === 0xda || m === 0xd9) return false;
-      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") return exifTurned(b, i + 10);
+      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") return exifTurned(b, i + 10, i + 2 + len);
       i += 2 + len;
     }
     return false;
   }
-  // (a PNG's EXIF orientation, its eXIf chunk before its image data, as browsers read it: 5 to 8, a quarter turn)
+  // (a PNG's EXIF orientation, its eXIf chunk before its image data, as browsers read it: 5 to 8, a quarter turn;
+  //  a chunk whose CRC doesn't match is passed over, as a browser does, the picture shown as stored)
   function pngTurned(b) {
+    const u32 = (i) => b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
     for (let i = 8; i + 8 <= b.length; ) {
-      const len = b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]), t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      const len = u32(i), t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
       if (t === "IDAT" || t === "IEND") return false;
-      if (t === "eXIf") return exifTurned(b, i + 8);
+      if (t === "eXIf") return i + 12 + len <= b.length && crc32(b.subarray(i + 4, i + 8 + len)) === u32(i + 8 + len) && exifTurned(b, i + 8, i + 8 + len);
       i += 12 + len;
     }
     return false;
   }
-  // (whether the EXIF (TIFF) data at t says a quarter turn: its orientation, 5 to 8)
-  function exifTurned(b, t) {
-    const le = b[t] === 0x49;
+  let crcTable = null;
+  function crc32(u) {
+    crcTable ??= Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    let c = 0xffffffff;
+    for (const v of u) c = crcTable[(c ^ v) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  // (whether the EXIF (TIFF) data from t to end says a quarter turn: its orientation, 5 to 8, as browsers read it:
+  //  under a TIFF header (II*0 or MM0*), one value of type SHORT; anything else, not turned)
+  function exifTurned(b, t, end) {
+    const le = b[t] === 0x49 && b[t + 1] === 0x49 && b[t + 2] === 42 && b[t + 3] === 0;
+    if (!le && !(b[t] === 0x4d && b[t + 1] === 0x4d && b[t + 2] === 0 && b[t + 3] === 42)) return false;
     const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
     const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
     const ifd = u32(4);
-    if (t + ifd + 2 > b.length) return false;
+    if (t + ifd + 2 > end) return false;
     for (let k = 0, n = u16(ifd); k < n; k++) {
       const e = ifd + 2 + k * 12;
-      if (t + e + 10 > b.length) return false;
-      if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 5 && v <= 8; }
+      if (t + e + 12 > end) return false;
+      if (u16(e) === 0x0112) { const v = u16(e + 8); return u16(e + 2) === 3 && u32(e + 4) === 1 && v >= 5 && v <= 8; }
     }
     return false;
   }

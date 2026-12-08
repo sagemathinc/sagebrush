@@ -378,6 +378,12 @@ try {
   //  with 144 dpi; orientation 1 isn't turned)
   ok(/width="60">$/.test(await paste("2x, turned:", dpiPng([2835, 2835, 1], 6), "s.png")), "N2c: a PNG turned by its EXIF orientation pasted at ratio 2: the width shown (120) over 2, 60");
   ok(/width="216">$/.test(await paste("2x, not turned:", dpiPng([2835, 2835, 1], 1), "s.png")), "N2c: a PNG with EXIF orientation 1 pasted at ratio 2: 432 / 2");
+  // (an orientation a browser passes over, the picture shown as stored, 432 wide: its eXIf chunk's CRC damaged, its
+  //  TIFF header not one, or the orientation of the wrong type (LONG): not turned, 432 / 2 as on master)
+  const damaged = (f) => { const b = Buffer.from(grayPng(432, 120, [2835, 2835, 1], 6), "base64"), x = b.indexOf("eXIf"); f(b, x + 4, x + 4 + b.readUInt32BE(x - 4)); return `Uint8Array.from(atob(${J(b.toString("base64"))}), (c) => c.charCodeAt(0))`; };
+  for (const [label, f] of [["bad CRC", (b, d, end) => { b[end] ^= 1; }], ["no TIFF header", (b, d) => { b[d + 2] = 43; }], ["orientation a LONG", (b, d) => { b[d + 13] = 4; }]]) {
+    ok(/width="216">$/.test(await paste(`2x, turned, ${label}:`, damaged(f), "s.png")), `N2c: a PNG whose EXIF orientation a browser passes over (${label}) pasted at ratio 2: as stored, 432 / 2`);
+  }
   await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 3, configurable: true }), true)`);
   ok(/width="144">$/.test(await paste("3x, 144 dpi:", dpiPng([5669, 5669, 1]), "s.png")), "N2c: a 144-dpi PNG pasted at ratio 3: the larger scale, 432 / 3");
   await P.ev(`(delete window.devicePixelRatio, true)`);
