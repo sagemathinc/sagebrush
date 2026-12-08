@@ -528,7 +528,11 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
       // (sec2 on #6379 round 3: a key after a URL whose scheme looks like a key)
       ["a key after token://", "token://x password: hunter2-LEAK", "hunter2-LEAK"], ["a key after keyvault://", "keyvault://v secret: s3cr3t-LEAK", "s3cr3t-LEAK"],
       // (Codex final round on #6379: a numeric value with no path after it is a value, not a port)
-      ["a numeric value with no space", "password:1234", "1234"], ["a numeric value", "password: 1234", "1234"]];
+      ["a numeric value with no space", "password:1234", "1234"], ["a numeric value", "password: 1234", "1234"],
+      // (the coordinator's and sec2's checks of 775b5065: base64 padding after spaces, and digits and a slash outside a URL)
+      ["base64 with == after a space", "token= dGVzdA-LEAK==", "dGVzdA-LEAK"], ["base64 with = after a space", "token= dGVzdGE-LEAK=", "dGVzdGE-LEAK"],
+      ["base64 after spaces around =", "secret = c2VjcmV0-LEAK=", "c2VjcmV0-LEAK"],
+      ["digits and a slash, no URL", "password:1234/abc-LEAK", "abc-LEAK"], ["a port-like value, no URL", "api_key:8443/xYz9-LEAK", "xYz9-LEAK"]];
     // (each form on its own, so a leak is named by its own row)
     for (const [what, line, leak] of gaps) {
       const tail = W.boundTail([line, "the last line"]);
@@ -539,7 +543,6 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("KeyError: 'monkey'") === "KeyError: 'monkey'" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay (KeyError: 3, KeyError: 'monkey')");
     ok(W.redactLine('"KeyError": "abc"') === '"KeyError": "[redacted]"', "... but a quoted key, as in JSON, is a key whatever its name");
     // (Codex final round on #6379: a field after a key's empty value stays, as on master; a quoted key keeps its quote)
-    ok(W.redactLine("password= state=ready") === "password=[redacted] state=ready", `password= state=ready keeps state=ready (${W.redactLine("password= state=ready")})`);
     ok(W.redactLine('"password": fixture') === '"password": [redacted]', `a quoted key keeps its closing quote (${W.redactLine('"password": fixture')})`);
     // (Codex on #6379, round 1: a keyword inside a word is no key: master kept these, and so does this)
     for (const l of ["keyboard: disconnected", "KEYBOARD: us", "tokenizer: loaded", "url: https://h/key://x", "key://x", "git+ssh://host/key", "see https://h/keys:443/path"]) ok(W.redactLine(l) === l, `"${l}" stays as it is (${W.redactLine(l)})`);
