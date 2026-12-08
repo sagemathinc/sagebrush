@@ -304,7 +304,7 @@ const immutableAnnot = (c: any, name: string): never => raise(T.TypeError, `cann
 // (PEP 695) a class's type parameters: its namespace's __type_params__, the
 // tuple a generic class statement put there, else () (type's own too), as
 // CPython's type_get_type_params; set on a class made by a class statement only
-getset(type, "__type_params__", (c) => (c === type ? tuple([]) : (c.$dict.get("__type_params__") ?? tuple([]))), (c, v) => {
+getset(type, "__type_params__", (c) => (c === type || !c.$dict.has("__type_params__") ? tuple([]) : c.$dict.get("__type_params__")), (c, v) => {
   if (!c.$heap) immutableAnnot(c, "__type_params__");
   c.$dict.set("__type_params__", v);
   bumpVersion(c);
@@ -5057,8 +5057,9 @@ let unionOf: (a: any, b: any) => any;
   // (CPython's unionbuilder: the members, each once, a union's spread)
   const build = (items: any[], check: boolean): any => {
     const args: any[] = [];
-    const hashable: any[] = [];
-    const seen = new Set<any>();
+    // (the hashable members in a set, by its own membership, as CPython's unionbuilder: each hashed once, then the
+    // set's look-up and add; the unhashable ones in a list, by equality)
+    const hashable = O.newSet(tuple([]), false);
     let unhashable: any[] | null = null;
     const add = (x: any) => {
       if (x === null) x = T.NoneType;
@@ -5067,21 +5068,19 @@ let unionOf: (a: any, b: any) => any;
         return;
       }
       if (check) x = checked(x);
-      let h: number | undefined;
+      let ok = true;
       try {
-        h = O.hashAny(x);
+        O.hashAny(x);
       } catch (e: any) {
         if (!isinstance(toPyExc(e), T.TypeError)) throw e;
-        h = undefined;
+        ok = false;
       }
-      if (h === undefined) {
+      if (!ok) {
         if (unhashable !== null && O.truth(O.contains(unhashable, x))) return;
         (unhashable ??= []).push(x);
       } else {
-        // (by identity first, then by equality among the hashable ones, as a set's)
-        if (seen.has(x) || hashable.some((y) => y !== x && O.hashAny(y) === h && O.truth(O.eq(y, x)))) return;
-        seen.add(x);
-        hashable.push(x);
+        if (O.truth(O.contains(hashable, x))) return;
+        callObj(getattr(hashable, "add"), [x]);
       }
       args.push(x);
     };
@@ -5089,7 +5088,7 @@ let unionOf: (a: any, b: any) => any;
     if (args.length === 0) raise(T.TypeError, "Cannot take a Union of no types.");
     if (args.length === 1) return args[0];
     const u = new PyUnion(args);
-    u.hashable = O.newSet(tuple(hashable), true);
+    u.hashable = hashable;
     u.unhashable = unhashable;
     return u;
   };
@@ -5112,10 +5111,17 @@ let unionOf: (a: any, b: any) => any;
     if (u.unhashable.length !== o.unhashable.length) return false;
     return u.unhashable.every((x) => O.truth(O.contains(o.unhashable!, x))) && o.unhashable.every((x) => O.truth(O.contains(u.unhashable!, x)));
   });
+  // (as CPython's union_hash: an unhashable member's own error, then its frozenset's hash)
   method(unionType, "__hash__", (u: PyUnion) => {
-    if (u.unhashable !== null) raise(T.TypeError, `union contains ${u.unhashable.length} unhashable elements`);
-    return O.hashAny(u.hashable);
+    if (u.unhashable !== null) {
+      for (const x of u.unhashable) O.hashAny(x);
+      raise(T.TypeError, `union contains ${u.unhashable.length} unhashable elements`);
+    }
+    return O.hashExact(O.newSet(u.hashable, true));
   });
+  // (dir() without __module__, which CPython's union answers without listing it)
+  method(unionType, "__dir__", (u: PyUnion) => O.toArray(callObj(object.$dict.get("__dir__"), [u])).filter((n: any) => n !== "__module__"));
+  (unionType as any).$final = true;
   // (each member in order through the whole protocol, stopping at the
   // first that holds, as isinstance() with a tuple: an alias raises only
   // when it is reached)

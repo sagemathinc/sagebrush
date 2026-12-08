@@ -30,6 +30,10 @@ test("typing_cases.out is what CPython 3.14.10 prints", (t) => {
 // lib/typing.py is CPython 3.14.10's but for its marked changes, each undone here: pinned by the upstream SHA-256
 const MARK = "# (Sagebrush: no PEP 695 type parameters yet: the module's own TypeVars instead)\n";
 const CHANGES: [string, string][] = [
+  [
+    "    # (Sagebrush: its abc is Lib/_py_abc.py, CPython's pure-Python one, whose frames name it)\n    return _caller(depth) in {'abc', '_py_abc', 'functools', None}",
+    "    return _caller(depth) in {'abc', 'functools', None}",
+  ],
   ["@runtime_checkable\n" + MARK + "class SupportsAbs(Protocol[T]):", "@runtime_checkable\nclass SupportsAbs[T](Protocol):"],
   ["@runtime_checkable\n" + MARK + "class SupportsRound(Protocol[T]):", "@runtime_checkable\nclass SupportsRound[T](Protocol):"],
   ["\n" + MARK + "def reveal_type(obj: T, /) -> T:", "\ndef reveal_type[T](obj: T, /) -> T:"],

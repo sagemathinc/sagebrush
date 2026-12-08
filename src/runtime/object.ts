@@ -114,6 +114,9 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     if (b.$jsBase !== undefined && b.$jsBase !== null) {
       if (layout !== null && layout !== b.$jsBase && !(b.$jsBase.prototype instanceof layout) && !(layout.prototype instanceof b.$jsBase)) raise(T.TypeError, "multiple bases have instance lay-out conflict");
       if (layout === null || b.$jsBase.prototype instanceof layout) layout = b.$jsBase;
+    } else if ((b as any).$final === true) {
+      // (a type CPython makes without Py_TPFLAGS_BASETYPE: its own words)
+      raise(T.TypeError, `type '${b.$module === "builtins" ? b.$name : `${b.$module}.${b.$name}`}' is not an acceptable base type`);
     } else if (b.$ctor === null && b !== T.object) raise(T.TypeError, `subclassing '${b.$name}' is not supported yet`);
   }
   let Ctor: any;

@@ -65,3 +65,34 @@ tuple[*tuple[int, ...]] tuple[int, str] tuple[int, *tuple[str, ...]]
 *tuple[~T] *tuple[int] True (<class 'int'>,)
 True True None
 {'k': <class 'int'>, 'v': <class 'str'>} ['k', 'v']
+True True False
+TypeError Protocols with non-method members don't support issubclass(). Non-method members: 'x'.
+True
+None
+None 'X' 5
+list[int] (~T,)
+int <class 'int'> <class 'int'>
+OverflowError Python int too large to convert to C long
+OverflowError signed integer is greater than maximum
+OverflowError signed integer is less than minimum
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'float' object cannot be interpreted as an integer
+[None, None, None] __main__
+True True True
+64 192
+TypeError unhashable type: 'list'
+TypeError type 'typing.Union' is not an acceptable base type
+False typing True
+int | None | str int | str | None True
+'Unknown | int' -> ForwardRef('Unknown | int')
+'int | Unknown' -> ForwardRef('int | Unknown')
+'Unknown | Foo' -> ForwardRef('Unknown | __main__.Foo')
+'Unknown[int, str]' -> ForwardRef('Unknown[int, str]')
+'dict[str, Unknown]' -> dict[str, ForwardRef('Unknown')]
+'Unknown.attr[int]' -> ForwardRef('Unknown.attr[int]')
+'list[Unknown] | None' -> list[ForwardRef('Unknown')] | None
+'Unknown | None' -> ForwardRef('Unknown | None')
+'dict[str, Unknown | int]' -> dict[str, ForwardRef('Unknown | int')]
+'list[Unknown] | Missing' -> ForwardRef("list[ForwardRef('Unknown')] | Missing")
+{'a': "ForwardRef('Missing | None'", 'b': "ForwardRef('int | Missing'", 'c': "ForwardRef('Missing[int]'", 'd': "ForwardRef('Missing.x'", 'e': "list[ForwardRef('Missing2'", 'h': "dict[str, ForwardRef('M3 | int'"}
+True None

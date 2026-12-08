@@ -229,6 +229,8 @@ class ForwardRef:
                 return eval(code, globals, new_locals)
             except Exception:
                 return self
+            finally:
+                _unmark(new_locals.record)
 
     def _evaluate(self, globalns, localns, type_params=_sentinel, *, recursive_guard):
         import typing
@@ -327,9 +329,17 @@ class ForwardRef:
         ))
 
     def __or__(self, other):
+        # (Sagebrush: a reference standing for a name while FORWARDREF evaluates an annotation, CPython's _Stringifier
+        # there, joins with | into one reference of the joined text, as the stringifier does)
+        record = getattr(self, "__stringifier_dict__", None)
+        if record is not None:
+            return _stringifier(f"{self.__forward_arg__} | {_text_of(other)}", record)
         return types.UnionType[self, other]
 
     def __ror__(self, other):
+        record = getattr(self, "__stringifier_dict__", None)
+        if record is not None:
+            return _stringifier(f"{_text_of(other)} | {self.__forward_arg__}", record)
         return types.UnionType[other, self]
 
     def __repr__(self):
@@ -345,6 +355,33 @@ class ForwardRef:
 
 
 
+# (Sagebrush: CPython's _Stringifier, as ForwardRefs marked while an evaluation runs: their mark, the evaluation's
+# record of them, which ends it by unmarking them all)
+def _stringifier(arg, record):
+    ref = ForwardRef(arg)
+    ref.__stringifier_dict__ = record
+    record.setdefault("refs", []).append(ref)
+    return ref
+
+
+def _unmark(record):
+    for ref in record.get("refs", ()):
+        ref.__stringifier_dict__ = None
+
+
+def _text_of(value):
+    return value.__forward_arg__ if isinstance(value, ForwardRef) else type_repr(value)
+
+
+# (Sagebrush: a name not found by a compiled __annotate__'s FORWARDREF (src/runtime/index.ts fwdName): marked as an
+# evaluation's, unmarked by call_annotate_function once it returns)
+_compiled_record = {}
+
+
+def _forward_name(name):
+    return _stringifier(name, _compiled_record)
+
+
 # (Sagebrush: the stringifier's dict, for ForwardRef.evaluate's FORWARDREF: a name not found is a ForwardRef of it,
 # with the owner, globals and class context the evaluation had)
 class _ForwardRefDict(dict):
@@ -353,9 +390,12 @@ class _ForwardRefDict(dict):
         self.owner = owner
         self.globals = globals
         self.is_class = is_class
+        self.record = {}
 
     def __missing__(self, key):
-        fwdref = ForwardRef(key, owner=self.owner, is_class=self.is_class)
+        fwdref = _stringifier(key, self.record)
+        fwdref.__owner__ = self.owner
+        fwdref.__forward_is_class__ = self.is_class
         fwdref.__globals__ = self.globals
         return fwdref
 
@@ -492,6 +532,9 @@ def call_annotate_function(annotate, format, *, owner=None, _is_evaluate=False):
         if format == Format.FORWARDREF and compiled:
             _fill_forward_refs(result, annotate, owner)
         return result
+    finally:
+        _unmark(_compiled_record)
+        _compiled_record.clear()
     if format == Format.STRING or format == Format.FORWARDREF:
         # (Sagebrush: an annotate function of only VALUE (a hand-written one): no fake globals to run it in, which
         # need its code object; its values, as strings for STRING)

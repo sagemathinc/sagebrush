@@ -124,9 +124,15 @@ def _unpack(self):
     return typing.Unpack[self]
 
 
+# (a tuple's own items, as CPython's C reads them (PyTuple_GET_ITEM): a tuple subclass's __iter__ or __getitem__ is not
+# asked)
+def _items(t):
+    return tuple.__getitem__(t, slice(None))
+
+
 def _unpack_typevartuples(params):
-    if any(type(p) is TypeVarTuple for p in params):
-        return tuple(_unpack(p) if type(p) is TypeVarTuple else p for p in params)
+    if any(type(p) is TypeVarTuple for p in _items(params)):
+        return tuple(_unpack(p) if type(p) is TypeVarTuple else p for p in _items(params))
     return params
 
 
@@ -196,9 +202,7 @@ class _ConstEvaluatorType:
             raise TypeError("constevaluator.__call__() takes no keyword arguments")
         if len(args) != 1:
             raise TypeError(f"constevaluator.__call__() takes exactly one argument ({len(args)} given)")
-        fmt = args[0]
-        if not isinstance(fmt, int):
-            raise TypeError(f"'{type(fmt).__name__}' object cannot be interpreted as an integer")
+        fmt = _c_int(args[0])
         value = self._value
         if fmt == 4:  # annotationlib.Format.STRING
             if type(value) is tuple:
@@ -210,6 +214,19 @@ class _ConstEvaluatorType:
 # (named as CPython's, which isn't in the module's namespace)
 _ConstEvaluatorType.__module__ = "_typing"
 _ConstEvaluatorType.__name__ = _ConstEvaluatorType.__qualname__ = "_ConstEvaluator"
+
+
+# (an argument CPython parses as a C int: its __index__, then the C int's range, in CPython's words)
+def _c_int(x):
+    import operator
+    x = operator.index(x)
+    if not -2**63 <= x < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    if x > 2**31 - 1:
+        raise OverflowError("signed integer is greater than maximum")
+    if x < -2**31:
+        raise OverflowError("signed integer is less than minimum")
+    return x
 
 
 def _constevaluator(value):
@@ -352,8 +369,7 @@ def _new_typevar(name, bound, evaluate_bound, constraints, evaluate_constraints,
     tv._covariant = covariant
     tv._contravariant = contravariant
     tv._infer_variance = infer_variance
-    if module is not None:
-        tv.__module__ = module
+    tv.__module__ = module
     return tv
 
 
@@ -437,8 +453,8 @@ class ParamSpec:
                        ("contravariant", False), ("infer_variance", False)))
         covariant, contravariant, infer_variance = bool(a["covariant"]), bool(a["contravariant"]), bool(a["infer_variance"])
         _check_variance(covariant, contravariant, infer_variance)
-        # (bound is always checked, None included: it becomes NoneType, as CPython's)
-        bound = _type_check(a["bound"], "Bound must be a type.")
+        # (bound as given, None included, as CPython 3.14's: not checked)
+        bound = a["bound"]
         module = _caller()
         return _new_paramspec(a["name"], bound, a["default"], covariant, contravariant, infer_variance, module)
 
@@ -486,8 +502,7 @@ def _new_paramspec(name, bound, default, covariant, contravariant, infer_varianc
     ps._covariant = covariant
     ps._contravariant = contravariant
     ps._infer_variance = infer_variance
-    if module is not None:
-        ps.__module__ = module
+    ps.__module__ = module
     return ps
 
 
@@ -530,8 +545,7 @@ def _new_typevartuple(name, default, module):
     tvt._name = name
     tvt._default = default
     tvt._evaluate_default = None
-    if module is not None:
-        tvt.__module__ = module
+    tvt.__module__ = module
     return tvt
 
 
@@ -545,7 +559,7 @@ def _check_type_params(type_params):
     if not type_params:
         return None
     default_seen = False
-    for tp in type_params:
+    for tp in _items(type_params):
         if _type_param_default(tp) is NoDefault:
             if default_seen:
                 raise TypeError(f"non-default type parameter '{tp!r}' follows default type parameter")
@@ -913,7 +927,7 @@ def _unpacked_tuple_args(arg):
 
 def _unpack_args(item):
     newargs = []
-    for arg in item if isinstance(item, tuple) else (item,):
+    for arg in _items(item) if isinstance(item, tuple) else (item,):
         if not isinstance(arg, type):
             subargs = _unpacked_tuple_args(arg)
             if isinstance(subargs, tuple) and not (subargs and subargs[-1] is ...):
@@ -961,8 +975,8 @@ def _subs_parameters(self, args, parameters, item):
     for param in parameters:
         prepare = getattr(param, "__typing_prepare_subst__", None)
         if prepare is not None:
-            item = prepare(self, item if isinstance(item, tuple) else (item,))
-    argitems = item if isinstance(item, tuple) else (item,)
+            item = prepare(self, _items(item) if isinstance(item, tuple) else (item,))
+    argitems = _items(item) if isinstance(item, tuple) else (item,)
     nitems = len(argitems)
     if nitems != nparams:
         raise TypeError(f"Too {'many' if nitems > nparams else 'few'} arguments for {self!r}; "

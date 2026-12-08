@@ -231,3 +231,80 @@ def body(ns):
     ns["__annotate_func__"] = lambda format: {"k": int, "v": str}
 TD = types.new_class("TD", (TypedDict,), {}, body)
 print(TD.__annotations__, sorted(TD.__required_keys__))
+
+# ---- review round 1: data protocols' isinstance, the union pickled, __type_params__ None, ParamSpec's bound,
+# a tuple subclass's items, evaluators' formats, __module__ where the caller has none
+import typing, pickle, types, inspect
+from typing import Protocol, runtime_checkable, ParamSpec, TypeVar, TypeVarTuple, TypeAliasType
+@runtime_checkable
+class P(Protocol):
+    x: int
+class C:
+    x = 1
+print(isinstance(C(), P), isinstance(C(), P | int), isinstance(3, P))
+try:
+    issubclass(C, P)
+except TypeError as e:
+    print("TypeError", e)
+print(pickle.loads(pickle.dumps(types.UnionType)) is types.UnionType)
+print(type("C", (), {"__type_params__": None}).__type_params__)
+print(repr(ParamSpec("P").__bound__), repr(ParamSpec("Q", bound="X").__bound__), repr(ParamSpec("Z", bound=5).__bound__))
+T = TypeVar("T")
+S = type("S", (tuple,), {"__iter__": lambda self: iter((str,))})
+print(list[T][S((int,))], TypeAliasType("A", int, type_params=S((T,))).__parameters__)
+f = TypeVar("T2", default=int).evaluate_default
+class I:
+    def __index__(self): return 4
+print(f(I()), f(1), f(-1))
+for bad in [2**80, 2**31, -2**31 - 1, "x", 1.5]:
+    try:
+        print(f(bad))
+    except Exception as e:
+        print(type(e).__name__, e)
+ns = {}
+exec("from typing import TypeVar, ParamSpec, TypeVarTuple\nT = TypeVar('T')\nP = ParamSpec('P')\nV = TypeVarTuple('V')", ns)
+print([ns[k].__module__ for k in ("T", "P", "V")], TypeVar("Q").__module__)
+
+# ---- the union: its hash as its members' frozenset's, each member hashed once, its errors, dir()
+import typing
+from typing import Union, Annotated
+print(hash(int | str) == hash(frozenset((int, str))), (int | str) == (str | int), hash(int | str) == hash(str | int))
+calls = [0]
+class M(type):
+    def __eq__(cls, other):
+        return isinstance(other, M)
+    def __hash__(cls):
+        calls[0] += 1
+        return cls.h
+class N(type):
+    def __hash__(cls):
+        calls[0] += 1
+        return cls.h
+cls_ = []
+for i in range(64):
+    c = N("C%d" % i, (), {}); c.h = 1000 + i; cls_.append(c)
+calls[0] = 0
+u = Union[tuple(cls_)]
+print(len(u.__args__), calls[0])
+try:
+    hash(Annotated[int, []] | str)
+except TypeError as e:
+    print("TypeError", e)
+try:
+    class C(Union): pass
+except TypeError as e:
+    print("TypeError", e)
+print("__module__" in dir(int | str), (int | str).__module__, "__name__" in dir(int | str))
+print(int | None | str, Union[int, Union[str, None]], typing.Optional[int] == (int | None))
+
+# ---- FORWARDREF: a name not found joins with | into one reference, as CPython's stringifier
+from annotationlib import ForwardRef, Format
+import annotationlib
+class Foo: pass
+g = {'Foo': Foo}
+for t in ['Unknown | int', 'int | Unknown', 'Unknown | Foo', 'Unknown[int, str]', 'dict[str, Unknown]', 'Unknown.attr[int]', 'list[Unknown] | None', 'Unknown | None', 'dict[str, Unknown | int]', 'list[Unknown] | Missing']:
+    print(repr(t), '->', repr(ForwardRef(t).evaluate(globals=g, format=Format.FORWARDREF)))
+def fsr(a: Missing | None, b: int | Missing, c: Missing[int], d: Missing.x, e: list[Missing2] | None, h: dict[str, M3 | int]): pass
+r = annotationlib.get_annotations(fsr, format=Format.FORWARDREF)
+print({k: (repr(v).split(', owner=')[0] if not isinstance(v, type) else v) for k, v in r.items()})
+print(r['h'].__args__[1].__owner__ is fsr, getattr(r['a'], '__stringifier_dict__', None))

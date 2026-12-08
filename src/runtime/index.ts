@@ -1780,7 +1780,7 @@ export const R: any = {
       return miss();
     } catch (e: any) {
       if (!Obj.isinstance(Obj.toPyExc(e), T.NameError)) throw e;
-      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "ForwardRef"), [name]);
+      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "_forward_name"), [name]);
     }
   },
   // (FORWARDREF: an annotation whose evaluation fails otherwise, a ForwardRef of its whole text)
