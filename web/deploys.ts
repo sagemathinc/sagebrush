@@ -44,16 +44,25 @@ const MAX = 100;
 const isIso = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 19) === s.slice(0, 19);
 const isN = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 1;
 
-// (a tag as the notes' fixed list has them: a lowercase word)
-const TAG = /^[a-z][a-z0-9-]{0,23}$/;
+/** The notes' fixed tags, as their writer (scripts/change-notes/notes.mjs TAGS) has them. */
+export const TAGS = ["python", "numpy", "scipy", "pandas", "plotting", "sage", "magma", "matlab", "r", "latex", "notebooks",
+  "editor", "boards", "files", "terminal", "cli", "agents", "gpu", "accounts", "sharing", "performance", "fix", "new", "docs", "internal"];
 
-/** A note, or null when there is none yet or it isn't right (then the pull request is shown as its note to come). */
+// (the writer's caps, in characters: a note past them isn't one it writes)
+const HEADLINE_CHARS = 100, SUMMARY_CHARS = 450;
+
+/** A note, or null when there is none yet or it isn't one the writer would write (then the pull request is shown as
+ * its note to come, never cut or mended): a headline; a summary (empty only for an internal note); 1-4 different tags
+ * from the fixed list; "internal" among them exactly when the audience is internal. */
 function parseNote(o: Record<string, unknown>): ChangeNote | null {
   const { headline, summary, tags, audience } = o;
-  if (typeof headline !== "string" || !headline.trim() || typeof summary !== "string") return null;
+  if (typeof headline !== "string" || !headline.trim() || [...headline].length > HEADLINE_CHARS) return null;
+  if (typeof summary !== "string" || [...summary].length > SUMMARY_CHARS) return null;
   if (audience !== "user" && audience !== "internal") return null;
-  if (!Array.isArray(tags) || !tags.length || tags.length > 4 || !tags.every((t) => typeof t === "string" && TAG.test(t))) return null;
-  return { headline: headline.trim().slice(0, 200), summary: summary.trim().slice(0, 600), tags: [...new Set(tags as string[])], audience };
+  if (!Array.isArray(tags) || !tags.length || tags.length > 4 || !tags.every((t) => typeof t === "string" && TAGS.includes(t)) || new Set(tags).size !== tags.length) return null;
+  if ((audience === "internal") !== tags.includes("internal")) return null;
+  if (audience === "user" && !summary.trim()) return null;
+  return { headline: headline.trim(), summary: summary.trim(), tags: tags as string[], audience };
 }
 
 function parsePr(x: unknown): DeployPr | null {

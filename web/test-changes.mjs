@@ -30,8 +30,14 @@ const d = parseDeploys(good);
 ok(d?.length === 2 && d[0].n === 18 && d[0].prs[0].note?.headline === "Files panel: preview a PDF", "a good file: its deploys, newest first");
 // (a note: checked; one that isn't right, or none yet, is the change's note to come; a title is never read)
 const notes = parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 5, [pr(1, null), { ...pr(2, null), title: "Internal title" }, pr(3, "Bad audience", undefined, { audience: "all" }),
-  pr(4, "Too many tags", undefined, { tags: ["a", "b", "c", "d", "e"] }), pr(5, "A tag that isn't a word", undefined, { tags: ["<b>"] }), pr(6, "Fine", undefined, { tags: ["files", "files"] })])]))[0].prs;
-ok(notes.map((p) => p.note === null).join() === "true,true,true,true,true,false" && notes[5].note.tags.join() === "files", "no note, or one not right: none (its note to come); a repeated tag once: " + JSON.stringify(notes.map((p) => p.note)));
+  pr(4, "Too many tags", undefined, { tags: ["a", "b", "c", "d", "e"] }), pr(5, "A tag that isn't a word", undefined, { tags: ["<b>"] }), pr(6, "Fine", undefined, { tags: ["files", "new"] })])]))[0].prs;
+ok(notes.map((p) => p.note === null).join() === "true,true,true,true,true,false", "no note, or one not right: none (its note to come): " + JSON.stringify(notes.map((p) => p.note)));
+// (a note its writer wouldn't write is its note to come, never mended or cut)
+const strict = parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 6, [pr(31, "Blank summary", undefined, { summary: " " }), pr(32, "User tagged internal", undefined, { tags: ["internal", "fix"] }),
+  pr(33, "Internal untagged", undefined, { audience: "internal", tags: ["fix"] }), pr(34, "Unknown tag", undefined, { tags: ["fancy"] }), pr(35, "Repeated", undefined, { tags: ["fix", "fix"] }),
+  pr(36, "x".repeat(99) + "\u{1F600}"), pr(37, "x".repeat(100) + "\u{1F600}"), pr(38, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" })])]))[0].prs;
+ok(strict.map((p) => p.note === null).join() === "true,true,true,true,true,false,true,false", "blank user summary, internal tag on a user note or missing on an internal one, an unknown or repeated tag, a headline over 100 characters: none: " + JSON.stringify(strict.map((p) => p.note === null)));
+ok(strict[5].note.headline.endsWith("\u{1F600}"), "a headline at the cap with an emoji: whole, never split");
 ok(!JSON.stringify(notes).includes("Internal title"), "a pull request's title, if the file has one, is never kept");
 ok(parseDeploys({ ...good, format: "other" }) === null && parseDeploys(null) === null && parseDeploys([]) === null && parseDeploys({ format: "sagebrush-deploys-1" }) === null, "another format, or none, is no list");
 ok(parseDeploys({ ...good, extra: 1, deploys: [{ ...good.deploys[0], unknown: "x" }] })?.length === 1, "keys it doesn't know are ignored");
@@ -78,20 +84,25 @@ ok(page.indexOf("n18") < page.indexOf("n17"), "newest first");
 ok(changesPage(null).includes("isn't available right now") && changesPage([]).includes("No deploys recorded yet."), "no file, or no deploys, said");
 
 // ---- notes on the page: tags as filters, internal changes folded, notes to come
-const mixed = file([deploy("2026-12-08T12:00:00.000Z", A, 20, [pr(11, "Plot a surface", undefined, { tags: ["sage", "plotting"] }), pr(12, "Faster numpy sums", undefined, { tags: ["numpy", "faster"] }),
+const mixed = file([deploy("2026-12-08T12:00:00.000Z", A, 20, [pr(11, "Plot a surface", undefined, { tags: ["sage", "plotting"] }), pr(12, "Faster numpy sums", undefined, { tags: ["numpy", "performance"] }),
   pr(13, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" }), pr(14, "Build tidy-up", undefined, { summary: "The build is shorter.", tags: ["internal"], audience: "internal" }), pr(15, null)], { previous_core: B }),
   deploy("2026-12-07T12:00:00.000Z", B, 19, [pr(16, "Sage plots in 3-D", undefined, { tags: ["sage", "new"] }), pr(17, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" })], { previous_core: A })]);
 const md = parseDeploys(mixed);
 const all = changesPage(md);
 ok(all.includes("<strong>Plot a surface</strong>") && all.includes("<strong>Faster numpy sums</strong>") && !all.includes("Build tidy-up"), "the notes for users listed; internal ones not");
-ok(all.includes('<p class=more>and <a href="/changes?internal=1">2 internal changes</a></p>') && all.includes('<p class=more><a href="/changes?internal=1">1 internal change</a></p>') === false && all.includes('and <a href="/changes?internal=1">1 internal change</a>'), "…folded as \"and N internal changes\", a link that lists them");
+ok(all.includes('<p class=more>and <a href="/changes?internal=1#d20-prod">2 internal changes</a></p>') && all.includes('and <a href="/changes?internal=1#d19-prod">1 internal change</a>') && all.includes('<section class=dep id="d19-prod">'), "…folded as \"and N internal changes\", a link that lists them, opening at that deploy");
+const intTag = changesPage(md, { tags: ["internal"], internal: false });
+ok(!intTag.includes("Show internal changes") && !intTag.includes("Hide internal changes") && !changesPage(md, { tags: ["internal"], internal: true }).includes("internal changes</a>") && intTag.includes("<strong>Build tidy-up</strong>"), "?tag=internal: its changes listed, and no internal toggle that would change nothing");
+const eight = { tags: ["sage", "new", "fix", "files", "docs", "r", "cli", "gpu"], internal: false };
+const full = changesPage(md, eight);
+ok(full.includes('<span class="chip tag off" title="At most 8 tags at once">plotting</span>') && !/tag=plotting/.test(full), "8 tags chosen: the others plain text, not a link to a 9th the page would drop");
 ok(all.includes('<li class=pending><span class=coming>Description coming</span> <a class=num href="https://github.com/sagemathinc/sagebrush/pull/15">#15</a></li>'), "a change whose note isn't written yet: \"Description coming\", its number");
 const withInt = changesPage(md, { tags: [], internal: true });
 ok(withInt.includes("<li class=internal><strong>Build tidy-up</strong>") && !withInt.includes("class=more") && withInt.includes('href="/changes">Hide internal changes'), "?internal=1: the internal changes listed, the toggle back");
 ok(all.includes('<a class="chip tag" href="/changes?tag=sage" title="Only changes tagged sage">sage</a>') && all.indexOf(">sage</a>") < all.indexOf(">numpy</a>"), "the tags in use as filter chips, the most used first");
 const sage = changesPage(md, viewOf(new URL("https://x/changes?tag=sage")));
 ok(sage.includes("Plot a surface") && sage.includes("Sage plots in 3-D") && !sage.includes("Faster numpy sums") && !sage.includes("Description coming") && !sage.includes("class=more"), "?tag=sage: only the changes tagged sage");
-ok(sage.includes('<a class="chip tag on" href="/changes" aria-pressed=true') && sage.includes('<a class=clear href="/changes">Show all</a>'), "…its chip on, a click removes it; Show all");
+ok(sage.includes('<a class="chip tag on" href="/changes" aria-label="sage, chosen: remove this filter">sage</a>') && !sage.includes("aria-pressed") && sage.includes('<a class=clear href="/changes">Show all</a>'), "…its chip on, a link that removes it, said in its label (no pressed state on a link); Show all");
 const both = changesPage(md, viewOf(new URL("https://x/changes?tag=sage&tag=new")));
 ok(both.includes("Sage plots in 3-D") && !both.includes("Plot a surface") && !both.includes("n20"), "two tags: only the changes with both, and deploys with none left out");
 ok(viewOf(new URL("https://x/changes?tag=Sage,new&tag=%3Cb%3E")).tags.join() === "sage,new", "tags: comma separated or repeated, lowercased; one that isn't a tag's shape dropped");

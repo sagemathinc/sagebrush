@@ -23,7 +23,7 @@ const ALL: View = { tags: [], internal: false };
 
 /** The view a URL asks for: ?tag= (repeated, or comma separated; at most 8, each a tag's shape) and ?internal=1. */
 export function viewOf(url: URL): View {
-  const tags = [...new Set(url.searchParams.getAll("tag").flatMap((t) => t.split(",")).map((t) => t.trim().toLowerCase()).filter((t) => /^[a-z][a-z0-9-]{0,23}$/.test(t)))].slice(0, 8);
+  const tags = [...new Set(url.searchParams.getAll("tag").flatMap((t) => t.split(",")).map((t) => t.trim().toLowerCase()).filter((t) => /^[a-z][a-z0-9-]{0,23}$/.test(t)))].slice(0, 8); // (MAX_TAGS)
   return { tags, internal: url.searchParams.get("internal") === "1" };
 }
 
@@ -49,6 +49,7 @@ a{color:var(--link)}
 .home{font-size:.95rem}
 a.chip{text-decoration:none;color:var(--link)}
 a.chip.on{background:var(--link);color:Canvas}
+.chip.off{opacity:.6}
 .filters{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .6rem}
 .opts{font-size:.9rem;color:var(--mute);margin:0 0 1rem}
 li strong{font-weight:600}
@@ -74,10 +75,19 @@ function href(v: View): string {
   return "/changes" + (s ? "?" + s : "");
 }
 
+const MAX_TAGS = 8;
+
+/** A tag's chip: chosen, a link that removes it (said in its label, a link having no pressed state); else a link
+ * that adds it, or, with MAX_TAGS chosen already, plain text saying so. */
 const tagChip = (t: string, v: View) => {
   const on = v.tags.includes(t);
-  return `<a class="chip tag${on ? " on" : ""}" href="${esc(href({ ...v, tags: on ? v.tags.filter((x) => x !== t) : [...v.tags, t] }))}"${on ? ` aria-pressed=true title="Stop filtering by ${esc(t)}"` : ` title="Only changes tagged ${esc(t)}"`}>${esc(t)}</a>`;
+  if (on) return `<a class="chip tag on" href="${esc(href({ ...v, tags: v.tags.filter((x) => x !== t) }))}" aria-label="${esc(t)}, chosen: remove this filter">${esc(t)}</a>`;
+  if (v.tags.length >= MAX_TAGS) return `<span class="chip tag off" title="At most ${MAX_TAGS} tags at once">${esc(t)}</span>`;
+  return `<a class="chip tag" href="${esc(href({ ...v, tags: [...v.tags, t] }))}" title="Only changes tagged ${esc(t)}">${esc(t)}</a>`;
 };
+
+/** The id of a deploy's section, for links back to it. */
+const anchor = (d: Deploy) => `d${d.n}-${d.env}`;
 
 const num = (p: DeployPr) => `<a class=num href="${esc(p.url)}">#${p.number}</a>`;
 
@@ -107,17 +117,20 @@ export function changesPage(deploys: Deploy[] | null, v: View = ALL): string {
     const internal = prs.filter((p) => p.note?.audience === "internal");
     const listed = v.internal || v.tags.includes("internal") ? prs : prs.filter((p) => p.note?.audience !== "internal");
     const list = listed.length ? `<ul>${listed.map((p) => item(p, v)).join("")}</ul>` : "";
+    // (the fold's link opens the page at this deploy, its internal changes listed)
     const more = internal.length && listed.length < prs.length
-      ? `<p class=more>${listed.length ? "and " : ""}<a href="${esc(href({ ...v, internal: true }))}">${internal.length} internal change${internal.length === 1 ? "" : "s"}</a></p>` : "";
+      ? `<p class=more>${listed.length ? "and " : ""}<a href="${esc(href({ ...v, internal: true }) + "#" + anchor(d))}">${internal.length} internal change${internal.length === 1 ? "" : "s"}</a></p>` : "";
     const none = !prs.length ? `<p class=none>${d.previous_core === null ? "The first deploy recorded." : "No changes since the deploy before."}</p>` : "";
-    return `<section class=dep>${head}${list}${more}${none}</section>`;
+    return `<section class=dep id="${anchor(d)}">${head}${list}${more}${none}</section>`;
   }).filter(Boolean).join("\n");
   const body = deploys === null
     ? `<p class=none>The list of deploys isn't available right now.</p>`
     : !deploys.length
       ? `<p class=none>No deploys recorded yet.</p>`
       : !shown ? `<p class=none>No changes have ${v.tags.length === 1 ? "that tag" : "all of those tags"} yet.</p>` : sections;
-  const toggle = deploys?.length ? `<p class=opts>${v.internal ? `<a href="${esc(href({ ...v, internal: false }))}">Hide internal changes</a>` : `<a href="${esc(href({ ...v, internal: true }))}">Show internal changes</a>`} · <a href="${esc(href(v).replace("/changes", "/changes.json"))}">This list as JSON</a></p>` : "";
+  // (no toggle while the internal tag is chosen: its changes are the ones listed)
+  const toggleLink = v.tags.includes("internal") ? "" : (v.internal ? `<a href="${esc(href({ ...v, internal: false }))}">Hide internal changes</a>` : `<a href="${esc(href({ ...v, internal: true }))}">Show internal changes</a>`) + " · ";
+  const toggle = deploys?.length ? `<p class=opts>${toggleLink}<a href="${esc(href(v).replace("/changes", "/changes.json"))}">This list as JSON</a></p>` : "";
   return `<!doctype html>
 <html lang=en>
 <meta charset=utf-8>
