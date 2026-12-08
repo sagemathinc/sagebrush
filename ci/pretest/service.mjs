@@ -128,12 +128,20 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
       if (failed || (i > 0 && waiting())) break;
       if (trains && i > 0) await trainsLook(readDone(a));
       if (failed || (i > 0 && waiting())) break;
+      // (the head re-read, then the lane's budget read again; if the budget made it wait for a run to end, the head is
+      //  re-read once more, so neither is stale when it starts (Codex on #6431 and on #6537))
       let now = null;
-      try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
-      // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
-      if (failed) break;
-      // (and the lane's budget read again after the refresh: what was left may have fallen meanwhile (Codex on #6431))
-      if (active.size && !(await room())) { await slot(); if (failed || waiting()) break; }
+      for (;;) {
+        now = null;
+        try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
+        // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
+        if (failed) break;
+        if (!active.size || (await room())) break;
+        await slot();
+        if (failed || waiting()) break;
+      }
+      // (a lane that failed during the budget read: nothing new starts (Codex on #6537))
+      if (failed || waiting()) break;
       if (!eligible(now) || now.head.sha !== p.head.sha) {
         log(`PR ${p.number}: changed since this pass listed it: skipped`);
         continue;
@@ -199,11 +207,22 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
     }
     unguarded.delete(t.id);
     // (a deploy waiting: no train starts, as no PR does)
-    if (waiting()) { log("service: a deploy of master is waiting: no new train until it's done"); break; }
+    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
     // (with lanes, a train runs alone: the PR runs in flight end first, and none starts while it runs, so it never holds
     //  a lane's shared steps while that lane's budget runs (Codex on #6431))
-    if (beforeTrain) await beforeTrain();
-    if (waiting()) { log("service: a deploy of master is waiting: no new train until it's done"); break; }
+    if (beforeTrain) {
+      await beforeTrain();
+      if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+      // (the guard asked again after the wait: a rule removed meanwhile means the train isn't run (Codex on #6537))
+      let still = false;
+      try { still = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
+      if (!still) {
+        unguarded.set(t.id, now());
+        log(`train ${t.id}: no active rule restricts who can create and update train/${t.id}: not run`);
+        continue;
+      }
+    }
+    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
     await measureTrain(t);
   }
 }
