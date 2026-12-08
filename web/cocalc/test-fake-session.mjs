@@ -133,5 +133,97 @@ const enc = new TextEncoder(), dec = new TextDecoder();
   ok(await code(f.files.rename("d", "d/e/d2")) === "BAD_PATH" && await code(f.files.rename("d", "d")) === "BAD_PATH" && (await f.files.list("")).some((x) => x.name === "d"), "H3: a folder renamed into itself (or onto itself) is refused, and stays listed");
 }
 
+// ---- the contract's follow-ups (CoCalc's wire contract v1, Dec 7 2026): ifVersion, symlinks, versions' version, re-auth
+{
+  const f = fakeSession({ files: { "a.txt": "1", "d/b.txt": "2" } });
+  const [va] = await f.files.versions(["a.txt"]);
+  const listed = (await f.files.list("")).find((x) => x.name === "a.txt");
+  ok(va.version === listed.version && listed.isSymlink === false, "versions: each entry's version is list's version; list says isSymlink");
+  f.touch("a.txt", "changed");
+  const c = await f.files.trash("a.txt", { ifVersion: va.version }).catch((e) => e);
+  ok(c.code === "CONFLICT" && c.version !== va.version && f.disk.has("a.txt"), "trash {ifVersion}, changed meanwhile: CONFLICT with the current version, nothing moved", c);
+  const [vb] = await f.files.versions(["a.txt"]);
+  ok((await f.files.trash("a.txt", { ifVersion: vb.version })).trashedAs === `${TRASH}a.txt`, "trash {ifVersion} unchanged: trashed");
+  const [vd] = await f.files.versions(["d/b.txt"]);
+  f.touch("d/b.txt", "again");
+  ok(await code(f.files.rename("d/b.txt", "d/c.txt", { ifVersion: vd.version })) === "CONFLICT" && f.disk.has("d/b.txt"), "rename {ifVersion}, changed meanwhile: CONFLICT, nothing moved");
+  const gone = await f.files.rename("d/nope.txt", "d/c.txt", { ifVersion: "x" }).catch((e) => e);
+  ok(gone.code === "CONFLICT" && gone.version === null, "rename {ifVersion} of a path that is gone: CONFLICT, version null", gone);
+  ok(await code(f.files.rename("d/nope.txt", "d/c.txt")) === "NOT_FOUND", "rename of a missing path without ifVersion: NOT_FOUND");
+  const dv = (await f.files.list("")).find((x) => x.name === "d").version;
+  ok(await code(f.files.rename("d", "e", { ifVersion: dv })) === "no error" && (await f.files.list("")).find((x) => x.name === "e")?.version === dv, "rename {ifVersion} of a folder at its version: moved, its version kept");
+  f.touch("link.txt", "x"); f.symlink("link.txt");
+  ok((await f.files.list("")).find((x) => x.name === "link.txt").isSymlink === true, "a symlink is listed isSymlink");
+  ok(await code(f.files.read("link.txt")) === "SYMLINK" && await code(f.files.writeIfUnchanged("link.txt", enc.encode("y"), "s")) === "SYMLINK" && await code(f.files.trash("link.txt")) === "SYMLINK", "read, write and trash of a symlink: SYMLINK");
+  ok(contractError({ code: "SYMLINK" }).code === "SYMLINK", "errors.js: SYMLINK is the contract's SYMLINK");
+}
+{
+  // (Codex round 1: removals and folder replacements under ifVersion; symlink identity)
+  const f = fakeSession({ files: { "old/x.txt": "1", "keep.txt": "k" } });
+  const [vk] = await f.files.versions(["keep.txt"]);
+  await f.files.trash("keep.txt");
+  const t = await f.files.trash("keep.txt", { ifVersion: vk.version }).catch((e) => e);
+  ok(t.code === "CONFLICT" && t.version === null, "trash {ifVersion} of a file since removed: CONFLICT, version null", t);
+  const vOld = (await f.files.list("")).find((x) => x.name === "old").version;
+  await f.files.trash("old");
+  await f.files.mkdir("old");
+  const vNew = (await f.files.list("")).find((x) => x.name === "old").version;
+  const r = await f.files.trash("old", { ifVersion: vOld }).catch((e) => e);
+  ok(vNew !== vOld && r.code === "CONFLICT" && r.version === vNew && (await f.files.list("")).some((x) => x.name === "old"), "a folder replaced by another at the same path: the old version is a CONFLICT, nothing trashed", r);
+  // (a folder that is a symlink: no write through it)
+  await f.files.mkdir("lnk"); f.symlink("lnk");
+  ok(await code(f.files.create("lnk/a.txt", enc.encode("x"))) === "SYMLINK" && await code(f.files.mkdir("lnk/sub")) === "SYMLINK", "create and mkdir beneath a symlinked folder: SYMLINK");
+  f.touch("src.txt", "s");
+  ok(await code(f.files.rename("src.txt", "lnk/src.txt")) === "SYMLINK", "rename into a symlinked folder: SYMLINK");
+  // (a folder holding a link moves with it; the link stays a link at its new path, and the old path is gone)
+  await f.files.mkdir("box"); f.touch("box/l", "t"); f.symlink("box/l");
+  await f.files.rename("box", "box2");
+  const listed = await f.files.list("box2");
+  ok(listed.find((x) => x.name === "l")?.isSymlink === true && await code(f.files.read("box2/l")) === "SYMLINK" && await code(f.files.read("box/l")) === "NOT_FOUND", "moving a folder that holds a link: the link moves and stays a link");
+  // (a link registered on its own is listed)
+  f.symlink("solo");
+  ok((await f.files.list("")).find((x) => x.name === "solo")?.isSymlink === true, "a link registered on its own is listed, isSymlink");
+}
+{
+  // (Codex final round, backlog: a stale rename reports CONFLICT before EEXIST; a symlinked trash refuses)
+  const f = fakeSession({ files: { "a.txt": "1", "b.txt": "2" } });
+  const [va] = await f.files.versions(["a.txt"]);
+  await f.files.trash("a.txt");
+  const e = await f.files.rename("a.txt", "b.txt", { ifVersion: va.version }).catch((x) => x);
+  ok(e.code === "CONFLICT" && e.version === null, "rename with a stale ifVersion onto an occupied name: CONFLICT (null), not EEXIST", e);
+  f.symlink(TRASH.slice(0, -1));
+  ok(await code(f.files.trash("b.txt")) === "SYMLINK" && f.disk.has("b.txt"), "trash into a symlinked trash folder: SYMLINK, the file left in place");
+}
+{
+  // (errors.js: a bare number or string is the code)
+  ok(contractError(401).code === "AUTH_LAPSED" && contractError("AUTH_LAPSED").code === "AUTH_LAPSED" && contractError("ENOENT").code === "NOT_FOUND" && contractError(429).code === "RATE_LIMITED", "errors.js: bare 401, \"AUTH_LAPSED\", \"ENOENT\", 429 map as their wrapped forms");
+}
+{
+  const f = fakeSession({ files: { "a.txt": "1" } });
+  const lapses = [], back = [];
+  f.session.on("authLapse", (x) => lapses.push(x)); f.session.on("reconnected", () => back.push(1));
+  f.lapse("SID_DEAD");
+  ok(lapses[0]?.reason === "SID_DEAD" && f.session.lapsed && f.session.lapseReason === "SID_DEAD", "lapse: authLapse with its reason; lapsed");
+  const e = await f.files.read("a.txt").catch((x) => x);
+  ok(e.code === "AUTH_LAPSED" && e.reason === "SID_DEAD", "lapsed: calls refuse AUTH_LAPSED with the reason", e);
+  const p = f.session.reauth();
+  ok(f.session.reauth() === p, "reauth: one pending re-auth at a time");
+  f.reauthAnswer(true); await p;
+  ok(!f.session.lapsed && back.length === 1 && dec.decode((await f.files.read("a.txt")).bytes) === "1", "reauth answered: back, reconnected, calls work");
+  f.lapse("EXAM_MODE");
+  const p2 = code(f.session.reauth()); f.reauthAnswer(false);
+  ok(await p2 === "AUTH_LAPSED" && f.session.lapsed, "reauth refused: AUTH_LAPSED, still lapsed");
+  const p3 = code(f.session.reauth()); await f.session.signOut();
+  ok(await p3 === "AUTH_LAPSED", "signOut: a pending reauth rejects");
+}
+{
+  // (errors.js: the hub's and the service's wire codes)
+  const m = (w) => { const e = contractError(w); return [e.code, e.reason ?? null, e.retryMs ?? null]; };
+  ok(JSON.stringify(m({ code: "SID_DEAD" })) === '["AUTH_LAPSED","SID_DEAD",null]' && m({ code: "CODE_INVALID" })[1] === "CODE_INVALID" && m({ code: "NOT_COLLABORATOR" })[0] === "AUTH_LAPSED" && m({ code: "EXAM_MODE" })[0] === "AUTH_LAPSED", "errors.js: SID_DEAD, CODE_INVALID, NOT_COLLABORATOR, EXAM_MODE: AUTH_LAPSED with the reason");
+  ok(m({ code: "PROJECT_ARCHIVED" })[0] === "ARCHIVED" && m({ code: "EACCES" })[0] === "NOT_FOUND" && m({ code: "BAD_REQUEST" })[0] === "BAD_PATH", "errors.js: PROJECT_ARCHIVED, EACCES, BAD_REQUEST");
+  ok(JSON.stringify(m({ code: "SAGEBRUSH_OFF" })) === '["OFFLINE","SAGEBRUSH_OFF",300000]', "errors.js: the kill switch is OFFLINE for 5 minutes");
+  ok(JSON.stringify(m({ code: "PLACEMENT_STALE", retry_after_ms: 2000 })) === '["PROJECT_MOVING","PLACEMENT_STALE",2000]', "errors.js: PLACEMENT_STALE (after the session's one retry) is PROJECT_MOVING");
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

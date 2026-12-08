@@ -58,3 +58,18 @@ test("installed bundle paths remain absolute when Jupyter starts elsewhere (#710
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// The documented kernel lists (the repository's README, the npm package's, and llms.txt) name every kernel
+// `--install-jupyter-kernel --mode all` installs: each mode's display name, or its kernelspec directory.
+test("the documented kernel lists name every kernel --mode all installs", () => {
+  const modes = Object.entries(KERNEL_SPECS);
+  // (every line of the file that shows the install command)
+  const lines = (file: string) => readFileSync(file, "utf8").split("\n").filter((l) => /--install-jupyter-kernel/.test(l)).join("\n");
+  const readme = lines("README.md"), pkg = lines(join("packages", "sagebrush", "README.md")), llms = lines(join("web", "llms.txt"));
+  for (const [mode, spec] of modes) {
+    const word = spec.display.replace(/^Sagebrush \((.*)\)$/, "$1");
+    assert.ok(new RegExp(`\\b${word}\\b`).test(readme), `README.md's kernel list names ${word} (${mode}): ${readme}`);
+    assert.ok(pkg.includes(`"${spec.display}"`), `the npm README's kernel list names "${spec.display}": ${pkg}`);
+    assert.ok(llms.includes("`" + spec.dir + "`"), `llms.txt's kernel list names \`${spec.dir}\`: ${llms}`);
+  }
+});

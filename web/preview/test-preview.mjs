@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import worker, { route, ghPolicy, MIME, DEFAULT_CACHE_CONTROL as WORKER_DEFAULT } from './worker.mjs';
@@ -678,14 +678,48 @@ test('kept release tarballs have their own room in the listing: 6000 other objec
   };
   try {
     globalThis.fetch = listing(5996, 22);
-    assert.equal((await new R2(credentials, 'agents').list()).length, 6018);
+    assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, 6018);
     globalThis.fetch = listing(MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES);
-    assert.equal((await new R2(credentials, 'agents').list()).length, 7000);
+    assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, 7000);
     globalThis.fetch = listing(MAX_PREVIOUS_OBJECTS + 1, 0);
-    await assert.rejects(new R2(credentials, 'agents').list(), /exceeds 6000 objects/);
+    await assert.rejects(new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list(), /exceeds 6000 objects/);
     globalThis.fetch = listing(0, MAX_PREVIOUS_RELEASES + 1);
-    await assert.rejects(new R2(credentials, 'agents').list(), /exceeds 1000 release tarballs/);
+    await assert.rejects(new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list(), /exceeds 1000 release tarballs/);
   } finally { globalThis.fetch = original; }
+});
+
+test('on any other preview a release tarball is an ordinary object: listed under the 6000, then pruned as stale (#5740)', async () => {
+  const original = globalThis.fetch;
+  const credentials = { accountId: '0'.repeat(32), accessKeyId: '1'.repeat(32), secretAccessKey: '2'.repeat(64) };
+  const listing = (name, others, releases) => {
+    const all = [...Array.from({ length: others }, (_, i) => `${name}%2Ff${i}.js`), ...Array.from({ length: releases }, (_, i) => `${name}%2Fagents%2Fsagebrush-agent-0.${Math.floor(i / 100)}.${i % 100}.tgz`)];
+    let page = 0;
+    return async () => {
+      const keys = all.slice(page * 1000, (page + 1) * 1000).map((k) => `<Contents><Key>${k}</Key></Contents>`).join('');
+      page++;
+      return new Response(`<ListBucketResult><EncodingType>url</EncodingType>${keys}<IsTruncated>${page * 1000 < all.length}</IsTruncated><NextContinuationToken>page${page}</NextContinuationToken></ListBucketResult>`);
+    };
+  };
+  try {
+    // (the review's sequence: builds with 1,000, then 1,001 release tarballs left on a regular preview; the page-only
+    //  publish after them lists all 1,001, so it can delete them as stale, as master did)
+    globalThis.fetch = listing('latex', 10, MAX_PREVIOUS_RELEASES + 1);
+    const keys = await new R2(credentials, 'latex').list();
+    assert.equal(keys.length, MAX_PREVIOUS_RELEASES + 11);
+    const deleted = [];
+    const client = { list: async () => keys, matches: async () => true, put: async () => {}, delete: async (k) => { deleted.push(k); } };
+    const files = new Map([['index.html', { bytes: Buffer.from('x'), type: 'text/html', sha256: 'h' }]]);
+    await upload(client, 'latex', { files }, new AbortController().signal);
+    assert.equal(deleted.filter((k) => /sagebrush-agent-.*\.tgz$/.test(k)).length, MAX_PREVIOUS_RELEASES + 1, 'every stale tarball deleted');
+    // (and they count toward the ordinary 6000: 6000 other objects and one tarball is over)
+    globalThis.fetch = listing('latex', MAX_PREVIOUS_OBJECTS, 1);
+    await assert.rejects(new R2(credentials, 'latex').list(), /exceeds 6000 objects/);
+    // (the agents host's room for kept tarballs is unchanged)
+    globalThis.fetch = listing('agents', MAX_PREVIOUS_OBJECTS, 1);
+    assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, MAX_PREVIOUS_OBJECTS + 1);
+  } finally { globalThis.fetch = original; }
+  const src = readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
+  assert.match(src, /new R2\(credentials\(\), name, remoteSignal, undefined, \{ keepsReleases: releases !== undefined \}\)/, 'the publisher gives the room only to the publish that keeps releases (the agents host)');
 });
 
 test('the publisher checks the agents host\'s releases, and only that host\'s', async () => {
