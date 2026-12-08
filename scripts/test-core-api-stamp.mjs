@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { STAMP_BRANCH, fromDir, prProblems, stampCommit } from "./core-api-stamp.mjs";
+import { STAMP_BRANCH, fromDir, masterSync, prProblems, stampCommit } from "./core-api-stamp.mjs";
 
 let failures = 0;
 const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
@@ -165,6 +165,25 @@ try {
     git(["reset", "-q", "--soft", "HEAD~1"]);
     git(["commit", "-q", "--amend", "--no-edit"]);
     ok(prProblems(git, "mainline").some((x) => /with other files/.test(x)), "--pr-check: a sync whose surface isn't master's fails");
+    // (the shared predicate itself: the clean sync is one, its master ref missing is none)
+    git(["checkout", "-q", "-f", "-B", "sync", "track"]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "mainline"]);
+    ok(masterSync(git, "mainline") === true && masterSync(git, "no-such-ref") === false, "masterSync: the clean sync is one; no master ref, none (fail closed)");
+    // (Codex #6215 r1, 3: the sync also changes pkgset.ts beyond master's, CORE_API's major here: no sync, refused)
+    writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 8;\n");
+    git(["commit", "-q", "-am", "the sync bumps CORE_API"]);
+    git(["reset", "-q", "--soft", "HEAD~1"]);
+    git(["commit", "-q", "--amend", "--no-edit"]);
+    ok(masterSync(git, "mainline") === false && prProblems(git, "mainline").length > 0, "--pr-check: a sync whose pkgset.ts isn't master's (CORE_API 1 -> 2) fails");
+    // (Codex #6215 r1, 2: the track stamped level 8 on its own; a later change rolls it back to master's 7 and brings
+    //  nothing new from master: no sync, refused)
+    git(["checkout", "-q", "-f", "-B", "track2", sha]);
+    level8();
+    git(["commit", "-q", "-am", "the track's own stamp"]);
+    git(["checkout", "-q", "-f", "-B", "rollback", "track2"]);
+    git(["checkout", "-q", sha, "--", "core-api-surface.json", "src/pkgset.ts"]);
+    git(["commit", "-q", "-am", "back to level 7"]);
+    ok(masterSync(git, "mainline") === false && prProblems(git, "mainline").some((x) => /not a stamp/.test(x)), "--pr-check: a rollback bringing no master history fails, though its files are master's at the merge base");
     git(["checkout", "-q", "-f", "master"]);
     reset();
   }

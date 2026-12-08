@@ -506,6 +506,9 @@ jobs:
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
           node scripts/core-api-surface.mjs --check
+          # (only when the two files differ from the first parent: master's history, so --verify-stamp can tell a
+          #  master sync from a stamp; a depth-2 checkout has no merge base)
+          git diff --quiet HEAD^1 HEAD -- core-api-surface.json src/pkgset.ts || git fetch -q --no-tags --unshallow origin +refs/heads/master:refs/remotes/origin/master
           node scripts/core-api-surface.mjs --verify-stamp
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
