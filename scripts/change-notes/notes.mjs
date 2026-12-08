@@ -9,7 +9,7 @@ import { PATTERN as PUBLIC_TEXT } from "../public-text.mjs";
 
 /** The tags a note may carry: a fixed list, so the page's filters stay few and meaningful. */
 export const TAGS = ["python", "numpy", "scipy", "pandas", "plotting", "sage", "magma", "matlab", "r", "latex", "notebooks",
-  "editor", "files", "terminal", "cli", "agents", "gpu", "accounts", "sharing", "performance", "fix", "new", "docs", "internal"];
+  "editor", "boards", "files", "terminal", "cli", "agents", "gpu", "accounts", "sharing", "performance", "fix", "new", "docs", "internal"];
 
 export const LIMITS = { headlineWords: 12, headlineChars: 100, summaryChars: 450, summarySentences: 3, tags: 4 };
 
@@ -99,6 +99,11 @@ export function prompt(pr, feedback = null) {
 Write the change below for three readers at once: the project's owner, a person on the internet who has never seen Sagebrush's insides, and an AI agent that has just found Sagebrush. Say what a user can now do, or what was fixed, in plain words. A tiny example is welcome when it is cheap (a function name, a short snippet). Technical math and Python terms are fine.
 
 Never mention: people or agents by name or handle, code review (reviewers, rounds, carries, lanes, holds, verdicts like SEC or TESTS), customers or their code names, pull request numbers, file paths, CI, or how the change was tested. If the change is only about building, testing, CI, reviews or the repository's internals and a user would never notice it, set "audience" to "internal", the headline to a short plain description, the summary to one sentence, and the tags to ["internal"].
+
+Words you'll meet in the description:
+- a board is Sagebrush's notebook-style page of notes, code and pictures (tag it "boards", not "notebooks"); a board's code can be "paused" (it hasn't been approved to run yet), which is the board's code, not a notebook;
+- a notebook is a Jupyter-style notebook page;
+- pins, pretest, census, merger, queue, carry, size gate, records and fixtures are how the project is built and tested: internal.
 
 Rules:
 - headline: at most ${LIMITS.headlineWords} words, no trailing full stop.

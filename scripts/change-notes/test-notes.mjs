@@ -10,7 +10,7 @@ const fails = [];
 const ok = (c, what) => { checks++; if (!c) { fails.push(what); console.log("FAIL " + what); } };
 
 const good = { headline: "Plot a 3-D surface from a notebook cell", summary: "plot3d(f) draws an interactive surface. Rotate it with the mouse.", tags: ["sage", "plotting", "new"], audience: "user" };
-ok(TAGS.length === 24 && TAGS.includes("sage") && TAGS.includes("internal"), "the fixed tags");
+ok(TAGS.length === 25 && TAGS.includes("sage") && TAGS.includes("boards") && TAGS.includes("internal"), "the fixed tags");
 ok(validate(good).length === 0, "a good note passes: " + validate(good));
 ok(validate({ ...good, headline: "one two three four five six seven eight nine ten eleven twelve thirteen" }).some((p) => /12 words/.test(p)), "a headline of 13 words is refused");
 ok(validate({ ...good, summary: "One. Two. Three. Four." }).some((p) => /3 sentences/.test(p)), "a summary of 4 sentences is refused");
@@ -60,6 +60,7 @@ ask = answers(JSON.stringify(good));
 r = await makeNote({ ...pr, body: "## For users\nFixed after the SEC review\nsomething." }, ask);
 ok(r.source === "model" && r.refused.length === 1 && /for-users/.test(r.refused[0]), "an author's section the gate refuses: the model writes the note");
 ok(/web\/x\.ts \(\+3 -1\)/.test(prompt(pr)) && !/diff --git/.test(prompt(pr)), "the prompt has the changed files' names and counts, no diff");
+ok(/a board is Sagebrush's notebook-style page/.test(prompt(pr)) && /"paused"/.test(prompt(pr)), "the prompt's glossary: boards, a board's paused code, the internal words");
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
