@@ -120,9 +120,16 @@ export function redact(text, max = DETAIL_MAX) {
 // redacted, at most TAIL_JOB_MAX bytes per job (oldest lines dropped first), TAIL_JOBS jobs and TAIL_ALL_MAX bytes in all;
 // kept in result.json for runs.jsonl only, never posted
 export const TAIL_LINES = 40, TAIL_JOB_MAX = 2048, TAIL_JOBS = 8, TAIL_ALL_MAX = 16384;
-export function boundTail(lines) {
-  let out = lines.slice(-TAIL_LINES).map(redactLine).filter(Boolean).map((l) => clip(l, TAIL_JOB_MAX));
-  while (out.length && Buffer.byteLength(out.join("\n")) > TAIL_JOB_MAX) out = out.slice(1);
+// (node-tests' units only: up to TAIL_WIDE_LINES lines and TAIL_WIDE_MAX bytes, as their failure comes well before the
+//  job's own diagnostics at its end (sec2, Dec 8). Chosen by the UNIT, which comes from the controller's plan (unitOf
+//  over the --jobs it gave), never from a name the job's output supplies; the total stays TAIL_ALL_MAX)
+export const TAIL_WIDE_LINES = 200, TAIL_WIDE_MAX = 8192;
+const WIDE_UNIT = /^node-tests(?:\.\d{1,3}\+?)?$/;
+export const tailBounds = (unit) => (typeof unit === "string" && WIDE_UNIT.test(unit) ? { lines: TAIL_WIDE_LINES, max: TAIL_WIDE_MAX } : { lines: TAIL_LINES, max: TAIL_JOB_MAX });
+export function boundTail(lines, unit = null) {
+  const b = tailBounds(unit);
+  let out = lines.slice(-b.lines).map(redactLine).filter(Boolean).map((l) => clip(l, b.max));
+  while (out.length && Buffer.byteLength(out.join("\n")) > b.max) out = out.slice(1);
   return out;
 }
 // The failing job runs' kept lines (TAILER's file: [{name, index, lines}], in the order they failed) into acc (unit ->
@@ -132,7 +139,7 @@ export function addTails(acc, kept, units) {
     if (Object.keys(acc).length >= TAIL_JOBS) break;
     const unit = unitOf(units, String(k?.name), Number.isInteger(k?.index) ? k.index : null);
     if (unit == null || Object.hasOwn(acc, unit) || !Array.isArray(k.lines)) continue;
-    const t = boundTail(k.lines.map(String));
+    const t = boundTail(k.lines.map(String), unit);
     const used = Object.values(acc).reduce((n, l) => n + Buffer.byteLength(l.join("\n")), 0);
     if (t.length && used + Buffer.byteLength(t.join("\n")) <= TAIL_ALL_MAX) acc[unit] = t;
   }
@@ -469,7 +476,7 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     //  kept, in memory, by its job markers; no log file)
     const tailsPath = join(a.dir, "..", `${basename(a.dir)}.ci-local-tails.json`);
     rmSync(tailsPath, { force: true });
-    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAIL_LINES), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
+    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAIL_WIDE_LINES), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
     log(`ci-local.py exited ${r.status ?? r.signal}`);
     let rep;
     try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }

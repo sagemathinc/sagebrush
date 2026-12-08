@@ -475,6 +475,29 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- node-tests' wider tail (sec2, Dec 8): 200 lines / 8 KB for node-tests units only, chosen by the plan's unit
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  const many = Array.from({ length: 300 }, (_, i) => `line ${i} ` + "x".repeat(30));
+  const wide = W.boundTail(many, "node-tests.1"), narrow = W.boundTail(many, "web-sync.0"), none = W.boundTail(many);
+  ok(wide.length > 40 && wide.length <= 200 && Buffer.byteLength(wide.join("\n")) <= 8192 && wide.at(-1).startsWith("line 299"), `node-tests.1: up to 200 lines and 8 KB, the newest kept (${wide.length} lines)`);
+  ok(narrow.length <= 40 && Buffer.byteLength(narrow.join("\n")) <= 2048 && none.length === narrow.length, `any other unit, or none: 40 lines and 2 KB as before (${narrow.length})`);
+  ok(JSON.stringify([W.tailBounds("node-tests"), W.tailBounds("node-tests.3+"), W.tailBounds("node-tests-x"), W.tailBounds("xnode-tests.1"), W.tailBounds("node-tests.1;rm")].map((b) => b.lines)) === "[200,200,40,40,40]",
+    "the wide bound only for node-tests and its combination units, nothing that merely contains the name");
+  // (the worker: the unit comes from the plan's units (unitOf), not from the output's own job name)
+  const acc = W.addTails({}, [{ name: "node-tests", index: 0, lines: many }, { name: "web-sync", index: 0, lines: many }], ["node-tests.0", "web-sync.0"]);
+  ok(acc["node-tests.0"].length > 40 && acc["web-sync.0"].length <= 40 && Buffer.byteLength(Object.values(acc).flat().join("\n")) <= 16384, `addTails: node-tests.0 wide, web-sync.0 narrow, within the 16 KB total (${acc["node-tests.0"].length}, ${acc["web-sync.0"].length})`);
+  const evil = W.addTails({}, [{ name: "node-tests", index: 0, lines: many }], ["web-sync.0"]);
+  ok(Object.keys(evil).length === 0, "a job run named node-tests that isn't a unit of the plan gets no tail, wide or narrow");
+  // (the controller: by the plan's unit; a non-node-tests unit sending more than 2 KB is still dropped)
+  const sh = { jobs: ["node-tests.1", "web-sync.0"], runs: { "node-tests.1": 1, "web-sync.0": 1 } };
+  const big = Array.from({ length: 150 }, (_, i) => `l${i} ` + "y".repeat(40));
+  const okWide = C.readTails({ "node-tests.1": big }, sh);
+  ok(okWide != null && okWide["node-tests.1"].length > 40, `readTails: node-tests.1 with 150 lines (about 6.6 KB) is kept (${okWide?.["node-tests.1"]?.length})`);
+  ok(C.readTails({ "web-sync.0": Array.from({ length: 40 }, (_, i) => `l${i} ` + "y".repeat(60)) }, sh) === null, "readTails: web-sync.0 sending more than 2 KB (40 lines, about 2.6 KB) is dropped, as before");
+  ok(C.readTails({ "node-tests.1": Array.from({ length: 201 }, () => "z") }, sh) === null && C.readTails({ "node-tests.1": ["w".repeat(8200)] }, sh) === null, "readTails: node-tests.1 over 200 lines or 8 KB is dropped");
+}
+
 // ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
 {
   const W = await import("../ci/pretest/worker-run.mjs");
