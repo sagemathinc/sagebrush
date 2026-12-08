@@ -7,19 +7,60 @@ const pdfjs: any = lib;
 // (the worker is the vendored one, copied beside this chunk by the build as sagebrush-pdf-worker.js)
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("sagebrush-pdf-worker.js", import.meta.url).href;
 
+// PDF.js's data, beside the chunk (web/build.ts, from web/vendor/pdfjs): the predefined CMaps (a CJK font's text
+// without them is drawn as nothing) packed into one file, read once, and the JPEG 2000 and JBIG2 decoders (wasm; an
+// image in either drawn as nothing without them).  Asked by the worker through this factory (useWorkerFetch false),
+// so only these files are fetched, by their names; the standard fonts stay the system's and ICC profiles aren't used.
+export const PDF_DATA = { cmaps: "sagebrush-pdf-cmaps.bin", wasm: { "openjpeg.wasm": "sagebrush-pdf-openjpeg.wasm", "jbig2.wasm": "sagebrush-pdf-jbig2.wasm" } as Record<string, string> };
+const here = (name: string) => new URL(name, import.meta.url).href;
+const fetchBytes = async (name: string) => {
+  const r = await fetch(here(name));
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
+};
+// (the CMaps' pack: a 4-byte little-endian length, that many bytes of JSON { name: [offset, length] } with offsets
+// from the end of the JSON, then the files; read once, again after a failure)
+let cmapPack: Promise<{ index: Record<string, [number, number]>; data: Uint8Array }> | null = null;
+export function unpack(b: Uint8Array): { index: Record<string, [number, number]>; data: Uint8Array } {
+  const n = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true);
+  return { index: JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))), data: b.subarray(4 + n) };
+}
+class PackedData {
+  async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+    if (kind === "cMapUrl") {
+      cmapPack ??= fetchBytes(PDF_DATA.cmaps).then(unpack, (err) => { cmapPack = null; throw err; });
+      const { index, data } = await cmapPack;
+      const at = Object.hasOwn(index, filename) ? index[filename] : null;
+      if (!at) throw new Error(`No CMap ${filename}`);
+      return data.slice(at[0], at[0] + at[1]);
+    }
+    if (kind === "wasmUrl" && Object.hasOwn(PDF_DATA.wasm, filename)) return fetchBytes(PDF_DATA.wasm[filename]);
+    throw new Error(`Not shipped: ${kind} ${filename}`);
+  }
+}
+const dataOptions = () => ({ useWorkerFetch: false, BinaryDataFactory: PackedData, cMapPacked: true, useSystemFonts: true });
+
 /** At most this many pixels on a page's canvas (its width times its height), whatever the zoom: past it, drawn smaller. */
 const MAX_PIXELS = 2 ** 24;
 const MIN_ZOOM = 0.25, MAX_ZOOM = 6, STEP = 1.25;
 
-// (a copy: PDF.js hands the buffer to its worker, which would leave the caller's bytes empty; no eval, and nothing
-// fetched: no fonts, cMaps or wasm are given)
-async function open(bytes: Uint8Array): Promise<{ task: any; doc: any }> {
-  const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false });
+// (a copy: PDF.js hands the buffer to its worker, which would leave the caller's bytes empty; no eval. An aborted
+// signal destroys the loading task, which rejects the load: nothing is drawn after it)
+async function open(bytes: Uint8Array, signal?: AbortSignal): Promise<{ task: any; doc: any }> {
+  signal?.throwIfAborted();
+  const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, ...dataOptions() });
+  const stop = () => void task.destroy().catch(() => {});
+  signal?.addEventListener("abort", stop, { once: true });
   try {
-    return { task, doc: await task.promise };
+    const doc = await task.promise;
+    signal?.throwIfAborted();
+    return { task, doc };
   } catch (err) {
-    void task.destroy();
+    stop();
+    signal?.throwIfAborted();
     throw new Error(`This isn't a PDF that can be read: ${(err as Error)?.message ?? err}`);
+  } finally {
+    signal?.removeEventListener("abort", stop);
   }
 }
 
@@ -53,9 +94,10 @@ export async function renderPdfPage(bytes: Uint8Array, pageNumber: number, scale
 
 /** A viewer of the PDF `bytes` in `host`: one page at a time on a canvas, Previous and Next ("Page i of N", and
  * ArrowLeft/ArrowRight, PageUp/PageDown while it has focus), zoom − and + and Fit width, drawn at the screen's pixel
- * ratio.  Rejects if the bytes aren't a PDF or its first page can't be drawn; `dispose` lets go of everything. */
-export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array): Promise<{ dispose(): void; pages: number }> {
-  const { task, doc } = await open(bytes);
+ * ratio.  Rejects if the bytes aren't a PDF or its first page can't be drawn; `dispose` lets go of everything.  An
+ * aborted `signal` (the preview closed while the PDF loads) stops the load and rejects with its reason, nothing drawn. */
+export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signal?: AbortSignal): Promise<{ dispose(): void; pages: number }> {
+  const { task, doc } = await open(bytes, signal);
   const pages: number = doc.numPages;
   if (!(pages >= 1)) {
     void task.destroy();
@@ -91,14 +133,18 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array): Prom
   root.append(bar, view);
   host.append(root);
 
-  let current = 1, mode: "fit" | "zoom" = "fit", zoom = 1, disposed = false, page: any = null, render: any = null, generation = 0;
+  let current = 1, mode: "fit" | "zoom" = "fit", zoom = 1, shownScale = 0, disposed = false, page: any = null, render: any = null, generation = 0;
   const ctx = canvas.getContext("2d")!;
-  // (the scale that fits the page's width in the viewer, at least MIN_ZOOM)
-  const fitScale = (w: number) => Math.max(MIN_ZOOM, ((view.clientWidth || host.clientWidth || 600) - 8) / w);
+  // (the scale that fits the page's width in the viewer)
+  // (no least scale: a page wider than the viewer at MIN_ZOOM is still fitted to it, never left to scroll across)
+  const fitScale = (w: number) => Math.max(1e-3, ((view.clientWidth || host.clientWidth || 600) - 8) / w);
+  // (a step from Fit width, or from any scale, goes the way asked or stays: Fit width may be past MIN_ZOOM or MAX_ZOOM,
+  // a small page's Fit past MAX_ZOOM, and + there must not shrink it, nor − grow a huge page's)
   const zoomBy = (f: number) => {
     if (!page) return;
-    const now = mode === "fit" ? fitScale(page.getViewport({ scale: 1 }).width) : zoom;
-    zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, now * f));
+    // (from the scale drawn: Fit width's, measured again now, can differ once a scrollbar took some of the width)
+    const now = mode === "fit" ? shownScale || fitScale(page.getViewport({ scale: 1 }).width) : zoom;
+    zoom = f > 1 ? Math.max(now, Math.min(MAX_ZOOM, now * f)) : Math.min(now, Math.max(MIN_ZOOM, now * f));
     mode = "zoom";
     redraw();
   };
@@ -128,6 +174,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array): Prom
       // (a fresh canvas size clears it; drawn into, then shown at its CSS size)
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
+      shownScale = css;
       canvas.style.width = `${Math.floor(base.width * css)}px`;
       canvas.style.height = `${Math.floor(base.height * css)}px`;
       const r = (render = p.render({ canvasContext: ctx, viewport }));
@@ -170,10 +217,13 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array): Prom
     // (the loading task's destroy lets go of the document, its pages and its worker)
     void task.destroy().catch(() => {});
   };
+  signal?.addEventListener("abort", dispose, { once: true });
   try {
     await draw();
+    signal?.throwIfAborted();
   } catch (err) {
     dispose();
+    signal?.throwIfAborted();
     throw err;
   }
   lastWidth = view.clientWidth;

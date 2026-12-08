@@ -306,11 +306,14 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
       return note(err instanceof WorkspaceError ? err.message : String((err as Error)?.message ?? err));
     }
     const box = h("div", { className: "pdf" });
+    // (closing the panel while the PDF loads stops the load: nothing drawn into the closed panel)
+    const stop = new AbortController();
+    onClose(() => stop.abort());
     try {
       const m = await import(host.assetUrl(PDF_CHUNK));
       if (closed) return;
       body.append(box);
-      const viewer = await m.mountPdfViewer(box, bytes);
+      const viewer = await m.mountPdfViewer(box, bytes, stop.signal);
       if (closed) return viewer.dispose();
       shown = viewer;
       body.replaceChildren(box);

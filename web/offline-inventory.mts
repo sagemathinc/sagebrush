@@ -89,7 +89,7 @@ function classify(path: string): { rule: "engine" | "docs" | "myst" | "plotly" |
   if (/^docs-(?:index(?:-[a-z]+)?|upstream-[a-z]+)\.json$/.test(path)) return { rule: "docs" };
   if (path === "sagebrush-plotly.js") return { rule: "plotly" };
   // (the Files panel's PDF preview: its chunk and PDF.js's worker beside it)
-  if (path === "sagebrush-pdf.js" || path === "sagebrush-pdf-worker.js") return { rule: "pdf" };
+  if (/^sagebrush-pdf[.-]/.test(path)) return { rule: "pdf" };
   if (path === "sagebrush-myst.js") return { rule: "myst" };
   if (path.startsWith("lib/tzdata/")) return { rule: "tzdata" };
   const m = CHUNK.exec(path);

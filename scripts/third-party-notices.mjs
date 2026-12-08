@@ -53,7 +53,8 @@ const PARTS = {
   seaborn: () => section("seaborn"),
   plotly: () => plotlyNotice(root),
   // (the Files panel's PDF preview, web/vendor/pdfjs: its NOTICE.md section and the package's own license text)
-  pdfjs: () => section("PDF.js") + "\n\n" + readFileSync(join(root, "web/vendor/pdfjs/LICENSE"), "utf8").replace(/\r\n/g, "\n").trim(),
+  // (and its data's licenses: the CMaps', and the JPEG 2000 and JBIG2 decoders' with PDF.js's for their builds)
+  pdfjs: () => section("PDF.js") + "\n\n" + ["LICENSE", "cmaps/LICENSE", "wasm/LICENSE_OPENJPEG", "wasm/LICENSE_PDFJS_OPENJPEG", "wasm/LICENSE_JBIG2", "wasm/LICENSE_PDFJS_JBIG2"].map((f) => (f === "LICENSE" ? "" : `--- ${f} ---\n\n`) + readFileSync(join(root, "web/vendor/pdfjs", f), "utf8").replace(/\r\n/g, "\n").trim()).join("\n\n"),
   dragon4: () => section("Dragon4"),
   dejavu: () => section("DejaVu Sans"),
   arm: () => section("Arm Optimized Routines"),

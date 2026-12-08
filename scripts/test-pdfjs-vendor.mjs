@@ -20,14 +20,19 @@ test("the pinned PDF.js files are the registry package's, byte for byte as prove
   assert.equal(p.license, "Apache-2.0");
   assert.equal(p.tarball, `https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-${VERSION}.tgz`);
   assert.match(p.tarball_integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
-  assert.deepEqual(Object.keys(p.files).sort(), ["LICENSE", "pdf.min.mjs", "pdf.worker.min.mjs"]);
+  const cmaps = readdirSync(join(dir, "cmaps")).sort(), WASM = ["LICENSE_JBIG2", "LICENSE_OPENJPEG", "LICENSE_PDFJS_JBIG2", "LICENSE_PDFJS_OPENJPEG", "jbig2.wasm", "openjpeg.wasm"];
+  assert.ok(cmaps.includes("LICENSE") && cmaps.includes("UniJIS-UCS2-H.bcmap") && cmaps.filter((f) => f.endsWith(".bcmap")).length === 168, "cmaps/: the package's 168 CMaps and their license");
+  assert.deepEqual(Object.keys(p.files).sort(), ["LICENSE", "pdf.min.mjs", "pdf.worker.min.mjs", ...cmaps.map((f) => "cmaps/" + f), ...WASM.map((f) => "wasm/" + f)].sort());
+  for (const [f, d] of Object.entries(p.files)) assert.equal(d.from, f.startsWith("cmaps/") || f.startsWith("wasm/") ? "package/" + f : f === "LICENSE" ? "package/LICENSE" : "package/build/" + f, `${f}: from`);
   for (const [f, d] of Object.entries(p.files)) {
     const b = read(f);
     assert.equal(sha(b), d.sha256, `${f}: sha256`);
     assert.equal(b.length, d.bytes, `${f}: bytes`);
   }
-  // (only these files and their notes are vendored: no fonts, cMaps or wasm)
-  assert.deepEqual(readdirSync(dir).sort(), ["LICENSE", "README.md", "pdf.min.mjs", "pdf.worker.min.mjs", "provenance.json"]);
+  // (only these files and their notes are vendored: no standard fonts (GPL-2.0 Liberation among them), ICC profiles, or
+  // other wasm)
+  assert.deepEqual(readdirSync(dir).sort(), ["LICENSE", "README.md", "cmaps", "pdf.min.mjs", "pdf.worker.min.mjs", "provenance.json", "wasm"]);
+  assert.deepEqual(readdirSync(join(dir, "wasm")).sort(), WASM);
   // (the display layer's own version, and its license header)
   for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {
     const text = read(f).toString();
@@ -44,11 +49,13 @@ test("the license is Apache-2.0, and it reaches the package notices", () => {
   const notice = readFileSync(join(root, "NOTICE.md"), "utf8");
   assert.ok(notice.includes(`\n### PDF.js ${VERSION} (Apache-2.0)\n`), "NOTICE.md has its section");
   const gen = readFileSync(join(root, "scripts/third-party-notices.mjs"), "utf8");
-  assert.match(gen, /pdfjs: \(\) => section\("PDF\.js"\) \+ "\\n\\n" \+ readFileSync\(join\(root, "web\/vendor\/pdfjs\/LICENSE"\)/);
+  assert.match(gen, /pdfjs: \(\) => section\("PDF\.js"\) \+ "\\n\\n" \+ \["LICENSE", "cmaps\/LICENSE", "wasm\/LICENSE_OPENJPEG", "wasm\/LICENSE_PDFJS_OPENJPEG", "wasm\/LICENSE_JBIG2", "wasm\/LICENSE_PDFJS_JBIG2"\]/);
+  assert.match(read("cmaps/LICENSE").toString(), /Copyright 1990-2009 Adobe Systems Incorporated/);
+  assert.match(read("wasm/LICENSE_OPENJPEG").toString(), /2-clauses\s+\* BSD License/);
   assert.match(gen, /file: "packages\/sagebrush\/THIRD-PARTY-NOTICES\.txt"[^\n]*"pdfjs"/);
   // (no dependency on the package: the vendored files are the only copy)
   for (const f of ["package.json", "pnpm-lock.yaml"]) assert.ok(!readFileSync(join(root, f), "utf8").includes("pdfjs-dist"), `${f} doesn't name pdfjs-dist`);
 });
 test("no local path in the vendored files", () => {
-  for (const f of readdirSync(dir)) assert.doesNotMatch(read(f).toString(), /[/](?:scratch|home)[/]/, f);
+  for (const f of [...readdirSync(dir).filter((f) => f !== "cmaps" && f !== "wasm"), "cmaps/LICENSE", ...readdirSync(join(dir, "wasm")).map((f) => "wasm/" + f)]) assert.doesNotMatch(read(f).toString("latin1"), /[/](?:scratch|home)[/]/, f);
 });
