@@ -136,7 +136,10 @@ const MIT_TEXT = readFileSync(join(root, "LICENSE-MIT"), "utf8").replace(/^Copyr
 const APACHE_TEXT = readFileSync(join(root, "LICENSE-APACHE"), "utf8").trim();
 function licenseTexts(p) {
   const dir = dirname(p.manifest_path);
-  return readdirSync(dir).filter((f) => LICENSE_FILE.test(f) && !/\.(rs|toml|json)$/.test(f)).sort().map((f) => [f, readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim()]);
+  const own = (d) => readdirSync(d).filter((f) => LICENSE_FILE.test(f) && !/\.(rs|toml|json)$/.test(f)).sort().map((f) => [f, readFileSync(join(d, f), "utf8").replace(/\r\n/g, "\n").trim()]);
+  // (the vendored dashu crates: the copied repository's own license files sit in engine/dashu, above the crates)
+  const vendored = /\/engine\/dashu\/[^/]+\/Cargo\.toml$/.test(p.manifest_path) ? own(dirname(dir)).map(([f, t]) => [`dashu ${f}`, t]) : [];
+  return [...own(dir), ...vendored];
 }
 
 // what must never be linked into a package: the FLINT bindings and the

@@ -201,14 +201,15 @@ export const TEST_ONLY = ["flint", "oracle"];
 const vendoredOf = (premises) => premises?.vendored ?? {};
 export const vendoredFile = (f, vendored) => Object.keys(vendored ?? {}).some((d) => f.startsWith(d + "/"));
 const vendoredCrates = (vendored) => Object.values(vendored ?? {}).flatMap((v) => Object.entries(v.crates ?? {}).map(([name, c]) => ({ name, ...c })));
-export function vendoredErrors(files, read, vendored) {
+export function vendoredErrors(files, readBytes, vendored) {
   const errors = [];
   for (const [dir, pin] of Object.entries(vendored ?? {})) {
     if (!/^engine\/[A-Za-z0-9_-]+$/.test(dir)) { errors.push(`premise vendored: "${dir}" is not a directory directly under engine/`); continue; }
     const own = files.filter((f) => f.startsWith(dir + "/")).sort();
     if (!own.length) { errors.push(`${dir}: a pinned vendored directory not found`); continue; }
     const h = createHash("sha256");
-    for (const f of own) h.update(f + "\0" + read(f) + "\0");
+    // (raw bytes: a binary file's edit moves the pin, which text decoding could hide)
+    for (const f of own) { h.update(f + "\0"); h.update(readBytes(f)); h.update("\0"); }
     const d = h.digest("hex");
     if (d !== pin.sha256) errors.push(`${dir}: the vendored crates changed (sha256 ${d}): update the premise's pin in the same change and list every unsafe line it adds or changes for review`);
     const crates = Object.entries(pin.crates ?? {});
@@ -366,7 +367,7 @@ function reexportErrors(rel, toks) {
   return errors;
 }
 
-export function scan(files = tracked(), read = (f) => readFileSync(join(ROOT, f), "utf8"), premises = null) {
+export function scan(files = tracked(), read = (f) => readFileSync(join(ROOT, f), "utf8"), premises = null, readBytes = (f) => readFileSync(join(ROOT, f))) {
   const errors = [], found = [];
   const vendored = vendoredOf(premises);
   for (const f of files.filter((f) => f.startsWith("engine/") && f.endsWith(".rs") && !vendoredFile(f, vendored))) {
@@ -379,7 +380,7 @@ export function scan(files = tracked(), read = (f) => readFileSync(join(ROOT, f)
   if (!files.includes("engine/Cargo.toml")) return { errors: [...errors, "engine/Cargo.toml missing"], found };
   const model = workspaceModel(files, read, premises?.verified_toolchain, premises?.external_git_sources, vendored);
   errors.push(...model.errors);
-  errors.push(...vendoredErrors(files, read, vendored));
+  errors.push(...vendoredErrors(files, readBytes, vendored));
   errors.push(...overrideErrors(files, read));
   // build scripts: exactly the pinned ones, byte for byte (a build script can generate code: #234 r2 U1)
   const pinnedBuild = premises?.build_scripts ?? {};
@@ -449,7 +450,9 @@ export function compilerSites(jsonTexts, found, root = ROOT, vendored = {}) {
       // registry path there would be an external macro's expansion landing in our code: never ignored)
       const base = root.replace(/\/$/, "");
       // (a vendored crate compiling its own code: outside the boundary, as the git dependency it replaced)
-      const dep = /^(registry|git|sparse)\+/.test(m.package_id ?? "") || vendoredCrates(vendored).some((c) => (m.package_id ?? "").startsWith(`path+file://${base}/${c.dir}#`));
+      // (cargo's package id is a URL: a path with a space or another reserved character arrives percent-encoded)
+      const pid = (() => { try { return decodeURIComponent(m.package_id ?? ""); } catch { return m.package_id ?? ""; } })();
+      const dep = /^(registry|git|sparse)\+/.test(m.package_id ?? "") || vendoredCrates(vendored).some((c) => pid.startsWith(`path+file://${base}/${c.dir}#`));
       const sp = m.message.spans.find((s) => s.is_primary) ?? m.message.spans[0];
       if (dep) continue;
       if (!sp || !sp.file_name || !(sp.line_start > 0)) { errors.push(`an unsafe_code report in ${m.package_id ?? "a local package"} with no usable location (${m.message.message})`); continue; }
