@@ -644,7 +644,7 @@ export class Emitter {
     const f = e.func;
     // (eval's and exec's globals and locals may be given by name, as CPython 3.13's; any other keyword, or one
     // given twice, is the builtin's to refuse)
-    const byName = f.k === "Name" && (f.id === "eval" || f.id === "exec") && e.keywords.every((k) => (k.arg === "globals" || k.arg === "locals") && k.arg !== null);
+    const byName = f.k === "Name" && (f.id === "eval" || f.id === "exec") && e.keywords.every((k) => k.arg === "globals" || k.arg === "locals" || (k.arg === "closure" && f.id === "exec"));
     if (f.k !== "Name" || (e.keywords.length !== 0 && !byName) || e.args.some((a) => a.k === "Starred")) return null;
     const names = ["globals", "locals", "vars", "dir", "eval", "exec"];
     const r = resolve(this.fn.scope, f.id);
@@ -674,11 +674,11 @@ export class Emitter {
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
     for (const k of e.keywords) {
-      const at = k.arg === "globals" ? 1 : 2;
+      const at = k.arg === "globals" ? 1 : k.arg === "locals" ? 2 : 3;
       if (slots[at] !== undefined) return null;
       slots[at] = k.value;
     }
-    if (slots.length > 3) return null;
+    if (e.args.length > 3 || slots.length > 4) return null;
     // (evaluated in the order written, the positional ones then the keywords, each into a temporary when keywords
     // put them out of the call's order)
     const written = [...e.args, ...e.keywords.map((k) => k.value)].map((a) => [a, this.ex(a), e.keywords.length ? this.temp() : ""] as const);
@@ -688,10 +688,11 @@ export class Emitter {
       const w = written.find(([x]) => x === a)!;
       return e.keywords.length ? w[2] : w[1];
     });
-    const callerLocals = slots[1] === undefined && slots[2] === undefined && scope.kind !== "module" ? localsExpr() : "null";
+    // (the caller's locals, made only if the globals and locals given are None: a function the runtime calls)
+    const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B))`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the

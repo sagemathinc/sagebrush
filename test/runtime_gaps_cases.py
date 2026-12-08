@@ -143,3 +143,128 @@ for cls, kw in [(NameError, "nm"), (NameError, "nam"), (NameError, "naem"), (Nam
         cls("m", **{kw: 1})
     except TypeError as e:
         print(e)
+
+# ---- review round 1: eval and exec's argument order, None namespaces, closure=None (in a class body and a function)
+cases = ['eval(foo=1)', 'exec(foo=1)', 'exec("pass", {}, foo=1, globals={})', 'exec(1, {}, {}, {}, closure=None)', 'eval("1", {}, {}, {}, foo=1)', 'exec(compile("pass", "", "exec"), closure=())', 'exec("pass", globals=[], closure=())', 'exec("pass", {}, [], closure=())', 'exec("pass", closure=5)', 'eval("1", globals=None, foo=1)', 'exec("x=1", {}, {}, {})', 'eval("1", {}, {}, {})', 'exec("pass", [], [])']
+for c in cases:
+    try:
+        eval(c); print(c, '-> ok')
+    except Exception as e:
+        print(c, '->', type(e).__name__, e)
+def f():
+    a = 7
+    return eval('a', globals=None), eval('a', locals=None), eval('a', None, None), eval('a', None)
+print(f())
+class C:
+    x = 4
+    exec('y=x+1', closure=None)
+print(C.y)
+def g():
+    exec('result=5', closure=None)
+    return 'result' in globals()
+print(g())
+def h():
+    loc = {}
+    exec('z = 3', globals(), loc, closure=None)
+    return loc
+print(h())
+
+# ---- class-body exec and locals(): the class's own namespace
+class LC:
+    x = 4
+    exec("y=x+1")
+    exec("w=x*2", closure=None)
+    locals()["v"] = 9
+    ll = locals()
+    zz = 1
+    print(sorted(k for k in ll if not k.startswith("__")))
+print(LC.y, LC.w, LC.v)
+
+# ---- __bases__: CPython's layout rules (deallocator, added slots), the tuple kept, a metaclass's mro()
+def t(label, f):
+    try:
+        f(); print(label, "ok")
+    except Exception as e:
+        print(label, type(e).__name__, e)
+class A: pass
+class B: pass
+t("plain A<-B", lambda: setattr(A, "__bases__", (B,)))
+class AL(list): pass
+class CL(AL): pass
+t("CL<-list", lambda: setattr(CL, "__bases__", (list,)))
+t("CL<-(AL,dict)", lambda: setattr(CL, "__bases__", (AL, dict)))
+class S0:
+    __slots__ = ()
+class D0: pass
+class CS(S0): pass
+t("CS<-D0", lambda: setattr(CS, "__bases__", (D0,)))
+class SA:
+    __slots__ = ("x",)
+class SB:
+    __slots__ = ("x",)
+class CA(SA): pass
+c = CA(); c.x = 7
+t("CA<-SB", lambda: setattr(CA, "__bases__", (SB,)))
+print(c.x, isinstance(c, SB))
+class P1: pass
+class P2: pass
+class Q(P1): pass
+class T(tuple): pass
+tt = T((P2,))
+t("tuple subclass", lambda: setattr(Q, "__bases__", tt))
+print(Q.__bases__ is tt, Q.__bases__ is Q.__bases__)
+e = (P1,); Q.__bases__ = e; print(Q.__bases__ is e)
+class MM(type):
+    def mro(cls):
+        if any(b.__name__ == "R2" for b in cls.__bases__):
+            raise RuntimeError("reject new base")
+        return super().mro()
+class R1: pass
+class R2: pass
+class RC(R1, metaclass=MM): pass
+t("meta reject", lambda: setattr(RC, "__bases__", (R2,)))
+print(RC.__bases__, RC.__mro__)
+class X1: pass
+class X2(X1): pass
+class X3(X2): pass
+t("X2<-object", lambda: setattr(X2, "__bases__", (object,)))
+print(X3.__mro__)
+class I1(int): pass
+class I2(int): pass
+class IC(I1): pass
+t("IC<-I2", lambda: setattr(IC, "__bases__", (I2,)))
+t("IC<-int", lambda: setattr(IC, "__bases__", (int,)))
+
+# ---- exception members set in their slots, reset on __init__; a slot wrapper's errors; the hint over UTF-8
+def t(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, e)
+class NS(NameError):
+    def __setattr__(self, k, v):
+        raise RuntimeError("no setattr")
+t("setattr bypass", lambda: NS("m", name="x").name)
+class E(AttributeError):
+    name = "class-name"
+    obj = "class-obj"
+t("shadow", lambda: (lambda e: (e.name, e.obj))(E("m", name="keyword-name", obj=5)))
+def reinit():
+    e = AttributeError("old", name="original", obj=3); e.__init__("new"); return (e.args, e.name, e.obj)
+t("reinit", reinit)
+def badinit():
+    e = NameError("old", name="x")
+    try:
+        e.__init__("new", nme=1)
+    except TypeError as er:
+        print(" ", er)
+    return (e.args, e.name)
+t("bad reinit", badinit)
+t("wrong receiver", lambda: NameError.__init__(ValueError(), "msg", name="x"))
+t("self by name", lambda: NameError.__init__(self=NameError(), name="x"))
+t("no args", lambda: NameError.__init__())
+t("wrong receiver pos", lambda: AttributeError.__init__(KeyError(), "m"))
+t("unicode kw", lambda: AttributeError(**{"oḃj": 3}))
+t("kw ok", lambda: (lambda e: (e.args, e.name, e.obj))(AttributeError("m", obj=1)))
+t("nm", lambda: NameError("m", nm=1))
+t("nam", lambda: NameError("m", nam=1))
