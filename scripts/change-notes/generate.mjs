@@ -10,10 +10,12 @@
 //   options: --runner codex|claude (default codex), --model NAME, --private FILE (names never to show, one a line,
 //            kept outside the repository), --repo OWNER/NAME (default sagemathinc/sagebrush)
 //
-// A run is a fresh model session with no tools and no memory of the others (codex: read-only sandbox in an empty
-// directory, nothing persisted; claude: -p, no session kept).  Its token use is recorded per note, for the cost.
+// A run is a fresh model session with no tools and no memory of the others (codex: the user's config not loaded, its
+// shell, apps, plugins, browser, images and web search turned off, a read-only sandbox in an empty directory, nothing
+// persisted; claude: -p with --tools "", no session kept).  A run that fails is that note's failure, not the batch's.  Its token use is recorded per note, for the cost.
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { stdout } from "node:process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeNote, newestMerged } from "./notes.mjs";
@@ -25,7 +27,9 @@ const repo = opt("--repo", "sagemathinc/sagebrush");
 const runner = opt("--runner", "codex");
 const model = opt("--model");
 const out = opt("--out");
-const extra = opt("--private") && existsSync(opt("--private")) ? readFileSync(opt("--private"), "utf8").split("\n").map((s) => s.trim()).filter(Boolean) : [];
+const privateFile = opt("--private");
+if (privateFile && !existsSync(privateFile)) throw new Error("--private: no such file (refusing to run without the private names)");
+const extra = privateFile ? readFileSync(privateFile, "utf8").split("\n").map((s) => s.trim()).filter(Boolean) : [];
 if (!["codex", "claude"].includes(runner)) throw new Error(`--runner codex or claude, not ${runner}`);
 
 const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
@@ -39,7 +43,7 @@ function readPr(n) {
     files.push(...f.map((x) => ({ filename: x.filename, additions: x.additions, deletions: x.deletions })));
     if (f.length < 100) break;
   }
-  return { number: p.number, title: p.title, body: p.body ?? "", merged_at: p.merged_at, merge_sha: p.merge_commit_sha, files };
+  return { number: p.number, title: p.title, body: p.body ?? "", merged_at: p.merged_at, merge_sha: p.merge_commit_sha, files, filesCapped: files.length >= 300 };
 }
 
 /** One fresh model run: its answer's text, and its token use (added into `usage`). */
@@ -49,7 +53,8 @@ function askWith(usage) {
     try {
       if (runner === "codex") {
         const last = join(dir, "last.txt");
-        const r = spawnSync("codex", ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-C", dir, "--json", "-o", last, ...(model ? ["-m", model] : []), "-"],
+        const off = ["shell_tool", "unified_exec", "apps", "plugins", "multi_agent", "browser_use", "computer_use", "image_generation", "view_image", "hooks", "skill_search"].flatMap((f) => ["--disable", f]);
+        const r = spawnSync("codex", ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", ...off, "-c", "web_search=disabled", "-s", "read-only", "-C", dir, "--json", "-o", last, ...(model ? ["-m", model] : []), "-"],
           { input: text, encoding: "utf8", timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });
         for (const line of (r.stdout ?? "").split("\n")) {
           try {
@@ -58,14 +63,16 @@ function askWith(usage) {
             if (ev.type === "turn.completed" && u) for (const k of ["input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens"]) usage[k] = (usage[k] ?? 0) + (u[k] ?? 0);
           } catch {}
         }
+        if (r.error || r.status !== 0) throw new Error(`codex exited ${r.status ?? r.error?.code}`);
         return existsSync(last) ? readFileSync(last, "utf8") : "";
       }
-      const r = spawnSync("claude", ["-p", "--output-format", "json", "--no-session-persistence", ...(model ? ["--model", model] : [])],
+      const r = spawnSync("claude", ["-p", "--output-format", "json", "--no-session-persistence", "--tools", "", ...(model ? ["--model", model] : [])],
         { input: text, encoding: "utf8", timeout: 300_000, cwd: dir, maxBuffer: 64 * 1024 * 1024 });
+      if (r.error || r.status !== 0) throw new Error(`claude exited ${r.status ?? r.error?.code}`);
       const j = JSON.parse(r.stdout || "{}");
       for (const k of ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"]) usage[k] = (usage[k] ?? 0) + (j.usage?.[k] ?? 0);
       usage.cost_usd = (usage.cost_usd ?? 0) + (j.total_cost_usd ?? 0);
-      if (j.is_error) throw new Error(`claude: ${j.result}`);
+      if (j.is_error) throw new Error("claude: an error result");
       return j.result ?? "";
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -78,12 +85,18 @@ const prs = input ? JSON.parse(readFileSync(input, "utf8")) : (opt("--sample") ?
 if (!prs.length) throw new Error("give --pr N, --sample N or --input FILE");
 if (args.includes("--fetch-only")) {
   const read = prs.map(readPr).filter((p) => p.merged_at);
-  writeFileSync(out ?? "/dev/stdout", JSON.stringify(read, null, 1) + "\n");
+  const text = JSON.stringify(read, null, 1) + "\n";
+  if (out) writeFileSync(out, text);
+  else stdout.write(text);
+  process.exitCode = 0;
+  await new Promise((r) => stdout.write("", r));
   process.exit(0);
 }
 if (out) writeFileSync(out, "");
 for (const item of prs) {
-  const pr = typeof item === "object" ? item : readPr(item);
+  let pr;
+  try { pr = typeof item === "object" ? item : readPr(item); }
+  catch { console.error(`#${item}: could not be read, skipped`); process.exitCode = 1; continue; }
   const n = pr.number;
   if (!pr.merged_at) { console.error(`#${n}: not merged, skipped`); continue; }
   const usage = {};

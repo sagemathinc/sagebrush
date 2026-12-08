@@ -2,8 +2,8 @@
 // Change notes' contract (scripts/change-notes/notes.mjs): the fixed tags, a note's shape, the hygiene gate that keeps
 // people, review words and customers' code names out, the author's "## For users" section, the answer parser and the
 // retry-then-fallback order, with a model stubbed (no network, no model run).
-//   node scripts/change-notes/test-notes.mjs
-import { TAGS, validate, gate, forUsers, parseAnswer, makeNote, fallback, prompt, newestMerged } from "./notes.mjs";
+//   node scripts/test-change-notes.mjs
+import { TAGS, LIMITS, validate, gate, forUsers, parseAnswer, makeNote, fallback, prompt, newestMerged, sentences } from "./change-notes/notes.mjs";
 
 let checks = 0;
 const fails = [];
@@ -15,33 +15,54 @@ ok(validate(good).length === 0, "a good note passes: " + validate(good));
 ok(validate({ ...good, headline: "one two three four five six seven eight nine ten eleven twelve thirteen" }).some((p) => /12 words/.test(p)), "a headline of 13 words is refused");
 ok(validate({ ...good, summary: "One. Two. Three. Four." }).some((p) => /3 sentences/.test(p)), "a summary of 4 sentences is refused");
 ok(validate({ ...good, summary: "np.linalg.solve(a, b) works for stacks. Done." }).length === 0, "a dotted name isn't a sentence break");
-ok(validate({ ...good, tags: ["sage", "fancy"] }).some((p) => /fancy/.test(p)), "a tag off the list is refused");
+ok(validate({ ...good, tags: ["sage", "fancy"] }).some((p) => /1 tag not in the list/.test(p)), "a tag off the list is refused");
 ok(validate({ ...good, tags: [] }).length > 0 && validate({ ...good, tags: ["a", "b", "c", "d", "e"].map(() => "new") }).length > 0, "no tags, or too many or repeated, refused");
 ok(validate({ ...good, audience: "everyone" }).length > 0, "an audience other than user or internal is refused");
 ok(validate({ headline: "Internal change", summary: "", tags: ["internal"], audience: "internal" }).length === 0 && validate(fallback()).length === 0, "the internal fallback passes");
 ok(validate({ ...good, tags: ["internal"] }).length > 0 && validate({ ...good, audience: "internal" }).length > 0, "internal goes with the internal tag, and only with it");
+
+// the exact list, the caps, the field types (nothing coerced) and the problems never repeating the note's text
+ok(TAGS.join() === "python,numpy,scipy,pandas,plotting,sage,magma,matlab,r,latex,notebooks,editor,boards,files,terminal,cli,agents,gpu,accounts,sharing,performance,fix,new,docs,internal", "the tag list, exactly");
+ok(validate({ ...good, headline: "x".repeat(LIMITS.headlineChars + 1) }).some((p) => /characters/.test(p)), "the headline's character cap");
+ok(validate({ ...good, summary: "y".repeat(LIMITS.summaryChars + 1) }).some((p) => /characters/.test(p)), "the summary's character cap");
+ok(validate({ ...good, tags: ["sage", "sage"] }).some((p) => /repeated/.test(p)), "a repeated tag");
+ok(validate({ ...good, tags: ["sage", "new", "fix", "files", "docs", "r"].slice(0, LIMITS.tags + 1) }).some((p) => /more than/.test(p)), "one tag over the cap");
+ok(!validate({ ...good, tags: ["secret-project-name"] }).join().includes("secret"), "a bad tag's value isn't repeated in the problem");
+for (const [bad, what] of [[{ ...good, headline: 7 }, "a number headline"], [{ ...good, summary: ["a"] }, "a list summary"], [{ ...good, tags: [1] }, "a number tag"],
+  [{ ...good, tags: "sage" }, "tags as a string"], [{ ...good, headline: "Two\rlines" }, "a headline with a line break"], [{ ...good, headline: "Ends with a stop." }, "a headline's full stop"]]) {
+  ok(validate(bad).length > 0, `refused: ${what}`);
+}
+ok(sentences("Use `np.linalg.solve(a. b)` now. Then `x.y`.") === 2 && sentences("") === 0, "inline code isn't counted for sentences");
 
 // the gate: each kind of word it keeps out
 // (the handle and the path are put together here, so this file holds neither: the repository's public-text check)
 const handle = "@sagebrush-" + "tes" + "ts5", agent = "tes" + "ts5", path = "/ho" + "me/user/x";
 for (const [text, what] of [["Reviewed by " + handle, "handle"], ["Thanks to " + agent + " for the check", "agent"], ["Codex found it", "codex"],
   ["After the final round", "round"], ["A carry from the earlier head", "carry"], ["The SIZE lane passed", "lane"], ["SEC CLEAR", "verdict"],
-  ["For the Q4L-R course", "code name"], ["Fixes K9T labs", "code name"], ["See PR #6339", "pr"], ["In " + path, "path"]]) {
+  ["For the Q4L-R course", "code name"], ["Fixes K9T labs", "code name"], ["See PR #6339", "pr"], ["In " + path, "path"],
+  ["Fixed after CI failed", "CI"], ["Found in code review", "review"], ["Thanks @9lives", "a digit-led handle"], ["Carry over from the earlier check", "carry"]]) {
   ok(gate({ headline: "x", summary: text }).length > 0, `the gate keeps out ${what}: ${JSON.stringify(text)}`);
 }
 ok(gate(good).length === 0, "an ordinary note passes the gate");
 ok(gate({ headline: "Fix for Acme University's course", summary: "" }, ["Acme University"]).length > 0, "a private name, given from outside the repository, is kept out");
 ok(gate({ headline: "Lists display carrying their names", summary: "The clear button is back." }).length === 0, "ordinary words that contain a banned one (carrying, clear) pass");
+ok(gate({ headline: "Carry units through matrix products", summary: "Units carry over to the result, and 1/2 stays exact." }).length === 0, "carry in its ordinary sense, and a fraction, pass");
+ok(fallback(["Internal change"]).headline !== "Internal change" && gate(fallback(["Internal change"]), ["Internal change"]).length === 0, "the fallback itself passes the gate, even when a private name matches its first wording");
 
 // the author's own note
 const body = "Some text.\n\n## For users\nPreview a PDF in the Files panel\nClick a .pdf to see its pages; zoom with + and -.\nTags: files, new\n\n## Checked\nstuff";
 const own = forUsers(body);
 ok(own && own.headline === "Preview a PDF in the Files panel" && own.summary === "Click a .pdf to see its pages; zoom with + and -." && own.tags.join() === "files,new" && own.audience === "user", "## For users: headline, summary, tags: " + JSON.stringify(own));
 ok(forUsers("no section here") === null && forUsers("## For users\n\n## Next") === null, "no section, or an empty one: none");
+ok(forUsers("```\n## For users\nNot this\n```\ntext") === null, "a heading inside a fenced block isn't the section");
+const closed = forUsers("## For users ##\nA headline\nIts summary.\n### Detail\nmore.\n# Top\nnot this");
+ok(closed && closed.headline === "A headline" && closed.summary === "Its summary. ### Detail more.", "closing hashes accepted; ends at a level-1 heading: " + JSON.stringify(closed));
 
 // the answer parser
 ok(parseAnswer('Sure! {"headline": "A", "summary": "B.", "tags": ["fix"], "audience": "user"} hope it helps')?.headline === "A", "the JSON object inside an answer");
 ok(parseAnswer("no json here") === null, "no JSON: null");
+ok(parseAnswer('{"a": "}"} then {"headline": "B"}')?.a === "}" && parseAnswer('{bad} {"headline": "C"}')?.headline === "C", "braces inside strings; a candidate that doesn't parse is passed over");
+const t0 = Date.now(); parseAnswer("{".repeat(20000) + "}".repeat(10)); ok(Date.now() - t0 < 2000, "many unclosed braces: read quickly, not once per pair");
 
 // the order: for-users, then the model, retried once with what was wrong, then the fallback
 const pr = { number: 1, title: "t", body: "b", merged_at: "2026-12-08T00:00:00Z", files: [{ filename: "web/x.ts", additions: 3, deletions: 1 }] };
@@ -61,6 +82,11 @@ ok(r.source === "for-users" && ask.seen.length === 0, "an author's section is us
 ask = answers(JSON.stringify(good));
 r = await makeNote({ ...pr, body: "## For users\nFixed after the SEC review\nsomething." }, ask);
 ok(r.source === "model" && r.refused.length === 1 && /for-users/.test(r.refused[0]), "an author's section the gate refuses: the model writes the note");
+const many = { ...pr, body: "z".repeat(7000), files: Array.from({ length: 70 }, (_, i) => ({ filename: `f${i}`, additions: 1, deletions: 0 })) };
+ok(/and 10 more files/.test(prompt(many)) && /goes on for 1000 more characters/.test(prompt(many)), "what was cut from the prompt is said");
+ask = async () => { throw new Error("boom"); };
+r = await makeNote(pr, ask);
+ok(r.source === "fallback" && r.refused.every((x) => /model run failed/.test(x)), "a model run that throws: the fallback, the batch goes on");
 ok(/web\/x\.ts \(\+3 -1\)/.test(prompt(pr)) && !/diff --git/.test(prompt(pr)), "the prompt has the changed files' names and counts, no diff");
 ok(/a board is Sagebrush's notebook-style page/.test(prompt(pr)) && /"paused"/.test(prompt(pr)), "the prompt's glossary: boards, a board's paused code, the internal words");
 

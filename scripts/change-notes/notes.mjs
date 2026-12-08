@@ -16,48 +16,58 @@ export const LIMITS = { headlineWords: 12, headlineChars: 100, summaryChars: 450
 // (words that belong to how Sagebrush is built and reviewed, never to a note: agents and reviewers by name or handle,
 // review vocabulary, and the code names of customers; plus the repository's own public-text pattern)
 const BANNED = [
-  [/@[a-z][\w-]*/i, "an @handle"],
+  [/@[a-z0-9][\w-]*/i, "an @handle"],
   [/\bsagebrush-(?:[a-z]+-)?(?:tests|sec|cx|astra|daybreak|gpu|math|sage|python|rlead|queue|board|land|cli|latex|fleet|space|macapp|agents-ui|numeric-lead|copy|cocalc)\d*\b/i, "an agent's name"],
   [/\b(?:tests|sec|cx|astra|daybreak|grader|gpu|math)\d+\b/i, "an agent's name"],
   [/\b(?:codex|rlead|numeric-lead)\b/i, "a reviewer's name"],
   [/\bround (?:[12]|one|two)\b|\bfinal round\b/i, "review rounds"],
-  [/\bcarr(?:y|ies|ied)\b/i, "a review carry"],
+  [/\bcarr(?:y|ies|ied)\b(?=\s+(?:from|at|check|over from|for the (?:review|head)))|\bcarry[- ]check\b/i, "a review carry"],
   [/\blanes?\b/i, "a review lane"],
   [/\b(?:SEC|TESTS|HOLD|CLEAR)\b/, "review verdicts"],
   [/\b(?:Q4L|K9T)(?:-[A-Z0-9]+)?\b/i, "a customer's code name"],
   [/\bthis PR\b|\bpull request\b|\bPR #?\d+/i, "talk of pull requests"],
+  [/\bCI\b|\bcode review\b|\breviewers?\b/i, "talk of CI or review"],
+  [/(?:^|[\s(`'"])\/[A-Za-z0-9._-]+\/[A-Za-z0-9._\/-]*/, "an absolute path"],
   [new RegExp(PUBLIC_TEXT, "i"), "a path or name the repository never shows"],
 ];
 
-/** Problems with a note's shape, by the contract above; [] when it is good. */
+/** Problems with a note's shape, by the contract above; [] when it is good.  A problem never repeats the note's own
+ * text (it is logged, and fed back to the model). */
 export function validate(note) {
   const p = [];
-  if (!note || typeof note !== "object") return ["not an object"];
+  if (!note || typeof note !== "object" || Array.isArray(note)) return ["not an object"];
   const { headline, summary, tags, audience } = note;
   if (audience !== "user" && audience !== "internal") p.push(`audience must be "user" or "internal"`);
-  if (typeof headline !== "string" || !headline.trim()) p.push("no headline");
+  if (typeof headline !== "string" || !headline.trim()) p.push("no headline (a string)");
   else {
-    if (/\n/.test(headline)) p.push("the headline is more than one line");
+    if (/[\r\n]/.test(headline)) p.push("the headline is more than one line");
     if (headline.trim().split(/\s+/).length > LIMITS.headlineWords) p.push(`the headline is over ${LIMITS.headlineWords} words`);
     if (headline.length > LIMITS.headlineChars) p.push(`the headline is over ${LIMITS.headlineChars} characters`);
+    if (/\.\s*$/.test(headline)) p.push("the headline ends with a full stop");
   }
-  if (typeof summary !== "string" || (audience === "user" && !summary.trim())) p.push("no summary");
+  if (typeof summary !== "string" || (audience === "user" && !summary.trim())) p.push("no summary (a string)");
   else {
     if (summary.length > LIMITS.summaryChars) p.push(`the summary is over ${LIMITS.summaryChars} characters`);
-    // (sentences: a full stop, question or exclamation mark followed by a space and a capital; code keeps its dots)
-    const sentences = summary.split(/(?<=[.!?])\s+(?=[A-Z])/).filter((s) => s.trim()).length;
-    if (sentences > LIMITS.summarySentences) p.push(`the summary is over ${LIMITS.summarySentences} sentences`);
+    if (sentences(summary) > LIMITS.summarySentences) p.push(`the summary is over ${LIMITS.summarySentences} sentences`);
   }
-  if (!Array.isArray(tags) || !tags.length) p.push("no tags");
+  if (!Array.isArray(tags) || !tags.length) p.push("no tags (a list)");
+  else if (!tags.every((t) => typeof t === "string")) p.push("a tag that isn't a string");
   else {
-    const bad = tags.filter((t) => !TAGS.includes(t));
-    if (bad.length) p.push(`tags not in the list: ${bad.join(", ")}`);
+    const bad = tags.filter((t) => !TAGS.includes(t)).length;
+    if (bad) p.push(`${bad} tag${bad === 1 ? "" : "s"} not in the list`);
     if (tags.length > LIMITS.tags) p.push(`more than ${LIMITS.tags} tags`);
     if (new Set(tags).size !== tags.length) p.push("a tag repeated");
     if (audience === "internal" && !tags.includes("internal")) p.push('an internal note carries the "internal" tag');
     if (audience === "user" && tags.includes("internal")) p.push('a note for users doesn\'t carry "internal"');
   }
   return p;
+}
+
+/** How many sentences: inline code counted as one word (its dots aren't full stops), then each full stop, question
+ * or exclamation mark followed by a space or the end. */
+export function sentences(text) {
+  const t = text.replace(/`[^`]*`/g, "x").trim();
+  return t ? t.split(/(?<=[.!?])\s+(?=\S)/).length : 0;
 }
 
 /** The hygiene gate: what in the note's words must never be shown (and `extra`, names kept outside the repository);
@@ -70,30 +80,50 @@ export function gate(note, extra = []) {
   return [...new Set(found)];
 }
 
-/** The note when nothing better passes: an internal change, said as such. */
-export const fallback = () => ({ headline: "Internal change", summary: "", tags: ["internal"], audience: "internal" });
+/** The note when nothing better passes: an internal change, said as such (the first wording the gate lets through). */
+export function fallback(extra = []) {
+  for (const headline of ["Internal change", "Internal update", "Maintenance"]) {
+    const note = { headline, summary: "", tags: ["internal"], audience: "internal" };
+    if (!gate(note, extra).length) return note;
+  }
+  return { headline: "Update", summary: "", tags: ["internal"], audience: "internal" };
+}
 
-/** An author's own note: the body's "## For users" section, its first line the headline, the rest the summary, and a
- * line "Tags: a, b" its tags (else "new").  Null without the section, or with nothing in it. */
+/** An author's own note: the body's "## For users" section (a level-2 heading, closing hashes allowed, never one inside
+ * a fenced code block), up to the next heading of level 1 or 2; its first line the headline, the rest the summary, and
+ * a line "Tags: a, b" its tags (else "new").  Null without the section, or with nothing in it. */
 export function forUsers(body) {
-  const m = /^##\s+For users\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(body ?? "");
-  if (!m) return null;
-  const lines = m[1].split("\n").map((l) => l.trim()).filter(Boolean);
-  if (!lines.length) return null;
+  const lines = String(body ?? "").split(/\r?\n/);
+  let fence = null, start = -1, end = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(l);
+    if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
+    if (fence) continue;
+    const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
+    if (!h) continue;
+    if (start < 0) { if (h[1].length === 2 && /^for users$/i.test(h[2])) start = i + 1; }
+    else if (h[1].length <= 2) { end = i; break; }
+  }
+  if (start < 0) return null;
+  const sec = lines.slice(start, end).map((l) => l.trim()).filter(Boolean);
+  if (!sec.length) return null;
   let tags = ["new"];
   const rest = [];
-  for (const l of lines.slice(1)) {
+  for (const l of sec.slice(1)) {
     const t = /^tags:\s*(.+)$/i.exec(l);
     if (t) tags = t[1].split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
     else rest.push(l);
   }
-  return { headline: lines[0].replace(/^[#*\s]+|[*\s]+$/g, ""), summary: rest.join(" "), tags, audience: "user" };
+  return { headline: sec[0].replace(/^[#*\s]+|[*\s]+$/g, ""), summary: rest.join(" "), tags, audience: "user" };
 }
 
 /** What a model is asked, for one pull request: its title, body and changed files (names and line counts, never the
  * diff), and the note's rules.  The answer is one JSON object. */
 export function prompt(pr, feedback = null) {
-  const files = (pr.files ?? []).slice(0, 60).map((f) => `${f.filename} (+${f.additions} -${f.deletions})`).join("\n");
+  const all = pr.files ?? [];
+  const files = all.slice(0, 60).map((f) => `${f.filename} (+${f.additions} -${f.deletions})`).join("\n") + (all.length > 60 ? `\n(and ${all.length - 60} more files${pr.filesCapped ? ", at least" : ""})` : "");
+  const body = pr.body ?? "";
   return `You write one entry of the public changelog of Sagebrush, a web notebook and command line for Python, SageMath, R, MATLAB, Magma and LaTeX that runs in the browser.
 
 Write the change below for three readers at once: the project's owner, a person on the internet who has never seen Sagebrush's insides, and an AI agent that has just found Sagebrush. Say what a user can now do, or what was fixed, in plain words. A tiny example is welcome when it is cheap (a function name, a short snippet). Technical math and Python terms are fine.
@@ -120,20 +150,28 @@ Files changed:
 ${files || "(none listed)"}
 
 Description (written for the developers; don't copy its wording or its references):
-${(pr.body ?? "").slice(0, 6000)}
+${body.slice(0, 6000)}${body.length > 6000 ? `\n(the description goes on for ${body.length - 6000} more characters)` : ""}
 `;
 }
 
-/** The JSON object in a model's answer (the first {...} that parses), or null. */
+/** The JSON object in a model's answer (the first balanced {...} that parses), or null.  Each candidate is found by
+ * matching braces outside strings, so a long answer is read once per opening brace, not once per pair of braces. */
 export function parseAnswer(text) {
   const s = String(text ?? "");
   for (let i = s.indexOf("{"); i >= 0; i = s.indexOf("{", i + 1)) {
-    for (let j = s.lastIndexOf("}"); j > i; j = s.lastIndexOf("}", j - 1)) {
-      try {
-        const o = JSON.parse(s.slice(i, j + 1));
-        if (o && typeof o === "object" && !Array.isArray(o)) return o;
-      } catch {}
+    let depth = 0, str = false, esc = false, j = i;
+    for (; j < s.length; j++) {
+      const c = s[j];
+      if (str) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') str = false; continue; }
+      if (c === '"') str = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) break;
     }
+    if (j >= s.length) return null;
+    try {
+      const o = JSON.parse(s.slice(i, j + 1));
+      if (o && typeof o === "object" && !Array.isArray(o)) return o;
+    } catch {}
   }
   return null;
 }
@@ -152,14 +190,17 @@ export async function makeNote(pr, ask, extra = []) {
   const refused = ownRefused ?? [];
   let feedback = null;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const answer = parseAnswer(await ask(prompt(pr, feedback)));
-    const note = answer && { headline: String(answer.headline ?? "").trim(), summary: String(answer.summary ?? "").trim(), tags: answer.tags, audience: answer.audience };
-    const problems = note ? [...validate(note), ...gate(note, extra)] : ["no JSON object in the answer"];
+    let answer = null, failed = null;
+    try { answer = parseAnswer(await ask(prompt(pr, feedback))); } catch (e) { failed = "the model run failed"; }
+    // (fields taken as they are: a number or a list where a string belongs is refused, never turned into text)
+    const note = answer && { headline: typeof answer.headline === "string" ? answer.headline.trim() : answer.headline, summary: typeof answer.summary === "string" ? answer.summary.trim() : answer.summary, tags: answer.tags, audience: answer.audience };
+    const shape = note ? validate(note) : [failed ?? "no JSON object in the answer"];
+    const problems = shape.length ? shape : gate(note, extra);
     if (!problems.length) return { note, source: "model", refused };
     refused.push(`model: ${problems.join("; ")}`);
     feedback = problems.join("; ");
   }
-  return { note: fallback(), source: "fallback", refused };
+  return { note: fallback(extra), source: "fallback", refused };
 }
 
 /** The newest n merged pull requests' numbers, newest merge first.  `page(k)` gives page k (from 1) of the repository's
