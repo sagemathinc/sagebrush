@@ -57,10 +57,11 @@ def bundle(sess, v):
     import _memguard
     try:
         if is_df(v):
-            if nrow_of(v) and len(v.data) and _supported(v):
+            # (every shape reserved, an empty one too: no rows, its column names; no columns, its row names)
+            if not len(v.data) or _supported(v):
                 with mem.reserve(0, "character", extra_bytes=_frame_need(v)):
                     return _frame_bundle(v, _opts(sess))
-            return _frame_bundle(v, _opts(sess))
+            return None
         if isinstance(v, RList) and _plain_list(v):
             with mem.reserve(0, "character", extra_bytes=_list_need(v)):
                 return _list_bundle(sess, v)

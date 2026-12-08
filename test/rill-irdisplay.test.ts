@@ -141,3 +141,38 @@ print(json.dumps(res))
   assert.deepEqual([got["frame-150k"].shown, got["frame-150k"].open], [0, 0]);
   assert.deepEqual(got["list-300k"], { status: 0, shown: 0, printed: 247572, err: null, open: 0 });
 });
+
+test("R notebook: an empty frame's bundle is reserved too (its column names, or its row names)", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = `
+import json, _rill, _graphics
+from _rill import mem
+shown = []
+_graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
+_rill.host_shows_figures()
+out = []
+s = _rill.session(); s.write_out = out.append
+names = ["c%d" % i + "x" * 5500 for i in range(8)]
+assert _rill.run_cell("e <- data.frame(" + ",".join(json.dumps(n) + "=integer(0)" for n in names) + ", check.names = FALSE)") == 0
+rows = ["r%d" % i + "x" * 5500 for i in range(60)]
+assert _rill.run_cell("z <- data.frame(x = 1:60, row.names = c(" + ",".join(json.dumps(n) for n in rows) + "))[, FALSE, drop = FALSE]") == 0
+mem.SMALL_BYTES = 0
+res = {}
+for cell in ["e", "z"]:
+    for allow in [1 << 40, 150000]:
+        mem._allowance = lambda a=allow: (a - mem.open_bytes(), None)
+        shown.clear(); out.clear()
+        st = _rill.run_cell(cell)
+        err = _rill.cell_error()
+        res["%s-%d" % (cell, allow)] = [st, len(shown), (err[0] if err else "")[:22], mem.open_bytes()]
+print(json.dumps(res))
+`;
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", src], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got[`e-${2 ** 40}`], [0, 1, "", 0]);
+  assert.deepEqual(got[`z-${2 ** 40}`], [0, 1, "", 0]);
+  // (refused under a small allowance, as print() refuses them: R's error, nothing shown, nothing left reserved)
+  assert.deepEqual(got["e-150000"], [1, 0, "cannot allocate vector", 0]);
+  assert.deepEqual(got["z-150000"], [1, 0, "cannot allocate vector", 0]);
+});
