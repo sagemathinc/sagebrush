@@ -2207,6 +2207,174 @@ print(json.dumps(r))
   });
 });
 
+// packages.py's registry (design/rill.md §5.8), on two synthetic packages: library() imports a package's module only
+// then, attaches its depends first (announced as R announces them), puts its names ahead of base (a global still
+// comes first), writes its startup text (a string or a callable) unless quietly, and registers its S3 methods when it
+// loads; the package's preflight refuses before an argument runs; another session sees none of it
+// (rill-tests/pkgs/test_1.R: the default packages, a missing one and search() against R)
+test("packages: one registry; attach is lazy, ordered, masks base, per session", () => {
+  const got = py(`
+import json, types
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import library, packages
+imported = []
+def module(name, entries, **more):
+    m = types.ModuleType(name)
+    m.ENTRIES = entries
+    for k, v in more.items():
+        setattr(m, k, v)
+    return m
+def loader(m):
+    def load():
+        imported.append(m.__name__)
+        return m
+    return load
+def nchar_(sess, call, args):
+    return RVector("character", ["masked"])
+def twice(sess, call, args):
+    return RVector("double", [2 * args[0][1].data[0]])
+def gate(call, plan):
+    if any(n == "gate" for n, _ in call.args):
+        raise NotSupported("twice(gate)")
+dep = module("_rill._t_dep", {"depfun": nchar_})
+pkg = module("_rill._t_pkg", {"nchar": nchar_, "twice": twice}, OBJECTS={"answer": RVector("double", [42.0])},
+             CHECKS={"twice": gate}, METHODS={"print.tpkg": twice})
+packages.register("tdep", loader(dep), startup="tdep says hello\\n")
+packages.register("tpkg", loader(pkg), depends=("tdep",),
+                  startup=lambda sess: "tpkg sees %s\\n" % ",".join(sess.attached))
+r = {}
+out, err = [], []
+s = Session(out.append, err.append)
+def run(src):
+    out.clear(); err.clear()
+    try:
+        v = None
+        for e in parse(src):
+            v = s.evaluate(e)
+        res = v.data if isinstance(v, RVector) else None
+    except (RError, NotSupported) as e:
+        res = "%s: %s" % (type(e).__name__, getattr(e, "message", str(e)))
+    return ["".join(out), "".join(err), res]
+r["before"] = [imported[:], run('exists("twice")'), run("nchar('abc')")]
+r["library"] = run("library(tpkg)")
+r["imported"] = imported[:]
+r["again"] = run("library(tpkg)")
+r["masked"] = run("nchar('abc')")
+r["value"] = run("answer")
+r["call"] = run("twice(4)")
+r["preflight"] = run("twice(gate = (z <- 1))")
+r["z"] = "z" in s.globals
+r["global-first"] = run("nchar <- function(x) 'mine'; nchar('abc')")
+r["search"] = run("search()")[2][:4]
+r["value-of-library"] = run("x <- library(tdep); x")[2][:3]
+r["exists"] = run('exists("twice")')
+r["method"] = library.s3_method(s, "print", ["other", "tpkg"]) is twice
+r["no-method"] = library.s3_method(s, "format", ["tpkg"])
+s2 = Session(out.append, err.append)
+r["other-session"] = [s2.attached, "twice" in s2.builtins, library.s3_method(s2, "print", ["tpkg"])]
+# (a newer package's function masks an older package's value of the same name, as a value too; and a masking
+# function without formals or a preflight of its own never inherits the masked one's)
+from _rill.args import Closure
+def ninety_nine(sess, call, args):
+    return RVector("double", [99.0])
+def print_y(sess, call, args):
+    return RVector("character", ["print_y " + ",".join(n or "" for n, _ in args)])
+packages.register("tval", loader(module("_rill._t_val", {}, OBJECTS={"foo": RVector("double", [42.0])})))
+packages.register("tfun", loader(module("_rill._t_fun", {"foo": ninety_nine, "print": print_y},
+                                        FORMALS={"print": Closure("y")})))
+s = Session(out.append, err.append)
+run("library(tval)")
+r["value-before"] = run("foo")
+run("library(tfun)")
+r["masking"] = [run("is.function(foo)")[2], run("foo(1)")[2], run("f <- foo; f(1)")[2]]
+r["masking-print"] = run("print(y = 1)")
+# (a function saved before a package masks its name keeps its identity; a package masks base's special forms and
+# values too; with no preflight of its own a masking function runs as given)
+def cat_(sess, call, args):
+    return RVector("character", ["cat " + ",".join(n or "" for n, _ in args)])
+def ifelse_(sess, call, args):
+    return RVector("character", ["masked ifelse"])
+packages.register("tmask", loader(module("_rill._t_mask", {"nchar": nchar_, "cat": cat_, "ifelse": ifelse_,
+                                                           "LETTERS": nchar_})))
+s = Session(out.append, err.append)
+run("old <- nchar")
+r["mask-load"] = run("library(tmask)")[:2]
+r["mask-identity"] = [run('old("abc")')[2], run('nchar("abc")')[2], run('sapply("abc", old)')[2]]
+r["mask-special"] = [run('ifelse(TRUE, "yes", "no")')[2], run("is.function(LETTERS)")[2], run('cat(file = "x")')[2]]
+# (what attaching writes: depends' lines (not quietly), startup text (always), the conflict report (not with
+# warn.conflicts = FALSE); suppressPackageStartupMessages() drops all of it)
+packages.register("tquiet", loader(module("_rill._t_quiet", {})), depends=("tdep",), startup="startup\\n",
+                  conflicts=lambda sess: "conflicts\\n")
+said = {}
+for src in ("library(tquiet)", "library(tquiet, quietly = TRUE)", "library(tquiet, warn.conflicts = FALSE)",
+            "suppressPackageStartupMessages(library(tquiet))", "suppressPackageStartupMessages(require(tquiet))"):
+    s = Session(out.append, err.append)
+    said[src] = run(src)[1]
+r["said"] = said
+# (a dependency R wouldn't find is R's error, and require()'s FALSE; a package whose startup fails isn't attached)
+packages.register("torphan", loader(module("_rill._t_orphan", {})), depends=("tnowhere",))
+def broken(sess):
+    raise RError("startup failed")
+packages.register("tbroken", loader(module("_rill._t_broken", {}, OBJECTS={"answer": RVector("double", [1.0])})),
+                  startup=broken)
+s = Session(out.append, err.append)
+r["orphan"] = [run("library(torphan)"), run("require(torphan)"), run("require(torphan, quietly = TRUE)")]
+r["broken"] = [run("library(tbroken)")[2], run('exists("answer")')[2], s.attached, run("require(tbroken)")]
+# (an argument is forced at most once: require() reads quietly before attaching and again while attaching)
+packages.register("tonce", loader(module("_rill._t_once", {})))
+s = Session(out.append, err.append)
+r["force-once"] = [run("n <- 0L; x <- require(tonce, quietly = {n <- n + 1L; TRUE}); n")[2],
+                   run("n <- 0L; library(tonce, quietly = {n <- n + 1L; TRUE}); n")[2]]
+s = Session(out.append, err.append)
+r["require"] = run("require(tpkg)")
+s = Session(out.append, err.append)
+r["quietly"] = run("require(tpkg, quietly = TRUE)")
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    before: [[], ["", "", [false]], ["", "", [3]]],
+    library: ["", "Loading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n",
+              ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    imported: ["_rill._t_dep", "_rill._t_pkg"],
+    again: ["", "", ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    masked: ["", "", ["masked"]],
+    value: ["", "", [42]],
+    call: ["", "", [8]],
+    preflight: ["", "", "NotSupported: twice(gate)"],
+    z: false,
+    "global-first": ["", "", ["mine"]],
+    search: [".GlobalEnv", "package:tpkg", "package:tdep", "package:stats"],
+    "value-of-library": ["tpkg", "tdep", "stats"],
+    exists: ["", "", [true]],
+    method: true,
+    "no-method": null,
+    "other-session": [[], false, null],
+    "value-before": ["", "", [42]],
+    masking: [[true], [99], [99]],
+    "masking-print": ["", "", ["print_y y"]],
+    "mask-load": ["", ""],
+    "mask-identity": [[3], ["masked"], [3]],
+    "mask-special": [["masked ifelse"], [true], ["cat file"]],
+    said: {
+      "library(tquiet)": "Loading required package: tdep\ntdep says hello\nstartup\nconflicts\n",
+      "library(tquiet, quietly = TRUE)": "tdep says hello\nstartup\nconflicts\n",
+      "library(tquiet, warn.conflicts = FALSE)": "Loading required package: tdep\ntdep says hello\nstartup\n",
+      "suppressPackageStartupMessages(library(tquiet))": "",
+      "suppressPackageStartupMessages(require(tquiet))": "",
+    },
+    orphan: [["", "", "RError: package ‘tnowhere’ required by ‘torphan’ could not be found"],
+             ["", "Loading required package: torphan\nFailed with error:  ‘package ‘tnowhere’ required by ‘torphan’ could not be found’\n", [false]],
+             ["", "", [false]]],
+    broken: ["RError: startup failed", [false], [], ["", "Loading required package: tbroken\nFailed with error:  ‘startup failed’\n", [false]]],
+    "force-once": [[1], [0]],
+    require: ["", "Loading required package: tpkg\nLoading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n", [true]],
+    // (quietly drops only the dependencies' lines: startup text is R's packageStartupMessage, R 4.5.3)
+    quietly: ["", "tdep says hello\ntpkg sees tpkg,tdep\n", [true]],
+  });
+});
+
 // options() stores a name R doesn't use itself (rill-tests/access/test_4.R); an R option Rill doesn't implement, or
 // a front end's display option, stays refused before any argument runs, never stored and ignored
 test("options: other names are stored and removed; R's own and display options Rill lacks are refused first", () => {
