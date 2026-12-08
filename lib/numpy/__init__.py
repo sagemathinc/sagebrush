@@ -3840,15 +3840,48 @@ def take_along_axis(arr, indices, axis=-1):
     return arr[_make_along_axis_idx(arr.shape, indices, axis)]
 
 
+def _repeat_count(v):
+    # (one count, as NumPy's cast of repeats to intp: truncated, a string read as int() reads it, NaN and None refused)
+    if isinstance(v, (list, tuple, ndarray)):
+        raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum "
+                         "number of dimension of 1.")
+    r = int(v)
+    if not -(1 << 63) <= r < (1 << 63):
+        raise OverflowError("Python int too large to convert to C long")
+    return r
+
+
+def _repeat_counts(repeats, n):
+    # (as NumPy's PyArray_Repeat: repeats read as a 1-d array of counts; one count broadcasts to every element, any
+    # other length must be the axis's; a negative count is refused)
+    if isinstance(repeats, ndarray):
+        if repeats.ndim > 1:
+            raise ValueError("object too deep for desired array")
+        counts = [_repeat_count(v) for v in repeats.ravel().tolist()]
+    elif isinstance(repeats, (list, tuple)):
+        counts = [_repeat_count(v) for v in repeats]
+    else:
+        counts = [_repeat_count(repeats)]
+    if len(counts) == 1:
+        if counts[0] < 0:
+            raise ValueError("negative dimensions are not allowed")
+        return counts * n
+    if len(counts) != n:
+        raise ValueError("operands could not be broadcast together with shape (%d,) (%d,)" % (n, len(counts)))
+    if _builtins.any(r < 0 for r in counts):
+        raise ValueError("repeats may not contain negative values.")
+    return counts
+
+
 def repeat(a, repeats, axis=None):
     a = asarray(a)
     if axis is None:
         a, axis = a.ravel(), 0
-    n = a.shape[axis]
-    reps = [repeats] * n if isinstance(repeats, int) else list(repeats)
+    else:
+        axis = _normalize_axis_index(_axis_arg(axis), a.ndim)
     idx = []
-    for i, r in enumerate(reps):
-        idx.extend([i] * int(r))
+    for i, r in enumerate(_repeat_counts(repeats, a.shape[axis])):
+        idx.extend([i] * r)
     return take(a, array(idx, dtype=int64), axis=axis)
 
 
