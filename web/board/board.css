@@ -462,9 +462,24 @@
 /* (on a phone, the top bar's one line with room for its title: no Share button, since what it offers is File ▸ Download
    ▸ HTML, there too; the name a size down) */
 @media (max-width: 600px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } [data-sbb=home] { font-size: 17px; } }
-/* (a narrow phone, 320 px: the bar's buttons closer, and the wordmark the one thing that gives way, cut at its end, so
-   the account at the bar's right end stays whole in the window) */
-@media (max-width: 400px) { [data-sbb=top] { gap: 4px; padding-right: 8px; } [data-sbb=home] { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; } }
+/* (a narrow phone, below 400 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
+   44-px target still; ⤢ is in ⋯, Show everything (0); the paused board's Run is ▶ Run, its name still the whole
+   "Run this board's code". Wider, none of this shows) */
+:where(.sbb, .sbb-layer) .menu .sbb-narrow { display: none; }
+@media (max-width: 399.98px) {
+  [data-sbb=top] { gap: 4px; padding-right: 8px; }
+  .sbb-wide { display: none; }
+  [data-sbb=home] { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -6px 0; }
+  [data-sbb=fit] { display: none; }
+  [data-sbb=runpaused] { white-space: nowrap; }
+  :where(.sbb, .sbb-layer) .menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
+  [data-sbb=pages] [data-sbb=pgsel] { max-width: 18vw; }
+  [data-sbb=top]:has([data-sbb=runpaused]:not([hidden])) [data-sbb=pages] [data-sbb=pgsel] { max-width: 11vw; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 8px; padding-right: 8px; }
+  [data-sbb=top] .sbacct-in { padding-left: 8px; padding-right: 8px; }
+  :where(.sbb, .sbb-layer) .menu .sbb-narrow { display: flex; align-items: center; gap: 16px; }
+  .menu .sbb-narrow kbd { margin-left: auto; font: inherit; font-size: 11px; opacity: .7; }
+}
 /* The drawer (drawer.ts): a note's whole content beside the board, its card keeping its size; its left edge resizes
    it.  On a board under 600 px wide, a sheet at the bottom, its top edge resizing it.  The tour's caption and the Edit
    toolbar are centered in the board's clear part beside it, or above the sheet. */
