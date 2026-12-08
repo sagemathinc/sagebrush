@@ -395,3 +395,60 @@ print(vb[2] < 400, vb[3] < 300, ('<rect x="%s" y="%s"' % (xy[0], xy[1])) in svg,
   assert.match(lines[3], /^\(\d+, \d+\) 100$/);
   assert.deepEqual(lines.slice(4), ["True", "400 True", "True True True True"]);
 });
+
+test("savefig(bbox_inches='tight'): text outside the figure, any glyph, huge figures, the Axes' boxes, bad pads, styles", () => {
+  const out = py(`
+import io, struct, warnings
+import matplotlib.pyplot as plt
+from matplotlib import image, rcParams, style
+
+
+def png(fig, **kw):
+    b = io.BytesIO()
+    fig.savefig(b, format="png", bbox_inches="tight", **kw)
+    return b.getvalue()
+
+
+def size(data):
+    return struct.unpack(">II", data[16:24])
+
+
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.set_title("\u6f22\u5b57")
+s = io.StringIO()
+fig.savefig(s, format="svg", bbox_inches="tight")
+print("\u6f22\u5b57" in s.getvalue())
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.plot([0, 1], [0, 1])
+ax.text(1.8, 0.5, "OUTSIDE", color="red", fontsize=14, transform=ax.transAxes)
+a = image.imread(io.BytesIO(png(fig, transparent=True)))
+print(a.shape[1] > 400, int(((a[..., 0] > 0.8) & (a[..., 1] < 0.3) & (a[..., 3] > 0.5)).sum()) > 100)
+big = plt.figure(figsize=(42, 42))
+big.add_axes([0.45, 0.45, 0.1, 0.1]).plot([0, 1], [0, 1])
+w, h = size(png(big))
+print(300 < w < 600, 300 < h < 600)
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.axis("off")
+ax.plot([0.55, 0.8], [0.66, 0.91], lw=2)
+fig2, ax2 = plt.subplots(figsize=(4, 3))
+ax2.axis("off")
+ax2.plot([0.55, 0.8], [0.66, 0.91], lw=2, alpha=0)
+print(size(png(fig, pad_inches=0, transparent=True)) == size(png(fig2, pad_inches=0, transparent=True)))
+for p in (-0.5, float("nan")):
+    try:
+        s = io.StringIO()
+        fig.savefig(s, format="svg", bbox_inches="tight", pad_inches=p)
+        print(all(float(v) > 0 for v in s.getvalue().split('viewBox="')[1].split('"')[0].split()[2:]))
+    except ValueError as e:
+        print("ValueError", e)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    style.use({"savefig.pad_inches": 0.25})
+print(len(caught))
+rcParams["savefig.bbox"] = "tight"
+data, shown = fig._sagebrush_png_(2)
+print(size(data), shown)
+`);
+  assert.equal(out, ["True", "True True", "True True", "True", "True",
+    "ValueError figure size must be positive finite not [nan nan]", "0", "(800, 600) (400.0, 300.0)", ""].join("\n"));
+});

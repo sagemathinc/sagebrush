@@ -4632,25 +4632,36 @@ class Figure:
 
     def _tight_svg(self, svg, dpi, pad):
         """savefig's bbox_inches="tight": the drawing (svg, drawn with grow, so that a legend outside the figure is in
-        it) cut to what it draws, padded by `pad` inches; the SVG and its size in inches. What it draws is found from
-        the drawing itself, rasterized at `dpi` on a transparent background: the box of every pixel with any ink,
-        which is matplotlib's tight box (its artists' extents) to within the ink's margins inside a text's box."""
-        import io
-        import _png
-        import numpy as np
-        from matplotlib import image
+        it) cut to what it draws and its Axes' boxes, padded by `pad` inches; the SVG, its size in inches and its
+        corner. What it draws is found from the drawing itself, rasterized on a transparent background over three
+        times its area (text placed outside the figure counts, as matplotlib's artists do): coarsely within a pixel
+        budget, then at `dpi` within what the coarse pass found."""
         head, rest = svg.split(">", 1)
         vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
-        k = dpi / 100.0
-        alpha = image.imread(io.BytesIO(_png.figure_png(svg, vw / 100.0, vh / 100.0, dpi, None, [])))[..., 3] > 0
-        rows, cols = np.nonzero(alpha.any(axis=1))[0], np.nonzero(alpha.any(axis=0))[0]
-        if rows.size == 0:
-            x0, y0, x1, y1 = vx, vy, vx + vw, vy + vh
-        else:
-            x0, x1 = vx + cols[0] / k, vx + (cols[-1] + 1) / k
-            y0, y1 = vy + rows[0] / k, vy + (rows[-1] + 1) / k
+        box = _ink_box(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, min(float(dpi), math.sqrt(_INK_PIXELS / (9 * vw * vh)) * 100))
+        if box is not None:
+            k = 100.0 / dpi
+            fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
+                            box[3] - box[1] + 4 * box[4], float(dpi)) if box[4] > k else None
+            box = fine or box
+        # (each Axes' box counts, drawn or not, as matplotlib's Axes.get_tightbbox)
+        boxes = [] if box is None else [box[:4]]
+        for m in _re.finditer(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg):
+            x, y, w, h = (float(v) for v in m.group(1).split())
+            boxes.append((x, y, x + w, y + h))
+        if not boxes:
+            boxes = [(vx, vy, vx + vw, vy + vh)]
+        x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
         p = pad * 100
-        x0, y0, w, h = x0 - p, y0 - p, x1 - x0 + 2 * p, y1 - y0 + 2 * p
+        w, h = x1 - x0 + 2 * p, y1 - y0 + 2 * p
+        if not (math.isfinite(w) and math.isfinite(h)):
+            raise ValueError("figure size must be positive finite not [%s %s]" % (_svg_num(w / 100), _svg_num(h / 100)))
+        # (a pad that turns the box inside out: its other corner, as matplotlib's padded box is drawn)
+        x0, y0, w, h = min(x0 - p, x1 + p), min(y0 - p, y1 + p), abs(w), abs(h)
+        # (whole pixels at the dpi: a box of n pixels is n pixels, not one less by rounding)
+        nw, nh = round(w * dpi / 100.0), round(h * dpi / 100.0)
+        w, h = (nw * 100.0 / dpi, nh * 100.0 / dpi) if nw and nh else (w, h)
         head = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x0), _svg_num(y0), _svg_num(w), _svg_num(h)), head, 1)
         head = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(w), head, 1)
         head = _re.sub(r' height="[^"]*"', ' height="%s"' % _svg_num(h), head, 1)
@@ -4677,7 +4688,13 @@ class Figure:
     def _sagebrush_png_(self, scale):
         import io
         b = io.BytesIO()
-        self.savefig(b, format="png", dpi=self.dpi * scale)
+        # (the inline figure's own size, whatever rcParams["savefig.bbox"] says for files)
+        old = rcParams.get("savefig.bbox")
+        rcParams["savefig.bbox"] = None
+        try:
+            self.savefig(b, format="png", dpi=self.dpi * scale)
+        finally:
+            rcParams["savefig.bbox"] = old
         return b.getvalue(), (self._size[0] * self.dpi, self._size[1] * self.dpi)
 
     def description(self):
@@ -4764,6 +4781,8 @@ class Figure:
         size = self._size
         if tight:
             svg, size, _ = self._tight_svg(svg, dpi, pad_inches)
+            # (its whole pixels: int(), as the PNG's size is taken, of a size just past them)
+            size = tuple((round(v * dpi) + 0.5) / dpi if round(v * dpi) else v for v in size)
         text = {"Software": "Sagebrush"}
         for k, v in (metadata or {}).items():
             if v is None:
@@ -4819,6 +4838,33 @@ def _svg_background(svg, css, w, h, x=0, y=0):
     rect = '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
         _svg_num(x), _svg_num(y), float(w), float(h), css[:7], ' fill-opacity="%s"' % round(int(css[7:], 16) / 255, 4) if css[7:] != "ff" else "")
     return svg[:i] + rect + svg[i:]
+
+
+# (the most pixels the tight box's search rasterizes at once)
+_INK_PIXELS = 1 << 22
+
+
+def _ink_box(svg, x, y, w, h, dpi):
+    """The box (x0, y0, x1, y1, pixel) in SVG units of every pixel with ink in the region (x, y, w, h) of the
+    drawing, rasterized at dpi on a transparent background (a character the rasterizer lacks drawn as nothing); None
+    for no ink or a region too large."""
+    import io
+    import numpy as np
+    import _sbraster
+    from matplotlib import image
+    k = dpi / 100.0
+    pw, ph = int(w * k) + 1, int(h * k) + 1
+    if pw * ph > _INK_PIXELS or pw > 16384 or ph > 16384:
+        return None
+    region = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x), _svg_num(y), _svg_num(pw / k), _svg_num(ph / k)), svg, 1)
+    region = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(pw / k), region, 1)
+    region = _re.sub(r' height="[^"]*"', ' height="%s"' % _svg_num(ph / k), region, 1)
+    png, _missing = _sbraster.render(region, k, pw, ph, None, float(dpi), [])
+    alpha = image.imread(io.BytesIO(png))[..., 3] > 0
+    rows, cols = np.nonzero(alpha.any(axis=1))[0], np.nonzero(alpha.any(axis=0))[0]
+    if rows.size == 0:
+        return None
+    return (x + cols[0] / k, y + rows[0] / k, x + (cols[-1] + 1) / k, y + (rows[-1] + 1) / k, 1 / k)
 
 
 def _axes_patches(svg, axes):
