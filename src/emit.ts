@@ -231,8 +231,9 @@ export class Emitter {
         return this.fn.assigned.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : unboundLocal(${q(id)}))`;
       case "free":
         if (id === "__class__") this.useClass(r.scope);
-        if (this.fwdMode) {
-          // (the fake-globals run's: unbound, or any name when it doesn't evaluate, a stringifier with its cell)
+        // (the fake-globals run's: a name of the __annotate__ function's own closure (not one a lambda in an
+        // annotation binds), unbound, or any when it doesn't evaluate, a stringifier with its cell)
+        if (this.fwdMode && this.fwdScope !== null && this.fwdClosure(r.scope)) {
           this.fwdFree.add(id);
           return `(R.fwdAll() || ${js(id)} === undefined ? R.fwdName(${q(id)}, $fcells()[${q(id)}]) : ${js(id)})`;
         }
@@ -242,12 +243,13 @@ export class Emitter {
         // (the globals' loads, $GL, where they are $G: LOAD_GLOBAL's; then
         // the code's builtins, $B)
         const ns = this.gns(id) === "$G" ? (nameLoad ? "$G" : "$GL") : "$g";
-        // (the fake-globals run's, an annotation's FORWARDREF: a name its globals and builtins don't have, the
-        // stringifier builtinName gives; any name, when the run doesn't evaluate)
+        // (the fake-globals run's, an annotation's FORWARDREF: a name its globals and builtins don't have, a
+        // stringifier (R.fwdMiss); any name, when the run doesn't evaluate)
         const all = (load: string) => (this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load);
-        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? `$N(${q(id)})` : `R.unboundName(${q(id)})`})`);
         // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
-        return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : $N(${q(id)}))`);
+        const miss = (m: string) => (this.fwdMode ? `R.fwdMiss(() => ${m}, ${q(id)})` : m);
+        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`);
+        return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`);
       }
       case "class": {
         if (id[0] === "$") return this.classTemp(id);
@@ -313,6 +315,13 @@ export class Emitter {
   // (compiling an annotation for its FORWARDREF format: loadRes's misses are ForwardRefs)
   fwdMode = false;
   fwdFree = new Set<string>();
+  // (the __annotate__ function's scope while its fake-globals branch is compiled; a variable of a scope around it is
+  // its closure's)
+  fwdScope: Scope | null = null;
+  fwdClosure(binder: Scope): boolean {
+    for (let s: Scope | null = this.fwdScope; s !== null; s = s.parent) if (s === binder) return s !== this.fwdScope;
+    return false;
+  }
   annotateFn(as: Scope, entries: { key: string; expr: A.Expr; gate: string | null }[], owner: string | null = null): string {
     const s = this.fn.scope;
     const qual = owner !== null ? `${owner}.__annotate__` : (s.kind === "module" ? "" : s.kind === "function" ? `${s.qualname}.<locals>.` : `${s.qualname}.`) + "__annotate__";
@@ -331,20 +340,30 @@ export class Emitter {
       this.w("if ($fmt === 3) {");
       this.indent++;
       this.w("R.fwdCells($fcells);");
-      const free = this.fwdFree;
+      const free = this.fwdFree, fscope = this.fwdScope;
       this.fwdMode = true;
       this.fwdFree = new Set();
+      this.fwdScope = this.fn.scope;
       try {
         for (const e of entries) {
           this.line = e.expr.line;
           const set = `dictSet($d, ${q(e.key)}, ${this.ex(e.expr)});`;
           this.w(e.gate === null ? set : `if (${e.gate}) ${set}`);
         }
-        const cells = [...this.fwdFree].map((n) => `${q(n)}: varCell(() => ${js(n)}, (v) => (${js(n)} = v))`);
-        this.w(`function $fcells() { return ${cells.length ? `__annotate__$.$fwdCells ??= { ${cells.join(", ")} }` : "null"}; }`);
+        // (one cell for each variable, made once in the frame that binds it: every __annotate__ there reads the same)
+        const cells = [...this.fwdFree].map((n) => {
+          const r = resolve(this.fn.scope, n);
+          let f: Fn | null = this.fn;
+          while (f !== null && r.kind === "free" && f.scope !== r.scope) f = f.parent;
+          const v = `$fc_${js(n)}`;
+          if (f !== null && !f.temps.includes(v)) f.temps.push(v);
+          return `${q(n)}: (${v} ??= varCell(() => ${js(n)}, (v) => (${js(n)} = v)))`;
+        });
+        this.w(`function $fcells() { return ${cells.length ? `{ ${cells.join(", ")} }` : "null"}; }`);
       } finally {
         this.fwdMode = false;
         this.fwdFree = free;
+        this.fwdScope = fscope;
       }
       this.w("return $d;");
       this.indent--;

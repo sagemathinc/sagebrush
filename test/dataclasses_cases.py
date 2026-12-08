@@ -470,3 +470,28 @@ show("s9", lambda: delattr(P2(), "__dict__"))
 class D(list): pass
 class E(dict): pass
 print("s10", annotationlib.type_repr(D().append), annotationlib.type_repr(E.fromkeys), annotationlib.type_repr([].append), annotationlib.type_repr(dict.fromkeys))
+# ---- the fake-globals run reaches only the __annotate__ function's own code: another function's global misses are
+# its own NameErrors, a lambda's parameters are its own, and one closure variable is one cell for every __annotate__
+def fallback():
+    try:
+        return Missing
+    except NameError:
+        return int
+@dataclass
+class Record:
+    value: fallback()
+    child: Record
+print("r1", fields(Record)[0].type is int, repr(fields(Record)[1].type).split(", owner=")[0])
+def fl(x: (lambda T: (lambda: T))(int)()): pass
+print("r2", get_annotations(fl, format=Format.STRING), get_annotations(fl, format=Format.FORWARDREF))
+def scope3():
+    def x(a: T): pass
+    def y(a: T): pass
+    r = call_annotate_function(x.__annotate__, Format.FORWARDREF)["a"]
+    s = call_annotate_function(y.__annotate__, Format.FORWARDREF)["a"]
+    T = int
+    return (r == s, len({r, s}), r.evaluate(), s.evaluate())
+print("r3", scope3())
+def fg2(a: list[Missing], b: (lambda q: q)(Other)): pass
+a = get_annotations(fg2, format=Format.FORWARDREF)
+print("r4", a["a"].__args__[0].__forward_arg__, a["b"].__forward_arg__, get_annotations(fg2, format=Format.STRING))
