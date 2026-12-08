@@ -20,6 +20,11 @@ sudo -n true 2>/dev/null && no "pr has sudo"
 for b in google-chrome chromium; do
   command -v "$b" >/dev/null || { no "$b not on PATH"; continue; }
   timeout 60 "$b" --headless --no-sandbox --disable-gpu --dump-dom about:blank >/dev/null 2>&1 || no "$b doesn't run headless"
+  # (JavaScript runs; and DevTools comes up the way the tests connect, a profile directory and port 0: TESTS on #6413)
+  timeout 60 "$b" --headless --no-sandbox --disable-gpu --dump-dom 'data:text/html,<body><script>document.body.textContent=String(6*7)</script>' 2>/dev/null | grep -q '<body>42</body>' || no "$b doesn't run JavaScript"
+  d=$(mktemp -d); timeout 30 "$b" --headless --no-sandbox --disable-gpu --remote-debugging-port=0 --user-data-dir="$d" about:blank >/dev/null 2>&1 & p=$!
+  for _ in $(seq 50); do [ -s "$d/DevToolsActivePort" ] && break; sleep 0.2; done
+  [ -s "$d/DevToolsActivePort" ] || no "$b doesn't open DevTools"; kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; rm -rf "$d"
 done
 [ -z "$(find /opt/google -perm /6000 -type f 2>/dev/null)" ] || no "setuid file under /opt/google"
 touch /etc/pretest-probe 2>/dev/null && { rm -f /etc/pretest-probe; no "/etc writable"; }
