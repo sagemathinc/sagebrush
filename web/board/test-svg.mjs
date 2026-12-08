@@ -135,6 +135,12 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const rx = (c) => (c.match(/ rx="([\d.]+)"/) ?? [])[1] + (c.includes(" ry=") ? "/" + c.match(/ ry="([\d.]+)"/)[1] : "");
   check(JSON.stringify(clips.map(rx)) === JSON.stringify(["42.5", "100", "8", "8", "130/14"]), "each note clipped to its own corners: " + JSON.stringify(clips.map(rx)));
   check(r.overflow.includes("m"), "text past a stadium's round ends said: " + r.overflow.join(", "));
+  // (a picture alone in a circle keeps the 8 px clip, the board showing it square; a stadium's detail of code, at
+  //  board.css's 10 px, fits its 240 x 75 and isn't said to be cut)
+  const png = "data:image/png;base64," + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 44, 0, 0, 1, 44, 8, 6, 0, 0, 0]).toString("base64");
+  const q = boardSvg({ images: { tile: { w: 300, h: 300, src: png } }, nodes: [{ id: "pic", shape: "circle", w: 300, image: "tile" }, { id: "code", shape: "stadium", w: 240, h: 75, detail: "```\na\nb\nc\n```" }] });
+  const qclips = [...q.svg.matchAll(/<clipPath id="c\d+">(.*?)<\/clipPath>/g)].map((m) => rx(m[1]));
+  check(qclips[0] === "8" && !q.overflow.includes("code"), "a picture alone keeps the 8 px clip; a detail of code that fits isn't said to be cut: " + JSON.stringify({ qclips, overflow: q.overflow }));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------

@@ -265,7 +265,8 @@ function content(n: { title?: string; text?: string; code?: string; hideCode?: b
   // (its detail, as the board's .board-detail shows it close up: 11 px at line height 1.4, in its ink, under a dashed
   //  rule, 6 px of margin above the rule and 5 px of padding below it)
   if (n.detail) {
-    const d = lines(n.detail, w, 11, DETAIL_INK).map((l) => (l.base === undefined && !l.cells && !l.pic ? { ...l, lh: 11 * 1.4 } : l));
+    // (its code at board.css's 10 px, .board-detail code and pre: narrower than laid out at 11, so nothing wraps anew)
+    const d = lines(n.detail, w, 11, DETAIL_INK).map((l) => (l.base === undefined && !l.cells && !l.pic ? (l.box === "code" ? { ...l, size: 10, lh: 10 * 1.4 } : { ...l, lh: 11 * 1.4 }) : l));
     if (d.length) { d[0].gap = 12; d[0].rule = true; }
     ls.push(...d);
   }
@@ -352,7 +353,8 @@ function outlineGeometry(it: Item): { pts: [number, number][] } | { rx: number; 
 // (a note's clip, as the board clips its box: its own corners (round, a stadium's or circle's ends, a cylinder's), so
 //  nothing it holds shows past them; a polygon's text the board clips to its box of 8 px corners, as here)
 function clipShape(it: Item): string {
-  const g = outlineGeometry(it), c = "pts" in g ? { rx: 8, ry: undefined } : g;
+  // (a picture alone keeps the 8 px clip it had: the board shows it square, whatever its note's outline)
+  const g = outlineGeometry(it), c = "pts" in g || onlyImage(it) ? { rx: 8, ry: undefined } : g;
   return `<rect x="${n1(it.x)}" y="${n1(it.y)}" width="${n1(it.w)}" height="${n1(it.h)}" rx="${n1(c.rx)}"${c.ry !== undefined ? ` ry="${n1(c.ry)}"` : ""}/>`;
 }
 function outline(it: Item, fill: string): string {
@@ -469,7 +471,7 @@ function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
   return t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) > it.w - 2 * sp - 2 + 0.5) || (it.kind === "note" && isRound(it.shape) && !onlyImage(it) && roundCut(it, c, sp));
 }
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
-//  shorter side (board.css's 999px): each text line its own width, a picture or a code line the whole text width)
+//  shorter side (board.css's 999px): each text or code line its own width, a picture the whole text width)
 function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
   const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
   const out = (half: number, y0: number, y1: number) => {
@@ -481,7 +483,8 @@ function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolea
   if (c.pic) { if (out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
   for (const l of c.ls) {
     at += l.gap;
-    if (out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+    // (a code line's text is centered as any line's, its box's shading behind it: its glyphs' width counts)
+    if (out(l.pic ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
     at += l.lh;
   }
   return false;
