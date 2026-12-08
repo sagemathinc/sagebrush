@@ -154,7 +154,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
   const ctx = canvas.getContext("2d")!;
   // (the scale that fits the page's width in the viewer)
   // (no least scale: a page wider than the viewer at MIN_ZOOM is still fitted to it, never left to scroll across)
-  const fitScale = (w: number) => Math.max(1e-3, ((view.clientWidth || host.clientWidth || 600) - 8) / w);
+  const fitScale = (w: number) => Math.max(1e-9, ((view.clientWidth || host.clientWidth || 600) - 8) / w);
   // (a step from Fit width, or from any scale, goes the way asked or stays: Fit width may be past MIN_ZOOM or MAX_ZOOM,
   // a small page's Fit past MAX_ZOOM, and + there must not shrink it, nor − grow a huge page's)
   const zoomBy = (f: number) => {
@@ -192,8 +192,9 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
       shownScale = css;
-      canvas.style.width = `${Math.floor(base.width * css)}px`;
-      canvas.style.height = `${Math.floor(base.height * css)}px`;
+      // (at least a pixel each way: a very wide, short page at Fit width is a thin strip, never nothing)
+      canvas.style.width = `${Math.max(1, Math.round(base.width * css))}px`;
+      canvas.style.height = `${Math.max(1, Math.round(base.height * css))}px`;
       const r = (render = p.render({ canvasContext: ctx, viewport }));
       await r.promise;
       if (disposed || g !== generation) return;

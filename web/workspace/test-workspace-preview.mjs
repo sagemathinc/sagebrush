@@ -102,6 +102,8 @@ const PDF_JPX = onePage(200, 200, "q 200 0 0 200 0 0 cm /Im1 Do Q", "<< /XObject
 // width is below the least)
 const PDF_SMALL = onePage(72, 72, "0.2 0.4 0.8 rg 0 0 72 72 re f");
 const PDF_WIDE = onePage(7200, 3600, "0.2 0.4 0.8 rg 0 0 7200 3600 re f");
+// (a 14400 x 10 point strip, the widest a PDF page is: at Fit width less than a pixel high)
+const PDF_STRIP = onePage(14400, 10, "0.2 0.4 0.8 rg 0 0 14400 10 re f");
 const P = "document.querySelector('.sbfprev')";
 const rowSel = (p) => `#wssidebar .frow[data-path=${JSON.stringify(p)}]`;
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error("no " + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
@@ -370,7 +372,7 @@ try {
   check(!data.canCjk || data.cjkDark > 50, "renderPdfPage: 日本語 in a CJK font by a predefined CMap is drawn (not a white page), where the browser has a CJK font: " + JSON.stringify(data));
   check(data.jpx.every((x, i) => Math.abs(x - JPX_COLOUR[i]) <= 8), "renderPdfPage: a JPEG 2000 image is drawn, its colour: " + JSON.stringify(data.jpx));
   check(requests.some((u) => /\/sagebrush-pdf-cmaps\.bin$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-openjpeg\.wasm$/.test(u)), "…the CMaps' pack and the JPEG 2000 decoder fetched from beside the chunk", requests.filter((u) => /pdf/.test(u)));
-  await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/small.pdf", { content: new Uint8Array(${JSON.stringify(PDF_SMALL)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); return 1; })()`);
+  await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/small.pdf", { content: new Uint8Array(${JSON.stringify(PDF_SMALL)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); await w.create("/strip.pdf", { content: new Uint8Array(${JSON.stringify(PDF_STRIP)}) }); return 1; })()`);
   await openRow("/jpx.pdf");
   check(await until(`${V}?.dataset.page === "1"`, 30000) && (await share(JPX_COLOUR)) > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + (await share(JPX_COLOUR)));
   await closePanel();
@@ -396,6 +398,11 @@ try {
   await sleep(500);
   const wide = await ev(`(() => { const v = ${V}.querySelector(".sbpdf-view"); return { canvas: parseFloat(v.querySelector("canvas").style.width), view: v.clientWidth, scroll: v.scrollWidth - v.clientWidth }; })()`);
   check(wide.canvas > 0 && wide.canvas <= wide.view && wide.scroll <= 0, "a 7200-point-wide page: Fit width fits it in the viewer, no scrolling across: " + JSON.stringify(wide));
+  await closePanel();
+  await openRow("/strip.pdf");
+  await until(`${V}?.dataset.page === "1"`, 30000);
+  const strip = await ev(`(() => { const v = ${V}.querySelector(".sbpdf-view"), c = v.querySelector("canvas"), r = c.getBoundingClientRect(); return { w: r.width, h: r.height, view: v.clientWidth }; })()`);
+  check(strip.h >= 1 && strip.w > 0 && strip.w <= strip.view, "a 14400 x 10 point page at Fit width: a visible strip, at least a pixel high, within the viewer: " + JSON.stringify(strip));
   await closePanel();
   // (closed while it loads: the load stopped, nothing drawn after; mountPdfViewer's signal aborted at once rejects with
   // AbortError, its host left empty)
