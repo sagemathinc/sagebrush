@@ -2509,7 +2509,8 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
                 continue
             bottom = i == nr - 1
             # (a corner plot hides its diagonal cells' own y axes, the densities' scale being the only one there, as
-            #  seaborn's)
+            #  seaborn's: their labels blanked, their tick positions kept, so set_yticklabels still works; their tick
+            #  marks still drawn, Sagebrush's Axes having no way to hide them alone)
             hidden_y = corner and (i, j) in twin
             ax.set_xlabel(str(x_vars[j]) if bottom else "")
             ax.set_ylabel(str(y_vars[i]) if j == 0 and not hidden_y else "")
@@ -2518,12 +2519,7 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
                 t, lim = ax.get_xticks(), ax.get_xlim()
                 ax.set_xticks(t, [""] * len(t))
                 ax.set_xlim(*lim)
-            if hidden_y:
-                # (no y tick marks or labels at all, the limits kept)
-                lim = ax.get_ylim()
-                ax.set_yticks([])
-                ax.set_ylim(*lim)
-            elif j != 0:
+            if j != 0 or hidden_y:
                 t, lim = ax.get_yticks(), ax.get_ylim()
                 ax.set_yticks(t, [""] * len(t))
                 ax.set_ylim(*lim)

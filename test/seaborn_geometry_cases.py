@@ -116,8 +116,8 @@ def pair(g):
                       # (an axis hidden whole, as a corner plot's diagonal y axes, shows neither)
                       "ticklabels": [a.xaxis.get_visible() and any(t.get_visible() and t.get_text() for t in a.get_xticklabels()),
                                      a.yaxis.get_visible() and any(t.get_visible() and t.get_text() for t in a.get_yticklabels())],
-                      # (whether it shows tick marks at all, each axis: a corner plot's diagonal shows no y ones)
-                      "marks": [a.xaxis.get_visible() and len(a.get_xticks()) > 0, a.yaxis.get_visible() and len(a.get_yticks()) > 0],
+                      # (whether each axis has tick positions, shown or not: a corner plot's hidden diagonal y axis keeps them)
+                      "positions": [len(a.get_xticks()) > 0, len(a.get_yticks()) > 0],
                       "xlabel": a.get_xlabel() if a.xaxis.get_visible() and a.xaxis.label.get_visible() else "",
                       "ylabel": a.get_ylabel() if a.yaxis.get_visible() and a.yaxis.label.get_visible() else ""})
         cells.append(r)
@@ -231,7 +231,7 @@ def pair(g):
                       "lim": [float(v) for v in tuple(a.get_xlim()) + tuple(a.get_ylim())],
                       "ticklabels": [any(t.get_text() for t in a.get_xticklabels()),
                                      any(t.get_text() for t in a.get_yticklabels())],
-                      "marks": [len(a.get_xticks()) > 0, len(a.get_yticks()) > 0],
+                      "positions": [len(a.get_xticks()) > 0, len(a.get_yticks()) > 0],
                       "xlabel": a.get_xlabel(), "ylabel": a.get_ylabel()})
         cells.append(r)
     diag = []
@@ -239,7 +239,8 @@ def pair(g):
         rs = [list(r) for p in _kind(a, "Rects") for r in p.rects]
         diag.append({"rects": rs, "axis": a._opts.get("axes", True) is not False,
                      "lim": [float(v) for v in tuple(a.get_xlim()) + tuple(a.get_ylim())],
-                     "curves": [[[float(v) for v in p.xs], [float(v) for v in p.ys]] for p in _kind(a, "Line")] or [_fill_curve(p) for p in _kind(a, "Polygon")],
+                     # (each density as its fill's top edge, as the oracle reads seaborn's: a line drawn there after is no density)
+                     "curves": [_fill_curve(p) for p in _kind(a, "Polygon")],
                      "fills": [float(p.options["alpha"]) if p.options.get("alpha") is not None else _rgba(p.options.get("color"))[3]
                                for p in _kind(a, "Polygon")]})
     leg = g._legend
@@ -607,6 +608,12 @@ out.append(pair(sns.pairplot(pd.DataFrame({"x": [5, 5, 5, 5.000000000000001]}), 
 '''),
     ('pair-corner-one', r'''
 g = sns.pairplot(pd.DataFrame({"x": [10.0, 20.0, 30.0, 40.0]}), corner=True)
+out = pair(g)
+'''),
+    # (a density skipped (a constant column), then a line drawn on its diagonal: the limits the line alone gives)
+    ('pair-kde-skipped-overlay', r'''
+g = sns.pairplot(pd.DataFrame({"x": [5.0] * 4}), diag_kind="kde")
+g.diag_axes[0].plot([5, 6], [0, 20])
 out = pair(g)
 '''),
     ('pair-x-vars-only', r'''
