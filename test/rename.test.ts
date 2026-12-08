@@ -542,3 +542,15 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
   // (Codex on #5599: an ordinary u, a var('u') cell, an `except ... as u` that does not run, then u: Sage prints u)
   assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });
+
+test("Sage var() statements in one cell are bound in linear time (#5629 4)", () => {
+  const n = 8000;
+  const code = Array.from({ length: n }, () => 'var("x")').join("\n");
+  const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code, defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
+  const t = Date.now();
+  const m = renameRedefinitions(cells, "x", new Set(["x", "var", "print"]), "sage", "ʹ");
+  const ms = Date.now() - t;
+  assert.equal(m?.get("c1"), Array.from({ length: n }, () => 'xʹ2 = SR.var("x")').join("\n"));
+  // (8000 statements: quadratic took about 8 s here; linear takes well under one)
+  assert.ok(ms < 2500, `${ms} ms`);
+});
