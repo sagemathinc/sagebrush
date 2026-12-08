@@ -207,6 +207,20 @@ pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
     *x -= a * b;
 }
 
+/// x^2 by the squaring kernel (no comparison of the operands, as `&x * &x` also gets).
+#[cfg(not(feature = "num-backend"))]
+#[inline]
+pub fn square(x: &BigInt) -> BigInt {
+    BigInt(dashu_impl::sqr_ibig(&x.0))
+}
+
+/// x^2.
+#[cfg(feature = "num-backend")]
+#[inline]
+pub fn square(x: &BigInt) -> BigInt {
+    x * x
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

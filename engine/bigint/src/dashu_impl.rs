@@ -251,8 +251,12 @@ pub const NTT_MUL_WORDS: usize = 4096;
 #[cfg(target_pointer_width = "32")]
 pub const NTT_MUL_WORDS32: usize = 4096;
 
-/// a * b, by the NTT for huge operands (64-bit targets).
+/// a * b, by the NTT for huge operands (64-bit targets); a * a (the same value by reference) by the squaring
+/// kernel (sqr_ubig).
 pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
+    if std::ptr::eq(a, b) {
+        return sqr_ubig(a);
+    }
     #[cfg(target_pointer_width = "64")]
     {
         let (x, y) = (a.as_words(), b.as_words());
@@ -278,8 +282,65 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
     a * b
 }
 
-/// a * b for signed integers (see [`mul_ubig`]).
+/// a^2: dashu's squaring kernel, straight (no comparison of equal operands, and a two-word square at two words),
+/// or the NTT's square for huge operands, as mul_ubig multiplies them.
+#[inline(never)]
+pub fn sqr_ubig(a: &UBig) -> UBig {
+    #[cfg(target_pointer_width = "64")]
+    if a.bit_len() < NTT_MUL_WORDS * 64 {
+        return a.sqr();
+    }
+    #[cfg(target_pointer_width = "32")]
+    if a.bit_len() < NTT_MUL_WORDS32 * 32 {
+        return a.sqr();
+    }
+    #[cfg(target_pointer_width = "64")]
+    {
+        let x: &[u64] = a.as_words();
+        if x.len() >= NTT_MUL_WORDS {
+            return UBig::from_words(&crate::ntt::mul_words(x, x));
+        }
+    }
+    #[cfg(target_pointer_width = "32")]
+    {
+        let x = a.as_words();
+        if x.len() >= NTT_MUL_WORDS32 && crate::ntt32::supports_words(x.len(), x.len()) {
+            return UBig::from_words(&crate::ntt32::mul_words(x, x));
+        }
+    }
+    a.sqr()
+}
+
+/// a^2 for a signed integer (see [`sqr_ubig`]).
+#[inline(never)]
+pub fn sqr_ibig(a: &IBig) -> IBig {
+    // (below the NTT's size, straight to the kernel)
+    #[cfg(target_pointer_width = "64")]
+    if a.bit_len() < NTT_MUL_WORDS * 64 {
+        return IBig::from(a.sqr());
+    }
+    #[cfg(target_pointer_width = "32")]
+    if a.bit_len() < NTT_MUL_WORDS32 * 32 {
+        return IBig::from(a.sqr());
+    }
+    let (_, w) = a.as_sign_words();
+    #[cfg(target_pointer_width = "64")]
+    if w.len() >= NTT_MUL_WORDS {
+        return IBig::from(sqr_ubig(&UBig::from_words(w)));
+    }
+    #[cfg(target_pointer_width = "32")]
+    if w.len() >= NTT_MUL_WORDS32 {
+        return IBig::from(sqr_ubig(&UBig::from_words(w)));
+    }
+    let _ = w;
+    IBig::from(a.sqr())
+}
+
+/// a * b for signed integers (see [`mul_ubig`]); a * a (the same value by reference) by [`sqr_ibig`].
 pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
+    if std::ptr::eq(a, b) {
+        return sqr_ibig(a);
+    }
     #[cfg(target_pointer_width = "64")]
     {
         let (sa, wa) = a.as_sign_words();
