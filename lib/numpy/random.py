@@ -203,6 +203,9 @@ class RandomState:
         return _gamma(self._g, shape, scale, size)
 
     def randint(self, low, high=None, size=None, dtype=int):
+        # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
+        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
+            return _r.bounded(self._g, low, high - 1, [size], False)
         if high is None:
             low, high = 0, low
         if high <= low:
