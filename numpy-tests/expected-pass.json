@@ -58,6 +58,7 @@
   "test_reduce_order.py",
   "test_reduction_array_once.py",
   "test_reduction_out_shape.py",
+  "test_resample_fast.py",
   "test_reshape_order.py",
   "test_reshape_order_object.py",
   "test_reshape_shape_copy.py",

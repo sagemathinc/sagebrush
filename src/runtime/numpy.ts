@@ -1860,6 +1860,22 @@ function getitem(a: NDArray, key: any): any {
     const i = key < 0 ? key + n : key;
     if (i >= 0 && i < n) return pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]);
   }
+  // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
+  // bounded, with resolveIndex's error, the values copied as they are stored (float32 by its bits)
+  if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && !a.dt.cplx
+      && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0) {
+    const n = a.shape[0], kd = key.data, ad = f32Bits(a.data), ao = a.offset, as = a.strides[0];
+    const out = empty(key.shape.slice(), a.dt), od = f32Bits(out.data);
+    let k = 0;
+    const one = (raw: number) => {
+      const v = raw < 0 ? raw + n : raw;
+      if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
+      od[k++] = ad[ao + v * as];
+    };
+    if (key.isC()) for (let i = 0, p = key.offset; i < key.size; i++, p++) one(kd[p]);
+    else loop1(key.shape, key.strides, key.offset, (p) => one(kd[p]));
+    return out;
+  }
   // a[mask] with a boolean mask of a's shape
   if (key instanceof NDArray && key.dt.kind === "b" && key.ndim === a.ndim && key.shape.every((v, i) => v === a.shape[i]) && !a.dt.cplx) {
     // (float32 by its bits, as assign's)
@@ -1895,6 +1911,16 @@ function getitem(a: NDArray, key: any): any {
 
 function setitem(a: NDArray, key: any, value: any) {
   writable(a);
+  // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
+  // path's cast gives it)
+  if (typeof key === "number" && Number.isInteger(key) && a.ndim === 1 && a.dt === D.float64
+      && (typeof value === "number" || value instanceof Obj.FloatBox || typeName(value) === "float64")) {
+    const n = a.shape[0], i = key < 0 ? key + n : key;
+    if (i >= 0 && i < n) {
+      a.data[a.offset + i * a.strides[0]] = toNum(value, D.float64);
+      return;
+    }
+  }
   const r = resolveIndex(a, key);
   // (a Python or NumPy float into an integer array as NumPy packs it, by int(), #2149: toNum's checks; a sequence
   // stays an array, cast)
@@ -6883,6 +6909,29 @@ newBuiltinModule("_numpy", (m) => {
   // (lib/scipy's interp1d: whether a float64 1-d array is ascending, x[1:] >= x[:-1] at every place, so false at a NaN;
   // the comparison's n - 1 bools admitted first, so that what it refused (a broadcast view too big to compare) is
   // refused here too, with its error, before any scan)
+  // (np.median of a whole numeric array, as lib/numpy's median computes it, without its sort and mean: the middle
+  // value, or the mean of the two middle ones in float64; null where that path must answer: an empty array, a NaN,
+  // a middle value that is a zero (its sign is the sort's), another dtype)
+  fn("median_flat", (x: any) => {
+    const a = x as NDArray, dt = a.dt;
+    if (!(a instanceof NDArray) || dt.cplx || dt.kind === "b" || !(dt === D.float64 || (dt.isInt && dt.name !== "uint64"))) return null;
+    const n = a.size;
+    if (n === 0 || n > 1 << 20) return null;
+    const buf = new Float64Array(n), d = a.data;
+    if (a.isC()) buf.set(d.subarray(a.offset, a.offset + n));
+    else {
+      let k = 0;
+      loop1(a.shape, a.strides, a.offset, (p) => {
+        buf[k++] = d[p];
+      });
+    }
+    for (let i = 0; i < n; i++) if (buf[i] !== buf[i]) return null;
+    buf.sort();
+    const h = n >> 1;
+    const m = n % 2 ? buf[h] : (buf[h - 1] + buf[h]) / 2;
+    if (buf[h] === 0 || (n % 2 === 0 && buf[h - 1] === 0)) return null;
+    return pyScalarOf(D.float64, [m], 0);
+  });
   fn("ascending_f64", (x: any) => {
     const a = x as NDArray, d = a.data, n = a.shape[0], s = a.strides[0];
     if (n > 1) admitArray([n - 1], D.bool);
