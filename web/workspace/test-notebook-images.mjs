@@ -22,8 +22,9 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 800) : "")); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
-// (a w x h PNG, 1-bit grayscale, all black, whole: its rows deflated, so a large one is a few kilobytes; base64)
-function grayPng(w, h) {
+// (a w x h PNG, 1-bit grayscale, all black, whole: its rows deflated, so a large one is a few kilobytes; base64;
+//  phys: a pHYs chunk's [x, y, unit], its density; turn: an eXIf chunk's orientation, 1 to 8)
+function grayPng(w, h, phys, turn) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (buf) => { let c = 0xffffffff; for (const v of buf) c = crcTable[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const chunk = (type, data) => {
@@ -33,7 +34,11 @@ function grayPng(w, h) {
   };
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 1; ihdr[9] = 0;
   const raw = Buffer.alloc(h * (1 + Math.ceil(w / 8)));
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]).toString("base64");
+  const ph = Buffer.alloc(9);
+  if (phys) { ph.writeUInt32BE(phys[0], 0); ph.writeUInt32BE(phys[1], 4); ph[8] = phys[2]; }
+  // (EXIF, big-endian: its header, then one entry, the orientation (0112), a short)
+  const exif = Buffer.from([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, turn ?? 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), ...(phys ? [chunk("pHYs", ph)] : []), ...(turn ? [chunk("eXIf", exif)] : []), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]).toString("base64");
 }
 
 let server;
@@ -339,6 +344,48 @@ try {
   await P.until(`(${NB}.cells()[${at2o}].ta.value.match(/attachment:/g) || []).length === 2`, 15000).catch(() => {});
   const t2o = await P.ev(`${NB}.cells()[${at2o}].ta.value`);
   ok(/width="1900">[\s\S]*width="24">$/.test(t2o), "N2b: two pastes, a large picture then a small one: in the order pasted (1900, then 24)", { t2o });
+  // ---- N2c: a PNG whose density says the screen it was captured on (pHYs: 5669 pixels a meter is 144 dpi, a
+  // Retina screenshot's), pasted at ratios 1, 2 and 3: scaled by the larger of the two; any other density, a JPEG's,
+  // or a drop: as before
+  const paste = async (label, bytes, name, o) => {
+    const at = await P.ev(`(() => { const c = ${NB}.addCell(${J(label)}, null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+    await give(at, `[[${bytes}, ${J(name)}, ${J(name.endsWith(".png") ? "image/png" : "image/jpeg")}]]`, o);
+    await P.until(`/attachment:/.test(${NB}.cells()[${at}].ta.value)`, 10000).catch(() => {});
+    return P.ev(`${NB}.cells()[${at}].ta.value`);
+  };
+  const dpiPng = (phys, turn) => `Uint8Array.from(atob(${J(grayPng(432, 120, phys, turn))}), (c) => c.charCodeAt(0))`;
+  const plain = (t) => /\n!\[image\]\(attachment:[0-9a-f]{24}\.(png|jpg)\)$/.test(t);
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 1, configurable: true }), true)`);
+  for (const [label, phys, want] of [["144 dpi:", [5669, 5669, 1], 216], ["144 dpi, rounded up:", [5670, 5670, 1], 216], ["216 dpi:", [8504, 8504, 1], 144], ["288 dpi:", [11339, 11339, 1], 108]]) {
+    const t = await paste(label, dpiPng(phys), "s.png");
+    ok(new RegExp(`width="${want}">$`).test(t), `N2c: a ${label.slice(0, -1)} PNG pasted at ratio 1: its density's scale, 432 / ${432 / want} = ${want}`, { t });
+  }
+  for (const [label, phys] of [["72 dpi:", [2835, 2835, 1]], ["96 dpi:", [3780, 3780, 1]], ["150 dpi:", [5906, 5906, 1]], ["Near 144 dpi, 5650:", [5650, 5650, 1]], ["Near 144 dpi, 5671:", [5671, 5671, 1]], ["Not square:", [5669, 2835, 1]], ["No unit:", [5669, 5669, 0]], ["No density:", undefined]]) {
+    const t = await paste(label, dpiPng(phys), "s.png");
+    ok(plain(t), `N2c: ${label.slice(0, -1)}: a PNG pasted at ratio 1 keeps the plain form`, { t });
+  }
+  // (a JPEG whose JFIF density says 144 dpi: only a PNG's is read)
+  const jfif144 = `((b) => { b = Uint8Array.from(b); b[13] = 1; b[14] = 0; b[15] = 144; b[16] = 0; b[17] = 144; return b; })(${TURNED_JPG})`;
+  ok(plain(await paste("JPEG 144 dpi:", jfif144, "s.jpg")), "N2c: a JPEG at 144 dpi pasted at ratio 1 keeps the plain form");
+  ok(plain(await paste("Dropped 144 dpi:", dpiPng([5669, 5669, 1]), "s.png", { drop: true })), "N2c: a 144-dpi PNG dropped keeps the plain form (its pixel size)");
+  ok(/width="60">$/.test(await paste("Turned 144 dpi:", dpiPng([5669, 5669, 1], 6), "s.png")), "N2c: a 144-dpi PNG turned by its EXIF orientation pasted at ratio 1: the width shown (120) over 2, 60");
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
+  ok(/width="216">$/.test(await paste("2x, 144 dpi:", dpiPng([5669, 5669, 1]), "s.png")), "N2c: a 144-dpi PNG pasted at ratio 2: 432 / 2, as before");
+  ok(/width="216">$/.test(await paste("2x, 72 dpi:", dpiPng([2835, 2835, 1]), "s.png")), "N2c: a 72-dpi PNG pasted at ratio 2: 432 / 2, as before (a density never scales less than the screen)");
+  ok(/width="144">$/.test(await paste("2x, 216 dpi:", dpiPng([8504, 8504, 1]), "s.png")), "N2c: a 216-dpi PNG (a 3x screen's) pasted at ratio 2: the larger scale, 432 / 3");
+  ok(/width="108">$/.test(await paste("2x, 288 dpi:", dpiPng([11339, 11339, 1]), "s.png")), "N2c: a 288-dpi PNG (a 4x screen's) pasted at ratio 2: the larger scale, 432 / 4");
+  // (a PNG turned a quarter turn by its EXIF orientation (6) is shown 120 wide: that over the scale, at 2x as at 1x
+  //  with 144 dpi; orientation 1 isn't turned)
+  ok(/width="60">$/.test(await paste("2x, turned:", dpiPng([2835, 2835, 1], 6), "s.png")), "N2c: a PNG turned by its EXIF orientation pasted at ratio 2: the width shown (120) over 2, 60");
+  ok(/width="216">$/.test(await paste("2x, not turned:", dpiPng([2835, 2835, 1], 1), "s.png")), "N2c: a PNG with EXIF orientation 1 pasted at ratio 2: 432 / 2");
+  // (an orientation a browser passes over, the picture shown as stored, 432 wide: its eXIf chunk's CRC damaged, its
+  //  TIFF header not one, or the orientation of the wrong type (LONG): not turned, 432 / 2 as on master)
+  const damaged = (f) => { const b = Buffer.from(grayPng(432, 120, [2835, 2835, 1], 6), "base64"), x = b.indexOf("eXIf"); f(b, x + 4, x + 4 + b.readUInt32BE(x - 4)); return `Uint8Array.from(atob(${J(b.toString("base64"))}), (c) => c.charCodeAt(0))`; };
+  for (const [label, f] of [["bad CRC", (b, d, end) => { b[end] ^= 1; }], ["no TIFF header", (b, d) => { b[d + 2] = 43; }], ["orientation a LONG", (b, d) => { b[d + 13] = 4; }]]) {
+    ok(/width="216">$/.test(await paste(`2x, turned, ${label}:`, damaged(f), "s.png")), `N2c: a PNG whose EXIF orientation a browser passes over (${label}) pasted at ratio 2: as stored, 432 / 2`);
+  }
+  await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 3, configurable: true }), true)`);
+  ok(/width="144">$/.test(await paste("3x, 144 dpi:", dpiPng([5669, 5669, 1]), "s.png")), "N2c: a 144-dpi PNG pasted at ratio 3: the larger scale, 432 / 3");
   await P.ev(`(delete window.devicePixelRatio, true)`);
 
   ok(P.errors.length === 0, "no page errors", P.errors);

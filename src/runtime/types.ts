@@ -224,7 +224,8 @@ getset(type, "__dict__", (c) => {
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
-  if (c.$ctor !== null && c !== object && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
+  // (not once sys._clear_type_descriptors took it out, as CPython's)
+  if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
     const od = object.$dict.get("__dict__") as GetSet;
     dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", od.get, od.set, od.del)));
   }
@@ -572,6 +573,23 @@ const cellType = builtinType("cell", [object], (...a: any[]) => {
 bindClass(PyCell, cellType);
 getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.ValueError, "Cell is empty") : c.v), (c: PyCell, v: any) => void (c.v = v), (c: PyCell) => void (c.v = undefined));
 export const newCell = (v?: any) => new PyCell(v);
+// (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
+// _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
+// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
+export const annotateState: { fake: FakeRun | null } = { fake: null };
+// (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
+// read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
+export function varCell(get: () => any, set: (v: any) => void): PyCell {
+  const c = new PyCell();
+  Object.defineProperty(c, "v", { get, set, enumerable: true, configurable: true });
+  return c;
+}
+// (a lambda's class cell, recorded as a def's is: the lambda)
+export function withClassCell(f: any, cell: PyCell): any {
+  f.$classCell = cell;
+  return f;
+}
 // A function's free __class__, from its class's cell
 export function classCellGet(c: PyCell): any {
   if (c.v === undefined) raise(T.NameError, "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
@@ -4031,11 +4049,19 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c) || c.$ctor === null || !hasInstanceDict(o) || c.$jsBase !== null || o.$cls.$jsBase !== null) raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   Object.setPrototypeOf(o, c.$ctor!.prototype);
 });
+// (an instance's __dict__ descriptor, as CPython's lookup finds it along the MRO, in the class that gave its instances
+// a dict over its base's (a builtin exception type's own): sys._clear_type_descriptors takes it out of a class, and an
+// instance none of whose classes still has one has none to read, set or delete; its attributes are still its own)
+const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException);
+const dictCleared = (o: any): boolean => {
+  const mro = typeOf(o).$mro;
+  return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
+};
 getset(object, "__dict__", (o) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   return instanceDict(o);
 }, (o, v) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
   // (the dict it had keeps what it had, as CPython's: whoever holds it, and
@@ -4043,6 +4069,10 @@ getset(object, "__dict__", (o) => {
   detachInstanceDict(o);
   instanceDict(o).$m.clear();
   for (const [k, x] of items) instanceDict(o).$m.set(k, x);
+}, (o) => {
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
+  raise(T.AttributeError, "attribute '__dict__' of 'object' objects is not writable");
 });
 
 // bytes/bytearray methods that mirror str methods run the str version on a

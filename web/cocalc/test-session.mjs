@@ -144,6 +144,12 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const r2 = await w2.open();
   ok(r2.session.lapsed && await code(r2.files.read("a")) === "AUTH_LAPSED", "reload with a dead sid: the session opens lapsed, ready for Reconnect");
   ok(await code(world({ hash: "" }).open()) === "AUTH_LAPSED", "no fragment and nothing stored: AUTH_LAPSED");
+  // (an archived project: the refusal is the code ARCHIVED with no reason; the lapse is shown as ARCHIVED, so the trust
+  //  bar offers its own way out (#6236), not Reconnect)
+  const w3 = world({ hash: "", saved });
+  w3.answers["/api/sagebrush/renew"] = [{ status: 409, body: { code: "ARCHIVED" } }];
+  const r3 = await w3.open();
+  ok(r3.session.lapsed && r3.session.lapseReason === "ARCHIVED", "reload of an archived project: lapsed, its reason ARCHIVED", r3.session.lapseReason);
 }
 
 // ---- calls: one timeout, refusals as the contract's codes

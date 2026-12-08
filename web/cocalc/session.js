@@ -25,6 +25,9 @@ export const REAUTH_QUEUE_MAX = 8; // (codes waiting in one attempt; more are dr
 export const REAUTH_WAIT_MS = 10 * 60_000; // (a re-auth with no code by then is given up; Reconnect starts a new one)
 const STORE_KEY = "sb-cocalc-session";
 
+// (the reason a lapse is shown with: the wire's reason, or ARCHIVED for an archived project, whose refusal is the code
+//  ARCHIVED with no reason of its own, so the trust bar offers its own way out, not Reconnect)
+const lapseReasonOf = (e) => e?.reason ?? (e?.code === "ARCHIVED" ? "ARCHIVED" : null);
 const fault = (code, message, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -152,7 +155,7 @@ export async function openSession(o) {
     // (a dead sid: the session opens lapsed, so the page can offer Reconnect; anything else is thrown)
     try { adopt(await post("/api/sagebrush/renew", {}, cur.token), false); } catch (e) {
       if (e.code !== "AUTH_LAPSED" && e.code !== "ARCHIVED") throw e;
-      startLapsed = true; startReason = e.reason ?? null;
+      startLapsed = true; startReason = lapseReasonOf(e);
     }
   }
   const projectId = cur.project.id;
@@ -205,7 +208,7 @@ export async function openSession(o) {
     const g = gen;
     try { await refresh(); } catch (e) {
       if (e.superseded || !live(g) || lapsed) return;
-      if (needsPerson(e)) return lapse(e.reason);
+      if (needsPerson(e)) return lapse(lapseReasonOf(e));
       // (no answer, rate-limited, moving or switched off: try again later)
       const wait = e.retryMs ?? RENEW_RETRY_MS[Math.min(retry++, RENEW_RETRY_MS.length - 1)];
       timer = setTimer(renewNow, wait);
@@ -242,7 +245,7 @@ export async function openSession(o) {
         }
       }
     } catch (e) {
-      if (live(g) && needsPerson(e) && !e.superseded) lapse(e.reason);
+      if (live(g) && needsPerson(e) && !e.superseded) lapse(lapseReasonOf(e));
       // (a renew dropped because a re-auth or sign-out came first: signed out, AUTH_LAPSED; re-authenticated, the caller
       //  may simply call again)
       if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");

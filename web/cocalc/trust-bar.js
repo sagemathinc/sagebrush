@@ -15,6 +15,12 @@
 // entries there, and a shared computer's next user must not find them (the #5951 security review). Reconnect calls session.reauth() at once in
 // its click handler, as its popup needs. Every text shown is set as text (textContent), never as HTML: the project's
 // title and the account's name come from CoCalc, a service's error message from the wire.
+//
+// When the sign-in can't come back (no longer a collaborator, exam mode, an archived project), Sign out can't save
+// first, so it would refuse for good and leave this origin's drafts and history on a shared computer. For those
+// lapses the bar offers Download (the page's own, o.onDownload) and "Sign out and discard what isn't saved", which
+// asks once more, then deletes every draft and copy in this origin, unconfirmed ones included, the local history, and
+// the session (#5969). Notebooks kept only in this browser's own workspace are never touched, and the bar says so.
 import { Drafts, idbKv } from "./drafts.js";
 
 /** Whether this page is the per-project CoCalc entry. */
@@ -66,15 +72,19 @@ export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HIS
 }
 
 const fault = (code, message) => Object.assign(new Error(message), { code });
+const DISCARD_LABEL = "Sign out and discard what isn't saved";
+const DISCARD_CONFIRM = "Click again to discard: changes not saved to CoCalc are lost";
+const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in CoCalc; notebooks kept only in this browser's own workspace stay on this computer.";
 
 /**
  * @param o.session S2's session; o.store the open notebook's store (or null: nothing open, so nothing to push); o.drafts
  * the origin's drafts (with no store: the default, this origin's IndexedDB, web/cocalc/drafts.js); o.clearLocal() the
  * local history's deletion (default deleteLocalHistory); o.root the element the bar goes in; o.doc the document (for
- * createElement); o.path the open file's path in the project (for Open in CoCalc); o.onSignedOut() once signed out
+ * createElement); o.path the open file's path in the project (for Open in CoCalc); o.onSignedOut() once signed out;
+ * o.onDownload() the open notebook's download (offered with the discard path; none: not offered)
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, historyInProject = false }) {
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, historyInProject = false }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
@@ -92,9 +102,13 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   lapse.className = "sb-trust-lapse";
   const reconnect = doc.createElement("button");
   reconnect.textContent = "Reconnect";
+  const download = doc.createElement("button");
+  download.textContent = "Download this notebook";
+  const discard = doc.createElement("button");
+  discard.textContent = DISCARD_LABEL;
   const status = doc.createElement("span");
   status.className = "sb-trust-status";
-  el.append(text, open, signOut, lapse, reconnect, status);
+  el.append(text, open, signOut, lapse, reconnect, download, discard, status);
   root.append(el);
 
   // (each button its own flag: a sign-out waiting on a save never keeps Reconnect from working)
@@ -110,8 +124,25 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     lapse.textContent = l.text;
     lapse.hidden = false;
     reconnect.hidden = !l.reconnect;
+    // (a sign-in that can't come back: the way out is to discard, after a download if the page offers one)
+    discard.hidden = l.reconnect;
+    download.hidden = l.reconnect || !onDownload;
+    disarm();
   };
-  const hideLapse = () => { lapsed = false; lapse.textContent = ""; lapse.hidden = true; reconnect.hidden = true; };
+  // (sign-out refused over edits that aren't saved: Download, and Sign out and discard (asked twice), offered)
+  const offerDiscard = () => {
+    const readOnly = store?.refusedDoc != null;
+    status.textContent = readOnly
+      ? "Not signed out: this notebook has changes that can't be saved to CoCalc, because it is read-only here. Download it to keep them, or sign out and discard them. Nothing was cleared."
+      : "Not signed out: this notebook has changes not saved to CoCalc yet. Download it to keep them, or sign out and discard them. Nothing was cleared.";
+    discard.hidden = false;
+    download.hidden = !onDownload;
+    disarm();
+  };
+  const hideLapse = () => { lapsed = false; lapse.textContent = ""; lapse.hidden = true; reconnect.hidden = true; discard.hidden = true; download.hidden = true; disarm(); };
+  // (discarding asks once more: the first click arms it, the second discards)
+  let armed = false;
+  function disarm() { armed = false; discard.textContent = DISCARD_LABEL; }
   // (a page opened with a dead session starts lapsed: read once now, as well as listening)
   if (session.lapsed) showLapse(session.lapseReason); else hideLapse();
   const offs = [
@@ -119,6 +150,47 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     session.on("authLapse", (e) => { if (!gone && !signedOut) { showLapse(e?.reason); lapseDuringSignOut?.(e?.reason); } }),
     session.on("reconnected", () => { if (!gone && !signedOut) { hideLapse(); status.textContent = ""; } }),
   ];
+
+  download.onclick = () => { if (!gone && onDownload) onDownload(); };
+  discard.onclick = async () => {
+    if (signingOut || gone || signedOut || discard.hidden) return;
+    if (!armed) { armed = true; discard.textContent = DISCARD_CONFIRM; return; }
+    signingOut = true;
+    discard.disabled = true;
+    status.textContent = "Discarding what isn't saved and signing out…";
+    const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+    let ended = false;
+    try {
+      // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
+      //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
+      //  goes touches this computer's storage, so a done sign-out is never reported as not done)
+      await d.endSession();
+      ended = true;
+      await d.discardAll();
+      await clearLocal();
+      // (the open notebook's unsaved edits, as chosen: dropped, so its store no longer counts them)
+      store?.discardUnsaved?.();
+      await session.signOut();
+      // (the notebook's store closed with the session: a read still out is discarded, never shown)
+      try { store?.close?.(); } catch {}
+    } catch (e) {
+      // (not signed out: drafts may be kept again, as before)
+      if (ended) d.startSession().catch(() => {});
+      if (!gone) {
+        status.textContent = `Not signed out: ${String(e?.message ?? e).slice(0, 300)}. Some of this computer's drafts may have been discarded; try again.`;
+        discard.disabled = false;
+        disarm();
+      }
+      return;
+    } finally {
+      signingOut = false;
+    }
+    if (gone) return;
+    signedOut = true;
+    status.textContent = SIGNED_OUT;
+    for (const b of [signOut, reconnect, download, discard]) b.hidden = true;
+    try { onSignedOut(); } catch {}
+  };
 
   reconnect.onclick = () => {
     if (reconnecting || gone || signedOut) return undefined;
@@ -151,8 +223,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     });
     lapsedNow.catch(() => {});
     const step = (p) => Promise.race([p, lapsedNow]);
+    let d = store?.drafts ?? null, ended = false;
     try {
-      let d = store?.drafts ?? null;
       if (store) {
         await step(store.push());
         stage = "clear";
@@ -171,6 +243,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (store?.unsynced()) throw unsaved();
       if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
       await step(clearLocal());
+      // (the session marker goes before the last check (web/cocalc/drafts.js): no tab keeps a draft after it, so what
+      //  the check finds is all there is; refused, the marker comes back)
+      if (d) { await step(d.endSession()); ended = true; }
       // (and once more after the history went, the last check before the session: a draft another tab kept while it
       //  waited, or an edit, refuses sign-out with both kept)
       if (store?.unsynced()) throw unsaved();
@@ -179,6 +254,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the notebook's store closed with the session: a read still out is discarded, never shown, no check scheduled)
       try { store?.close?.(); } catch {}
     } catch (e) {
+      if (ended) d.startSession().catch(() => {});
       if (!gone) {
         const why = e?.code === "UNSYNCED" ? "not everything is saved to CoCalc yet" : String(e?.message ?? e).slice(0, 300);
         const kept = e?.code === "UNCONFIRMED_RECOVERY" ? " Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "";
@@ -187,6 +263,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
           : " This computer's drafts were cleared; try again to finish.";
         status.textContent = `Not signed out: ${why}.${kept}${left}`;
         signOut.disabled = false;
+        // (the open notebook has edits that aren't saved (read-only here, they can't be): the way out is to download
+        //  them, or to sign out and discard them, confirmed; else nothing changes and the edits stay)
+        if (stage === "save" && e?.code !== "AUTH_LAPSED" && (e?.code === "UNSYNCED" || store?.refusedDoc != null) && store?.unsynced?.()) offerDiscard();
       }
       return;
     } finally {
@@ -195,9 +274,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     }
     if (gone) return;
     signedOut = true;
-    status.textContent = "Signed out of Sagebrush on this computer. Your files stay in CoCalc.";
-    signOut.hidden = true;
-    reconnect.hidden = true;
+    status.textContent = SIGNED_OUT;
+    for (const b of [signOut, reconnect, download, discard]) b.hidden = true;
     // (the page's own follow-up: its failure never turns a done sign-out into "not signed out")
     try { onSignedOut(); } catch {}
   };

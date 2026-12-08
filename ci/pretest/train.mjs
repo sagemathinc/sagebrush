@@ -107,7 +107,9 @@ export function filterPlan(plan, jobs) {
   const have = new Set(plan.jobs.filter((j) => !C.EXCLUDE.includes(j.name)).map((j) => j.name));
   const odd = jobs.find((n) => !have.has(n));
   if (odd) return { why: `Train-Jobs names a job not in the plan: ${odd}` };
-  return { ...plan, jobs: plan.jobs.filter((j) => jobs.includes(j.name)) };
+  // (engine-wasm's own entry kept aside: a shard of the train that builds the engine counts its build's time)
+  const wasm = plan.jobs.find((j) => j.name === "engine-wasm");
+  return { ...plan, jobs: plan.jobs.filter((j) => jobs.includes(j.name)), ...(wasm ? { engineWasm: wasm } : {}) };
 }
 
 // One train, one line (appended to a.out, as the controller's are), its check run kept up to date when check is
@@ -144,13 +146,13 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
           const plan = filterPlan(C.masterPlan(a.masterCheckout, a.bare, t.base, true), t.jobs);
           if (plan.why) line = infra(`request: ${plan.why}`);
           else {
-            const shards = C.planShards(plan, a.shards);
+            const shards = C.planShards(plan, a.shards, { units: true, engineBuild: true });
             if (check) runId = await check(null, { head_sha: got.head, status: "in_progress", started_at: new Date(now()).toISOString(), output: text(id, null, { done: 0, of: shards.length }) });
             // (each lane's update after the one before: GitHub sees them in order)
             let chain = Promise.resolve();
             const progress = (done, of) => { if (check && runId != null) chain = chain.then(() => check(runId, { output: text(id, null, { done, of }) })); };
             // (a Train-Jobs run is partial, its jobs named: its green covers only them, never the whole plan)
-            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress }, now)), train: id,
+            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress, alarm: C.shardAlarm(log, `train ${id}`), started: a.runStarted }, now)), train: id,
               partial: !!t.jobs, ...(t.jobs ? { requested: t.jobs } : {}) };
             await chain;
           }
