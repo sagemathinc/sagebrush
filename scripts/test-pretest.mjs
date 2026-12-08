@@ -6,7 +6,7 @@
 // tested without GCP or SSH.
 //   node scripts/test-pretest.mjs
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -490,7 +490,9 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   // (Codex #8: Digest, JSON-quoted keys and authorization values are redacted)
   for (const [what, l, leak] of [["a Digest header", 'Authorization: Digest username="u", response="0123456789abcdef0123456789abcdef"', "0123456789abcdef"],
     ["a JSON api key", '{"api_key": "sk-live-123", "x": 1}', "sk-live-123"], ["a JSON authorization", '{"authorization": "Basic dXNlcjpwYXNz"}', "dXNlcjpwYXNz"],
-    ["a single-quoted secret", "{'client_secret': 'shh-123'}", "shh-123"]]) {
+    ["a single-quoted secret", "{'client_secret': 'shh-123'}", "shh-123"],
+    ["an escaped quote in a JSON value (Codex r2)", '{"api_key": "abc\\"SUFFIX-LEAK", "x": 1}', "SUFFIX-LEAK"],
+    ["an unterminated JSON value", '{"api_key": "abc SUFFIX-LEAK', "SUFFIX-LEAK"]]) {
     const r = W.redactLine(l);
     ok(!r.includes(leak), `${what} is redacted (${r})`);
   }
@@ -510,6 +512,21 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
       ok(r.status === 3 && r.stdout.includes("BAD_MARKER") && r.stdout.includes("SUMMARY 2"), "TAILER passes the output straight through and keeps the command's exit code (oneshot's lanes still see it)");
       ok(k.length === 2 && k[0].name === "b" && JSON.stringify(k[0].lines) === '["BAD_MARKER"]' && k[1].name === "d" && k[1].index === 1 && k[1].lines.length === 40 && k[1].lines.at(-1) === "FAILURE_MARKER" && !JSON.stringify(k).includes("SUMMARY") && !JSON.stringify(k).includes("PASS_MARKER"),
         `TAILER keeps only failing runs' own lines, the last 40, never another job's or the summary (${JSON.stringify(k).slice(0, 140)})`);
+    // (Codex r2: output with no newline before the end marker stays the job's; a huge line streams in pieces within a memory cap)
+    {
+      const s2 = join(dT, "nonl.py");
+      writeFileSync(s2, ["import sys", "print('::ci-local-job:: start b 0')", "sys.stdout.write('FAILURE_MARKER'); sys.stdout.flush()", "print('::ci-local-job:: end b 0 fail')", ""].join("\n"));
+      const o2 = join(dT, "t2.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, o2, "40", "8", "python3", s2], { encoding: "utf8" });
+      const k2 = JSON.parse(readFileSync(o2, "utf8"));
+      ok(k2.length === 1 && JSON.stringify(k2[0].lines) === '["FAILURE_MARKER"]', `output with no newline before the end marker is kept as the job's (${JSON.stringify(k2)})`);
+      ok((statSync(o2).mode & 0o777) === 0o600, "the tailer's file is 0600 (its lines aren't redacted yet)");
+      const s3 = join(dT, "huge.py");
+      writeFileSync(s3, ["import sys", "print('::ci-local-job:: start c 0')", "chunk = 'x' * (1 << 20)", "for _ in range(256): sys.stdout.write(chunk)", "sys.stdout.write('\\n'); print('::ci-local-job:: end c 0 ok')", ""].join("\n"));
+      const o3 = join(dT, "t3.json");
+      const r3 = spawnSync("bash", ["-c", `ulimit -v 200000; exec python3 -I -c "$1" "${o3}" 40 8 python3 "${s3}" > /dev/null`, "x", W.TAILER], { encoding: "utf8" });
+      ok(r3.status === 0 && existsSync(o3), `a 256 MB line passes through under a 200 MB address-space cap, the command's exit kept (${r3.status} ${String(r3.stderr).slice(-120)})`);
+    }
     } finally { rmSync(dT, { recursive: true, force: true }); }
   }
   // (T2: the controller believes tails only in shape, re-redacts, drops all on anything off)
@@ -1409,6 +1426,7 @@ try {
     const { r: tl } = go({ PRETEST_BUILD_FAIL: "1" }, "other", []);
     ok(tl.job_tails === undefined, "a passing job has no tail");
     const { r: n9 } = go({}, "node-tests.0", []);
+    ok(!readdirSync(d9).some((f) => f.endsWith(".ci-local-tails.json")), "the tailer's unredacted file is removed as soon as worker-run reads it");
     ok(n9.job_tails && Array.isArray(n9.job_tails["node-tests.0"]) && n9.job_tails["node-tests.0"].some((l) => l.startsWith("--- node-tests")), `a failing job's tail comes back under its unit, from its own section (${JSON.stringify(n9.job_tails).slice(0, 120)})`);
     ok(!("engine" in n9) && n9.jobs.length === 1 && n9.jobs[0].ok === false, "without --engine-build, no build: the pinned engine (its test fails here)");
   } finally {

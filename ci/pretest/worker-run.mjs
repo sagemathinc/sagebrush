@@ -52,7 +52,7 @@ export function redactLine(text) {
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
   return s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
-    .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("[^"]*"|'[^']*')/gi, "$1$2$1: \"[redacted]\"")
+    .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi, "$1$2$1: \"[redacted]\"")
     .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))=\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
@@ -93,10 +93,18 @@ p = subprocess.Popen(sys.argv[4:], stdout=subprocess.PIPE, stderr=subprocess.STD
 for s in (signal.SIGTERM, signal.SIGHUP):
     signal.signal(s, lambda n, f: p.send_signal(n))
 out, cur, buf = [], None, collections.deque(maxlen=keep)
-for raw in iter(p.stdout.readline, b""):
+# (read in pieces of at most 64 KB, so one huge line never has to fit in memory: each piece passes through and is
+#  kept, if at all, cut to 4 KB)
+for raw in iter(lambda: p.stdout.readline(65536), b""):
     sys.stdout.buffer.write(raw)
     sys.stdout.buffer.flush()
     line = raw.decode("utf-8", "replace").rstrip("\\n")
+    # (a marker after output with no newline of its own: the output part is the job's, the rest is the marker)
+    at = line.find("::ci-local-job:: ")
+    if at > 0:
+        if cur is not None:
+            buf.append(line[:at][:4096])
+        line = line[at:]
     if line.startswith("::ci-local-job:: "):
         w = line.split()
         if len(w) == 4 and w[1] == "start" and w[3].isdigit():
@@ -109,7 +117,9 @@ for raw in iter(p.stdout.readline, b""):
     if cur is not None:
         buf.append(line[:4096])
 code = p.wait()
-with open(path + ".tmp", "w") as f:
+# (0600, and removed by worker-run as soon as it's read: the lines in it aren't redacted yet)
+fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
     json.dump(out, f)
 os.replace(path + ".tmp", path)
 sys.exit(code if code >= 0 else 128 - code)`;
@@ -419,6 +429,8 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     if (entries.some((e) => !e.ok)) {
       try { result.job_tails = addTails(result.job_tails ?? {}, JSON.parse(readFileSync(tailsPath, "utf8")), group); } catch { /* (none kept: no tails) */ }
     }
+    // (the tailer's file holds lines not yet redacted: gone at once, so nothing can fetch it)
+    rmSync(tailsPath, { force: true });
     // (a run that ended with a process it couldn't reap, or interrupted, stops the shard there, as one ci-local run
     //  does: the engine jobs' run isn't started on a machine in that state; its jobs are missing)
     if (result.unresolved != null || result.interrupted != null || r.status == null) break;
