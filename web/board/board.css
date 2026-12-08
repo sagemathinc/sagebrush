@@ -474,7 +474,6 @@
   [data-sbb=runpaused] { white-space: nowrap; }
   :where(.sbb, .sbb-layer) .menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
   [data-sbb=pages] [data-sbb=pgsel] { max-width: 18vw; }
-  [data-sbb=top]:has([data-sbb=runpaused]:not([hidden])) [data-sbb=pages] [data-sbb=pgsel] { max-width: 11vw; }
   [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 8px; padding-right: 8px; }
   [data-sbb=top] .sbacct-in { padding-left: 8px; padding-right: 8px; }
   :where(.sbb, .sbb-layer) .menu .sbb-narrow { display: flex; align-items: center; gap: 16px; }
