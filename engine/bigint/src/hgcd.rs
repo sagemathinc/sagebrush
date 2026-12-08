@@ -315,6 +315,80 @@ thread_local! {
     /// the product check but refused (the pair took the half-gcd).
     static CF_ANSWERED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static CF_REFUSED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+
+}
+
+/// Whether a Q = b P exactly, P and Q small (a few words).  One-word P and
+/// Q: both products formed word by word from the bottom in one pass, nothing
+/// allocated, refused at the first word that differs.  Longer P or Q: the
+/// first STREAM_PREFIX columns are compared the same way (a candidate that
+/// isn't the ratio differs there), and the allocated products decide the
+/// rest, as their linear multiplication is faster than column sums.  The
+/// columns below the first nonzero one of either product (the operands'
+/// trailing zero words) are skipped after a scan.
+fn proportional(a: &UBig, b: &UBig, p: &UBig, q: &UBig) -> bool {
+    match stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), STREAM_PREFIX) {
+        Some(eq) => eq,
+        None => a * q == b * p,
+    }
+}
+
+/// Columns of a multiword check streamed before the products decide.
+const STREAM_PREFIX: usize = 4;
+
+/// x q = y p for little-endian words of either width (dashu's words), in
+/// one pass of column sums; for multiword q or p, None (undecided) after
+/// `limit` columns that agree.
+// (out of line: inlined into common_factor it slowed unrelated paths by
+// up to 5% through code layout, measured)
+#[inline(never)]
+fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W], limit: usize) -> Option<bool> {
+    let bw = 8 * std::mem::size_of::<W>() as u32;
+    let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 };
+    let tz = |v: &[W]| v.iter().position(|&w| w.into() != 0).unwrap_or(v.len());
+    if let ([q0], [p0]) = (q, p) {
+        // one-word P and Q (most ratios): a word times a word plus a carry
+        // fits in 128 bits
+        let (q0, p0) = ((*q0).into() as u128, (*p0).into() as u128);
+        let word = |v: &[W], i: usize| v.get(i).map_or(0, |&w| w.into()) as u128;
+        let (mut ca, mut cb) = (0u128, 0u128);
+        for i in tz(x).min(tz(y))..x.len().max(y.len()) {
+            let (ta, tb) = (word(x, i) * q0 + ca, word(y, i) * p0 + cb);
+            if ta & mask != tb & mask {
+                return Some(false);
+            }
+            (ca, cb) = (ta >> bw, tb >> bw);
+        }
+        return Some(ca == cb);
+    }
+    // (column k of x q has terms x[k - j] q[j] with k - j >= tz(x), j >= tz(q))
+    let s = (tz(x) + tz(q)).min(tz(y) + tz(p));
+    let n = (x.len() + q.len()).max(y.len() + p.len());
+    // column k's sum with the carry in: (hi : lo), and the digit and carry out
+    let col = |v: &[W], m: &[W], k: usize, carry: u128| -> (u64, u128) {
+        let (mut lo, mut hi) = (carry, 0u128);
+        let jlo = (k + 1).saturating_sub(v.len());
+        for j in jlo..m.len().min(k + 1) {
+            let t = v[k - j].into() as u128 * m[j].into() as u128;
+            let (sum, o) = lo.overflowing_add(t);
+            lo = sum;
+            hi += o as u128;
+        }
+        ((lo & mask) as u64, (lo >> bw) | (hi << (128 - bw)))
+    };
+    let (mut ca, mut cb) = (0u128, 0u128);
+    for k in s..=n {
+        if k - s == limit {
+            return None;
+        }
+        let (da, na) = col(x, q, k, ca);
+        let (db, nb) = col(y, p, k, cb);
+        if da != db {
+            return Some(false);
+        }
+        (ca, cb) = (na, nb);
+    }
+    Some(ca == cb)
 }
 
 /// The extended gcd of a > b when a = P g and b = Q g with P and Q small
@@ -347,14 +421,15 @@ fn common_factor(a: &UBig, b: &UBig) -> Option<(UBig, IBig, IBig)> {
             return None;
         }
         if bits(&r2) <= w + 8 {
-            if a * &q2 != b * &p2 {
+            if !proportional(a, b, &p2, &q2) {
                 #[cfg(test)]
                 CF_REFUSED.with(|c| c.set(c.get() + 1));
                 return None;
             }
             #[cfg(test)]
             CF_ANSWERED.with(|c| c.set(c.get() + 1));
-            let g = a / &p2;
+            // (g is b when Q = 1: an exact multiple, no division)
+            let g = if q2 == UBig::ONE { b.clone() } else if p2 == UBig::ONE { a.clone() } else { a / &p2 };
             // (a pending stop ends the call here, as the half-gcd's rounds
             // would have; the products and division above are linear)
             crate::check_interrupt();
@@ -618,5 +693,64 @@ mod tests {
         check(&(&g * UBig::from(89u8)), &(&g * UBig::from(55u8)), "89g, 55g");
         assert_eq!(xgcd_from(&(&g * UBig::from(89u8)), &(&g * UBig::from(55u8)), 130), (g.clone(), IBig::from(-21), IBig::from(34)));
         assert_eq!(xgcd_from(&(&g * UBig::from(5u8)), &(&g * UBig::from(2u8)), 130), (g.clone(), IBig::ONE, IBig::from(-2)));
+    }
+
+    /// `proportional` decides a Q = b P exactly, against the products:
+    /// proportional pairs (P g, Q g) with powers of two on P, Q and g (long
+    /// zero runs), near misses (one word off, at the bottom, in the middle,
+    /// at the top, and a carry out of the top), and the review's pairs: the
+    /// 64-bit quotient gap and the 1,023-bit tight ratio, refused, and
+    /// (2 g, g) with g a power of two, accepted.
+    #[test]
+    fn proportional_decides_the_products_exactly() {
+        let mut seed = 0x7072_6f70_6f72_7431u64;
+        let check = |a: &UBig, b: &UBig, p: &UBig, q: &UBig, what: &str| {
+            let want = a * q == b * p;
+            assert_eq!(proportional(a, b, p, q), want, "{what}: bits {} {} {} {}", a.bit_len(), b.bit_len(), p.bit_len(), q.bit_len());
+            // the column sums alone, to the end
+            assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(want), "{what}: streamed");
+        };
+        for round in 0..400 {
+            // (a quarter with one-word P and Q, the short path)
+            let bits = 1 + (seed % if round % 4 == 0 { 64 } else { 340 }) as usize;
+            let mut p = rand_ubig(bits, &mut seed) | UBig::ONE;
+            let mut q = rand_ubig(bits.max(2) - 1, &mut seed) | UBig::ONE;
+            let g = rand_ubig(1 + (seed % 4000) as usize, &mut seed) | UBig::ONE;
+            let (sp, sq, sg) = ((seed % 70) as usize, (seed / 70 % 70) as usize, (seed / 4900 % 3000) as usize);
+            if round % 4 != 0 {
+                p <<= sp;
+                q <<= sq;
+            }
+            let g = g << sg;
+            let (a, b) = (&g * &p, &g * &q);
+            assert!(proportional(&a, &b, &p, &q), "proportional, shifts {sp} {sq} {sg}");
+            assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(true), "streamed, shifts {sp} {sq} {sg}");
+            // near misses: a word off at the bottom, the middle, the top
+            let n = a.bit_len();
+            for e in [0usize, n / 2, n.saturating_sub(1), n + 3] {
+                check(&(&a ^ (UBig::ONE << e)), &b, &p, &q, "flipped bit");
+            }
+            check(&a, &b, &(&p + UBig::ONE), &q, "P + 1");
+            check(&a, &b, &p, &(&q << 1), "2 Q");
+        }
+        let n = 5000usize;
+        let b = UBig::ONE << n;
+        let qq = (UBig::ONE << 64usize) + UBig::ONE;
+        let a = &qq * &b + (UBig::ONE << (n - 1500));
+        assert!(!proportional(&a, &b, &qq, &UBig::ONE), "the gap pair");
+        // refused within the streamed prefix, before any product
+        assert_eq!(stream_eq(a.as_words(), UBig::ONE.as_words(), b.as_words(), qq.as_words(), STREAM_PREFIX), Some(false), "the gap pair, prefix");
+        let g = (UBig::ONE << 4000usize) - UBig::ONE;
+        let q = (UBig::ONE << 1023usize) - UBig::ONE;
+        let p = &q + UBig::from(2u8);
+        assert!(!proportional(&(&p * &g), &(&q * &g), &UBig::ONE, &UBig::ONE), "the tight pair");
+        let g = UBig::ONE << 70_000usize;
+        assert!(proportional(&(&g * UBig::from(2u8)), &g, &UBig::from(2u8), &UBig::ONE), "(2g, g)");
+        // and through xgcd: exact multiples answer with b itself
+        use dashu_base::ExtendedGcd;
+        for (pa, pb) in [(2u8, 1u8), (3, 1), (89, 55)] {
+            let (x, y) = (&g * UBig::from(pa), &g * UBig::from(pb));
+            assert_eq!(xgcd_from(&x, &y, 130), (&x).gcd_ext(&y), "{pa} g, {pb} g");
+        }
     }
 }
