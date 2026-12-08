@@ -72,16 +72,20 @@ export const PYTHON: Contract = {
   result(inst: Inst, args: Ty[]): Ty {
     switch (inst.op) {
       case "pow": {
-        // (the prototype's refusals: int ** int only with a constant non-negative exponent, as 2 ** -1 is a float;
-        //  np.int64 ** refused, as NumPy raises on a negative integer power; a float power is a float, and the code
-        //  generator deopts where Python's would be complex)
+        // (the prototype's refusals: int ** int only with a constant non-negative exponent (a number or a BigInt), as
+        //  2 ** -1 is a float; an integer power with an np.int64 refused, as NumPy raises on a negative one)
         const e = inst.args[1] as Inst;
-        const constNonNeg = e.op === "const" && typeof e.imm === "number" && Number.isInteger(e.imm) && (e.imm as number) >= 0;
+        const constNonNeg = e.op === "const" && ((typeof e.imm === "number" && Number.isInteger(e.imm) && e.imm >= 0) || (typeof e.imm === "bigint" && e.imm >= 0n));
         return lift2(args[0], args[1], "**", (a, b) => {
-          if ((isNp(a) && !isFloat(a)) || (isNp(b) && !isFloat(b))) return refuse(`** of ${name(a)} and ${name(b)}`);
-          if (!isFloat(a) && !isFloat(b) && !(args[0].k === "scalar" && args[1].k === "scalar" && constNonNeg)) return refuse("int ** int with an exponent that is not a constant non-negative int");
+          // (np.power sees NumPy scalars: np.power(2.0, 3.0) is np.float64, np.power(2, -1) raises)
+          if (inst.flavor === "np") { a = asNp(modelled(a)); b = asNp(modelled(b)); }
+          const float = isFloat(a) || isFloat(b);
+          // (an integer power with an np.int64 in it raises on a negative exponent: refused; a float base or exponent
+          //  makes it a float power, np.float64 ** np.int64 included)
+          if (!float && (isNp(a) || isNp(b))) return refuse(`** of ${name(a)} and ${name(b)}`);
+          if (!float && !(args[0].k === "scalar" && args[1].k === "scalar" && constNonNeg)) return refuse("int ** int with an exponent that is not a constant non-negative int");
           // (a float power can be complex ((-1.0) ** 0.5) or raise (0.0 ** -1): guarded, Codex review of #6544)
-          if (isFloat(a) || isFloat(b)) needsGuard(inst, "a float **");
+          if (float) needsGuard(inst, "a float **");
           return arith("pow", a, b, inst.flavor);
         });
       }
