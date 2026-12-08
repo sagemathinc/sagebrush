@@ -85,7 +85,7 @@ function inspect(svg) {
 
 // ---- the example boards: every page; the same each time; nothing overflows --
 const HASHES = {
-  "sagebrush-0": "119690ce7f019263", "live-0": "681e65134b369a1d", "primes-0": "5ff20192569e199b", "primes-1": "895ebd4a38777287", "primes-2": "f41e30fae80e71f2", "polynomials-0": "6e953eefb97ca62d", "museum-tour-0": "dd86f7554badad32",
+  "sagebrush-0": "75c71c0f01c99fc9", "live-0": "681e65134b369a1d", "primes-0": "cc55a69541ebf71b", "primes-1": "b28ecab2f40d1580", "primes-2": "46878d0ce810f1f7", "polynomials-0": "8826aacc7faa972e", "museum-tour-0": "826ae5f9017a009a",
 };
 const got = {};
 for (const f of ["sagebrush", "live", "primes", "polynomials", "museum-tour"]) {
@@ -117,6 +117,34 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   // (code keeps its indentation and its spaces)
   const code = boardSvg({ nodes: [{ id: "k", code: "def f(x):\n    if x:\n\treturn  x" }] }).svg;
   check(code.includes(">    if x:<") && code.includes(">    return  x<") && code.includes('xml:space="preserve"'), "code keeps its indentation, tabs as four spaces, and its spaces: " + (code.match(/<tspan[^>]*>[^<]*if x[^<]*</) ?? [""])[0]);
+}
+
+// ---- a note's detail, and each note clipped to its own outline (issue #5937) ---
+{
+  const doc = { nodes: [
+    { id: "d", shape: "stadium", w: 180, h: 85, text: "Hi", detail: "Longer detail here for the reader." },
+    { id: "m", shape: "stadium", w: 200, h: 223, text: Array(10).fill("MMMMMMMMMMM").join("  \n") },
+    { id: "r", text: "plain", detail: "a detail" }, { id: "dia", shape: "diamond", text: "x" }, { id: "cyl", shape: "cylinder", text: "c" },
+  ] };
+  const r = boardSvg(doc), clips = [...r.svg.matchAll(/<clipPath id="c\d+">(.*?)<\/clipPath>/g)].map((m) => m[1]);
+  // (the detail drawn, in its ink, under its dashed rule, as the board shows it close up)
+  check(r.svg.includes(">Longer detail here for the<") && r.svg.includes(">reader.<") && r.svg.includes(">a detail<") && (r.svg.match(/stroke-dasharray="3 3"/g) ?? []).length === 2, "a note's detail drawn, under a dashed rule each");
+  check(!r.overflow.includes("d"), "the stadium with a detail fits its 180 × 85: " + r.overflow.join(", "));
+  // (clipped as the board clips: a stadium's ends half its shorter side, a cylinder's ends, a polygon's text to its
+  //  box of 8 px corners; text past a stadium's round ends is cut there and said)
+  const rx = (c) => (c.match(/ rx="([\d.]+)"/) ?? [])[1] + (c.includes(" ry=") ? "/" + c.match(/ ry="([\d.]+)"/)[1] : "");
+  check(JSON.stringify(clips.map(rx)) === JSON.stringify(["42.5", "100", "8", "8", "130/14"]), "each note clipped to its own corners: " + JSON.stringify(clips.map(rx)));
+  check(r.overflow.includes("m"), "text past a stadium's round ends said: " + r.overflow.join(", "));
+  // (a picture alone in a circle keeps the 8 px clip, the board showing it square; a stadium's detail of code, at
+  //  board.css's 10 px, fits its 240 x 75 and isn't said to be cut)
+  const png = "data:image/png;base64," + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 44, 0, 0, 1, 44, 8, 6, 0, 0, 0]).toString("base64");
+  const q = boardSvg({ images: { tile: { w: 300, h: 300, src: png } }, nodes: [{ id: "pic", shape: "circle", w: 300, image: "tile" }, { id: "code", shape: "stadium", w: 240, h: 75, detail: "```\na\nb\nc\n```" }] });
+  const qclips = [...q.svg.matchAll(/<clipPath id="c\d+">(.*?)<\/clipPath>/g)].map((m) => rx(m[1]));
+  check(qclips[0] === "8" && !q.overflow.includes("code"), "a picture alone keeps the 8 px clip; a detail of code that fits isn't said to be cut: " + JSON.stringify({ qclips, overflow: q.overflow }));
+  // (a circle's code block with a line of wide (CJK) characters reaching its round ends: said to be cut, a code
+  //  line counting the whole text width)
+  const cjk = boardSvg({ nodes: [{ id: "cjk", shape: "circle", w: 140, h: 140, text: "```\nfirst\n2\n3\n4\n5\n日本語の表示例文\n```" }] });
+  check(cjk.overflow.includes("cjk"), "a circle's code with a wide-character line past its round ends: said to be cut: " + cjk.overflow.join(", "));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
