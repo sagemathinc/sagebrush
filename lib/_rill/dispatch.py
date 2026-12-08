@@ -29,6 +29,22 @@ def index_method(sess, name, e, args):
     return None if f is None else f(sess, e, args)
 
 
+def apply_method(sess, name, e, args):
+    """A package's method for [, [[, $ or an Ops operator applied to this call (eval.Session._apply), or None to use
+    Rill's own."""
+    if name in ("[", "[[", "$"):
+        return index_method(sess, name, e, args)
+    return apply_ops(sess, name, e, args)
+
+
+def print_call(sess, call, args):
+    """print(x, ...) by a package's print method for x's class, given the call's arguments (print.tbl_df's width):
+    (its value,), or None if x has none."""
+    x = next((a for name, a in args if name == "x"), None)
+    f = method_for(sess, "print", x) if x is not None else None
+    return None if f is None else (f(sess, call, args),)
+
+
 def print_method(sess, value):
     """print(value) by a package's print method: True if one ran."""
     f = method_for(sess, "print", value)

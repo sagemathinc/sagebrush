@@ -278,7 +278,7 @@ def _run(sess, src, write_err, error=None):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            # (a package's rlang-style error: its own header and bullets, eval.RlangError)
+            # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
             text = (e.top_level() if hasattr(e, "top_level") else _error_text(e.message, e.call, e.frames)) + "\n"
             message = e.message
             if sess.warnings:

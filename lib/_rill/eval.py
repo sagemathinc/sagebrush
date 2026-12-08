@@ -50,8 +50,6 @@ LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages"}
-# (the Ops group's operators: a package's method for them is looked up first, dispatch.py)
-_OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -157,20 +155,6 @@ class RError(Exception):
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
         self.contextualized = False
-
-
-class RlangError(RError):
-    """An error a package reports as rlang does (dplyr's): message is its conditionMessage (what try() prints after
-    "Error in <call> : "), and at top level R writes "Error in `fn()`:" and the message's lines instead, the first
-    marked "! " unless it is an "ℹ" line."""
-
-    def __init__(self, message, call, fn):
-        RError.__init__(self, message, call)
-        self.fn = fn
-
-    def top_level(self):
-        first = "" if self.message.startswith("\u2139") else "! "
-        return "Error in `%s()`:\n%s%s" % (self.fn, first, self.message)
 
 
 class NotSupported(Exception):
@@ -1322,10 +1306,10 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
-        if self.s3_methods and name in ("[", "[[", "$") or self.s3_methods and name in _OPS:
-            # (a loaded package's method for an operator or [ / [[ on a value of its class first: dispatch.py)
-            from . import dispatch
-            v = dispatch.index_method(self, name, e, args) if name in ("[", "[[", "$") else dispatch.apply_ops(self, name, e, args)
+        if self.s3_methods:
+            # (a loaded package's method for [, [[, $ or an operator on a value of its class first: dispatch.py)
+            from .dispatch import apply_method
+            v = apply_method(self, name, e, args)
             if v is not None:
                 return v
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):

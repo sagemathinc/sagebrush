@@ -13,11 +13,12 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, RError, RlangError, _InEnvironment
+from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
 from ..factors import is_factor
 from ..frames import is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import index_tbl_df, print_tbl_df
+from .rlang import RlangError
 from .frame import TBL_CLASS, columns, like, take, tibble_of
 from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
 from .tidyselect import SelectError, select_columns

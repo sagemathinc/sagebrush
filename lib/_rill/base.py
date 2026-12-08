@@ -910,11 +910,10 @@ def _print_control_order(args):
 def print_(sess, call, args):
     # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
     if sess.s3_methods:
-        from .dispatch import method_for
-        x = next((a for name, a in args if name == "x"), None)
-        f = method_for(sess, "print", x) if x is not None else None
-        if f is not None:
-            return f(sess, call, args)
+        from .dispatch import print_call
+        done = print_call(sess, call, args)
+        if done:
+            return done[0]
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
     method = Lang(sym("print.default"), call.args)
@@ -1041,7 +1040,7 @@ def _digits_option(a, call, sess=None):
 def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
     from .eval import is_language
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
-    if sess.s3_methods and getattr(v, "attrs", None) and "class" in v.attrs:
+    if sess.s3_methods:
         from .dispatch import print_method
         if print_method(sess, v):
             return

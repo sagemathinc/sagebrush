@@ -76,39 +76,17 @@ def search(sess, call, args):
 
 
 # ---------------------------------------------------------------- the packages Rill provides (design §5.8)
-# (phase D's: their modules are the rill-dplyr group, imported at the first library(), never at Rill's start)
+# (phase D's: their modules are the rill-dplyr group, imported at the first library(), never at Rill's start;
+# dplyr/exports.py names them)
 
-def _load_dplyr():
-    from .dplyr import attach
-    return attach
-
-
-def _load_tibble():
-    from .dplyr import tibblepkg
-    return tibblepkg
+def _phase_d(table, name):
+    from .dplyr import exports
+    return getattr(exports, table)[name]
 
 
-def _load_tidyr():
-    from .dplyr import tidyr
-    return tidyr
-
-
-def _load_tidyverse():
-    from .dplyr import tidyverse
-    return tidyverse
-
-
-def _dplyr_startup(sess):
-    from .dplyr.startup import dplyr_startup
-    return dplyr_startup(sess)
-
-
-def _tidyverse_startup(sess):
-    from .dplyr.startup import tidyverse_startup
-    return tidyverse_startup(sess)
-
-
-register("dplyr", _load_dplyr, conflicts=_dplyr_startup, version="1.2.1")
-register("tibble", _load_tibble, version="3.3.1")
-register("tidyr", _load_tidyr, version="1.3.2")
-register("tidyverse", _load_tidyverse, startup=_tidyverse_startup, version="2.0.0")
+register("dplyr", lambda: _phase_d("PACKAGES", "dplyr"), conflicts=lambda sess: _phase_d("STARTUP", "dplyr")(sess),
+         version="1.2.1")
+register("tibble", lambda: _phase_d("PACKAGES", "tibble"), version="3.3.1")
+register("tidyr", lambda: _phase_d("PACKAGES", "tidyr"), version="1.3.2")
+register("tidyverse", lambda: _phase_d("PACKAGES", "tidyverse"),
+         startup=lambda sess: _phase_d("STARTUP", "tidyverse")(sess), version="2.0.0")

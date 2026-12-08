@@ -6,8 +6,9 @@ frames and factors are refused.
 
 import math
 
-from ..eval import NotSupported, RError, RlangError
+from ..eval import NotSupported, RError
 from ..values import RVector, lgl
+from .rlang import RlangError
 
 
 def _plain(v, fn):

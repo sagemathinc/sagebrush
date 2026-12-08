@@ -9,9 +9,10 @@ when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun
 Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
 """
 
-from ..eval import NotSupported, RError, RlangError, _Promise
+from ..eval import NotSupported, RError, _Promise
 from ..fmt import deparse, deparse_call_line
 from ..values import Lang, RList, RVector, Sym
+from .rlang import RlangError
 
 
 class Mask:
