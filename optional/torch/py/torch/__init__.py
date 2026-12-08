@@ -522,7 +522,8 @@ def _torch_index(a, key, value=None, assign=False):
             a[...] = value
             return None
         return a.view()
-    if not ints or _torch_any(isinstance(k, (np.ndarray, list)) for k in items):
+    # (a bool scalar adds an axis, as None does, with numpy's meaning: the general path, whose writes go through)
+    if not ints or _torch_any(isinstance(k, (np.ndarray, list)) or type(k) is _torch_bool for k in items):
         try:
             if len(items) == 1 and isinstance(items[0], np.ndarray) and items[0].dtype == np.bool_:
                 m = items[0]
@@ -704,6 +705,10 @@ def full(size, fill_value, dtype=None, device=None, requires_grad=False):
         raise TypeError("full(): argument 'size' (position 1) must be tuple of ints, not %s" % type(size).__name__)
     _torch_dtype_arg(dtype, "full")
     v = fill_value.item() if isinstance(fill_value, Tensor) and fill_value.dim() == 0 else fill_value
+    # (a fill's dtype by its kind only, as PyTorch infers a Scalar: a NumPy float64 or int16 is a float or an int)
+    if isinstance(v, np.generic) and not isinstance(fill_value, Tensor):
+        # (a NumPy bool as PyTorch reads it here: a number, the default float)
+        v = _torch_float(v) if isinstance(v, np.bool_) else v.item()
     d = dtype or _torch_scalar_dtype(v) or get_default_dtype()
     return _torch_fill((size,), _torch_fill_value(fill_value, d, "full"), d, device, requires_grad, "full")
 

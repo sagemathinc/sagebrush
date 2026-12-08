@@ -21,11 +21,11 @@
   "private_prefix": "_torch_",
   "distribution": "torch",
   "files": {
-    "py/torch/__init__.py": "79eaa14e97040be7c8a35fd2966305e7bfd814b78d20503aaf41b7482c69363e",
+    "py/torch/__init__.py": "91f7ebe78fce3239302d5ed4a61b546b2ba2b6f201fed5a0ca6c9db6fb8464e4",
     "py/torch/_torch_license.py": "04147462ab31dbe625571afea18cd1cd2fd77e6d461029444854becf550f04d6",
     "py/torch/_torch_str.py": "13c48ef0d777f3764934a3984431af28ed221b50852c43853eb99e109029a45c",
-    "py/torch/nn/__init__.py": "47cf270519a85b84ffb62b691a22df0c7b590aa1278f94372fb147006cdcddc9",
-    "py/torch/optim/__init__.py": "0df5876276802f795d7f115fe714ec08a15d6c465a4e6c7e2166db5528229fb0",
-    "py/torch/utils/__init__.py": "11a228bf45be503172b26b674ef1b8805bd2de61d4be6eb9e2b6496ef92335a3"
+    "py/torch/nn/__init__.py": "3848609cd126f1a42e5267c78ed096759d37b43b548ea477e600b8741f280ac9",
+    "py/torch/optim/__init__.py": "076973037688083aa0b4768a91d21a6760082649195f63eb3cd65394143aa3db",
+    "py/torch/utils/__init__.py": "d1d95f95de97b28eb9ae3c07e7c18a0254ad6e9cdaf713a20aab220a5c117578"
   }
 }

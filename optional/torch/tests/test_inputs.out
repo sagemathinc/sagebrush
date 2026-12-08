@@ -30,6 +30,9 @@ RuntimeError value cannot be converted to type int8_t without overflow
 RuntimeError value cannot be converted to type float without overflow
 tensor([True, True]) torch.bool
 TypeError full_like(): argument 'fill_value' (position 2) must be Number, not list
+tensor([1.2500]) torch.float32
+tensor([7]) torch.int64
+tensor([1.]) torch.float32
 tensor([1., 1.]) torch.float32
 TypeError zeros() missing 1 required positional arguments: "size"
 TypeError full(): argument 'size' (position 1) must be tuple of ints, not int

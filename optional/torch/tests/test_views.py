@@ -77,3 +77,6 @@ q[0] = 9
 print(c.tolist(), np.asarray(q).tolist())
 s(lambda: np.array(q, dtype=np.float64, copy=False))
 s(lambda: torch.Tensor(q).dtype)
+y = torch.tensor([[1, 2], [3, 4]])
+y[0, True] = 9
+print(y.tolist())
