@@ -32,8 +32,19 @@ Copyright (c) 2001 Python Software Foundation. See
   marked "Copied unchanged from CPython 3.14" in its first line.
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
+- `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
+  `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
+  clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
+  no thread locks, and codecs over `bytes.decode`).
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
+- `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
+  `get_annotations`, `call_annotate_function` and their helpers), changed (the PSF License's clause 3 on derivative
+  works): a stringifier's expression is its source text rather than an `ast` node, and the run with fake globals
+  is the runtime's rather than a new function over the code object, each change marked.
+- `lib/dataclasses.py`: CPython 3.14's `Lib/dataclasses.py`, changed (the PSF License's clause 3 on derivative
+  works): with `slots=True`, a method's `__class__` cell comes from `sys._sagebrush_class_cell`, as Sagebrush's
+  functions list no `co_freevars` or `__closure__`.
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have
@@ -1402,3 +1413,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+### PDF.js 6.5.438 (Apache-2.0)
+
+`web/vendor/pdfjs/pdf.min.mjs` and `web/vendor/pdfjs/pdf.worker.min.mjs` are
+the files `build/pdf.min.mjs` and `build/pdf.worker.min.mjs` of the npm
+package `pdfjs-dist` 6.5.438, unmodified: the Files panel's PDF preview
+(`sagebrush-pdf.js`, built from `web/pdf/view.ts`, and its worker,
+`sagebrush-pdf-worker.js`), loaded when a PDF is first previewed.
+`web/vendor/pdfjs/provenance.json` records the registry tarball's integrity
+and each file's SHA-256.
+
+The package's data files the preview uses are vendored too, unmodified:
+`cmaps/` (Adobe's predefined CMaps, packed into `sagebrush-pdf-cmaps.bin`,
+fetched for a CJK font's text), and from `wasm/`, `openjpeg.wasm` and
+`jbig2.wasm` (the JPEG 2000 and JBIG2 image decoders, shipped as
+`sagebrush-pdf-openjpeg.wasm` and `sagebrush-pdf-jbig2.wasm`), with their
+licenses: the CMaps' BSD-3-Clause license (`cmaps/LICENSE`, copyright Adobe
+Systems Incorporated); OpenJPEG's BSD-2-Clause license
+(`wasm/LICENSE_OPENJPEG`) and PDF.js's for its build (`wasm/LICENSE_PDFJS_OPENJPEG`,
+BSD-2-Clause, Mozilla Foundation); PDFium's JBIG2 decoder, BSD-3-Clause
+(`wasm/LICENSE_JBIG2`), and PDF.js's for its build (`wasm/LICENSE_PDFJS_JBIG2`,
+Apache-2.0, Mozilla Foundation). Their texts follow the Apache License below.
+The package's standard fonts, ICC profiles, color-management and scripting
+wasm and its non-wasm fallbacks aren't vendored.
+
+Source: https://github.com/mozilla/pdf.js
+
+Copyright 2024 Mozilla Foundation, under the Apache License 2.0
+(`web/vendor/pdfjs/LICENSE`, the package's own copy, below).

@@ -360,6 +360,10 @@ class float32(float, floating):
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, ndarray)):
             return asarray(v, float32)
+        if cls is float32 and isinstance(v, float32) and float.__ne__(v, v):
+            # (a NaN keeps its bits, as NumPy's: through an array, which holds them; float's own comparison, not one
+            # a subclass defines, and a subclass of float32 made as before)
+            return asarray(v, float32)[()]
         return float.__new__(cls, _f32(v))
 
     def __repr__(self):
@@ -3042,6 +3046,11 @@ def nanargmin(a, axis=None):
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
+    # (a whole float64 or integer ndarray: one runtime call, the same value; None where the general path answers)
+    if axis is None and out is None and not keepdims and type(a) is ndarray:
+        r = _np.median_flat(a)
+        if r is not None:
+            return r
     a = asarray(a)
     if axis is not None:
         # (read once, as NumPy's _ureduce reads it: an iterator is used up by the reading)
@@ -3836,15 +3845,92 @@ def take_along_axis(arr, indices, axis=-1):
     return arr[_make_along_axis_idx(arr.shape, indices, axis)]
 
 
+_REPEAT_DEPTH = ("setting an array element with a sequence. The requested array would exceed the maximum number of "
+                 "dimension of 1.")
+
+
+def _repeat_seq(v):
+    # (a sequence where NumPy's array discovery finds one: not a string or bytes, nor a 0-d array)
+    if isinstance(v, ndarray):
+        return v.ndim > 0
+    if isinstance(v, (str, bytes)):
+        return False
+    return hasattr(v, "__len__") and hasattr(v, "__getitem__")
+
+
+def _repeat_count(v, alone=False):
+    # (one count, as NumPy reads repeats: a NumPy complex scalar's real part, with ComplexWarning (a Python complex
+    # refused); repeats that is itself one NumPy scalar cast as C casts it (an unsigned one wraps; a float out of
+    # range, NaN or infinite is the cast's invalid value, with its warning); any other count read as int() reads it,
+    # one past intp refused)
+    import warnings
+
+    if isinstance(v, ndarray):
+        v = v[()]
+    if isinstance(v, complexfloating):
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=4)
+        v = float64(v.real)
+    if alone and isinstance(v, floating):
+        f = float(v)
+        if not -9223372036854775808.0 <= f < 9223372036854775808.0:
+            warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+            return -(1 << 63)
+        return int(f)
+    r = int(v)
+    if alone and isinstance(v, unsignedinteger) and r >= (1 << 63):
+        return r - (1 << 64)
+    if not -(1 << 63) <= r < (1 << 63):
+        raise OverflowError("Python int too large to convert to C long")
+    return r
+
+
+def _repeat_counts(repeats):
+    # (as NumPy's PyArray_Repeat: repeats read as an array of counts of at most one dimension, an array cast to intp
+    # under the safe rule, any other sequence's elements each as one count)
+    if isinstance(repeats, ndarray):
+        if repeats.ndim > 1:
+            raise ValueError("object too deep for desired array")
+        dt = repeats.dtype
+        # (int64 under the safe rule: bool, a signed integer, or an unsigned one narrower than 64 bits)
+        if not (dt.kind in "bi" or (dt.kind == "u" and dt.itemsize < 8)):
+            raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
+                            % ("scalar" if repeats.ndim == 0 else "array data", dt))
+        return [int(v) for v in repeats.ravel().tolist()]
+    if not _repeat_seq(repeats):
+        return [_repeat_count(repeats, True)]
+    items = list(repeats)
+    if _builtins.any(_repeat_seq(v) for v in items):
+        raise ValueError(_REPEAT_DEPTH)
+    return [_repeat_count(v) for v in items]
+
+
+def _repeat_fit(counts, n):
+    # (one count broadcasts along the axis, any other length must be the axis's; a negative count is refused for
+    # each element it would repeat, so none on an empty axis)
+    if len(counts) == 1:
+        if n > 0 and counts[0] < 0:
+            raise ValueError("negative dimensions are not allowed")
+        return counts * n
+    if len(counts) != n:
+        raise ValueError("operands could not be broadcast together with shape (%d,) (%d,)" % (n, len(counts)))
+    if _builtins.any(r < 0 for r in counts):
+        raise ValueError("repeats may not contain negative values.")
+    return counts
+
+
 def repeat(a, repeats, axis=None):
     a = asarray(a)
+    counts = _repeat_counts(repeats)
     if axis is None:
         a, axis = a.ravel(), 0
-    n = a.shape[axis]
-    reps = [repeats] * n if isinstance(repeats, int) else list(repeats)
+    else:
+        # (as NumPy's PyArray_CheckAxis: a 0-d array is taken as one element)
+        if a.ndim == 0:
+            a = a.reshape(1)
+        axis = _normalize_axis_index(_axis_arg(axis), a.ndim)
     idx = []
-    for i, r in enumerate(reps):
-        idx.extend([i] * int(r))
+    for i, r in enumerate(_repeat_fit(counts, a.shape[axis])):
+        idx.extend([i] * r)
     return take(a, array(idx, dtype=int64), axis=axis)
 
 

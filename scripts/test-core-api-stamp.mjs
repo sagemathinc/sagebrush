@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { STAMP_BRANCH, fromDir, prProblems, stampCommit } from "./core-api-stamp.mjs";
+import { STAMP_BRANCH, fromDir, masterSync, prProblems, stampCommit } from "./core-api-stamp.mjs";
 
 let failures = 0;
 const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
@@ -145,6 +145,62 @@ try {
     writeFileSync(join(repo, "core-api-surface.json"), '{"level":8}\n');
     git(["commit", "-q", "-am", "surface only"]);
     ok(prProblems(git).length > 0, "--pr-check: the surface without the level fails");
+    // (a track's master sync, #6198: master moved on with a stamp and other changes; the track merges master in.  Its
+    // two files are master's at the merge base, so it passes; the same merge with its own change to them fails)
+    git(["checkout", "-q", "-f", "-B", "track", sha]);
+    writeFileSync(join(repo, "track.txt"), "t\n");
+    git(["add", "track.txt"]);
+    git(["commit", "-q", "-m", "track work"]);
+    git(["checkout", "-q", "-f", "-B", "mainline", sha]);
+    level8();
+    git(["commit", "-q", "-am", "master's stamp"]);
+    writeFileSync(join(repo, "other.txt"), "m\n");
+    git(["commit", "-q", "-am", "master's next change"]);
+    git(["checkout", "-q", "-f", "-B", "sync", "track"]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "mainline"]);
+    ok(prProblems(git, "mainline").length === 0, "--pr-check: a master sync carrying master's stamp, byte for byte, passes");
+    ok(prProblems(git, "no-such-ref").some((x) => /with other files/.test(x)), "--pr-check: the sync without master's ref fails closed");
+    writeFileSync(join(repo, "core-api-surface.json"), '{"level":8,"x":1}\n');
+    git(["commit", "-q", "-am", "the sync edits the surface"]);
+    git(["reset", "-q", "--soft", "HEAD~1"]);
+    git(["commit", "-q", "--amend", "--no-edit"]);
+    ok(prProblems(git, "mainline").some((x) => /with other files/.test(x)), "--pr-check: a sync whose surface isn't master's fails");
+    // (the shared predicate itself: the clean sync is one, its master ref missing is none)
+    git(["checkout", "-q", "-f", "-B", "sync", "track"]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "mainline"]);
+    ok(masterSync(git, "mainline") === true && masterSync(git, "no-such-ref") === false, "masterSync: the clean sync is one; no master ref, none (fail closed)");
+    // (Codex #6215 r1, 3: the sync also changes pkgset.ts beyond master's, CORE_API's major here: no sync, refused)
+    writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 8;\n");
+    git(["commit", "-q", "-am", "the sync bumps CORE_API"]);
+    git(["reset", "-q", "--soft", "HEAD~1"]);
+    git(["commit", "-q", "--amend", "--no-edit"]);
+    ok(masterSync(git, "mainline") === false && prProblems(git, "mainline").length > 0, "--pr-check: a sync whose pkgset.ts isn't master's (CORE_API 1 -> 2) fails");
+    // (Codex #6215 r1, 2: the track stamped level 8 on its own; a later change rolls it back to master's 7 and brings
+    //  nothing new from master: no sync, refused)
+    git(["checkout", "-q", "-f", "-B", "track2", sha]);
+    level8();
+    git(["commit", "-q", "-am", "the track's own stamp"]);
+    git(["checkout", "-q", "-f", "-B", "rollback", "track2"]);
+    git(["checkout", "-q", sha, "--", "core-api-surface.json", "src/pkgset.ts"]);
+    git(["commit", "-q", "-am", "back to level 7"]);
+    ok(masterSync(git, "mainline") === false && prProblems(git, "mainline").some((x) => /not a stamp/.test(x)), "--pr-check: a rollback bringing no master history fails, though its files are master's at the merge base");
+    // (Codex #6215 final round, 1: the track stamped a level of its own, then merges new master history whose files are
+    //  master's: taking them would roll the track's record back, so no sync)
+    git(["checkout", "-q", "-f", "-B", "owntrack", sha]);
+    level8();
+    git(["commit", "-q", "-am", "the track stamps level 8 itself"]);
+    git(["checkout", "-q", "-f", "-B", "master2", sha]);
+    writeFileSync(join(repo, "other.txt"), "m2\n");
+    git(["commit", "-q", "-am", "master moves on at level 7"]);
+    git(["checkout", "-q", "-f", "-B", "owntrack-sync", "owntrack"]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "master2"]);
+    git(["checkout", "-q", "master2", "--", "core-api-surface.json", "src/pkgset.ts"]);
+    git(["commit", "-q", "--amend", "--no-edit", "-a"]);
+    ok(masterSync(git, "master2") === false && prProblems(git, "master2").length > 0, "--pr-check: a sync that takes master's files over the track's own stamp fails");
+    // (Codex #6215 final round, 2: HEAD is master itself, a push to master with a stamp: never a sync, so --verify-stamp
+    //  recomputes it)
+    git(["checkout", "-q", "-f", "mainline"]);
+    ok(masterSync(git, "mainline") === false, "masterSync: HEAD in master's own history is never a sync");
     git(["checkout", "-q", "-f", "master"]);
     reset();
   }

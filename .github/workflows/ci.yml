@@ -506,6 +506,10 @@ jobs:
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
           node scripts/core-api-surface.mjs --check
+          # (only when the two files differ from the first parent: master's history, so --verify-stamp can tell a
+          #  master sync from a stamp; a depth-2 checkout has no merge base)
+          #  (--unshallow only on a shallow clone: on a complete one, a pretest worker's or a local full checkout, it is fatal)
+          git diff --quiet HEAD^1 HEAD -- core-api-surface.json src/pkgset.ts || git fetch -q --no-tags $([ "$(git rev-parse --is-shallow-repository)" = true ] && echo --unshallow) origin +refs/heads/master:refs/remotes/origin/master
           node scripts/core-api-surface.mjs --verify-stamp
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
@@ -1885,6 +1889,26 @@ jobs:
           path: engine/target/tmp/smith-estimate-rows.txt
           if-no-files-found: ignore
           retention-days: 14
+      # (the medium big-integer bench, engine/arith/examples/medium_bench.rs (design/beat-sota-reuse.md): its table in
+      # the job summary, report-only, never the job's result. Under the test profile, whose libraries the tests above
+      # built, so it adds the example's own build and about half a minute of timing; this runner's times, the
+      # trend from run to run, not a comparison with any other library)
+      - name: the medium big-integer bench report
+        if: always()
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          {
+            echo "### Medium big-integer bench: ns per operation (test profile, this runner; report only)"
+            if out=$(cargo run --profile test -q -p sagebrush-arith --example medium_bench -- --quick 2>&1); then
+              echo "$out"
+            else
+              echo "The bench failed (report only); its last lines:"
+              echo '```'
+              echo "$out" | tail -20
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # (numerics-core P2a, r4.2 §12: no microkernel ships that no CI host has executed. engine/nd's NEON kernel
   # runs only on aarch64; this job executes its oracle, thread-determinism and bit-family tests on Apple
