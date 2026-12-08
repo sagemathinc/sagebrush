@@ -4,6 +4,7 @@ devices other than the CPU: those are refused by name.  Every tensor operation g
 `_torch_a`, so another backend could hold the data instead."""
 import numpy as np
 
+from torch import _torch_ops
 from torch._torch_str import get_printoptions, set_printoptions, tensor_repr as _torch_repr
 
 __version__ = "2.15.0+sagebrush"
@@ -280,6 +281,174 @@ class Tensor:
 
     __str__ = __repr__
 
+    def _torch_bin(self, op, other, reverse=False):
+        if not isinstance(other, (Tensor, _torch_bool, _torch_int, _torch_float, complex)):
+            return NotImplemented
+        a, d = _torch_ops.binary(op, other, self, _torch_mod) if reverse else _torch_ops.binary(op, self, other, _torch_mod)
+        return _torch_wrap(a)
+
+    def __add__(self, o):
+        return self._torch_bin("add", o)
+
+    def __radd__(self, o):
+        return self._torch_bin("add", o, True)
+
+    def __sub__(self, o):
+        return self._torch_bin("sub", o)
+
+    def __rsub__(self, o):
+        return self._torch_bin("sub", o, True)
+
+    def __mul__(self, o):
+        return self._torch_bin("mul", o)
+
+    def __rmul__(self, o):
+        return self._torch_bin("mul", o, True)
+
+    def __truediv__(self, o):
+        return self._torch_bin("truediv", o)
+
+    def __rtruediv__(self, o):
+        return self._torch_bin("truediv", o, True)
+
+    def __floordiv__(self, o):
+        return self._torch_bin("floordiv", o)
+
+    def __rfloordiv__(self, o):
+        return self._torch_bin("floordiv", o, True)
+
+    def __mod__(self, o):
+        return self._torch_bin("mod", o)
+
+    def __rmod__(self, o):
+        return self._torch_bin("mod", o, True)
+
+    def __pow__(self, o):
+        return self._torch_bin("pow", o)
+
+    def __rpow__(self, o):
+        return self._torch_bin("pow", o, True)
+
+    def __and__(self, o):
+        return self._torch_bin("and", o)
+
+    def __or__(self, o):
+        return self._torch_bin("or", o)
+
+    def __xor__(self, o):
+        return self._torch_bin("xor", o)
+
+    __rand__, __ror__, __rxor__ = __and__, __or__, __xor__
+
+    def __eq__(self, o):
+        return self._torch_bin("eq", o)
+
+    def __ne__(self, o):
+        return self._torch_bin("ne", o)
+
+    def __lt__(self, o):
+        return self._torch_bin("lt", o)
+
+    def __le__(self, o):
+        return self._torch_bin("le", o)
+
+    def __gt__(self, o):
+        return self._torch_bin("gt", o)
+
+    def __ge__(self, o):
+        return self._torch_bin("ge", o)
+
+    __hash__ = object.__hash__
+
+    def __neg__(self):
+        if self.dtype is bool:
+            raise NotImplementedError("Negation, the `-` operator, on a bool tensor is not supported. If you are "
+                                      "trying to invert a mask, use the `~` or `logical_not()` operator instead.")
+        return _torch_wrap(-self._torch_a)
+
+    def __pos__(self):
+        return self
+
+    def __abs__(self):
+        return _torch_wrap(np.abs(self._torch_a))
+
+    def __invert__(self):
+        if self.dtype.is_floating_point or self.dtype.is_complex:
+            raise TypeError("~ (operator.invert) is only implemented on integer and Boolean-type tensors")
+        return _torch_wrap(~self._torch_a)
+
+    def _torch_inplace(self, op, o):
+        a, d = _torch_ops.binary(op, self, o, _torch_mod)
+        t = self.dtype
+        if (d.is_complex and not t.is_complex) or (d.is_floating_point and not (t.is_floating_point or t.is_complex)) \
+                or (t is bool and d is not bool):
+            raise RuntimeError("result type %s can't be cast to the desired output type %s"
+                               % (_torch_TYPENAME[d.name], _torch_TYPENAME[self.dtype.name]))
+        self._torch_a[...] = a
+        return self
+
+    def add_(self, o, alpha=1):
+        return self._torch_inplace("add", o if alpha == 1 else o * alpha)
+
+    def sub_(self, o, alpha=1):
+        return self._torch_inplace("sub", o if alpha == 1 else o * alpha)
+
+    def mul_(self, o):
+        return self._torch_inplace("mul", o)
+
+    def div_(self, o):
+        return self._torch_inplace("truediv", o)
+
+    __iadd__, __isub__, __imul__, __itruediv__ = add_, sub_, mul_, div_
+
+    def add(self, o, alpha=1):
+        return self + (o if alpha == 1 else o * alpha)
+
+    def sub(self, o, alpha=1):
+        return self - (o if alpha == 1 else o * alpha)
+
+    def mul(self, o):
+        return self * o
+
+    def div(self, o):
+        return self / o
+
+    def pow(self, o):
+        return self ** o
+
+    def abs(self):
+        return _torch_wrap(np.abs(self._torch_a))
+
+    def neg(self):
+        return -self
+
+    def to(self, dtype=None, *args, **kwargs):
+        if isinstance(dtype, (str, device)):
+            device(dtype)
+            dtype = kwargs.get("dtype")
+        return self if dtype is None or dtype is self.dtype else _torch_wrap(self._torch_a.astype(dtype._torch_np))
+
+    def type(self, dtype=None):
+        return "torch." + _torch_TYPENAME[self.dtype.name] + "Tensor" if dtype is None else self.to(dtype)
+
+    def float(self):
+        return self.to(float32)
+
+    def double(self):
+        return self.to(float64)
+
+    def long(self):
+        return self.to(int64)
+
+    def int(self):
+        return self.to(int32)
+
+    def bool(self):
+        return self.to(bool)
+
+    def clone(self):
+        return _torch_wrap(self._torch_a.copy())
+
     def __format__(self, spec):
         if self._torch_a.ndim == 0:
             return format(self.item(), spec)
@@ -446,3 +615,113 @@ def __getattr__(name):
                 "normal", "bernoulli", "multinomial"):
         _torch_refuse("torch." + name)
     raise AttributeError("module 'torch' has no attribute '%s'" % name)
+
+
+_torch_TYPENAME = {"float32": "Float", "float64": "Double", "int64": "Long", "int32": "Int", "int16": "Short",
+                   "int8": "Char", "uint8": "Byte", "bool": "Bool", "complex64": "ComplexFloat",
+                   "complex128": "ComplexDouble"}
+
+
+def result_type(a, b):
+    return _torch_ops.result_type((a, b), _torch_mod)
+
+
+def promote_types(a, b):
+    return _torch_ops.promote(a, b, _torch_mod)
+
+
+def _torch_t(x):
+    return x if isinstance(x, Tensor) else tensor(x)
+
+
+def add(a, b, alpha=1):
+    return _torch_t(a).add(b, alpha=alpha)
+
+
+def sub(a, b, alpha=1):
+    return _torch_t(a).sub(b, alpha=alpha)
+
+
+def mul(a, b):
+    return _torch_t(a) * b
+
+
+def div(a, b):
+    return _torch_t(a) / b
+
+
+def pow(a, b):
+    return _torch_t(a) ** b if isinstance(a, Tensor) else a ** b
+
+
+def neg(a):
+    return -a
+
+
+def abs(a):
+    return a.abs()
+
+
+def _torch_float_fn(f):
+    def g(x):
+        a, d = _torch_ops.unary_float(f, _torch_t(x), _torch_mod)
+        return _torch_wrap(a)
+    return g
+
+
+exp, log, sqrt = _torch_float_fn(np.exp), _torch_float_fn(np.log), _torch_float_fn(np.sqrt)
+sin, cos, tan, tanh = _torch_float_fn(np.sin), _torch_float_fn(np.cos), _torch_float_fn(np.tan), _torch_float_fn(np.tanh)
+sigmoid = _torch_float_fn(lambda a: 1 / (1 + np.exp(-a)))
+Tensor.exp, Tensor.log, Tensor.sqrt, Tensor.sin, Tensor.cos, Tensor.tan, Tensor.tanh, Tensor.sigmoid = \
+    exp, log, sqrt, sin, cos, tan, tanh, sigmoid
+
+
+def _torch_same(f):
+    def g(x):
+        return _torch_wrap(f(x._torch_a))
+    return g
+
+
+floor, ceil = _torch_same(np.floor), _torch_same(np.ceil)
+round = _torch_same(np.round)
+relu = _torch_same(lambda a: np.where(a > 0, a, np.zeros_like(a)))
+Tensor.floor, Tensor.ceil, Tensor.round, Tensor.relu = floor, ceil, round, relu
+
+
+def maximum(a, b):
+    return _torch_wrap(_torch_ops.binary("max", a, b, _torch_mod)[0])
+
+
+def minimum(a, b):
+    return _torch_wrap(_torch_ops.binary("min", a, b, _torch_mod)[0])
+
+
+def clamp(x, min=None, max=None):
+    if min is not None:
+        x = maximum(x, min)
+    if max is not None:
+        x = minimum(x, max)
+    return x
+
+
+Tensor.clamp = clamp
+
+
+def where(condition, x, y):
+    d = _torch_ops.result_type((x, y), _torch_mod)
+    xa = x._torch_a if isinstance(x, Tensor) else x
+    ya = y._torch_a if isinstance(y, Tensor) else y
+    return _torch_wrap(np.where(condition._torch_a, np.asarray(xa).astype(d._torch_np), np.asarray(ya).astype(d._torch_np)))
+
+
+def arange(start, end=None, step=1, dtype=None, device=None, requires_grad=False):
+    _torch_check(device, requires_grad)
+    return _torch_wrap(_torch_ops.arange(start, end, step, dtype, _torch_mod)[0])
+
+
+def linspace(start, end, steps, dtype=None, device=None, requires_grad=False):
+    _torch_check(device, requires_grad)
+    return _torch_wrap(_torch_ops.linspace(start, end, steps, dtype, _torch_mod)[0])
+
+
+import torch as _torch_mod  # noqa: E402 (the module itself, for _torch_ops' dtype names)
