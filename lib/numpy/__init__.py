@@ -1932,6 +1932,19 @@ def angle(z, deg=False):
     return rad2deg(a) if deg else a
 
 
+def real_if_close(a, tol=100):
+    """a's real part when every imaginary part is below tol (in machine epsilons of a's dtype when tol > 1), as
+    NumPy's; a itself otherwise, and for a real a."""
+    a = asanyarray(a)
+    if a.dtype.kind != "c":
+        return a
+    if tol > 1:
+        tol = finfo(a.dtype).eps * tol
+    if all(absolute(a.imag) < tol):
+        a = a.real
+    return a
+
+
 def iscomplexobj(x):
     return asarray(x).dtype.kind == "c"
 
