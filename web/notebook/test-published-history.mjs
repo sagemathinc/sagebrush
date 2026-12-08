@@ -8,7 +8,7 @@
 //     files is refused before anything of it is used; a well-formed one replays.
 //   bun web/notebook/test-published-history.mjs
 import { MemoryPatchStore } from "patchflow";
-import { NO_VERSIONS, NotebookHistory, publishedHistory, replayHistory, readBundle, checkPublishedHistory, PUBLISHED_HISTORY_LIMITS } from "./history.js";
+import { NO_VERSIONS, NotebookHistory, publishedHistory, publishedBundle, replayHistory, readBundle, checkPublishedHistory, PUBLISHED_HISTORY_LIMITS } from "./history.js";
 import { BUNDLE } from "./bundle.js";
 
 let checks = 0;
@@ -104,6 +104,90 @@ malformed([{ ...pub.envs[0], meta: { journal: true } }], /a journal change/, "a 
   const many = Array.from({ length: 5001 }, (_, i) => ({ ...pub.envs[0], time: String(i).padStart(11, "0") + "_S000000000000000", parents: [] }));
   try { const b = await readBundle(await gzip(bundle(many)), LIMITS); watch(checkPublishedHistory(b.history)); check(false, "5,001 versions: not refused"); }
   catch (e) { check(/at most 5000 changes/.test(String(e?.message ?? e)) && !replayed, `5,001 versions: refused before any replay (${String(e?.message ?? e).slice(0, 80)})`); }
+}
+
+// ---- two independent writers making the same edit from one version: TimeTravel shows both, and so does the published
+// history, the second a version that changed nothing, at its own time
+{
+  const mk = (envs = []) => Object.assign(new MemoryPatchStore(envs), { clear: async () => {} });
+  class Clocked extends NotebookHistory { sessionOptions() { return { ...super.sessionOptions(), clock: () => this.at }; } }
+  const one = (code) => ({ mode: "python", cells: [{ id: "c1", code }] });
+  const s0 = mk(), z = new Clocked(s0);
+  await z.init();
+  z.at = 1000;
+  z.record(one("x = 0"), NO_VERSIONS);
+  const p0 = (await s0.loadInitial()).patches;
+  const sa = mk(p0.map((e) => ({ ...e }))), sb = mk(p0.map((e) => ({ ...e })));
+  const wa = new Clocked(sa), wb = new Clocked(sb);
+  await wa.init();
+  await wb.init();
+  wa.at = 5000;
+  wa.record(one("x = 1"), one("x = 0"));
+  wb.at = 6000;
+  wb.record(one("x = 1"), one("x = 0"));
+  const all = new Map();
+  for (const st of [sa, sb]) for (const e of (await st.loadInitial()).patches) all.set(e.time, e);
+  const o = memHistory([...all.values()]);
+  await o.init();
+  const ovs = o.versions().filter((v) => v.time);
+  const p = await publishedHistory(o);
+  const r = replayHistory(checkPublishedHistory(p.envs));
+  await r.init();
+  const rvs = r.versions().filter((v) => v.time);
+  check(ovs.length === 3 && J(rvs.map((v) => v.ms)) === J(ovs.map((v) => v.ms)), `the same edit by two writers: both published, each at its own time (${J(rvs.map((v) => v.ms))} vs ${J(ovs.map((v) => v.ms))})`);
+  check(rvs.every((v, i) => view(r.docAt(v.time)) === view(o.docAt(ovs[i].time))), "...each version's notebook the original's");
+}
+
+// ---- a version that changed nothing is kept only where that costs nothing: one in the same millisecond as the version
+// before isn't (it would move the next edit a millisecond), and none is when keeping them would take the history past
+// what the share page reads
+{
+  const mk = (envs = []) => Object.assign(new MemoryPatchStore(envs), { clear: async () => {} });
+  class Clocked extends NotebookHistory { sessionOptions() { return { ...super.sessionOptions(), clock: () => this.at }; } }
+  const one = (code) => ({ mode: "python", cells: [{ id: "c1", code }] });
+  // (`before` versions x = 0, 1, ... from 1000 ms, then two writers' same edit x = done at msA and msB, then one more edit
+  // by the first at msC if any)
+  const twoWriters = async (before, msA, msB, msC) => {
+    const s0 = mk(), z = new Clocked(s0);
+    await z.init();
+    let last = NO_VERSIONS;
+    for (let i = 0; i < before; i++) { z.at = 1000 + i; const d = one(`x = ${i}`); z.record(d, last); last = d; }
+    const p0 = (await s0.loadInitial()).patches;
+    const sa = mk(p0.map((e) => ({ ...e }))), sb = mk(p0.map((e) => ({ ...e })));
+    const wa = new Clocked(sa), wb = new Clocked(sb);
+    await wa.init();
+    await wb.init();
+    wa.at = msA;
+    wa.record(one("x = done"), last);
+    wb.at = msB;
+    wb.record(one("x = done"), last);
+    if (msC !== undefined) { wa.at = msC; wa.record(one("x = after"), one("x = done")); }
+    const all = new Map();
+    for (const st of [sa, sb]) for (const e of (await st.loadInitial()).patches) all.set(e.time, e);
+    const o = memHistory([...all.values()]);
+    await o.init();
+    const p = await publishedHistory(o);
+    const r = replayHistory(checkPublishedHistory(p.envs));
+    await r.init();
+    return { o: o.versions().filter((v) => v.time), r, rv: r.versions().filter((v) => v.time), p, envsOrig: [...all.values()] };
+  };
+  const tie = await twoWriters(1, 5000, 5000, 5001);
+  const at = (x, code) => x.rv.filter((v) => x.r.docAt(v.time).cells[0].code === code).map((v) => v.ms);
+  check(J(tie.o.map((v) => v.ms)) === "[1000,5000,5000,5001]" && J(tie.rv.map((v) => v.ms)) === "[1000,5000,5001]" && J(at(tie, "x = after")) === "[5001]", `the same edit twice in one millisecond: published once, the next edit at its own time (${J(tie.rv.map((v) => v.ms))}, original ${J(tie.o.map((v) => v.ms))})`);
+  // (and none when keeping it would take the bundle past the share page's unpacked bound: here a bound between the
+  // bundle's size with it and without it)
+  const pair = await twoWriters(1, 5000, 6000);
+  const nbk = { name: "n", mode: "python", cells: [{ id: "c1", code: "x = done" }] };
+  const orig = memHistory(pair.envsOrig);
+  await orig.init();
+  const big = await publishedBundle(orig, nbk), small = await publishedHistory(orig, { empties: false });
+  const smallBytes = new TextEncoder().encode(JSON.stringify({ format: BUNDLE, version: 1, notebook: nbk, history: small.envs, blobs: {} })).length;
+  const bigBytes = new TextEncoder().encode(big.json).length;
+  const capped = await publishedBundle(orig, nbk, smallBytes);
+  const back = await readBundle(await gzip(capped.json), { ...PUBLISHED_HISTORY_LIMITS, unpacked: smallBytes }).catch((e) => ({ history: [], refused: String(e?.message ?? e) }));
+  check(big.versions === 3 && bigBytes > smallBytes && capped.versions === 2 && capped.json.length === smallBytes && back.history.length === 2, `past the bundle's bound, a version that changed nothing is left out: ${big.versions} versions in ${bigBytes} B, ${capped.versions} within ${smallBytes} B${back.refused ? `, refused: ${back.refused}` : ""}`);
+  const full = await twoWriters(PUBLISHED_HISTORY_LIMITS.history - 1, 9000, 9500);
+  check(full.o.length === PUBLISHED_HISTORY_LIMITS.history + 1 && full.p.versions === PUBLISHED_HISTORY_LIMITS.history && full.rv.length === PUBLISHED_HISTORY_LIMITS.history, `at the share page's limit, a version that changed nothing is left out: ${full.p.versions} published of ${full.o.length}`);
 }
 
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}:\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);

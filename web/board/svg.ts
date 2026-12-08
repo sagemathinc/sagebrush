@@ -22,7 +22,7 @@
 // colors.  Typeset math is the renderer's own paths, which it has checked.
 
 import { Lexer, type Token, type Tokens } from "marked";
-import { cleanDoc, layout, lookOf, pageView, refLabel, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
+import { cleanDoc, isRound, layout, lookOf, onlyImage, pageView, refLabel, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
 import { backShapes, edgeLabelBox, xmlEscape } from "./print";
 import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
@@ -70,10 +70,12 @@ function width(r: Run, size: number): number {
  * centered); `base`: its baseline from its top, when math makes it taller. */
 // (a table's row: its cells at their columns' x, and the grid's columns, xs, from 0 to the table's width)
 interface Cell { lines: Line[]; x: number; w: number; align: "left" | "center" | "right" }
-interface Line { runs: Run[]; size: number; lh: number; indent: number; gap: number; color?: string; box?: "code"; base?: number; cells?: Cell[]; grid?: { xs: number[]; top: boolean; head: boolean }; pic?: { src: string; w: number } }
+interface Line { runs: Run[]; size: number; lh: number; indent: number; gap: number; color?: string; box?: "code"; rule?: boolean; base?: number; cells?: Cell[]; grid?: { xs: number[]; top: boolean; head: boolean }; pic?: { src: string; w: number } }
 const FONT = 14, LH = 1.45;
 // (a table's cell: its padding; its grid's lines, the header's rule)
 const CELL_X = 6, CELL_Y = 3, GRID = "#c8ccd2", GRID_HEAD = "#8a9099";
+// (a note's detail: board.css's --board-detail-ink, and its dashed rule's --board-border-strong)
+const DETAIL_INK = "#3a4436", DETAIL_RULE = "rgba(0,0,0,.18)";
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
   if (e[0] !== "#") return ENT[e.toLowerCase()] ?? m;
@@ -246,7 +248,7 @@ const PAD_X = 10, PAD_Y = 8, TITLE = 15;
 // (an outline other than a rectangle: its side padding, as board.css's)
 const sidePad = (shape?: string) => (!shape || shape === "rect" || shape === "round" ? PAD_X : shape === "stadium" || shape === "circle" ? 18 : shape === "subroutine" ? 16 : shape === "cylinder" ? PAD_X : 26);
 // a note's content: its title, text, code, picture and link, as lines at width w
-function content(n: { title?: string; text?: string; code?: string; hideCode?: boolean; ref?: string; img?: { w: number; h: number }; preview?: Preview }, w: number): { ls: Line[]; pic?: number } {
+function content(n: { title?: string; text?: string; code?: string; hideCode?: boolean; detail?: string; ref?: string; img?: { w: number; h: number }; preview?: Preview }, w: number): { ls: Line[]; pic?: number } {
   const ls: Line[] = [];
   if (n.title) ls.push(...lines(n.title.replace(/\n/g, " "), w, TITLE, undefined, { b: true }));
   let pic: number | undefined;
@@ -260,6 +262,14 @@ function content(n: { title?: string; text?: string; code?: string; hideCode?: b
     ls.push(...cl);
   }
   if (n.code !== undefined) ls.push(...outputLines(n.preview, w));
+  // (its detail, as the board's .board-detail shows it close up: 11 px at line height 1.4, in its ink, under a dashed
+  //  rule, 6 px of margin above the rule and 5 px of padding below it)
+  if (n.detail) {
+    // (its code at board.css's 10 px, .board-detail code and pre: narrower than laid out at 11, so nothing wraps anew)
+    const d = lines(n.detail, w, 11, DETAIL_INK).map((l) => (l.base === undefined && !l.cells && !l.pic ? (l.box === "code" ? { ...l, size: 10, lh: 10 * 1.4 } : { ...l, lh: 11 * 1.4 }) : l));
+    if (d.length) { d[0].gap = 12; d[0].rule = true; }
+    ls.push(...d);
+  }
   // (a link: one line, cut with an ellipsis, as on the board; text only)
   // (its words as on the board, and too long, its start cut, not its end: the file's name is the part a reader wants, round 0's 10)
   if (n.ref) ls.push({ runs: [{ t: "↗ " + ellipsisStart({ t: refLabel(n.ref), m: true }, 11, w - width({ t: "↗ ", m: true }, 11)), m: true }], size: 11, lh: 16, indent: 0, gap: 6, color: "#2a6f2f" });
@@ -322,19 +332,35 @@ const n1 = (v: number) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) 
 const LIM = 1e7;
 const BG = "#fafaf7", TEXT = "#1d241a";
 
-function outline(it: Item, fill: string): string {
-  const { x, y, w, h } = it, s = it.shape ?? "rect", X = n1(x), Y = n1(y), W = n1(w), H = n1(h);
-  const poly = (pts: [number, number][]) => `<polygon points="${pts.map(([a, b]) => `${n1(x + a)},${n1(y + b)}`).join(" ")}" fill="${fill}" stroke="#000" stroke-opacity=".28" stroke-width="1.2"/>`;
-  switch (s) {
-    case "diamond": return poly([[16, 0], [w - 16, 0], [w, h / 2], [w - 16, h], [16, h], [0, h / 2]]);
-    case "hexagon": return poly([[12, 0], [w - 12, 0], [w, h / 2], [w - 12, h], [12, h], [0, h / 2]]);
-    case "lean-right": return poly([[14, 0], [w, 0], [w - 14, h], [0, h]]);
-    case "lean-left": return poly([[0, 0], [w - 14, 0], [w, h], [14, h]]);
-    case "trapezoid": return poly([[14, 0], [w - 14, 0], [w, h], [0, h]]);
-    case "inv-trapezoid": return poly([[0, 0], [w, 0], [w - 14, h], [14, h]]);
-    case "flag": return poly([[0, 0], [w, 0], [w, h], [0, h], [14, h / 2]]);
+// (an outline's corners, as the note's polygon's points (x, y from its corner), or its rectangle's corner radii)
+function outlineGeometry(it: Item): { pts: [number, number][] } | { rx: number; ry?: number } {
+  const { w, h } = it;
+  switch (it.shape ?? "rect") {
+    case "diamond": return { pts: [[16, 0], [w - 16, 0], [w, h / 2], [w - 16, h], [16, h], [0, h / 2]] };
+    case "hexagon": return { pts: [[12, 0], [w - 12, 0], [w, h / 2], [w - 12, h], [12, h], [0, h / 2]] };
+    case "lean-right": return { pts: [[14, 0], [w, 0], [w - 14, h], [0, h]] };
+    case "lean-left": return { pts: [[0, 0], [w - 14, 0], [w, h], [14, h]] };
+    case "trapezoid": return { pts: [[14, 0], [w - 14, 0], [w, h], [0, h]] };
+    case "inv-trapezoid": return { pts: [[0, 0], [w, 0], [w - 14, h], [14, h]] };
+    case "flag": return { pts: [[0, 0], [w, 0], [w, h], [0, h], [14, h / 2]] };
+    case "cylinder": return { rx: w / 2, ry: 14 };
+    case "round": return { rx: 16 };
+    // (board.css's 999px: half the shorter side)
+    case "stadium": case "circle": return { rx: Math.min(w, h) / 2 };
   }
-  const rx = s === "round" ? 16 : s === "stadium" || s === "circle" ? Math.min(w, h) / 2 : 8;
+  return { rx: 8 };
+}
+// (a note's clip, as the board clips its box: its own corners (round, a stadium's or circle's ends, a cylinder's), so
+//  nothing it holds shows past them; a polygon's text the board clips to its box of 8 px corners, as here)
+function clipShape(it: Item): string {
+  // (a picture alone keeps the 8 px clip it had: the board shows it square, whatever its note's outline)
+  const g = outlineGeometry(it), c = "pts" in g || onlyImage(it) ? { rx: 8, ry: undefined } : g;
+  return `<rect x="${n1(it.x)}" y="${n1(it.y)}" width="${n1(it.w)}" height="${n1(it.h)}" rx="${n1(c.rx)}"${c.ry !== undefined ? ` ry="${n1(c.ry)}"` : ""}/>`;
+}
+function outline(it: Item, fill: string): string {
+  const { x, y, w, h } = it, s = it.shape ?? "rect", X = n1(x), Y = n1(y), W = n1(w), H = n1(h), g = outlineGeometry(it);
+  if ("pts" in g) return `<polygon points="${g.pts.map(([a, b]) => `${n1(x + a)},${n1(y + b)}`).join(" ")}" fill="${fill}" stroke="#000" stroke-opacity=".28" stroke-width="1.2"/>`;
+  const rx = g.rx;
   const box = `<rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="${n1(rx)}" fill="${fill}" stroke="#000" stroke-opacity=".12"/>`;
   if (s === "cylinder") return `<rect x="${X}" y="${Y}" width="${W}" height="${H}" rx="${n1(w / 2)}" ry="14" fill="${fill}" stroke="#000" stroke-opacity=".12"/><path d="M${X} ${n1(y + 14)}A${n1(w / 2)} 14 0 0 0 ${n1(x + w)} ${n1(y + 14)}" fill="none" stroke="#000" stroke-opacity=".2"/>`;
   if (s === "subroutine") return box + `<path d="M${n1(x + 6)} ${Y}V${n1(y + h)}M${n1(x + w - 6)} ${Y}V${n1(y + h)}" stroke="#000" stroke-opacity=".4"/>`;
@@ -376,6 +402,8 @@ function textBlock(ls: Line[], x: number, y: number, w: number, center: boolean)
   let at = y;
   for (const l of ls) {
     at += l.gap;
+    // (a detail's rule: dashed, across the text's width, its 5 px of padding above the first line)
+    if (l.rule) out.push(`<path d="M${n1(x)} ${n1(at - 5.5)}H${n1(x + w)}" fill="none" stroke="${DETAIL_RULE}" stroke-dasharray="3 3"/>`);
     // (a picture: an <image> of a raster data: URL, the only source a line's picture has)
     if (l.pic) {
       if (picOk(l.pic.src)) out.push(`<image x="${n1(x)}" y="${n1(at)}" width="${n1(l.pic.w)}" height="${n1(l.lh)}" href="${esc(l.pic.src)}"/>`);
@@ -426,6 +454,52 @@ export function boardSvg(doc: BoardDoc, o: { page?: number; math?: MathRenderer 
   pixels = new PixelBudget();
   try { return drawBoard(doc, o); } finally { mathOf = null; mathCache = new Map(); pixels = new PixelBudget(); }
 }
+// (the code items' stored previews, by id: the layout's items don't carry them)
+function previewsOf(v: BoardDoc): Map<string, Preview> {
+  const previews = new Map<string, Preview>();
+  const walk = (ns: readonly any[] | undefined) => { for (const n of ns ?? []) { if (n?.kind === "group") walk(n.children); else if (n?.preview && n.code !== undefined) previews.set(n.id, n.preview); } };
+  walk(v.nodes);
+  return previews;
+}
+// (a note's side padding: the layout's for a stadium or circle it sized to fit, else its outline's, as board.css's)
+const notePad = (it: Item) => (it.kind === "note" && it.pad ? it.pad : sidePad(it.shape));
+const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, detail: it.detail, ref: it.ref, img: it.image, preview }, it.w - 2 * notePad(it) - 2);
+// (whether a note's content is cut by its box: too tall or too wide for it, or, a stadium or circle, out past its round
+//  ends (not a picture alone: drawn as the picture, square, board.css's .board-picture))
+function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
+  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
+  return t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) > it.w - 2 * sp - 2 + 0.5) || (it.kind === "note" && isRound(it.shape) && !onlyImage(it) && roundCut(it, c, sp));
+}
+// (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
+//  shorter side (board.css's 999px): each text line its own width, a picture or a code line the whole text width)
+function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
+  const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
+  const out = (half: number, y0: number, y1: number) => {
+    const dx = Math.max(0, half - (it.w / 2 - r)), dy = Math.max(0, Math.max(Math.abs(y0), Math.abs(y1)) - (it.h / 2 - r));
+    return dx * dx + dy * dy > (r + 0.5) ** 2;
+  };
+  // (from the content's top, as the note's center sees it)
+  let at = Math.max(PAD_Y + 1, (it.h - t) / 2) - it.h / 2;
+  if (c.pic) { if (out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
+  for (const l of c.ls) {
+    at += l.gap;
+    // (a code line counts the whole text width, its box's shading's: its glyphs' own width, measured with a fixed
+    //  width a character, can fall short of the drawn line (a CJK character takes two))
+    if (out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+    at += l.lh;
+  }
+  return false;
+}
+/** The notes of page `page` (0-based) of a cleaned board whose content the SVG export would cut (its overflow list),
+ * with their sizes: for `board check`, without drawing. */
+export function cutNotes(d: BoardDoc, page: number, o: { math?: MathRenderer } = {}): { id: string; shape?: string; w: number; h: number }[] {
+  mathOf = o.math ?? null;
+  mathCache = new Map();
+  try {
+    const v = pageView(d, page), previews = previewsOf(v);
+    return layout(v, measure, { deferRoutes: true }).items.filter((it) => (it.kind === "note" || it.kind === "shape") && noteCut(it, noteContent(it, it.code !== undefined ? previews.get(it.id) : undefined))).map((it) => ({ id: it.id, shape: it.shape, w: it.w, h: it.h }));
+  } finally { mathOf = null; mathCache = new Map(); }
+}
 function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: string[]; overflow: string[] } {
   const d = cleanDoc(doc), v = pageView(d, o.page ?? 0), left = new Set<string>(), overflow: string[] = [];
   const { items, edges } = layout(v, measure);
@@ -474,18 +548,15 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
   }
   // notes, inner last; each clipped to its box, as on the board
   const notes = items.filter((it) => it.kind === "note" || it.kind === "shape").sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0));
-  // (the code items' stored previews, by id: the layout's items don't carry them)
-  const previews = new Map<string, Preview>();
-  const walk = (ns: readonly any[] | undefined) => { for (const n of ns ?? []) { if (n?.kind === "group") walk(n.children); else if (n?.preview && n.code !== undefined) previews.set(n.id, n.preview); } };
-  walk(v.nodes);
+  const previews = previewsOf(v);
   notes.forEach((it, k) => {
-    const fill = esc(it.color ?? "#fff"), sp = sidePad(it.shape), centered = !!it.shape;
+    const fill = esc(it.color ?? "#fff"), sp = notePad(it), centered = !!it.shape;
     const preview = it.code !== undefined ? previews.get(it.id) : undefined;
-    const c = content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, ref: it.ref, img: it.image, preview }, it.w - 2 * sp - 2);
+    const c = noteContent(it, preview);
     if (it.code !== undefined && !preview) left.add(previews.size ? "code's outputs (of the items with no stored preview)" : "code's outputs");
-    clips.push(`<clipPath id="c${k}"><rect x="${n1(it.x)}" y="${n1(it.y)}" width="${n1(it.w)}" height="${n1(it.h)}" rx="8"/></clipPath>`);
+    clips.push(`<clipPath id="c${k}">${clipShape(it)}</clipPath>`);
     const h = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
-    if (h + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) > it.w - 2 * sp - 2 + 0.5)) overflow.push(it.id);
+    if (noteCut(it, c)) overflow.push(it.id);
     let ty = it.y + PAD_Y + 1 + (it.shape === "cylinder" ? 10 : 0);
     if (centered) ty = Math.max(ty, it.y + (it.h - h) / 2);
     let body = "";

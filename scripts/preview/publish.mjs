@@ -92,7 +92,7 @@ async function main() {
       // A single remote deadline covers listing, every PUT/DELETE, and body consumption.
       const remoteSignal = AbortSignal.timeout(20 * 60 * 1000);
       try {
-        const client = new R2(credentials(), name, remoteSignal);
+        const client = new R2(credentials(), name, remoteSignal, undefined, { keepsReleases: releases !== undefined });
         const { uploaded, skipped } = await upload(client, name, output, remoteSignal, releases);
         remoteSignal.throwIfAborted();
         console.log(`Preview objects: ${uploaded} uploaded, ${skipped} unchanged`);

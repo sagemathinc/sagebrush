@@ -5,8 +5,9 @@ import { NAME } from '../../web/preview/worker.mjs';
 import { MAX_OBJECTS, MAX_FILE_BYTES } from './prepare.mjs';
 import { RELEASE_TARBALL } from './upload.mjs';
 export const MAX_PREVIOUS_OBJECTS = 2 * MAX_OBJECTS;
-// (the release tarballs a host keeps for good, scripts/preview/upload.mjs: counted apart, so the ones kept never use up
-//  the room an interrupted publish's leftovers need)
+// (the release tarballs a host keeps for good, scripts/preview/upload.mjs: counted apart on that host only (the agents
+//  host's publish, which keeps them: R2's keepsReleases), so the ones kept never use up the room an interrupted
+//  publish's leftovers need; on any other preview a tarball is an ordinary object, pruned as stale like the rest)
 export const MAX_PREVIOUS_RELEASES = 1000;
 const BUCKET = 'sagebrush-preview';
 const sha = (v) => createHash('sha256').update(v).digest('hex');
@@ -24,8 +25,10 @@ const ATTEMPT_MS = 30000, BACKOFF_MS = [1000, 3000];
 const again = (message) => Object.assign(new Error(message), { retryable: true });
 
 export class R2 {
-  constructor(credentials, name, remoteSignal = AbortSignal.timeout(20 * 60 * 1000), timing = {}) {
+  // (keepsReleases: this publish keeps release tarballs for good, the agents host's: they get their own room in the listing)
+  constructor(credentials, name, remoteSignal = AbortSignal.timeout(20 * 60 * 1000), timing = {}, { keepsReleases = false } = {}) {
     if (!NAME.test(name)) throw new Error('Invalid preview name');
+    this.keepsReleases = keepsReleases;
     this.remoteSignal = remoteSignal;
     // (the tests' shorter clock; the publisher always uses the defaults)
     this.attemptMs = timing.attemptMs ?? ATTEMPT_MS;
@@ -136,7 +139,7 @@ export class R2 {
         const key = decodeURIComponent(xml(match[1]));
         this.validateKey(key);
         keys.push(key);
-        if (RELEASE_TARBALL.test(key.slice(this.prefix.length))) { if (++releases > MAX_PREVIOUS_RELEASES) throw new Error('Preview previous listing exceeds 1000 release tarballs'); }
+        if (this.keepsReleases && RELEASE_TARBALL.test(key.slice(this.prefix.length))) { if (++releases > MAX_PREVIOUS_RELEASES) throw new Error('Preview previous listing exceeds 1000 release tarballs'); }
         else if (keys.length - releases > MAX_PREVIOUS_OBJECTS) throw new Error('Preview previous listing exceeds 6000 objects');
       }
       if (/<IsTruncated>false<\/IsTruncated>/.test(text)) return keys;
