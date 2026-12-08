@@ -232,6 +232,11 @@ export function readTails(t, shard, failed = null) {
   if (units.length > TAIL_JOBS || !units.every((u) => Object.hasOwn(shard.runs, u))) return null;
   const out = {};
   let all = 0;
+  // (the 16 KB total holds for what the worker sent, as each tail's own bound does, before redaction trims it (Codex on
+  //  #6514: a sent total of 16 KB + 1 was accepted after a trailing space was trimmed))
+  let sent = 0;
+  for (const u of units) if (Array.isArray(t[u])) sent += Buffer.byteLength(t[u].map(String).join("\n"));
+  if (sent > TAIL_ALL_MAX) return null;
   for (const u of units) {
     const lines = t[u];
     // (the bounds by the unit, which is the plan's own (checked above): node-tests' units 200 lines / 8 KB, others 40 / 2 KB)

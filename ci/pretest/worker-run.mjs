@@ -124,23 +124,37 @@ export const TAIL_LINES = 40, TAIL_JOB_MAX = 2048, TAIL_JOBS = 8, TAIL_ALL_MAX =
 //  job's own diagnostics at its end (sec2, Dec 8). Chosen by the UNIT, which comes from the controller's plan (unitOf
 //  over the --jobs it gave), never from a name the job's output supplies; the total stays TAIL_ALL_MAX)
 export const TAIL_WIDE_LINES = 200, TAIL_WIDE_MAX = 8192;
-const WIDE_UNIT = /^node-tests(?:\.\d{1,3}\+?)?$/;
+const WIDE_UNIT = /^node-tests(?:\.\d{1,4}\+?)?$/;
+// (every kept line at most TAIL_LINE_MAX bytes, by bytes not characters: a line of wide characters too (Codex on #6514))
+export const TAIL_LINE_MAX = 4096;
 export const tailBounds = (unit) => (typeof unit === "string" && WIDE_UNIT.test(unit) ? { lines: TAIL_WIDE_LINES, max: TAIL_WIDE_MAX } : { lines: TAIL_LINES, max: TAIL_JOB_MAX });
-export function boundTail(lines, unit = null) {
+// (cap: a tighter byte bound for this tail, as addTails gives a wide tail so it never crowds out another job's)
+export function boundTail(lines, unit = null, cap = Infinity) {
   const b = tailBounds(unit);
-  let out = lines.slice(-b.lines).map(redactLine).filter(Boolean).map((l) => clip(l, b.max));
-  while (out.length && Buffer.byteLength(out.join("\n")) > b.max) out = out.slice(1);
+  const max = Math.max(0, Math.min(b.max, cap));
+  let out = lines.slice(-b.lines).map(redactLine).filter(Boolean).map((l) => clip(l, Math.min(TAIL_LINE_MAX, max)));
+  while (out.length && Buffer.byteLength(out.join("\n")) > max) out = out.slice(1);
   return out;
 }
+// (the window TAILER keeps per failing run: the widest unit's, trimmed per unit afterwards)
+export const TAILER_KEEP = TAIL_WIDE_LINES;
 // The failing job runs' kept lines (TAILER's file: [{name, index, lines}], in the order they failed) into acc (unit ->
 // lines), each under its own unit (unitOf: the job whole, or its combination's), within the job and total bounds
+// (a wide tail never crowds out another failure's: each tail's bound leaves TAIL_JOB_MAX for every failing run still to
+//  come (up to TAIL_JOBS), so the narrow ones keep what they had before wide tails existed (Codex on #6514))
 export function addTails(acc, kept, units) {
+  const todo = [];
   for (const k of Array.isArray(kept) ? kept : []) {
-    if (Object.keys(acc).length >= TAIL_JOBS) break;
     const unit = unitOf(units, String(k?.name), Number.isInteger(k?.index) ? k.index : null);
-    if (unit == null || Object.hasOwn(acc, unit) || !Array.isArray(k.lines)) continue;
-    const t = boundTail(k.lines.map(String), unit);
+    if (unit == null || Object.hasOwn(acc, unit) || todo.some((x) => x.unit === unit) || !Array.isArray(k.lines)) continue;
+    todo.push({ unit, lines: k.lines.map(String) });
+  }
+  const room = Math.max(0, TAIL_JOBS - Object.keys(acc).length);
+  const list = todo.slice(0, room);
+  for (const [i, { unit, lines }] of list.entries()) {
     const used = Object.values(acc).reduce((n, l) => n + Buffer.byteLength(l.join("\n")), 0);
+    const reserve = (list.length - i - 1) * TAIL_JOB_MAX;
+    const t = boundTail(lines, unit, TAIL_ALL_MAX - used - reserve);
     if (t.length && used + Buffer.byteLength(t.join("\n")) <= TAIL_ALL_MAX) acc[unit] = t;
   }
   return acc;
@@ -476,7 +490,7 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     //  kept, in memory, by its job markers; no log file)
     const tailsPath = join(a.dir, "..", `${basename(a.dir)}.ci-local-tails.json`);
     rmSync(tailsPath, { force: true });
-    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAIL_WIDE_LINES), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
+    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAILER_KEEP), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
     log(`ci-local.py exited ${r.status ?? r.signal}`);
     let rep;
     try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }

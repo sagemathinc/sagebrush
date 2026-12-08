@@ -496,6 +496,37 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   ok(okWide != null && okWide["node-tests.1"].length > 40, `readTails: node-tests.1 with 150 lines (about 6.6 KB) is kept (${okWide?.["node-tests.1"]?.length})`);
   ok(C.readTails({ "web-sync.0": Array.from({ length: 40 }, (_, i) => `l${i} ` + "y".repeat(60)) }, sh) === null, "readTails: web-sync.0 sending more than 2 KB (40 lines, about 2.6 KB) is dropped, as before");
   ok(C.readTails({ "node-tests.1": Array.from({ length: 201 }, () => "z") }, sh) === null && C.readTails({ "node-tests.1": ["w".repeat(8200)] }, sh) === null, "readTails: node-tests.1 over 200 lines or 8 KB is dropped");
+  // (Codex on #6514 #1: every kept line at most 4 KB by bytes, wide characters too, on the worker and the controller)
+  const wideChars = "界".repeat(2500);
+  const wl = W.boundTail([wideChars], "node-tests.1+");
+  const cl = C.readTails({ "node-tests.1": [wideChars.slice(0, 2700)] }, sh);
+  ok(wl.length === 1 && Buffer.byteLength(wl[0]) <= 4096 && cl && Buffer.byteLength(cl["node-tests.1"][0]) <= 4096, `a 7.5 KB line of wide characters is clipped to 4 KB by bytes (${Buffer.byteLength(wl[0] ?? "")}, ${cl ? Buffer.byteLength(cl["node-tests.1"][0]) : "null"})`);
+  // (#2: the 16 KB total holds for what the worker sent, before trimming: 16 KB + 1 is refused)
+  const sh3 = { jobs: ["node-tests.1", "node-tests.2", "web-sync.0"], runs: { "node-tests.1": 1, "node-tests.2": 1, "web-sync.0": 1 } };
+  const eightK = (end) => Array.from({ length: 128 }, (_, i) => (i === 127 ? "q".repeat(63) + end : "q".repeat(63))).join("\n").split("\n");
+  const a8 = eightK(" "), b8 = eightK("q");
+  const sizes = [a8, b8].map((x) => Buffer.byteLength(x.join("\n")));
+  ok(C.readTails({ "node-tests.1": a8, "node-tests.2": b8, "web-sync.0": ["z"] }, sh3) === null, `readTails: a sent total over 16 KB is refused even if trimming would bring it under (${sizes.join("+")}+1)`);
+  // (#3: wide tails never crowd out another failure's tail: two 190-line node-tests and a 10-line language-node, all kept)
+  const diag = (tag) => Array.from({ length: 190 }, (_, i) => `${tag} diagnostic ${i} ` + "d ".repeat(20));
+  const acc3 = W.addTails({}, [{ name: "node-tests", index: 0, lines: diag("A") }, { name: "node-tests", index: 1, lines: diag("B") }, { name: "language-node", index: 0, lines: Array.from({ length: 10 }, (_, i) => `ln ${i} ` + "e ".repeat(40)) }], ["node-tests.0", "node-tests.1", "language-node"]);
+  const tot = Buffer.byteLength(Object.values(acc3).map((l) => l.join("\n")).join(""));
+  ok(acc3["language-node"]?.length === 10 && acc3["node-tests.0"]?.length > 40 && acc3["node-tests.1"]?.length > 0 && tot <= 16384, `wide tails leave room for another failure's: language-node keeps its 10 lines (${Object.entries(acc3).map(([k, v]) => k + ":" + v.length).join(" ")}, ${tot} B)`);
+  // (#4: the worker's capture window is the wide one: an error 101 lines before the end of a node-tests run is kept)
+  ok(W.TAILER_KEEP >= W.TAIL_WIDE_LINES && /String\(TAILER_KEEP\), String\(TAIL_JOBS\)/.test(readFileSync(join(root, "ci", "pretest", "worker-run.mjs"), "utf8")), "the worker runs TAILER with the wide window (TAILER_KEEP)");
+  {
+    const dK = mkdtempSync(join(tmpdir(), "pretest-keep-"));
+    try {
+      const script = join(dK, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start node-tests 1')", "print('THE-EARLY-ERROR')", "[print('diag', i) for i in range(101)]", "print('::ci-local-job:: end node-tests 1 fail')", ""].join("\n"));
+      const outF = join(dK, "t.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, outF, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", script], { encoding: "utf8" });
+      const kept = JSON.parse(readFileSync(outF, "utf8"));
+      const acc4 = W.addTails({}, kept, ["node-tests.0", "node-tests.1+"]);
+      ok((acc4["node-tests.1+"] ?? []).includes("THE-EARLY-ERROR"), `an error 101 lines before the end of a node-tests run survives the worker's capture and bounds (${(acc4["node-tests.1+"] ?? []).length} lines)`);
+    } finally { rmSync(dK, { recursive: true, force: true }); }
+  }
+  ok(W.tailBounds("node-tests.1000+").lines === 200 && W.tailBounds("node-tests.10000").lines === 40, "four-digit node-tests units are wide too; five digits aren't (Codex's backlog)");
 }
 
 // ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
