@@ -3052,6 +3052,11 @@ class Panel:
                 if a is None or not p.string:
                     continue
                 x0, y0, x1, y1 = p._extent(a)
+                if self.options.get("text_measure") is not None:
+                    # (its width as matplotlib's renderer measures DejaVu Sans, where the panel can: pyplot's)
+                    w = max(self._text_extent(_rich(s), p._px())[0] for s in p.string.split("\n"))
+                    x0 = {"left": a[0], "right": a[0] - w}.get(o.get("horizontal_alignment", "center"), a[0] - w / 2)
+                    x1 = x0 + w
                 rot = float(o.get("rotation", 0) or 0)
                 if rot % 180:
                     # (turned: the box of the turned text, aligned by ha and va as a whole, as matplotlib's)

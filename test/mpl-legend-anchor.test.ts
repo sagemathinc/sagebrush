@@ -183,7 +183,7 @@ text best upper left
 `);
 });
 
-test("rcParams' legend.loc strings as ast.literal_eval reads them, and 'best' past a clipped annotation and around turned text (Codex round 2 on #5821)", () => {
+test("rcParams' legend.loc strings as ast.literal_eval reads them, and 'best' past a clipped annotation and around turned text, narrow or wide (Codex round 2 and the fix-check on #5821)", () => {
   // (the expected text is what Matplotlib 3.11.1 prints for the same program, which runs under either)
   const out = py(`import sys
 import matplotlib
@@ -229,6 +229,14 @@ for rot in (0, 90, 45, 270):
     ax.plot([.7, .95], [.7, .95], label="L")
     ax.text(.02, .5, "A rotated text, long", rotation=rot, ha="left", va="bottom", fontsize=14)
     print("rotation", rot, side(fig, ax.legend(loc="best")))
+plt.close("all"); fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+ax.plot([.1, .3], [.1, .3], label="L")
+ax.text(.97, .5, "i" * 20, rotation=90, ha="right", va="bottom", fontsize=15)
+print("narrow turned text", side(fig, ax.legend(loc="best")))
+plt.close("all"); fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+ax.plot([.1, .3], [.1, .3], label="L")
+ax.text(.97, .5, "W" * 20, rotation=90, ha="right", va="bottom", fontsize=15)
+print("wide turned text", side(fig, ax.legend(loc="best")))
 `);
   assert.equal(out, `'True' True upper right
 '0x1' 1 upper right
@@ -251,5 +259,7 @@ rotation 0 upper left
 rotation 90 lower left
 rotation 45 upper left
 rotation 270 lower left
+narrow turned text upper right
+wide turned text upper left
 `);
 });
