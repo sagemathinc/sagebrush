@@ -1097,7 +1097,10 @@ def main():
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    state = {"sha": sha, "workflow": wf, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
+    # (engine_ran: this run's engine is fresh. CI_LOCAL_ENGINE_BUILT=1 says a scheduler built M's engine into wasm/ before
+    #  this run (ci/pretest's worker-run --engine-build), so its engine jobs are the engine pass from the start)
+    state = {"sha": sha, "workflow": wf, "workflow_env": wf.get("env") or {}, "built": None,
+             "engine_ran": os.environ.get("CI_LOCAL_ENGINE_BUILT") == "1"}
     report = []
     failed = False
     interrupted = None

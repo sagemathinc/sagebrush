@@ -13,8 +13,10 @@
 // The approve is a signed write, the signer origin's alone (signer-session-gate-d1.md §3): only under the signer's deps
 // (person.ts PersonDeps.signedWrites); on the public path it is 403 signer_required before its body is read. The lookup binds
 // nothing and stays on both origins.
-import { loadChain, pairHost, type WriterCore } from "./writers.ts";
-import { bucket, type D1 } from "./store.ts";
+import { HOST_ROWS_MAX, HOSTS_MAX, loadChain, pairHost, type WriterCore } from "./writers.ts";
+import { ATTEST_SKEW_S, verifyAttestation } from "./attestation.ts";
+import { ATTEST_AUD_REQUIRED, attestKeysFor } from "./attest-keys.ts";
+import { attestationSpent, attestedPairStmts, bucket, type D1 } from "./store.ts";
 import { reauthCovers, type PersonDeps, type PersonSession } from "./person.ts";
 
 /** A pairing's life: the person must approve within it (the approval's own life, schemas §4). */
@@ -52,6 +54,7 @@ export interface PairingCore extends WriterCore {
   parseSig(header: any): any;
   checkPublicKey(raw: any): any;
   hostFingerprint(host: any, signRaw: any, encRaw: any): Promise<any>;
+  showFingerprint(full: Uint8Array): string;
   verifyApproval(bytes: any, ctx: any): Promise<any>;
   random(n: number): Uint8Array;
   isId(s: unknown): boolean;
@@ -69,6 +72,8 @@ export interface PairingHooks {
   afterPair?: () => Promise<void>;
   /** runs after an approve's checks, before its claim (an await lets another approve run first) */
   beforeClaim?: () => Promise<void>;
+  /** the pinned attestation keys in place of attest-keys.ts's (test-entry.ts only: the deployed entry passes no hooks) */
+  attestKeys?: Record<string, Uint8Array>;
 }
 
 const HOST_PAIR = "/api/fleet/v1/host/pair", HOST_RESULT = "/api/fleet/v1/host/pair/result";
@@ -82,6 +87,7 @@ const CODE_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
   bad_form: 400, bad_audience: 401, clock_skew: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, stale_generation: 409,
   not_granted: 403, signer_required: 403, approval_mismatch: 403, approval_stale: 403, device_unknown: 403, device_removed: 403, device_tier: 403,
+  attestation_invalid: 403, attestation_used: 409,
   not_found: 404, no_fleet: 404, replay: 409, approval_used: 409, in_progress: 409, chain_fork: 409, limit: 413, rate: 429,
 });
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
@@ -89,8 +95,8 @@ const json = (status: number, value: unknown) => new Response(JSON.stringify(val
 const refusal = (code: string, extra: Record<string, unknown> = {}) => json(STATUS[code] ?? 500, { error: code, ...extra });
 const bare = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
 const utf8 = new TextEncoder(), utf8d = new TextDecoder("utf-8", { fatal: true });
-class Refused extends Error { constructor(readonly code: string) { super(code); } }
-const no = (code: string): never => { throw new Refused(code); };
+class Refused extends Error { constructor(readonly code: string, readonly extra: Record<string, unknown> = {}) { super(code); } }
+const no = (code: string, extra?: Record<string, unknown>): never => { throw new Refused(code, extra); };
 const codeOf = (e: unknown) => { const c = (e as { code?: unknown })?.code; return typeof c === "string" ? c : null; };
 
 /** Whether `name` is the schema's display name (the approval and certificate carry it). */
@@ -98,7 +104,8 @@ export const isPairingName = (name: unknown): name is string => typeof name === 
 
 type Row = { pairing: string; code_hash: string | null; host: string; sign_key: string; enc_key: string; fingerprint: string; name: string; source: string;
   created_ms: number; expires_ms: number; claim: string | null; claim_account: string | null; claim_until_ms: number | null; fleet: string | null };
-type Env = { FLEET_DB?: D1; FLEET_AUD?: string; LEASE_KEY_SEED?: string };
+/** WORKOS_ISSUER: this environment's exact WorkOS issuer (the share Worker's), which an attested approve's session identity must carry. */
+type Env = { FLEET_DB?: D1; FLEET_AUD?: string; LEASE_KEY_SEED?: string; WORKOS_ISSUER?: string };
 
 // (a pairing's host has a standing certificate: the SQL term, with the row's alias `p`)
 const CERTIFIED = "EXISTS (SELECT 1 FROM fleet_host_certs c WHERE c.host = p.host)";
@@ -132,9 +139,9 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
     if (s.kind !== "ok") return refusal("unauthenticated");
     if (!ACCOUNT.test(s.account)) return bare(500);
     if (path === LOOKUP) return await lookup(db, core, codeKey, now, s.account, (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64), body);
-    return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, body);
+    return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, body, { codeKey, issuer: env.WORKOS_ISSUER ?? null, identity: s.identity ?? null });
   } catch (e) {
-    if (e instanceof Refused) return refusal(e.code);
+    if (e instanceof Refused) return refusal(e.code, e.extra);
     const code = codeOf(e);
     if (code && Object.hasOwn(STATUS, code)) return refusal(code, code === "clock_skew" ? { now_ms: now() } : {});
     // (a missing table, a failed batch, a seam's throw: never a 500 with details)
@@ -145,6 +152,10 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
 // ---- the host's two routes
 
 /** A host's body: an object with exactly `keys`, or bad_form. */
+/** Whether the body is a JSON object with `key` (unparsable: false; bodyOf refuses it). */
+function hasKey(bytes: Uint8Array, key: string): boolean {
+  try { const v = JSON.parse(utf8d.decode(bytes)); return !!v && typeof v === "object" && !Array.isArray(v) && Object.hasOwn(v, key); } catch { return false; }
+}
 function bodyOf(bytes: Uint8Array, keys: string[]): Record<string, unknown> {
   let v: unknown;
   try { v = JSON.parse(utf8d.decode(bytes)); } catch { return no("bad_form"); }
@@ -169,7 +180,7 @@ async function verifySig(core: PairingCore, aud: string, now: number, target: st
 /**
  * Spend a pairing request's nonce: this host's old nonces pruned, then the insert if absent; false: a replay. The same
  * batch refreshes a gpu-course host's liveness (migration 0019), but only when `signKey`, the key the request's signature
- * verified with, is the key the host is paired with: a pair request carries a key of its own choosing, so anyone can
+ * verified with, is the key of the host's live (unrevoked) pairing: a pair request carries a key of its own choosing, so anyone can
  * sign one for any host id, and only the paired key may keep a pairing alive. As in store.ts spendRequestNonce: only a
  * nonce spent now, never an expired row.
  */
@@ -178,7 +189,7 @@ async function spendNonce(db: D1, host: string, nonce: string, now: number, sign
     db.prepare("DELETE FROM fleet_pairing_nonces WHERE host = ?1 AND created_ms < ?2").bind(host, now - NONCE_KEEP_MS),
     db.prepare("INSERT OR IGNORE INTO fleet_pairing_nonces (host, nonce, created_ms) VALUES (?1, ?2, ?3)").bind(host, nonce, now),
     db.prepare("UPDATE fleet_host_liveness SET seen_ms = ?3 WHERE host = ?1 AND expired_ms IS NULL AND seen_ms < ?3" +
-      " AND EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = ?1 AND h.fleet = fleet_host_liveness.fleet AND h.sign_key = ?4)" +
+      " AND EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = ?1 AND h.fleet = fleet_host_liveness.fleet AND h.sign_key = ?4 AND h.revoked = 0)" +
       " AND EXISTS (SELECT 1 FROM fleet_pairing_nonces WHERE host = ?1 AND nonce = ?2 AND created_ms = ?3)").bind(host, nonce, now, signKey),
   ]);
   return (res[1]?.meta?.changes ?? 0) === 1;
@@ -335,11 +346,16 @@ async function lookup(db: D1, core: PairingCore, codeKey: CryptoKey, now: () => 
 }
 
 /** POST /pairings/approve: the claim, then pairHost, then the claim's release (§1.4, §2.2). */
-async function approve(db: D1, core: PairingCore, aud: string, now: () => number, hooks: PairingHooks, account: string, reauthMs: number | null, bytes: Uint8Array): Promise<Response> {
+/** What an attested approve checks its attestation against beyond the pairing: the code key, the session's own sign-in. */
+type AttestDeps = { codeKey: CryptoKey; issuer: string | null; identity: (() => Promise<{ issuer: string; subject: string } | null>) | null };
+
+async function approve(db: D1, core: PairingCore, aud: string, now: () => number, hooks: PairingHooks, account: string, reauthMs: number | null, bytes: Uint8Array, attest: AttestDeps): Promise<Response> {
   const t = now();
   if (!(await bucket(db, `pair-approve:${account}`, PAIRING_LIMITS.approvesPerAccount, MINUTE, t, core.newId()))) no("rate");
-  const b = bodyOf(bytes, ["approval", "cert", "pairing"]);
+  // (an attested approve also carries the pairing attestation, P1': in the body, never in a URL)
+  const b = bodyOf(bytes, hasKey(bytes, "attestation") ? ["approval", "attestation", "cert", "pairing"] : ["approval", "cert", "pairing"]);
   if (!core.isId(b.pairing) || typeof b.approval !== "string" || typeof b.cert !== "string") no("bad_form");
+  if (b.attestation !== undefined && typeof b.attestation !== "string") no("bad_form");
   const approvalBytes = utf8.encode(b.approval as string), certBytes = utf8.encode(b.cert as string);
   if (approvalBytes.length > core.SIGNED_MAX || certBytes.length > core.SIGNED_MAX) no("limit");
   const fleet = (await db.prepare("SELECT fleet FROM fleet_accounts WHERE account = ?1").bind(account).first<{ fleet: string }>())?.fleet ?? null;
@@ -359,6 +375,27 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   if (!cert || typeof cert !== "object") no("bad_form");
   if (cert.host !== p.host || cert.sign_key !== p.sign_key || cert.enc_key !== p.enc_key || cert.fingerprint !== p.fingerprint) no("approval_mismatch");
   if (cert.fleet !== fleet) no("not_granted");
+  // 3b. an attested approve (P1'): control's attestation for exactly this pairing, this environment and this person,
+  // all checked before anything is written. The fleet is the session account's own (above), never the token's.
+  let attested: { jti: string; kid: string; mch: string; inc: string; exp_s: number } | null = null;
+  if (typeof b.attestation === "string") {
+    // (the person: the session's own sign-in, under this environment's WorkOS issuer, exactly; never an email)
+    const ident = attest.identity ? await attest.identity() : null;
+    if (!ident || !attest.issuer || ident.issuer !== attest.issuer) no("attestation_invalid", { reason: "session identity" });
+    // (hfp: the fingerprint as the host's pair command shows it, which control relays verbatim: the stored full
+    //  fingerprint's display form, core showFingerprint, 100 bits as five groups of four base32 characters)
+    const hfp = core.showFingerprint(core.unb64(p.fingerprint, 32));
+    const r = await verifyAttestation(b.attestation, hooks.attestKeys ?? attestKeysFor(aud), { hfp, sub: ident!.subject, aud, requireAud: ATTEST_AUD_REQUIRED[aud] ?? true, nowS: Math.floor(t / 1000) });
+    if (!r.ok) no("attestation_invalid", { reason: r.reason });
+    const c = (r as Extract<typeof r, { ok: true }>).claims;
+    // (the pairing: the attested code, as lookup reads a typed one, is the one whose hash this pairing holds)
+    const code = c.code.toLowerCase().replace(/[\s-]/g, "");
+    if (!/^[a-z2-7]{8}$/.test(code) || (await codeHash(core, attest.codeKey, code)) !== p.code_hash) no("attestation_invalid", { reason: "code" });
+    const inc = String(c.inc);
+    if (!/^[!-~]{1,64}$/.test(inc) || !/^[!-~]{1,128}$/.test(c.mch)) no("attestation_invalid", { reason: "machine" });
+    if (await attestationSpent(db, c.jti)) no("attestation_used");
+    attested = { jti: c.jti, kid: (r as Extract<typeof r, { ok: true }>).kid, mch: c.mch, inc, exp_s: c.exp };
+  }
   if (hooks.beforeClaim) await hooks.beforeClaim();
   // 4. the claim, at a FRESH clock sample: the checks above awaited reads, so time has passed since t. The pairing's
   // expiry is checked again inside the claim's own SQL at this sample, the approval's window and sign-in age here, and
@@ -369,6 +406,9 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   // (and that sign-in is this request session's own re-authentication, as for a chain append: the approval's signed
   // auth_time alone could claim a fresh sign-in under a session that last signed in long ago, or under another session)
   if (!reauthCovers(reauthMs, a.auth_time_ms, tc)) no("stale_auth");
+  // (an attested approve's attestation is still within its life at this same fresh sample, as the approval and the
+  //  sign-in are: verified at t above, it may have run out during the reads since. Nothing is written yet)
+  if (attested && attested.exp_s + ATTEST_SKEW_S <= Math.floor(tc / 1000)) no("attestation_invalid", { reason: "expired" });
   // ONE batch: exactly one racer's UPDATE changes a row, and only its approval is spent
   const claim = core.newId(), until = tc + PAIRING_CLAIM_MS;
   const claimable = `p.expires_ms > ?3 AND (p.claim IS NULL OR p.claim_until_ms <= ?3) AND NOT ${CERTIFIED}`;
@@ -399,6 +439,8 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
     // or the approval signer's removal since the checks above refuses here. Its own claim spent it, so `used` is off)
     paired = await pairHost(db, core, {
       fleet: fleet!, aud, bytes: certBytes,
+      // (an attested approve's record and the gpu-course marker, in the pairing's own batch: they exist exactly when it paired)
+      ...(attested ? { extra: (h: { host: string; sign_key: string; fingerprint: string }) => attestedPairStmts(db, { ...attested!, fleet: fleet!, ...h, at_ms: tc }) } : {}),
       authorize: async (state) => { await core.verifyApproval(approvalBytes, { aud, fleet, chain: state, now: now(), checkAuthTime: true, current: null, used: () => false, expect }); },
     });
   } catch (e) {
@@ -408,8 +450,9 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   if (hooks.afterPair) await hooks.afterPair();
   // 6. the release, only while the claim is still this approve's
   await release(db, claim, p.pairing, "ok" in paired ? fleet : null);
-  if (!("ok" in paired)) no(paired.refused);
-  return json(200, { host: p.host, fleet });
+  // (a full fleet says which cap it hit: its live hosts, or every row it has kept, revoked ones included)
+  if (!("ok" in paired)) no(paired.refused, paired.cap ? { cap: paired.cap, max: paired.cap === "live_hosts" ? HOSTS_MAX : HOST_ROWS_MAX } : {});
+  return json(200, { host: p.host, fleet, ...(attested ? { attested: true } : {}) });
 }
 
 function release(db: D1, claim: string, pairing: string, fleet: string | null) {

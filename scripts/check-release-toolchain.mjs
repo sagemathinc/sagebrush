@@ -98,6 +98,8 @@ export const REVIEWED = {
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
 export const STEP_REVIEWED = {
+  "2df60f46b5bfe9f408b8249cc6521b0f56cc1222dce55440ddd815f1ebd3f7db":
+    "cloud-dev-tick.yml tick (#5685): a shell function looping over five run statuses, gh api (GET cloud-dev.yml's run count per status) into $( ), [[ =~ ]], $(( )) and [ on the counts, twice, echo, then gh workflow run of cloud-dev.yml on master with mode deploy and tick true; no checkout, nothing fetched is run",
   "8d84e0a90dbeb98d55c241a62e98d9ef0a3fce788ab7a31976a83bb2e111c769":
     "pypi.yml dev-asset, attach the wheel to wheel-dev-<sha12>: bash arrays and [[ =~ ]] over the downloaded artifact's file names, sha256sum and cut to check the wheel against the build's own recorded sha256, then gh release view, gh api (read a tag ref) and gh release create of that one checked file; nothing downloaded is run",
   "1ffc5d5e5fa28eea5ba6597826c6a3f0a1720881784feca04531470be4005cb4":
@@ -140,6 +142,8 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml deploy, DEV's prior state: echo to $RUNNER_TEMP/step, node deploy/dev-state.mjs prior (Cloudflare's API, read only), writing $RUNNER_TEMP/prior.json",
   "5e53fe618ebd221a103561dc294cab0f6bff47cdbe2fc7af0f1b472b5aa332bb":
     "the cloud-dev.yml deploy, the attempt record: echo to $RUNNER_TEMP/step, node deploy/attempt.mjs start (a deployment record), writing $RUNNER_TEMP/attempt.json",
+  "b1c079b0b40b38535c4e09f7ba1b5ade693cdcacd97518fa9c73d063aff6833c":
+    "the cloud-dev.yml deploy, DEV's D1 migrations: set -o pipefail, echo to $RUNNER_TEMP/step, printf | tr in $( ) and [ ] to exit 0 on an empty MIGRATIONS before any node call, [ -f ] of d1-migrate.mjs (an error naming $COMMIT when files are named and it's missing), node deploy/d1-migrate.mjs plan --mode dev (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops (every database's before, then the applies, then every after), if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
   "f65f099793b10070f67eb411d4c87e0c4f45ac055269d5f27deab97b67a77853":
     "the cloud-dev.yml deploy, cf deploy: umask, mktemp/trap/rm of a private secrets dir under $RUNNER_TEMP, node deploy/write-secrets.mjs, rm/mkdir/cp of the artifact's output into the site Worker's dir/.cloudflare, echo to $RUNNER_TEMP, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "184326d4e785d00378c33019ae839d32822f329fea6d957209cebf33bbc977f3":
@@ -170,6 +174,8 @@ export const STEP_REVIEWED = {
     "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
   "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
     "the cloud-prod.yml deploy, the cf CLI: echo to $RUNNER_TEMP/step, npm ci --ignore-scripts in the site and files Workers' dirs (their lockfiles), each in ( )",
+  "ccb92b7baffe2f4f31433ae3268aa3969016e7a99128e5f1b4c242449054688d":
+    "the cloud-prod.yml deploy, PROD's D1 migrations: the same script as cloud-dev.yml's in mode prod: set -o pipefail, echo to $RUNNER_TEMP/step, printf | tr in $( ) and [ ] to exit 0 on an empty MIGRATIONS before any node call, [ -f ] of d1-migrate.mjs (an error naming $COMMIT when files are named and it's missing), node deploy/d1-migrate.mjs plan --mode prod (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops (every database's before, then the applies, then every after), if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
   "153ada80d9731f6ed246ff4f04e8521df1a927bb7ecbbdd6dfcaa17a1e892e26":
     "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "f538f1cac39a5e68560427ded42ff0e5ad56c3d57e03312d82d482466ab77282":
@@ -217,14 +223,15 @@ export const ENV_REVIEWED = {
   REPO: "the repository those records are in (the same scripts)",
   RUN_URL: "the run's own URL, written into a record (record.mjs, attempt.mjs, issue.mjs)",
   RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
-  COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps",
+  COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps; the D1 migrations steps (both workflows): the commit deployed, named in the refusal when d1-migrate.mjs is missing",
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
-  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token)",
+  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",
   DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs; token-check.mjs --files-only signs one URL with it, for the files Worker's check",
+  MIGRATIONS: "the D1 migrations steps (cloud-dev.yml's migrations_applied, cloud-prod.yml's migrations): the files named, read by d1-migrate.mjs plan",
   SCAN_NAMES: "scan-log.mjs: the variables whose values must not appear in cf's log",
   NO_COLOR: "the cf CLI's output without color",
   CF_SEND_TELEMETRY: "the cf CLI's telemetry, off",

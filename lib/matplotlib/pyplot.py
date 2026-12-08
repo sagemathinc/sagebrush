@@ -21,6 +21,7 @@ import math
 import os
 from collections.abc import Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
+from _graphics import Primitive as _Primitive, _fmt as _svg_num
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
@@ -1079,6 +1080,9 @@ def _snapshot(p):
     import copy
     q = copy.copy(p)
     q.options = type(p.options)(p.options)
+    # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
+    # L.legend_handles) shows that, not the artist's)
+    q.options.pop("entry_label", None)
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
@@ -2256,6 +2260,8 @@ class Axes:
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
+        # (its alpha, a number, as a colorbar's extensions take it)
+        art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
         # byte value), read by the getters)
         if c is not None and color is None:
@@ -3231,6 +3237,8 @@ class Axes:
             self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
+        # (its alpha, a number, as a colorbar's extensions take it)
+        art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
         if live is not None:
             # (its norm, im.norm, the one get_clim reads: a norm assigned later, its bounds)
@@ -3804,7 +3812,8 @@ class Axes:
         if handles is not None:
             prims = [_handle_prim(h) for h in handles]
             if labels is None:
-                labels = [p.options.get("label_given", p.options.get("label")) for p in prims]
+                # (entry_label: an artist whose handle has a label of its own, a 3-D collection's)
+                labels = [p.options.get("entry_label", p.options.get("label_given", p.options.get("label"))) for p in prims]
             entries = [(p, str(s)) for p, s in zip(prims, labels) if s is not None]
         elif labels is not None:
             labels = list(labels)  # (a string: its characters, as matplotlib's)
@@ -4574,19 +4583,32 @@ class Figure:
         p = ax._panel()
         # (a 3-D Axes places itself, its square box from these parameters too: its _draw_rect)
         if self._subplotpars is not None and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
-                and getattr(ax, "name", None) != "3d":
+                and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(ax):
                 bb = position(ax, original=True)
                 p.options["exact"] = True
                 return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
-        if getattr(ax, "_cb_box", False):
+        if getattr(ax, "_cb_box", False) or getattr(ax, "_cb_extend", None):
             # (an Axes a colorbar below or above took room from: its box as matplotlib's geometry leaves it, after its
             # aspect, at the colorbar's panchor)
             from matplotlib._axes_geometry import position
             bb = position(ax)
             p.options["exact"] = True
             return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
+        owner = getattr(ax, "_cb_of", None)
+        if owner is not None and not getattr(ax, "_cb_exact", False):
+            # (a colorbar drawn in its own box (on the right): that box shorter by its extensions' room, at the ends
+            # its view puts them now, as matplotlib's locator shrinks it)
+            from matplotlib._axes_geometry import extend_ends
+            parent, k = owner
+            extend = parent._cbs[k].get("extend")
+            x, y, w, h = ax._draw_rect()
+            if extend not in (None, "neither"):
+                lower, upper = extend_ends(ax, extend, True)
+                n = 1 + 0.05 * (lower + upper)
+                return p, (x, y + 0.05 * upper * h / n, w, h / n)
+            return p, (x, y, w, h)
         return p, ax._draw_rect()
 
     def _frame(self):
@@ -5439,6 +5461,15 @@ class ContourSet:
     def __init__(self, levels, cmap, colors, extend, alpha):
         self.levels = levels
         self.cmap = cmap
+        if colors is not None and not isinstance(colors, str):
+            colors = list(colors)  # (an iterator read once)
+        # (its extend, as matplotlib's ContourSet.extend; its colors given, or its colormap's (as it was when made);
+        # its alpha)
+        self.extend = "neither" if extend is None else extend
+        self._explicit = colors is not None
+        self._colors = ([colors] if isinstance(colors, str) else list(colors)) if colors is not None else None
+        self._tip_cmap = cmap or _default_cmap()
+        self._alpha = alpha
         n = len(levels) - 1
         lo, hi = levels[0], levels[-1]
         mids = [(levels[i] + levels[i + 1]) / 2 for i in builtin_range(n)]
@@ -5464,6 +5495,46 @@ class ContourSet:
 
 
 _CB_XLABEL_SHIFT = 2  # (px: a colorbar below its Axes, its label moved away from the strip to matplotlib's place)
+
+
+class _ExtendTips(_Primitive):
+    """A colorbar's extension triangles, placed at draw time by its axes' ends (wherever its view and its direction put
+    them, as matplotlib's patches in axes coordinates): each 5% of the axes' length beyond it, unclipped, filled with
+    the color below the range at the 'min' end and above it at the 'max' end."""
+    kind = "colorbar_extends"
+
+    def __init__(self, axis, extend, under, over, alpha=None):
+        super().__init__(clip=False, legend_role="none")
+        self.axis, self.extend, self.under, self.over, self.alpha = axis, extend, under, over, alpha
+
+    def bbox(self):
+        return None
+
+    def svg(self, P):
+        along = "_y" if self.axis == "y" else "_x"
+        rising = getattr(P, along + "0") <= getattr(P, along + "1")
+        out = []
+        for end, rgba in (("min", self.under), ("max", self.over)):
+            if self.extend not in ("both", end):
+                continue
+            start = (end == "min") == rising
+            base, tip = (0.0, -0.05) if start else (1.0, 1.05)
+            pts = [(0.0, base), (0.5, tip), (1.0, base)]
+            if self.axis == "y":
+                xy = [(P.left + a * P.w, P.top + P.h - f * P.h) for a, f in pts]
+            else:
+                xy = [(P.left + f * P.w, P.top + P.h - a * P.h) for a, f in pts]
+            a = rgba[3] if len(rgba) > 3 else 1.0
+            if self.alpha is not None:
+                a *= float(self.alpha)
+            d = "M" + "L".join(_svg_num(x) + " " + _svg_num(y) for x, y in xy) + "Z"
+            fill = "#%02x%02x%02x" % tuple(int(round(float(c) * 255)) for c in rgba[:3])
+            # (the opacity at full precision, as matplotlib's SVG writes it: 0.004 is not 0)
+            out.append('<path d="%s" fill="%s"%s/>' % (d, fill, ' fill-opacity="%s"' % ("%.6g" % a) if a < 1 else ""))
+        return "".join(out)
+
+    def describe(self):
+        return "colorbar extensions"
 
 
 class Colorbar:
@@ -5532,6 +5603,37 @@ class Colorbar:
         # (the axis the values run along: y, x for a horizontal colorbar)
         return "x" if self.orientation == "horizontal" else "y"
 
+    def _add_extends(self):
+        # (extend=: a triangle beyond each end extended, 5% of the bar's length, drawn outside its axes wherever its
+        # view puts its ends, in the colors matplotlib's colormap gives below and above its range (a contour set's:
+        # its own, as its ListedColormap's under and over), with their alpha and the mappable's)
+        if self.extend == "neither":
+            return
+        m = self.mappable
+        if getattr(m, "_explicit", False):
+            # (matplotlib's ContourSet: colors for the extensions too, the first and last, when there is one more
+            # for each; else the ListedColormap of the bands' N colors, its first and last)
+            cl, n = m._colors, len(m.levels) - 1
+            lower, upper = self.extend in ("both", "min"), self.extend in ("both", "max")
+            whole = (lower or upper) and len(cl) == n + lower + upper
+            base = cl[1 if whole and lower else 0:]
+            listed = [base[i % len(base)] for i in builtin_range(n)]
+            under = cl[0] if whole and lower else listed[0]
+            over = cl[-1] if whole and upper else listed[-1]
+            under, over = (tuple(_to_rgba(c)) for c in (under, over))
+        else:
+            cmap = getattr(m, "_tip_cmap", None) or (m.get_cmap() if hasattr(m, "get_cmap") else None)
+            cmap = _cmap_object(cmap or _default_cmap())
+            under, over = tuple(cmap(0.0)), tuple(cmap(1.0))
+        alpha = getattr(m, "_alpha", None)
+        if alpha is None and hasattr(m, "get_alpha"):
+            alpha = m.get_alpha()
+        if alpha is not None:
+            # (an artist's alpha replaces the colors' own, as matplotlib's to_rgba(..., alpha))
+            under, over = tuple(under[:3]) + (1.0,), tuple(over[:3]) + (1.0,)
+        self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha))
+
+
     def set_label(self, label, *, loc=None, labelpad=None, **kw):
         # (the label required, loc one along the long axis, checked before the label changes, as matplotlib's)
         places = ("left", "center", "right") if self._long() == "x" else ("bottom", "center", "top")
@@ -5581,6 +5683,19 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     if not (hasattr(mappable, "levels") and hasattr(mappable, "_band")) and not hasattr(mappable, "get_clim"):
         raise TypeError("colorbar() needs a mappable (an image, a contour set, a scatter colored by values, "
                         "a ScalarMappable), not %s" % type(mappable).__name__)
+    # (extend=, a contour set's own over it, as matplotlib's Colorbar takes it: its triangular extensions, checked
+    # first, as its _api.check_in_list)
+    if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
+        # (a contour set's own, the keyword not read)
+        extend = getattr(mappable, "extend", None) or "neither"
+    else:
+        extend = kw.get("extend")
+        if extend is None:
+            extend = "neither"
+        elif extend not in {"neither": 0, "both": 0, "min": 0, "max": 0}:
+            raise ValueError("%r is not a valid value for extend. Supported values are 'neither', 'both', 'min', "
+                             "'max'" % (extend,))
+    g = None
     # (the current Axes kept current, as matplotlib's Figure.colorbar restores it with sca)
     current = fig.gca() if fig.axes else None
     if cax is None and ax is None and getattr(mappable, "_ax", None) is not None:
@@ -5635,6 +5750,13 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     # (its label always set, "" unless given (None, False, 0 too), an explicit cax's earlier one replaced, as
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
+    cb.extend = extend
+    if g is None and extend != "neither":
+        # (an explicit cax: shortened for its extensions too, as matplotlib's locator does)
+        cax._cb_extend = (extend, cb._long() == "y")
+    if g is not None:
+        g["extend"] = extend
+    cb._add_extends()
     # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
     # sets its locator and formatter)
     for k in ("ticks", "ticklabels", "ticklabels_pos"):

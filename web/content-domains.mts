@@ -12,6 +12,25 @@ export const CONTENT_DOMAINS = Object.freeze({
 });
 export type ContentDomains = typeof CONTENT_DOMAINS;
 
+// The role hosts on a content root.  A first label beginning "p-" is reserved there for the option 3 project pages,
+// p-<26 base32> (web/cocalc-entry-worker; sec2 U3): no role or other host may take a p- name, and no host on a content
+// root is ever named by a person.
+export const CONTENT_ROLES = Object.freeze([["filesOrigin", "files"], ["runOrigin", "run"], ["renderOrigin", "render"], ["agentOrigin", "agent"]] as const);
+export const RESERVED_LABEL_PREFIX = "p-";
+export const PROJECT_PAGE_LABEL = /^p-[a-z2-7]{26}$/;
+/** What is wrong with a host the deployment serves on a content root: "" if nothing.  Allowed: a role host, exactly, and
+ *  (wildcard true: only the project entry's own routes) "*", which answers only p-<k> (web/cocalc-entry-worker/worker.mjs
+ *  HOST_RE).  Host names are compared in lower case, as routing does. */
+export function contentHostProblem(host: string, root: string, wildcard = false): string {
+  host = host.toLowerCase(); root = root.toLowerCase();
+  if (!host.endsWith("." + root)) return `${host}: not on ${root}`;
+  const label = host.slice(0, -root.length - 1);
+  if (label === "*") return wildcard ? "" : `${host}: only the project entry's route is the wildcard`;
+  if (label.startsWith(RESERVED_LABEL_PREFIX)) return `${host}: p- names on a content root are the project pages' (sec2 U3)`;
+  if (!CONTENT_ROLES.some(([, role]) => role === label)) return `${host}: only the role hosts (${CONTENT_ROLES.map(([, r]) => r).join(", ")}) and the project pages are on a content root`;
+  return "";
+}
+
 // All new values are exact origins, not URL prefixes or wildcard routes.
 // roots remain different across environments; role hosts are fixed, and no
 // hosted role is switched on by this preparation change.
@@ -20,7 +39,7 @@ export function checkContentDomains(config: ContentDomains = CONTENT_DOMAINS): s
   for (const env of ["dev", "prod"] as const) {
     const c = config[env];
     if (c.root && (!/^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?\.(?:com|dev)$/.test(c.root) || !c.root.endsWith(env === "dev" ? ".dev" : ".com") || LEGACY_CONTENT_ROOTS.includes(c.root))) problems.push(`${env}: choose a dedicated ${env === "dev" ? ".dev" : ".com"} content root`);
-    for (const [key, role] of [["filesOrigin", "files"], ["runOrigin", "run"], ["renderOrigin", "render"], ["agentOrigin", "agent"]] as const) {
+    for (const [key, role] of CONTENT_ROLES) {
       if (!c[key]) continue;
       if (!c.root || c[key] !== `https://${role}.${c.root}`) problems.push(`${env}: ${key} must be the exact https ${role} origin under its content root`);
     }

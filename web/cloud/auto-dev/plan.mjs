@@ -61,11 +61,12 @@ export async function ciGreen(gh, repo, runs, main) {
 
 // A person's dispatch inputs, from the environment the workflow gives the plan step (never inside a run: script):
 // ACK, migrations_applied (JSON [{name, sha256}]); ACK_DRIFT, ack_drift (JSON [path]); ACK_SYNC, ack_sync (JSON [path]);
-// RESUME, "true" to clear a halt; ADOPT_RUN, adopt_run (a run id: gates.mjs adoptionOf); EVENT, the run's event; MODE,
+// RESUME, "true" to clear a halt; ADOPT_RUN, adopt_run (a run id: gates.mjs adoptionOf); ACK_VERSION, ack_version (the
+// live site Worker version a person vouches for, as given, never trimmed: gates.mjs, dev-state.mjs prior); EVENT, the run's event; MODE,
 // the dispatch's mode (empty for a schedule event).
 export function inputsFrom(env) {
   const json = (v) => { if (!(v ?? "").trim()) return null; try { return JSON.parse(v); } catch { return "unparseable"; } };
-  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true", mode: (env.MODE ?? "").trim() || null, adoptRun: (env.ADOPT_RUN ?? "").trim() || null };
+  return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true", mode: (env.MODE ?? "").trim() || null, adoptRun: (env.ADOPT_RUN ?? "").trim() || null, ackVersion: env.ACK_VERSION || null };
 }
 
 // Whether master's history still holds the baseline: on M's first-parent line, and (unless it is the seed, whose n is
@@ -230,7 +231,11 @@ export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { e
   let versionRoute = false;
   try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(git.show(main, "web/cloud/site/src/index.ts")); } catch {}
   const history = historyOf(git, base, main, nOf);
-  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume, mode: inputs.mode ?? null, adoption }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null, ...(adoption ? { adoption: adoption.reason ? null : adoption } : {}) };
+  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume, mode: inputs.mode ?? null, adoption, ackVersion: inputs.ackVersion ?? null }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null, ...(adoption ? { adoption: adoption.reason ? null : adoption } : {}), ...(inputs.ackVersion ? { ack_version: inputs.ackVersion } : {}) };
+  // (master read again after every other read: if it moved meanwhile (a newer commit, the switch turned off), this
+  //  decision may be stale and the next cycle decides; Codex #5685 r1 item 2)
+  const after = (await gh.get(`/repos/${repo}/branches/master`)).commit.sha;
+  if (after !== head) throw new Error(`master was ${head.slice(0, 8)} and is ${after.slice(0, 8)}: master moved during this cycle, the next one decides`);
   return out;
 }
 

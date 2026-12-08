@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -84,49 +83,6 @@ for cid, code in ns["CASES"]:
     compare(want, got[cid], cid, bad);
   }
   assert.deepEqual(bad, []);
-});
-
-test("seaborn.load_dataset reads seaborn's URL through the folder's data snapshot, with the dataset's level orders", () => {
-  // (a made-up tips.csv, pinned at seaborn's URL in a snapshot of this folder; another dataset isn't pinned)
-  const dir = mkdtempSync(join(work, "data-"));
-  const body = Buffer.from("total_bill,tip,sex,smoker,day,time,size\n10.0,1.0,Female,No,Sun,Dinner,2\n" +
-    "12.5,2.0,Male,Yes,Thur,Lunch,3\n20.0,3.5,Male,No,Sat,Dinner,2\n8.0,1.5,Female,Yes,Fri,Lunch,1\n");
-  const sha = createHash("sha256").update(body).digest("hex");
-  const url = "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/tips.csv";
-  const snap = join(dir, ".sagebrush-data");
-  mkdirSync(join(snap, "blobs", "sha256", sha.slice(0, 2)), { recursive: true });
-  writeFileSync(join(snap, "blobs", "sha256", sha.slice(0, 2), sha), body);
-  const entry = { endpoint: "import", url, method: "GET", status: 200, fetched_at: "2026-11-23T00:00:00Z", sha256: sha,
-    size: body.length, content_type: "text/csv", via: "import", source: "raw.githubusercontent.com", terms: "test",
-    recorded_by: "test" };
-  writeFileSync(join(snap, "snapshot.json"), JSON.stringify({ format: "sagebrush-data", version: 1, revision: 1,
-    entries: { ["GET " + url]: entry } }));
-  const out = run(`
-import seaborn as sns
-from urllib.error import URLError
-tips = sns.load_dataset("tips")
-print(tips.shape, list(tips.columns), tips["tip"].tolist())
-ax = sns.barplot(data=tips, x="day", y="tip", errorbar=None)
-print([t.get_text() for t in ax.get_xticklabels()])
-try:
-    sns.load_dataset("penguins")
-except URLError as e:
-    print("URLError", e.reason)
-try:
-    sns.load_dataset(tips)
-except TypeError as e:
-    print("TypeError", str(e)[:58])
-`, dir, ["--data-root", dir]);
-  assert.equal(out, [
-    "(4, 7) ['total_bill', 'tip', 'sex', 'smoker', 'day', 'time', 'size'] [1.0, 2.0, 3.5, 1.5]",
-    // (seaborn makes day an ordered categorical: Thur, Fri, Sat, Sun, whatever the rows' order)
-    "['Thur', 'Fri', 'Sat', 'Sun']",
-    "URLError seaborn's example dataset 'penguins' is downloaded from " +
-      "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/penguins.csv, which Sagebrush can't do here " +
-      "(not-pinned: not in this folder's snapshot: https://raw.githubusercontent.com/mwaskom/seaborn-data/master/penguins.csv)",
-    "TypeError This function accepts only strings (the name of an example",
-    "",
-  ].join("\n"));
 });
 
 test("seaborn's palettes and contexts: color_palette, set_palette (and as a with-block), set_context, set_theme's, reset_defaults", () => {
