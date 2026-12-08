@@ -302,7 +302,9 @@ export async function marked(state, f, { pid = process.pid, now = Date.now } = {
 // before `started`; never one without a creation time.  Each is logged, and recorded with its reason (record: a line
 // for runs.jsonl, which the service's own reading skips, as it has no head); a failed delete is logged and left to the
 // lifetime limit.  -> the names deleted
-export async function reapOrphans(vm, { started, own = new Set(), log = console.log, record = () => {}, now = Date.now }) {
+export const REAP_CONFIRM_TRIES = 6;
+export const REAP_CONFIRM_MS = 10_000;
+export async function reapOrphans(vm, { started, own = new Set(), log = console.log, record = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   if (!Number.isFinite(started)) throw new Error("reapOrphans needs the process's start time");
   const gone = [], deleted = [];
   for (const v of await vm.live()) {
@@ -319,8 +321,14 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
   }
   // (a delete is believed only once the VM is gone from the listing: an operation that ended in an error, or a VM still
   //  there, isn't a reap, and gets no record)
+  // (a delete may still be running (a PENDING operation): the listing is read again, REAP_CONFIRM_MS apart, until
+  //  every deleted VM is gone or REAP_CONFIRM_TRIES readings are done; only a reading that answered counts)
   let still = null;
-  if (deleted.length) { try { still = new Set((await vm.live()).map((v) => v.name)); } catch { still = null; } }
+  for (let i = 0; deleted.length && i < REAP_CONFIRM_TRIES; i++) {
+    if (i) await sleep(REAP_CONFIRM_MS);
+    try { still = new Set((await vm.live()).map((v) => v.name)); } catch { continue; }
+    if (deleted.every((d) => !still.has(d.name))) break;
+  }
   for (const d of deleted) {
     if (still == null || still.has(d.name)) {
       log(`reap: ${d.name} (run ${d.run}): the delete returned, but ${still == null ? "the listing couldn't be read to confirm it" : "it's still listed"}: left to its lifetime limit`);
@@ -337,11 +345,12 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
 export async function deps(a, { started = Date.now() } = {}) {
   const { vm, post, check } = await C.wire(a);
   const state = dirname(a.out);
-  const measure = (pr, head) => marked(state, async (started) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
+  // (the run's start and its budget on the steady clock (controller.mjs steadyNow): a wall-clock step can't stretch a run)
+  const measure = (pr, head) => marked(state, async (started) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started }, vm, console.log, C.steadyNow, undefined, C.runPreflight, post)) > 0, { now: C.steadyNow });
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
-    measureTrain: (t) => marked(state, (started) => T.measureTrain({ ...a, runStarted: started }, vm, t, { check, text: G.trainCheck })),
+    measureTrain: (t) => marked(state, (started) => T.measureTrain({ ...a, runStarted: started }, vm, t, { check, text: G.trainCheck, now: C.steadyNow }), { now: C.steadyNow }),
     // (at the unit's start no run is this process's own yet)
     reap: (log) => reapOrphans(vm, { started, log, record: (o) => appendFileSync(a.out, JSON.stringify(o) + "\n") }),
   };

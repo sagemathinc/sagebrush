@@ -243,13 +243,35 @@ export const BACKOFF_MIN = [1, 2, 4, 8, 15, 15, 15, 15, 15, 15, 15, 15];
 //  service's limit, not the PR's timeout, so never red), and no new attempt or backoff starts past it.  ctl-1's deploy
 //  waits for a run only within this budget, so a run near GitHub's own time isn't cut short by master moving)
 export const RUN_BUDGET_MIN = 120;
+// (a wait that ends at the budget's end: p's value, or LATE once the budget is spent first, so the shard's cleanup
+//  starts then, not when a slow readiness or fetch finally answers; p's own outcome is then ignored)
+export const LATE = Symbol("late");
+export function untilDeadline(p, deadline, now, sleep = sleepMs) {
+  if (!Number.isFinite(deadline)) return p;
+  const left = deadline - now();
+  if (left <= 0) { Promise.resolve(p).catch(() => {}); return Promise.resolve(LATE); }
+  // (the real timer is cleared once p answers, so no wait outlives its attempt; a test's sleep is its own)
+  if (sleep === sleepMs) {
+    let t;
+    const late = new Promise((r) => { t = setTimeout(() => r(LATE), left); });
+    return Promise.race([p, late]).finally(() => clearTimeout(t));
+  }
+  return Promise.race([p, Promise.resolve(sleep(left)).then(() => LATE)]);
+}
+// (the budget's clock: wall time as it was at the process's start, advanced by the monotonic clock, so a step of the
+//  wall clock (NTP) can't lengthen or shorten a run's budget once it started)
+export function steadyClock(wall = Date.now, mono = () => performance.now()) {
+  const w0 = wall(), m0 = mono();
+  return () => w0 + (mono() - m0);
+}
+export const steadyNow = steadyClock();
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function runShard(vm, { run, index, shard, repo, master, head, tree, long, deadline = Infinity }, now = Date.now, sleep = sleepMs) {
   const attempts = [];
   let waits = 0;
   for (let attempt = 0; attempt < 2; ) {
     if (now() >= deadline) { attempts.push({ outcome: "infra", why: "run_budget", vm_seconds: 0 }); break; }
-    const a = await attemptShard(vm, { run, shard: `${index}${attempt ? "r" : ""}`, jobs: shard, repo, master, head, tree, long, deadline }, now);
+    const a = await attemptShard(vm, { run, shard: `${index}${attempt ? "r" : ""}`, jobs: shard, repo, master, head, tree, long, deadline }, now, sleep);
     attempts.push(a);
     if (a.why === "run_budget") break;
     if (a.outcome === "capacity" && waits < BACKOFF_MIN.length) {
@@ -262,11 +284,11 @@ export async function runShard(vm, { run, index, shard, repo, master, head, tree
   return { index, jobs: shard.jobs, attempts, final: attempts[attempts.length - 1] };
 }
 
-async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, now) {
+async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, now, sleep = sleepMs) {
   const t0 = now();
   let name = null, destroyFailed = false;
   const out = (outcome, extra = {}) => ({ outcome, vm_seconds: name ? Math.round((now() - t0) / 1000) : 0, ...extra });
-  const a = await attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, (n) => (name = n), out, now);
+  const a = await attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, (n) => (name = n), out, now, sleep);
   if (name) {
     // (a VM that wasn't deleted is spend: it's recorded, never ignored)
     try { await vm.destroy(name); } catch { destroyFailed = true; }
@@ -274,21 +296,20 @@ async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, lo
   return destroyFailed ? { ...a, destroy_failed: name } : a;
 }
 
-async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, setName, out, now) {
+async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, setName, out, now, sleep = sleepMs) {
   let name = null;
   try {
     let created;
     try {
-      created = await vm.create({ run, shard });
+      created = await vm.create({ run, shard, deadline });
     } catch (e) {
       const code = String(e?.code ?? "create");
       return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20), detail: detailOf(e) });
     }
     name = created.name;
     setName(name);
-    await created.ready;
-    // (a VM ready only past the budget runs nothing: its check isn't started)
-    if (now() >= deadline) return out("infra", { why: "run_budget" });
+    // (waited for only until the budget's end: a VM still not ready then is cleaned up at once, not when it's ready)
+    if ((await untilDeadline(created.ready, deadline, now, sleep)) === LATE || now() >= deadline) return out("infra", { why: "run_budget" });
     // (SEC D2: the owner drops and the resolver are present, or nothing runs)
     // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
     if ((await vm.check(name)) !== true) return out("infra", { why: "check_rules" });
@@ -305,7 +326,8 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     if (now() >= deadline) return out("infra", { why: "run_budget" });
-    const got = await vm.fetch(name, RESULT_NAME, MAX_RESULT);
+    const got = await untilDeadline(vm.fetch(name, RESULT_NAME, MAX_RESULT), deadline, now, sleep);
+    if (got === LATE) return out("infra", { why: "run_budget" });
     // (a result that came in only past the budget isn't believed: the run had ended)
     if (now() > deadline) return out("infra", { why: "run_budget" });
     const res = readResult(got, { tree, shard: jobs });

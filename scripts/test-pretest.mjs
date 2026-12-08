@@ -400,6 +400,40 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     "both a PR's and a train's measurement pass the run's start to the budget");
 }
 
+// ---- #6070's fix-forward (@sagebrush's ruling on its final Codex round): cleanup at the deadline, no insert past it,
+// a budget on a clock that doesn't step, and a listing that can't be read is never "no VMs"
+{
+  let t = 0;
+  const now = () => t;
+  const D = 120 * 60_000;
+  const never = new Promise(() => {});
+  // (a VM that never gets ready: the wait ends at the budget, and the VM is cleaned up then)
+  const slept = [];
+  const v1 = fakeVm({});
+  v1.create = async ({ run, shard }) => { v1.calls.push(["create", run, shard]); v1.live.add(`pretest-w-${run}-${shard}`); return { name: `pretest-w-${run}-${shard}`, ready: never }; };
+  t = D - 1000;
+  const r1 = await Promise.race([C.runShard(v1, { ...base, deadline: D }, now, async (ms) => { slept.push(ms); t += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+  ok(r1.final.why === "run_budget" && slept[0] === 1000 && !v1.calls.some((c) => c[0] === "check") && v1.live.size === 0, `a readiness still pending at the budget's end: waited 1000 ms (the budget left), then infra run_budget and the VM destroyed (${slept})`);
+  // (a fetch that never answers: the same)
+  t = 0;
+  // (the test's sleep moves the clock only once the fetch is under way, so the earlier readiness wait stays at its time)
+  let fetching = false;
+  const v2 = fakeVm({ exec: () => { t = D - 500; return { code: 0 }; }, fetch: () => { fetching = true; return never; } });
+  const r2 = await Promise.race([C.runShard(v2, { ...base, deadline: D }, now, async (ms) => { if (fetching) t += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+  ok(r2.final.why === "run_budget" && v2.live.size === 0, "a fetch still pending at the budget's end: infra run_budget, the VM destroyed then");
+  // (untilDeadline on the real timer: p's value when it's first, and the timer cleared)
+  ok((await C.untilDeadline(Promise.resolve(7), Date.now() + 60_000, Date.now)) === 7, "untilDeadline: a value that comes first is returned");
+  ok((await C.untilDeadline(never, Date.now() + 30, Date.now)) === C.LATE, "untilDeadline: past the deadline, LATE");
+  ok((await C.untilDeadline(never, Date.now() - 1, Date.now)) === C.LATE, "untilDeadline: a deadline already past is LATE at once");
+  ok((await C.untilDeadline(Promise.resolve(3), Infinity, Date.now)) === 3, "untilDeadline: no deadline, no wait");
+  // (the steady clock: a wall clock stepped back 10 minutes doesn't move it)
+  let wall = 1_000_000, mono = 0;
+  const st = C.steadyClock(() => wall, () => mono);
+  mono += 60 * 60_000; wall += 60 * 60_000 - 10 * 60_000;
+  ok(st() === 1_000_000 + 60 * 60_000, `the budget's clock follows the monotonic clock, not a wall clock stepped back (${st() - 1_000_000})`);
+  ok(/C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service measures on the steady clock");
+}
+
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
 const dir = mkdtempSync(join(tmpdir(), "pretest-"));
 try {
@@ -848,6 +882,31 @@ try {
     ok(rights === "rights: insert pretest-w-7-x-0: 403: forbidden; compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 403 (rights) names the permission and the resource (${rights})`);
     for (const out of [img, exists, cap, rights]) ok(!out.includes("LEAK") && !out.includes("ya29"), `(no part of the message's credential: ${out.slice(0, 40)})`);
   } finally { rmSync(d5, { recursive: true, force: true }); }
+}
+
+// ---- vm.mjs: a listing whose 200 body couldn't be read is an error; no insert at or past the run's budget end
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-vmb-"));
+  try {
+    const bodyless = pretestVm({ api: async () => ({ status: 200, json: null }), spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d7, "k"), ledger: join(d7, "l.jsonl") });
+    let threw = "";
+    try { await bodyless.live(); } catch (e) { threw = e.message; }
+    ok(/unreadable body/.test(threw), `a list 200 whose body couldn't be read throws, never "no VMs" (${threw})`);
+    let t = 0;
+    const inserts = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: {} } };
+      if (method === "POST" && path.endsWith("/instances")) { inserts.push(path); t = 7205_000; return { status: 503, json: { error: { code: 503, errors: [{ reason: "resourceNotReady" }] } } }; }
+      return { status: 404, json: {} };
+    };
+    const keygen2 = (cmd, args) => { const f = args[args.indexOf("-f") + 1]; writeFileSync(f, "k"); writeFileSync(f + ".pub", "ssh-ed25519 AAAA test"); const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); setImmediate(() => c.emit("close", 0)); return c; };
+    const vm = pretestVm({ api, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k2"), ledger: join(d7, "l2.jsonl"), zones: ["us-central1-a", "us-central1-b"], types: ["n2d-standard-4"] });
+    t = 7199_000;
+    let code = "";
+    try { await vm.create({ run: "7-x", shard: "0", deadline: 7200_000 }); } catch (e) { code = e.code; }
+    ok(inserts.length === 1 && code === "run_budget", `an insert refused past the budget's end gets no second insert in another zone (${inserts.length} inserts, ${code})`);
+  } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 
 // ---- live(): every pretest-w-* instance with its labels and creation time (the service's reap reads both)

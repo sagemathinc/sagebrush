@@ -170,6 +170,8 @@ export function pretestVm(opts = {}) {
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
       if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+      // (a 200 whose body couldn't be read lists nothing: it's an error, never "no VMs", so a reap can't be confirmed by it)
+      if (r.json == null || typeof r.json !== "object") throw new VmError("api", "list 200 with an unreadable body");
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status, labels: { ...(i.labels ?? {}) }, created: Date.parse(i.creationTimestamp ?? "") });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -269,7 +271,8 @@ export function pretestVm(opts = {}) {
     return next;
   }
 
-  async function createOne({ run: runId, shard = 0 }) {
+  // (deadline: the run's budget end, in now()'s time; no insert is sent at or past it, another zone's or type's included)
+  async function createOne({ run: runId, shard = 0, deadline = Infinity }) {
     if (!RUN_ID.test(String(runId ?? "")) || runId.endsWith("-") || !SHARD.test(String(shard))) throw new VmError("bad_form", "run is [a-z0-9][a-z0-9-]{0,30}, shard 0-999 with an optional r");
     const name = `pretest-w-${runId}-${shard}`;
     const cap = await capacity();
@@ -281,6 +284,7 @@ export function pretestVm(opts = {}) {
       let lastRefusal = "";
       for (const type of o.types) {
         for (const zone of o.zones) {
+          if (now() >= deadline) throw new VmError("run_budget", `${name}: the run's budget ended before an insert`);
           const want = { name, type, pub, zone };
           const body = {
             name, machineType: `zones/${zone}/machineTypes/${type}`, canIpForward: false,

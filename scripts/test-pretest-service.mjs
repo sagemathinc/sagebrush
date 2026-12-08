@@ -341,7 +341,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   ];
   const deleted = [], logs = [], recs = [];
   const vm = { live: async () => vms.filter((v) => !deleted.includes(v.name)), destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
-  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l), record: (o) => recs.push(o), now: () => T0 + 5000 });
+  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l), record: (o) => recs.push(o), now: () => T0 + 5000, sleep: async () => {} });
   ok(JSON.stringify(gone) === JSON.stringify(["pretest-w-5161-mxckl5g0-0", "pretest-w-5161-mxckl5g0-1r"]) && JSON.stringify(deleted) === JSON.stringify(gone),
     `the reap deletes only workers of a run not its own, created before it started (${gone.join(" ")})`);
   ok(!deleted.some((n) => /5225|5300|preflight|9-/.test(n)), "... never one created since, one of its own runs, a preflight VM, one whose run label doesn't match its name, one without the worker label or a run, one without a creation time, or a name that isn't <run>-<shard>");
@@ -351,15 +351,23 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     "... each delete recorded for runs.jsonl with its reason (a failed one isn't)");
   ok(S.measured(recs.map((r) => JSON.stringify(r)).join("\n")).size === 0, "... and a reap record is never read as a measured head");
   let gone2 = false;
-  const n2 = await S.reapOrphans({ live: async () => (gone2 ? [] : [vms[0]]), destroy: async () => { gone2 = true; } }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); } });
+  const n2 = await S.reapOrphans({ live: async () => (gone2 ? [] : [vms[0]]), destroy: async () => { gone2 = true; } }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); }, sleep: async () => {} });
   ok(n2.length === 1, "a record that fails never costs the reap");
   // (Codex on #6070: a delete that returns but leaves the VM running (an operation that ended in INTERNAL_ERROR) is no reap)
   const logs3 = [], recs3 = [];
-  const n3 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: (l) => logs3.push(l), record: (o) => recs3.push(o) });
+  const n3 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: (l) => logs3.push(l), record: (o) => recs3.push(o), sleep: async () => {} });
   ok(n3.length === 0 && recs3.length === 0 && logs3.some((l) => /still listed: left to its lifetime limit/.test(l)), "a delete that returned with the VM still listed is no reap: none counted, no record, said so");
   let first = true;
   const logs4 = [], recs4 = [];
-  const n4 = await S.reapOrphans({ live: async () => { if (first) { first = false; return [vms[0]]; } throw new Error("list 503"); }, destroy: async () => {} }, { started: T0, log: (l) => logs4.push(l), record: (o) => recs4.push(o) });
+  const n4 = await S.reapOrphans({ live: async () => { if (first) { first = false; return [vms[0]]; } throw new Error("list 503"); }, destroy: async () => {} }, { started: T0, log: (l) => logs4.push(l), record: (o) => recs4.push(o), sleep: async () => {} });
+  // (a PENDING delete: the VM is still listed on the first reading after it, gone on the next: one reap, one record)
+  let reads = 0;
+  const recs5 = [], waits5 = [];
+  const n5 = await S.reapOrphans({ live: async () => (reads++ < 2 ? [vms[0]] : []), destroy: async () => {} }, { started: T0, log: () => {}, record: (o) => recs5.push(o), sleep: async (ms) => { waits5.push(ms); } });
+  ok(n5.length === 1 && recs5.length === 1 && JSON.stringify(waits5) === JSON.stringify([S.REAP_CONFIRM_MS]), `a delete still running at the first reading, done at the next: confirmed then, one reap and one record (${n5.length}, waits ${waits5})`);
+  const waits6 = [];
+  await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: () => {}, sleep: async (ms) => { waits6.push(ms); } });
+  ok(waits6.length === S.REAP_CONFIRM_TRIES - 1, `a VM that stays listed is read ${S.REAP_CONFIRM_TRIES} times, then left (${waits6.length} waits)`);
   ok(n4.length === 0 && recs4.length === 0 && logs4.some((l) => /couldn't be read to confirm/.test(l)), "... nor one whose deletion the listing can't confirm");
   let threw = false;
   try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
