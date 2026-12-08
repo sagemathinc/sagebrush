@@ -276,9 +276,21 @@ def _build(value):
 
 
 def _line(source, lineno):
-    # (a SyntaxError's text: the line, with its newline if the source has one after it)
-    lines = source.split("\n")
-    return lines[lineno - 1] + ("\n" if lineno < len(lines) else "")
+    # (a SyntaxError's text: the line, with its line ending if the source has one after it; lines end as CPython's
+    # tokenizer ends them, at \r\n, \n or a lone \r)
+    start = 0
+    for _ in range(lineno - 1):
+        n, r = source.find("\n", start), source.find("\r", start)
+        if r >= 0 and (n < 0 or r < n):
+            start = r + 2 if source.startswith("\r\n", r) else r + 1
+        elif n >= 0:
+            start = n + 1
+        else:
+            return ""
+    n, r = source.find("\n", start), source.find("\r", start)
+    if r >= 0 and (n < 0 or r < n):
+        return source[start:r + 2 if source.startswith("\r\n", r) else r + 1]
+    return source[start:] if n < 0 else source[start:n + 1]
 
 
 def _parse_eval(source):
@@ -314,6 +326,8 @@ def _check_digits(tree, source):
             todo.extend(getattr(node, f, None) for f in node._fields)
     for node in sorted(found, key=lambda n: (n.lineno, n.col_offset)):
         line = _line(source, node.lineno)
+        if node.end_lineno != node.lineno:
+            continue
         text = line.encode("utf-8")[node.col_offset:node.end_col_offset].decode("utf-8").replace("_", "")
         if text[:2].lower() in ("0x", "0o", "0b"):
             continue

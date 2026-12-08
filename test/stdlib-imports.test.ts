@@ -76,7 +76,11 @@ try:
     (r.files("json") / "nope").read_bytes()
 except FileNotFoundError as e:
     print("FileNotFoundError", e.errno)
+print(r.files("json").joinpath(".", "decoder.py").is_file(), r.files("json").joinpath("..", "json", "decoder.py").is_file())
+for mode in ("rb", "r"):
+    with p.open(mode) as f:
+        print(mode, f.readable(), f.writable())
 `;
   const got = execFileSync(process.execPath, [bundle, "-c", src], { encoding: "utf8" }).trim().split("\n");
-  assert.deepEqual(got, ["True False decoder.py True True", "True True False", "True decoder.py", "True", "FileNotFoundError 2"]);
+  assert.deepEqual(got, ["True False decoder.py True True", "True True False", "True decoder.py", "True", "FileNotFoundError 2", "True True", "rb True False", "r True False"]);
 });

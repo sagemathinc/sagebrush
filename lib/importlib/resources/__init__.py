@@ -31,7 +31,8 @@ class _CarriedPath:
     """A file or directory of the library or a package Sagebrush carries, by its virtual path: a Traversable."""
 
     def __init__(self, path):
-        self._path = path
+        # (its segments resolved: "." and ".." are names of no file Sagebrush carries)
+        self._path = posixpath.normpath(path)
 
     def __repr__(self):
         return f"{type(self).__name__}({self._path!r})"
@@ -76,10 +77,11 @@ class _CarriedPath:
             return f.read()
 
     def open(self, mode="r", *args, **kwargs):
+        # (read-only streams, as a file opened for reading: not writable)
         if mode == "rb":
-            return io.BytesIO(self.read_bytes())
+            return io.BufferedReader(io.BytesIO(self.read_bytes()))
         if mode == "r":
-            return io.TextIOWrapper(io.BytesIO(self.read_bytes()), *args, **kwargs)
+            return io.TextIOWrapper(io.BufferedReader(io.BytesIO(self.read_bytes())), *args, **kwargs)
         raise ValueError(f"Invalid mode value '{mode}', only 'r' and 'rb' are supported")
 
 
