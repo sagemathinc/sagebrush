@@ -58,8 +58,8 @@ fn squares_of_small_values() {
 }
 
 // (the NTT takes a square exactly where it takes the product: from 4096 words, however high the top word's bit is;
-// the per-thread units count the transform's work)
-#[cfg(target_pointer_width = "64")]
+// the per-thread units count the transform's work. The dashu backend's routing: num-backend never uses this NTT)
+#[cfg(all(target_pointer_width = "64", not(feature = "num-backend")))]
 #[test]
 fn squares_take_the_ntt_where_products_do() {
     use sagebrush_bigint::ntt::units;
