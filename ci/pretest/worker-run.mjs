@@ -147,7 +147,11 @@ export function addTails(acc, kept, units) {
   for (const k of Array.isArray(kept) ? kept : []) {
     const unit = unitOf(units, String(k?.name), Number.isInteger(k?.index) ? k.index : null);
     if (unit == null || Object.hasOwn(acc, unit) || todo.some((x) => x.unit === unit) || !Array.isArray(k.lines)) continue;
-    todo.push({ unit, lines: k.lines.map(String) });
+    // (a run whose tail has no text left after redaction doesn't take its unit: a later run of the same unit can (Codex
+    //  on #6514: three failing combinations under node-tests.0+, the first all blank lines))
+    const lines = k.lines.map(String);
+    if (!boundTail(lines, unit).length) continue;
+    todo.push({ unit, lines });
   }
   const room = Math.max(0, TAIL_JOBS - Object.keys(acc).length);
   const list = todo.slice(0, room);

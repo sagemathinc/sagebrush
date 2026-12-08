@@ -234,8 +234,11 @@ export function readTails(t, shard, failed = null) {
   let all = 0;
   // (the 16 KB total holds for what the worker sent, as each tail's own bound does, before redaction trims it (Codex on
   //  #6514: a sent total of 16 KB + 1 was accepted after a trailing space was trimmed))
+  // (every tail an array of strings first: a malformed one drops the tails, never throws (Codex on #6514: an object with
+  //  toString: null threw here, and the shard's red became infra))
+  if (!units.every((u) => Array.isArray(t[u]) && t[u].every((l) => typeof l === "string"))) return null;
   let sent = 0;
-  for (const u of units) if (Array.isArray(t[u])) sent += Buffer.byteLength(t[u].map(String).join("\n"));
+  for (const u of units) sent += Buffer.byteLength(t[u].join("\n"));
   if (sent > TAIL_ALL_MAX) return null;
   for (const u of units) {
     const lines = t[u];
