@@ -367,6 +367,21 @@ fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W]) -> bool {
     let bw = 8 * std::mem::size_of::<W>() as u32;
     let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 };
     let tz = |v: &[W]| v.iter().position(|&w| w.into() != 0).unwrap_or(v.len());
+    if let ([q0], [p0]) = (q, p) {
+        // one-word P and Q (most ratios): a word times a word plus a carry
+        // fits in 128 bits
+        let (q0, p0) = ((*q0).into() as u128, (*p0).into() as u128);
+        let word = |v: &[W], i: usize| v.get(i).map_or(0, |&w| w.into()) as u128;
+        let (mut ca, mut cb) = (0u128, 0u128);
+        for i in tz(x).min(tz(y))..x.len().max(y.len()) {
+            let (ta, tb) = (word(x, i) * q0 + ca, word(y, i) * p0 + cb);
+            if ta & mask != tb & mask {
+                return false;
+            }
+            (ca, cb) = (ta >> bw, tb >> bw);
+        }
+        return ca == cb;
+    }
     // (column k of x q has terms x[k - j] q[j] with k - j >= tz(x), j >= tz(q))
     let s = (tz(x) + tz(q)).min(tz(y) + tz(p));
     let n = (x.len() + q.len()).max(y.len() + p.len());
@@ -710,14 +725,17 @@ mod tests {
         let check = |a: &UBig, b: &UBig, p: &UBig, q: &UBig, what: &str| {
             assert_eq!(proportional(a, b, p, q), a * q == b * p, "{what}: bits {} {} {} {}", a.bit_len(), b.bit_len(), p.bit_len(), q.bit_len());
         };
-        for _ in 0..300 {
-            let bits = 1 + (seed % 340) as usize;
+        for round in 0..400 {
+            // (a quarter with one-word P and Q, the short path)
+            let bits = 1 + (seed % if round % 4 == 0 { 64 } else { 340 }) as usize;
             let mut p = rand_ubig(bits, &mut seed) | UBig::ONE;
             let mut q = rand_ubig(bits.max(2) - 1, &mut seed) | UBig::ONE;
             let g = rand_ubig(1 + (seed % 4000) as usize, &mut seed) | UBig::ONE;
             let (sp, sq, sg) = ((seed % 70) as usize, (seed / 70 % 70) as usize, (seed / 4900 % 3000) as usize);
-            p <<= sp;
-            q <<= sq;
+            if round % 4 != 0 {
+                p <<= sp;
+                q <<= sq;
+            }
             let g = g << sg;
             let (a, b) = (&g * &p, &g * &q);
             assert!(proportional(&a, &b, &p, &q), "proportional, shifts {sp} {sq} {sg}");
