@@ -307,9 +307,13 @@ try {
   //  the same with a fill byte (FF) before its APP1 marker, then before its APP0 one, as JPEG allows)
   const TURNED_JPG = `Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCABQAPADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooorlPrQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q=="), (c) => c.charCodeAt(0))`;
   const padded = (k) => `((b) => Uint8Array.from([...b.slice(0, ${k}), 0xff, ...b.slice(${k})]))(${TURNED_JPG})`;
+  // (bytes put in just after a JPEG's frame header (SOF0-2), found by walking its segments in the page)
+  const afterSof = (jpg, ins) => `((b) => { let i = 2; while (![0xc0, 0xc1, 0xc2].includes(b[i + 1])) i += 2 + ((b[i + 2] << 8) | b[i + 3]); const e = i + 2 + ((b[i + 2] << 8) | b[i + 3]); return Uint8Array.from([...b.slice(0, e), ...${J(ins)}, ...b.slice(e)]); })(${jpg})`;
   // (and with 4000 bytes after its end of image, as a phone's motion photo has its video: whole, its width kept)
   for (const [label, bytes] of [["Turned:", TURNED_JPG], ["Padded APP1:", padded(20)], ["Padded APP0:", padded(2)],
-    ["Trailing:", `((b) => Uint8Array.from([...b, ...new Uint8Array(4000).fill(7)]))(${TURNED_JPG})`]]) {
+    ["Trailing:", `((b) => Uint8Array.from([...b, ...new Uint8Array(4000).fill(7)]))(${TURNED_JPG})`],
+    // (a stray 00 byte, then a standalone FF 01 marker, after its frame header: browsers pass over both, whole)
+    ["Stray byte:", afterSof(TURNED_JPG, [0x00])], ["Standalone marker:", afterSof(TURNED_JPG, [0xff, 0x01])]]) {
     const at2j = await P.ev(`(() => { const c = ${NB}.addCell(${J(label)}, null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
     await give(at2j, `[[${bytes}, "turned.jpg", "image/jpeg"]]`);
     await P.until(`/attachment:/.test(${NB}.cells()[${at2j}].ta.value)`, 10000).catch(() => {});

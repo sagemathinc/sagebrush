@@ -2268,7 +2268,7 @@ export function createNotebook(root, opts = {}) {
   }
   // Whether a picture's bytes reach its format's end, read from its structure without decoding it (anything after
   // the end allowed, as browsers allow it): a PNG's chunks, by their lengths, to IEND; a JPEG's segments to its scan,
-  // then its end of image (FF D9) anywhere after (its coded data can't hold FF D9; a thumbnail's is inside a segment);
+  // its markers in order, each segment by its length, to its end of image (FF D9) (coded data can't hold FF D9; a thumbnail's or a comment's is inside a segment);
   // a GIF's blocks to its trailer (3B); a WebP's RIFF length all there.
   function whole(type, b) {
     const n = b.length, u16 = (i) => (b[i] << 8) | b[i + 1];
@@ -2281,15 +2281,18 @@ export function createNotebook(root, opts = {}) {
       return false;
     }
     if (type === "image/jpeg") {
-      for (let i = 2; i + 4 <= n; ) {
-        if (b[i] !== 0xff) return false;
-        if (b[i + 1] === 0xff) { i++; continue; }
-        if (b[i + 1] === 0xda) {
-          for (let k = i + 2 + u16(i + 2); k + 1 < n; k++) if (b[k] === 0xff && b[k + 1] === 0xd9) return true;
-          return false;
-        }
-        if (b[i + 1] === 0xd9) return false;
+      // (as a decoder reads it: stray bytes and fill bytes passed over, standalone markers (TEM, RST) taken alone, each
+      //  segment by its length, a COM's bytes included; after a scan's header, its coded data up to the next marker,
+      //  FF 00 and RST being data; whole at a marker FF D9 so found)
+      for (let i = 2; i + 1 < n; ) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1];
+        if (m === 0xff) { i++; continue; }
+        if (m === 0xd9) return true;
+        if (m === 0x00 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+        if (i + 4 > n) return false;
         i += 2 + u16(i + 2);
+        if (m === 0xda) while (i + 1 < n && !(b[i] === 0xff && b[i + 1] !== 0x00 && b[i + 1] !== 0xff && !(b[i + 1] >= 0xd0 && b[i + 1] <= 0xd7))) i++;
       }
       return false;
     }
