@@ -5185,9 +5185,10 @@ const typingParams = (args: any[]): any[] => {
 // own members in place of it.
 export class PyUnion {
   // (the members by kind, for equality and hashing, as CPython's: the
-  // hashable ones as a frozenset, the others in order; params: the
-  // computed __parameters__, kept once computed)
-  hashable: any = undefined;
+  // hashable ones with their hashes, each taken once when the union was made (a frozenset's members, which
+  // CPython's union keeps), the others in order; params: the computed __parameters__, kept once computed)
+  hashable: any[] = [];
+  lanes: bigint[] = [];
   unhashable: any[] | null = null;
   params: any[] | undefined = undefined;
   constructor(public args: any[]) {}
@@ -5206,9 +5207,10 @@ let unionOf: (a: any, b: any) => any;
   // (CPython's unionbuilder: the members, each once, a union's spread)
   const build = (items: any[], check: boolean): any => {
     const args: any[] = [];
-    // (the hashable members in a set, by its own membership, as CPython's unionbuilder: each hashed once, then the
-    // set's look-up and add; the unhashable ones in a list, by equality)
-    const hashable = O.newSet(tuple([]), false);
+    // (the hashable members by their exact hashes, as CPython's unionbuilder's set: each hashed once, then found by
+    // an equal hash and identity or equality; the unhashable ones in a list, by equality)
+    const hashable: any[] = [];
+    const lanes: bigint[] = [];
     let unhashable: any[] | null = null;
     const add = (x: any) => {
       if (x === null) x = T.NoneType;
@@ -5217,19 +5219,27 @@ let unionOf: (a: any, b: any) => any;
         return;
       }
       if (check) x = checked(x);
-      let ok = true;
+      let lane: bigint | undefined;
       try {
-        O.hashAny(x);
+        lane = O.memberLane(x);
       } catch (e: any) {
         if (!isinstance(toPyExc(e), T.TypeError)) throw e;
-        ok = false;
       }
-      if (!ok) {
+      if (lane === undefined) {
         if (unhashable !== null && O.truth(O.contains(unhashable, x))) return;
         (unhashable ??= []).push(x);
       } else {
-        if (O.truth(O.contains(hashable, x))) return;
-        callObj(getattr(hashable, "add"), [x]);
+        // (hash calls as CPython's: a member already there is hashed once more, by the set's add; a new one twice more,
+        // by the add and by the frozenset made of the set)
+        for (let i = 0; i < lanes.length; i++)
+          if (lanes[i] === lane && (hashable[i] === x || O.truth(O.eq(hashable[i], x)))) {
+            O.memberLane(x);
+            return;
+          }
+        O.memberLane(x);
+        O.memberLane(x);
+        hashable.push(x);
+        lanes.push(lane);
       }
       args.push(x);
     };
@@ -5238,6 +5248,7 @@ let unionOf: (a: any, b: any) => any;
     if (args.length === 1) return args[0];
     const u = new PyUnion(args);
     u.hashable = hashable;
+    u.lanes = lanes;
     u.unhashable = unhashable;
     return u;
   };
@@ -5255,7 +5266,11 @@ let unionOf: (a: any, b: any) => any;
   method(unionType, "__repr__", (u: PyUnion) => u.args.map(typingTypeRepr).join(" | "));
   method(unionType, "__eq__", (u: PyUnion, o: any) => {
     if (!(o instanceof PyUnion)) return NotImplemented;
-    if (!O.truth(O.eq(u.hashable, o.hashable))) return false;
+    // (the hashable members as frozensets compare: the same number, each found in the other by its kept hash and
+    // identity or equality, so no member is hashed again)
+    if (u.hashable.length !== o.hashable.length) return false;
+    const has = (w: PyUnion, x: any, lane: bigint) => w.lanes.some((l, i) => l === lane && (w.hashable[i] === x || O.truth(O.eq(w.hashable[i], x))));
+    if (!u.hashable.every((x, i) => has(o, x, u.lanes[i]))) return false;
     if (u.unhashable === null || o.unhashable === null) return u.unhashable === o.unhashable;
     if (u.unhashable.length !== o.unhashable.length) return false;
     return u.unhashable.every((x) => O.truth(O.contains(o.unhashable!, x))) && o.unhashable.every((x) => O.truth(O.contains(u.unhashable!, x)));
@@ -5266,7 +5281,7 @@ let unionOf: (a: any, b: any) => any;
       for (const x of u.unhashable) O.hashAny(x);
       raise(T.TypeError, `union contains ${u.unhashable.length} unhashable elements`);
     }
-    return O.hashExact(O.newSet(u.hashable, true));
+    return O.normBig(O.hashOfLanes(u.lanes));
   });
   // (dir() without __module__, which CPython's union answers without listing it)
   method(unionType, "__dir__", (u: PyUnion) => O.toArray(callObj(object.$dict.get("__dir__"), [u])).filter((n: any) => n !== "__module__"));

@@ -1798,11 +1798,17 @@ function hashTupleExact(a: any[]): bigint {
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
 function hashFrozensetExact(x: PySet): bigint {
+  return hashOfLanes(Array.from(setItems(x), hashLane));
+}
+// (a frozenset's hash from its members' own (hashLane), already computed, as CPython's frozenset_hash: what a union
+// with its members' hashes kept hashes as, without hashing them again)
+export const memberLane = (v: any): bigint => hashLane(v);
+export function hashOfLanes(lanes: Iterable<bigint>): bigint {
   const shuffle = (h: bigint) => ((((h ^ 89869747n) ^ (h << 16n)) & M64) * 3644798167n) & M64;
   let h = 0n;
   let n = 0n;
-  for (const v of setItems(x)) {
-    h ^= shuffle(hashLane(v));
+  for (const lane of lanes) {
+    h ^= shuffle(lane);
     n++;
   }
   h ^= ((n + 1n) * 1927868237n) & M64;

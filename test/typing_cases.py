@@ -323,3 +323,50 @@ print(list[T9][S9((int,))], dict[T9, int][S9((int,))])
 ns9 = {}
 exec("from typing import TypeVar, ParamSpec, TypeVarTuple\nT = TypeVar('T')\nP = ParamSpec('P')\nV = TypeVarTuple('V')", ns9)
 print([ns9[k].__module__ for k in ("T", "P", "V")], [x.__module__ for x in (typing.TypeVar("A"), typing.ParamSpec("B"), typing.TypeVarTuple("C"))])
+
+
+# ---- second review of the final round: a union keeps its members' hashes from when it was made, so hashing it,
+# comparing it and finding it in a dict hash no member again; members with distinct hashes past 2**53 need no
+# equality call; hash calls while it is made as CPython's (a new member three, one already there two)
+def union_hashes():
+    calls = [0]
+    class HM(type):
+        def __hash__(cls):
+            calls[0] += 1; return cls.h
+    A = HM("A", (), {"h": 11}); B = HM("B", (), {"h": 17})
+    u = A | B; v = B | A
+    calls[0] = 0; hash(u); a = calls[0]; calls[0] = 0; u == v; b = calls[0]
+    d = {u: 123}; calls[0] = 0; d[v]; c = calls[0]; calls[0] = 0; hash(u); e = calls[0]
+    print("r1", a, b, c, e, u == v, hash(u) == hash(frozenset((A, B))))
+    eqs = [0]
+    class EM(type):
+        def __hash__(cls): return 2**60 + cls.offset
+        def __eq__(cls, other):
+            eqs[0] += 1; return cls is other
+    cl = [EM("C%d" % i, (), {"offset": i}) for i in range(16)]
+    eqs[0] = 0; u = cl[0]
+    for c in cl[1:]: u = u | c
+    print("r2", len(u.__args__), eqs[0])
+    cnt = [0]
+    class H2(type):
+        def __hash__(cls):
+            cnt[0] += 1; return id(cls) % 1000003
+    cls64 = [H2("K%d" % i, (), {}) for i in range(64)]
+    cnt[0] = 0; u = typing.Union[tuple(cls64)]; print("r3", len(u.__args__), cnt[0])
+    print("r4", pickle.loads(pickle.dumps(int | str)) == (int | str), hash(int | str) == hash(frozenset((int, str))))
+
+
+def union_hash_calls():
+    cnt = [0]
+    class H(type):
+        def __hash__(cls):
+            cnt[0] += 1; return 5
+        def __eq__(cls, o):
+            return cls is o
+    A = H("A", (), {}); B = H("B", (), {})
+    cnt[0] = 0; u = typing.Union[A, B, A, A]; print(len(u.__args__), cnt[0])
+    cnt[0] = 0; u2 = A | B; print(cnt[0]); cnt[0] = 0; u3 = u2 | A; print(cnt[0], len(u3.__args__))
+
+
+union_hashes()
+union_hash_calls()
