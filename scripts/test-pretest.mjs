@@ -897,6 +897,7 @@ try {
       if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
       if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
       if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
+      if (method === "GET" && five.extraOp && path === `/zones/${Z}/operations/operation-first-type`) return { status: 200, json: five.extraOp };
       if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
         polls++;
         if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
@@ -938,6 +939,13 @@ try {
       `check 5: the first type out of capacity, the next tried, and the policy refusal passes (${s1.five.slice(0, 60)})`);
     const s2 = await run({ insertByType: () => stockout });
     ok(/^FAIL 5\./.test(s2.five) && !s2.okAll, `check 5: every type out of capacity is a FAIL (${s2.five.slice(0, 60)})`);
+    // (Codex's final round: a 429 POOL_CAPACITY_INSUFFICIENT on the first type is capacity too: the next type is tried)
+    const s4 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 429, json: { error: { errors: [{ reason: "POOL_CAPACITY_INSUFFICIENT" }] } } } : null) });
+    ok(/^PASS 5\./.test(s4.five) && s4.okAll !== undefined, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes (${s4.five.slice(0, 50)})`);
+    // (Codex's backlog: a stockout in the first type's OPERATION, then the policy refusal on the next: PASS, and the
+    //  preflight passes on that check)
+    const s5 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 200, json: { name: "operation-first-type" } } : null), extraOp: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS", message: "no capacity" }] } } });
+    ok(/^PASS 5\./.test(s5.five) && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line (${s5.five.slice(0, 50)})`);
     const s3 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : null) });
     ok(/^FAIL 5\./.test(s3.five) && s3.posts.filter((b) => b?.name === "pretest-w-preflight-1").length === 1, "check 5: any other refusal of the first type is a FAIL at once, no next type");
   }

@@ -36,8 +36,15 @@ export function opWhy(op) {
 }
 // (a synchronous refusal: does GCP's message name the trusted-image constraint, or (check 4) the right IAM withholds on a
 //  pretest-base-* image: useReadOnly, which the role's image condition (pretest-img-* only) is what refuses)
-// (GCP's words for a zone out of spot capacity for a machine type)
-const STOCKOUT = /ZONE_RESOURCE_POOL_EXHAUSTED/;
+// (GCP's words for a zone out of spot capacity for a machine type, as its error reference lists them: the pool
+//  exhausted, insufficient capacity, a resource not ready; Codex's final round on #6508 added POOL_CAPACITY_INSUFFICIENT)
+const STOCKOUT = /ZONE_RESOURCE_POOL_EXHAUSTED|POOL_CAPACITY_INSUFFICIENT|RESOURCE_POOL_EXHAUSTED|resourceNotReady/;
+// (a synchronous refusal for capacity: 429 or 503 with a capacity reason, or a capacity reason on any status but 400/403/
+//  412 (the policy and rights refusals the checks are about stay what they are))
+const capacityRefusal = (r) => {
+  const reasons = (r.json?.error?.errors ?? []).map((e) => String(e?.reason ?? "")).concat(String(r.json?.error?.status ?? ""));
+  return ![400, 403, 412].includes(r.status) && (reasons.some((x) => STOCKOUT.test(x)) || r.status === 429 || r.status === 503);
+};
 const namesTrusted = (r) => String(r.json?.error?.message ?? "").includes(TRUSTED);
 const namesImageRight = (r) => /'compute\.images\.useReadOnly'/.test(String(r.json?.error?.message ?? ""));
 
@@ -125,7 +132,7 @@ export async function preflight(o) {
   // (-> true when this type was out of capacity and nothing was decided; the line is printed only when it decided, or last)
   async function refusedCreateAs(n, what, name, image, byPolicy, type, last) {
     const r = await api("POST", `/zones/${zone}/instances`, worker(zone, name, image, type));
-    if (r.status !== 200 && !last && (r.json?.error?.errors ?? []).some((e) => STOCKOUT.test(String(e?.reason ?? "")))) return true;
+    if (r.status !== 200 && !last && capacityRefusal(r)) return true;
     if (r.status === 200) {
       // (accepted: only the insert's operation can say whether GCP then refused it. Check 4 expects IAM's refusal at
       //  once, so its 200 is a FAIL whatever follows)
