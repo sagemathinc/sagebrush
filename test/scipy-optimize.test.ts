@@ -14,8 +14,8 @@ import numpy as np
 from scipy.optimize import minimize
 f = lambda x: float(np.sum((x - 1.0) ** 2))
 cases = [
-    lambda: minimize(f, [0.0, 0.0], method="L-BFGS-B"),
-    lambda: minimize(f, [0.0, 0.0], bounds=[(0, 1), (0, 1)]),
+    lambda: minimize(f, [0.0, 0.0], method="TNC"),
+    lambda: minimize(f, [0.0, 0.0], method="SLSQP", bounds=[(0, 1), (0, 1)]),
     lambda: minimize(f, [0.0, 0.0], constraints=[{"type": "eq", "fun": lambda x: x[0] - x[1]}]),
     lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
@@ -30,8 +30,8 @@ for c in cases:
         print("NotImplementedError", str(e).split(" is not")[0])
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.optimize: minimize's method 'L-BFGS-B'",
-    "NotImplementedError scipy.optimize: minimize's method 'L-BFGS-B'",
+    "NotImplementedError scipy.optimize: minimize's method 'TNC'",
+    "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
@@ -105,6 +105,7 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
       "    '3-point one-sided 128 x 1': lambda: _dense_difference(first_sq, X128, F1, H128, SIDED, '3-point', map),",
       "    'BFGS': lambda: minimize(ros, X16, method='BFGS', options={'maxiter': 2}),",
       "    'Nelder-Mead': lambda: minimize(ros, X16, method='Nelder-Mead', options={'maxiter': 2}),",
+      "    'L-BFGS-B': lambda: minimize(ros, X16, method='L-BFGS-B', options={'maxiter': 2}),",
       "    'rosen_hess': lambda: rosen_hess(X16),",
       "}",
       "def attempt(name):",
@@ -126,6 +127,8 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     ["3-point one-sided 128 x 1", 8 * 128 * 1 + 16 * (16 * 128 + 8 * 1), "approx_derivative"],
     ["BFGS", 8 * 8 * 16 * 16, "BFGS's inverse Hessian"],
     ["Nelder-Mead", 8 * 5 * 17 * 16, "Nelder-Mead's simplex"],
+    // (L-BFGS-B's work arrays as lists of floats, 32 bytes an element: wa's 2mn + 5n + 11m^2 + 8m, iwa's 3n; m = 10)
+    ["L-BFGS-B", 32 * (2 * 10 * 16 + 5 * 16 + 11 * 10 * 10 + 8 * 10 + 3 * 16), "L-BFGS-B's work arrays"],
     ["rosen_hess", 8 * 4 * 16 * 16, "rosen_hess"],
   ];
   const saved = { ...np.ARRAY_LIMITS };
