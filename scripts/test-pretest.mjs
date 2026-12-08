@@ -334,7 +334,8 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   t = 0;
   const vm3 = fakeVm({ check: () => { t = 121 * 60_000; return false; } });
   const r3 = await C.runShard(vm3, { ...base, deadline: 120 * 60_000 }, now);
-  ok(r3.attempts.length === 2 && r3.attempts[1].why === "run_budget" && r3.attempts[1].vm_seconds === 0 && vm3.calls.filter((c) => c[0] === "create").length === 1,
+  // (the rules check that answers only past the budget is the budget's now: the attempt ends run_budget, none follows)
+  ok(r3.final.why === "run_budget" && vm3.calls.filter((c) => c[0] === "create").length === 1,
     "an attempt that failed past the budget isn't retried: no second VM");
   // (capacity's backoff stops at the budget)
   t = 0;
@@ -432,9 +433,36 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   mono += 60 * 60_000; wall += 60 * 60_000 - 10 * 60_000;
   ok(st() === 1_000_000 + 60 * 60_000, `the budget's clock follows the monotonic clock, not a wall clock stepped back (${st() - 1_000_000})`);
   ok(/C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service measures on the steady clock");
-  let seenNow = null;
+  let seenNow = 1;
   C.makeVm({ pretestVm: (o) => { seenNow = o.now; return {}; } }, { ledger: "/x/l.jsonl" });
-  ok(seenNow === C.steadyNow, "the VMs' deadline check runs on the same steady clock as the budget (sec2's nit)");
+  ok(seenNow === undefined, "the VM layer keeps the wall clock (the ledger's day and spend); its deadline check is the caller's expired(), on the budget's clock (Codex on #6305)");
+  {
+    // (Codex on #6305: a fractional time left is passed to the worker as whole milliseconds)
+    let tf = 0;
+    const vF = fakeVm({ check: () => { tf = 120 * 60_000 - 700.25; return true; }, fetch: () => greenResult });
+    await C.runShard(vF, { ...base, shard: { ...shard, minutes: 200 }, deadline: 120 * 60_000 }, () => tf);
+    const exF = vF.calls.find((c) => c[0] === "exec");
+    ok(exF && Number.isInteger(exF[3].timeoutMs) && exF[3].timeoutMs === 700, `a fractional budget left is passed as whole milliseconds (${exF?.[3]?.timeoutMs})`);
+    // (Codex backlog on #6305: a rules check still pending at the budget's end: cleanup then)
+    let tc = 120 * 60_000 - 1000;
+    // (the test's sleep moves the clock only once the check is under way, so the readiness wait before it isn't what ends it)
+    let checking = false;
+    const vC = fakeVm({ check: () => { checking = true; return new Promise(() => {}); } });
+    const rC = await Promise.race([C.runShard(vC, { ...base, deadline: 120 * 60_000 }, () => tc, async (ms) => { if (checking) tc += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+    ok(rC.attempts?.[0]?.why === "run_budget" && rC.final.why === "run_budget" && vC.live.size === 0, `a rules check still pending at the budget's end: that attempt is infra run_budget (not check_rules), the VM destroyed then (${rC.attempts?.[0]?.why})`);
+  }
+  ok(/budgetNow: a\.budgetNow/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "a train's budget runs on the budget clock too");
+  ok(Number.isInteger(C.steadyNow()) && Number.isInteger(C.steadyClock(() => 1000, () => 0.75)()), "the budget's clock is whole milliseconds (Codex on #6305: fractional times broke run ids and timeouts)");
+  // (Codex on #6305: the budget on budgetNow, run ids and times on the wall clock: a wall clock stepped forward before the
+  //  run neither shortens the budget nor changes the run id's form)
+  {
+    let wall = 1_796_700_000_000, steady = 5_000_000;
+    const vS = fakeVm({ fetch: () => greenResult });
+    const bigS = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+    await C.measurePr(vS, { pr: 7, master: M, head: H, tree: T, shards: [bigS], repo: C.REPO, long: false, run: "7-r", started: wall - 4 * 60_000, budgetNow: () => steady }, () => wall);
+    ok(vS.calls.find((c) => c[0] === "exec")[3].timeoutMs === 116 * 60_000, "the budget's origin carries over to the budget clock: 4 wall minutes spent leave 116");
+    ok(/budgetNow: C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")) && /console\.log, Date\.now,/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service: wall clock for main (run ids, busy-since), steady clock only for the budget");
+  }
 }
 
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
@@ -859,7 +887,7 @@ try {
     const logs = [];
     const api = async (method, path) => {
       if (method === "GET" && path.startsWith("/global/images")) return images ?? { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
-      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: [] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: {} } };
       if (method === "POST" && path.endsWith("/instances")) return insert();
       if (method === "DELETE") return { status: 404, json: {} };
       return { status: 404, json: {} };
@@ -907,8 +935,24 @@ try {
     const vm = pretestVm({ api, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k2"), ledger: join(d7, "l2.jsonl"), zones: ["us-central1-a", "us-central1-b"], types: ["n2d-standard-4"] });
     t = 7199_000;
     let code = "";
-    try { await vm.create({ run: "7-x", shard: "0", deadline: 7200_000 }); } catch (e) { code = e.code; }
+    try { await vm.create({ run: "7-x", shard: "0", expired: () => t >= 7200_000 }); } catch (e) { code = e.code; }
     ok(inserts.length === 1 && code === "run_budget", `an insert refused past the budget's end gets no second insert in another zone (${inserts.length} inserts, ${code})`);
+    // (Codex on #6305: a token refresh that ends past the deadline sends no insert: the check comes after the API is warm)
+    const ins2 = [];
+    const api2 = async (method, path) => { if (method === "POST") ins2.push(path); return api(method, path); };
+    api2.warm = async () => { t = 7200_003; };
+    const vm2 = pretestVm({ api: api2, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k3"), ledger: join(d7, "l3.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    t = 7199_000;
+    let code2 = "";
+    try { await vm2.create({ run: "7-y", shard: "0", expired: () => t >= 7200_000 }); } catch (e) { code2 = e.code; }
+    ok(ins2.length === 0 && code2 === "run_budget", `a credentials refresh that ends past the budget: no insert (${ins2.length}, ${code2})`);
+    // (Codex on #6305: listings that don't prove a VM gone: an array body, zones unreachable, items not a map)
+    for (const [what, json] of [["an array body", []], ["unreachable zones", { items: {}, unreachables: ["zones/us-central1-a"] }], ["items as an array", { items: [] }]]) {
+      const v = pretestVm({ api: async () => ({ status: 200, json }), spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d7, "k4"), ledger: join(d7, "l4.jsonl") });
+      let e4 = "";
+      try { await v.live(); } catch (e) { e4 = e.message; }
+      ok(/^api: list 200/.test(e4), `a listing with ${what} throws, never "no VMs" (${e4})`);
+    }
   } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 

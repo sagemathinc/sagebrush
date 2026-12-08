@@ -152,7 +152,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
             let chain = Promise.resolve();
             const progress = (done, of) => { if (check && runId != null) chain = chain.then(() => check(runId, { output: text(id, null, { done, of }) })); };
             // (a Train-Jobs run is partial, its jobs named: its green covers only them, never the whole plan)
-            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress, alarm: C.shardAlarm(log, `train ${id}`), started: a.runStarted }, now)), train: id,
+            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress, alarm: C.shardAlarm(log, `train ${id}`), started: a.runStarted, budgetNow: a.budgetNow }, now)), train: id,
               partial: !!t.jobs, ...(t.jobs ? { requested: t.jobs } : {}) };
             await chain;
           }

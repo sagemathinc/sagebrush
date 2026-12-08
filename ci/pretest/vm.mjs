@@ -117,13 +117,17 @@ export async function metadataToken() {
 export function computeApi({ project, token = metadataToken } = {}) {
   const base = `https://compute.googleapis.com/compute/v1/projects/${project}`;
   let cached = null, at = 0;
-  return async (method, path, body) => {
-    if (!cached || Date.now() - at > 30 * 60_000) { cached = await token(); at = Date.now(); }
+  const refresh = async () => { if (!cached || Date.now() - at > 30 * 60_000) { cached = await token(); at = Date.now(); } };
+  const call = async (method, path, body) => {
+    await refresh();
     const r = await fetch(base + path, { method, headers: { Authorization: `Bearer ${cached}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
     let json = null;
     try { json = await r.json(); } catch { json = null; }
     return { status: r.status, json };
   };
+  // (warm: the token fetched now if it's due, so a caller can check its deadline after it, before a request)
+  call.warm = refresh;
+  return call;
 }
 
 /**
@@ -171,7 +175,11 @@ export function pretestVm(opts = {}) {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
       if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
       // (a 200 whose body couldn't be read lists nothing: it's an error, never "no VMs", so a reap can't be confirmed by it)
-      if (r.json == null || typeof r.json !== "object") throw new VmError("api", "list 200 with an unreadable body");
+      if (r.json == null || typeof r.json !== "object" || Array.isArray(r.json)) throw new VmError("api", "list 200 with an unreadable body");
+      // (a listing with zones it couldn't reach, or items that aren't a map of zones, lists a part: an error, never proof
+      //  that a VM is gone)
+      if (Array.isArray(r.json.unreachables) && r.json.unreachables.length) throw new VmError("api", "list 200 with unreachable zones");
+      if (r.json.items != null && (typeof r.json.items !== "object" || Array.isArray(r.json.items))) throw new VmError("api", "list 200 with items that aren't a map of zones");
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status, labels: { ...(i.labels ?? {}) }, created: Date.parse(i.creationTimestamp ?? "") });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -271,8 +279,9 @@ export function pretestVm(opts = {}) {
     return next;
   }
 
-  // (deadline: the run's budget end, in now()'s time; no insert is sent at or past it, another zone's or type's included)
-  async function createOne({ run: runId, shard = 0, deadline = Infinity }) {
+  // (expired: the caller's "is the run's budget spent?", on the caller's own clock; asked before every insert, another
+  //  zone's or type's included, after the API's credentials are fresh, so no insert is sent past the budget)
+  async function createOne({ run: runId, shard = 0, expired = () => false }) {
     if (!RUN_ID.test(String(runId ?? "")) || runId.endsWith("-") || !SHARD.test(String(shard))) throw new VmError("bad_form", "run is [a-z0-9][a-z0-9-]{0,30}, shard 0-999 with an optional r");
     const name = `pretest-w-${runId}-${shard}`;
     const cap = await capacity();
@@ -284,7 +293,8 @@ export function pretestVm(opts = {}) {
       let lastRefusal = "";
       for (const type of o.types) {
         for (const zone of o.zones) {
-          if (now() >= deadline) throw new VmError("run_budget", `${name}: the run's budget ended before an insert`);
+          if (typeof rawApi.warm === "function") await rawApi.warm();
+          if (expired()) throw new VmError("run_budget", `${name}: the run's budget ended before an insert`);
           const want = { name, type, pub, zone };
           const body = {
             name, machineType: `zones/${zone}/machineTypes/${type}`, canIpForward: false,

@@ -345,12 +345,13 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
 export async function deps(a, { started = Date.now() } = {}) {
   const { vm, post, check } = await C.wire(a);
   const state = dirname(a.out);
-  // (the run's start and its budget on the steady clock (controller.mjs steadyNow): a wall-clock step can't stretch a run)
-  const measure = (pr, head) => marked(state, async (started) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started }, vm, console.log, C.steadyNow, undefined, C.runPreflight, post)) > 0, { now: C.steadyNow });
+  // (run ids, the run's start and busy-since on the wall clock; only the budget runs on the steady clock (controller.mjs
+  //  steadyNow), so a wall-clock step can't stretch a run and the deploy's wall-clock reading of busy-since stays exact)
+  const measure = (pr, head) => marked(state, async (started) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
-    measureTrain: (t) => marked(state, (started) => T.measureTrain({ ...a, runStarted: started }, vm, t, { check, text: G.trainCheck, now: C.steadyNow }), { now: C.steadyNow }),
+    measureTrain: (t) => marked(state, (started) => T.measureTrain({ ...a, runStarted: started, budgetNow: C.steadyNow }, vm, t, { check, text: G.trainCheck })),
     // (at the unit's start no run is this process's own yet)
     reap: (log) => reapOrphans(vm, { started, log, record: (o) => appendFileSync(a.out, JSON.stringify(o) + "\n") }),
   };
