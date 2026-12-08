@@ -253,3 +253,13 @@ test("an overflow path that rejoins: a value defined after the checked op is not
   c.ret(before);
   assert.deepEqual(verify(c.fn), []);
 });
+
+test("a checked op's own result is not available in its overflow block, nor after it there", () => {
+  const b = new Builder("f", "python", [{ name: "x", ty: PY_INT }]);
+  const x = b.fn.params[0];
+  const ov = b.newBlock();
+  const r = b.emit("addc", [x, x], { overflow: ov });
+  b.ret(r);
+  b.at(ov); b.ret(r);
+  assert.ok(verify(b.fn).some((m) => /not available here/.test(m)), verify(b.fn).join("; "));
+});

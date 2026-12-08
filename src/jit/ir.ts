@@ -218,6 +218,38 @@ export function dominators(fn: Fn): Map<Block, Block> {
   return idom;
 }
 
+/** Immediate dominators over a graph of string-named nodes (the verifier's segments): the same iteration. */
+function idoms(entry: string, succ: Map<string, string[]>): Map<string, string> {
+  const order: string[] = [], seen = new Set<string>([entry]);
+  const stack: [string, number][] = [[entry, 0]];
+  while (stack.length) {
+    const top = stack[stack.length - 1], ss = succ.get(top[0]) ?? [];
+    if (top[1] < ss.length) { const n = ss[top[1]++]; if (!seen.has(n)) { seen.add(n); stack.push([n, 0]); } }
+    else { stack.pop(); order.push(top[0]); }
+  }
+  order.reverse();
+  const index = new Map(order.map((n, i) => [n, i]));
+  const preds = new Map<string, string[]>(order.map((n) => [n, []]));
+  for (const n of order) for (const s of succ.get(n) ?? []) preds.get(s)?.push(n);
+  const idom = new Map<string, string>([[entry, entry]]);
+  const meet = (a: string, b: string): string => {
+    while (a !== b) {
+      while (index.get(a)! > index.get(b)!) a = idom.get(a)!;
+      while (index.get(b)! > index.get(a)!) b = idom.get(b)!;
+    }
+    return a;
+  };
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const n of order.slice(1)) {
+      let d: string | null = null;
+      for (const p of preds.get(n)!) if (idom.has(p)) d = d === null ? p : meet(p, d);
+      if (d !== null && idom.get(n) !== d) { idom.set(n, d); changed = true; }
+    }
+  }
+  return idom;
+}
+
 // ------------------------------------------------------------------ verifier
 
 /**
@@ -228,7 +260,7 @@ export function dominators(fn: Fn): Map<Block, Block> {
  */
 export function verify(fn: Fn): string[] {
   const errs: string[] = [];
-  const order = rpo(fn), idom = dominators(fn);
+  const order = rpo(fn);
   const defBlock = new Map<number, Block>(), defIndex = new Map<number, number>();
   const define = (v: Value, b: Block, i: number) => {
     if (defBlock.has(v.id)) errs.push(`value %${v.id} defined twice`);
@@ -239,33 +271,53 @@ export function verify(fn: Fn): string[] {
     for (const p of b.params) define(p, b, -1);
     b.insts.forEach((inst, i) => define(inst, b, i));
   }
-  // (an overflow block is entered from the middle of its source block, at the checked op: only what that block defined
-  //  before the op is available there.  So an overflow block has exactly one way in, that edge)
-  const overflowFrom = new Map<Block, [Block, number]>();
+  // (an overflow block is entered from the middle of its source block, at the checked op, so availability is decided on
+  //  segments: each block is cut after each checked op; a segment's successors are the next segment and the op's
+  //  overflow block, and the block's last segment has its terminator's targets.  A value is available where its
+  //  segment dominates the use's, or earlier in the same segment.  An overflow block has exactly one way in.)
   const preds = new Map<Block, number>();
   for (const b of order) for (const [s] of successors(b)) preds.set(s, (preds.get(s) ?? 0) + 1);
-  for (const b of order) b.insts.forEach((inst, i) => {
-    if (!inst.overflow) return;
-    if (overflowFrom.has(inst.overflow) || preds.get(inst.overflow) !== 1) errs.push(`block ${inst.overflow.id}: an overflow block has exactly one way in, its checked op`);
-    overflowFrom.set(inst.overflow, [b, i]);
-  });
-  // (whether a value defined at index `di` of `db` is available at the start of `b`: `db` dominates `b`, and if the
-  //  path leaves `db` through an overflow edge, the value comes before that edge's checked op)
-  const reaches = (db: Block, di: number, b: Block): boolean => {
-    let prev: Block | null = null;
-    for (let x = b; ; x = idom.get(x)!) {
-      if (x === db) {
-        const via = prev && overflowFrom.get(prev);
-        return !(via && via[0] === db && di >= via[1]);
-      }
-      if (x === fn.entry) return false;
-      prev = x;
+  const cuts = new Map<Block, number[]>();
+  const seen = new Set<Block>();
+  for (const b of order) {
+    const ks: number[] = [];
+    b.insts.forEach((inst, i) => {
+      if (!inst.overflow) return;
+      ks.push(i);
+      if (seen.has(inst.overflow) || preds.get(inst.overflow) !== 1) errs.push(`block ${inst.overflow.id}: an overflow block has exactly one way in, its checked op`);
+      seen.add(inst.overflow);
+    });
+    cuts.set(b, ks);
+  }
+  // (segment k of block b, id "b:k", ends at its kth checked op: a use at index i is in the segment counting the cuts
+  //  before i, as the op reads its arguments before it can overflow; a definition at index i is in the one counting
+  //  the cuts up to i, as a checked op's result exists only once it did not overflow)
+  const count = (b: Block, f: (k: number) => boolean) => (cuts.get(b) ?? []).filter(f).length;
+  const useSeg = (b: Block, i: number) => `${b.id}:${count(b, (k) => k < i)}`;
+  const defSeg = (b: Block, i: number) => `${b.id}:${count(b, (k) => k <= i)}`;
+  const segSucc = new Map<string, string[]>();
+  for (const b of order) {
+    const ks = cuts.get(b)!;
+    ks.forEach((ki, k) => segSucc.set(`${b.id}:${k}`, [`${b.id}:${k + 1}`, `${b.insts[ki].overflow!.id}:0`]));
+    segSucc.set(`${b.id}:${ks.length}`, (b.term?.k === "br" ? [b.term.to] : b.term?.k === "cbr" ? [b.term.then, b.term.else] : []).map((t) => `${t.id}:0`));
+  }
+  const sdom = idoms(`${fn.entry.id}:0`, segSucc);
+  const segDominates = (a: string, b: string): boolean => {
+    for (let x: string | undefined = b; x !== undefined; ) {
+      if (x === a) return true;
+      const up = sdom.get(x);
+      if (up === undefined || up === x) return false;
+      x = up;
     }
+    return false;
   };
   const available = (v: Value, b: Block, i: number, what: string) => {
     const db = defBlock.get(v.id);
     if (db === undefined) return errs.push(`${what}: %${v.id} is not defined`);
-    if (db === b ? defIndex.get(v.id)! >= i : !reaches(db, defIndex.get(v.id)!, b)) errs.push(`${what}: %${v.id} is not available here`);
+    const di = defIndex.get(v.id)!, ds = defSeg(db, di), us = useSeg(b, i);
+    // (a use sees its own segment's earlier definitions; a block's parameters (index -1) start its first segment)
+    const ok = ds === us ? di < i : segDominates(ds, us);
+    if (!ok) errs.push(`${what}: %${v.id} is not available here`);
   };
   if (fn.entry.params.length) errs.push("the entry block takes no parameters (the function's are its own)");
   for (const b of order) {
