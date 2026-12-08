@@ -15,17 +15,24 @@
 // Which heads are done comes from the controller's own lines (--out): a head with a green, red or conflict line is
 // done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.
 //
+// While a PR or a train request is measured, the state directory holds `busy` (the controller's pid): ctl-1's deploy
+// (the GCP setup script's pretest-deploy) restarts the controller onto a new master only when it isn't marked, or
+// after 30 minutes of waiting, so master moving every few minutes doesn't cut every run short.  And at each start, before
+// its first pass, the service deletes the worker VMs an earlier process left: pretest-w-* VMs labeled as a worker of a
+// run this process doesn't own, created before it started (reapOrphans).
+//
 // Each pass first measures the merge train's open requests, the train/* branches (ci/pretest/train.mjs), each only
 // while GitHub's rules restrict who can push it; a request that can't be run as asked (its trailers, its base, a job
 // name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
 import * as G from "./github.mjs";
 import * as T from "./train.mjs";
+import { NAME, RUN_ID, SHARD } from "./vm.mjs";
 
 export const SAME_REPO = "sagemathinc/sagebrush";
 export const API = `https://api.github.com/repos/${SAME_REPO}`;
@@ -161,7 +168,9 @@ export async function listOpen(f = fetch, pages = 3) {
 export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
 
 // ---- the unit's mode: the controller VM's fixed paths, the App's number from ci/pretest/app.json (non-secret, in the
-// repository; absent: measured and written, never posted), and a pass every PASS_GAP_MS after the last one ended
+// repository; absent: measured and written, never posted) with, optionally, its installation's number (any other is
+// refused), the KMS key's version (1 when absent) and "shadow": true (neutral checks; absent: success or failure, to
+// gate), and a pass every PASS_GAP_MS after the last one ended
 export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
@@ -169,14 +178,31 @@ export const APP_FILE = new URL("./app.json", import.meta.url);
 export function readApp(path = APP_FILE) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  // (each number judged by its JSON text, not the value it parses to: an array, a string, 0, a sign, an exponent or a
+  //  fraction, even one that rounds to an integer such as 1.0000000000000001, is refused: Codex on #4381)
+  // (the sources by holder, so a nested object's field can't stand in for a top-level one)
+  const sources = new Map();
   let j;
-  try { j = JSON.parse(text); } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
-  if (!/^[0-9]{1,12}$/.test(String(j?.app_id ?? ""))) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
-  return { appId: String(j.app_id) };
+  try {
+    j = JSON.parse(text, function (k, v, c) {
+      if (!sources.has(this)) sources.set(this, Object.create(null));
+      sources.get(this)[k] = c?.source;
+      return v;
+    });
+  } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
+  if (j === null || typeof j !== "object" || Array.isArray(j)) throw new Error("ci/pretest/app.json isn't an object");
+  const src = sources.get(j) ?? Object.create(null);
+  const num = (k, max) => typeof src[k] === "string" && /^[1-9][0-9]*$/.test(src[k]) && Number(src[k]) <= max;
+  if (!num("app_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
+  if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
+  if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
+  if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true };
 }
 export function unitArgs(app, state = STATE) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
-    "--ledger", join(state, "ledger.jsonl"), ...(app ? ["--post", "--app-id", app.appId] : [])]);
+    "--ledger", join(state, "ledger.jsonl"),
+    ...(app ? ["--post", "--app-id", app.appId, "--kms-key-version", String(app.kmsKeyVersion ?? 1), ...(app.installationId ? ["--installation-id", app.installationId] : []), ...(app.shadow === true ? ["--shadow"] : [])] : [])]);
 }
 // (the bare repository and master's checkout, made empty the first time: the controller fetches into both)
 export function ensureRepos(a) {
@@ -195,7 +221,8 @@ export async function serve(a, deps, { sleep, passes = Infinity, log = console.l
     try {
       await pass(a, { ...deps, log });
     } catch (e) {
-      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+      // (500: a refusal of rights carries GCP's own words, clipped at 300 by the controller)
+      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 500);
       log(`service: the pass failed: ${why}`);
       if (/refused a right/.test(why)) gap = RIGHTS_GAP_MS;
     }
@@ -219,24 +246,73 @@ export async function gapWithTrains(a, deps, { sleep, gap, log }) {
   }
 }
 
-// The live dependencies: the API, and the controller measuring one PR at the head chosen
-export async function deps(a) {
+// ---- a run in flight, marked for the deploy: `busy` in the state directory holds this process's pid while f runs
+// (pretest-deploy believes it only while that pid is the controller unit's own, so a marker left by a dead process
+// defers nothing)
+export const BUSY = "busy";
+export async function marked(state, f, { pid = process.pid } = {}) {
+  const p = join(state, BUSY);
+  writeFileSync(p, `${pid}\n`, { mode: 0o644 });
+  try {
+    return await f();
+  } finally {
+    rmSync(p, { force: true });
+  }
+}
+
+// ---- the workers an earlier process left: a restart (a deploy, a crash) drops the runs in flight, but their VMs run
+// on until GCP's lifetime limit.  Deleted here: only a VM vm.live() lists (named pretest-w-*), labeled purpose
+// pretest-worker with a run id whose name it carries (pretest-w-<run>-<shard>), of a run not in `own`, and created
+// before `started`; never one without a creation time.  Each is logged; a failed delete is logged and left to the
+// lifetime limit.  -> the names deleted
+export async function reapOrphans(vm, { started, own = new Set(), log = console.log }) {
+  if (!Number.isFinite(started)) throw new Error("reapOrphans needs the process's start time");
+  const gone = [];
+  for (const v of await vm.live()) {
+    const run = String(v.labels?.run ?? "");
+    const shard = v.name.startsWith(`pretest-w-${run}-`) ? v.name.slice(`pretest-w-${run}-`.length) : "";
+    if (!NAME.test(v.name) || v.labels?.purpose !== "pretest-worker" || !RUN_ID.test(run) || !SHARD.test(shard)) continue;
+    if (own.has(run) || !Number.isFinite(v.created) || v.created >= started) continue;
+    try {
+      await vm.destroy(v.name);
+      gone.push(v.name);
+      log(`reap: ${v.name} (run ${run}, created ${new Date(v.created).toISOString()}, before this process): deleted`);
+    } catch (e) {
+      log(`reap: ${v.name} (run ${run}): the delete failed, left to its lifetime limit: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
+    }
+  }
+  return gone;
+}
+
+// The live dependencies: the API, and the controller measuring one PR at the head chosen; each measurement marked busy
+export async function deps(a, { started = Date.now() } = {}) {
   const { vm, post, check } = await C.wire(a);
-  const measure = async (pr, head) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0;
+  const state = dirname(a.out);
+  const measure = (pr, head) => marked(state, async () => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
-    measureTrain: (t) => T.measureTrain(a, vm, t, { check, text: G.trainCheck }),
+    measureTrain: (t) => marked(state, () => T.measureTrain(a, vm, t, { check, text: G.trainCheck })),
+    // (at the unit's start no run is this process's own yet)
+    reap: (log) => reapOrphans(vm, { started, log }),
   };
 }
 
 // The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
 // (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
-export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log } = {}) {
+export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log, now = Date.now } = {}) {
+  const started = now();
   const a = unitArgs(app(), resolve(state));
-  log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
+  log(`controller: the service, ${a.post ? `posting as App ${a.appId}${a.shadow ? " (shadow: neutral)" : " (gating: success or failure)"}` : "not posting (no ci/pretest/app.json)"}`);
   ensureRepos(a);
-  await run(a, await makeDeps(a), { sleep, log });
+  // (a marker an earlier process left: nothing of this one is in flight yet)
+  rmSync(join(dirname(a.out), BUSY), { force: true });
+  const d = await makeDeps(a, { started });
+  // (the earlier process's workers, before this one starts any; a failed look is logged, never the end of the service)
+  if (d.reap) {
+    try { await d.reap(log); } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+  }
+  await run(a, d, { sleep, log });
 }
 
 export function parseArgs(argv) {
@@ -253,7 +329,16 @@ export function parseArgs(argv) {
   return { ...a, max };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

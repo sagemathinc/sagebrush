@@ -55,6 +55,23 @@ import { GatewayError, StreamError, NotSentError, AmbiguousError } from "./remot
 import { newWaveState, waveDecide, waveRecord, waveRunResult, waveStop, sameDecision, waveEnvelopeInvalid } from "../../src/wave-policy.ts";
 
 const ENVELOPE_MIME = "application/vnd.sagebrush.envelope.v1+json";
+// (a stream event's kind, as the gateway says it: the run's error ({exception: {ename, evalue}}) or its value
+//  ({result: true}), with its mark, for the sink to keep as Jupyter's error or execute_result, as a local kernel's
+//  (worker-kernel.js); checked here too, as the gateway is another machine's: anything else, the text unmarked)
+// (the first n code points of s, as Python's s[:n]: never half of a surrogate pair)
+const clipPoints = (s, n) => {
+  if (s.length <= n) return s;
+  let i = 0;
+  for (let k = 0; k < n && i < s.length; k++) i += s.codePointAt(i) > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+};
+function streamKind(ev) {
+  const mark = Number.isSafeInteger(ev.mark) && ev.mark > 0 ? ev.mark : undefined;
+  const x = ev.exception;
+  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") return { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, 4096) }, mark };
+  if (ev.result === true) return { result: true, mark };
+  return undefined;
+}
 const clip = (s, n = 300) => String(s ?? "").slice(0, n);
 const ID_RE = /^[A-Za-z0-9._~-]{1,128}$/;
 const isInt = (n) => Number.isInteger(n) && n >= 0;
@@ -818,20 +835,20 @@ export class RemoteKernel {
               if (!e.started) { e.started = true; e.sink.start(); }
             } else if (ev.type === "stream") {
               if (ev.name === "stderr") e.sawErrorText = true;
-              e.sink.out(String(ev.text ?? ""), ev.name === "stderr");
+              e.sink.out(String(ev.text ?? ""), ev.name === "stderr", streamKind(ev));
             } else if (ev.type === "display") {
-              if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) e.sink.display(ev.data, ev.metadata);
+              if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) e.sink.display(ev.data, ev.metadata, ev.result === true);
             } else if (ev.type === "clear") e.sink.clear();
             continue;
           }
           if (ev.type === "start") { if (!started) { started = true; sink.start(); } }
           else if (ev.type === "stream") {
             if (ev.name === "stderr") job.sawErrorText = true;
-            sink.out(String(ev.text ?? ""), ev.name === "stderr");
+            sink.out(String(ev.text ?? ""), ev.name === "stderr", streamKind(ev));
           }
           else if (ev.type === "display") {
             // (a hidden run's envelope is the gateway's, never output: refused if it appears)
-            if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) sink.display(ev.data, ev.metadata);
+            if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) sink.display(ev.data, ev.metadata, ev.result === true);
           } else if (ev.type === "clear") sink.clear();
           else if (ev.type === "terminal") return this.finish(job, ev.outcome);
         }

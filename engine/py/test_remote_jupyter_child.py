@@ -118,6 +118,37 @@ def test_ready_output_values_errors():
     assert "ZeroDivisionError" in err and "\x1b[" not in err, err  # (the traceback, its colours taken out)
 
 
+def test_error_and_value_marked():
+    # (as child.py's (#2577): the kernel's error said apart, each traceback chunk with exception {ename, evalue} and
+    #  one mark; its execute_result a display with result; display_data and print without)
+    k = kernel()
+
+    def msgs(rid):
+        with k.cv:
+            return [m for m in k.msgs if m.get("id") == rid and ("stream" in m or "display" in m)]
+
+    k.run("from IPython.display import display\ndisplay(7)\nprint('p')\n40 + 2")
+    ms = msgs("r%d" % k.n)
+    assert [m.get("result") for m in ms if "display" in m] == [None, True], ms
+    assert all("result" not in m and "exception" not in m for m in ms if "stream" in m), ms
+    k.run("1/0")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    assert ms and all(m["exception"]["ename"] == "ZeroDivisionError" and "division by zero" in m["exception"]["evalue"] for m in ms), ms
+    assert len({m["mark"] for m in ms}) == 1, ms
+    first = ms[0]["mark"]
+    k.run("1/0")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    assert ms and ms[0]["mark"] > first, ms  # (two errors: two outputs)
+    # (a tagged traceback cut as an untagged one is, OUT_PIECE characters a piece; the evalue in the first piece only)
+    k.run("raise ValueError('\\U0001F600' * 70000)")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    text = "".join(m["out"] for m in ms)
+    assert [len(m["out"]) for m in ms] == [len(text[i:i + 64 * 1024]) for i in range(0, len(text), 64 * 1024)], [len(m["out"]) for m in ms]
+    assert len(ms) > 1 and ms[0]["exception"]["evalue"] == "\U0001F600" * 4096
+    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:]), len(ms)
+    assert len({m["mark"] for m in ms}) == 1
+
+
 def test_ipython_syntax():
     k = kernel()
     out, err, _, done = k.run("x = %time 6 * 7\n!echo from-the-shell\nprint(x)")
@@ -370,6 +401,205 @@ def test_sigterm_leaves_nothing():
         assert not os.path.exists(d), os.listdir(d)
     finally:
         c.close()
+
+
+def proc_state(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().split(")")[-1].split()[0]
+    except OSError:
+        return None
+
+
+def test_exited_kernel_is_not_reaped_before_close():
+    """#3813 (1): a kernel that exited stays a zombie until close() reaps it, after the group's signals, so its pid,
+    the group's id, can't be another process's meanwhile; JPY_PARENT_PID names this child (#3813 (3))."""
+    if not sys.platform.startswith("linux"):
+        return
+    c = Child()
+    try:
+        out, _, _, _ = c.run("import os\nprint(os.getpid(), os.environ.get('JPY_PARENT_PID'))")
+        kpid, parent = out.split()
+        assert parent == str(c.p.pid), (parent, c.p.pid)
+        c.run("import os\nos._exit(0)")
+        time.sleep(0.5)
+        assert proc_state(int(kpid)) == "Z", proc_state(int(kpid))  # (exited, not reaped)
+        out, err, _, _ = c.run("print(1)")
+        assert out == "1\n" and "a new one was started" in err, (out, err)
+        assert proc_state(int(kpid)) is None, "reaped by the restart's close()"
+    finally:
+        c.close()
+
+
+def test_a_kernel_killed_by_a_signal_is_said_so():
+    """A kernel a signal killed is reported as -N (as Popen says), not as exit(N) (Codex #2 on 2d3b644c)."""
+    c = Child()
+    try:
+        c.run("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)")
+        _, err, _, _ = c.run("print(1)")
+        assert "status -9" in err, err
+        c.run("import os\nos._exit(9)")
+        _, err, _, _ = c.run("print(1)")
+        assert "status 9)" in err, err
+    finally:
+        c.close()
+
+
+def test_a_child_killed_outright_is_swept_by_the_next():
+    """#3813 (2): a child SIGKILLed with no SIGTERM leaves its directory and what its kernel started (PDEATHSIG ends
+    only the kernel); the next child's start sweeps both, killing only processes that name that child."""
+    if not sys.platform.startswith("linux"):
+        return
+    c = Child()
+    try:
+        out, _, _, _ = c.run("import subprocess, ipykernel.connect as ic\nq = subprocess.Popen(['sh', '-c', \"trap '' TERM; sleep 600\"])\n"
+                             "print(q.pid, ic.get_connection_file())")
+        left, conn = out.split()
+        d = os.path.dirname(conn)
+        os.killpg(c.p.pid, signal.SIGKILL)
+        c.p.wait()
+        time.sleep(0.5)
+        assert not gone(int(left), 0.2) and os.path.isdir(d), "the leftovers are there before the sweep"
+        bystander = subprocess.Popen(["sleep", "600"], start_new_session=True)  # (not the dead child's: kept)
+        nxt = Child()
+        try:
+            assert gone(int(left)), "the dead child's kernel's process was swept"
+            assert not os.path.exists(d), "the dead child's directory was swept"
+            assert bystander.poll() is None, "an unrelated process is never touched"
+        finally:
+            nxt.close()
+            bystander.kill()
+            bystander.wait()
+    finally:
+        c.close()
+
+
+def test_the_sweep_leaves_live_sessions_and_unmarked_processes_alone():
+    """tests4's S4 and S3 on 3d0f5ce1: the sweep runs on shared accounts, so (1) a directory whose child is alive, and
+    its group, are left as they are; (2) in a dead child's group, a process whose environment doesn't name that child
+    (the group's id reused, say) survives, and only the marked one is killed."""
+    if not sys.platform.startswith("linux"):
+        return
+    import tempfile, shutil
+    from sagebrush.remote.jupyter_child import sweep_stale
+    root = tempfile.mkdtemp()
+    procs = []
+    try:
+        def group(marker):
+            # (a group leader without the marker, and a member of its group with the marker `marker`)
+            # (stdout and stderr not inherited: a leftover must never hold a test runner's pipe open)
+            quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # (setpgid in preexec_fn, not Popen's process_group, which Python 3.10 lacks; the leader names another,
+            # live, process as its marker: a marker that isn't the dead child's must not count)
+            lead = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0),
+                                    env=dict(os.environ, JPY_PARENT_PID=str(os.getpid())), **quiet)
+            procs.append(lead)
+            member = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, lead.pid),
+                                      env=dict(os.environ, JPY_PARENT_PID=str(marker)), **quiet)
+            procs.append(member)
+            return lead, member
+
+        def session_dir(child, pgid):
+            d = tempfile.mkdtemp(prefix="sagebrush-jupyter-", dir=root)
+            json.dump({"child": child, "pgid": pgid}, open(os.path.join(d, "owner.json"), "w"))
+            return d
+
+        # (1) a live child: its directory and group untouched
+        live = subprocess.Popen(["sleep", "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        procs.append(live)
+        lead1, member1 = group(live.pid)
+        d1 = session_dir(live.pid, lead1.pid)
+        # (2) a dead child: its marked process killed, an unmarked one in the same group kept, its directory removed
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        lead2, member2 = group(dead.pid)
+        d2 = session_dir(dead.pid, lead2.pid)
+        sweep_stale(roots=[root])
+        time.sleep(0.3)
+        assert os.path.isdir(d1) and member1.poll() is None and lead1.poll() is None, "a live session's directory and processes are left alone"
+        assert gone(member2.pid), "the dead child's marked process is killed"
+        assert lead2.poll() is None, "a process in that group whose marker names another process survives"
+        assert not os.path.exists(d2), "the dead child's directory is removed"
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_the_sweep_without_a_working_pidfd_still_kills():
+    """tests4 on 9657a1e8: os.pidfd_open present but failing at run time (ENOSYS before Linux 5.3, or seccomp): the
+    sweep falls back to os.kill, so the dead child's marked process is still killed."""
+    if not sys.platform.startswith("linux"):
+        return
+    import errno, tempfile, shutil
+    import sagebrush.remote.jupyter_child as jc
+    root = tempfile.mkdtemp()
+    quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    real = getattr(os, "pidfd_open", None)
+    procs = []
+    try:
+        def enosys(pid, flags=0):
+            raise OSError(errno.ENOSYS, "Function not implemented")
+        os.pidfd_open = enosys
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        member = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0), env=dict(os.environ, JPY_PARENT_PID=str(dead.pid)), **quiet)
+        procs.append(member)
+        d = tempfile.mkdtemp(prefix="sagebrush-jupyter-", dir=root)
+        json.dump({"child": dead.pid, "pgid": member.pid}, open(os.path.join(d, "owner.json"), "w"))
+        jc.sweep_stale(roots=[root])
+        assert gone(member.pid), "the marked process is killed through os.kill when pidfd_open fails"
+        assert not os.path.exists(d), "the directory is removed"
+    finally:
+        if real is not None:
+            os.pidfd_open = real
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_sigterm_while_the_kernel_starts_leaves_nothing():
+    """#3813 (3): SIGTERM while the kernel starts (before it is ready): start()'s cleanup takes the directory and the
+    kernel away."""
+    import tempfile, glob
+    base = tempfile.mkdtemp()
+    try:
+        d = os.path.join(base, "kernels", "slow")
+        os.makedirs(d)
+        json.dump({"argv": [sys.executable, "-c", "import time; time.sleep(60)", "{connection_file}"], "display_name": "slow",
+                   "language": "python"}, open(os.path.join(d, "kernel.json"), "w"))
+        tmp = os.path.join(base, "t")
+        os.makedirs(tmp)
+        p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.jupyter_child", "--kernel", "slow"], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+                             env=dict(os.environ, JUPYTER_PATH=base, TMPDIR=tmp))
+        def mine():
+            # (this child's directory, under TMPDIR, or /tmp when TMPDIR is too long for the sockets' paths)
+            for f in glob.glob(os.path.join(tmp, "sagebrush-jupyter-*", "owner.json")) + glob.glob("/tmp/sb-jupyter-*/owner.json"):
+                try:
+                    o = json.load(open(f))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(o, dict) and o.get("child") == p.pid:  # (another process's record may be anything)
+                    return os.path.dirname(f), o
+            return None, None
+        for _ in range(200):
+            d, owner = mine()
+            if d:
+                break
+            time.sleep(0.05)
+        assert d, "the child made its directory"
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+        assert not os.path.exists(d), "the directory is gone"
+        assert gone(owner["pgid"]), "the starting kernel is gone"
+    finally:
+        import shutil
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def test_no_such_kernel():

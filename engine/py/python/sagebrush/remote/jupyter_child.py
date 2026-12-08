@@ -14,8 +14,11 @@ os._exit, a crash) is started again at the next run, which says so.
 What it maps (Jupyter's iopub, for the run's own request only):
     stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
-    execute_result                          -> {id, display: bundle}   (each at most child.DISPLAY_MAX)
-    error                                   -> its traceback on stderr, then {id, done, error, ename}
+    execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
+    error                                   -> its traceback on stderr, each piece with {exception: {ename,
+                                               evalue}, mark} (child.py's tag: the ename and evalue in the first
+                                               piece, "" in the rest; the pieces as untagged ones), then
+                                               {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
 Sage mode: a kernel whose language is Sage (sagemath's) is sent the cell as written; any other is sent it
@@ -44,6 +47,7 @@ from sagebrush.remote.child import DISPLAY_MAX, _CELL, _NAME, _SEED
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
 OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
+EVALUE_MAX = 4096  # (child.py's: an error's evalue, clipped, in its first piece only)
 IPC_PATH_MAX = 100  # (an ipc socket's path, under AF_UNIX's 104-108 bytes with the port's digits)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -92,6 +96,7 @@ class JupyterKernel:
         self.language = (self.spec.language or "").lower()
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
+        self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
         self.start()
 
     def start(self):
@@ -127,6 +132,9 @@ class JupyterKernel:
             except OSError as e:
                 raise Unavailable("the Jupyter kernel %r couldn't be started: %s" % (self.name, e))
             self.pgid = self.proc.pid  # (its own group's: kept after the kernel itself is reaped, for close())
+            # (whose this directory and group are: a later child sweeps them if this one was killed outright)
+            with open(os.path.join(self.dir, "owner.json"), "w") as f:
+                json.dump({"child": os.getpid(), "pgid": self.pgid}, f)
             self.kc = BlockingKernelClient(connection_file=conn)
             self.kc.load_connection_file()
             self.kc.start_channels()
@@ -144,9 +152,24 @@ class JupyterKernel:
     def python(self):
         return self.language == "python"
 
+    def _exited(self):
+        """The kernel's exit status once it has exited, else None, without reaping it (os.waitid's WNOWAIT): until
+        close() reaps it, its pid, and so its group's id, can't be another process's, so the group signals below
+        never reach an unrelated job of this account (#3813)."""
+        if not hasattr(os, "waitid"):  # (macOS's CPython has none: poll(), which reaps, as before #3813)
+            return self.proc.poll()
+        try:
+            r = os.waitid(os.P_PID, self.proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:  # (already reaped)
+            return self.proc.returncode if self.proc.returncode is not None else -1
+        if r is None:
+            return None
+        # (a signal's death as Popen.returncode says it: -N, never the plain N an exit(N) gives)
+        return -r.si_status if r.si_code in (os.CLD_KILLED, os.CLD_DUMPED) else r.si_status
+
     def interrupt(self):
         """A Stop: SIGINT to the kernel's group, as Jupyter's signal interrupt (and a cell's subprocess with it)."""
-        if self.proc is not None and self.proc.poll() is None:
+        if self.proc is not None and self._exited() is None:
             self.stopped = True
             try:
                 os.killpg(self.pgid, signal.SIGINT)
@@ -228,9 +251,9 @@ class JupyterKernel:
         self.send({"id": rid, "start": True})
         t0 = time.perf_counter()
         try:
-            if self.proc.poll() is not None:
+            was = self._exited()
+            if was is not None:
                 # (it exited since the last run: a cell's os._exit, a crash; a new one, said, and this run goes on)
-                was = self.proc.returncode
                 self.close()
                 self.start()
                 self.send({"out": "(the Jupyter kernel had exited (status %s); a new one was started: earlier variables "
@@ -253,16 +276,20 @@ class JupyterKernel:
             msg["ename"] = (ename or "Exception")[:64]
         self.send(msg)
 
-    def _out(self, text, stream, rid):
+    def _out(self, text, stream, rid, tag=None, rest=None):
+        # (tagged or not, the same pieces, so what a gateway retains of them is the same; a tag rides on top of each
+        #  line, the first piece's with the ename and evalue, the rest's with rest, a few bytes)
         for i in range(0, len(text), OUT_PIECE):
-            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid})
+            t = (tag if i == 0 else (rest or tag)) or {}
+            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid, **t})
 
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
         error, ename = False, None
         while True:
-            if self.proc.poll() is not None:
-                raise RuntimeError("it exited (status %s)" % self.proc.returncode)
+            st = self._exited()
+            if st is not None:
+                raise RuntimeError("it exited (status %s)" % st)
             try:
                 m = self.kc.get_iopub_msg(timeout=0.5)
             except Exception:  # (queue.Empty: nothing yet)
@@ -279,10 +306,16 @@ class JupyterKernel:
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
-                self.send({"id": rid, "display": _cap(c.get("data", {}))})
+                msg = {"id": rid, "display": _cap(c.get("data", {}))}
+                if t == "execute_result":
+                    msg["result"] = True
+                self.send(msg)
             elif t == "error":
                 tb = "\n".join(c.get("traceback") or ["%s: %s" % (ename, c.get("evalue", ""))])
-                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid)
+                self.marks += 1
+                en = str(c.get("ename") or "Exception")[:64]
+                tag = {"exception": {"ename": en, "evalue": str(c.get("evalue", ""))[:EVALUE_MAX]}, "mark": self.marks}
+                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag, {"exception": {"ename": "", "evalue": ""}, "mark": self.marks})
         try:
             reply = self.kc.get_shell_msg(timeout=5)
             while reply.get("parent_header", {}).get("msg_id") != mid:
@@ -328,14 +361,14 @@ class JupyterKernel:
             # (the kernel's whole group, everything it started too: SIGTERM, up to 1 s for the kernel to go, then
             # SIGKILL to the group always, even once the kernel itself has exited, so a process that ignores SIGTERM
             # ends too; all inside the gateway's 2 s before its own SIGKILL of this child)
+            # (the kernel is reaped last: until then its pid holds the group's id, so the id is still this group's)
             try:
                 os.killpg(self.pgid, signal.SIGTERM)
             except (ProcessLookupError, PermissionError):
                 pass
-            try:
-                self.proc.wait(1)
-            except subprocess.TimeoutExpired:
-                pass
+            end = time.monotonic() + 1
+            while self._exited() is None and time.monotonic() < end:
+                time.sleep(0.02)
             try:
                 os.killpg(self.pgid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
@@ -349,6 +382,78 @@ class JupyterKernel:
         if self.dir is not None:
             shutil.rmtree(self.dir, ignore_errors=True)
         self.proc = self.kc = self.log = self.dir = self.pgid = None
+
+
+def sweep_stale(roots=None):
+    """What an earlier child left when it was killed outright (SIGKILL, no close()): its directory (the key, the log,
+    the sockets) and, on Linux, what its kernel had started.  Only this account's directories with an owner.json whose
+    child is gone; a process is killed only if it is in that group and its environment names that child
+    (JPY_PARENT_PID, which the kernel's descendants inherit), so a reused id is never another job's (#3813)."""
+    import glob
+    import shutil
+    roots = roots or [tempfile.gettempdir(), "/tmp"]
+    seen = set()
+    for root in roots:
+        for d in glob.glob(os.path.join(root, "sagebrush-jupyter-*")) + glob.glob(os.path.join(root, "sb-jupyter-*")):
+            if d in seen:
+                continue
+            seen.add(d)
+            try:
+                if os.lstat(d).st_uid != os.getuid():
+                    continue
+                with open(os.path.join(d, "owner.json")) as f:
+                    owner = json.load(f)
+                child, pgid = int(owner["child"]), int(owner["pgid"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if child == os.getpid() or _alive(child):
+                continue
+            if os.path.isdir("/proc/self"):
+                from sagebrush.remote.gateway import _group_members
+                for p in _group_members(pgid):
+                    _kill_if_marked(p, child)
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def _kill_if_marked(pid, child):
+    """SIGKILL pid if its environment names `child` (JPY_PARENT_PID).  Through a pidfd where there is one: it is opened
+    before the check and the signal goes to it, so a pid reused between the check and the kill is never signalled."""
+    fd = None
+    if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
+        try:
+            fd = os.pidfd_open(pid)
+        except ProcessLookupError:
+            return False  # (gone already)
+        except OSError:  # (ENOSYS before Linux 5.3, or a seccomp filter: os.kill, as without pidfd)
+            fd = None
+    try:
+        with open("/proc/%d/environ" % pid, "rb") as f:
+            if b"JPY_PARENT_PID=%d" % child not in f.read().split(b"\0"):
+                return False
+        if fd is not None:
+            signal.pidfd_send_signal(fd, signal.SIGKILL)
+        else:
+            os.kill(pid, signal.SIGKILL)
+        return True
+    except OSError:
+        return False
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:  # (a zombie is gone)
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return True
 
 
 def _die_with_parent():
@@ -390,6 +495,10 @@ def main(argv=None):
         pass
     sys.stdout = sys.stderr
     send = _out(proto, threading.Lock())
+    try:
+        sweep_stale()
+    except Exception:  # (a sweep that fails leaves things as they were; this child starts anyway)
+        pass
     try:
         k = JupyterKernel(name, send, cwd=os.getcwd())
     except Unavailable as e:

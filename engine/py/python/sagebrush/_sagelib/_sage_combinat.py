@@ -297,6 +297,7 @@ class Partition:
         return repr(self._p)
 
     def __eq__(self, other):
+        # (a list of the same parts, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Partition):
             return self._p == other._p
         if isinstance(other, list):
@@ -337,7 +338,31 @@ class Partition:
         return [_Z(v) for v in self._p]
 
 
+# (bytes of one level of an enumeration stack: the level's iterator and its
+# entries in the parallel lists and the result.  Measured in pyjs as peak
+# memory at depths 10^5 and 3 * 10^5: about 150 to 270 for compositions and
+# 550 for partitions, so 600)
+_STACK_LEVEL_BYTES = 600
+
+
+def _admit_depth(depth, what):
+    """Refuse an enumeration stack past a quarter of the memory figure,
+    checked every 1024 levels: its depth follows the integer n
+    (Compositions(n) is n levels deep before its first element), not an
+    input's size."""
+    if depth & 1023 == 0:
+        import _capacity
+        need = (depth + 1024) * _STACK_LEVEL_BYTES
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard(what, need, limit, "one enumeration")
+
+
 def _partitions(n, maxp, length=None, minp=1):
+    """The partitions of n with parts in [minp, maxp] (and length parts),
+    in decreasing lexicographic order, by an explicit stack (one level per
+    part: recursion stopped near a thousand parts, B71-F20)."""
     if n == 0:
         if length is None or length == 0:
             yield []
@@ -368,6 +393,7 @@ def _partitions(n, maxp, length=None, minp=1):
             remaining -= k
             parts.append(k)
             stack.append((remaining, slots, options(remaining, k, slots)))
+            _admit_depth(len(stack), "The partitions of %d (a stack %d parts deep)" % (n, len(stack)))
 
 
 class Partitions:
@@ -468,6 +494,9 @@ class Compositions:
     def __iter__(self):
         # Each composition is specified by the cuts between consecutive units.
         # Start with every cut and clear cuts in the order of increasing parts.
+        # (n parts at once: admitted against the memory figure before they
+        # are made, as a stack n levels deep)
+        _admit_depth(self._n & ~1023, "The compositions of %d (%d parts)" % (self._n, self._n))
         parts = [1] * self._n
         while True:
             yield [_Z(v) for v in parts]
@@ -719,7 +748,7 @@ class Subsets:
         self._k = None if k is None else _nonneg(k, "k")
 
     def __repr__(self):
-        return "Subsets of %s" % self._set + ("" if self._k is None else " of size %d" % self._k)
+        return "Subsets of {" + ", ".join(repr(v) for v in self._elts) + "}" + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
         sizes = range(len(self._elts) + 1) if self._k is None else [self._k]
@@ -836,6 +865,7 @@ class Permutation:
         return repr(self._l)
 
     def __eq__(self, other):
+        # (a list of the same images, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Permutation):
             return self._l == other._l
         if isinstance(other, list):

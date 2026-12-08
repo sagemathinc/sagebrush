@@ -570,6 +570,12 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other):
+        if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
+            # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
+            from _sage_matrix import _cc_of_nonreal_number
+            c = _cc_of_nonreal_number(self)
+            if c is not None:
+                return (c == complex(other)) == (op == "==")
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -3959,9 +3965,9 @@ def _cc_function(name, args, r):
         # (the engine refused its double value, past the double range)
         re = im = _INF
     elif isinstance(r, complex):
-        # (complex's own parts: CC's .real is a callable real)
-        v = complex.__complex__(r)
-        re, im = v.real, v.imag
+        # (complex's own parts: CC's .real is a callable real; complex's
+        # descriptors read them on every Python, complex.__complex__ is 3.11+)
+        re, im = complex.real.__get__(r), complex.imag.__get__(r)
     elif isinstance(r, float) and getattr(r, "_mp", None) is None:
         re, im = float.__float__(r), 0.0
     else:
@@ -5051,7 +5057,8 @@ ln = log
 
 
 def function(name, nargs=None, latex_name=None, **kwds):
-    """function('f'): an undefined symbolic function f(x).
+    """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
+    variables; function('f g') gives a tuple of them.
 
     EXAMPLES::
 
@@ -5059,14 +5066,28 @@ def function(name, nargs=None, latex_name=None, **kwds):
         f(x)
         sage: f(x).diff(x)
         diff(f(x), x)
+        sage: a, b = function('foo bar'); foo(2), bar(1)
+        (foo(2), bar(1))
     """
-    if name in _functions:
-        return _functions[name]
-
-    def f(*args):
-        return _one("fun", name, *[_expr(a)._s for a in args])
-    f.__name__ = name
-    return f
+    names = name.replace(",", " ").split() if isinstance(name, str) else [name]
+    out = []
+    for n in names:
+        if n in _functions:
+            f = _functions[n]
+        else:
+            def f(*args, _n=n):
+                return _one("fun", _n, *[_expr(a)._s for a in args])
+            f.__name__ = n
+        out.append(f)
+    # (bound in __main__ only when the notebook's own code calls it, as Sage's interactive function() does: the
+    # library's own calls (an unevaluated laplace(), an operator()) bind nothing there)
+    import sys
+    main = sys.modules.get("__main__")
+    if main is not None and sys._getframe(1).f_globals.get("__name__") == "__main__":
+        for n, f in zip(names, out):
+            if isinstance(n, str) and n.isidentifier():
+                setattr(main, n, f)
+    return out[0] if len(out) == 1 else tuple(out)
 
 
 pi = Expression("cp")

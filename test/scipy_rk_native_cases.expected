@@ -1,0 +1,254 @@
+RK23/lorenz status 0 nfev 344 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/lorenz t (102,) 20e6f9f110b4437b8981b87d ['0x0.0p+0'] ['0x1.4000000000000p+2']
+RK23/lorenz y (3, 102) e7a0414eaa931b65251ca289 ['0x1.0000000000000p+0'] ['0x1.86aeb122bfccdp+4']
+RK23/lorenz tev (1,) 2419ac9ebdd521dd190b70b2 ['0x1.0406ababc1578p-1'] ['0x1.0406ababc1578p-1']
+RK23/lorenz dense (3, 17) bc45735a707a9e5bdfb6f4c5 ['0x1.0000000000000p+0'] ['0x1.86aeb122bfccdp+4']
+RK23/lorenz teval (3, 9) 34068781e74966c40d832165 ['0x1.0000000000000p+0'] ['0x1.86aeb122bfccdp+4']
+RK23/lorenz-tight status 0 nfev 15281 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/lorenz-tight t (5091,) 81885347243061f0ea70c588 ['0x0.0p+0'] ['0x1.0000000000000p+1']
+RK23/lorenz-tight y (3, 5091) 22ea42c3956f04f5eb56307b ['0x1.0000000000000p+0'] ['0x1.89ee65995d6c5p+4']
+RK23/lorenz-tight tev (1,) 8c329ec7aa8d1de9f44618f5 ['0x1.03b00f0a3fc49p-1'] ['0x1.03b00f0a3fc49p-1']
+RK23/lorenz-tight dense (3, 17) b6330ef97b5061b1de0ec97a ['0x1.0000000000000p+0'] ['0x1.89ee65995d6c5p+4']
+RK23/lorenz-tight teval (3, 9) 74bd45ee52e0b389aa71d053 ['0x1.0000000000000p+0'] ['0x1.89ee65995d6c5p+4']
+RK23/decay status 0 nfev 47 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/decay t (16,) 836d100a7a04316354ded35a ['0x0.0p+0'] ['0x1.4000000000000p+3']
+RK23/decay y (3, 16) 7d838b11de3557499e74c872 ['0x1.0000000000000p+1'] ['0x1.b31f741c3092bp-5']
+RK23/decay tev (1,) 01ef38300dfa01287fc90dd4 ['0x1.6201451a6784ap+1'] ['0x1.6201451a6784ap+1']
+RK23/decay dense (3, 17) 2b098b55bca8c87dff81d452 ['0x1.0000000000000p+1'] ['0x1.b31f741c3092bp-5']
+RK23/decay teval (3, 9) 556f6bd6ea2826ffc3296623 ['0x1.0000000000000p+1'] ['0x1.b31f741c3092bp-5']
+RK23/decay-back status 0 nfev 53 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/decay-back t (18,) 1c76a7180b3046a16de846fe ['0x1.4000000000000p+3'] ['0x0.0p+0']
+RK23/decay-back y (2, 18) e7d33bb5b48ad2cca3699bb6 ['0x1.0000000000000p+1'] ['0x1.2732743bfa23ap+9']
+RK23/decay-back tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK23/decay-back dense (2, 17) 2298fc9562c216a05d9538aa ['0x1.0000000000000p+1'] ['0x1.2732743bfa23ap+9']
+RK23/decay-back teval (2, 9) facd38eb05f10efcd9316003 ['0x1.0000000000000p+1'] ['0x1.2732743bfa23ap+9']
+RK23/vdp status 0 nfev 2837 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/vdp t (937,) 676fbe3691e7d57a183672cf ['0x0.0p+0'] ['0x1.4000000000000p+4']
+RK23/vdp y (2, 937) e1b852a7f24e796e9c83db22 ['0x1.0000000000000p+1'] ['-0x1.5c3c10bac63e0p-5']
+RK23/vdp tev (6,) a553231d2c4bb196fdbd8f05 ['0x1.e5f553481ddb1p+0'] ['0x1.3076e1674f299p+4']
+RK23/vdp dense (2, 17) 2db07b61c5e7445fe14b8d06 ['0x1.0000000000000p+1'] ['-0x1.5c3c10bac63e0p-5']
+RK23/vdp teval (2, 9) aa3b0fa5542cba117b2e7e17 ['0x1.0000000000000p+1'] ['-0x1.5c3c10bac63e0p-5']
+RK23/osc-maxstep status 0 nfev 311 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/osc-maxstep t (104,) d462dda1e81b2bf89f14c88f ['0x0.0p+0'] ['0x1.4000000000000p+3']
+RK23/osc-maxstep y (2, 104) b1e6ea624c9a4d694d597b41 ['0x1.0000000000000p+0'] ['0x1.16701dc999adbp-1']
+RK23/osc-maxstep tev (3,) 27d440acc1447d695d456b5d ['0x1.0c1356b45d96bp+0'] ['0x1.d521bc32fcf06p+2']
+RK23/osc-maxstep dense (2, 17) 8e3cb92b13dae5e72f67e145 ['0x1.0000000000000p+0'] ['0x1.16701dc999adbp-1']
+RK23/osc-maxstep teval (2, 9) b0a893cb3b0b1f8f5426766f ['0x1.0000000000000p+0'] ['0x1.16701dc999adbp-1']
+RK23/osc-first status 0 nfev 55 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/osc-first t (16,) c11d401d035f875bbb8eda9e ['0x0.0p+0'] ['0x1.8000000000000p+1']
+RK23/osc-first y (2, 16) 9eb4cc884aba7dc055825fd5 ['0x1.0000000000000p+0'] ['-0x1.1f228e21be682p-3']
+RK23/osc-first tev (1,) c13dfef8a415c889fb53e583 ['0x1.0be512901ed75p+0'] ['0x1.0be512901ed75p+0']
+RK23/osc-first dense (2, 17) ae4c7b078b96ede0eeaebfc5 ['0x1.0000000000000p+0'] ['-0x1.1f228e21be682p-3']
+RK23/osc-first teval (2, 9) cf1b6238dfdca1f2e0e39ea3 ['0x1.0000000000000p+0'] ['-0x1.1f228e21be682p-3']
+RK23/lin50 status 0 nfev 80 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/lin50 t (27,) 500b24f1e7ff499b5900d73b ['0x0.0p+0'] ['0x1.0000000000000p+2']
+RK23/lin50 y (50, 27) d3cf7efed0b5cb0d347a2745 ['0x1.0000000000000p+0'] ['0x1.5764423dd2ca0p-34']
+RK23/lin50 tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK23/lin50 dense (50, 17) 98701ccee1983405c7be2501 ['0x1.0000000000000p+0'] ['0x1.5764423dd2ca0p-34']
+RK23/lin50 teval (50, 9) 70e525b6fc71575a8ff7168f ['0x1.0000000000000p+0'] ['0x1.5764423dd2ca0p-34']
+RK23/int-y0 status 0 nfev 14 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/int-y0 t (5,) 50fe3027a504bf0eb9d71c26 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK23/int-y0 y (2, 5) efec7bae5a3a9a8cd407a6c3 ['0x1.0000000000000p+0'] ['0x1.364d293944bbbp+0']
+RK23/int-y0 tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK23/int-y0 dense (2, 17) 3382893c5851a743bf1113f6 ['0x1.0000000000000p+0'] ['0x1.364d293944bbbp+0']
+RK23/int-y0 teval (2, 9) 305f2b8423ca3b7726869c07 ['0x1.0000000000000p+0'] ['0x1.364d293944bbbp+0']
+RK23/zeros status 0 nfev 23 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/zeros t (8,) 1cc213d5da3f153ffe44cde3 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK23/zeros y (2, 8) eedd089961c3707245cdbfd5 ['0x0.0p+0'] ['0x0.0p+0']
+RK23/zeros tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK23/zeros dense (2, 17) e6236d431228e6b06f341557 ['0x0.0p+0'] ['0x0.0p+0']
+RK23/zeros teval (2, 9) d002390fd36c8901896ffebf ['0x0.0p+0'] ['0x0.0p+0']
+RK23/intrhs status 0 nfev 17 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/intrhs t (6,) 708c1e6657371ebfd6301bf4 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK23/intrhs y (2, 6) fc8170da0dcaa66ff5d35693 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK23/intrhs tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK23/intrhs dense (2, 17) b6fea63178e583c16818a4e3 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK23/intrhs teval (2, 9) a16094f3475987a41138e6cc ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK23/complex EXC TypeError float() argument must be a string or a real number, not 'complex128'
+RK23/blowup status -1 nfev 1091 njev 0 msg Required step size is less than spacing between numbers.
+RK23/blowup t (183,) 8aa11d1b44f64921a5ec3eb6 ['0x0.0p+0'] ['0x1.005d4aec29a11p+0']
+RK23/blowup y (1, 183) a52e0a84c334dfbb450cf4f7 ['0x1.0000000000000p+0'] ['0x1.330d66dfa7420p+46']
+RK23/blowup tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK23/blowup teval (1, 5) f16797870334b4944a1236ee ['0x1.0000000000000p+0'] ['0x1.5fb735b3745b7p+9']
+RK23/vector-atol status 0 nfev 476 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/vector-atol t (149,) bc369562207427c193936901 ['0x0.0p+0'] ['0x1.4000000000000p+2']
+RK23/vector-atol y (2, 149) a3319d987704a2f38aff51d8 ['0x1.0000000000000p+1'] ['0x1.4e9d854240db7p+0']
+RK23/vector-atol tev (1,) b422aa6cbbfbdf9060fe4f7b ['0x1.e5f5a8a6a7158p+0'] ['0x1.e5f5a8a6a7158p+0']
+RK23/vector-atol dense (2, 17) f7857931785667e03784f4fb ['0x1.0000000000000p+1'] ['0x1.4e9d854240db7p+0']
+RK23/vector-atol teval (2, 9) ce4cc431c1e2ddf863e68919 ['0x1.0000000000000p+1'] ['0x1.4e9d854240db7p+0']
+RK45/lorenz status 0 nfev 362 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/lorenz t (47,) f7fee3c9eb9c8e7c925a99a7 ['0x0.0p+0'] ['0x1.4000000000000p+2']
+RK45/lorenz y (3, 47) adbc6c65218c181f5d91a2cc ['0x1.0000000000000p+0'] ['0x1.80f2a42c016f0p+4']
+RK45/lorenz tev (1,) 77e3c348b09e72566d0aa02c ['0x1.03d681dd1acf9p-1'] ['0x1.03d681dd1acf9p-1']
+RK45/lorenz dense (3, 17) b0baa31a59fdaf4956bcaf16 ['0x1.0000000000000p+0'] ['0x1.80f2a42c016f0p+4']
+RK45/lorenz teval (3, 9) 85761648f96bae4b299ce786 ['0x1.0000000000000p+0'] ['0x1.80f2a42c016f0p+4']
+RK45/lorenz-tight status 0 nfev 1838 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/lorenz-tight t (306,) f70f69d77715ab5c8bc7bb9f ['0x0.0p+0'] ['0x1.0000000000000p+1']
+RK45/lorenz-tight y (3, 306) 8fdb65b8d279aa5f8596fdc5 ['0x1.0000000000000p+0'] ['0x1.89ee6552209fdp+4']
+RK45/lorenz-tight tev (1,) d4b96609b4b64cbbfe2fccaa ['0x1.03b00f03e23c2p-1'] ['0x1.03b00f03e23c2p-1']
+RK45/lorenz-tight dense (3, 17) c2c1cff2c2a50cea09824a24 ['0x1.0000000000000p+0'] ['0x1.89ee6552209fdp+4']
+RK45/lorenz-tight teval (3, 9) cc7936ec273f18462a1dcb53 ['0x1.0000000000000p+0'] ['0x1.89ee6552209fdp+4']
+RK45/decay status 0 nfev 44 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/decay t (8,) 4ca3bdc8f15a53276cbc48ab ['0x0.0p+0'] ['0x1.4000000000000p+3']
+RK45/decay y (3, 8) c6fca0e35a4d676bc730af8c ['0x1.0000000000000p+1'] ['0x1.ba9fb1bab6618p-5']
+RK45/decay tev (1,) 85e1764db84e53a53563d47c ['0x1.62f40b894f47bp+1'] ['0x1.62f40b894f47bp+1']
+RK45/decay dense (3, 17) 88fc1dcd867d360eeb5748d2 ['0x1.0000000000000p+1'] ['0x1.ba9fb1bab660ap-5']
+RK45/decay teval (3, 9) d7f19e6fca291ad5b963b933 ['0x1.0000000000000p+1'] ['0x1.ba9fb1bab660ap-5']
+RK45/decay-back status 0 nfev 38 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/decay-back t (7,) a87c81190a39adc625d5ce15 ['0x1.4000000000000p+3'] ['0x0.0p+0']
+RK45/decay-back y (2, 7) f23939d908d135f19eb3160c ['0x1.0000000000000p+1'] ['0x1.28cced936ae96p+9']
+RK45/decay-back tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK45/decay-back dense (2, 17) a437acca194c0f1ee26a2225 ['0x1.0000000000000p+1'] ['0x1.28cced936ae94p+9']
+RK45/decay-back teval (2, 9) 01425091ac52c9625c5ab8c7 ['0x1.0000000000000p+1'] ['0x1.28cced936ae94p+9']
+RK45/vdp status 0 nfev 1142 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/vdp t (143,) 6a650b1487560a260bf388aa ['0x0.0p+0'] ['0x1.4000000000000p+4']
+RK45/vdp y (2, 143) 467b81aacfc9b11b43d190c4 ['0x1.0000000000000p+1'] ['-0x1.5c67a5e159c02p-5']
+RK45/vdp tev (6,) 45e09471fd8dfe1a07839b6d ['0x1.e5f53c92762f0p+0'] ['0x1.3076d669a7878p+4']
+RK45/vdp dense (2, 17) 66c2d207c69333d750c1a40d ['0x1.0000000000000p+1'] ['-0x1.5c67a5e159c05p-5']
+RK45/vdp teval (2, 9) 5a5431a544f6e7904d9746c9 ['0x1.0000000000000p+1'] ['-0x1.5c67a5e159c05p-5']
+RK45/osc-maxstep status 0 nfev 614 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/osc-maxstep t (103,) 1aaf658fbb8b1cdcea37fc53 ['0x0.0p+0'] ['0x1.4000000000000p+3']
+RK45/osc-maxstep y (2, 103) acc62c9ae02ac0c3db98b3b1 ['0x1.0000000000000p+0'] ['0x1.1689ef018b865p-1']
+RK45/osc-maxstep tev (3,) ffa0c05773d152c3030eefd7 ['0x1.0c15236e2e990p+0'] ['0x1.d524fe13131c0p+2']
+RK45/osc-maxstep dense (2, 17) 12d328897692185e25171aef ['0x1.0000000000000p+0'] ['0x1.1689ef018b866p-1']
+RK45/osc-maxstep teval (2, 9) f6e4ed19f44f26d080554427 ['0x1.0000000000000p+0'] ['0x1.1689ef018b866p-1']
+RK45/osc-first status 0 nfev 43 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/osc-first t (8,) 4e093b29521dcb2672192833 ['0x0.0p+0'] ['0x1.8000000000000p+1']
+RK45/osc-first y (2, 8) c9891e612dacb658ba6d1b0a ['0x1.0000000000000p+0'] ['-0x1.1fd0afeb38880p-3']
+RK45/osc-first tev (1,) 9d5299f6cee56dcc22d99cec ['0x1.0c15e15afc510p+0'] ['0x1.0c15e15afc510p+0']
+RK45/osc-first dense (2, 17) 6a493d65ade3a6e6305b468c ['0x1.0000000000000p+0'] ['-0x1.1fd0afeb38878p-3']
+RK45/osc-first teval (2, 9) 79b39f665e648f11ced000ba ['0x1.0000000000000p+0'] ['-0x1.1fd0afeb38878p-3']
+RK45/lin50 status 0 nfev 92 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/lin50 t (16,) cb687da47c96b6eea262dc87 ['0x0.0p+0'] ['0x1.0000000000000p+2']
+RK45/lin50 y (50, 16) 8b7331262814337f3ac5431a ['0x1.0000000000000p+0'] ['0x1.47bd5642cb314p-27']
+RK45/lin50 tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK45/lin50 dense (50, 17) 119e8af999a197bfe26981d6 ['0x1.0000000000000p+0'] ['0x1.47bd5642cb2a0p-27']
+RK45/lin50 teval (50, 9) 2b5803652e42ae774f501b5a ['0x1.0000000000000p+0'] ['0x1.47bd5642cb2a0p-27']
+RK45/int-y0 status 0 nfev 14 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/int-y0 t (3,) 1c32d58408e7cb7474c38a9e ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK45/int-y0 y (2, 3) 4fc0e613ec5a3cad43c58671 ['0x1.0000000000000p+0'] ['0x1.368b85b15fe3ap+0']
+RK45/int-y0 tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK45/int-y0 dense (2, 17) 9d84bd399dd84350f8191ccd ['0x1.0000000000000p+0'] ['0x1.368b85b15fe36p+0']
+RK45/int-y0 teval (2, 9) 91de8a878389a34622344928 ['0x1.0000000000000p+0'] ['0x1.368b85b15fe36p+0']
+RK45/zeros status 0 nfev 44 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/zeros t (8,) 1cc213d5da3f153ffe44cde3 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK45/zeros y (2, 8) eedd089961c3707245cdbfd5 ['0x0.0p+0'] ['0x0.0p+0']
+RK45/zeros tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK45/zeros dense (2, 17) e6236d431228e6b06f341557 ['0x0.0p+0'] ['0x0.0p+0']
+RK45/zeros teval (2, 9) d002390fd36c8901896ffebf ['0x0.0p+0'] ['0x0.0p+0']
+RK45/intrhs status 0 nfev 32 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/intrhs t (6,) 708c1e6657371ebfd6301bf4 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK45/intrhs y (2, 6) 4286e48b7ae7960cb141cad3 ['0x0.0p+0'] ['0x1.ffffffffffffep-1']
+RK45/intrhs tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK45/intrhs dense (2, 17) b7749c0db989570fe9fa1d74 ['0x0.0p+0'] ['0x1.0000000000001p+0']
+RK45/intrhs teval (2, 9) 183ea8f6694d7fe7ce8f3497 ['0x0.0p+0'] ['0x1.0000000000001p+0']
+RK45/complex EXC TypeError float() argument must be a string or a real number, not 'complex128'
+RK45/blowup status -1 nfev 632 njev 0 msg Required step size is less than spacing between numbers.
+RK45/blowup t (67,) b0e4212b92260d34b6f94ae1 ['0x0.0p+0'] ['0x1.fff6a58ec073ep-1']
+RK45/blowup y (1, 67) ed1581a27b7d051e844f70f5 ['0x1.0000000000000p+0'] ['0x1.bea187094ec71p+48']
+RK45/blowup tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+RK45/blowup teval (1, 4) 0805d42019e9be2f0f86f855 ['0x1.0000000000000p+0'] ['0x1.008858d7d3170p+2']
+RK45/vector-atol status 0 nfev 230 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/vector-atol t (32,) 7ea1cb8286489b1ce651dc25 ['0x0.0p+0'] ['0x1.4000000000000p+2']
+RK45/vector-atol y (2, 32) 529ef46dbd86ae65c340de76 ['0x1.0000000000000p+1'] ['0x1.4e9e0016e1c28p+0']
+RK45/vector-atol tev (1,) faadda5ab6112263fcec6551 ['0x1.e5f50320835a3p+0'] ['0x1.e5f50320835a3p+0']
+RK45/vector-atol dense (2, 17) 8b8a6872f12de0d8e6709c58 ['0x1.0000000000000p+1'] ['0x1.4e9e0016e1c28p+0']
+RK45/vector-atol teval (2, 9) e67e0c0a26f1fad176963756 ['0x1.0000000000000p+1'] ['0x1.4e9e0016e1c28p+0']
+DOP853/lorenz status 0 nfev 506 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/lorenz t (29,) a542017ed29c2dbad86393d0 ['0x0.0p+0'] ['0x1.4000000000000p+2']
+DOP853/lorenz y (3, 29) 7d7a531e5889b13e993f17e0 ['0x1.0000000000000p+0'] ['0x1.7e802b789002ep+4']
+DOP853/lorenz tev (1,) 140313d2127b527fd22d1fba ['0x1.03b31bf0fae03p-1'] ['0x1.03b31bf0fae03p-1']
+DOP853/lorenz dense (3, 17) 137109a77e8f18f0d6dc5786 ['0x1.0000000000000p+0'] ['0x1.7e802b789002ep+4']
+DOP853/lorenz teval (3, 9) 796a8a70c7e5c9ef17e72f78 ['0x1.0000000000000p+0'] ['0x1.7e802b789002ep+4']
+DOP853/lorenz-tight status 0 nfev 1034 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/lorenz-tight t (61,) b4c8bfb74f536567c80335b2 ['0x0.0p+0'] ['0x1.0000000000000p+1']
+DOP853/lorenz-tight y (3, 61) bc9fa9fd51c95bf59f868133 ['0x1.0000000000000p+0'] ['0x1.89ee6544cd2c5p+4']
+DOP853/lorenz-tight tev (1,) c3a022fdf5bd3c9a734be808 ['0x1.03b00f03c7369p-1'] ['0x1.03b00f03c7369p-1']
+DOP853/lorenz-tight dense (3, 17) 27f6102f6055492ecd43c2e7 ['0x1.0000000000000p+0'] ['0x1.89ee6544cd2c5p+4']
+DOP853/lorenz-tight teval (3, 9) 49e67b8013f41a3f552c5508 ['0x1.0000000000000p+0'] ['0x1.89ee6544cd2c5p+4']
+DOP853/decay status 0 nfev 62 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/decay t (5,) 6f339dde12e9989138db4b03 ['0x0.0p+0'] ['0x1.4000000000000p+3']
+DOP853/decay y (3, 5) f10e1d97928197fa61184ed5 ['0x1.0000000000000p+1'] ['0x1.b99cdf69692fcp-5']
+DOP853/decay tev (1,) d2ddd7a726cedf9480ef3108 ['0x1.62e417a8f7e14p+1'] ['0x1.62e417a8f7e14p+1']
+DOP853/decay dense (3, 17) ca5e32891260a53d814527c8 ['0x1.0000000000000p+1'] ['0x1.b99cdf69692fcp-5']
+DOP853/decay teval (3, 9) a69a408246780d59f85ee2c3 ['0x1.0000000000000p+1'] ['0x1.b99cdf69692fcp-5']
+DOP853/decay-back status 0 nfev 62 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/decay-back t (5,) 753ab4c0b74a2512da43fadb ['0x1.4000000000000p+3'] ['0x0.0p+0']
+DOP853/decay-back y (2, 5) a75e6e0027d5765dc9dc2ade ['0x1.0000000000000p+1'] ['0x1.28b8d001e50b0p+9']
+DOP853/decay-back tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+DOP853/decay-back dense (2, 17) d97f3ed7ab9a79077ac1eca2 ['0x1.0000000000000p+1'] ['0x1.28b8d001e50b0p+9']
+DOP853/decay-back teval (2, 9) 91cdfbdf4dc7de6268df4326 ['0x1.0000000000000p+1'] ['0x1.28b8d001e50b0p+9']
+DOP853/vdp status 0 nfev 1283 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/vdp t (64,) 61155af868044fc88794b6a0 ['0x0.0p+0'] ['0x1.4000000000000p+4']
+DOP853/vdp y (2, 64) ecfbe9f08aa10c25699e9ce6 ['0x1.0000000000000p+1'] ['-0x1.5c39be2846080p-5']
+DOP853/vdp tev (6,) f05a223be56f4cef6fccfcf9 ['0x1.e5f538651e6e9p+0'] ['0x1.3076e21d0be26p+4']
+DOP853/vdp dense (2, 17) 566fcb69d7bd5a54d9afca96 ['0x1.0000000000000p+1'] ['-0x1.5c39be2846080p-5']
+DOP853/vdp teval (2, 9) fed8bb11fada705325d9806a ['0x1.0000000000000p+1'] ['-0x1.5c39be2846080p-5']
+DOP853/osc-maxstep status 0 nfev 1532 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/osc-maxstep t (103,) 1aaf658fbb8b1cdcea37fc53 ['0x0.0p+0'] ['0x1.4000000000000p+3']
+DOP853/osc-maxstep y (2, 103) 8f3a0c91dda229b09f799b34 ['0x1.0000000000000p+0'] ['0x1.1689ef5f34f19p-1']
+DOP853/osc-maxstep tev (3,) 232f7532a86a2c86d3de63e0 ['0x1.0c152382d7372p+0'] ['0x1.d524fe24f89f7p+2']
+DOP853/osc-maxstep dense (2, 17) 9c616646bb995a99d11e8cda ['0x1.0000000000000p+0'] ['0x1.1689ef5f34f19p-1']
+DOP853/osc-maxstep teval (2, 9) 26261b7d87be9c114728a05a ['0x1.0000000000000p+0'] ['0x1.1689ef5f34f19p-1']
+DOP853/osc-first status 0 nfev 76 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/osc-first t (6,) 840762f8afd5ea298fbb0f77 ['0x0.0p+0'] ['0x1.8000000000000p+1']
+DOP853/osc-first y (2, 6) 40325c238d1d5d329976dc9f ['0x1.0000000000000p+0'] ['-0x1.210b0c6fcfa88p-3']
+DOP853/osc-first tev (1,) 9ff0f65de4740ad69b921cbd ['0x1.0c151ad06609dp+0'] ['0x1.0c151ad06609dp+0']
+DOP853/osc-first dense (2, 17) e1461699f93fb01d8e57faf9 ['0x1.0000000000000p+0'] ['-0x1.210b0c6fcfa88p-3']
+DOP853/osc-first teval (2, 9) de43d4eac2477e16dfbc7ca0 ['0x1.0000000000000p+0'] ['-0x1.210b0c6fcfa88p-3']
+DOP853/lin50 status 0 nfev 122 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/lin50 t (9,) c4469388c41b6b9b63a01651 ['0x0.0p+0'] ['0x1.0000000000000p+2']
+DOP853/lin50 y (50, 9) 28a679bc35285db236c2e8b5 ['0x1.0000000000000p+0'] ['0x1.c3a1b159ca0a8p-29']
+DOP853/lin50 tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+DOP853/lin50 dense (50, 17) 07f941827e8c9038535a235f ['0x1.0000000000000p+0'] ['0x1.c3a1b159ca0a8p-29']
+DOP853/lin50 teval (50, 9) ae794c0951fc916bc40e58f6 ['0x1.0000000000000p+0'] ['0x1.c3a1b159ca0a8p-29']
+DOP853/int-y0 status 0 nfev 32 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/int-y0 t (3,) 80032f95b611cdc79ff981ce ['0x0.0p+0'] ['0x1.0000000000000p+0']
+DOP853/int-y0 y (2, 3) 04a747a329847c9d98e09fd9 ['0x1.0000000000000p+0'] ['0x1.368b2fc706244p+0']
+DOP853/int-y0 tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+DOP853/int-y0 dense (2, 17) aebee85ef888e62d483a749a ['0x1.0000000000000p+0'] ['0x1.368b2fc706244p+0']
+DOP853/int-y0 teval (2, 9) df0b398b465da148062859de ['0x1.0000000000000p+0'] ['0x1.368b2fc706244p+0']
+DOP853/zeros status 0 nfev 107 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/zeros t (8,) 1cc213d5da3f153ffe44cde3 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+DOP853/zeros y (2, 8) eedd089961c3707245cdbfd5 ['0x0.0p+0'] ['0x0.0p+0']
+DOP853/zeros tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+DOP853/zeros dense (2, 17) e6236d431228e6b06f341557 ['0x0.0p+0'] ['0x0.0p+0']
+DOP853/zeros teval (2, 9) d002390fd36c8901896ffebf ['0x0.0p+0'] ['0x0.0p+0']
+DOP853/intrhs status 0 nfev 77 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/intrhs t (6,) 708c1e6657371ebfd6301bf4 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+DOP853/intrhs y (2, 6) 5bedcbb8527e5730120a221a ['0x0.0p+0'] ['0x1.0000000000002p+0']
+DOP853/intrhs tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+DOP853/intrhs dense (2, 17) 7b5f13e20dbd4ab078658701 ['0x0.0p+0'] ['0x1.0000000000002p+0']
+DOP853/intrhs teval (2, 9) 604ae65562974c423943fc1c ['0x0.0p+0'] ['0x1.0000000000002p+0']
+DOP853/complex EXC TypeError float() argument must be a string or a real number, not 'complex128'
+DOP853/blowup status -1 nfev 1406 njev 0 msg Required step size is less than spacing between numbers.
+DOP853/blowup t (53,) 8c41d6edf1323a99b7b00188 ['0x0.0p+0'] ['0x1.00004395f9f5cp+0']
+DOP853/blowup y (1, 53) 487afc27b626f54882775222 ['0x1.0000000000000p+0'] ['0x1.22be971ea12c8p+48']
+DOP853/blowup tev (0,) e3b0c44298fc1c149afbf4c8 [] []
+DOP853/blowup teval (1, 5) 66b5ca798c49e4bfb8621615 ['0x1.0000000000000p+0'] ['0x1.e4d319c1c808dp+17']
+DOP853/vector-atol status 0 nfev 305 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/vector-atol t (18,) 34e52738ebdef8d417fcfc4d ['0x0.0p+0'] ['0x1.4000000000000p+2']
+DOP853/vector-atol y (2, 18) 1c8f87a24a51da99605d462b ['0x1.0000000000000p+1'] ['0x1.4e9d56d840514p+0']
+DOP853/vector-atol tev (1,) b9ceb21ff9aa3791ec2d838a ['0x1.e5f57e0ee061bp+0'] ['0x1.e5f57e0ee061bp+0']
+DOP853/vector-atol dense (2, 17) 0642d38ca5c5d019a9e71f44 ['0x1.0000000000000p+1'] ['0x1.4e9d56d840514p+0']
+DOP853/vector-atol teval (2, 9) 2e217e2e615d643e29050d3d ['0x1.0000000000000p+1'] ['0x1.4e9d56d840514p+0']
+odeint/lorenz (31, 3) 7383344e610e673b5f5feeac ['0x1.0000000000000p+0'] ['0x1.b711a2d871fabp+4']
+odeint/lorenz nfe 1454 nst 239
+odeint/lorenz-tight (11, 3) c8c5f798acbc0abfb1ede68f ['0x1.0000000000000p+0'] ['0x1.d5cc15a91a3dap+4']
+odeint/lorenz-tight nfe 1190 nst 197
+odeint/decay (6, 2) 304a250185e6e71e61462930 ['0x1.0000000000000p+0'] ['0x1.f8548ad42412dp-3']
+odeint/decay nfe 134 nst 22
+ode/dopri5 (40, 2) 25a88a28c0b484c51b561e26 ['0x1.ff5c31b287083p-1'] ['-0x1.d18f6ead06809p-1']
+ode/dopri5 t 0x1.0000000000000p+1 ok True
+ode/dop853 (40, 2) 13260a1be2786976d239efa2 ['0x1.ff5c31b289257p-1'] ['-0x1.d18f6ead1b444p-1']
+ode/dop853 t 0x1.0000000000000p+1 ok True
+ode/vode (40, 2) 25a88a28c0b484c51b561e26 ['0x1.ff5c31b287083p-1'] ['-0x1.d18f6ead06809p-1']
+ode/vode t 0x1.0000000000000p+1 ok True
+fallback/payload-nan status -1 nfev 458
+fallback/payload-nan y (2, 38) cc3f08f5d105ba9035b6e9c4 ['0x0.0p+0'] ['0x1.7b4c86e95b018p-1']
+fallback/rhs-inf status -1 nfev 494
+fallback/rhs-inf y (1, 41) ed710e1e02d5cd72f849ad1c ['0x0.0p+0'] ['0x1.3333333333330p-2']
+fallback/subclass-B status 0 nfev 4
+fallback/subclass-B y (1, 2) 400a3eb7dc8906dfbf9ea49d ['0x1.0000000000000p+0'] ['0x1.0000000000000p+1']
+fallback/subclass-E status 0 nfev 32
+fallback/subclass-E y (2, 6) 384d4f9dab352a4803c9c505 ['0x1.0000000000000p+0'] ['-0x1.aed52f36b24bfp-1']

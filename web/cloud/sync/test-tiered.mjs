@@ -136,37 +136,37 @@ const arg = (name, d) => {
 const A = "a1a1a1a1-0001-4a1a-8a1a-a1a1a1a1a101"; // the deterministic cases
 const B = "a1a1a1a1-0002-4a1a-8a1a-a1a1a1a1a102"; // a small verification budget
 const R = "a1a1a1a1-0003-4a1a-8a1a-a1a1a1a1a103"; // the randomized state machine
-const E = "a1a1a1a1-0005-4a1a-8a1a-a1a1a1a1a105"; // CoCalc sends a malformed verify_bytes_per_day
-const Z = "a1a1a1a1-0006-4a1a-8a1a-a1a1a1a1a106"; // CoCalc sends verify_bytes_per_day 0
+const E = "a1a1a1a1-0005-4a1a-8a1a-a1a1a1a1a105"; // a plan with a malformed verify_bytes_per_day
+const Z = "a1a1a1a1-0006-4a1a-8a1a-a1a1a1a1a106"; // a plan with verify_bytes_per_day 0
 const F2 = "a1a1a1a1-0007-4a1a-8a1a-a1a1a1a1a107"; // 128 MiB of verification a day (the debit floor)
 const C = "a1a1a1a1-0004-4a1a-8a1a-a1a1a1a1a104"; // storage exactly full after one registration (a reviewer's #880 finding)
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret" };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
 const limits = (verify) => ({ storage_bytes: 1 << 30, max_file_bytes: 200 * MiB, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30, ...(verify !== undefined ? { verify_bytes_per_day: verify } : {}) } });
 // (C's storage: its two chunks and one manifest, exactly)
 const capA = Buffer.alloc(8 * MiB, 1), capB = Buffer.alloc(2 * MiB, 2);
 const capManifestBytes = (m) => Buffer.byteLength(canonical(m));
+// (each account's plan, from the test entry's plan seam: the test_plans table, written below and by setPlan; an account
+// with no row has no plan)
 const plans = new Map([[A, limits()], [B, limits(10 * MiB)], [R, limits()], [E, limits(-1)], [Z, limits(0)]]);
-const cocalc = async (req) => {
-  const u = new URL(req.url);
-  const l = plans.get(u.searchParams.get("account_id"));
-  return l ? Response.json(l) : Response.json({ error: "no_account" }, { status: 404 });
-};
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: `${A},${B},${R},${C},${E},${Z},${F2}`, SYNC_TIERED: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("2001") },
-    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: A, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], outboundService: cocalc, ratelimits: ratelimits("2002") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: `${A},${B},${R},${C},${E},${Z},${F2}`, SYNC_TIERED: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("2001") },
+    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: A, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("2002") },
   ],
 }));
 {
   const db = await mf.getD1Database("SHARE_DB", "on");
   for (const { path: m } of shareMigrations())
     for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+  await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
 }
+const setPlan = async (a, l) => (await mf.getD1Database("SHARE_DB", "on")).prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2) ON CONFLICT(account_id) DO UPDATE SET plan = ?2").bind(a, JSON.stringify(l)).run();
+for (const [a, l] of plans) await setPlan(a, l);
 const at = (origin, path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
 async function signIn(id, origin = SITE) {
   const r = await at(origin, "/auth/dev", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: id }) });
@@ -348,8 +348,10 @@ await section("a rekey mid-verification", async () => {
   const t0 = await acct.testFiles({ sha256: f.sha256 });
   await gate("verify-stream", true);
   const held = verify(sa, f.sha256);
-  await new Promise((r) => setTimeout(r, 200));
-  const t1 = await acct.testFiles({ sha256: f.sha256 });
+  // (the held call's verifyBegin, which restarts the row, runs before the gate: waited for by its new incarnation, not a
+  //  fixed 200 ms, which a loaded runner can outlast: a merge-group flake, Dec 6)
+  let t1 = await acct.testFiles({ sha256: f.sha256 });
+  for (const end = Date.now() + 15_000; t1.row?.vinc === t0.row.vinc && Date.now() < end; t1 = await acct.testFiles({ sha256: f.sha256 })) await new Promise((r) => setTimeout(r, 50));
   ok(t1.row.position === 0 && t1.row.vinc !== t0.row.vinc && t1.row.reg === t0.row.reg, "a rekeyed chunk restarts the verification: position 0, a new incarnation, the same registration");
   await gate("verify-stream", false);
   r = await (await held).json();
@@ -641,7 +643,7 @@ await section("retirement: live rows are never retired, and a reference taken me
 // ---- each verify call debits at least 64 MiB (the coordinator's final #880 ruling): with 128 MiB a day, two calls of a
 // 10 MiB file are admitted and the third is refused, however little they stream
 await section("the debit floor", async () => {
-  plans.set(F2, limits(128 * MiB));
+  await setPlan(F2, limits(128 * MiB));
   const sf = await signIn(F2);
   ok((await post(sf, "/api/sync/v1/enable", {})).status === 200, "(floor) sync on");
   const af = await account(F2);
@@ -659,11 +661,11 @@ await section("the debit floor", async () => {
   await af.testFiles({ endLease: true });
 });
 
-// ---- CoCalc's verify_bytes_per_day: malformed keeps nothing new (an outage, not the fallback); 0 is 0 (a reviewer's #880 SEC 2)
-await section("CoCalc's verify_bytes_per_day", async () => {
+// ---- the plan's verify_bytes_per_day: malformed keeps nothing new (no plan, not the fallback); 0 is 0 (a reviewer's #880 SEC 2)
+await section("the plan's verify_bytes_per_day", async () => {
   const se = await signIn(E);
   const r = await post(se, "/api/sync/v1/enable", {});
-  ok(r.status === 503, "a malformed verify_bytes_per_day makes CoCalc's limits malformed: treated as an outage, not the 16 GiB fallback (" + r.status + ")");
+  ok(r.status === 503, "a malformed verify_bytes_per_day makes the plan malformed: treated as no plan, not the 16 GiB fallback (" + r.status + ")");
   const sz = await signIn(Z);
   ok((await post(sz, "/api/sync/v1/enable", {})).status === 200, "(zero) sync on");
   const parts = [randomBytes(5 * MiB), randomBytes(5 * MiB)];
@@ -680,7 +682,7 @@ await section("CoCalc's verify_bytes_per_day", async () => {
 await section("registration at the storage cap", async () => {
   const capFile = fileOf([capA, capB]);
   const total = capA.length + capB.length + capManifestBytes(capFile.manifest);
-  plans.set(C, { ...limits(), storage_bytes: total });
+  await setPlan(C, { ...limits(), storage_bytes: total });
   const sc = await signIn(C);
   ok((await post(sc, "/api/sync/v1/enable", {})).status === 200, "(cap) sync on");
   for (const c of [capA, capB]) ok((await put(sc, c)).status === 201, "(cap) a chunk uploads");

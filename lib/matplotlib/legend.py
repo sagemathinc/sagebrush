@@ -19,8 +19,9 @@ from matplotlib.text import Text
 class Legend:
     """The legend of an Axes."""
 
-    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None):
+    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None):
         self._ax = ax
+        self._fontsize = fontsize  # (the entries' size in points; None the default)
         self._entries = [list(e) for e in entries]
         self._title, self._visible = title, True
         self._loc, self._anchor, self._pad = loc, anchor, pad
@@ -31,6 +32,9 @@ class Legend:
             return Text._bound(lambda: str(self._entries[i][1]), set_)
         # (the same Text objects each time, as matplotlib's)
         self._texts = [entry(i) for i in range(len(self._entries))]
+        if fontsize is not None:
+            for t in self._texts:
+                t._size = float(fontsize)
         self._title_text = Text._bound(lambda: self._title or "", self.set_title)
         from matplotlib.pyplot import _handle_artist
         self._handles = [_handle_artist(p) for p, _ in self._entries]
@@ -57,6 +61,10 @@ class Legend:
         """Take the legend off its Axes (get_legend() is None after).  As matplotlib's, this clears the Axes'
         legend, even if another has replaced this one since."""
         self._ax.__dict__.pop("_legend_obj", None)
+        # (a figure's legend (Figure.legend): out of fig.legends too, as matplotlib's)
+        fig = self._ax.__dict__.get("_legend_figure")
+        if fig is not None:
+            fig.legends[:] = [g for g in fig.legends if g is not self]
 
     @property
     def legend_handles(self):
@@ -67,10 +75,16 @@ class Legend:
         # (the panel options the Axes draws this legend with)
         o = {"legend": self._visible, "legend_entries": [tuple(e) for e in self._entries]}
         for k, v in (("legend_title", self._title), ("legend_loc", self._loc), ("legend_anchor", self._anchor),
-                     ("legend_pad", self._pad)):
+                     ("legend_pad", self._pad), ("legend_fontsize", self._fontsize)):
             if v is not None:
                 o[k] = v
         return o
 
     def __repr__(self):
         return "Legend"
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

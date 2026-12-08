@@ -1,0 +1,71 @@
+# Keeps every reviewed sagebrush-agent release (web/agents/release-sha256.json, less the retired ones) in R2's
+# sagebrush-releases at agent/sagebrush-agent-<version>.tgz, served at https://get.sagebrush.space/agent/: a bucket
+# with no expiry. (The agents host serves from the preview bucket, whose 14-day lifecycle expired the desktop app's
+# pinned 0.8.16 on Dec 7 2026.)
+#   - When: a dispatch on master only. Never for a pull request, a merge queue group, a push, a schedule or a fork: the
+#     publish job's environment (wasm-publish, deployment branches: master) holds the bucket credential and checks that
+#     again.
+#   - build: no secret. `npm pack --ignore-scripts` of each release's tag with CI's pinned Node, each tarball checked
+#     against its reviewed SHA-256 before it leaves the job.
+#   - publish: installs nothing and runs only scripts/agent-releases.mjs publish on the build's artifact. Every tarball
+#     is checked again against its reviewed SHA-256 before any request; a release already in the bucket with other
+#     bytes refuses the whole run before any write; a missing one is put and read back.
+# scripts/test-agent-releases.mjs holds these properties.
+name: agent-releases-publish
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: agent-releases-publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: pack each reviewed release from its tag, checked against its reviewed SHA-256
+        run: node scripts/agent-releases.mjs pack "$RUNNER_TEMP/releases"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-releases
+          path: ${{ runner.temp }}/releases
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: wasm-publish
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agent-releases
+          path: ${{ runner.temp }}/releases
+      - name: publish the releases (checked before any request; never overwritten; read back)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: node scripts/agent-releases.mjs publish "$RUNNER_TEMP/releases"

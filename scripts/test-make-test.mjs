@@ -6,7 +6,7 @@
 //   node scripts/test-make-test.mjs
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "./test.mjs";
@@ -132,6 +132,164 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     "this repository's full plan has the long tier's own jobs; the fast one doesn't");
   const runs = (r, n) => JSON.parse(r.stdout).jobs.find((j) => j.name === n)?.runs;
   ok(runs(longPlan, "web-sync") > runs(shortPlan, "web-sync") || runs(longPlan, "mpmath-suite") > runs(shortPlan, "mpmath-suite"), "and the long tier's matrix values (more web-sync or mpmath-suite runs)");
+}
+{
+  // (per-combination units: a matrix job split, spread across lanes, and folded back into the job's status)
+  const jobs = [{ name: "web-sync", runs: 4, timeout_minutes: 40 }, { name: "checks", runs: 1, timeout_minutes: 6 }];
+  const u = T.splitUnits(jobs, true);
+  ok(u.map((j) => j.name).join() === "web-sync#0,web-sync#1,web-sync#2,web-sync#3,checks" && u[0].timeout_minutes === 40 && u[0].runs === 1 && u[4].timeout_minutes === 6,
+    "a job of 4 combinations is 4 units, each weighing the job's per-run minutes (as the whole job weighed runs times them); a job of one run stays whole");
+  ok(JSON.stringify(T.unitRows("web-sync#2", [{ name: "web-sync", ok: false, seconds: 3 }])) === '[{"name":"web-sync#2","ok":false,"seconds":3}]' && T.unitRows("checks", [{ name: "checks", ok: true, seconds: 1 }])[0].name === "checks",
+    "a unit's report rows take the unit's name; a whole job's keep theirs");
+  const sum = T.summary({ tier: "fast", outcome: "fail", minutes: 9, lanes: 3, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs: { "web-sync": { status: "fail", seconds: 60 } }, units: { "web-sync#0": { status: "pass", seconds: 30 }, "web-sync#1": { status: "fail", seconds: 30 } }, left: [], tails: {}, logs: {} });
+  ok(/fail\s+web-sync#1/.test(sum) && !/web-sync#0/.test(sum), "the summary names a split job's units that didn't pass, and only those");
+  ok(T.splitUnits(jobs, false) === jobs, "a ci-local without units: the jobs as they are");
+  const lanes = T.planUnits(u, 3);
+  ok(lanes.length === 3 && lanes.flatMap((l) => l.jobs).sort().join() === u.map((j) => j.name).sort().join() && lanes.filter((l) => l.jobs.some((n) => n.startsWith("web-sync#"))).length >= 2,
+    `the units are packed across the lanes under their own names, web-sync's spread over more than one (${JSON.stringify(lanes.map((l) => l.jobs))})`);
+  const st = { "web-sync#0": { status: "pass", seconds: 60 }, "web-sync#1": { status: "flaky", seconds: 60 }, "web-sync#2": { status: "pass", seconds: 60 }, checks: { status: "pass", seconds: 30 },
+    "m#0": { status: "flaky", seconds: 1 }, "m#1": { status: "missing", seconds: 0 }, "n#0": { status: "missing", seconds: 0 }, "n#1": { status: "fail", seconds: 2 } };
+  const j = T.byJob(st);
+  ok(j["web-sync"].status === "flaky" && j["web-sync"].seconds === 180 && j.checks.status === "pass" && j.m.status === "missing" && j.n.status === "fail" && j.n.seconds === 2,
+    "a job's status is its worst unit's (fail, then missing, then flaky), its seconds their sum");
+  ok(T.baseOf("web-sync#3") === "web-sync" && T.baseOf("checks") === "checks", "a unit's job is the name before its #");
+  const src = readFileSync(join(ROOT, "scripts/test.mjs"), "utf8");
+  ok(/slot\(\(\) => lane\(a, i, s\.jobs, snap\.commit, port\(\)\)\)\.then\(\(x\) => \{\n    if \(a\.retry\) for \(const n of s\.jobs\) if \(statuses\(\[x\], \[n\]\)\[n\]\.status !== "pass"\)/.test(src) && /for \(const \[n, y\] of again\) if \(st\[n\]\.status !== "pass" && statuses\(\[y\], \[n\]\)\[n\]\.status === "pass"\) st\[n\]\.status = "flaky"/.test(src),
+    "a job or unit that didn't pass (failed, or missing: an interrupted combination) is retried as soon as its lane ends; not passed, then passed, is flaky");
+  {
+    // (the retries' limiter: at most n at once, each started when a slot frees, every result delivered)
+    const slot = T.limiter(2);
+    let live = 0, peak = 0;
+    const task = (v) => () => new Promise((r) => { live++; peak = Math.max(peak, live); setTimeout(() => { live--; r(v); }, 20); });
+    const got = await Promise.all([1, 2, 3, 4, 5].map((v) => slot(task(v))));
+    ok(got.join() === "1,2,3,4,5" && peak === 2, `at most 2 retries at once, every one run (peak ${peak}, ${got.join()})`);
+    ok(/slot\(\(\) => lane\(a, `again\$\{\+\+tries\}-/.test(src) && /slot\(\(\) => lane\(a, i, s\.jobs/.test(src) && /const slot = limiter\(width\)/.test(src), "the lanes and the retries share one limiter of --lanes: never more than --lanes jobs at once");
+    ok(/const p = slot\([^\n]*\n[^\n]*\n\s*p\.catch\(\(\) => \{\}\);\n\s*retries\.push\(p\);/.test(src), "a retry's setup error is held for the run (await Promise.all(retries)), never an unhandled rejection");
+  }
+  {
+    // (a timing-calibrated job runs alone: apart from the packed lanes, after them and their retries, one at a time)
+    const js = [{ name: "interrupt-matrix" }, { name: "checks" }, { name: "web-sync#0" }, { name: "web-sync#1" }];
+    const sp = T.aloneSplit(js, ["interrupt-matrix", "web-sync"]);
+    ok(sp.packed.map((j) => j.name).join() === "checks" && sp.alone.map((j) => j.name).join() === "interrupt-matrix,web-sync#0,web-sync#1" && T.aloneSplit(js).packed.length === 4,
+      "aloneSplit: the alone jobs (and a split job's units) apart, the rest packed; none named, all packed");
+    const lanesAt = src.indexOf("const results = await Promise.all(shards.map("), started = src.indexOf("const aloneRun = cores ? runAlone(cores.alone) : null;"), after = src.indexOf("const again = await Promise.all(retries);");
+    ok(started > 0 && started < lanesAt && src.indexOf("cores ? await aloneRun : await runAlone(null)") > after && /const x = await lane\(a, `alone-[^\n]*, pin\)/.test(src) && /y = await lane\(a, `again\$\{\+\+tries\}-[^\n]*, pin\)/.test(src) && /if \(a\.retry && statuses\(\[x\], \[n\]\)\[n\]\.status !== "pass"\) \{/.test(src) && /aloneSplit\(jobs, tiers\.alone\)/.test(src),
+      "the alone jobs start with the lanes on their reserved cores (or after every lane and retry without them), one at a time, their retries on the same cores");
+    ok(/spawn\("taskset", \["-c", pin, TOOLS_PY, \.\.\.jobArgs/.test(src) && /spawnSync\("taskset", \["-a", "-p", "-c", cores\.packed, String\(process\.pid\)\]/.test(src) && /if \(cores && spawnSync[^\n]*\.status !== 0\) cores = null;/.test(src),
+      "the job runs pinned to the alone cores; this process (and so every lane it starts) keeps to the rest, and a failed pin falls back to after the lanes");
+    ok([0, 1, 499, 500, 999, 4194303].every((pid) => T.portBase(pid) >= 20000 && T.portBase(pid) < 32768) && /const port = portClaimer\(PORTS, portBase\(process\.pid\)\);/.test(src),
+      "the lane ports start below Linux's ephemeral range (32768), by pid, and are claimed");
+    {
+      // (two runs never take the same port: each is claimed by a file of its own, with the run's pid; a dead run's is
+      //  taken over; a port something already listens on is skipped)
+      const dir = mkdtempSync(join(tmpdir(), "ports-"));
+      const one = T.portClaimer(dir, 22000, { pid: process.pid, free: () => true }), two = T.portClaimer(dir, 22000, { pid: process.ppid, free: () => true });
+      const a1 = [one(), one()], b1 = [two(), two()];
+      ok(a1.join() === "22000,22001" && b1.join() === "22002,22003", `two concurrent runs from the same start take distinct ports (${a1} and ${b1})`);
+      one.release();
+      writeFileSync(join(dir, "22004"), "999999999");
+      const three = T.portClaimer(dir, 22000, { pid: process.pid, free: (p) => p !== 22001 });
+      const c1 = [three(), three(), three()];
+      ok(c1.join() === "22000,22004,22005", `released ports are free again, a dead run's claim is taken over, a busy port skipped (${c1})`);
+      // (a stale claim another run is already taking over is left to it: skipped, never claimed twice)
+      writeFileSync(join(dir, "22006"), "999999999"); writeFileSync(join(dir, "22006.takeover"), String(process.ppid));
+      const c2 = three();
+      ok(c2 === 22007 && readFileSync(join(dir, "22006"), "utf8") === "999999999", `a stale claim under another run's takeover is skipped (${c2})`);
+      // (a takeover its run died holding is left, old or young: that port is skipped, never claimed twice)
+      writeFileSync(join(dir, "22008"), "999999999"); writeFileSync(join(dir, "22008.takeover"), "999999998");
+      const old = (Date.now() - 60_000) / 1000;
+      utimesSync(join(dir, "22008.takeover"), old, old);
+      const four = T.portClaimer(dir, 22008, { pid: process.pid, free: () => true });
+      const c3 = four();
+      ok(c3 === 22009 && existsSync(join(dir, "22008.takeover")) && !/rmSync\(t\b/.test(src), `a dead run's takeover is left and its port skipped (${c3})`);
+      ok(/if \(owner !== null && !alive\(owner\) && take\(t\)\) \{\n\s*try \{ if \(readOwner\(f\) === owner\)/.test(src), "a takeover is exclusive and re-checks the claim's owner while held");
+      // (the directory is this account's own and private: a link, or another account's, is refused)
+      const target = mkdtempSync(join(tmpdir(), "ports-target-")), link = join(tmpdir(), `ports-link-${process.pid}`);
+      rmSync(link, { force: true }); symlinkSync(target, link);
+      ok(throws(() => T.portClaimer(link, 22000, { free: () => true })) && readdirSync(target).length === 0, "a ports directory that is a link is refused, nothing written through it");
+      const theirs = mkdtempSync(join(tmpdir(), "ports-theirs-"));
+      ok(throws(() => T.portClaimer(theirs, 22000, { free: () => true, uid: (process.getuid?.() ?? 0) + 1 })), "a ports directory of another account is refused");
+      const loose = mkdtempSync(join(tmpdir(), "ports-loose-")); chmodSync(loose, 0o755);
+      T.portClaimer(loose, 22000, { free: () => true });
+      ok((statSync(loose).mode & 0o077) === 0, "the ports directory is made private (0700)");
+      ok(T.PORTS === `/tmp/sagebrush-make-test-ports-${process.getuid?.() ?? "user"}` && !/TMPDIR|XDG_RUNTIME_DIR|tmpdir\(\)/.test(src.slice(src.indexOf("export const PORTS"), src.indexOf("\n", src.indexOf("export const PORTS")))), `the ports directory is per account (${T.PORTS})`);
+      for (const d of [target, theirs, loose]) rmSync(d, { recursive: true, force: true });
+      rmSync(link, { force: true });
+      rmSync(dir, { recursive: true, force: true });
+    }
+    ok(T.cpuList("0-3,8,10-11").join() === "0,1,2,3,8,10,11" && T.cpuList("5").join() === "5" && T.cpuList("3-1") === null && T.cpuList("a") === null && T.cpuList("") === null,
+      "cpuList reads Linux's lists; a malformed one is null");
+    const r32 = T.reserveCores(T.cpuList("0-31"));
+    ok(r32.alone === "28,29,30,31" && r32.packed === T.cpuList("0-27").join() && T.reserveCores(T.cpuList("0-6")) === null && T.reserveCores(T.cpuList("0-7")).alone === "4,5,6,7" && T.reserveCores(null) === null,
+      "reserveCores: the last 4 for the alone jobs, the rest the lanes'; none under 8 cores");
+    // (whole cores: on 32 vCPUs where CPU i and i+16 share a core, the last 4 CPUs' cores are 12-15 and 28-31, all 8
+    //  theirs; a core this process can't use whole gives no reservation)
+    const ht = (c) => [c % 16, (c % 16) + 16];
+    const r = T.reserveCores(T.cpuList("0-31"), 4, ht);
+    ok(r.alone === "14,15,30,31" && r.packed.split(",").length === 28 && !r.packed.split(",").some((c) => ["14", "15", "30", "31"].includes(c)),
+      `reserveCores takes whole cores, no lane on a reserved CPU's sibling (${r.alone})`);
+    ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "a core not wholly this process's gives no reservation (then after the lanes)");
+    ok(/if \(alone\.length && a\.lanes >= 2 && process\.platform === "linux"\)/.test(src) && /const width = cores \? a\.lanes - 1 : a\.lanes;/.test(src) && /planUnits\(packed, width\)/.test(src) && /const slot = limiter\(width\);/.test(src),
+      "the alone job takes one of the --lanes slots: the packed lanes and their retries share the other --lanes - 1, and --lanes 1 never reserves (then after the lanes)");
+    ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings");
+    // (an alone job's result is folded in like a lane's: a failing alone job fails the run)
+    ok(/for \(const \[n, x, y\] of cores \? await aloneRun : await runAlone\(null\)\) \{\n    shards\.push\(\{ jobs: \[n\] \}\); results\.push\(x\);/.test(src) && src.indexOf("const names = shards.flatMap((s) => s.jobs);") > src.indexOf("shards.push({ jobs: [n] }); results.push(x);"),
+      "each alone job's result joins the lanes' before the run's statuses are read");
+    const tf = JSON.parse(readFileSync(join(ROOT, "ci/test-tiers.json"), "utf8")), lg = readFileSync(join(ROOT, "ci/test-ledger.md"), "utf8");
+    ok(tf.alone?.includes("interrupt-matrix") && tf.alone.every((n) => lg.includes(`job \`${n}\``) && lg.includes("`alone`")), "interrupt-matrix runs alone, with its line in ci/test-ledger.md");
+  }
+  ok(/again\$\{\+\+tries\}-\$\{n\.replace\("#", "-"\)\}/.test(src) && /setupPython\?\.has\(baseOf\(job\)\)/.test(src) && /tailOf\(logs\[n\], baseOf\(n\)/.test(src),
+    "a unit's retry lane is numbered (sample#0 and a job sample-0 never share one) and named so the cleanup finds it; its venv and its failure tail go by its job");
+  ok(/if \(baseOf\(job\) === "engine-wasm"\) step\("the pinned engine/.test(src), "an engine-wasm unit builds over the pinned engine, as the whole job does");
+  ok(/const ar = planTree\(ROOT, snap\.commit, planDir/.test(src) && /spawnSync\("python3", listArgs\(a\.tier\), \{ cwd: planDir/.test(src) && src.indexOf("const snap = snapshot(ROOT);") < src.indexOf("const planDir"),
+    "the plan is the snapshot's own (ci-local run in the snapshot's tree): an edit after the snapshot never changes the units");
+  {
+    // (the plan's tree is every tracked file of the commit, export-ignore'd ones included; the repository's own index
+    //  and work tree untouched)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-")), out = mkdtempSync(join(tmpdir(), "plantree-out-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q"); mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "jobs: {}\n"); writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore\n");
+    g("add", "-A"); g("commit", "-qm", "c");
+    const commit = g("rev-parse", "HEAD").stdout.trim();
+    writeFileSync(join(repo, ".github", "workflows", "ci.yml"), "edited after\n");
+    // (and, after the commit, a smudge filter set on the workflow in the work tree: a checkout would run it)
+    writeFileSync(join(repo, ".gitattributes"), ".github/workflows/ci.yml export-ignore filter=drop\n");
+    g("config", "filter.drop.smudge", "sed s/jobs/gone/"); g("config", "filter.drop.required", "true");
+    const r = T.planTree(repo, commit, out);
+    const wf = join(out, ".github", "workflows", "ci.yml");
+    ok(r.status === 0 && existsSync(wf) && readFileSync(wf, "utf8") === "jobs: {}\n" && g("status", "--porcelain").stdout.split("\n").filter(Boolean).map((l) => l.trim()).sort().join() === "M .gitattributes,M .github/workflows/ci.yml",
+      "planTree writes the commit's tree as committed: an export-ignore'd workflow included, no filter the work tree set after it run; the repository untouched");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
+  }
+  {
+    // (paths kept as their bytes: two names differing in a non-UTF-8 byte stay two files, and a link to one reads it;
+    //  an executable stays executable)
+    const repo = mkdtempSync(join(tmpdir(), "plantree-b-")), out = mkdtempSync(join(tmpdir(), "plantree-bo-"));
+    const g = (...args) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, encoding: "utf8" });
+    g("init", "-q");
+    const fe = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xfe])]), ff = Buffer.concat([Buffer.from(repo + "/a"), Buffer.from([0xff])]);
+    writeFileSync(fe, "first\n"); writeFileSync(ff, "second\n"); symlinkSync(Buffer.from([0x61, 0xfe]), join(repo, "link"));
+    writeFileSync(join(repo, "run.sh"), "#!/bin/sh\n"); chmodSync(join(repo, "run.sh"), 0o755);
+    g("add", "-A"); g("commit", "-qm", "c");
+    const r = T.planTree(repo, g("rev-parse", "HEAD").stdout.trim(), out);
+    ok(r.status === 0 && readFileSync(join(out, "link"), "utf8") === "first\n" && readFileSync(Buffer.concat([Buffer.from(out + "/a"), Buffer.from([0xff])]), "utf8") === "second\n" && (statSync(join(out, "run.sh")).mode & 0o111) !== 0,
+      "planTree keeps paths as bytes (a\\xfe and a\\xff two files, the link reads the first) and the exec bit");
+    for (const d of [repo, out]) rmSync(d, { recursive: true, force: true });
+  }
+  {
+    // (a job named like an Object property; seconds summed, then rounded once)
+    const st = T.statuses([{ jobs: [{ name: "constructor#0", ok: true, seconds: 2 }, { name: "constructor#1", ok: true, seconds: 1 }] }], ["constructor#0", "constructor#1"]);
+    const jobs = T.rounded(T.byJob(st));
+    ok(jobs.constructor?.status === "pass" && jobs.constructor.seconds === 3 && Object.keys(jobs).join() === "constructor" && /pass\s+0\.1 min\s+constructor/.test(T.summary({ tier: "fast", outcome: "pass", minutes: 1, lanes: 1, engine: "pinned", commit: "c".repeat(40), dirty: false, jobs, units: T.rounded(st), left: [], tails: {}, logs: {} })),
+      "a job named constructor: its status and seconds, and the summary");
+    const five = T.statuses([{ jobs: [0, 1, 2, 3, 4].map((i) => ({ name: `s#${i}`, ok: true, seconds: 0.29 })) }], [0, 1, 2, 3, 4].map((i) => `s#${i}`));
+    ok(T.rounded(T.byJob(five)).s.seconds === 1, `a job's seconds are its units' summed, then rounded (5 x 0.29 s -> ${T.rounded(T.byJob(five)).s.seconds})`);
+    const pu = T.planUnits(T.splitUnits([{ name: "sample", runs: 2, timeout_minutes: 8 }], true), 2);
+    ok(pu.every((l) => !l.runs || Object.keys(l.runs).every((k) => l.jobs.includes(k))), `a lane's runs are keyed by its units' names (${JSON.stringify(pu.map((l) => l.runs))})`);
+  }
+  ok(/splitUnits\(whole, planned\.units === true\)/.test(src) && /planUnits\(packed, width\)/.test(src) && /jobs: rounded\(byJob\(st\)\), units: rounded\(st\)/.test(src) && /unitRows\(job, jobRows\(job, rep, code\)\)/.test(src),
+    "the run splits the plan into units when ci-local takes them, packs them, names their rows, and folds them into the report");
 }
 for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);

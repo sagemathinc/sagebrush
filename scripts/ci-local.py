@@ -16,7 +16,9 @@ holds here:
     what's left.
 Each job starts from a fresh checkout's generated state, as on CI: build/cli,
 web/dist and engine/py/dist are removed before it, and it runs its own build
-lines. A matrix is expanded, and its combinations run one after another. A
+lines. A matrix is expanded, and its combinations run one after another
+(`--only job#i` runs only its i-th, from 0, and `job#i+` the i-th and every one
+after it, so a scheduler can spread one job's combinations over parallel runs). A
 `uses:` step (checkout, setup-node, caches, artifacts) is skipped: the toolchains
 it would install are DEVELOPMENT.md's prerequisites.
 
@@ -56,6 +58,7 @@ isn't its pin (a local build) refuses to start.
     python3 scripts/ci-local.py                 # every job CI runs on a full (master) run
     python3 scripts/ci-local.py --list          # the jobs, their matrices and what's skipped
     python3 scripts/ci-local.py --only checks,engine-rust
+    python3 scripts/ci-local.py --only web-sync#2   # web-sync's third matrix combination only
     python3 scripts/ci-local.py --dry-run       # print the commands, run nothing
     python3 scripts/ci-local.py --keep-going    # don't stop at the first failing job
     python3 scripts/ci-local.py --long          # with the long tier's jobs and matrix values
@@ -1000,14 +1003,27 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--keep-going", action="store_true")
-    ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}]}")
+    ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}], units: true}")
     ap.add_argument("--report-json", metavar="PATH", help="also write the report as JSON to PATH (ci/pretest reads it)")
     args = ap.parse_args()
     global LONG
     LONG = args.long
     wf = load()
     jobs = wf["jobs"]
-    only = set(args.only.split(",")) if args.only else None
+    # (an --only item is a job, job#i: only its i-th matrix combination, from 0, or job#i+: the i-th and every one after.
+    #  A scheduler plans from master's workflow, and a PR may change a job's matrix: a combination this workflow
+    #  doesn't have is skipped and said, never fatal, and the last unit is #i+ so a combination the PR added still runs.
+    #  A job named whole runs whole, whatever units of it are named too)
+    picks = {}
+    for item in (args.only.split(",") if args.only else []):
+        n, hash_, i = item.partition("#")
+        if hash_ and not re.fullmatch(r"[0-9]{1,4}\+?", i):
+            sys.exit(f"ci-local: --only {item}: the combination is a number from 0, or one with + for it and the rest")
+        if not hash_:
+            picks[n] = None
+        elif n not in picks or picks[n] is not None:
+            picks.setdefault(n, set()).add((int(i.rstrip("+")), i.endswith("+")))
+    only = set(picks) if args.only else None
     skip = set(args.skip.split(",")) if args.skip else set()
     unknown = (only or set()) | skip
     unknown -= set(jobs)
@@ -1025,14 +1041,32 @@ def main():
             continue
         else:
             plan.append(n)
+    # (each job's matrix resolved once: its values may come from a resolver, ci-paths.mjs, which is slow to run)
+    resolved = {}
+    def combos_of(n):
+        if n not in resolved:
+            resolved[n] = matrix_of(jobs[n])
+        return resolved[n]
+    def chosen(n):
+        """The combinations of job n this run runs, by number."""
+        k = len(combos_of(n))
+        sel = picks.get(n)
+        return [i for i in range(k) if not sel or any(i == j or (tail and i > j) for j, tail in sel)]
+    for n, sel in picks.items():
+        k = len(combos_of(n)) if sel and n in plan else 0
+        for i, tail in sorted(sel or ()):
+            if i >= k and not tail:
+                skipped.append((f"{n}#{i}", f"{n} has {k} matrix combination(s) in this workflow"))
     if args.list_json:
-        print(json.dumps({"jobs": [{"name": n, "runs": len(matrix_of(jobs[n])), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
-                          "skipped": [{"name": n, "why": why} for n, why in skipped]}))
+        # (units: this ci-local takes --only job#i and job#i+, so a scheduler may split a job's combinations; runs:
+        #  the combinations this run would run)
+        print(json.dumps({"jobs": [{"name": n, "runs": len(chosen(n)), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
+                          "skipped": [{"name": n, "why": why} for n, why in skipped], "units": True}))
         return
     if args.list:
         for n in plan:
-            ms = matrix_of(jobs[n])
-            print(f"{n}: {len(ms)} run(s){'  ' + str([list(m.values())[0] for m in ms]) if ms != [{}] else ''}")
+            ms = [combos_of(n)[i] for i in chosen(n)]
+            print(f"{n}: {len(ms)} run(s){'  ' + str([list(m.values())[0] for m in ms if m]) if ms and ms != [{}] else ''}")
         for n, why in skipped:
             print(f"(skipped) {n}: {why}")
         return
@@ -1040,7 +1074,7 @@ def main():
     try:
         for n in plan:
             job_timeout(jobs[n])
-            for combo in matrix_of(jobs[n]):
+            for combo in [combos_of(n)[i] for i in chosen(n)]:
                 for s in jobs[n].get("steps", []):
                     step_runnable(s, combo)
     except Unsupported as e:
@@ -1070,10 +1104,11 @@ def main():
     unresolved = None
     try:
         for n in plan:
-            combos = matrix_of(jobs[n])
-            for index, combo in enumerate(combos):
+            combos = combos_of(n)
+            for index in chosen(n):
+                combo = combos[index]
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
-                report.append((n, combo, ok, secs, notes))
+                report.append((n, combo, ok, secs, notes, index))
                 if not ok:
                     failed = True
                     if not args.keep_going:
@@ -1103,7 +1138,7 @@ def main():
         print(f"\nci-local: interrupted ({interrupted})", flush=True)
     print("\n==== ci-local report")
     total = 0.0
-    for n, combo, ok, secs, notes in report:
+    for n, combo, ok, secs, notes, _ in report:
         total += secs
         print(f"{'ok  ' if ok else 'FAIL'} {secs / 60:6.1f} min  {n}{(' ' + str(combo)) if combo else ''}")
         for x in notes:
@@ -1117,7 +1152,7 @@ def main():
         #  renamed, so a reader never sees half of it)
         doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
                "processes": "process groups (macOS: no subreaper)" if WEAK else "subreaper",
-               "jobs": [{"name": n, "combo": combo or None, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _ in report],
+               "jobs": [{"name": n, "combo": combo or None, "index": i, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _, i in report],
                "skipped": [{"name": n, "why": why} for n, why in skipped]}
         # (a temporary name of its own beside the report: never another file's, such as another report's)
         fd, tmp = tempfile.mkstemp(prefix=".ci-local-report-", dir=os.path.dirname(os.path.abspath(args.report_json)))

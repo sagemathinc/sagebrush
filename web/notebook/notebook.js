@@ -18,14 +18,18 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
-import { PixelBudget, dataUrl, imageSize, pictureKey } from "../image-size.ts";
+import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
-import { createOutputFrames, PACKAGED_SHELL } from "./output-frames.js";
+import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
+import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
+import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
+import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
+import "../plotly/output.js";
 import { Reactive, SCOPE_SEP } from "../../src/notebook-reactive.ts";
 
 // A remote kernel's rich output (HTML, Markdown, SVG), isolated (OUT-ISO phase 2 for host kernels, issue #3539): the
@@ -41,30 +45,51 @@ const pageTheme = () => {
   const t = document.documentElement.dataset.theme;
   return t === "dark" || t === "light" || t === "contrast" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 };
+const followTheme = (frames) => {
+  const follow = () => frames.setTheme(pageTheme());
+  follow();
+  new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
+  return frames;
+};
 const outputFrames = () => {
   if (!PACKAGED_SHELL) return null;
-  if (!hostFrames) {
-    const frames = (hostFrames = createOutputFrames({ srcdoc: PACKAGED_SHELL }));
-    const follow = () => frames.setTheme(pageTheme());
-    follow();
-    new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
-  }
-  return hostFrames;
+  return (hostFrames ??= followTheme(createOutputFrames({ srcdoc: PACKAGED_SHELL })));
+};
+// A remote kernel's math (issue #3601): typeset by KaTeX inside the frame, never on this page. Only a frame showing math
+// gets KaTeX (output-frames.js mathSrcdoc: fetched with integrity, inlined into that frame's srcdoc). These frames are
+// their own set, at most MATH_FRAME_CAP live (each parses about 600 KB of srcdoc; the rest wait as placeholders, as any
+// frame past a cap). Until the files are in, or if they can't be, the math is its text.
+export const MATH_FRAME_CAP = 8;
+let mathFramesP = null;
+// (a failed load isn't kept: the next math output tries again, so a passing network error doesn't turn math off for
+//  the rest of the page's life)
+const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => {
+  if (!srcdoc) { mathFramesP = null; return null; }
+  return followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP }));
+}));
+const hostText = (el) => {
+  const pre = document.createElement("pre");
+  pre.className = "txt";
+  pre.textContent = (el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "(output from a remote kernel)") + "\n";
+  return el.replaceChildren(pre);
 };
 class HostOutput extends HTMLElement {
   connectedCallback() {
-    const frames = outputFrames();
-    if (!frames || !this.sbOutputs) {
-      const pre = document.createElement("pre");
-      pre.className = "txt";
-      pre.textContent = (this.sbBundle?.["text/plain"] ?? "(output from a remote kernel)") + "\n";
-      return this.replaceChildren(pre);
-    }
+    const math = !!this.sbOutputs?.some((o) => o.kind === "math");
+    const frames = math ? null : outputFrames();
+    if (!this.sbOutputs || (!math && !frames)) return hostText(this);
+    if (!math) return this.place(frames);
+    // (math: its text until the math frames are ready; placed then, if this element is still where it was put)
+    hostText(this);
+    const mine = (this.sbMounting = {});
+    mathFrames().then((f) => { if (f && this.sbMounting === mine && this.isConnected) this.place(f); });
+  }
+  place(frames) {
     this.sbArea = frames.area(`host-${++hostSeq}`, this, { title: "Output from a remote kernel" });
     this.sbArea.render(this.sbOutputs);
   }
-  disconnectedCallback() { this.sbArea?.dispose(); this.sbArea = null; }
+  disconnectedCallback() { this.sbMounting = null; this.sbArea?.dispose(); this.sbArea = null; }
 }
 if (globalThis.customElements && !customElements.get("sb-host-output")) customElements.define("sb-host-output", HostOutput);
 
@@ -80,6 +105,7 @@ const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interp
 import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
+import { highlightR } from "./highlight-r.js";
 import { armStop, disarmStop, stopIgnored } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -265,6 +291,9 @@ export function createNotebook(root, opts = {}) {
   // elsewhere never brings, index.html's openDocument), else each when
   // clicked, as one can't be measured before it is decoded (William, SEC-89C-3)
   const remotePictures = () => (opts.remotePictures ?? (meta.here === true ? true : "click"));
+  // CoCalc's pasted pictures (/blobs/...): from CoCalc's site on the entry inside cocalc.ai, which says so
+  // (opts.cocalcBlobs, its origin: plan v3.24 §7); elsewhere, a placeholder (web/safe-html.ts cocalcBlobMarkup)
+  const cocalcBlobs = typeof opts.cocalcBlobs === "string" ? opts.cocalcBlobs : null;
   root.addEventListener("click", loadRemotePicture);
   let execCount = 0;
   const listeners = {};
@@ -298,7 +327,7 @@ export function createNotebook(root, opts = {}) {
   const index = (cell) => cells().indexOf(cell);
   function paint(cell) {
     // (R: plain text until it has a highlighter of its own)
-    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? esc(cell.ta.value) + "\n" : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
+    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
     // (a Markdown cell's blocks: its text changed elsewhere, merged, undone, an agent's)
     if (cell.blocks && cell.ta.value !== cell.blocksText) { cell.blocksText = cell.ta.value; cell.blocks.value = cell.ta.value; }
   }
@@ -372,13 +401,17 @@ export function createNotebook(root, opts = {}) {
   // with the text form until KaTeX has loaded (and if it cannot).
   function appendLatex(box, b) {
     const tex = b["text/latex"].trim().replace(/^\$\$([\s\S]*)\$\$$|^\$([\s\S]*)\$$/, (_, d, i) => d ?? i);
+    // (a remote kernel's math: typeset inside its isolated frame (issue #3601), never by KaTeX on this page's origin,
+    //  which holds the device's keys (#3539); past the frame's TeX cap (65,536 UTF-16 code units), or with no shell,
+    //  its text below)
+    if (drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex.length <= FRAME_PROTOCOL.mathChars) return appendHostOutput(box, b, "math", tex);
     const el = h("div", "latex-out");
     el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, "application/vnd.sagebrush.typeset": "1" };
     const m = h("div", "math display", { textContent: b["text/plain"] ?? tex });
     el.appendChild(m);
     box.appendChild(el);
-    // (a remote kernel's math stays its text: KaTeX would parse a host's TeX on this page's origin, which holds the
-    //  device's keys (#3539); typeset in the isolated frame is the follow-up. A local kernel's is the person's own.)
+    // (a remote kernel's math that couldn't go to a frame stays its text: never KaTeX on this page for a host. A local
+    //  kernel's is the person's own.)
     if (drawingHost) return;
     m.dataset.tex = tex;
     typesetMath(el);
@@ -407,6 +440,7 @@ export function createNotebook(root, opts = {}) {
       el.replaceWith(tmp);
       appendDisplay(tmp, { ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) }, el.sbMd ?? {}, !!el.sbResult, host);
       const fresh = [...tmp.children];
+      if (Object.hasOwn(el, "sbLoadedExecutionCount")) for (const child of fresh) child.sbLoadedExecutionCount = el.sbLoadedExecutionCount;
       tmp.replaceWith(...fresh);
       // (the loaded outputs' elements, for saveOutputs: still the same outputs, saved as loaded)
       const i = L ? L.els.indexOf(el) : -1;
@@ -525,6 +559,8 @@ export function createNotebook(root, opts = {}) {
     const el = box.lastElementChild;
     if (el && el !== before) {
       el.sbFull = { ...b };
+      // Plotly exports must retain the validated, sanitized figure.
+      if (el.classList.contains("plotly")) el.sbFull[PLOTLY] = el.sbBundle[PLOTLY];
       if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
       if (result) el.sbResult = true;
     }
@@ -533,6 +569,30 @@ export function createNotebook(root, opts = {}) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
     if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
     const fig = h("figure", "plot");
+    if (b[PLOTLY] !== undefined) {
+      const figure = figureJSON(b[PLOTLY]);
+      fig.classList.add("plotly");
+      fig.sbBundle = { ...b, [PLOTLY]: figure };
+      const view = document.createElement("sb-plotly-output");
+      view.rendererUrl = opts.loadAsset ? () => opts.loadAsset("sagebrush-plotly.js") : asset("sagebrush-plotly.js");
+      const png = b["image/png"];
+      if (typeof png === "string" && !pixels.take(imageSize("image/png", png), "image/png\n" + pictureKey(png))) view.savedPng = png;
+      view.figure = figure;
+      view.onFigure = (value) => {
+        fig.sbBundle[PLOTLY] = value;
+        if (fig.sbFull) fig.sbFull[PLOTLY] = value;
+        box.sbLoaded = null;
+      };
+      view.onImage = (png) => {
+        fig.sbBundle["image/png"] = png;
+        if (fig.sbFull) fig.sbFull["image/png"] = png;
+        // A freshly generated static image belongs in exports even for loaded outputs.
+        box.sbLoaded = null;
+      };
+      fig.appendChild(view);
+      box.appendChild(fig);
+      return;
+    }
     const svg = b["image/svg+xml"] && safeSvg(b["image/svg+xml"], pixels);
     // (a remote kernel's 3D scene or graph: our viewer over its data, its labels as text; its SVG never in this page,
     //  drawn in the isolated frame only when no view could be shown)
@@ -655,7 +715,7 @@ export function createNotebook(root, opts = {}) {
   }
 
   // A cell's output as Jupyter outputs (stream and display_data).
-  function saveOutputs(box) {
+  function saveOutputs(box, executionCount = null) {
     // outputs loaded from a file and not changed since are saved as they
     // were: every MIME type, metadata, errors and execution counts (the
     // page shows only some of them)
@@ -686,7 +746,8 @@ export function createNotebook(root, opts = {}) {
     const metaOf = (el) => el.sbMd ?? el.sbMeta ?? {};
     // (a run's value: Jupyter's execute_result, its execution_count the cell's (withCount); any other display,
     //  display_data)
-    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: null, data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
+    const countOf = (el) => Object.hasOwn(el, "sbLoadedExecutionCount") ? el.sbLoadedExecutionCount : executionCount;
+    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: countOf(el), data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
     for (const el of box?.children ?? []) {
       if (el.tagName === "PRE" && el.sbBundle) {
         outs.push(shown(el, dataOf(el)));
@@ -696,7 +757,7 @@ export function createNotebook(root, opts = {}) {
         const traceback = el.sbTraceback && el.sbTracebackText === text ? el.sbTraceback : text.replace(/\n$/, "").split("\n");
         outs.push({ output_type: "error", ename: el.sbError?.ename ?? "", evalue: el.sbError?.evalue ?? "", traceback });
       } else if (el.tagName === "PRE" && el.sbKind === "result") {
-        outs.push({ output_type: "execute_result", execution_count: null, data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
+        outs.push({ output_type: "execute_result", execution_count: countOf(el), data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
         for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
       } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out") || el.classList.contains("host-out")) && (el.sbBundle || el.sbFull)) {
@@ -713,7 +774,7 @@ export function createNotebook(root, opts = {}) {
         outs.push({ output_type: "display_data", data, metadata: (img && el.sbMeta) || {} });
       } else if (el.classList.contains("interact")) {
         stream("stdout", "[interactive controls: run the cell to use them]\n");
-        outs.push(...saveOutputs(el.querySelector(".iout")));
+        outs.push(...saveOutputs(el.querySelector(".iout"), executionCount));
       }
     }
     return outs;
@@ -721,7 +782,7 @@ export function createNotebook(root, opts = {}) {
   // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
   function cellOutputs(c) {
     const m = /\[(\d+)\]/.exec(c.n.textContent), n = m ? Number(m[1]) : null;
-    return saveOutputs(c.out).map((o) => (o.output_type === "execute_result" && o.execution_count == null ? { ...o, execution_count: n } : o));
+    return saveOutputs(c.out, n);
   }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
   // (the text the notebook writes into a cell's output in place: a stream is appended to the last <pre> (appendText),
@@ -731,7 +792,11 @@ export function createNotebook(root, opts = {}) {
   const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
-    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    if (box) {
+      // Plotly may discard unsupported template defaults. Never reuse the
+      // original loaded JSON in place of its validated saved output.
+      box.sbLoaded = box.querySelector("sb-plotly-output") ? null : { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
+    }
   }
   function loadOutputsInto(box, outs) {
     for (const o of outs ?? []) {
@@ -743,6 +808,7 @@ export function createNotebook(root, opts = {}) {
         pre.sbTraceback = tb;
         pre.sbTracebackText = pre.textContent;
       } else if (o.data) {
+        const before = box.lastElementChild;
         const b = {};
         // (a JSON MIME type's value, saved as its JSON (dataOf): as its text again, as the kernel sends it and as the
         //  3D viewer and the others read it; a list of lines, any other type's text)
@@ -752,6 +818,7 @@ export function createNotebook(root, opts = {}) {
           const pre = appendText(box, (b["text/plain"] ?? "") + "\n", false, result ? { result: true } : null);
           if (result && o.metadata && typeof o.metadata === "object" && Object.keys(o.metadata).length) pre.sbMd = o.metadata;
         } else appendDisplay(box, b, o.metadata, result);
+        if (result && box.lastElementChild && box.lastElementChild !== before) box.lastElementChild.sbLoadedExecutionCount = o.execution_count;
       }
     }
   }
@@ -1421,7 +1488,7 @@ export function createNotebook(root, opts = {}) {
             analyses.set(key, opts.analyzer.analyze(code, mode).then((a) => {
               // (the analyzer failed, not the code: not kept, so that the next run asks again)
               if (a.error?.kind === "analyzer") analyses.delete(key);
-              return a.error ? a : { defs: new Set(a.defs), refs: new Set(a.refs), deleted: new Set(a.deleted), mutations: new Set(a.mutations ?? []), imports: new Map(a.imports ?? []), outputs: new Set(a.outputs ?? []) };
+              return a.error ? a : analysisFromWire(a);
             }));
           }
           return analyses.get(key);
@@ -1581,7 +1648,8 @@ export function createNotebook(root, opts = {}) {
     const info = await Promise.all(code.map(async (c) => {
       const a = await r.host.analyze(c.ta.value);
       if (!a.error) for (const n of [...a.defs, ...a.refs]) taken.add(n);
-      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), reads: !a.error && a.refs.has(name) };
+      // (soft: a name only var() or function() binds (injects), which the renamer does not start renaming at)
+      return { id: c.id, code: c.ta.value, defines: !a.error && a.defs.has(name), soft: !a.error && !!a.injects?.has(name), reads: !a.error && a.refs.has(name) };
     }));
     const sources = await opts.analyzer.rename({ name, cells: info, taken: [...taken], mode });
     if (!sources) return null;
@@ -2146,9 +2214,11 @@ export function createNotebook(root, opts = {}) {
     const files = dt ? [...dt.files] : [];
     if (!files.length) return;
     if (!(e.type === "paste" && dt.getData("text/plain"))) { e.preventDefault(); e.stopPropagation(); }
-    void addImages(cell, files);
+    // (a paste's screen scale, read when it is made: a screenshot has that many pixels per CSS pixel; a dropped file
+    //  isn't a screenshot of this screen and keeps its pixel size)
+    void addImages(cell, files, e.type === "paste" ? (window.devicePixelRatio || 1) : 1);
   }
-  async function addImages(cell, files) {
+  async function addImages(cell, files, scale = 1) {
     if (files.length > IMAGES_AT_ONCE) return images.say(IMAGE_COPY.tooMany);
     const lines = [];
     // (the cell pasted into still shown, still Markdown: another document loaded takes it out of the page)
@@ -2167,12 +2237,57 @@ export function createNotebook(root, opts = {}) {
       const name = r.path.slice(r.path.lastIndexOf("/") + 1);
       imageUrls.put(r.path, u);
       cell.attachments = { ...(cell.attachments ?? {}), [name]: { [FILE_KEY]: r.path } };
-      lines.push(`![image](attachment:${name})`);
+      lines.push(imageLine(name, r.path, u, scale));
     }
     // (the cell may have gone, or stopped being Markdown, while the images were saved: the files stay, nothing is
     //  written into another cell)
     if (!lines.length || !still()) return;
     insertMd(cell, lines.join("\n\n"));
+  }
+  // The Markdown for a pasted image: Jupyter's `![image](attachment:<name>)`, or for a paste made on a HiDPI screen
+  // (scale, its devicePixelRatio when pasted, above 1) `<img src="attachment:<name>" alt="image" width="<w>">`, w its
+  // pixel width over that scale, so a screenshot shows at the size it was copied at on any screen (on a 2x screen it
+  // has twice the pixels of what was seen). Jupyter takes that form too. The width is read from the file's header,
+  // never decoded (so the decode limits hold and pastes keep their order); a header that can't be read keeps the
+  // plain form. (The pasted bytes don't say which screen they were captured on: a 1x screenshot pasted on a 2x screen
+  // shows at half its size, inherent to this rule, as the coordinator ruled; a PNG's pHYs density, which could tell,
+  // rarely survives the clipboard.)
+  function imageLine(name, path, bytes, scale) {
+    if (scale > 1) {
+      const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+      const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
+      const size = type ? imageSizeOf(type, bytes) : null;
+      // (a JPEG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored height)
+      const w = size && type === "image/jpeg" && jpegTurned(bytes) ? size.h : size?.w;
+      if (w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(w / scale))}">`;
+    }
+    return `![image](attachment:${name})`;
+  }
+  // Whether a JPEG's EXIF orientation (APP1 "Exif", tag 0x0112) turns it a quarter turn (values 5 to 8), as browsers
+  // draw it; false for none or anything that can't be read.
+  function jpegTurned(b) {
+    if (b[0] !== 0xff || b[1] !== 0xd8) return false;
+    for (let i = 2; i + 4 < b.length; ) {
+      if (b[i] !== 0xff) return false;
+      const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+      if (m === 0xff) { i++; continue; } // (a fill byte before a marker, as JPEG allows)
+      if (m === 0xda || m === 0xd9) return false;
+      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") {
+        const t = i + 10, le = b[t] === 0x49;
+        const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+        const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
+        const ifd = u32(4);
+        if (t + ifd + 2 > b.length) return false;
+        for (let k = 0, n = u16(ifd); k < n; k++) {
+          const e = ifd + 2 + k * 12;
+          if (t + e + 10 > b.length) return false;
+          if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 5 && v <= 8; }
+        }
+        return false;
+      }
+      i += 2 + len;
+    }
+    return false;
   }
   // Markdown put into a cell as the person would type it: at the caret of the block or editor being written in, else
   // after the cell's text (kept as it is, every space of it), then drawn; an input event, so it is saved and recorded.
@@ -2209,13 +2324,43 @@ export function createNotebook(root, opts = {}) {
     paint(cell);
     relabel();
   }
-  // Highlight fenced Python/Sage code in Markdown as in code cells.
+  // Highlight fenced Python/Sage (MATLAB, Magma, R) code in Markdown as in code cells.
   const mdHighlight = (code, lang) => (/^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
     : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
+    : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
     : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
+  // (a fence the selection is in (a caret inside it, or a range over some of its text) isn't drawn again while it is:
+  // its nodes, and so the selection and the browser's state for it, stay as they are; it is drawn in the notebook's
+  // language once the selection leaves it)
+  const staleFences = new Set();
+  function fenceCovered(code) {
+    const sel = document.getSelection();
+    for (let i = 0; i < (sel?.rangeCount ?? 0); i++) {
+      const r = sel.getRangeAt(i);
+      if (r.collapsed ? code.contains(r.startContainer) : r.intersectsNode(code)) return true;
+    }
+    return false;
+  }
+  function paintFence(code) {
+    const src = code.textContent, html = mdHighlight(src, "") ?? esc(src);
+    code.innerHTML = html;
+  }
+  function rehighlightFences(root) {
+    for (const code of root.querySelectorAll("pre.code > code:not([data-lang])")) {
+      if (fenceCovered(code)) staleFences.add(code);
+      else paintFence(code);
+    }
+  }
+  const onSelectionChange = () => {
+    for (const code of staleFences) {
+      if (!code.isConnected) staleFences.delete(code);
+      else if (!fenceCovered(code)) { staleFences.delete(code); paintFence(code); }
+    }
+  };
+  document.addEventListener("selectionchange", onSelectionChange);
   async function renderMd(cell) {
     closeBlocks(cell);
-    cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
+    cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell) }) : '<p class="hc">Empty Markdown cell: double-click to edit.</p>';
     cell.el.classList.add("rendered");
     if (cell.md.querySelector(".math")) typesetMath(cell.md);
     schedule();
@@ -2236,7 +2381,7 @@ export function createNotebook(root, opts = {}) {
   function openBlocks(cell) {
     if (cell.blocks || opts.readOnly) return cell.blocks;
     const b = new BlockEditor(cell.ta.value, {
-      render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell, true) }),
+      render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
       highlight: (src) => highlightMarkdown(src, isSage()),
       placeholder: "Text: Markdown, with math: $x^2$",
@@ -2539,6 +2684,14 @@ export function createNotebook(root, opts = {}) {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
         if ((busy.get(mine)?.seq ?? Infinity) <= seq) busy.delete(mine);
         if (mine.busyError && mine.busySeq <= seq) mine.busyError = null;
+        if (t && typeof t === "object" && t.policy === "ask") {
+          // (a store that asks rather than merges: a notebook opened from a cocalc.ai project, web/cocalc/store.js.
+          //  Nothing is merged and nothing is applied here; the page asks Overwrite / Reload / Cancel (the plan's
+          //  "changed on disk" rule) with the disk's document, and the store keeps this edit until it's answered)
+          if (lastJson === json) lastJson = null;
+          emit("diskChanged", t.conflict ?? null);
+          return;
+        }
         if (t && typeof t === "object" && t.conflict) {
           // (answered, not failed: an older failure of this notebook no longer stands; what it had is merged, or kept)
           saveSucceeded(mine, seq);
@@ -2950,6 +3103,9 @@ export function createNotebook(root, opts = {}) {
     mode = ["python", "sage", "magma", "matlab", "r"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
+    // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
+    // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
+    if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
     if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
@@ -3078,7 +3234,8 @@ export function createNotebook(root, opts = {}) {
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
       else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? "") + "\n");
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
-      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? "[output from a remote kernel]") + "\n");
+      // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
+      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
         parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));
@@ -3134,6 +3291,8 @@ export function createNotebook(root, opts = {}) {
     root,
     /** Every image file this document's Markdown cells refer to, loaded (or found missing): before an export. */
     imagesReady: async () => {
+      // Plotly's static image is generated by the real renderer before an export reads the MIME bundle.
+      await Promise.all([...root.querySelectorAll("sb-plotly-output")].map((v) => v.prepareImage()));
       if (!imageUrls) return;
       // (the paths of the document as it is now, again after each wait: one reloaded meanwhile, or a new image in it,
       //  is waited for too, until a wait ends with every image it refers to settled)
@@ -3290,6 +3449,7 @@ export function createNotebook(root, opts = {}) {
       removeEventListener("beforeunload", onBeforeUnload);
       guarded = false;
       document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("selectionchange", onSelectionChange);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");

@@ -314,11 +314,21 @@ const noFloor = await heights();
 ok(withFloor.step > 1 && Math.abs(noFloor.step - withFloor.step) < 0.1 && Math.abs(noFloor.walkAgain - withFloor.walkAgain) < 0.1, "without a floor space, the head stands as high above the floor as with one: after a step, and after walking again", { withFloor, noFloor });
 await ev(`space3d.xr.menuPress('exit'), true`);
 ok(await until(restored, 5000), "and leaves");
-const cam0 = await ev(`space3d.camera.position.toArray().map((x) => +x.toFixed(2))`);
+// (the camera, once still: leaving VR turns the orbit controls back on, whose damping can move it over a few drawn
+//  frames, and a loaded runner draws few; the next start saves the camera where it is then, so a reading taken at
+//  once was compared with a later one (run 47903442487). Still: the same over 3 drawn frames)
+const cam2 = () => ev(`space3d.camera.position.toArray().map((x) => +x.toFixed(2))`);
+const camStill = async () => {
+  let c = await cam2();
+  for (const t = Date.now(); Date.now() - t < 15000; ) { await frames(3); const d = await cam2(); if (JSON.stringify(d) === JSON.stringify(c)) return c; c = d; }
+  return c;
+};
+const cam0 = await camStill();
 await startWith("none");
 ok(await until(`window.__sess?.ended === true`, 8000) && await until(restored, 5000), "with no reference space at all: the session is ended, never presenting, the page as it was", { sess: await ev(`window.__sess`), status: await ev(status) });
 ok(/couldn't start/.test(await ev(status)), "and it says it couldn't start", await ev(status));
-ok(JSON.stringify(await ev(`space3d.camera.position.toArray().map((x) => +x.toFixed(2))`)) === JSON.stringify(cam0), "the camera is where it was");
+await until(`JSON.stringify(space3d.camera.position.toArray().map((x) => +x.toFixed(2))) === ${JSON.stringify(JSON.stringify(cam0))}`, 5000);
+ok(JSON.stringify(await cam2()) === JSON.stringify(cam0), "the camera is where it was", [cam0, await cam2()]);
 // (AR, failing while it starts: the background it cleared comes back, the controls work again, and the session is
 //  ended once)
 await startWith("none", "ar");

@@ -806,6 +806,7 @@ if (!pairLink() && !location.search && !location.hash) { const h = takeHandoff(l
 import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
 import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
+import { projectFiles, attachProjectFiles } from "./project/notebook-files.ts";
 import { createNotebook, esc } from "./notebook/notebook.js";
 import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
@@ -817,6 +818,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
+import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
@@ -860,6 +862,7 @@ import { codeBoot, codeHooks } from "./code/boot.ts";
 import { createPermissions, hostMade, canonicalScope } from "./notebook/permissions.js";
 import { covers, stateOf, meetTrees, sameTrees, EPOCH_MAX } from "./notebook/confine.js";
 import { renderFileMenu, fileMenuKey, menuGroup } from "./workspace/filemenu.ts";
+import { readOutline } from "./notebook/gradescope/outline.ts";
 import { recordOpened, recentOpened, recentLabel, openFilesDialog } from "./workspace/fileopen.ts";
 import { openGallery } from "./examples/open.ts";
 import { uploadFiles, openableAsFile, blobHead, convertCopy, pauseBoard, carryNotice, takeNotice } from "./workspace/upload.ts";
@@ -1125,6 +1128,16 @@ function makeKernel(owner) {
     const now = perms.writeTrees(owner), c = ceilings.get(g) ?? [];
     return stateOf(now) !== "off" && c.some((t) => coversW(t, path)) && now.some((t) => coversW(t, path));
   };
+  // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
+  const projectAt = new Map(); // worker -> its channel
+  // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
+  const pendingAt = new Map();
+  const askProject = (ev) => { ev.preventDefault(); ev.returnValue = ""; };
+  const projectPending = (w, n) => {
+    if (n > 0) pendingAt.set(w, n);
+    else pendingAt.delete(w);
+    (pendingAt.size ? addEventListener : removeEventListener)("beforeunload", askProject);
+  };
   const k = new WorkerKernel({
     createWorker: () => {
       const name = j?.workerName() ?? "";
@@ -1176,9 +1189,11 @@ function makeKernel(owner) {
       // files beside it (Nov 4 ruling); read at each start, so a rename or a move takes effect at the next one. A
       // notebook kept only in this browser, as a link (?open=) opens one, is in no folder: it starts at the top of the
       // files, where the link's files are put, as a notebook saved there does)
+      let folder = "/";
       if (!LOCAL && owner !== null) {
         const at = ws ? await ws.pathOf("notebook", owner).catch(() => undefined) : undefined;
-        w.postMessage({ startDir: at ? at.slice(0, at.lastIndexOf("/")) || "/" : "/" });
+        folder = at ? at.slice(0, at.lastIndexOf("/")) || "/" : "/";
+        w.postMessage({ startDir: folder });
       }
       // the notebook's optional package set, before any code (plan-modular-packages-r4 §4.4; the kernel holds
       // every run until this is done): its pin, or the latest unpinned, pinned at its first use (onMessage's
@@ -1188,6 +1203,27 @@ function makeKernel(owner) {
       if (S && replayed === undefined && owner !== null && current.id === owner && nb.meta.pkgset === undefined) unpinned.set(w, S);
       if (S) w.postMessage({ pkgset: S });
       j?.pkgsetSent(S);
+      // (inside a cocalc.ai project: the worker's files are the project's, answered live on its file channel, the
+      // notebook's folder the only one it writes in, as the person allows; none are sent.  An earlier worker's channel
+      // pushes what it has pending and closes)
+      // (only where the worker can wait on its answers: a page that is cross-origin isolated, with shared memory; elsewhere
+      // the notebook's files are its workspace's, as without a project)
+      const pf = !LOCAL && owner !== null && globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer === "function" ? projectFiles() : null;
+      if (pf) {
+        for (const [ow, a] of projectAt) if (ow !== w) { projectAt.delete(ow); void a.close(); }
+        const name = (p) => p.slice(p.lastIndexOf("/") + 1);
+        projectAt.set(w, attachProjectFiles(w, {
+          files: pf, gen: gens.get(w), folder,
+          allowed: (p) => (admit(w, p) ? true : "this notebook isn't allowed to change this file: allow its folder in File > Permissions…, then run the cell again"),
+          wrote: (p) => { if (owner === current.id) savedEl.textContent = `wrote ${name(p)} to the project`; },
+          failed: (p, why) => { if (owner === current.id) savedEl.textContent = `${name(p)} wasn't saved to the project: ${why}`; },
+          // (writes not in the project yet: the browser asks before the page is left while there are any; one the project
+          // asked to wait for past a cell's end is said, and its push goes on)
+          pending: (n) => projectPending(w, n),
+          waiting: (ps) => { if (owner === current.id) savedEl.textContent = `still saving ${ps.map(name).join(", ")} to the project: it asked to wait`; },
+        }));
+        return;
+      }
       const old = await j?.replayFiles();
       if (old) return w.postMessage({ files: old });
       if (diskFiles.length) w.postMessage({ files: diskFiles });
@@ -1195,6 +1231,12 @@ function makeKernel(owner) {
       await j?.filesSent([...diskFiles, ...(sent ?? [])]);
     },
     onMessage: (m, sender) => {
+      // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
+      // dropped)
+      if (m.fileReq !== undefined) {
+        projectAt.get(sender)?.take(m);
+        return true;
+      }
       // (the first use of the set this worker was given unpinned: pinned now, that same set, and durable before its
       // run ends; from another worker, or naming any other set, it pins nothing: the interpreter can only ask for
       // the set this page chose for it)
@@ -1272,6 +1314,9 @@ function makeKernel(owner) {
   k.on("status", (text) => { if (k === kernel) statusEl.textContent = text; });
   // (a Stop, by any route (WorkerKernel.interrupt): this document's open prompt closes unanswered: PROMPT934-3)
   k.on("interrupt", () => { if (owner !== null && fbReq?.doc === owner) filesBar(false); });
+  // (… and a project file request it stopped changes nothing in the project; a cell's start sees the project as it is)
+  k.on("interrupt", () => { for (const a of projectAt.values()) a.stop(); });
+  k.on("execute", () => { for (const a of projectAt.values()) a.fresh(); });
   // (a waiting change retired by the kernel (its run's Stop or end, a new interpreter): its prompt closes, unanswered)
   k.on("ask-retired", (key) => { if (fbReq?.ask?.key === key) filesBar(false); });
   // (background loading, web/preload.ts: a Run starts no further prefetch; one in flight finishes)
@@ -3552,9 +3597,9 @@ const shareDialog = createShareDialog({
     saveNow();
     if (!nbHistory) return null;
     const mod = await loadHistory();
-    const a = await mod.publishedHistory(nbHistory);
     const { cells, mode } = nb.snapshot();
-    const json = JSON.stringify({ format: BUNDLE, version: 1, notebook: { name: docName(), mode, cells }, history: a.envs, blobs: {} });
+    const a = await mod.publishedBundle(nbHistory, { name: docName(), mode, cells });
+    const json = a.json;
     const data = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
     return { path: fileBase() + ".sbreplay", data, versions: a.versions };
   },
@@ -3918,6 +3963,7 @@ function drawFileMenu() {
       { key: "marimo", label: "marimo (.py)", title: "A marimo notebook (one function per cell), which marimo opens" },
       { key: "withfiles", label: "with its files (.zip)", title: "The notebook and the files it uses (its helpers, its data), chosen in a list, as one .zip" },
       { key: "bundle", label: "with history (.sbreplay)", title: "The notebook with its TimeTravel history and the files its sessions read: open it in another browser and resume any version" },
+      { key: "gstemplate", label: "Gradescope template…", title: "For instructors: each exercise's pages in every student's PDF, the template PDF and the page list for Gradescope; saved in the notebook, it gives File ▸ PDF for Gradescope…" },
       { key: "allzip", label: "Everything (.zip)…", title: "All your current files, folders, notebooks and boards in one .zip", disabled: none },
     ],
     // (the desktop app's own: disk files, under Upload… and Save a copy…)
@@ -3926,6 +3972,9 @@ function drawFileMenu() {
       // (a public GitHub repository's notebook or folder, by its address: its /gh/ page, which reads GitHub itself)
       { after: "upload", key: "github", label: "Open from GitHub…", title: "A notebook or a folder of a public GitHub repository, by its address" },
       { after: "saveCopy", key: "saveas", label: "Save as…", hidden: true },
+      // (Gradescope: the student's PDF, its pages as the assignment's template has them; only on a notebook that has a
+      //  template (gradescopeShown, each time the menu opens). The instructor's template is under Download.)
+      { after: "print", key: "gradescope", label: "PDF for Gradescope…", title: "A PDF laid out for Gradescope: your name on page 1, then each exercise on its own pages, as the assignment's template has them", hidden: true },
       // (whether this notebook's code may change the person's files: no-mutation's one switch, a document's setting)
       // (the person's shares: Your shares, a dialog of its own; not where there is no share server, the CLI's page)
       { after: "share", key: "mine", label: "Your shares…", hidden: !!LOCAL || !!TAURI },
@@ -4082,6 +4131,14 @@ function openEntryHere(e, how) {
   else toBoard(url);
 }
 const toggleFileMenu = menuOf(fileBtn, fileMenu);
+// (File ▸ PDF for Gradescope…: shown only for a notebook with a Gradescope template in its metadata, as the
+// gradescope chunk reads it (readOutline: the one place that knows its key; a malformed one shows the entry too, so
+// its dialog says what's wrong), checked each time the menu opens, so a template just saved shows it at once)
+const gradescopeShown = () => {
+  const b = fileMenu.querySelector('[data-f="gradescope"]');
+  if (b) b.hidden = !nb.store || readOutline(nb.snapshot().metadata) === null;
+};
+new MutationObserver(() => { if (!fileMenu.hidden) gradescopeShown(); }).observe(fileMenu, { attributes: true, attributeFilter: ["hidden"] });
 // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys)
 document.addEventListener("keydown", (e) => {
   const it = fileMenuKey(e);
@@ -4381,7 +4438,10 @@ fileMenu.addEventListener("click", async (e) => {
     case "ipynb": {
       // (the notebook as it is now, its name with it, then its images read from the workspace for exactly that
       //  snapshot (not the page's held ones), then written; if another notebook was opened meanwhile, said, nothing written)
-      const was = current.id, doc = { ...nb.snapshot(), name: docName() }, name = fileBase() + ".ipynb";
+      const was = current.id;
+      await nb.imagesReady();
+      if (current.id !== was) { statusEl.textContent = "Another notebook was opened before the download was ready: download again."; break; }
+      const doc = { ...nb.snapshot(), name: docName() }, name = fileBase() + ".ipynb";
       const folder = current.kind === "browser" && was ? imageFolder("nb", was) : null;
       void embedAttachments(doc, folder, readImageFile).then((r) => {
         if (current.id !== was) { statusEl.textContent = "Another notebook was opened before the download was ready: download again."; return; }
@@ -4418,9 +4478,8 @@ fileMenu.addEventListener("click", async (e) => {
       if (p) await bindDiskFile(p, true);
       break;
     }
-    case "print": window.print(); break;
-    // (Gradescope's dialogs, their measuring and the print view: web/notebook/gradescope, a chunk of its own, fetched when
-    // chosen; not in the File menu, a feature for paying accounts later: these keys open them then)
+    case "print": await nb.imagesReady(); window.print(); break;
+    // (the dialogs, their measuring and the print view: web/notebook/gradescope, a chunk of its own, fetched when chosen)
     case "gradescope": {
       let mod;
       try { mod = await import(new URL("sagebrush-gradescope.js", location.href).href); } catch (e) { savedEl.textContent = "PDF for Gradescope didn't load: " + (e?.message ?? e); break; }

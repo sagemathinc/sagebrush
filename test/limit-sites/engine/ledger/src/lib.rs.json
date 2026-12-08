@@ -3,6 +3,16 @@
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
  },
+ "engine/ledger/src/lib.rs :: drop :: pub(crate) static SCOPE_TOP: Cell<(u64, u64)> = const { Cell::new((u64::MAX, 0)) }; #0": {
+  "class": "none",
+  "owner": "memory ledger",
+  "reason": "the test-only audit's per-scope check: a scope's reservation amount, u64::MAX for a scope with none (a span's, a fence's, a resident's); matched text that refuses nothing"
+ },
+ "engine/ledger/src/lib.rs :: enter :: Scope::enter_with(u64::MAX) #0": {
+  "class": "none",
+  "owner": "memory ledger",
+  "reason": "the test-only audit's per-scope check: a scope's reservation amount, u64::MAX for a scope with none (a span's, a fence's, a resident's); matched text that refuses nothing"
+ },
  "engine/ledger/src/lib.rs :: fake_committed :: c if c == u64::MAX => None, #0": {
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"

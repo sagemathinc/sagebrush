@@ -1,0 +1,20 @@
+{
+  // The per-project entry, p-<k>.sagebrushusercontent.com (.dev for staging) (worker.mjs). Deployed only once the
+  // zone's proxied wildcard record exists (the owner's step). This route is the zone's wildcard, so every other host
+  // on the root that serves anything (files.) needs an exact route of its own, which wins as the more specific pattern;
+  // a Workers Custom Domain would NOT (it runs behind routes, as an origin). This Worker 404s any name but p-<k>, so a
+  // reserved host with no route (run., render.) gets a 404 here.
+  "name": "sagebrush-cocalc-entry",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "*.sagebrushusercontent.com/*", "zone_name": "sagebrushusercontent.com" }],
+  "assets": { "directory": "../dist-cocalc", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none", "html_handling": "auto-trailing-slash" },
+  "env": {
+    "dev": {
+      "name": "sagebrush-cocalc-entry-dev",
+      "routes": [{ "pattern": "*.sagebrushusercontent.dev/*", "zone_name": "sagebrushusercontent.dev" }]
+    }
+  }
+}

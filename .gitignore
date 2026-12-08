@@ -34,3 +34,4 @@ wasm/*.local.json
 /engine/py/python/sagebrush/_sagelib/docs-index-python.json
 # (the notebook scorer's Chrome start tests: their own directories, removed after each test)
 /bench/notebooks/.test-tmp/
+web/dist-cocalc/

@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+
+const root = join(__dirname, "..", "..");
+const dir = join(root, "test", "conformance", "seaborn-001");
+const read = (name: string) => JSON.parse(readFileSync(join(dir, name), "utf8"));
+const sha = (name: string) => createHash("sha256").update(readFileSync(join(dir, name))).digest("hex");
+function equal(got: any, want: any): boolean {
+  if (got && want && Object.keys(got).length === 1 && Object.keys(want).length === 1 && typeof got.float64 === "string" && typeof want.float64 === "string") {
+    if (got.float64 === want.float64) return true;
+    if (!/^[a-f0-9]{16}$/.test(got.float64) || !/^[a-f0-9]{16}$/.test(want.float64)) return false;
+    const a = Buffer.from(got.float64, "hex").readDoubleBE(), b = Buffer.from(want.float64, "hex").readDoubleBE();
+    if (!Number.isFinite(a) || !Number.isFinite(b) || (a === 0 && b === 0)) return false;
+    return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
+  }
+  if (Array.isArray(got) || Array.isArray(want)) return Array.isArray(got) && Array.isArray(want) && got.length === want.length && got.every((x, i) => equal(x, want[i]));
+  if (got && want && typeof got === "object" && typeof want === "object") {
+    const keys = Object.keys(want);
+    return isDeepStrictEqual(Object.keys(got).sort(), [...keys].sort()) && keys.every(k => equal(got[k], want[k]));
+  }
+  return Object.is(got, want);
+}
+function check(got: any, want: any, known?: { reason: string; observed: any }): "match" | "KNOWN" {
+  if (equal(got, want)) return "match";
+  assert.ok(known, "unmarked mismatch");
+  assert.deepEqual(got, known.observed, "KNOWN drift; replay the real reference before updating");
+  return "KNOWN";
+}
+const number = (x: number) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); return { float64: b.toString("hex") }; };
+test("seaborn 001 matcher: values, counts, structure, warnings and KNOWN controls", () => {
+  assert.ok(equal(number(1), number(1 + 1e-14)));
+  for (const [a, b] of [[number(1.01), number(1)], [number(0), number(-0)], [number(Infinity), number(3)], [[1], [1, 2]], [{ counts: [3] }, { counts: [4] }], [{ warnings: [] }, { warnings: ["warning"] }]]) assert.ok(!equal(a, b));
+  const want = { id: "control", value: [number(1)] }, wrong = { id: "control", value: [number(2)] };
+  assert.throws(() => check(wrong, want), /unmarked mismatch/);
+  const known = { reason: "control", observed: wrong };
+  assert.equal(check(wrong, want, known), "KNOWN");
+  assert.throws(() => check({ ...wrong, value: [number(3)] }, want, known), /KNOWN drift/);
+  assert.equal(check(want, want, known), "match", "a corrected observation goes green");
+});
+
+test("seaborn 0.13.2: 100 real-reference artist-data observations", { timeout: 180000 }, async t => {
+  const input = read("cases.json"), golden = read("golden.json"), known = read("KNOWN.json"), provenance = read("provenance.json"), pins = read("pins.json");
+  for (const file of ["cases.json", "driver.py", "pins.json", "record.py", "golden.json"]) assert.equal(sha(file), provenance[file], `${file} changed without a reviewed recording`);
+  assert.equal(input.format, 1); assert.equal(golden.format, 1); assert.equal(known.format, 1);
+  assert.equal(pins.reference_release.version, "0.13.2");
+  assert.equal(golden.oracle.system, "seaborn"); assert.equal(golden.oracle.version, "0.13.2");
+  assert.equal(golden.oracle.python, "3.14.10"); assert.equal(golden.oracle.numpy, "2.5.1");
+  assert.equal(golden.oracle.matplotlib, "3.11.1"); assert.equal(golden.oracle.pandas, "3.1.0"); assert.equal(golden.oracle.scipy, "1.18.0");
+  assert.equal(golden.oracle.cases_sha256, sha("cases.json")); assert.equal(golden.oracle.driver_sha256, sha("driver.py")); assert.equal(golden.oracle.pins_sha256, sha("pins.json"));
+  assert.equal(input.cases.length, 100);
+  const ids = input.cases.map((c: any) => c.id);
+  assert.equal(new Set(ids).size, 100); assert.equal(new Set(input.cases.map((c: any) => c.setup)).size, 100, "duplicate input programs"); assert.deepEqual(golden.cases.map((c: any) => c.id), ids);
+  for (const [id, entry] of Object.entries(known.cases) as [string, any][]) {
+    assert.ok(ids.includes(id)); assert.equal(entry.observed.id, id); assert.ok(entry.reason.length > 0 && entry.reason.length < 500);
+    assert.ok(!equal(entry.observed, golden.cases[ids.indexOf(id)]), "KNOWN duplicates reference");
+  }
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), join(dir, "driver.py"), join(dir, "cases.json")], { cwd: root, encoding: "utf8", timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
+  assert.ifError(r.error); assert.equal(r.status, 0, r.stderr);
+  const actual = JSON.parse(r.stdout); assert.equal(actual.format, 1); assert.deepEqual(actual.cases.map((c: any) => c.id), ids);
+  let matches = 0, pinned = 0, fixed = 0, bitwise = 0;
+  for (let i = 0; i < ids.length; i++) await t.test(ids[i], () => {
+    const entry = known.cases[ids[i]], got = actual.cases[i], want = golden.cases[i];
+    if (check(got, want, entry) === "KNOWN") { pinned++; t.diagnostic(`KNOWN ${ids[i]}: ${entry.reason}`); }
+    else { matches++; if (isDeepStrictEqual(got, want)) bitwise++; if (entry) { fixed++; t.diagnostic(`FIXED ${ids[i]}: remove its annotation`); } }
+  });
+  t.diagnostic(`seaborn: ${matches} matches (${bitwise} bitwise), ${pinned} KNOWN, ${fixed} newly conforming`);
+});

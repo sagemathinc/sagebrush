@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "cases": {
+    "PD310-table-summary-002": {
+      "reason": "Row-wise DataFrame.sum(axis=1) refuses a valid numerical table instead of returning pandas 3.1.0 row sums; shared implementation work item.",
+      "observed": {
+        "exception": {
+          "message": "pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset",
+          "type": "NotImplementedError"
+        },
+        "id": "PD310-table-summary-002"
+      }
+    },
+    "PD310-table-summary-006": {
+      "reason": "Row-wise DataFrame.sum(axis=1) refuses a valid numerical table instead of returning pandas 3.1.0 row sums; shared implementation work item.",
+      "observed": {
+        "exception": {
+          "message": "pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset",
+          "type": "NotImplementedError"
+        },
+        "id": "PD310-table-summary-006"
+      }
+    },
+    "PD310-table-summary-010": {
+      "reason": "Row-wise DataFrame.sum(axis=1) refuses a valid numerical table instead of returning pandas 3.1.0 row sums; shared implementation work item.",
+      "observed": {
+        "exception": {
+          "message": "pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset",
+          "type": "NotImplementedError"
+        },
+        "id": "PD310-table-summary-010"
+      }
+    }
+  }
+}

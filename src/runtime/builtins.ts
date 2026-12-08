@@ -3,12 +3,13 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
 import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
+import { documentBuiltin } from "./builtin-docs";
 
 const isInt = Number.isInteger;
 
@@ -426,29 +427,78 @@ function roundImpl(x: any, nd: any = null): any {
   return nd === null ? f(x) : f(x, nd);
 }
 
-// A metaclass's own __instancecheck__ / __subclasscheck__, if any.
-function metaCheck(spec: any, name: string): any {
+// A metaclass's own __instancecheck__ / __subclasscheck__, if any: looked up
+// once per metaclass version (a change to the metaclass, or to a class in its
+// MRO, bumps it).
+function metaCheck(spec: any, name: "__instancecheck__" | "__subclasscheck__"): any {
   const m = spec.$meta;
   if (m === undefined) return undefined;
-  const f = lookupType(m, name);
-  return f === T.type.$dict.get(name) ? undefined : dunderOf(f);
+  const ic = name === "__instancecheck__";
+  if ((ic ? m.$icVer : m.$scVer) !== m.$ver) {
+    const f = lookupType(m, name);
+    const v = f === T.type.$dict.get(name) ? undefined : dunderOf(f);
+    if (ic) {
+      m.$icVer = m.$ver;
+      m.$ic = v;
+    } else {
+      m.$scVer = m.$ver;
+      m.$sc = v;
+    }
+  }
+  return ic ? m.$ic : m.$sc;
 }
-function isinstanceImpl(x: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => isinstanceImpl(x, s));
+// Whether x.__class__, for x of type t, can differ from t: some class of t's
+// MRO other than object defines __class__ (a property, as mocks do), or
+// overrides attribute lookup (__getattribute__; for a class, a metaclass's
+// own).  An instance's dict never matters: object.__class__ is a data
+// descriptor.  Kept per type version, as subclassHook's.
+let classLookups = 0;
+/** isinstance's x.__class__ lookups so far (the slow path's count: test/isinstance-fast.test.ts) */
+export const isinstanceClassLookups = (): number => classLookups;
+function advertisesClass(t: any): boolean {
+  if (t.$advVer !== t.$ver) {
+    t.$advVer = t.$ver;
+    const own = lookupType(t, "__class__") !== T.object.$dict.get("__class__");
+    if (t.$mro.includes(T.type)) {
+      // (a class: getattr's type branch, a metaclass's own __getattribute__ before type's lookup)
+      const ga = lookupType(t, "__getattribute__");
+      t.$adv = own || (ga !== undefined && ga !== T.object.$dict.get("__getattribute__") && ga !== T.type.$dict.get("__getattribute__"));
+    } else t.$adv = own || t.$customGet === true;
+  }
+  return t.$adv;
+}
+// isinstance(x, spec) for one spec of a tuple, or the whole: x's type t, and
+// whether x.__class__ may differ from it, worked out once for the tuple
+function isinstanceOne(x: any, t: PyType, spec: any): boolean {
+  if (Array.isArray(spec) && (spec as any).$t === true) {
+    for (let i = 0; i < spec.length; i++) if (isinstanceOne(x, t, spec[i])) return true;
+    return false;
+  }
   if (!isType(spec)) {
     const ic = dunderOf(lookupType(typeOf(spec), "__instancecheck__"));
     if (ic !== undefined) return O.truth(ic(spec, x));
     raise(T.TypeError, "isinstance() arg 2 must be a type, a tuple of types, or a union");
   }
-  const t = typeOf(x);
   if (t === spec) return true;
-  const mc = metaCheck(spec, "__instancecheck__");
-  if (mc !== undefined) return O.truth(mc(spec, x));
-  if (t.$mro.includes(spec) || spec === T.object) return true;
+  if ((spec as any).$meta !== undefined) {
+    const mc = metaCheck(spec, "__instancecheck__");
+    if (mc !== undefined) return O.truth(mc(spec, x));
+  }
+  if (spec === T.object || t.$mro.includes(spec)) return true;
   if (subclassHook(spec, t)) return true;
-  const advertised = getattr(x, "__class__", null);
+  // (CPython's object_isinstance: x.__class__, when it is not type(x); here
+  // only looked up when it can be)
+  if (!advertisesClass(t)) return false;
+  classLookups++;
+  const advertised = getattrOpt(x, "__class__");
   if (!isType(advertised)) return false;
   return advertised === spec || advertised.$mro.includes(spec);
+}
+function isinstanceImpl(x: any, spec: any): boolean {
+  const t = typeOf(x);
+  // (CPython's exact-type check first)
+  if (t === spec) return true;
+  return isinstanceOne(x, t, spec);
 }
 // ABC-style structural checks: a class's __subclasshook__ classmethod,
 // looked up once per class version.
@@ -461,7 +511,7 @@ function subclassHook(spec: any, c: PyType): boolean {
   return spec.$hook !== null && spec.$hook.f(spec, c) === true;
 }
 function issubclassImpl(c: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => issubclassImpl(c, s));
+  if (Array.isArray(spec) && (spec as any).$t === true) return spec.some((s) => issubclassImpl(c, s));
   if (!isType(c) && (isType(spec) || lookupType(typeOf(spec), "__subclasscheck__") === undefined)) raise(T.TypeError, "issubclass() arg 1 must be a class");
   if (!isType(spec)) {
     const sc = dunderOf(lookupType(typeOf(spec), "__subclasscheck__"));
@@ -478,23 +528,13 @@ hooks.issubclass = issubclassImpl;
 
 function hasattrImpl(o: any, name: string): boolean {
   if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  try {
-    getattr(o, name);
-    return true;
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return false;
-    throw e;
-  }
+  return getattrOpt(o, name) !== NO_ATTR;
 }
 function getattrImpl(o: any, name: any, dflt: any = undefined): any {
   if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
   if (dflt === undefined) return getattr(o, name);
-  try {
-    return getattr(o, name);
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return dflt;
-    throw e;
-  }
+  const v = getattrOpt(o, name);
+  return v === NO_ATTR ? dflt : v;
 }
 
 function iterImpl(x: any, sentinel: any = undefined): any {
@@ -606,6 +646,7 @@ const define = (name: string, v: any, range?: [number, number]) => {
     v = checkArity(v, name, false, range);
     builtin(v, name);
     v.__module__ = "builtins";
+    documentBuiltin(v, "builtins", name);
     if (kw !== undefined) v.$kw = kw;
     if (sg !== undefined) v.$sig = sg;
   }
@@ -795,20 +836,13 @@ export const intrinsics: any = {
     const attr = (a: string): void => {
       if (seen.has(a)) raise(T.TypeError, `${name}() got multiple sub-patterns for attribute ${repr(a)}`);
       seen.add(a);
-      try {
-        out.push(getattr(s, a));
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-        missing = true;
-      }
+      const v = getattrOpt(s, a);
+      if (v === NO_ATTR) missing = true;
+      else out.push(v);
     };
     if (npos > 0) {
-      let ma: any = undefined;
-      try {
-        ma = getattr(cls, "__match_args__");
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-      }
+      let ma: any = getattrOpt(cls, "__match_args__");
+      if (ma === NO_ATTR) ma = undefined;
       if (ma === undefined) {
         const self = (cls as any).$mro.some((c: any) => MATCH_SELF.includes(c.$name) && c === (T as any)[c.$name]);
         const allowed = self ? 1 : 0;

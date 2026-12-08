@@ -4,7 +4,7 @@
 // on a pure-JavaScript ZeroMQ transport (./zmtp), so installing it needs
 // neither Python nor a native library:
 //
-//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|all]
+//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|r|all]
 //   sagebrush --uninstall-jupyter-kernel [...the same options]
 //   sagebrush --jupyter-kernel CONNECTION_FILE [--mode sage] [--pkgset ID|FILE]   (what kernel.json runs)
 //
@@ -36,6 +36,7 @@ import { exitStatus } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
 import { rillCellSource, rillIsIncomplete } from "./rill";
+import { hostLiveData } from "./live-data-node";
 
 export type Mode = KernelMode;
 
@@ -531,6 +532,8 @@ export function kernelWorker(mode: Mode) {
     figures: () => figureMode,
     // (MATLAB: a function file, name.m, found on the path, as Python)
     ...matlabHostOps(),
+    // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+    live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
     display(bundle: Record<string, string>) {
       if (current === null) return false;
       flush();
