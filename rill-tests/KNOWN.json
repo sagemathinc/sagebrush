@@ -132,12 +132,12 @@
   },
   "rill-tests/dplyr/test_1.R#error-filter-top-level": {
    "class": "not-implemented",
-   "reason": "rlang's backtrace after a dplyr error at top level (Rscript prints dplyr's internal call tree after the error's own lines, which match), not reproduced",
+   "reason": "rlang's backtrace after a top-level dplyr error (dplyr's internal call tree; the error's own lines match): not in phase D",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/dplyr/test_1.R#library-tidyverse": {
    "class": "not-implemented",
-   "reason": "readr, forcats, lubridate, purrr and stringr are not provided: the banner lists only the packages Rill attaches and names the missing ones (rlead's ruling, Dec 7 2026)",
+   "reason": "readr, forcats, lubridate, purrr, stringr are beyond phase D: the banner lists the packages Rill attaches and names the rest (rlead's ruling, Dec 7 2026)",
    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/df/test_1.R#df-13": {

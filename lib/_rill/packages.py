@@ -266,7 +266,7 @@ def _tidyverse_startup(sess):
     return tidyverse_startup(sess)
 
 
-register("dplyr", _load_dplyr, startup=_dplyr_startup, version="1.2.1")
+register("dplyr", _load_dplyr, conflicts=_dplyr_startup, version="1.2.1")
 register("tibble", _load_tibble, version="3.3.1")
 register("tidyr", _load_tidyr, version="1.3.2")
 register("tidyverse", _load_tidyverse, startup=_tidyverse_startup, version="2.0.0")
