@@ -514,6 +514,45 @@ async function selfTest() {
       pin(106); gh("commit", "-q", "--amend", "--no-edit", "-a");
       await pass("...and a sync over the topic's 103, which master never held, fails", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 1);
     }
+    // (Codex #6523 r2: master and a track merge the same topic separately; the track's old merge base is the topic's
+    //  tip, off master's first-parent line.  A track holding the topic's 103, which master never held, fails; a track
+    //  holding master's 102, which master held, passes)
+    {
+      const h = join(dir, "shared-topic-repo");
+      mkdirSync(join(h, "wasm"), { recursive: true });
+      const gs = (...a) => execFileSync("git", ["-C", h, ...a], { stdio: "ignore" });
+      const rev = (r) => execFileSync("git", ["-C", h, "rev-parse", r], { encoding: "utf8" }).trim();
+      const pin = (v) => writeFileSync(pinsPath(h), `{"pin": ${v}}\n`);
+      gs("init", "-q", "-b", "mainline");
+      gs("config", "user.email", "self-test@example.invalid");
+      gs("config", "user.name", "self-test");
+      pin(101); gs("add", "-A"); gs("commit", "-qm", "101");
+      pin(102); gs("commit", "-qam", "102");
+      const at102 = rev("HEAD");
+      gs("checkout", "-q", "-b", "topic");
+      pin(103); gs("commit", "-qam", "the topic's 103");
+      const topic = rev("HEAD");
+      // (master merges the topic, keeping its own pin, then moves to 105 and 106)
+      gs("checkout", "-q", "mainline");
+      writeFileSync(join(h, "m.txt"), "m\n"); gs("add", "-A"); gs("commit", "-qm", "master moves");
+      gs("merge", "-q", "--no-ff", "--no-edit", "-X", "ours", "topic");
+      pin(102); gs("commit", "-q", "--amend", "--no-edit", "-a");
+      pin(105); gs("commit", "-qam", "105");
+      pin(106); gs("commit", "-qam", "106");
+      // (a track from 102 merges the same topic, keeping the topic's 103, then syncs to master's 106)
+      const sync = (keep) => {
+        gs("checkout", "-q", "-B", "shared", at102);
+        writeFileSync(join(h, "t.txt"), "t\n"); gs("add", "-A"); gs("commit", "-qm", "track work");
+        gs("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", topic);
+        pin(keep); gs("commit", "-q", "--amend", "--no-edit", "-a");
+        gs("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "mainline");
+        pin(106); gs("commit", "-q", "--amend", "--no-edit", "-a");
+      };
+      sync(103);
+      await pass("a shared topic: a sync over the topic's 103, which master never held, fails", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 1);
+      sync(102);
+      await pass("...and a sync over master's 102 passes", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 0);
+    }
     // publishing, against this server as the bucket
     {
       const { ra, d } = artifact("publish");
