@@ -45,6 +45,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
     const a = answer(new URL(url).pathname);
     if (a === "offline") throw new TypeError("network");
     if (a === "hang") return new Promise(() => {});
+    if (a?.stallBody) return { ok: true, status: 200, json: () => new Promise(() => {}) };
     if (a?.defer) { await a.defer; return { ok: a.res.status < 400, status: a.res.status, json: async () => a.res.body }; }
     return { ok: a.status < 400, status: a.status, json: async () => a.body };
   };
@@ -62,6 +63,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
       c[name] = async (...args) => {
         const q = w.wire[name], x = Array.isArray(q) ? q.shift() : q;
         if (x?.hang) return new Promise(() => {});
+        if (x?.after) { await x.after; throw x.err; }
         if (x?.err) throw x.err;
         if (x && "ret" in x) return x.ret;
         return { name, args, token: token(), host: host.id };
@@ -72,7 +74,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.openWindow = (url) => { const win = { url, closed: false }; w.opened.push(win); return w.blockWindows ? null : win; };
   w.open = () => openSession({ hub: "https://cocalc.test", location: w.location, history: w.history,
     storage: { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) },
-    fetch: (...a) => w.fetch(...a), channel: w.channel, connect: w.connect, openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer });
+    fetch: (...a) => w.fetch(...a), channel: w.channel, connect: (...a) => w.connect(...a), openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer });
   return w;
 }
 
@@ -523,6 +525,59 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const tried = w.requests.filter((r) => r.url.endsWith("/exchange") && r.body.verifier).length;
   ok(tried === 1 + REAUTH_QUEUE_MAX, "30 codes while one is being exchanged: that one plus REAUTH_QUEUE_MAX tried, the rest dropped", tried);
   await session.signOut(); await p;
+}
+
+// ---- Codex final round: nothing sent past a call's deadline; a stalled body times out; the re-auth limit holds
+{
+  // (unlink: PLACEMENT_STALE at 25 s, the renew answers at 35 s: OFFLINE at 30 s and no second unlink)
+  const w = world();
+  const { files } = await w.open();
+  let stale; const staleAt = new Promise((r) => { stale = r; });
+  let renewGo; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { renewGo = r; }), res: { status: 200, body: { token: "t2", exp: w.now() + 1_800_000, host: w.host } } }];
+  w.wire.unlink = [{ after: staleAt, err: { code: "PLACEMENT_STALE" } }];
+  let sent = 0; const c0 = w.hosts.at(-1); const was = c0.unlink; c0.unlink = (...a) => { sent++; return was(...a); };
+  const orig = w.connect; w.connect = (o) => { const c = orig(o); const u = c.unlink; c.unlink = (...a) => { sent++; return u(...a); }; return c; };
+  let st = "pending"; code(files.unlink(".local/share/sagebrush/trash/x")).then((x) => { st = x; });
+  await w.advance(25_000); stale(); await settle();
+  await w.advance(5000);
+  ok(st === "OFFLINE", "unlink: OFFLINE at 30 s", st);
+  await w.advance(5000); renewGo(); await settle();
+  ok(sent === 1, "…and no second unlink when the renew answers at 35 s", sent);
+}
+{
+  // (a renew whose body stalls after the headers: timed out at 30 s, retried 1 s later)
+  const w = world();
+  await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ stallBody: true }];
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  await w.advance(CALL_TIMEOUT_MS + 1000);
+  ok(w.requests.filter((r) => r.url.endsWith("/renew")).length === 2, "a renew body that stalls: timed out, then retried after 1 s");
+}
+{
+  // (another tab's code at 9:59, CODE_INVALID at 10:01, none of its own: the attempt ends then)
+  const w = world();
+  const { session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  let st = "pending"; code(session.reauth()).then((x) => { st = x; });
+  await w.advance(REAUTH_WAIT_MS - 1000);
+  let go; w.answers["/api/sagebrush/exchange"] = [{ defer: new Promise((r) => { go = r; }), res: { status: 401, body: { code: "CODE_INVALID" } } }];
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "OTHER", project: PROJECT });
+  await settle();
+  await w.advance(2000); go(); await settle();
+  ok(st === "AUTH_LAPSED", "a foreign code across the 10-minute limit: the attempt ends AUTH_LAPSED when its exchange fails", st);
+}
+{
+  // (a read refused TOKEN_EXPIRED after sign-out: no renew is sent)
+  const w = world();
+  const { files, session } = await w.open();
+  let go; w.wire.read = [{ after: new Promise((r) => { go = r; }), err: { code: "TOKEN_EXPIRED" } }];
+  const p = code(files.read("a"));
+  await settle();
+  await session.signOut();
+  const n = w.requests.length;
+  go(); await settle();
+  ok(await p === "AUTH_LAPSED" && w.requests.length === n, "TOKEN_EXPIRED arriving after sign-out: AUTH_LAPSED, no renew sent");
 }
 
 // ---- sign out

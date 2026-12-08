@@ -185,6 +185,16 @@ const enc = new TextEncoder(), dec = new TextDecoder();
   ok((await f.files.list("")).find((x) => x.name === "solo")?.isSymlink === true, "a link registered on its own is listed, isSymlink");
 }
 {
+  // (Codex final round, backlog: a stale rename reports CONFLICT before EEXIST; a symlinked trash refuses)
+  const f = fakeSession({ files: { "a.txt": "1", "b.txt": "2" } });
+  const [va] = await f.files.versions(["a.txt"]);
+  await f.files.trash("a.txt");
+  const e = await f.files.rename("a.txt", "b.txt", { ifVersion: va.version }).catch((x) => x);
+  ok(e.code === "CONFLICT" && e.version === null, "rename with a stale ifVersion onto an occupied name: CONFLICT (null), not EEXIST", e);
+  f.symlink(TRASH.slice(0, -1));
+  ok(await code(f.files.trash("b.txt")) === "SYMLINK" && f.disk.has("b.txt"), "trash into a symlinked trash folder: SYMLINK, the file left in place");
+}
+{
   // (errors.js: a bare number or string is the code)
   ok(contractError(401).code === "AUTH_LAPSED" && contractError("AUTH_LAPSED").code === "AUTH_LAPSED" && contractError("ENOENT").code === "NOT_FOUND" && contractError(429).code === "RATE_LIMITED", "errors.js: bare 401, \"AUTH_LAPSED\", \"ENOENT\", 429 map as their wrapped forms");
 }

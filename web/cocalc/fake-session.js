@@ -161,9 +161,9 @@ export function fakeSession(o = {}) {
     async rename(from, to, { ifVersion } = {}) {
       gate("rename"); segmentsOf(from); segmentsOf(to); writable(); noLink(from, to);
       if (to === from || to.startsWith(`${from}/`)) throw fault("BAD_PATH", "into itself");
+      unchanged(from, ifVersion); // (a stale version first: the caller's view is out of date, whatever the destination)
       if (disk.has(to) || folders.has(to)) throw fault("EEXIST");
       parentMustExist(to);
-      unchanged(from, ifVersion);
       if (!disk.has(from) && !folders.has(from)) throw fault("NOT_FOUND");
       if (disk.has(from)) { const f = disk.get(from); disk.delete(from); disk.set(to, f); return; }
       if (!folders.has(from)) throw fault("NOT_FOUND");
@@ -176,6 +176,7 @@ export function fakeSession(o = {}) {
       const base = path.split("/").at(-1);
       let name = base;
       for (let i = 1; disk.has(TRASH + name) || folders.has(TRASH + name); i++) name = `${base} (${i})`;
+      noLink(TRASH + name); // (a symlinked trash, or a link on the way to it: no move through it)
       for (const p of [".local", ".local/share", ".local/share/sagebrush", TRASH.slice(0, -1)]) addFolder(p);
       if (disk.has(path)) { const f = disk.get(path); disk.delete(path); disk.set(TRASH + name, f); } else moveTree(path, TRASH + name);
       return { trashedAs: TRASH + name };

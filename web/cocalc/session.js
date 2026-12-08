@@ -112,19 +112,20 @@ export async function openSession(o) {
     return { handedOff: true };
   }
 
-  // (one hub request, bounded like a call, so a request that never answers is retried, not waited on forever)
-  const post = async (path, body, bearer) => {
+  // (one hub request, bounded like a call (the headers and the body both), so a request that never answers, or whose
+  //  body stalls, is retried, not waited on forever)
+  const post = (path, body, bearer) => bounded((async () => {
     let res;
     try {
-      res = await bounded(o.fetch(`${hub}${path}`, { method: "POST", credentials: "omit", cache: "no-store",
+      res = await o.fetch(`${hub}${path}`, { method: "POST", credentials: "omit", cache: "no-store",
         headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
-        body: JSON.stringify(body ?? {}) }), CALL_TIMEOUT_MS, path);
-    } catch (e) { throw e?.timedOut ? e : fault("OFFLINE"); }
+        body: JSON.stringify(body ?? {}) });
+    } catch { throw fault("OFFLINE"); }
     let json = null;
     try { json = await res.json(); } catch { /* (no body) */ }
     if (!res.ok) throw contractError({ code: json?.code ?? res.status, message: json?.message, retry_after_ms: json?.retry_after_ms });
     return json;
-  };
+  })(), CALL_TIMEOUT_MS, path);
 
   // (what one exchange or renew gives; the token itself only in `cur` and sessionStorage)
   let cur = null; // {token, exp_ms, sid, project, account, host, path}
@@ -221,14 +222,19 @@ export async function openSession(o) {
   //  the host), reconnects and retries once (the call was refused before it ran, so even writeIfUnchanged is safe to
   //  send again, and its compare-and-set holds); a refusal that needs the person lapses the session)
   const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
-  const call = (name, args) => bounded((async () => {
+  const call = (name, args) => {
+    // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
+    let over = false;
+    return bounded((async () => {
     const g = gen;
     try {
       const n = connN;
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
+        if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
         await refresh();
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
+        if (over) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
         try { return await attempt(name, args); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
@@ -242,7 +248,8 @@ export async function openSession(o) {
       if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
       throw e;
     }
-  })(), CALL_TIMEOUT_MS, name);
+    })(), CALL_TIMEOUT_MS, name).catch((e) => { if (e?.timedOut) over = true; throw e; });
+  };
   const conflict = (r) => { if (r?.ok === false) throw fault("CONFLICT", undefined, { version: r.conflict?.version ?? null }); return r; };
   const files = {
     read: (path) => call("read", [path]),
@@ -295,7 +302,8 @@ export async function openSession(o) {
       endAttempt(a, fault("AUTH_LAPSED", e.message, { reason: e.reason ?? null }));
     } finally {
       a.busy = false;
-      if (attemptNow === a) pump(a);
+      if (attemptNow === a && a.expired && !a.queue.length) endAttempt(a, fault("AUTH_LAPSED", "no code arrived"));
+      else if (attemptNow === a) pump(a);
     }
   };
   const reauth = () => {
@@ -309,7 +317,8 @@ export async function openSession(o) {
     let resolve, reject;
     const promise = new Promise((y, n) => { resolve = y; reject = n; });
     const a = { promise, resolve, reject, v, queue: [], busy: false, ch: o.channel(`sb-cocalc:${projectId}`), timer: null };
-    a.timer = setTimer(() => { if (!a.busy && !a.queue.length) endAttempt(a, fault("AUTH_LAPSED", "no code arrived")); }, REAUTH_WAIT_MS);
+    // (past REAUTH_WAIT_MS the attempt ends as soon as no code is in hand: at once, or when the exchange in flight fails)
+    a.timer = setTimer(() => { a.expired = true; if (!a.busy && !a.queue.length) endAttempt(a, fault("AUTH_LAPSED", "no code arrived")); }, REAUTH_WAIT_MS);
     a.ch.onmessage = (m) => {
       const d = m?.data;
       // (only while this attempt is pending, and only a code for this project, 2.5)
