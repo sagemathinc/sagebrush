@@ -316,6 +316,33 @@ async function resendExpired(send, tries = 5) {
   }
   return r;
 }
+// (BH-0a's batches, askPaced: a `rate` refusal waited out, 300 ms apart, up to 41 sends more; and a batch whose forward
+// outlived the tests' 1 s pin, "this forward expired; send again" (or "this call expired; send again"), word for word,
+// which commits nothing, sent again up to 5 times more: each its own budget, so expiries never spend the rate one
+// (Codex #6139 r1); any other answer, another busy included, is the answer)
+const forwardExpired = (r) => r?.t === "error" && r.code === "busy" && (r.detail?.message === "this forward expired; send again" || r.detail?.message === "this call expired; send again");
+async function askPaced(send, pause = 300) {
+  for (let rate = 0, expired = 0; ;) {
+    const a = await send();
+    if (forwardExpired(a) ? ++expired > 5 : a?.t !== "error" || a.code !== "rate" || ++rate > 41) return a;
+    await new Promise((r) => setTimeout(r, pause));
+  }
+}
+{
+  const FEXP = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
+  const RATE = { t: "error", code: "rate" };
+  const script = (answers) => { let n = 0; return { send: async () => { if (++n > 60) throw new Error("sent more than 60 times"); return answers[Math.min(n - 1, answers.length - 1)]; }, sent: () => n }; };
+  const a = script([FEXP, ...Array(41).fill(RATE), { t: "ack" }]);
+  ok((await askPaced(a.send, 0))?.t === "ack" && a.sent() === 43, `askPaced: an expiry doesn't spend the rate budget: one expiry, 41 rate refusals, then the ack on send 43 (${a.sent()})`);
+  const b = script([RATE]);
+  ok((await askPaced(b.send, 0))?.code === "rate" && b.sent() === 42, `askPaced: rate alone, as before: the last rate refusal after 42 sends (${b.sent()})`);
+  const c = script([FEXP]);
+  ok(forwardExpired(await askPaced(c.send, 0)) && c.sent() === 6, `askPaced: an expiry sent again at most 5 times more (${c.sent()} sends)`);
+  const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired; send again after reconnecting" } }, { t: "ack" }]);
+  ok((await askPaced(d.send, 0))?.code === "busy" && d.sent() === 1, `askPaced: only the exact message is an expiry: another is the answer, sent once (${d.sent()})`);
+  const e = script([FEXP, RATE, FEXP, RATE, { t: "ack" }]);
+  ok((await askPaced(e.send, 0))?.t === "ack" && e.sent() === 5, `askPaced: expiries and rate refusals interleaved: the ack (${e.sent()} sends)`);
+}
 // (a document's recount for rows that read its totals: none (no such document) fails a row naming the call's line, and
 // gives back a recount whose numbers are NaN, so every comparison of them is false; the calls that pass them on skip
 // a missing one)
@@ -4998,14 +5025,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (and a batch whose forward outlived the tests' 1 s pin on a loaded host, answered "busy: this forward expired; send
   // again", which commits nothing, is sent again, as that answer asks: otherwise the next batch is a gap (run
   // 47951790732); any other busy, a checkpoint's, is the answer)
-  const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
-    for (let i = 0, expired = 0; ; i++) {
-      const a = await s.ask(m, o);
-      const exp = a?.t === "error" && a.code === "busy" && /this (forward|call) expired; send again/.test(a.detail?.message ?? "");
-      if (exp ? ++expired > 5 : a?.t !== "error" || a.code !== "rate" || i > 40) return a;
-      await sleep(300);
-    }
-  };
+  const ask = (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => askPaced(() => s.ask(m, o));
   // (every item `pull` serves for the epoch, paged; its patches and its bytes as JSON.stringify writes them, UTF-8)
   const served = async (doc, epoch) => {
     const items = [];
@@ -5438,14 +5458,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (and a batch whose forward outlived the tests' 1 s pin on a loaded host, answered "busy: this forward expired; send
   // again", which commits nothing, is sent again, as that answer asks: otherwise the next batch is a gap (run
   // 47951790732); any other busy, a checkpoint's, is the answer)
-  const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
-    for (let i = 0, expired = 0; ; i++) {
-      const a = await s.ask(m, o);
-      const exp = a?.t === "error" && a.code === "busy" && /this (forward|call) expired; send again/.test(a.detail?.message ?? "");
-      if (exp ? ++expired > 5 : a?.t !== "error" || a.code !== "rate" || i > 40) return a;
-      await sleep(300);
-    }
-  };
+  const ask = (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => askPaced(() => s.ask(m, o));
   const blob = async (text) => {
     const b = Buffer.from(text);
     ok([200, 201].includes((await put(st, b)).status), `BH-0a-2 store: (blob "${text}")`);
@@ -5694,14 +5707,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (and a batch whose forward outlived the tests' 1 s pin on a loaded host, answered "busy: this forward expired; send
   // again", which commits nothing, is sent again, as that answer asks: otherwise the next batch is a gap (run
   // 47951790732); any other busy, a checkpoint's, is the answer)
-  const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
-    for (let i = 0, expired = 0; ; i++) {
-      const a = await s.ask(m, o);
-      const exp = a?.t === "error" && a.code === "busy" && /this (forward|call) expired; send again/.test(a.detail?.message ?? "");
-      if (exp ? ++expired > 5 : a?.t !== "error" || a.code !== "rate" || i > 40) return a;
-      await sleep(300);
-    }
-  };
+  const ask = (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => askPaced(() => s.ask(m, o));
   const blob = async (text) => {
     const b = Buffer.from(text);
     ok([200, 201].includes((await put(st, b)).status), `BH-0a-2 rest: (blob "${text}")`);
