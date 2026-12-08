@@ -802,6 +802,14 @@ const ENTRY = startCocalcEntry();
 // (signed out of the entry: nothing of the project starts in this page again (an interpreter, the console), whatever
 //  was still loading when it happened)
 let entryGone = false;
+// (signed out of the entry: the notebook's model emptied, detached from its store, holding the navigation lease as
+//  every detach does (web/workspace/test-workspace-browser.mjs navCensus))
+async function dropEntryNotebook() {
+  const endSwitch = await navLease();
+  try {
+    try { nb.discardUnsaved(); nb.detach(); nb.load({ mode: nb.mode, cells: [] }); } catch {}
+  } finally { endSwitch(); }
+}
 // (its trust bar, once shown: told which document the page shows, so Open in CoCalc matches it)
 let entryBar = null;
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
@@ -6245,11 +6253,11 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       $("#console").hidden = true; $("#term").replaceChildren(); $("#cplot").replaceChildren();
       try { nbHistory?.close?.(); } catch {}
       nbHistory = null;
-      try { nb.discardUnsaved(); nb.detach(); nb.load({ mode: nb.mode, cells: [] }); } catch {}
-      historyQueue = [];
+      try { nb.discardUnsaved(); } catch {}
       for (const el of document.querySelectorAll("main, #nbname, #saved")) el.style.display = "none";
       $("#cells").replaceChildren();
-      location.reload();
+      // (the model emptied holding the navigation lease (a read still attaching finishes first, discarded), then reload)
+      void dropEntryNotebook().finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
