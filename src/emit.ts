@@ -352,7 +352,9 @@ export class Emitter {
         }
         // (one cell for each variable, made once in the frame that binds it: every __annotate__ there reads the same)
         const cells = [...this.fwdFree].map((n) => {
-          const r = resolve(this.fn.scope, n);
+          // (in a class body, the name past the class's namespace: the variable of the function around it)
+          let r = resolve(this.fn.scope, n);
+          while (r.kind === "class") r = r.outer;
           let f: Fn | null = this.fn;
           while (f !== null && r.kind === "free" && f.scope !== r.scope) f = f.parent;
           const v = `$fc_${js(n)}`;
