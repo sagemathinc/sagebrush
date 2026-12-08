@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Builder, arr, print, tuple, tyKey, verify } from "../src/jit/ir";
 import { MAX_TUPLE_DEPTH, Refusal, infer, widen } from "../src/jit/infer";
-import { NP_FLOAT, NP_INT, PYTHON, PY_BOOL, PY_FLOAT, PY_INT } from "../src/jit/contract-python";
+import { NP_BOOL, NP_FLOAT, NP_INT, PYTHON, PY_BOOL, PY_FLOAT, PY_INT } from "../src/jit/contract-python";
 
 // The JIT's IR, its verifier and the shared inference with the Python contract (design/jit.md §2-§3.1).
 
@@ -162,4 +162,65 @@ test("a block reached only through a refused path leaves values untyped: refused
   const x = b.emit("load", [b.fn.params[0], i]);
   b.ret(x);
   assert.throws(() => infer(b.fn, PYTHON), /1 indices into a 2-d array/);
+});
+
+test("an overflow edge is a CFG edge: its block is verified and typed, values after the checked op are not available there, its return is joined (engine review of #6544)", () => {
+  const b = new Builder("f", "python", [{ name: "x", ty: PY_INT }]);
+  const x = b.fn.params[0];
+  const ov = b.newBlock();
+  const r = b.emit("addc", [x, x], { overflow: ov });
+  const later = b.emit("mul", [r, x], { flavor: "py" });
+  b.ret(later);
+  b.at(ov);
+  const y = b.emit("add", [later, x], { flavor: "py" });
+  b.ret(y);
+  assert.ok(verify(b.fn).some((m) => /not available here/.test(m)), verify(b.fn).join("; "));
+  // (well formed: the overflow block uses only what is defined before the checked op, and returns a float)
+  const c = new Builder("g", "python", [{ name: "x", ty: PY_INT }, { name: "f", ty: PY_FLOAT }]);
+  const [cx, cf] = c.fn.params;
+  const ov2 = c.newBlock();
+  const k = c.const(2, PY_INT);
+  const r2 = c.emit("mulc", [cx, k], { overflow: ov2 });
+  c.ret(r2);
+  c.at(ov2);
+  c.ret(c.emit("add", [cx, cf], { flavor: "py" }));
+  assert.deepEqual(verify(c.fn), []);
+  infer(c.fn, PYTHON);
+  assert.equal(tyKey(c.fn.ret!), "U<f64:py|int:py>");
+});
+
+test("pow keeps the prototype's refusals: int ** int only with a constant non-negative exponent; np.int64 ** refused (engine review of #6544)", () => {
+  const powOf = (a: any, e: any, constExp?: number) => {
+    const b = new Builder("f", "python", constExp === undefined ? [{ name: "a", ty: a }, { name: "e", ty: e }] : [{ name: "a", ty: a }]);
+    const ex = constExp === undefined ? b.fn.params[1] : b.const(constExp, PY_INT);
+    const r = b.emit("pow", [b.fn.params[0], ex], { flavor: "py" });
+    b.ret(r);
+    infer(b.fn, PYTHON);
+    return tyKey(r.ty!);
+  };
+  assert.equal(powOf(PY_INT, null, 3), "int:py");
+  assert.throws(() => powOf(PY_INT, null, -1), Refusal);
+  assert.throws(() => powOf(PY_INT, PY_INT), Refusal);
+  assert.throws(() => powOf(NP_INT, null, 2), Refusal);
+  assert.equal(powOf(PY_FLOAT, PY_INT), "f64:py");
+});
+
+test("math on an array is refused (no array ufuncs yet); sum and prod of a bool array are np.int64 (engine review of #6544)", () => {
+  {
+    const b = new Builder("f", "python", [{ name: "a", ty: A1F }]);
+    b.ret(b.emit("math", [b.fn.params[0]], { flavor: "np", imm: "sqrt" }));
+    assert.throws(() => infer(b.fn, PYTHON), Refusal);
+  }
+  const red = (el: any, how: string) => {
+    const b = new Builder("f", "python", [{ name: "a", ty: arr(el, 1) }]);
+    const r = b.emit("reduce", [b.fn.params[0]], { imm: how });
+    b.ret(r);
+    infer(b.fn, PYTHON);
+    return tyKey(r.ty!);
+  };
+  assert.equal(red(NP_BOOL, "sum"), "i64:np");
+  assert.equal(red(NP_BOOL, "prod"), "i64:np");
+  assert.equal(red(NP_INT, "sum"), "i64:np");
+  assert.equal(red(NP_FLOAT, "mean"), "f64:np");
+  assert.equal(red(NP_BOOL, "max"), "bool:np");
 });
