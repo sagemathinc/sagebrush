@@ -8,7 +8,7 @@
 // branch before the page's own first notebook, and no share-link handling on the entry.
 //   bun web/cocalc/test-entry-boot.mjs
 import { readFileSync } from "node:fs";
-import { COCALC_HUB, ENTRY_WRITES, finishCocalcEntry, startCocalcEntry, tabStorage } from "./entry-boot.js";
+import { COCALC_HUB, ENTRY_WRITES, finishCocalcEntry, sharedStorage, startCocalcEntry, tabStorage } from "./entry-boot.js";
 import { connect as noConnect } from "./connect.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts } from "./drafts.js";
@@ -134,6 +134,14 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   ok(ENTRY_WRITES === false && e.store.state === "readOnly" && saved === "not saved: read-only here" && !w.project.calls.writeIfUnchanged, `M1: the store sees a read-only session; a save is refused as read-only (${saved}), nothing written`);
   e.store.close?.();
 }
+// #6318: the origin's shared storage, where a sign-out is recorded for the project's other tabs
+{
+  const m = new Map();
+  const sh = sharedStorage({ localStorage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (k === "full") throw new Error("QuotaExceededError"); m.set(k, v); } } });
+  sh.setItem("sb-cocalc-signed-out:p", "5"); sh.setItem("full", "x");
+  ok(sh.getItem("sb-cocalc-signed-out:p") === "5" && !m.has("full"), "sharedStorage: localStorage, a write it refuses ignored, never thrown");
+  ok(sharedStorage({ get localStorage() { throw Object.assign(new Error("denied"), { name: "SecurityError" }); } }) === null, "…null where the browser refuses it (the broadcast alone then reaches the open tabs)");
+}
 // the coordinator's narrow check at 899e9f23
 {
   // (1) an edit refused as read-only, then Sign out: refused, the edit kept (still unsaved in the store), still signed in
@@ -246,7 +254,7 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
   ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
   ok(/function startKernel\(e\) \{\n  if \(e\.started \|\| !kernelsMayStart \|\| entryGone\) return;/.test(src) && /async function toggleConsole\(show = consoleEl\.hidden\) \{\n  if \(entryGone\) return;/.test(src) && /sagebrush-console\.js", location\.href\)\.href\);[^\n]*\n[^\n]*\n  if \(entryGone\) \{ consoleEl\.hidden = true;/.test(src) && /const signedOut = \(\) => \{\n      entryGone = true;/.test(src) && /lockEdits: \(on\) => \{ if \(on\) \{[^}]*nb\.setReadOnly\(true\); \} else if \(!entryGone\) nb\.setReadOnly\(editsWereReadOnly\); \},/.test(src), "…signed out, no interpreter or console starts again (one still loading included), and the editor is locked while sign-out runs");
-  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;\s*try \{ nb\.discardUnsaved\(\); \} catch \{\}[\s\S]{0,200}replaceChildren\(\);[\s\S]{0,200}void dropEntryNotebook\(\)\.finally\(\(\) => \{ historyQueue = \[\]; location\.reload\(\); \}\);/.test(src) && /async function dropEntryNotebook\(\) \{\n  const endSwitch = await navLease\(\);\n  try \{\n    try \{ nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\); \} catch \{\}\n  \} finally \{ endSwitch\(\); \}/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, removes the view, empties the model holding the navigation lease, then loads the page again (a cancelled leave prompt keeps nothing of it)");
+  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;\s*try \{ nb\.discardUnsaved\(\); \} catch \{\}[\s\S]{0,200}replaceChildren\(\);[\s\S]{0,400}void Promise\.race\(\[dropEntryNotebook\(\), new Promise\(\(r\) => setTimeout\(r, 5000\)\)\]\)\.finally\(\(\) => \{ historyQueue = \[\]; location\.reload\(\); \}\);/.test(src) && /async function dropEntryNotebook\(\) \{\n  const endSwitch = await navLease\(\);\n  try \{\n    try \{ nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\); \} catch \{\}\n  \} finally \{ endSwitch\(\); \}/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, removes the view, empties the model holding the navigation lease, then loads the page again (a cancelled leave prompt keeps nothing of it)");
   ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
 }
 

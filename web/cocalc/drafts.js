@@ -19,7 +19,7 @@
 // tab wrote meanwhile.  One tab's own operations run in the order they're asked for.
 //
 // The session marker (SESSION_MARKER, beside the entries, never one of them): written when a signed-in notebook opens
-// (startSession), deleted first by sign-out (endSession).  Every write of a draft or recovery copy checks, in its own
+// (startSession), turned first by sign-out (endSession) into the record of that sign-out, {out: ms}.  Every write of a draft or recovery copy checks, in its own
 // transaction, that the marker is there, and is refused (SIGNED_OUT) if not; so once sign-out has deleted it, no tab of
 // this origin can keep anything more, not even an autosave already queued, and one scan after it finds all there is.
 // (`kv.putIf(guard, key, value)` does the check and the write in one transaction, as idbKv; else read then write.)
@@ -34,6 +34,8 @@ const RECOVERY = "~recovery";
 const pathPrefix = (project, path) => `${PREFIX}${project}:${path}:`;
 /** The session marker's key: outside PREFIX, so no scan of the entries ever counts or deletes it. */
 export const SESSION_MARKER = "sb-cocalc-session";
+// (a marker that lets drafts be kept: there, and not the record of a sign-out)
+const live = (m) => m !== undefined && m !== null && m.out === undefined;
 const signedOutFault = () => Object.assign(new Error("signed out of Sagebrush on this computer: not kept"), { code: "SIGNED_OUT" });
 
 export class Drafts {
@@ -53,14 +55,23 @@ export class Drafts {
   }
 
   /** A signed-in notebook opened: drafts may be kept (the marker written). */
-  startSession() { return this.kv.put(SESSION_MARKER, { at: this.now() }); }
+  /** `since`, when the page's session began (ms): the marker is written only if no sign-out was recorded at or after
+   *  it, checked in the write's own transaction, so a notebook opening in another tab as the project is signed out
+   *  never keeps drafts again (#6318); resolves whether it was. With no `since` (a refused sign-out putting back the
+   *  marker it took), written as it is. */
+  async startSession(since) {
+    if (since === undefined) { await this.kv.put(SESSION_MARKER, { at: this.now() }); return true; }
+    const at = this.now();
+    const r = await update(this.kv, SESSION_MARKER, (m) => (m?.out !== undefined && m.out >= since ? undefined : { at }));
+    return r !== undefined;
+  }
   /** Sign-out's first step: from now on no tab of this origin keeps a draft or recovery copy. */
-  endSession() { return this.kv.del(SESSION_MARKER); }
+  endSession() { return this.kv.put(SESSION_MARKER, { out: this.now() }); }
 
   // (a write of an entry, only while the marker is there, checked in the write's own transaction)
   async guardedPut(key, value) {
     const done = this.kv.putIf ? await this.kv.putIf(SESSION_MARKER, key, value)
-      : (await this.kv.get(SESSION_MARKER)) !== undefined && (await this.kv.put(key, value), true);
+      : live(await this.kv.get(SESSION_MARKER)) && (await this.kv.put(key, value), true);
     if (!done) throw signedOutFault();
   }
 
@@ -174,6 +185,7 @@ async function update(kv, key, f) {
   const r = f(await kv.get(key));
   if (r === null) await kv.del(key);
   else if (r !== undefined) await kv.put(key, r);
+  return r;
 }
 
 /** The browser's storage: one IndexedDB object store, `drafts`, in database `sagebrush-cocalc`. */
@@ -205,7 +217,7 @@ export function idbKv(dbName = "sagebrush-cocalc") {
       let out = false;
       return tx("readwrite", (s) => {
         const g = s.get(guard);
-        g.onsuccess = () => { if (g.result !== undefined) { s.put(v, k); out = true; } };
+        g.onsuccess = () => { if (live(g.result)) { s.put(v, k); out = true; } };
         return null;
       }).then(() => out);
     },

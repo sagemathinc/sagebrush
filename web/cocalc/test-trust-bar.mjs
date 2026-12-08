@@ -32,7 +32,7 @@ const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(
 
 // (a session as S2 gives it, with the agreed seams; `calls` records the order of what the bar asked)
 function session({ lapsed = false, lapseReason, reauth = "ok", signOutFails = false } = {}) {
-  const listeners = { authLapse: new Set(), reconnected: new Set() };
+  const listeners = { authLapse: new Set(), reconnected: new Set(), signedOut: new Set() };
   const calls = [];
   const s = {
     project: { title: "Lab <b>1</b>" }, account: { name: "Ada & Co" }, lapsed, lapseReason,
@@ -281,7 +281,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
     await byText(root, "Sign out of Sagebrush").onclick();
     ok(!f.signedOut && kv.entries() === 1 && /Copies not yet confirmed in CoCalc were kept/.test(all(root).find((e) => e.className === "sb-trust-status").textContent), `a draft another tab kept during the history's deletion (${withStore ? "a notebook open" : "none open"}): refused, the draft and session kept`);
     await settle();
-    ok(kv.m.has(SESSION_MARKER), `…and refused, the session marker is back, so drafts are kept again (${withStore ? "a notebook open" : "none open"})`);
+    ok(kv.m.has(SESSION_MARKER) && kv.m.get(SESSION_MARKER).out === undefined, `…and refused, the session marker is back, so drafts are kept again (${withStore ? "a notebook open" : "none open"})`);
   }
 }
 {
@@ -396,7 +396,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const discard = byText(bar.el, "Sign out and discard what isn't saved");
   await discard.onclick(); await discard.onclick();
   const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
-  ok(tries.join() === "kept,SIGNED_OUT,SIGNED_OUT" && kv.entries() === 0 && !kv.m.has(SESSION_MARKER) && /^Signed out of Sagebrush on this computer/.test(st), `two tabs: a draft kept before the marker went is discarded by the one scan, every later one refused; signed out, no draft left (${tries})`);
+  ok(tries.join() === "kept,SIGNED_OUT,SIGNED_OUT" && kv.entries() === 0 && kv.m.get(SESSION_MARKER)?.out !== undefined && /^Signed out of Sagebrush on this computer/.test(st), `two tabs: a draft kept before the marker went is discarded by the one scan, every later one refused; signed out, no draft left (${tries})`);
 }
 {
   // (an autosave the other tab queued before sign-out, run after the bar says done: refused, nothing left)
@@ -435,7 +435,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const discard2 = byText(bar2.el, "Sign out and discard what isn't saved");
   await discard2.onclick(); await discard2.onclick(); await settle();
   kv2.keys = keys;
-  ok(!h2.calls.includes("signOut") && /^Not signed out/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent) && kv2.m.has(SESSION_MARKER), "storage failing before the session went: not signed out, the session kept, the marker back");
+  ok(!h2.calls.includes("signOut") && /^Not signed out/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent) && kv2.m.get(SESSION_MARKER)?.out === undefined && kv2.m.has(SESSION_MARKER), "storage failing before the session went: not signed out, the session kept, the marker back");
 }
 
 // (coordinator ruling at 68d91787) the editor's own edits, autosave still to run, flushed before sign-out decides
@@ -508,6 +508,38 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc, lockEdits: (on) => locks.push(on), flushEdits: async () => {} });
   await byText(bar.el, "Sign out of Sagebrush").onclick();
   ok(locks.join() === "true,false", `lapsed: locked while it decides, unlocked after (${locks})`);
+}
+
+// #6318: signed out by another of the project's tabs
+{
+  // (nothing unsaved: this tab signed out too; its store closed, the page told once, the editor locked)
+  const h = session(), doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+  let closed = 0, out = 0;
+  const st = { ...store(h.calls), close() { closed++; } };
+  const bar = trustBar({ session: h.s, store: st, clearLocal: async () => {}, root, doc, onSignedOut: () => out++, lockEdits: (on) => locks.push(on), flushEdits: async () => {} });
+  h.emit("signedOut", { elsewhere: true }); await settle();
+  const t = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(/^Signed out of Sagebrush in another tab of this project/.test(t) && out === 1 && closed === 1 && locks.join() === "true" && byText(bar.el, "Sign out of Sagebrush").hidden, `another tab's sign-out, nothing unsaved here: signed out too, the store closed, the page told (${t.slice(0, 60)})`);
+  h.emit("signedOut", { elsewhere: true }); h.emit("authLapse", { reason: "SID_DEAD" }); await settle();
+  ok(out === 1 && /^Signed out of Sagebrush in another tab/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…and nothing after changes it (told once)");
+}
+{
+  // (edits not saved here: kept, the editor locked, Download and the confirmed discard offered; the page not told
+  //  until the discard is confirmed)
+  const h = session(), doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+  let out = 0, downloads = 0;
+  const kv = memKv();
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal: async () => {}, root, doc, onSignedOut: () => out++, onDownload: () => downloads++, lockEdits: (on) => locks.push(on),
+    flushEdits: async () => { throw new Error("not saved: read-only here"); } });
+  h.emit("signedOut", { elsewhere: true }); await settle();
+  const t = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  const discard = byText(bar.el, "Sign out and discard what isn't saved"), dl = byText(bar.el, "Download this notebook");
+  ok(/^Signed out of Sagebrush in another tab of this project\. This notebook has changes not saved to CoCalc: Download it to keep them, or discard them\./.test(t) && out === 0 && !discard.hidden && !dl.hidden && locks.join() === "true", `another tab's sign-out with edits not saved here: kept, locked, Download and discard offered, the page not told (${t.slice(0, 70)})`);
+  dl.onclick();
+  await discard.onclick();
+  ok(downloads === 1 && out === 0, "…Download gives the page's copy; one click on discard changes nothing");
+  await discard.onclick();
+  ok(out === 1 && /^Signed out of Sagebrush on this computer/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…the confirmed discard: the page told, signed out");
 }
 
 await settle();
