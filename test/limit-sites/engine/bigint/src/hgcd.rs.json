@@ -4,6 +4,26 @@
   "owner": "bigint",
   "reason": "test code: perturbations of a common-factor pair for the product check; refuses nothing"
  },
+ "engine/bigint/src/hgcd.rs :: proportional_decides_the_products_exactly :: assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(true), \"streamed, shifts {sp} {sq} {sg}\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the column sums run to the end (no prefix limit); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: proportional_decides_the_products_exactly :: assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(want), \"{what}: streamed\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the column sums run to the end (no prefix limit); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: stream_eq :: fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W], limit: usize) -> Option<bool> { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "how many columns of a multiword check are streamed before the products decide (an algorithm choice); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: stream_eq :: if k - s == limit { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "stops streaming a multiword check after the prefix, handing over to the exact products (an algorithm choice); refuses nothing"
+ },
  "engine/bigint/src/hgcd.rs :: stream_eq :: let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 }; #0": {
   "class": "none",
   "owner": "bigint",

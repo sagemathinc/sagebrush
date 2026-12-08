@@ -37,6 +37,7 @@ fn main() {
     let g23 = pow2((1 << 23) - 1) - &one;
     let g20 = pow2((1 << 20) + 37) - &one;
     let q1023 = pow2(1023) - &one;
+    let g1m = pow2(1 << 20) - &one;
     let (f301, f300) = fib(301);
     let n = (1usize << 20) + 37;
     let mut seed = 0x7867_6364_6361_7365u64;
@@ -49,6 +50,8 @@ fn main() {
         ("exact_3g_g_2p18", BigInt::from(3) * (pow2(262143) + BigInt::from(103)), pow2(262143) + BigInt::from(103), 501),
         ("pow2_2g_g", BigInt::from(2) * pow2(1 << 20), pow2(1 << 20), 77),
         ("pow2_89g_55g", BigInt::from(89) * pow2(1 << 20), BigInt::from(55) * pow2(1 << 20), 77),
+        ("exact_2k1g_2kg_256", (pow2(256) + &one) * &g1m, pow2(256) * &g1m, 77),
+        ("exact_2k1g_2kg_320", (pow2(320) + &one) * &g1m, pow2(320) * &g1m, 77),
         ("random_2p18", seeded(1 << 18, &mut seed), seeded(1 << 18, &mut seed), 7),
         ("random_2p20", seeded(1 << 20, &mut seed), seeded(1 << 20, &mut seed), 5),
     ];

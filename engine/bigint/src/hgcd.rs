@@ -318,19 +318,28 @@ thread_local! {
 
 }
 
-/// Whether a Q = b P exactly, P and Q small (a few words): both products
-/// formed word by word from the bottom in one pass, nothing allocated, and
-/// refused at the first word that differs.  The columns below the first
-/// nonzero one of either product (the operands' trailing zero words) are
-/// skipped after a scan; the cost is then one pass over the rest where the
-/// products agree, and it stops where they don't.
+/// Whether a Q = b P exactly, P and Q small (a few words).  One-word P and
+/// Q: both products formed word by word from the bottom in one pass, nothing
+/// allocated, refused at the first word that differs.  Longer P or Q: the
+/// first STREAM_PREFIX columns are compared the same way (a candidate that
+/// isn't the ratio differs there), and the allocated products decide the
+/// rest, as their linear multiplication is faster than column sums.  The
+/// columns below the first nonzero one of either product (the operands'
+/// trailing zero words) are skipped after a scan.
 fn proportional(a: &UBig, b: &UBig, p: &UBig, q: &UBig) -> bool {
-    stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words())
+    match stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), STREAM_PREFIX) {
+        Some(eq) => eq,
+        None => a * q == b * p,
+    }
 }
 
+/// Columns of a multiword check streamed before the products decide.
+const STREAM_PREFIX: usize = 4;
+
 /// x q = y p for little-endian words of either width (dashu's words), in
-/// one pass of column sums.
-fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W]) -> bool {
+/// one pass of column sums; for multiword q or p, None (undecided) after
+/// `limit` columns that agree.
+fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W], limit: usize) -> Option<bool> {
     let bw = 8 * std::mem::size_of::<W>() as u32;
     let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 };
     let tz = |v: &[W]| v.iter().position(|&w| w.into() != 0).unwrap_or(v.len());
@@ -343,11 +352,11 @@ fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W]) -> bool {
         for i in tz(x).min(tz(y))..x.len().max(y.len()) {
             let (ta, tb) = (word(x, i) * q0 + ca, word(y, i) * p0 + cb);
             if ta & mask != tb & mask {
-                return false;
+                return Some(false);
             }
             (ca, cb) = (ta >> bw, tb >> bw);
         }
-        return ca == cb;
+        return Some(ca == cb);
     }
     // (column k of x q has terms x[k - j] q[j] with k - j >= tz(x), j >= tz(q))
     let s = (tz(x) + tz(q)).min(tz(y) + tz(p));
@@ -366,14 +375,17 @@ fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W]) -> bool {
     };
     let (mut ca, mut cb) = (0u128, 0u128);
     for k in s..=n {
+        if k - s == limit {
+            return None;
+        }
         let (da, na) = col(x, q, k, ca);
         let (db, nb) = col(y, p, k, cb);
         if da != db {
-            return false;
+            return Some(false);
         }
         (ca, cb) = (na, nb);
     }
-    ca == cb
+    Some(ca == cb)
 }
 
 /// The extended gcd of a > b when a = P g and b = Q g with P and Q small
@@ -690,7 +702,10 @@ mod tests {
     fn proportional_decides_the_products_exactly() {
         let mut seed = 0x7072_6f70_6f72_7431u64;
         let check = |a: &UBig, b: &UBig, p: &UBig, q: &UBig, what: &str| {
-            assert_eq!(proportional(a, b, p, q), a * q == b * p, "{what}: bits {} {} {} {}", a.bit_len(), b.bit_len(), p.bit_len(), q.bit_len());
+            let want = a * q == b * p;
+            assert_eq!(proportional(a, b, p, q), want, "{what}: bits {} {} {} {}", a.bit_len(), b.bit_len(), p.bit_len(), q.bit_len());
+            // the column sums alone, to the end
+            assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(want), "{what}: streamed");
         };
         for round in 0..400 {
             // (a quarter with one-word P and Q, the short path)
@@ -706,6 +721,7 @@ mod tests {
             let g = g << sg;
             let (a, b) = (&g * &p, &g * &q);
             assert!(proportional(&a, &b, &p, &q), "proportional, shifts {sp} {sq} {sg}");
+            assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(true), "streamed, shifts {sp} {sq} {sg}");
             // near misses: a word off at the bottom, the middle, the top
             let n = a.bit_len();
             for e in [0usize, n / 2, n.saturating_sub(1), n + 3] {
@@ -719,6 +735,8 @@ mod tests {
         let qq = (UBig::ONE << 64usize) + UBig::ONE;
         let a = &qq * &b + (UBig::ONE << (n - 1500));
         assert!(!proportional(&a, &b, &qq, &UBig::ONE), "the gap pair");
+        // refused within the streamed prefix, before any product
+        assert_eq!(stream_eq(a.as_words(), UBig::ONE.as_words(), b.as_words(), qq.as_words(), STREAM_PREFIX), Some(false), "the gap pair, prefix");
         let g = (UBig::ONE << 4000usize) - UBig::ONE;
         let q = (UBig::ONE << 1023usize) - UBig::ONE;
         let p = &q + UBig::from(2u8);
