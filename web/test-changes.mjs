@@ -3,7 +3,7 @@
 // "deployed 4:08 AM" and its link, and the page /changes the site's Worker renders from the file.
 //   bun web/test-changes.mjs
 import { createHash } from "node:crypto";
-import { deployFor, deployedText, lastDeploy, parseDeploys } from "./deploys.ts";
+import { deployFor, deployedText, lastDeploy, onSite, parseDeploys } from "./deploys.ts";
 import { changesPage, handleChanges } from "./changes.ts";
 import { linkDeploy } from "./version.ts";
 
@@ -89,6 +89,9 @@ for (const [why, l] of [["a 404", load("nope", 404)], ["not JSON", load("{")], [
 
 // ---- the stamp: deployed when, and a link to the page
 const V = { core: A, n: 18, built: "2026-12-08T12:05:00.000Z" };
+const SITE = "dev.sagebrush.space";
+ok(onSite("sagebrush.space") && onSite("dev.sagebrush.space") && !onSite("127.0.0.1") && !onSite("localhost") && !onSite("notsagebrush.space") && !onSite("sagebrush.space.evil.example") && !onSite(""), "only the site's hosts ask for /deploys.json");
+let e;
 const fakeEl = () => {
   const e = { children: [], ownerDocument: { createElement: (t) => ({ tagName: t, href: "", textContent: "", title: "" }) }, replaceChildren(...c) { this.children = c; } };
   return e;
@@ -97,18 +100,22 @@ const files = (body, status = 200) => async (url, init) => {
   if (url !== "/deploys.json" || init?.cache !== "no-store") throw new Error("unexpected request " + url);
   return new Response(JSON.stringify(body), { status });
 };
-let e = fakeEl();
-ok((await linkDeploy(e, V, files(good), now)) === true && e.children[0].href === "/changes" && /^core 1a2b3c4d · cloud n18 · deployed \d{1,2}:08 [AP]M$/.test(e.children[0].textContent), "the stamp: when its build was deployed, linked to the page: " + e.children[0]?.textContent);
 e = fakeEl();
-ok((await linkDeploy(e, { ...V, n: 99 }, files(good), now)) === false && e.children.length === 0, "a build the file doesn't name: the stamp stays as it is, not linked");
+ok((await linkDeploy(e, V, files(good), now, SITE)) === true && e.children[0].href === "/changes" && /^core 1a2b3c4d · cloud n18 · deployed \d{1,2}:08 [AP]M$/.test(e.children[0].textContent), "the stamp: when its build was deployed, linked to the page: " + e.children[0]?.textContent);
+e = fakeEl();
+ok((await linkDeploy(e, { ...V, n: 99 }, files(good), now, SITE)) === false && e.children.length === 0, "a build the file doesn't name: the stamp stays as it is, not linked");
 for (const [why, f] of [["a 404", files({}, 404)], ["another format", files({ format: "x" })], ["a failing fetch", async () => { throw new Error("down"); }]]) {
   e = fakeEl();
-  ok((await linkDeploy(e, V, f, now)) === false && e.children.length === 0, `${why}: the stamp stays as it is`);
+  ok((await linkDeploy(e, V, f, now, SITE)) === false && e.children.length === 0, `${why}: the stamp stays as it is`);
 }
 
 // ---- the board's version line: this site's newest deploy (web/board/mount.ts showVersion)
-ok((await lastDeploy(files(good)))?.n === 18, "lastDeploy: the newest deploy in the file");
-ok((await lastDeploy(files(file([])))) === null && (await lastDeploy(files({}, 404))) === null && (await lastDeploy(async () => { throw new Error("down"); })) === null, "lastDeploy: none without a deploy, a file, or a fetch");
+ok((await lastDeploy(files(good), SITE))?.n === 18, "lastDeploy: the newest deploy in the file");
+ok((await lastDeploy(files(file([])), SITE)) === null && (await lastDeploy(files({}, 404), SITE)) === null && (await lastDeploy(async () => { throw new Error("down"); }, SITE)) === null, "lastDeploy: none without a deploy, a file, or a fetch");
+
+const never = async () => { throw new Error("asked off the site"); };
+e = fakeEl();
+ok((await linkDeploy(e, V, never, now, "127.0.0.1")) === false && e.children.length === 0 && (await lastDeploy(never, "localhost")) === null, "off the site (a checkout's or a test's server): no request, the stamp as it is");
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

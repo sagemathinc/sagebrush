@@ -90,9 +90,16 @@ export function deployedText(at: string, now: Date = new Date(), timeZone?: stri
 }
 
 
+/** Whether this page is on the site itself (sagebrush.space or a host under it), which answers /deploys.json: anywhere
+ * else (a checkout's server, the CLI's, a test's, a file) it isn't asked for, so no request fails. */
+export function onSite(host: string = typeof location === "undefined" ? "" : location.hostname): boolean {
+  return /(^|\.)sagebrush\.space$/.test(host);
+}
+
 /** This site's newest deploy, from its /deploys.json (each host's file lists its own deploys); null without the file,
- * a good one, or a deploy in it.  Never throws. */
-export async function lastDeploy(fetchImpl: typeof fetch = fetch): Promise<Deploy | null> {
+ * a good one, or a deploy in it, or off the site (onSite).  Never throws. */
+export async function lastDeploy(fetchImpl: typeof fetch = fetch, host?: string): Promise<Deploy | null> {
+  if (!onSite(host)) return null;
   try {
     const res = await fetchImpl("/deploys.json", { cache: "no-store", headers: { accept: "application/json" } });
     if (!res.ok) return null;
