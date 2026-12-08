@@ -1572,15 +1572,23 @@ function renameVar(source: string, name: string, to: string, before: string): st
   return [...(i ? [head] : []), `${to} = SR.var(${JSON.stringify(name)})`, ...(i + 1 < lines.length ? [tail] : [])].join("\n");
 }
 
-// How many `var(...)` calls in a parsed tree name the name in their first argument, a string as Python reads it.
+// How many `var(...)` calls in a parsed tree name the name: each argument read as Python reads it (a string, or a list
+// or tuple of strings, and a `name=` keyword); Infinity if one has an argument that is none of those (an f-string, an
+// expression, a variable, `*args`), which may name it (TESTS review of #6380).
 function varCallsInTree(tree: any, name: string): number {
   let n = 0;
+  const strings = (a: any): string[] | null =>
+    a?._type === "Constant" && typeof a.value === "string" ? [a.value]
+    : (a?._type === "List" || a?._type === "Tuple") ? (a.elts.every((e: any) => e?._type === "Constant" && typeof e.value === "string") ? a.elts.map((e: any) => e.value) : null)
+    : null;
   const scan = (x: any): void => {
     if (!x || typeof x !== "object") return;
     if (Array.isArray(x)) return x.forEach(scan);
     if (x._type === "Call" && x.func?._type === "Name" && x.func.id === "var") {
-      const a = x.args?.[0];
-      if (a?._type === "Constant" && typeof a.value === "string" && a.value.split(/[\s,]+/).includes(name)) n++;
+      const args = [...(x.args ?? []), ...(x.keywords ?? []).filter((k: any) => k.arg === "name" || k.arg == null).map((k: any) => (k.arg == null ? { _type: "Starred" } : k.value))];
+      const read = args.map(strings);
+      if (read.some((r) => r === null)) n = Infinity;
+      else if (read.some((r) => r!.some((v) => v.split(/[\s,]+/).includes(name)))) n++;
     }
     for (const k of Object.keys(x)) if (k !== "_type") scan(x[k]);
   };
