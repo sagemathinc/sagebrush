@@ -143,20 +143,20 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     signingOut = true;
     discard.disabled = true;
     status.textContent = "Discarding what isn't saved and signing out…";
-    let leftover = false;
+    const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+    let ended = false;
     try {
-      const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+      // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
+      //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
+      //  goes touches this computer's storage, so a done sign-out is never reported as not done)
+      await d.endSession();
+      ended = true;
       await d.discardAll();
       await clearLocal();
-      // (and again after the history went: a draft another tab or notebook kept meanwhile goes too, as chosen)
-      await d.discardAll();
       await session.signOut();
-      // (and after the session went, until a scan finds nothing: another of this project's tabs, still signed in, may
-      //  keep saving drafts; if one still writes after three scans, the sign-out says it is incomplete, never done)
-      let left = 1;
-      for (let i = 0; i < 3 && left > 0; i++) left = await d.discardAll();
-      if (left > 0) leftover = true;
     } catch (e) {
+      // (not signed out: drafts may be kept again, as before)
+      if (ended) d.startSession().catch(() => {});
       if (!gone) {
         status.textContent = `Not signed out: ${String(e?.message ?? e).slice(0, 300)}. Some of this computer's drafts may have been discarded; try again.`;
         discard.disabled = false;
@@ -168,9 +168,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     }
     if (gone) return;
     signedOut = true;
-    status.textContent = leftover
-      ? "Signed out of Sagebrush in this tab, but another tab of this project is still saving drafts on this computer: close it, then sign out there too."
-      : SIGNED_OUT;
+    status.textContent = SIGNED_OUT;
     for (const b of [signOut, reconnect, download, discard]) b.hidden = true;
     try { onSignedOut(); } catch {}
   };
@@ -206,8 +204,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     });
     lapsedNow.catch(() => {});
     const step = (p) => Promise.race([p, lapsedNow]);
+    let d = store?.drafts ?? null, ended = false;
     try {
-      let d = store?.drafts ?? null;
       if (store) {
         await step(store.push());
         stage = "clear";
@@ -226,12 +224,16 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (store?.unsynced()) throw unsaved();
       if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
       await step(clearLocal());
+      // (the session marker goes before the last check (web/cocalc/drafts.js): no tab keeps a draft after it, so what
+      //  the check finds is all there is; refused, the marker comes back)
+      if (d) { await step(d.endSession()); ended = true; }
       // (and once more after the history went, the last check before the session: a draft another tab kept while it
       //  waited, or an edit, refuses sign-out with both kept)
       if (store?.unsynced()) throw unsaved();
       if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
       await session.signOut();
     } catch (e) {
+      if (ended) d.startSession().catch(() => {});
       if (!gone) {
         const why = e?.code === "UNSYNCED" ? "not everything is saved to CoCalc yet" : String(e?.message ?? e).slice(0, 300);
         const kept = e?.code === "UNCONFIRMED_RECOVERY" ? " Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "";
