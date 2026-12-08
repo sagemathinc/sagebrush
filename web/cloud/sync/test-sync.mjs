@@ -4995,10 +4995,14 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (the account's batch bucket refuses a burst past 20 with `rate`: each request here waits its turn)
   // (a batch's answer awaited up to 30 s: a fresh document's first one can take more than the harness's 3 s on a
   // loaded runner (cloud #98 b3bee38a's CI))
+  // (and a batch whose forward outlived the tests' 1 s pin on a loaded host, answered "busy: this forward expired; send
+  // again", which commits nothing, is sent again, as that answer asks: otherwise the next batch is a gap (run
+  // 47951790732); any other busy, a checkpoint's, is the answer)
   const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
-    for (let i = 0; ; i++) {
+    for (let i = 0, expired = 0; ; i++) {
       const a = await s.ask(m, o);
-      if (a?.t !== "error" || a.code !== "rate" || i > 40) return a;
+      const exp = a?.t === "error" && a.code === "busy" && /this (forward|call) expired; send again/.test(a.detail?.message ?? "");
+      if (exp ? ++expired > 5 : a?.t !== "error" || a.code !== "rate" || i > 40) return a;
       await sleep(300);
     }
   };
@@ -5431,10 +5435,14 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // (a batch's answer awaited up to 30 s: a fresh document's first one can take more than the harness's 3 s on a
   // loaded runner (cloud #98 b3bee38a's CI))
+  // (and a batch whose forward outlived the tests' 1 s pin on a loaded host, answered "busy: this forward expired; send
+  // again", which commits nothing, is sent again, as that answer asks: otherwise the next batch is a gap (run
+  // 47951790732); any other busy, a checkpoint's, is the answer)
   const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
-    for (let i = 0; ; i++) {
+    for (let i = 0, expired = 0; ; i++) {
       const a = await s.ask(m, o);
-      if (a?.t !== "error" || a.code !== "rate" || i > 40) return a;
+      const exp = a?.t === "error" && a.code === "busy" && /this (forward|call) expired; send again/.test(a.detail?.message ?? "");
+      if (exp ? ++expired > 5 : a?.t !== "error" || a.code !== "rate" || i > 40) return a;
       await sleep(300);
     }
   };
@@ -5683,10 +5691,14 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // (a batch's answer awaited up to 30 s: a fresh document's first one can take more than the harness's 3 s on a
   // loaded runner (cloud #98 b3bee38a's CI))
+  // (and a batch whose forward outlived the tests' 1 s pin on a loaded host, answered "busy: this forward expired; send
+  // again", which commits nothing, is sent again, as that answer asks: otherwise the next batch is a gap (run
+  // 47951790732); any other busy, a checkpoint's, is the answer)
   const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
-    for (let i = 0; ; i++) {
+    for (let i = 0, expired = 0; ; i++) {
       const a = await s.ask(m, o);
-      if (a?.t !== "error" || a.code !== "rate" || i > 40) return a;
+      const exp = a?.t === "error" && a.code === "busy" && /this (forward|call) expired; send again/.test(a.detail?.message ?? "");
+      if (exp ? ++expired > 5 : a?.t !== "error" || a.code !== "rate" || i > 40) return a;
       await sleep(300);
     }
   };
