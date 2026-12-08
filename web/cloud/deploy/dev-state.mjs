@@ -30,8 +30,10 @@ import { readFloors, artifactRelease } from "./gates.mjs";
 
 export const WORKER = "sagebrush-site-dev";
 export const SITE = "https://dev.sagebrush.space";
-// (web/cloud/site/cloudflare.config.ts's DEV branch: the four the deploy writes, write-secrets.mjs, and the five set by hand)
-export const DEV_SECRETS = ["DEV_AUTH_TOKEN", "GRANT_TAG_KEY", "REFRESH_KEYS", "RELAY_HMAC", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+// (web/cloud/site/cloudflare.config.ts's DEV branch: the four the deploy writes, write-secrets.mjs, the five set by hand, and
+//  the fleet's lease key id and seed, set by the lease-seed command; sorted, as the API lists them. test-dev-state.mjs
+//  checks this list against the reviewed control data's secret bindings, so the two can't drift apart)
+export const DEV_SECRETS = ["DEV_AUTH_TOKEN", "GRANT_TAG_KEY", "LEASE_KEY_ID", "LEASE_KEY_SEED", "REFRESH_KEYS", "RELAY_HMAC", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -203,7 +205,7 @@ export async function verify({ decision, release, stamp, afterState, cf, fetchIm
   if (s.served !== release.n) why.push(`served n${s.served}, not the artifact's n${release.n}`);
   if (route && !sameStamp(s.stamp, stamp)) why.push(`the stamp is ${JSON.stringify(s.stamp)}, not the artifact's ${JSON.stringify(stamp)}`);
   const names = await cf.secretNames();
-  if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the nine declared (${names.length} names; values never read)`);
+  if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the ${DEV_SECRETS.length} declared (${names.length} names; values never read)`);
   if (why.length) throw new Error(why.join("; "));
   return { served: s.served, stamp: s.stamp };
 }
@@ -260,7 +262,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const decision = read(a);
       if (decision.deploy.versionRoute === true && !st.ok) throw new Error(st.reason);
       const v = await verify({ decision, release: rel.release, stamp: st.ok ? st.stamp : null, afterState: read(c), cf: cf() });
-      console.log(`verify: serves n${v.served}${v.stamp ? `, stamp core ${v.stamp.core.slice(0, 8)}` : ""}; the nine secret names`);
+      console.log(`verify: serves n${v.served}${v.stamp ? `, stamp core ${v.stamp.core.slice(0, 8)}` : ""}; the ${DEV_SECRETS.length} secret names`);
     } else if (cmd === "recover" && c) {
       let afterState = null;
       try { afterState = read(b); } catch {}

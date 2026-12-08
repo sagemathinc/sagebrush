@@ -203,6 +203,12 @@
     "type": "text",
     "value": "https://dev.sagebrush.space"
    },
+   "LEASE_KEY_ID": {
+    "type": "secret"
+   },
+   "LEASE_KEY_SEED": {
+    "type": "secret"
+   },
    "SIGNER_ORIGIN": {
     "type": "text",
     "value": "https://keys-dev.sagebrush.space"
