@@ -117,7 +117,9 @@ export class CocalcProjectStore {
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
   save(doc) {
-    if (this.state === "refused" || this.state === "readOnly") return Promise.reject(Object.assign(new Error(this.state === "readOnly" ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
+    // (a session that can't write refuses every save, whatever the state: paused by a lapse or offline too, never "saved")
+    const readOnly = this.state === "readOnly" || this.session?.caps?.write === false;
+    if (this.state === "refused" || readOnly) return Promise.reject(Object.assign(new Error(readOnly ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
     const text = toIpynb(doc);
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its

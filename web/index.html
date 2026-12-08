@@ -6218,9 +6218,17 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     //  page; never the browser's workspace notebooks: web/cocalc/entry-boot.js)
     const barRoot = document.createElement("div");
     document.body.prepend(barRoot);
-    // (signed out: the page is loaded again, with no session it opens nothing and says so, so the project's notebook
-    //  is no longer shown in this tab)
-    const e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: () => location.reload() });
+    // (signed out: the project's notebook goes from this tab at once, its store closed and its view removed, whether or
+    //  not the reload that follows is let go on (a leave prompt cancelled keeps this page); the page loaded again has
+    //  no session, opens nothing and says so)
+    let e = null;
+    const signedOut = () => {
+      try { e?.store?.close?.(); } catch {}
+      for (const el of document.querySelectorAll("main, #nbname, #saved")) el.style.display = "none";
+      $("#cells").replaceChildren();
+      location.reload();
+    };
+    e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut });
     if (e.handedOff) window.close();
     entryBar = e.bar ?? null;
   }

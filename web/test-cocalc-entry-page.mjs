@@ -61,7 +61,8 @@ try {
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let n = 0; const waiting = new Map();
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+  const events = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } else if (m.method) for (const f of [...events]) f(m); };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   // (on a timeout, `state` is evaluated in the page and its value printed, so a red run says what the page was doing)
@@ -110,6 +111,19 @@ try {
   await sleep(300);
   const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
   ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
+
+  at = "signing out with the leave prompt cancelled";
+  // (a page that asks before it is left, as one with an edit does: Sign out clicked (a real click, so the browser may
+  // ask), the browser's leave prompt cancelled. The sign-out is done, so the project's notebook is no longer shown)
+  const dialogs = [];
+  events.push((m) => { if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params.type); void send("Page.handleJavaScriptDialog", { accept: false }); } });
+  await ev(`addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true`);
+  const at2 = await ev(`(() => { const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === "Sign out of Sagebrush"); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at2.x, y: at2.y, button: "left", clickCount: 1 });
+  await until("/^Signed out of Sagebrush/.test(document.querySelector('.sb-trust-status')?.textContent ?? '')", 30000, "document.querySelector('.sb-trust-bar')?.textContent");
+  await sleep(500);
+  const view = await ev(`({ main: getComputedStyle(document.querySelector("main")).display, cells: document.querySelectorAll("#cells .cell").length, name: getComputedStyle(document.querySelector("#nbname")).display, text: document.body.innerText.includes("print(6 * 7)") })`);
+  ok(dialogs.includes("beforeunload") && view.main === "none" && view.cells === 0 && view.name === "none" && !view.text, `signed out, the leave prompt cancelled: the project's notebook is no longer shown (${JSON.stringify({ dialogs, ...view })})`);
 } catch (e) {
   ok(false, `${at}: ${e?.message ?? e}`);
 } finally {

@@ -508,6 +508,20 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
   ok(refused && t.p.count("write") === 0, "read-only: save refused, nothing written");
   t.store.close();
 }
+// (Codex final round at 831e14c4) read-only, the sign-in lapsed (the store paused), an edit, then reconnected: the
+// save refused as read-only both while paused and after, never "saved", nothing written
+{
+  const t = await open(nb("ro"), { write: false });
+  t.s.emit("authLapse");
+  t.store.markEdited();
+  const during = await t.store.save(docOf("101+9")).then(() => "saved", (e) => e.message);
+  t.s.emit("reconnected"); await t.c.settle();
+  t.store.markEdited();
+  const after = await t.store.save(docOf("101+9")).then(() => "saved", (e) => e.message);
+  await t.c.advance(60_000);
+  ok(during === "not saved: read-only here" && after === during && t.p.count("write") === 0, `read-only through a lapse and reconnect: refused, never saved, nothing written (${during}; ${after})`);
+  t.store.close();
+}
 
 // ---- drafts and recovery copies through the store (annex §1.11)
 function memKv(failPut = false) {

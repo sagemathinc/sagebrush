@@ -145,6 +145,16 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const ts = tabStorage({ get sessionStorage() { throw new Error("denied"); } });
   ts.setItem("k", "v");
   ok(ts.getItem("k") === "v" && (ts.removeItem("k"), ts.getItem("k") === null), "tabStorage: this page's memory where sessionStorage is refused");
+  // (Codex final round at 831e14c4) storage full: a renewal's larger value can't be kept; the older copy goes from the
+  // tab's storage (a reload never reopens with it), the new one is kept in memory, and a sign-out's removal clears both
+  const real = new Map([["sb-cocalc-session", "old-token"], ["other", "o"]]);
+  const full = tabStorage({ sessionStorage: { getItem: (k) => real.get(k) ?? null, removeItem: (k) => real.delete(k), setItem: (k, v) => { if (v.length > 5) throw Object.assign(new Error("quota"), { name: "QuotaExceededError" }); real.set(k, v); } } });
+  full.setItem("sb-cocalc-session", "new-longer-token");
+  ok(!real.has("sb-cocalc-session") && full.getItem("sb-cocalc-session") === "new-longer-token" && full.getItem("other") === "o", "storage full: the stale copy removed from the tab's storage, the new one kept in memory, other keys still read");
+  full.removeItem("sb-cocalc-session");
+  ok(full.getItem("sb-cocalc-session") === null && !real.has("sb-cocalc-session"), "…and a sign-out's removal leaves no session anywhere");
+  full.setItem("sb-cocalc-session", "short");
+  ok(real.get("sb-cocalc-session") === "short" && full.getItem("sb-cocalc-session") === "short", "…and once it fits again, the tab's storage keeps it");
   e.store?.close?.();
 }
 {
@@ -187,10 +197,10 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const start = src.indexOf("const ENTRY = startCocalcEntry();"), hashRead = src.indexOf("if (!pairLink() && !location.search && !location.hash)");
   ok(start > 0 && hashRead > start, "index.html starts the entry before the page first reads location.hash");
   ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
-  ok(/  if \(ENTRY\) \{[\s\S]{0,600}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
+  ok(/  if \(ENTRY\) \{[\s\S]{0,1200}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
-  ok(/onSignedOut: \(\) => location\.reload\(\)/.test(src), "…loads the page again after sign-out, so the project's notebook is no longer shown");
+  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[^}]*store\?\.close[\s\S]{0,200}replaceChildren\(\);\s*location\.reload\(\);/.test(src), "…after sign-out closes the store and removes the project's view, then loads the page again (a cancelled leave prompt shows nothing of it)");
   ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
 }
 

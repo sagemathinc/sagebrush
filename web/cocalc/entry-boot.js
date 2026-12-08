@@ -32,16 +32,21 @@ const LOOPBACK = /^(127\.0\.0\.1|localhost|\[::1\])$/;
 const testSeam = (win) => {
   try { return LOOPBACK.test(win.location.hostname) ? win.__SAGEBRUSH_TEST_COCALC__ ?? null : null; } catch { return null; }
 };
-// (the tab's sessionStorage, or this page's memory where the browser refuses it: each call falls back on its own)
+// (the tab's sessionStorage, or this page's memory where the browser refuses it: a value it won't keep (storage full)
+//  is kept in memory and its older copy removed from the tab's storage, so a reload never brings back a stale session,
+//  and a removal clears both)
 export function tabStorage(win) {
   const mem = new Map();
   let s = null;
   try { s = win.sessionStorage; s?.getItem("sb-cocalc-probe"); } catch { s = null; }
-  const use = (f, g) => { if (s) { try { return f(s); } catch { s = null; } } return g(); };
+  const real = (f) => { if (s) { try { return f(s); } catch {} } return undefined; };
   return {
-    getItem: (k) => use((x) => x.getItem(k), () => mem.get(k) ?? null),
-    setItem: (k, v) => use((x) => x.setItem(k, v), () => void mem.set(k, String(v))),
-    removeItem: (k) => use((x) => x.removeItem(k), () => void mem.delete(k)),
+    getItem: (k) => mem.has(k) ? mem.get(k) : real((x) => x.getItem(k)) ?? null,
+    setItem: (k, v) => {
+      if (s) { try { s.setItem(k, v); mem.delete(k); return; } catch { real((x) => x.removeItem(k)); } }
+      mem.set(k, String(v));
+    },
+    removeItem: (k) => { mem.delete(k); real((x) => x.removeItem(k)); },
   };
 }
 // (the session as the store sees it in M1: the same object, its caps.write false)
