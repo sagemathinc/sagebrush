@@ -795,6 +795,10 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 // (a ?pair= link, as an agent on this computer prints it: taken out of the address bar first, before anything reads
 // or reports the URL; the agent chunk, loaded later, is handed it)
 import { pairLink, adoptLink } from "./workspace/pair-link.ts";
+import { startCocalcEntry, finishCocalcEntry } from "./cocalc/entry-boot.js";
+// (the per-project CoCalc entry only: its session starts now, its landing fragment read and removed before anything
+// below reads location.hash; null elsewhere, so sagebrush.space's own boot is unchanged: web/cocalc/entry-boot.js)
+const ENTRY = startCocalcEntry();
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 import { tauri } from "./tauri-ipc.ts";
 import { takeHandoff } from "./workspace/pair-handoff.ts";
@@ -1841,7 +1845,7 @@ const readImageFile = async (path) => {
   const r = ws ? await ws.read(path).catch(() => null) : null;
   return r?.content instanceof Uint8Array ? r.content : null;
 };
-const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
+const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
@@ -6205,7 +6209,15 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       opened = true;
     } catch (err) { statusEl.textContent = `could not open ${remote}: ${err.message ?? err}`; }
   }
-  if (LOCAL) {
+  if (ENTRY) {
+    // (the CoCalc entry: the session's file, opened from the project through its store, and the trust bar above the
+    //  page; never the browser's workspace notebooks: web/cocalc/entry-boot.js)
+    const barRoot = document.createElement("div");
+    document.body.prepend(barRoot);
+    const e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; } });
+    if (e.handedOff) window.close();
+  }
+  else if (LOCAL) {
     // (the file's path follows a rename, localRenameSoon: every read and write after it goes to the new name)
     const url = () => `api/file?path=${encodeURIComponent(LOCAL.path)}`;
     const store = new TextFileStore(LOCAL.name,
@@ -6235,7 +6247,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // checked by open() under the navigation lease, just before anything is detached: a File > Open meanwhile wins, and a
   // later fragment while it waits for the lease or its store drops it)
   let linkSeq = 0;
-  if (!LOCAL) addEventListener("hashchange", async () => {
+  if (!LOCAL && !ENTRY) addEventListener("hashchange", async () => {
     const hash = location.hash, seq = ++linkSeq, intent = { attach: attachSeq, current: () => seq === linkSeq };
     let codes = null;
     try { await shareTest.beforeLinkDecode?.(hash); codes = await fromLink(hash); }
