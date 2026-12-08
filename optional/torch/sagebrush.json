@@ -1,0 +1,25 @@
+{
+  "name": "@sagebrush/torch",
+  "version": "0.1.0",
+  "kind": "optional",
+  "sagebrush": ">=0.10.0",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "torch",
+      "torch._torch_license",
+      "torch._torch_str"
+    ]
+  },
+  "requires": [],
+  "private_prefix": "_torch_",
+  "distribution": "torch",
+  "files": {
+    "py/torch/__init__.py": "e38d4f9d049e4443b30fc00e9d67918298cdeb9c56c0ea6858b63c82c9c4598b",
+    "py/torch/_torch_license.py": "04147462ab31dbe625571afea18cd1cd2fd77e6d461029444854becf550f04d6",
+    "py/torch/_torch_str.py": "13c48ef0d777f3764934a3984431af28ed221b50852c43853eb99e109029a45c"
+  }
+}

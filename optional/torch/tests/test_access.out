@@ -1,0 +1,16 @@
+tensor([1., 2., 3.]) tensor(2.) tensor([2., 5.]) tensor([4., 5., 6.]) tensor(2.) tensor([4., 6.]) torch.Size([1, 2, 3]) tensor([1., 4.])
+2.0 float [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] torch.Size([2, 3]) 3 2 2 2
+6 2 float32 4 True torch.float32
+tensor([1., 2., 3.]) torch.Size([3])
+tensor([4., 5., 6.]) torch.Size([3])
+3.14 2.5 3 False
+tensor(8) 8 int 3 8
+RuntimeError Boolean value of Tensor with more than one value is ambiguous
+RuntimeError a Tensor with 2 elements cannot be converted to Scalar
+IndexError Dimension out of range (expected to be in range of [-2, 1], but got 2)
+TypeError len() of a 0-d tensor
+IndexError index 5 is out of bounds for dimension 0 with size 2
+TypeError only integer tensors of a single element can be converted to an index
+tensor([[10.,  2.,  3.],
+        [ 7.,  8.,  9.]])
+tensor(True) [True, False] torch.bool
