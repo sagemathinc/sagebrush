@@ -369,6 +369,27 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   ok(n1 + n2 === 1 && kv2.m.size === 0, `two discards at once count the one entry once (${n1} + ${n2})`);
 }
 
+// (Codex final round at ae98fc54) a tab that keeps saving drafts after the session went: scanned again until clean;
+// if it never is, the bar says the sign-out is incomplete, never done
+for (const keeps of [1, 99]) {
+  const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  let writes = 0;
+  const write = async () => { writes++; await kv.put(draftKey("p", "hw/z.ipynb", "t" + writes), { kind: "draft", doc: { cells: [] }, baseSha: "z", editGen: 1, time: NOW }); };
+  // (the other tab saves while this one signs out, and then, for `keeps` > 1, at every scan after)
+  h.s.signOut = async () => { h.calls.push("signOut"); await write(); };
+  const d = originDrafts(kv);
+  const discardAll = d.discardAll.bind(d);
+  d.discardAll = async () => { if (h.calls.includes("signOut") && writes < keeps) await write(); return discardAll(); };
+  const bar = trustBar({ session: h.s, drafts: d, clearLocal: async () => {}, root, doc });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved");
+  await discard.onclick(); await discard.onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  if (keeps === 1) ok(kv.m.size === 0 && /^Signed out of Sagebrush on this computer/.test(st), "a draft saved by another tab after the session went: discarded by the next scan, then signed out");
+  else ok(/another tab of this project is still saving drafts/.test(st) && !/^Signed out of Sagebrush on this computer/.test(st), "a tab that keeps saving: the sign-out says it is incomplete, never done", st);
+}
+
 await settle();
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
 process.exit(fails.length ? 1 : 0);

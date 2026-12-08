@@ -143,6 +143,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     signingOut = true;
     discard.disabled = true;
     status.textContent = "Discarding what isn't saved and signing out…";
+    let leftover = false;
     try {
       const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
       await d.discardAll();
@@ -150,6 +151,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (and again after the history went: a draft another tab or notebook kept meanwhile goes too, as chosen)
       await d.discardAll();
       await session.signOut();
+      // (and after the session went, until a scan finds nothing: another of this project's tabs, still signed in, may
+      //  keep saving drafts; if one still writes after three scans, the sign-out says it is incomplete, never done)
+      let left = 1;
+      for (let i = 0; i < 3 && left > 0; i++) left = await d.discardAll();
+      if (left > 0) leftover = true;
     } catch (e) {
       if (!gone) {
         status.textContent = `Not signed out: ${String(e?.message ?? e).slice(0, 300)}. Some of this computer's drafts may have been discarded; try again.`;
@@ -162,7 +168,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     }
     if (gone) return;
     signedOut = true;
-    status.textContent = SIGNED_OUT;
+    status.textContent = leftover
+      ? "Signed out of Sagebrush in this tab, but another tab of this project is still saving drafts on this computer: close it, then sign out there too."
+      : SIGNED_OUT;
     for (const b of [signOut, reconnect, download, discard]) b.hidden = true;
     try { onSignedOut(); } catch {}
   };
