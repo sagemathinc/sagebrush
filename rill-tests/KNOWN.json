@@ -190,16 +190,6 @@
    "reason": "R's subscript out of bounds names its internal call .subset2(x, i, exact = exact), with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
    "sha256": "822787db9e6bb1488fe9f58c208d04ae91e2c1216350d5c50c59ed515ecae1c6"
   },
-  "rill-tests/df/test_8.R#dim-1d-array": {
-   "class": "not-implemented",
-   "reason": "array() (A3: arrays, after the matrices core)",
-   "sha256": "6967c2379a262acf7932fe33f94b369ca3563b1e2b25355a455c58c303c36c4b"
-  },
-  "rill-tests/df/test_8.R#dim-array": {
-   "class": "not-implemented",
-   "reason": "array() (A3: arrays, after the matrices core)",
-   "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
-  },
   "rill-tests/df/test_9.R#csv-doubles-r-inexact": {
    "class": "r-inexact",
    "reason": "R reads 0.00000491, 0.089687956026, -5.63635e-5, 7.966e-23 to a neighbouring double; Rill's read.csv rounds correctly, as its literals do (design/rill.md section 14)",
@@ -699,6 +689,21 @@
    "class": "not-implemented",
    "reason": "a Date array with element names: R keeps the names through + and julian() but not through -; refused in arithmetic and julian() until fitted (B)",
    "sha256": "54c2daaf9f83da49926ba1cce0631bc782c6323cb891da110ca465c81e89f01d"
+  },
+  "rill-tests/dates/test_1.R#range-difftime-date-refused": {
+   "class": "not-implemented",
+   "reason": "range() of time differences first with Dates: R 4.5.3's Summary.difftime rejects the mix (its error not fitted); refused rather than ranged as days (B)",
+   "sha256": "a2fdb86c025a257b9c0bed80a10776d4a3cb4879b4ddbeed290258b51bfe969b"
+  },
+  "rill-tests/dates/test_1.R#range-use-names-twice-refused": {
+   "class": "not-implemented",
+   "reason": "range() with use.names = given twice: R 4.5.3's c() reports the repeated formal argument; refused (B)",
+   "sha256": "01789fcd8fa27a14d981a3aba7b3321a2258db75998cce190151f1003c7db0b7"
+  },
+  "rill-tests/dates/test_1.R#date-strings-error-window-refused": {
+   "class": "not-implemented",
+   "reason": "text of a Date in the years just past the last one R writes: R 4.5.3 errors (invalid format '%d'); refused rather than written as missing (B)",
+   "sha256": "fdd6429a012d36c56f6daee7793950ab883fdec681421dd738fd0f1ac06d5626"
   },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
