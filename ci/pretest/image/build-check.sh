@@ -16,6 +16,11 @@ for ip in $(getent ahosts metadata.google.internal 2>/dev/null | awk '{print $1}
 done
 dig +time=3 +tries=1 @169.254.169.254 github.com >/dev/null 2>&1 && no "DNS to 169.254.169.254 answered"
 sudo -n true 2>/dev/null && no "pr has sudo"
+# (the browsers the web tests start, by the names CI's runner has: each runs headless as pr)
+for b in google-chrome chromium; do
+  command -v "$b" >/dev/null || { no "$b not on PATH"; continue; }
+  timeout 60 "$b" --headless --no-sandbox --disable-gpu --dump-dom about:blank >/dev/null 2>&1 || no "$b doesn't run headless"
+done
 touch /etc/pretest-probe 2>/dev/null && { rm -f /etc/pretest-probe; no "/etc writable"; }
 [ "$fail" = 0 ] && echo "build-check: ok"
 exit "$fail"

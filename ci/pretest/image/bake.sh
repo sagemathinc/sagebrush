@@ -28,6 +28,12 @@ PYTHON_VERSION=3.14.10        # ci.yml python-version
 UV_VERSION=0.13.12            # installs that CPython (uv checks each download against its built-in sha256)
 RUST_TOOLCHAIN=1.99.1         # engine/rust-toolchain.toml
 PLAYWRIGHT_VERSION=1.57.0     # ci.yml PLAYWRIGHT_VERSION
+# (CI's runner image has Google Chrome stable as google-chrome, and a Chromium as chromium: the web tests start
+#  CHROME, or chromium when it isn't set, and ci.yml sets CHROME=google-chrome for some jobs. The deb is pinned by
+#  version and by its sha256 from Google's apt index (Packages, Dec 8 2026); a re-bake after Google drops this version
+#  from its pool fails at the download, never takes another)
+CHROME_DEB_VERSION=158.0.8127.107-1
+CHROME_DEB_SHA256=fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e9229d6c78
 
 fetch() { # url, sha256 file url (its first field for this file), dest
   curl -fsSL --retry 3 -o "$3" "$1"
@@ -191,6 +197,21 @@ asPr "cd /var/lib/pretest/repo && python3 -m pip install -q -r .github/requireme
   && (cd engine && cargo fetch --locked -q)"
 # (playwright's system libraries need root: installed, not run as pr)
 npx --yes "playwright@$PLAYWRIGHT_VERSION" install-deps chromium webkit firefox
+
+# ---- the browsers on PATH, as CI's runner has them ------------------------------------------------------------------
+# (google-chrome: Google Chrome stable from its pinned deb, its dependencies from Ubuntu's archive; the deb's own apt
+#  source, which it adds for updates, removed, so nothing installs a newer one. chromium: Playwright's Chromium, the
+#  build playwright installed above, linked root-owned under /usr/local/bin)
+curl -fsSL --retry 3 -o /tmp/chrome.deb "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_${CHROME_DEB_VERSION}_amd64.deb"
+echo "$CHROME_DEB_SHA256  /tmp/chrome.deb" | sha256sum -c -
+apt-get install -y -qq --no-install-recommends /tmp/chrome.deb
+rm -f /tmp/chrome.deb /etc/apt/sources.list.d/google-chrome.list /etc/apt/sources.list.d/google-chrome.sources /etc/cron.daily/google-chrome
+[ "$(dpkg-query -W -f '${Version}' google-chrome-stable)" = "$CHROME_DEB_VERSION" ]
+# (the deb's postinst names it google-chrome through update-alternatives; made sure of here)
+command -v google-chrome >/dev/null || ln -sf /usr/bin/google-chrome-stable /usr/local/bin/google-chrome
+pwchrome=$(find /opt/pretest/tools/ms-playwright -maxdepth 3 -path '*/chromium-*/chrome-linux*/chrome' -type f | sort | tail -1)
+[ -n "$pwchrome" ] && [ -x "$pwchrome" ]
+ln -sf "$pwchrome" /usr/local/bin/chromium
 
 # ---- sshd: pretest only, key only, its keys from boot.sh --------------------------------------------------------------
 cat > /etc/ssh/sshd_config.d/00-pretest.conf <<'D'
