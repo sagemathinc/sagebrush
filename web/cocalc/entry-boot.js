@@ -10,6 +10,13 @@
 // The notebook is created with cocalcBlobs (the hub's origin) so CoCalc's pasted pictures show (#5333, #5859).
 // The connection to the project's host is one injected seam, `connect` (web/cocalc/connect.js by default): the real
 // conat client is a one-line swap there. A failure to open is said in the page's status as plain text, never thrown on.
+// Milestone M1 is read-only: the store is given a read-only view of the session (its caps.write false), so a save is
+// refused as "not saved: read-only here", never reported saved, until the write path (M2) turns ENTRY_WRITES on.
+// The tab's storage falls back to this page's memory where the browser refuses it (site data blocked): the landing
+// fragment still goes first, and the session lasts as long as the page.
+// Tests only: on a loopback page (127.0.0.1, localhost), never an entry's own origin (p-<k>.sagebrushusercontent.com or
+// .dev), a test may give the hub's fetch and the host connection as globalThis.__SAGEBRUSH_TEST_COCALC__ = {fetch,
+// connect} before the page script runs (web/test-cocalc-entry-page.mjs), as the preview mocks are bound to their hosts.
 import { openSession } from "./session.js";
 import { CocalcProjectStore } from "./store.js";
 import { isCocalcEntry, trustBar } from "./trust-bar.js";
@@ -17,6 +24,28 @@ import { connect as defaultConnect } from "./connect.js";
 
 /** CoCalc's site: the hub the session exchanges its code with, and where pasted pictures are served from. */
 export const COCALC_HUB = "https://cocalc.ai";
+/** Whether the entry saves to the project (milestone M2); until then the store sees a read-only session. */
+export const ENTRY_WRITES = false;
+
+const LOOPBACK = /^(127\.0\.0\.1|localhost|\[::1\])$/;
+// (the test seam, on a loopback page only)
+const testSeam = (win) => {
+  try { return LOOPBACK.test(win.location.hostname) ? win.__SAGEBRUSH_TEST_COCALC__ ?? null : null; } catch { return null; }
+};
+// (the tab's sessionStorage, or this page's memory where the browser refuses it: each call falls back on its own)
+export function tabStorage(win) {
+  const mem = new Map();
+  let s = null;
+  try { s = win.sessionStorage; s?.getItem("sb-cocalc-probe"); } catch { s = null; }
+  const use = (f, g) => { if (s) { try { return f(s); } catch { s = null; } } return g(); };
+  return {
+    getItem: (k) => use((x) => x.getItem(k), () => mem.get(k) ?? null),
+    setItem: (k, v) => use((x) => x.setItem(k, v), () => void mem.set(k, String(v))),
+    removeItem: (k) => use((x) => x.removeItem(k), () => void mem.delete(k)),
+  };
+}
+// (the session as the store sees it in M1: the same object, its caps.write false)
+const readOnlyView = (session) => Object.create(session, { caps: { value: Object.freeze({ ...(session.caps ?? {}), write: false }) } });
 
 /**
  * Step 1: the session started at once (its landing fragment read and removed synchronously, in this call), or null
@@ -27,9 +56,11 @@ export const COCALC_HUB = "https://cocalc.ai";
  */
 export function startCocalcEntry({ doc = globalThis.document, win = globalThis.window, connect = defaultConnect, hub = COCALC_HUB } = {}) {
   if (!isCocalcEntry(doc)) return null;
+  const seam = testSeam(win);
+  const fetch = typeof seam?.fetch === "function" ? seam.fetch : (...a) => win.fetch(...a);
   const ready = openSession({
-    hub, location: win.location, history: win.history, storage: win.sessionStorage,
-    fetch: (...a) => win.fetch(...a), channel: (name) => new win.BroadcastChannel(name), connect,
+    hub, location: win.location, history: win.history, storage: tabStorage(win),
+    fetch, channel: (name) => new win.BroadcastChannel(name), connect: typeof seam?.connect === "function" ? seam.connect : connect,
     openWindow: (url) => win.open(url, "_blank"),
   });
   // (handled by finishCocalcEntry; never an unhandled rejection while the page loads)
@@ -54,11 +85,20 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
   }
   // (a re-auth's landing tab: its code went to the waiting tab; the page closes this one)
   if (r.handedOff) return { handedOff: true };
-  const { files, session } = r;
-  const path = session.path;
-  const store = path ? createStore({ files, session, path }) : null;
-  const bar = trustBar({ session, store, root, doc, path, onDownload, onSignedOut });
-  if (store) await open(store, path);
-  else status("Open a notebook from CoCalc to see it here.");
-  return { files, session, store, bar };
+  try {
+    const { files, session } = r;
+    const path = session.path ?? "";
+    if (typeof path !== "string") throw new Error("the answer named no file");
+    const store = path ? createStore({ files, session: ENTRY_WRITES ? session : readOnlyView(session), path }) : null;
+    const bar = trustBar({ session, store, root, doc, path, onDownload, onSignedOut });
+    if (store) {
+      await open(store, path);
+      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back)
+      session.on("reconnected", () => { if (store.state === "refused") Promise.resolve(open(store, path)).catch(() => {}); });
+    } else status("Open a notebook from CoCalc to see it here.");
+    return { files, session, store, bar };
+  } catch (e) {
+    status(`Couldn't open this from CoCalc: ${String(e?.message ?? e).slice(0, 300)}. Open the notebook from CoCalc again.`);
+    return { failed: e };
+  }
 }

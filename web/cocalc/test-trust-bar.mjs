@@ -54,7 +54,9 @@ const store = (calls, { unsynced = false, pushFails = null, dirtyAfterClear = fa
 {
   ok(isCocalcEntry(fakeDoc(['meta[name="sagebrush-entry"][content="cocalc"]'])) && !isCocalcEntry(fakeDoc()), "isCocalcEntry: the entry's meta, and only it");
   const t = trustText("Lab 1", "Ada");
-  ok(t.startsWith("Files in CoCalc project Lab 1 · signed in as Ada. CoCalc can read these files; they are not end-to-end encrypted.") && t.includes(".local/share/sagebrush; anyone with access to this project can read it."), "the bar's text is plan §5's");
+  const tp = trustText("Lab 1", "Ada", { historyInProject: true });
+  ok(tp.startsWith("Files in CoCalc project Lab 1 · signed in as Ada. CoCalc can read these files; they are not end-to-end encrypted.") && tp.includes(".local/share/sagebrush; anyone with access to this project can read it."), "with the history kept in the project, the bar's text is plan §5's");
+  ok(t.startsWith("Files in CoCalc project Lab 1 · signed in as Ada.") && t.includes("in this browser on this computer, where anyone using this browser can read it; Sign out of Sagebrush deletes it.") && !t.includes(".local/share/sagebrush"), "until then it says the history is in this browser, never in the project");
 }
 {
   const doc = fakeDoc(), root = doc.createElement("div"), { s } = session();

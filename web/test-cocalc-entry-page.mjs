@@ -4,7 +4,10 @@
 //   - is cross-origin isolated (COOP/COEP from the entry's _headers) and says it is the entry (its meta tag);
 //   - is sent with frame-ancestors 'none' and X-Frame-Options DENY (a relative SB_DIST too), and the left-out pages
 //     aren't there (404);
-//   - runs Python (the engine and its worker under the entry's headers);
+//   - opens a project notebook through the entry's boot (web/cocalc/entry-boot.js) from a landing URL, the hub and the
+//     project's files given by the loopback test seam (__SAGEBRUSH_TEST_COCALC__, honoured on 127.0.0.1 only): the
+//     fragment goes, the trust bar names the project, and the notebook's own cell runs Python (the engine and its
+//     worker under the entry's headers);
 //   - and with the server gone, the service worker serves this page from its cache, with the entry's headers (its record of the
 //     page made the entry's), not the site's or none.
 // Build web/dist first (bun web/build.ts), then
@@ -69,19 +72,28 @@ try {
     throw new Error(`timeout after ${ms / 1000} s: ${expr}${seen === undefined ? "" : `; the page: ${JSON.stringify(seen).slice(0, 600)}`}`);
   };
 
-  at = "loading the page";
-  await send("Page.navigate", { url: base });
-  await until("window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready");
+  at = "loading the page from a landing URL";
+  // (the hub's exchange and the project's files, as the test seam gives them: one notebook, lab.ipynb, a Python cell)
+  await send("Page.enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const nb = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } },
+      cells: [{ id: "c1", cell_type: "code", source: "print(6 * 7)", metadata: {}, outputs: [], execution_count: null }] });
+    const bytes = new TextEncoder().encode(nb), version = { size: bytes.length, mtime_ns: "1", ino: 1 };
+    globalThis.__SAGEBRUSH_TEST_COCALC__ = {
+      fetch: async () => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
+        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
+      connect: () => ({ close() {}, versions: async (ps) => ps.map((path) => ({ path, ...version })), read: async () => ({ bytes, version, sha256: "s1" }), list: async () => ({ entries: [] }) }),
+    };
+  })();` });
+  await send("Page.navigate", { url: `${base}#code=ENTRYTEST&project=6a1d2c3b-0000-4000-8000-000000000001&path=lab.ipynb` });
+  const kernelState = "({ uid: sagebrush.kernel?.uid, ready: sagebrush.kernel?.ready, cells: sagebrush.notebook?.cells().length, status: document.querySelector('#status')?.textContent })";
+  // (a cold engine start on the runner is what takes the time)
+  await until("window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000, kernelState);
   ok((await ev("globalThis.crossOriginIsolated")) === true, "the page is cross-origin isolated");
   ok((await ev(`document.querySelector('meta[name="sagebrush-entry"]')?.content`)) === "cocalc", "…and says it is the entry");
+  ok((await ev("location.hash")) === "" && /Files in CoCalc project Entry test · signed in as Tester\./.test(await ev("document.querySelector('.sb-trust-bar')?.textContent ?? ''")), "the landing fragment gone, the trust bar naming the project");
 
   at = "running Python";
-  const k = await ev("sagebrush.kernel.uid");
-  await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
-  const kernelState = "({ uid: sagebrush.kernel?.uid, ready: sagebrush.kernel?.ready, cells: sagebrush.notebook?.cells().length })";
-  // (the new notebook's kernel, ready before anything runs: a cold engine start on the runner is what takes the time)
-  await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 120000, kernelState);
-  await ev(`(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[0], "print(6 * 7)"); return true; })()`);
   await ev(`(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()`);
   await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 240000,
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);

@@ -8,7 +8,7 @@
 // branch before the page's own first notebook, and no share-link handling on the entry.
 //   bun web/cocalc/test-entry-boot.mjs
 import { readFileSync } from "node:fs";
-import { COCALC_HUB, finishCocalcEntry, startCocalcEntry } from "./entry-boot.js";
+import { COCALC_HUB, ENTRY_WRITES, finishCocalcEntry, startCocalcEntry, tabStorage } from "./entry-boot.js";
 import { connect as noConnect } from "./connect.js";
 import { fakeSession } from "./fake-session.js";
 
@@ -123,6 +123,64 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   e.store?.close?.();
 }
 
+// the review's findings (Codex round 1 at 3a10bdc7)
+{
+  // (1) read-only in M1: the store refuses a save as read-only, never reports it saved
+  const w = fakeWin();
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, open: async (store) => { await store.load(); } });
+  const saved = await e.store.save({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "100+9" }] }).then(() => "saved", (x) => x.message);
+  ok(ENTRY_WRITES === false && e.store.state === "readOnly" && saved === "not saved: read-only here" && !w.project.calls.writeIfUnchanged, `M1: the store sees a read-only session; a save is refused as read-only (${saved}), nothing written`);
+  e.store.close?.();
+}
+{
+  // (3) the browser refusing storage: the fragment still goes first, and the session opens in this page's memory
+  const w = fakeWin();
+  Object.defineProperty(w, "sessionStorage", { get() { throw Object.assign(new Error("denied"), { name: "SecurityError" }); } });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const entry = startCocalcEntry({ doc, win: w, connect: w.connect });
+  ok(w.location.hash === "" && w.log[0] === "replaceState", "storage refused: the landing fragment still removed at once");
+  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { await store.load(); } });
+  ok(e.session?.projectId === PROJECT && e.store?.path === "hw/lab1.ipynb", "…and the session opens in memory, the file read");
+  const ts = tabStorage({ get sessionStorage() { throw new Error("denied"); } });
+  ts.setItem("k", "v");
+  ok(ts.getItem("k") === "v" && (ts.removeItem("k"), ts.getItem("k") === null), "tabStorage: this page's memory where sessionStorage is refused");
+  e.store?.close?.();
+}
+{
+  // (4) a file not read because the sign-in had lapsed is read again once reconnected
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const opened = [];
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, open: async (store) => { opened.push(await store.load()); } });
+  ok(e.store.state === "refused" && opened.length === 1, "the first read refused (a lapsed sign-in): the store's refusal", e.store.state);
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && opened.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opened.length === 2 && opened[1]?.cells?.[0]?.code === "# Lab 1", "reconnected: the file read again and shown", opened.length);
+  e.store.close?.();
+}
+{
+  // (9) a malformed answer (a path that isn't a string): said in the status, never thrown
+  const w = fakeWin();
+  const real = w.fetch;
+  w.fetch = async (...a) => { const r = await real(...a); const body = await r.json(); return { ok: true, status: 200, json: async () => ({ ...body, path: 7 }) }; };
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, status: (t) => statuses.push(t), open: async () => {} });
+  ok(e.failed && /^Couldn't open this from CoCalc: /.test(statuses[0] ?? ""), "a path that isn't a string: said in the status, no throw", statuses);
+}
+{
+  // (the test seam: used on a loopback page only, never on another host)
+  const seam = { fetch: async () => ({ ok: true, status: 200, json: async () => ({ token: "t", exp: Date.now() + 900_000, sid: "s", project: { id: PROJECT, title: "T" }, account: { account_id: "a", name: "N" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "" }) }), connect: () => ({ close() {} }) };
+  const loop = fakeWin(); loop.location.hostname = "127.0.0.1"; loop.__SAGEBRUSH_TEST_COCALC__ = seam;
+  const r1 = await startCocalcEntry({ doc: fakeDoc(true), win: loop, connect: loop.connect }).ready;
+  ok(r1.session?.project?.title === "T" && !loop.log.some((x) => x.startsWith("fetch")), "on a loopback page the test seam's hub answers");
+  const away = fakeWin(); away.location.hostname = "p-abc.sagebrushusercontent.com"; away.__SAGEBRUSH_TEST_COCALC__ = seam;
+  const r2 = await startCocalcEntry({ doc: fakeDoc(true), win: away, connect: away.connect }).ready;
+  ok(r2.session?.project?.title === "Lab <1>" && away.log.includes("fetch /api/sagebrush/exchange"), "on an entry's own host the seam is ignored: the real hub is asked");
+}
+
 // index.html wires it so
 {
   const src = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -131,6 +189,9 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
   ok(/  if \(ENTRY\) \{[\s\S]{0,600}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
+  ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
+  ok(/onSignedOut: \(\) => location\.reload\(\)/.test(src), "…loads the page again after sign-out, so the project's notebook is no longer shown");
+  ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
 }
 
 await settle();

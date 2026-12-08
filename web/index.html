@@ -799,6 +799,8 @@ import { startCocalcEntry, finishCocalcEntry } from "./cocalc/entry-boot.js";
 // (the per-project CoCalc entry only: its session starts now, its landing fragment read and removed before anything
 // below reads location.hash; null elsewhere, so sagebrush.space's own boot is unchanged: web/cocalc/entry-boot.js)
 const ENTRY = startCocalcEntry();
+// (its trust bar, once shown: told which document the page shows, so Open in CoCalc matches it)
+let entryBar = null;
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 import { tauri } from "./tauri-ipc.ts";
 import { takeHandoff } from "./workspace/pair-handoff.ts";
@@ -2630,6 +2632,8 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   const attachP = nb.attach(store);
   attaching = { id, done: attachP.then(() => {}, () => {}) };
   const doc = await attachP;
+  // (the CoCalc entry's trust bar follows the document shown: a project file's link, else the project's)
+  entryBar?.setPath(kind === "cocalc" ? id.slice("cocalc:".length) : "");
   // Attach has made the cells; their rectangles below force the first
   // layout.  Selection is restored before scroll (select may reveal a cell);
   // restoreAnchor then keeps the top cell fixed while late math and pictures
@@ -6151,14 +6155,14 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   const qs = new URLSearchParams(location.search), remote = qs.get("open");
   let opened = false, resumed = null;
   // ?resume=notebook&at=version: TimeTravel's Resume from here
-  if (qs.has("resume")) {
+  if (!ENTRY && qs.has("resume")) {
     try {
       resumed = await resumeFrom(qs.get("resume"), qs.get("at"));
       opened = true;
     } catch (err) { statusEl.textContent = `could not resume: ${err.message ?? err}`; }
     history.replaceState(null, "", location.pathname + flagQuery);
   }
-  if (remote && !opened) {
+  if (!ENTRY && remote && !opened) {
     try {
       // (the bytes of a URL, the status line counting them)
       const fetchBytes = async (url, label) => {
@@ -6214,8 +6218,11 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     //  page; never the browser's workspace notebooks: web/cocalc/entry-boot.js)
     const barRoot = document.createElement("div");
     document.body.prepend(barRoot);
-    const e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; } });
+    // (signed out: the page is loaded again, with no session it opens nothing and says so, so the project's notebook
+    //  is no longer shown in this tab)
+    const e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: () => location.reload() });
     if (e.handedOff) window.close();
+    entryBar = e.bar ?? null;
   }
   else if (LOCAL) {
     // (the file's path follows a rename, localRenameSoon: every read and write after it goes to the new name)

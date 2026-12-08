@@ -20,11 +20,16 @@ import { Drafts, idbKv } from "./drafts.js";
 /** Whether this page is the per-project CoCalc entry. */
 export const isCocalcEntry = (doc = globalThis.document) => !!doc?.querySelector?.('meta[name="sagebrush-entry"][content="cocalc"]');
 
-/** The bar's statement (plan §5), with the project's title and the account's name as given. */
-export const trustText = (title, name) =>
+/** The bar's statement (plan §5), with the project's title and the account's name as given. Where the edit history is
+ *  kept is said as it is: in this browser until the history is kept in the project (`historyInProject`, the plan's
+ *  wording then), so the bar never says the project holds what it doesn't yet. */
+export const trustText = (title, name, { historyInProject = false } = {}) =>
   `Files in CoCalc project ${title} · signed in as ${name}. CoCalc can read these files; they are not end-to-end encrypted. ` +
-  "Sagebrush keeps this notebook's edit history, including deleted text and what you ran, in the project's hidden folder " +
-  ".local/share/sagebrush; anyone with access to this project can read it.";
+  (historyInProject
+    ? "Sagebrush keeps this notebook's edit history, including deleted text and what you ran, in the project's hidden folder " +
+      ".local/share/sagebrush; anyone with access to this project can read it."
+    : "Sagebrush keeps this notebook's edit history, including deleted text and what you ran, in this browser on this " +
+      "computer, where anyone using this browser can read it; Sign out of Sagebrush deletes it.");
 
 // (a lapsed sign-in, by the wire's reason: what it means here, and whether Reconnect can help; any other reason, or
 //  none, is taken as an ended sign-in. An archived project comes as ARCHIVED, or as the service's PROJECT_ARCHIVED)
@@ -69,13 +74,13 @@ const fault = (code, message) => Object.assign(new Error(message), { code });
  * createElement); o.path the open file's path in the project (for Open in CoCalc); o.onSignedOut() once signed out
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {} }) {
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, historyInProject = false }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
   el.setAttribute?.("aria-label", "Sagebrush in CoCalc");
   const text = doc.createElement("span");
-  text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""));
+  text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject });
   const open = doc.createElement("a");
   open.textContent = "Open in CoCalc";
   open.href = session.cocalcUrl(path);
@@ -197,6 +202,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
 
   return {
     el,
+    /** The page's current document: its project path (Open in CoCalc goes to that file), or "" for a document not
+     *  from the project (Open in CoCalc goes to the project). */
+    setPath(p) { open.href = session.cocalcUrl(typeof p === "string" ? p : ""); },
     destroy() { gone = true; for (const off of offs) off?.(); el.remove?.(); },
   };
 }
