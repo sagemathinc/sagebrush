@@ -116,7 +116,11 @@ out of precision in all of them still leaves a usable U.
 - **When it runs:** the shape above, with every entry of the column wider
   than 32 bits a row and 128 bits in all. A zero or narrow entry gives rows
   the stages would only pass over: on an already reduced basis such as
-  [I | (0, ..., 0, 2^256)] the stages cost work the rungs don't. Below 32 bits a row (80 rows of 216 bits, 60
+  [I | (0, ..., 0, 2^256)] the stages cost work the rungs don't. And only
+  with no work limit set (the default): a limit is set against the direct
+  reduction's cost, and feeding can cost a little more on rows it doesn't
+  speed up ([I_6 | (2^256, ..., 2^256)]: 920,986 units against 915,994),
+  so with a limit the reduction runs as it did without feeding. Below 32 bits a row (80 rows of 216 bits, 60
   rows of 150) the stages cost up to 2.7 times the direct reduction.
 - **The step:** 24 to 64 bits are within a few percent of each other on
   101 and 151 rows. On 201 rows, half the stages run out of the rungs'
