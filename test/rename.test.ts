@@ -571,7 +571,7 @@ test("Sage var() with a string the text scan cannot read (raw, escaped, triple-q
     assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", c]), "x", t3, "sage", "\u02b9"), null, c);
   assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", 's = """\n% done"""\nprint(var(r\'x\'))', "print(x)"]), "x", t3, "sage", "\u02b9"), null);
   for (const c of ["def show():\n    match str:\n        case var:\n            return var(r'x')\nprint(show(), x)", "def show():\n    try:\n        raise ValueError\n    except ValueError as var:\n        return var(r'x')\nprint(show(), x)"])
-    assert.ok(renameRedefinitions(cellsOf(["x=1", "x=2", c]), "x", t3, "sage", "\u02b9")?.get("c2")?.endsWith("x\u02b92)"), c);
+    assert.ok(renameRedefinitions(cellsOf(["x=1", "x=2", c]), "x", new Set(t3), "sage", "\u02b9")?.get("c2")?.endsWith("x\u02b92)"), c);
   // (a plain var('x') in a reading cell refuses, as before; var() of another name, in any spelling, does not)
   assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('x'), x)"]), "x", taken, "sage", "ʹ"), null);
   assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var(r'y'), x)"]), "x", new Set([...taken, "y"]), "sage", "ʹ"), null);

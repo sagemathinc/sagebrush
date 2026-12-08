@@ -1577,7 +1577,7 @@ function renameVar(source: string, name: string, to: string, before: string): st
 // tuple of strings, a `name=` keyword), any other argument (an f-string, an expression, a variable, `*args`) taken as
 // naming it; a call that names it, or that the scan reads as naming it, other than as one plain quoted string the scan
 // reads exactly (TESTS review and Codex round 1 of #6380). `text` is the parsed source (for each call's own text).
-function varCallsHidden(tree: any, name: string, text: string): boolean {
+function varCallsHidden(tree: any, name: string, text: string, scanned: number): boolean {
   const lines = text.split("\n");
   const source = (x: any) => x.lineno === x.end_lineno ? byteSlice(lines[x.lineno - 1] ?? "", x.col_offset, x.end_col_offset)
     : [byteSlice(lines[x.lineno - 1] ?? "", x.col_offset), ...lines.slice(x.lineno, x.end_lineno - 1), byteSlice(lines[x.end_lineno - 1] ?? "", 0, x.end_col_offset)].join("\n");
@@ -1597,13 +1597,25 @@ function varCallsHidden(tree: any, name: string, text: string): boolean {
       if (x._type === "Name" && x.id === "var" && x.ctx?._type !== "Load") bound = true;
       if (["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(x._type) && x.name === "var") bound = true;
       if (x._type === "alias" && (x.asname ?? x.name) === "var") bound = true;
+      // (a match capture and an except alias bind it too; Codex round 2 on #6380)
+      if (((x._type === "MatchAs" || x._type === "MatchStar") && x.name === "var") || (x._type === "MatchMapping" && x.rest === "var")) bound = true;
+      if (x._type === "ExceptHandler" && x.name === "var") bound = true;
       if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(x._type)) return;
+      // (a comprehension's variables are its own: only a `:=` in it binds the function's)
+      if (["ListComp", "SetComp", "DictComp", "GeneratorExp"].includes(x._type)) return walrus(x);
       for (const k of Object.keys(x)) if (k !== "_type") scan(x[k]);
+    };
+    const walrus = (x: any): void => {
+      if (!x || typeof x !== "object") return;
+      if (Array.isArray(x)) return x.forEach(walrus);
+      if (x._type === "NamedExpr" && x.target?.id === "var") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(x._type)) return;
+      for (const k of Object.keys(x)) if (k !== "_type") walrus(x[k]);
     };
     scan(fn._type === "Lambda" ? [fn.body] : fn.body);
     return bound && !glob;
   };
-  let hidden = false;
+  let hidden = false, plainNaming = 0;
   const visit = (x: any): void => {
     if (hidden || !x || typeof x !== "object") return;
     if (Array.isArray(x)) return x.forEach(visit);
@@ -1616,13 +1628,18 @@ function varCallsHidden(tree: any, name: string, text: string): boolean {
       const args = [...(x.args ?? []), ...(x.keywords ?? []).filter((k: any) => k.arg === "name" || k.arg == null).map((k: any) => (k.arg == null ? { _type: "Starred" } : k.value))];
       const read = args.map(strings);
       const names = read.some((r) => r === null) || read.some((r) => r!.some((v) => v.split(/[\s,]+/).includes(name)));
-      const plain = x.args?.length >= 1 && /^(['"])[^'"\\\n]*\1$/.test(source(x.args[0])) && read.every((r) => r !== null) && x.args.length === 1 && !(x.keywords ?? []).some((k: any) => k.arg === "name" || k.arg == null);
+      // (plain: the call as written is `var('...'` with that one string, as the scan reads it: not `var(('x'))`,
+      // `(var)('x')`; Codex round 2 on #6380)
+      const plain = x.args?.length === 1 && read.every((r) => r !== null) && !(x.keywords ?? []).some((k: any) => k.arg === "name" || k.arg == null) && /^var\s*\(\s*(['"])[^'"\\\n]*\1\s*[,)]/.test(source(x));
       if (!plain && (names || varCalls(source(x), name).length > 0)) { hidden = true; return; }
+      if (plain && names) plainNaming++;
     }
     for (const k of Object.keys(x)) if (k !== "_type") visit(x[k]);
   };
   visit(tree.body);
-  return hidden;
+  // (and the plain calls naming it are the ones the scan finds: not one inside an f-string, which the scan reads as a
+  // string, Codex round 2 on #6380)
+  return hidden || plainNaming !== scanned;
 }
 
 // The positions of Sage code's `var('... name ...')` calls (outside strings and comments).
@@ -1746,11 +1763,19 @@ const isStmt = (n: any) => STATEMENTS.has(n._type);
 function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: Set<string> = new Set()): boolean {
   if (mode !== "python" && mode !== "sage") return false;
   let tree: any;
-  // (line magics masked, as the rewrite masks them: a cell with one is read too, Codex round 1 on #6380)
-  const masked = maskMagics(code, null) ?? code;
-  const parsed = mode === "sage" ? preparse(masked) : masked;
+  // (line magics masked, as the rewrite masks them: a cell with one is read too, Codex round 1 on #6380; only when the
+  // cell does not parse as written: a `%` line inside a string is the string's, Codex round 2)
+  const pre = (c: string) => (mode === "sage" ? preparse(c) : c);
+  let parsed = pre(code);
   try {
-    tree = parse(parsed, "exec");
+    try {
+      tree = parse(parsed, "exec");
+    } catch (e) {
+      const masked = maskMagics(code, null);
+      if (masked === null || masked === code) throw e;
+      parsed = pre(masked);
+      tree = parse(parsed, "exec");
+    }
   } catch {
     return false;
   }
@@ -1853,7 +1878,7 @@ function renameUnsafe(code: string, name: string, mode: Mode, reached = true, ta
     // (a var() call naming it in a string the text scan cannot read (r'x', '\170', '''x''', '' 'x'): its string read
     // from the tree, as Python reads it; more such calls than the scan found are calls it would leave to bind the
     // name itself, #5629 1)
-    if (varCallsHidden(tree, name, parsed)) return true;
+    if (varCallsHidden(tree, name, parsed, varCalls(code, name).length)) return true;
   }
   return false;
 }
