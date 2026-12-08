@@ -7152,15 +7152,20 @@ function concat(arrs: NDArray[], axis: number): NDArray {
     let outer = 1;
     for (let d = 0; d < ax; d++) outer *= shape[d];
     const od = out.data as any;
+    // (float32's short blocks by their bits: a float32 read as a number would quiet a signaling NaN, which set()
+    // and NumPy copy as they are)
+    const bits = (d: any): any => (d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d);
+    const odBits = bits(od), adBits = arrs.map((a) => bits(a.data));
     let dst = 0;
     for (let o = 0; o < outer; o++)
-      for (const a of arrs) {
+      for (let j = 0; j < arrs.length; j++) {
+        const a = arrs[j];
         const chunk = a.shape[ax] * inner, from = a.offset + o * chunk;
         // (a short block element by element: a typed-array view per block costs more than its copy)
         if (chunk >= 32) od.set((a.data as any).subarray(from, from + chunk), dst);
         else {
-          const ad = a.data as any;
-          for (let k = 0; k < chunk; k++) od[dst + k] = ad[from + k];
+          const ad = adBits[j];
+          for (let k = 0; k < chunk; k++) odBits[dst + k] = ad[from + k];
         }
         dst += chunk;
       }

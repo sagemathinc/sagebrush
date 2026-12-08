@@ -31,3 +31,15 @@ bb = np.frombuffer(bytes([0, 2, 255, 1]), dtype=np.bool_); cb = np.concatenate((
 # tall and narrow: one-element blocks; and a C-ordered rank-3 along its last axis
 print(np.concatenate((np.zeros((7, 1)), np.ones((7, 1))), axis=1).tolist())
 print(np.concatenate([c, c[:, :, :1], c[:, :, 2:]], axis=2).tolist())
+# short blocks copied as they are: float32 signaling NaNs (1- and 31-element blocks) keep their bits, as float64's
+sn32 = np.frombuffer(bytes.fromhex("0100807f"), dtype=np.float32)
+print(np.concatenate((sn32, sn32)).tobytes().hex())
+sn31 = np.frombuffer(bytes.fromhex("0100807f") * 31, dtype=np.float32)
+print(np.concatenate((sn31, sn31)).tobytes().hex() == (bytes.fromhex("0100807f") * 62).hex())
+sn64 = np.frombuffer(bytes.fromhex("010000000000f07f"), dtype=np.float64)
+print(np.concatenate((sn64, sn64)).tobytes().hex())
+sn2 = np.frombuffer(bytes.fromhex("0100807f") * 6, dtype=np.float32).reshape(2, 3)
+print(np.concatenate((sn2, sn2), axis=1).tobytes().hex() == (bytes.fromhex("0100807f") * 12).hex())
+# rank 3, every input C-contiguous, along the last axis: the block copy itself
+r3 = np.concatenate((np.arange(36.).reshape(3, 3, 4)[1:], np.arange(18.).reshape(3, 3, 2)[1:]), axis=2)
+print(r3.shape, r3.tolist())
