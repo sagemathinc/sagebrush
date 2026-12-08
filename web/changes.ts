@@ -86,8 +86,18 @@ const tagChip = (t: string, v: View) => {
   return `<a class="chip tag" href="${esc(href({ ...v, tags: [...v.tags, t] }))}" title="Only changes tagged ${esc(t)}">${esc(t)}</a>`;
 };
 
-/** The id of a deploy's section, for links back to it. */
-const anchor = (d: Deploy) => `d${d.n}-${d.env}`;
+/** Each deploy's section id, for links back to it: its release, where it went and when (a redeploy of the same
+ * release is its own deploy), unique on the page (a second deploy of the same instant gets -2, and so on). */
+function anchors(deploys: Deploy[]): Map<Deploy, string> {
+  const out = new Map<Deploy, string>(), seen = new Map<string, number>();
+  for (const d of deploys) {
+    const base = `d${d.n}-${d.env}-${d.at.slice(0, 19).replace(/[-:]/g, "")}`;
+    const k = (seen.get(base) ?? 0) + 1;
+    seen.set(base, k);
+    out.set(d, k === 1 ? base : `${base}-${k}`);
+  }
+  return out;
+}
 
 const num = (p: DeployPr) => `<a class=num href="${esc(p.url)}">#${p.number}</a>`;
 
@@ -109,6 +119,8 @@ export function changesPage(deploys: Deploy[] | null, v: View = ALL): string {
   for (const t of v.tags) if (!used.includes(t)) used.push(t);
   const filters = used.length ? `<nav class=filters aria-label="Filter by tag">${used.map((t) => tagChip(t, v)).join("")}${v.tags.length ? ` <a class=clear href="${esc(href({ ...v, tags: [] }))}">Show all</a>` : ""}</nav>` : "";
   let shown = 0;
+  const ids = anchors(all);
+  const anchor = (d: Deploy) => ids.get(d)!;
   const sections = all.map((d) => {
     const prs = d.prs.filter((p) => matches(p, v));
     if (v.tags.length && !prs.length) return "";

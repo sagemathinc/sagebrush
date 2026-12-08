@@ -48,20 +48,22 @@ const isN = (x: unknown): x is number => typeof x === "number" && Number.isSafeI
 export const TAGS = ["python", "numpy", "scipy", "pandas", "plotting", "sage", "magma", "matlab", "r", "latex", "notebooks",
   "editor", "boards", "files", "terminal", "cli", "agents", "gpu", "accounts", "sharing", "performance", "fix", "new", "docs", "internal"];
 
-// (the writer's caps, in characters: a note past them isn't one it writes)
+// (the writer's caps, counted as it counts them (JavaScript string length): a note past them isn't one it writes; and
+// the writer's fallback headlines, the only notes it writes with an empty summary)
 const HEADLINE_CHARS = 100, SUMMARY_CHARS = 450;
+const FALLBACKS = ["Internal change", "Internal update", "Maintenance", "Update"];
 
 /** A note, or null when there is none yet or it isn't one the writer would write (then the pull request is shown as
- * its note to come, never cut or mended): a headline; a summary (empty only for an internal note); 1-4 different tags
+ * its note to come, never cut or mended): a headline; a summary (empty only for the writer's fallback); 1-4 different tags
  * from the fixed list; "internal" among them exactly when the audience is internal. */
 function parseNote(o: Record<string, unknown>): ChangeNote | null {
   const { headline, summary, tags, audience } = o;
-  if (typeof headline !== "string" || !headline.trim() || [...headline].length > HEADLINE_CHARS) return null;
-  if (typeof summary !== "string" || [...summary].length > SUMMARY_CHARS) return null;
+  if (typeof headline !== "string" || !headline.trim() || headline.length > HEADLINE_CHARS) return null;
+  if (typeof summary !== "string" || summary.length > SUMMARY_CHARS) return null;
   if (audience !== "user" && audience !== "internal") return null;
   if (!Array.isArray(tags) || !tags.length || tags.length > 4 || !tags.every((t) => typeof t === "string" && TAGS.includes(t)) || new Set(tags).size !== tags.length) return null;
   if ((audience === "internal") !== tags.includes("internal")) return null;
-  if (audience === "user" && !summary.trim()) return null;
+  if (!summary.trim() && !(audience === "internal" && FALLBACKS.includes(headline))) return null;
   return { headline: headline.trim(), summary: summary.trim(), tags: tags as string[], audience };
 }
 

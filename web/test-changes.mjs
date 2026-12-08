@@ -35,8 +35,9 @@ ok(notes.map((p) => p.note === null).join() === "true,true,true,true,true,false"
 // (a note its writer wouldn't write is its note to come, never mended or cut)
 const strict = parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 6, [pr(31, "Blank summary", undefined, { summary: " " }), pr(32, "User tagged internal", undefined, { tags: ["internal", "fix"] }),
   pr(33, "Internal untagged", undefined, { audience: "internal", tags: ["fix"] }), pr(34, "Unknown tag", undefined, { tags: ["fancy"] }), pr(35, "Repeated", undefined, { tags: ["fix", "fix"] }),
-  pr(36, "x".repeat(99) + "\u{1F600}"), pr(37, "x".repeat(100) + "\u{1F600}"), pr(38, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" })])]))[0].prs;
-ok(strict.map((p) => p.note === null).join() === "true,true,true,true,true,false,true,false", "blank user summary, internal tag on a user note or missing on an internal one, an unknown or repeated tag, a headline over 100 characters: none: " + JSON.stringify(strict.map((p) => p.note === null)));
+  pr(36, "x".repeat(98) + "\u{1F600}"), pr(37, "x".repeat(99) + "\u{1F600}"), pr(38, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" }),
+  pr(39, "Build tidy-up", undefined, { summary: "", tags: ["internal"], audience: "internal" })])]))[0].prs;
+ok(strict.map((p) => p.note === null).join() === "true,true,true,true,true,false,true,false,true", "blank user summary, internal tag on a user note or missing on an internal one, an unknown or repeated tag, a headline over 100 (counted as the writer counts, an emoji 2), an empty summary off the writer's fallback: none: " + JSON.stringify(strict.map((p) => p.note === null)));
 ok(strict[5].note.headline.endsWith("\u{1F600}"), "a headline at the cap with an emoji: whole, never split");
 ok(!JSON.stringify(notes).includes("Internal title"), "a pull request's title, if the file has one, is never kept");
 ok(parseDeploys({ ...good, format: "other" }) === null && parseDeploys(null) === null && parseDeploys([]) === null && parseDeploys({ format: "sagebrush-deploys-1" }) === null, "another format, or none, is no list");
@@ -90,7 +91,13 @@ const mixed = file([deploy("2026-12-08T12:00:00.000Z", A, 20, [pr(11, "Plot a su
 const md = parseDeploys(mixed);
 const all = changesPage(md);
 ok(all.includes("<strong>Plot a surface</strong>") && all.includes("<strong>Faster numpy sums</strong>") && !all.includes("Build tidy-up"), "the notes for users listed; internal ones not");
-ok(all.includes('<p class=more>and <a href="/changes?internal=1#d20-prod">2 internal changes</a></p>') && all.includes('and <a href="/changes?internal=1#d19-prod">1 internal change</a>') && all.includes('<section class=dep id="d19-prod">'), "…folded as \"and N internal changes\", a link that lists them, opening at that deploy");
+ok(all.includes('<p class=more>and <a href="/changes?internal=1#d20-prod-20261208T120000">2 internal changes</a></p>') && all.includes('and <a href="/changes?internal=1#d19-prod-20261207T120000">1 internal change</a>') && all.includes('<section class=dep id="d19-prod-20261207T120000">'), "…folded as \"and N internal changes\", a link that lists them, opening at that deploy");
+// (a redeploy of the same release: its own section id, so the older deploy's fold opens the older deploy)
+const redeploy = changesPage(parseDeploys(file([deploy("2026-12-08T10:00:00.000Z", A, 80, [], { previous_core: A }), deploy("2026-12-08T09:00:00.000Z", A, 80, [pr(41, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" })], { previous_core: B })])));
+const ids = [...redeploy.matchAll(/<section class=dep id="([^"]+)">/g)].map((m) => m[1]);
+ok(ids.length === 2 && new Set(ids).size === 2 && redeploy.includes(`href="/changes?internal=1#${ids[1]}"`), "a redeploy of release 80: two sections, two ids, the fold linking to the 09:00 one: " + JSON.stringify(ids));
+const twins = changesPage(parseDeploys(file([deploy("2026-12-08T09:00:00.000Z", A, 81, []), deploy("2026-12-08T09:00:00.000Z", A, 81, [])])));
+ok(new Set([...twins.matchAll(/<section class=dep id="([^"]+)">/g)].map((m) => m[1])).size === 2, "even two deploys of the same release at the same instant: two ids");
 const intTag = changesPage(md, { tags: ["internal"], internal: false });
 ok(!intTag.includes("Show internal changes") && !intTag.includes("Hide internal changes") && !changesPage(md, { tags: ["internal"], internal: true }).includes("internal changes</a>") && intTag.includes("<strong>Build tidy-up</strong>"), "?tag=internal: its changes listed, and no internal toggle that would change nothing");
 const eight = { tags: ["sage", "new", "fix", "files", "docs", "r", "cli", "gpu"], internal: false };
