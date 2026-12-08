@@ -96,7 +96,18 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
     const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
     if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
   }
-  if (closers) tries.push(body + closers);
+  if (closers) {
+    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
+    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
+    const ind = indent(lastText);
+    for (const more of ["", " 0"]) {
+      const c = openBrackets(body + more);
+      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+    }
+  }
+  // (an f-string's replacement field left open: `x = f"{1 +`)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
   if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
