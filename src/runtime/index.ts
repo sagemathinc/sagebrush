@@ -464,17 +464,25 @@ export function localsDict(names: string[], values: any[]): Obj.PyDict {
 // The namespace exec/eval code runs in: explicit globals (and locals), or
 // the caller's module plus, inside a function, a snapshot of its locals.
 function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: { v: any; src: any }, fn = "exec"): any {
-  // (as CPython's: the globals checked first, then exec's closure, then the locals, each in its builtin's words)
-  if (globals !== undefined && globals !== null && !(globals instanceof Obj.PyDict)) raise(T.TypeError, fn === "eval" ? "globals must be a real dict; try eval(expr, {}, mapping)" : `exec() globals must be a dict, not ${typeName(globals)}`);
+  // (as CPython's, each in its builtin's order and words: eval's locals, then its globals (a mapping that isn't a dict
+  // told to use the locals); exec's globals, then its locals; then the globals' __builtins__, and exec's closure)
+  const given = (x: any) => x !== undefined && x !== null;
+  const mapping = (x: any) => x instanceof Obj.PyDict || Ty.lookupDunder(x, "__getitem__") !== undefined;
+  if (fn === "eval") {
+    if (given(locals) && !mapping(locals)) raise(T.TypeError, "locals must be a mapping");
+    if (given(globals) && !(globals instanceof Obj.PyDict)) raise(T.TypeError, mapping(globals) ? "globals must be a real dict; try eval(expr, {}, mapping)" : "globals must be a dict");
+  } else {
+    if (given(globals) && !(globals instanceof Obj.PyDict)) raise(T.TypeError, `exec() globals must be a dict, not ${typeName(globals)}`);
+    if (given(locals) && !mapping(locals)) raise(T.TypeError, `locals must be a mapping or None, not ${typeName(locals)}`);
+  }
+  // (as CPython's exec/eval: the builtins module's dict, not the module)
+  // (the calling code's builtins, CPython's frame builtins, CORR-6C9-2)
+  if (given(globals) && Obj.dictGet(globals, "__builtins__") === undefined) Obj.dictSet(globals, "__builtins__", M.builtinsObject(bl));
   // (a closure, only for a code object with free variables, which none here has: CPython's two refusals)
   if (closure !== undefined && closure.v !== undefined && closure.v !== null) raise(T.TypeError, closure.src instanceof CodeObject ? "cannot use a closure with this code object" : "closure can only be used when source is a code object");
-  if (locals !== undefined && locals !== null && !(locals instanceof Obj.PyDict) && Ty.lookupDunder(locals, "__getitem__") === undefined) raise(T.TypeError, fn === "eval" ? "locals must be a mapping" : `locals must be a mapping or None, not ${typeName(locals)}`);
   // (the caller's locals, made only when used: the compiler passes a function for them)
   if (typeof callerLocals === "function") callerLocals = globals !== undefined && globals !== null ? null : callerLocals();
   if (globals !== undefined && globals !== null) {
-    // (as CPython's exec/eval: the builtins module's dict, not the module)
-    // (the calling code's builtins, CPython's frame builtins, CORR-6C9-2)
-    if (Obj.dictGet(globals, "__builtins__") === undefined) Obj.dictSet(globals, "__builtins__", M.builtinsObject(bl));
     const ns = Obj.namespaceOf(globals);
     if (locals !== undefined && locals !== null && locals !== globals) return layered(localsNamespace(locals), ns);
     // (a dict subclass as both: its own methods for the names, as locals,
@@ -634,11 +642,17 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
   return null;
 }
+// (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
+// compiled to exec runs as exec would, None its value)
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
-  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) return execIn(src, globals, locals, g, callerLocals, bl);
+  const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval"), "eval", filename, { sage });
+  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
+    M.loader.exec(text, ns, src.mode, filename, { sage });
+    return null;
+  }
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
   const [text] = sourceOf(src, "compile");
@@ -1014,29 +1028,41 @@ B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefine
 }, "eval");
 // (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
 // takes: None here, a source string having none)
+// (CPython's argument parsing, in its order: the count of all the arguments, unknown ones too ("keyword" ones when none
+// is positional); then the source, positional; exec's positional ones; a name given twice; then a name it doesn't take)
+function introArgs(name: string, pos: any[], names: string[], values: any[]): any[] {
+  const params = ["source", "globals", "locals", ...(name === "exec" ? ["closure"] : [])];
+  const max = name === "exec" ? 4 : 3;
+  if (pos.length + names.length > max) raise(T.TypeError, `${name}() takes at most ${max} ${pos.length ? "" : "keyword "}arguments (${pos.length + names.length} given)`);
+  if (!pos.length) raise(T.TypeError, `${name}() takes at least 1 positional argument (0 given)`);
+  if (pos.length > 3) raise(T.TypeError, `${name}() takes at most 3 positional arguments (${pos.length} given)`);
+  for (const k of names) {
+    const at = params.indexOf(k);
+    if (at >= 1 && at < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${k}') and position (${at + 1})`);
+  }
+  const args = [...pos];
+  for (let i = 0; i < names.length; i++) {
+    const at = params.indexOf(names[i]);
+    if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+    args[at] = values[i];
+  }
+  return args;
+}
 for (const name of ["eval", "exec"]) {
   const f = B.builtins[name];
-  const params = ["source", "globals", "locals", ...(name === "exec" ? ["closure"] : [])];
   f.$kw = (pos: any[], names: string[], values: any[]) => {
-    // (CPython's argument parsing, in its order: the source, positional, first; then the count of all the arguments,
-    // unknown ones too; exec's positional ones; a name given twice; then a name it doesn't take)
-    const max = name === "exec" ? 4 : 3;
-    if (!pos.length) raise(T.TypeError, `${name}() takes at least 1 positional argument (0 given)`);
-    if (pos.length + names.length > max) raise(T.TypeError, `${name}() takes at most ${max} arguments (${pos.length + names.length} given)`);
-    if (pos.length > 3) raise(T.TypeError, `${name}() takes at most 3 positional arguments (${pos.length} given)`);
-    for (const k of names) {
-      const at = params.indexOf(k);
-      if (at >= 1 && at < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${k}') and position (${at + 1})`);
-    }
-    const args = [...pos];
-    for (let i = 0; i < names.length; i++) {
-      const at = params.indexOf(names[i]);
-      if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
-      args[at] = values[i];
-    }
+    const args = introArgs(name, pos, names, values);
     if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3]);
     return f(...args);
   };
+}
+// (eval or exec called with * or ** arguments, the compiler's (src/emit.ts introspectionCall): the mappings' keywords
+// merged as a call's, then the builtin's parsing, run with the caller's globals, locals and builtins)
+export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any): any {
+  for (const m of maps) kwMerge(names, values, m, B.builtins[name]);
+  const args = introArgs(name, pos, names, values);
+  if (name === "exec") return execIn(args[0], args[1], args[2], g, callerLocals, bl, args[3]);
+  return evalIn(args[0], args[1], args[2], g, callerLocals, bl);
 }
 B.builtins.globals = Obj.builtin(() => raise(T.RuntimeError, "globals() called indirectly is not supported"), "globals");
 B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called indirectly is not supported"), "locals");
@@ -1088,10 +1114,8 @@ export function classModuleIn(ns: Map<string, any> | Ty.PreparedNs, g: any, b: a
 // own storage, so what exec or a write through it stores is the class's
 export function classLocals(ns: Map<string, any> | Ty.PreparedNs): any {
   if (ns instanceof Ty.PreparedNs) return ns.m;
-  const d = new Obj.PyDict();
-  d.$m = ns;
-  Obj.dictMeta(d).shared = true;
-  return d;
+  // (the one dict over the namespace: its __classdict__'s, and the one a metaclass is given, as CPython's)
+  return nsView(ns);
 }
 // A class body's __classdict__, CPython's implicit cell of its annotation
 // scopes (a types.CellType, stored in the namespace as __classdictcell__):
@@ -1867,6 +1891,7 @@ export const R: any = {
   unboundName,
   execIn,
   evalIn,
+  introCall,
   callEx,
   dictOf,
   yieldFrom,

@@ -690,7 +690,10 @@ export class Emitter {
     // (eval's and exec's globals and locals may be given by name, as CPython 3.13's; any other keyword, or one
     // given twice, is the builtin's to refuse)
     const byName = f.k === "Name" && (f.id === "eval" || f.id === "exec") && e.keywords.every((k) => k.arg === "globals" || k.arg === "locals" || (k.arg === "closure" && f.id === "exec"));
-    if (f.k !== "Name" || (e.keywords.length !== 0 && !byName) || e.args.some((a) => a.k === "Starred")) return null;
+    // (eval or exec called with * or ** arguments: its arguments as a call's, then parsed by the builtin's rules, with
+    // the caller's locals)
+    const unpacked = f.k === "Name" && (f.id === "eval" || f.id === "exec") && (e.args.some((a) => a.k === "Starred") || e.keywords.some((k) => k.arg === null));
+    if (f.k !== "Name" || (!unpacked && ((e.keywords.length !== 0 && !byName) || e.args.some((a) => a.k === "Starred")))) return null;
     const names = ["globals", "locals", "vars", "dir", "eval", "exec"];
     const r = resolve(this.fn.scope, f.id);
     const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && !this.fn.scope.bound.has(f.id));
@@ -702,7 +705,9 @@ export class Emitter {
     const localsExpr = (): string => {
       if (scope.kind === "module") return "R.moduleLocals($g)";
       if (scope.kind === "class") return "R.classLocals($ns)";
+      // (its own names, then the free variables it reads, as CPython's frame locals)
       const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
+      for (const x of scope.before.keys()) if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") ls.push(x);
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -716,6 +721,19 @@ export class Emitter {
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
     // (at a module's top level, with a lazy namespace's names not loaded yet, Sage mode's session's: R.dirModule)
     if (f.id === "dir") return scope.kind === "module" ? "R.dirModule($g)" : `sortedKeys(${localsExpr()})`;
+    if (unpacked) {
+      const names: string[] = [], values: string[] = [], maps: string[] = [];
+      const pos = this.items(e.args);
+      for (const k of e.keywords) {
+        if (k.arg === null) maps.push(this.ex(k.value));
+        else {
+          names.push(q(k.arg));
+          values.push(this.ex(k.value));
+        }
+      }
+      const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
+      return `R.introCall(${q(f.id)}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B)`;
+    }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
     for (const k of e.keywords) {

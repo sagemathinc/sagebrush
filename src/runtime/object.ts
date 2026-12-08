@@ -182,52 +182,69 @@ export function lookupType(cls: PyType, name: string): any {
   return undefined;
 }
 
-// (type.__bases__ assignment, src/runtime/types.ts: the class's new bases, and the MROs of it and of every class
-// below it computed again, each after its own bases', as CPython's type_set_bases and mro_hierarchy; an MRO that can't
-// be made leaves every class as it was)
-export function rebase(cls: PyType, bases: PyType[], basesTuple: any) {
-  const below = new Set<PyType>();
-  const walk = (c: PyType) => {
-    if (below.has(c)) return;
-    below.add(c);
-    for (const s of c.$subclasses) walk(s);
-  };
-  walk(cls);
-  const order: PyType[] = [];
-  const done = new Set<PyType>();
-  const visit = (c: PyType) => {
-    if (done.has(c)) return;
-    done.add(c);
-    for (const b of c === cls ? bases : c.$bases) if (below.has(b)) visit(b);
-    order.push(c);
-  };
-  for (const c of below) visit(c);
-  // (the new bases in place while the MROs are made, as CPython's type_set_bases: a metaclass's mro() reads them)
-  const oldBases = cls.$bases, oldTuple = (cls as any).$basesTuple;
-  const saved = order.map((c) => [c, c.$mro] as const);
+// (type.__bases__ assignment, src/runtime/types.ts, as CPython's type_set_bases: the new bases and best base in place,
+// then mro_hierarchy, each class's MRO made again and set at once, the class's then each subclass's; on an error, each
+// MRO set put back unless a reentrant assignment set a newer one, and the bases unless it replaced them; the
+// subclass links moved only when the bases are still these)
+export function rebase(cls: PyType, bases: PyType[], basesTuple: any, best: PyType) {
+  const oldBases = cls.$bases, oldTuple = (cls as any).$basesTuple, oldBest = (cls as any).$bestBase;
   cls.$bases = bases;
   (cls as any).$basesTuple = basesTuple;
+  (cls as any).$bestBase = best;
+  const temp: [PyType, PyType[], PyType[]][] = [];
   try {
-    for (const c of order) c.$mro = mroOf(c);
+    mroHierarchy(cls, temp);
   } catch (e) {
-    for (const [c, m] of saved) c.$mro = m;
-    cls.$bases = oldBases;
-    (cls as any).$basesTuple = oldTuple;
+    for (let i = temp.length - 1; i >= 0; i--) {
+      const [c, now, was] = temp[i];
+      if (c.$mro === now) {
+        c.$mro = was;
+        bumpVersion(c);
+      }
+    }
+    if ((cls as any).$basesTuple === basesTuple) {
+      cls.$bases = oldBases;
+      (cls as any).$basesTuple = oldTuple;
+      (cls as any).$bestBase = oldBest;
+    }
     throw e;
   }
-  for (const b of oldBases) b.$subclasses = b.$subclasses.filter((x) => x !== cls);
-  for (const b of bases) b.$subclasses.push(cls);
+  if ((cls as any).$basesTuple === basesTuple) {
+    for (const b of oldBases) b.$subclasses = b.$subclasses.filter((x) => x !== cls);
+    for (const b of bases) if (!b.$subclasses.includes(cls)) b.$subclasses.push(cls);
+  }
   bumpVersion(cls);
 }
-// (a class's MRO made again: its metaclass's own mro() if it has one, as CPython's mro_internal, else C3)
-function mroOf(c: PyType): PyType[] {
-  const own = lookupType(typeOf(c), "mro");
-  if (own !== undefined && own !== lookupType(T.type, "mro")) {
-    // (any iterable it returns, as a list: a Python list is the runtime's array)
-    const r: any[] = callObj(getattr(hooks.importModule("builtins"), "list"), [callObj(getattr(c, "mro"), [])]);
-    for (const x of r) if (!isType(x)) raise(T.TypeError, `mro() returned a non-class ('${typeName(x)}')`);
-    return r as PyType[];
-  }
+// (CPython's mro_hierarchy: false when a reentrant assignment set the class's MRO while its own was being made)
+function mroHierarchy(c: PyType, temp: [PyType, PyType[], PyType[]][]): boolean {
+  const was = c.$mro;
+  const now = mroInvoke(c);
+  if (c.$mro !== was) return false;
+  c.$mro = now;
+  bumpVersion(c);
+  temp.push([c, now, was]);
+  for (const s of c.$subclasses.slice()) mroHierarchy(s, temp);
+  return true;
+}
+// (CPython's mro_invoke: a class whose metaclass isn't type has its metaclass's mro() called, looked up on the
+// metaclass, its result checked (mro_check: classes only, each with a layout the class's solid base has); else C3)
+export const mroHooks: { check: ((c: PyType, mro: PyType[]) => void) | null } = { check: null };
+function mroInvoke(c: PyType): PyType[] {
+  const meta = typeOf(c);
+  const custom = meta !== T.type;
+  let r: any[];
+  if (custom) {
+    const f = lookupType(meta, "mro");
+    if (f === undefined) raise(T.AttributeError, "mro");
+    // (any iterable it returns, as a tuple: a Python list is the runtime's array)
+    r = callObj(getattr(hooks.importModule("builtins"), "list"), [callSpecial(f, c, meta, [])]);
+  } else r = mroImplementation(c);
+  if (r.length === 0) raise(T.TypeError, "type MRO must not be empty");
+  if (custom) mroHooks.check!(c, r);
+  return r as PyType[];
+}
+// (CPython's mro_implementation: C3 over the class's bases as they are now)
+export function mroImplementation(c: PyType): PyType[] {
   return [c, ...c3Merge([...c.$bases.map((b) => b.$mro), c.$bases])];
 }
 

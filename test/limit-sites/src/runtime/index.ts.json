@@ -1,14 +1,4 @@
 {
- "src/runtime/index.ts :: displayValue :: const max = name === \"exec\" ? 4 : 3; #0": {
-  "class": "none",
-  "owner": "Python runtime",
-  "reason": "eval's and exec's argument counts as CPython's argument parsing refuses them (at most 3, exec 4 with its closure), in its words: Python's signature, not a Sagebrush limit"
- },
- "src/runtime/index.ts :: displayValue :: if (pos.length + names.length > max) raise(T.TypeError, `${name}() takes at most ${max} arguments (${pos.length + names.length} given)`); #0": {
-  "class": "none",
-  "owner": "Python runtime",
-  "reason": "eval's and exec's argument counts as CPython's argument parsing refuses them (at most 3, exec 4 with its closure), in its words: Python's signature, not a Sagebrush limit"
- },
  "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
   "class": "none",
   "owner": "the display formatters (agents UI)",
@@ -18,6 +8,26 @@
   "class": "none",
   "owner": "Python standard library",
   "reason": "Python's annotate protocol (PEP 649/749): a compiled __annotate__ refuses a format other than VALUE and VALUE_WITH_FAKE_GLOBALS (NotImplementedError), as CPython's; annotationlib then runs it with fake globals. Refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: introArgs :: const max = name === \"exec\" ? 4 : 3; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "eval's and exec's argument counts as CPython's argument parsing refuses them (at most 3, exec 4 with its closure), in its words: Python's signature, not a Sagebrush limit"
+ },
+ "src/runtime/index.ts :: introArgs :: if (pos.length + names.length > max) raise(T.TypeError, `${name}() takes at most ${max} ${pos.length ? \"\" : \"keyword \"}arguments (${pos.length + names.length} given)`); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "eval's and exec's argument counts as CPython's argument parsing refuses them (at most 3, exec 4 with its closure), in its words: Python's signature, not a Sagebrush limit"
+ },
+ "src/runtime/index.ts :: introCall :: export const defaultBuildClass = Obj.builtin((..._a: any[]) => raise(T.NotImplementedError, \"calling __build_class__ directly is not supported\"), \"__build_class__\"); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "builtins.__build_class__ called directly (not by a class statement) is refused: a Sagebrush gap in a rarely used entry point, not a size or resource limit"
+ },
+ "src/runtime/index.ts :: introCall :: for (const n of [\"globals\", \"locals\", \"vars\", \"dir\", \"eval\", \"exec\", \"tuple\", \"list\", \"set\", \"frozenset\", \"sum\", \"any\", \"all\", \"sorted\", \"min\", \"max\", \"range\"]) originalBuiltins[n] = B.builtins[n]; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "the builtins the compiler runs in place, by name (max among them, the builtin function): a list of names, no limit"
  },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
