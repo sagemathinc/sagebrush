@@ -76,11 +76,11 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
 /**
  * Step 2: the session's file opened, and the trust bar shown.
  * @param entry what startCocalcEntry returned; o.open(store, path) the page's own open of a store in its notebook;
- * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits,
+ * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits, o.lockEdits,
  * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.createStore(opts) the store (tests)
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o) }) {
+export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o) }) {
   let r;
   try {
     r = await entry.ready;
@@ -95,7 +95,7 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     const path = session.path ?? "";
     if (typeof path !== "string") throw new Error("the answer named no file");
     const store = path ? createStore({ files, session: ENTRY_WRITES ? session : readOnlyView(session), path }) : null;
-    const bar = trustBar({ session, store, root, doc, path, onDownload, flushEdits, onSignedOut });
+    const bar = trustBar({ session, store, root, doc, path, onDownload, flushEdits, lockEdits, onSignedOut });
     if (store) {
       // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
       try { await open(store, path); } catch (e) { if (!store.closed) throw e; return { files, session, store, bar }; }

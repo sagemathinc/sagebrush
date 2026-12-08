@@ -799,6 +799,9 @@ import { startCocalcEntry, finishCocalcEntry } from "./cocalc/entry-boot.js";
 // (the per-project CoCalc entry only: its session starts now, its landing fragment read and removed before anything
 // below reads location.hash; null elsewhere, so sagebrush.space's own boot is unchanged: web/cocalc/entry-boot.js)
 const ENTRY = startCocalcEntry();
+// (signed out of the entry: nothing of the project starts in this page again (an interpreter, the console), whatever
+//  was still loading when it happened)
+let entryGone = false;
 // (its trust bar, once shown: told which document the page shows, so Open in CoCalc matches it)
 let entryBar = null;
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
@@ -1426,7 +1429,7 @@ function kernelFor(id) {
 const liveKernels = () => [...kernels.values()].map((e) => e.kernel).concat(consoleKernel ? [consoleKernel] : []);
 let kernelsMayStart = false; // (the first starts once the page is drawn)
 function startKernel(e) {
-  if (e.started || !kernelsMayStart) return;
+  if (e.started || !kernelsMayStart || entryGone) return;
   e.started = true;
   e.kernel.start();
 }
@@ -2241,6 +2244,7 @@ function bottomRoom() {
 }
 addEventListener("sb-term-place", bottomRoom);
 async function toggleConsole(show = consoleEl.hidden) {
+  if (entryGone) return;
   consoleEl.hidden = !show;
   if (show) panelToFront(consoleEl);
   consoleBtn.setAttribute("aria-pressed", String(show));
@@ -2249,6 +2253,8 @@ async function toggleConsole(show = consoleEl.hidden) {
   if (consoleUi) return consoleUi.focus();
   statusEl.textContent = "loading console…";
   const { openConsole } = await import(new URL("sagebrush-console.js", location.href).href); // loaded on demand, never bundled
+  // (signed out of the entry while it loaded: no console, no interpreter started)
+  if (entryGone) { consoleEl.hidden = true; bottomRoom(); return; }
   // a scratchpad: its own interpreter, apart from every notebook (and a
   // notebook component, not shown, that draws its pictures and controls)
   consoleKernel = makeKernel(null).kernel;
@@ -6221,8 +6227,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     // (signed out: the project's notebook goes from this tab at once, its store closed and its view removed, whether or
     //  not the reload that follows is let go on (a leave prompt cancelled keeps this page); the page loaded again has
     //  no session, opens nothing and says so)
-    let e = null;
+    let e = null, editsWereReadOnly = false;
     const signedOut = () => {
+      entryGone = true;
       // (the project's notebook gone from this page for good, the reload let go on or not: its store closed (the trust
       //  bar closed it too, a read still out discarded), its unsaved edits (chosen to be discarded, or none) forgotten,
       //  the model emptied, its history closed, then its view)
@@ -6248,6 +6255,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),
+      // (the editor locked while sign-out runs; refused, it is as it was)
+      lockEdits: (on) => { if (on) { editsWereReadOnly = $("#cells").classList.contains("readonly"); nb.setReadOnly(true); } else if (!entryGone) nb.setReadOnly(editsWereReadOnly); },
       // (the trust bar's Download: the notebook as shown, edits not saved to CoCalc included, as an .ipynb file)
       onDownload: () => { void nb.imagesReady().then(() => download(fileBase() + ".ipynb", notebookFileText(notebookForExport()))); } });
     if (e.handedOff) window.close();

@@ -126,10 +126,12 @@ try {
   await ev(`(() => { const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await send("Input.insertText", { text: " # kept" });
   const beforeAutosave = await ev("!sagebrush.notebook.store?.refusedDoc");
+  // (the editor as sign-out flushes it: locked from the click, so nothing typed meanwhile can be lost)
+  await ev(`(() => { const nb = sagebrush.notebook, saved = nb.saved; nb.saved = () => { globalThis.__lockedAtFlush = nb.cells()[0].ta.readOnly; return saved(); }; return true; })()`);
   await click("Sign out of Sagebrush");
   await until(`/^Not signed out/.test(${barStatus})`, 30000, barStatus);
-  const refusedView = await ev(`({ st: ${barStatus}, dl: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => b.textContent === "Download this notebook" && !b.hidden), discard: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => /^Sign out and discard/.test(b.textContent) && !b.hidden), cells: sagebrush.notebook.snapshot().cells.length, code: sagebrush.notebook.cells()[0].ta.value, hash: location.hash })`);
-  ok(/can't be saved to CoCalc, because it is read-only here\. Download it to keep them, or sign out and discard them/.test(refusedView.st) && refusedView.dl && refusedView.discard && refusedView.cells === 1 && refusedView.code.endsWith("# kept") && beforeAutosave, `an edit, Sign out clicked before its autosave: flushed, refused, read-only said plainly, Download and discard offered, the notebook kept (${JSON.stringify({ ...refusedView, st: refusedView.st.slice(0, 50) })})`);
+  const refusedView = await ev(`({ st: ${barStatus}, dl: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => b.textContent === "Download this notebook" && !b.hidden), discard: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => /^Sign out and discard/.test(b.textContent) && !b.hidden), cells: sagebrush.notebook.snapshot().cells.length, code: sagebrush.notebook.cells()[0].ta.value, hash: location.hash, lockedAtFlush: globalThis.__lockedAtFlush, editableAfter: !sagebrush.notebook.cells()[0].ta.readOnly })`);
+  ok(/can't be saved to CoCalc, because it is read-only here\. Download it to keep them, or sign out and discard them/.test(refusedView.st) && refusedView.dl && refusedView.discard && refusedView.cells === 1 && refusedView.code.endsWith("# kept") && beforeAutosave && refusedView.lockedAtFlush === true && refusedView.editableAfter, `an edit, Sign out clicked before its autosave: the editor locked, flushed, refused (editing back), read-only said plainly, Download and discard offered, the notebook kept (${JSON.stringify({ ...refusedView, st: refusedView.st.slice(0, 50) })})`);
 
   at = "discarding and signing out with the leave prompt cancelled";
   // (a page that asks before it is left: Sign out and discard, confirmed, the browser's leave prompt cancelled. The

@@ -456,7 +456,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const bar = trustBar({ session: s, store: store(calls), clearLocal: async () => {}, root, doc, flushEdits: () => new Promise(() => {}) });
   const t0 = Date.now();
   await byText(bar.el, "Sign out of Sagebrush").onclick();
-  ok(calls.length === 0 && Date.now() - t0 >= 2900 && /^Not signed out/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "a flush that never answers: unsaved after the wait, not signed out");
+  ok(calls.length === 0 && Date.now() - t0 >= 2900 && Date.now() - t0 < 4500 && /^Not signed out/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "a flush that never answers: unsaved after the wait (3 s, no longer), not signed out");
 }
 {
   // (lapsed, with an edit not saved: Download and discard offered beside Reconnect, the lapse said; nothing else done)
@@ -471,6 +471,43 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const bar2 = trustBar({ session: h2.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root: root2, doc, flushEdits: async () => {} });
   await byText(bar2.el, "Sign out of Sagebrush").onclick();
   ok(/^Not signed out: reconnect first/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent), "lapsed with nothing unsaved: reconnect first, as before");
+}
+
+// (coordinator ruling at 805b2deb) the editor locked from the click until sign-out is refused (unlocked) or done
+{
+  // (refused: locked, then unlocked; the flush ran while locked)
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const locks = [];
+  let lockedAtFlush = null;
+  const bar = trustBar({ session: s, store: store(calls), clearLocal: async () => {}, root, doc, lockEdits: (on) => locks.push(on),
+    flushEdits: async () => { lockedAtFlush = locks.at(-1); throw new Error("not saved: read-only here"); } });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(locks.join() === "true,false" && lockedAtFlush === true, `a refused sign-out: the editor locked from the click (the flush ran locked), unlocked when refused (${locks})`);
+  // (done: locked, never unlocked; the page goes)
+  const s2 = session(), locks2 = [], root2 = doc.createElement("div");
+  const bar2 = trustBar({ session: s2.s, store: store(s2.calls), clearLocal: async () => {}, root: root2, doc, lockEdits: (on) => locks2.push(on), flushEdits: async () => {} });
+  await byText(bar2.el, "Sign out of Sagebrush").onclick();
+  ok(locks2.join() === "true" && s2.calls.at(-1) === "signOut", `a done sign-out: locked from the click, never unlocked (${locks2})`);
+}
+{
+  // (the discard: locked from the confirming click; refused, unlocked; done, locked)
+  for (const fail of [true, false]) {
+    const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+    const doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+    if (fail) h.s.signOut = async () => { throw new Error("hub down"); };
+    const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc, lockEdits: (on) => locks.push(on) });
+    const discard = byText(bar.el, "Sign out and discard what isn't saved");
+    await discard.onclick();
+    const afterFirst = locks.join();
+    await discard.onclick();
+    ok(afterFirst === "" && locks.join() === (fail ? "true,false" : "true"), `the discard ${fail ? "refused: locked, then unlocked" : "done: locked, never unlocked"}; the first click locks nothing (${locks})`);
+  }
+  // (lapsed: locked while it decides, then unlocked: nothing was done)
+  const h = session({ lapsed: true, lapseReason: "SID_DEAD" }), locks = [];
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc, lockEdits: (on) => locks.push(on), flushEdits: async () => {} });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(locks.join() === "true,false", `lapsed: locked while it decides, unlocked after (${locks})`);
 }
 
 await settle();

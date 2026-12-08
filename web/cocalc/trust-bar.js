@@ -85,7 +85,7 @@ const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in
  * o.onDownload() the open notebook's download (offered with the discard path; none: not offered)
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, historyInProject = false }) {
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, lockEdits = () => {}, historyInProject = false }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
@@ -145,6 +145,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   };
   // (the page's editor flushed (its autosave run now) and waited for: true if something in it isn't saved, refused or
   //  not answered within EDITS_WAIT_MS (a save that can't land, a lapse while it waits))
+  // (the page's editor locked from a sign-out's click until it is refused (unlocked) or done (the page goes): an
+  //  edit typed while sign-out runs is never silently lost)
+  const lock = (on) => { try { lockEdits(on); } catch {} };
   const editsPending = async () => {
     if (!flushEdits) return false;
     let timer;
@@ -171,6 +174,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     if (!armed) { armed = true; discard.textContent = DISCARD_CONFIRM; return; }
     signingOut = true;
     discard.disabled = true;
+    lock(true);
     status.textContent = "Discarding what isn't saved and signing out…";
     const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
     let ended = false;
@@ -188,8 +192,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the notebook's store closed with the session: a read still out is discarded, never shown)
       try { store?.close?.(); } catch {}
     } catch (e) {
-      // (not signed out: drafts may be kept again, as before)
+      // (not signed out: drafts may be kept again, and the editor edited again, as before)
       if (ended) d.startSession().catch(() => {});
+      lock(false);
       if (!gone) {
         status.textContent = `Not signed out: ${String(e?.message ?? e).slice(0, 300)}. Some of this computer's drafts may have been discarded; try again.`;
         discard.disabled = false;
@@ -225,7 +230,9 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     //  saved (typed just now, autosave still to run, included), downloads or discards them)
     if (lapsed) {
       signingOut = true;
+      lock(true);
       const unsaved = await editsPending().finally(() => { signingOut = false; });
+      lock(false);
       if (gone) return;
       if (unsaved || store?.unsynced?.()) offerDiscard(true);
       else status.textContent = "Not signed out: reconnect first, so what's here can be saved to CoCalc. Nothing was cleared.";
@@ -233,6 +240,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     }
     signingOut = true;
     signOut.disabled = true;
+    lock(true);
     status.textContent = "Saving to CoCalc before signing out…";
     // (how far it got, for what the refusal says: "save" and "check" cleared nothing; "clear" may have cleared some)
     let stage = "save";
@@ -280,6 +288,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       try { store?.close?.(); } catch {}
     } catch (e) {
       if (ended) d.startSession().catch(() => {});
+      lock(false);
       if (!gone) {
         const why = e?.code === "UNSYNCED" ? "not everything is saved to CoCalc yet" : String(e?.message ?? e).slice(0, 300);
         const kept = e?.code === "UNCONFIRMED_RECOVERY" ? " Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "";
