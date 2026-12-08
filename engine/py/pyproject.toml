@@ -35,10 +35,4 @@ python-source = "python"
 features = ["pyo3/abi3-py310"]
 # (the documentation indexes are build outputs, git-ignored, written by scripts/sync-python-package.sh before maturin
 # runs; the wheel takes them from python-source, but the sdist leaves out git-ignored files unless they are named here)
-# (the vendored dashu crates' license files sit in engine/dashu, above the crates maturin copies: named here so the
-# sdist carries them with the crates' sources; THIRD-PARTY-NOTICES.txt has their texts in the wheel and sdist both)
-include = [
-  { path = "python/sagebrush/_sagelib/docs-index*.json", format = "sdist" },
-  { path = "../dashu/LICENSE-MIT", format = "sdist" },
-  { path = "../dashu/LICENSE-APACHE", format = "sdist" },
-]
+include = [{ path = "python/sagebrush/_sagelib/docs-index*.json", format = "sdist" }]
