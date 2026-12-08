@@ -507,3 +507,19 @@ def scope5():
     T = int
     return (r == s, len({r, s}), r.evaluate()), (u == v, len({u, v}), u.evaluate())
 print("r5", scope5())
+# ---- a hand-written hook under exec with its own __builtins__: a builtin it lacks is a reference under FORWARDREF and
+# STRING, an ordinary call's NameError otherwise; the run's state put back when the hook raises
+gb = {"__builtins__": {"NotImplementedError": NotImplementedError}}
+exec("def hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': len}\n", gb)
+fb = call_annotate_function(gb["hook"], Format.FORWARDREF)
+print("b1", type(fb["x"]).__name__, fb["x"].__forward_arg__, call_annotate_function(gb["hook"], Format.STRING))
+show("b1", lambda: gb["hook"](1))
+def bad_hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    return 1 / 0
+for fmt in (Format.FORWARDREF, Format.STRING):
+    show("b2", lambda: call_annotate_function(bad_hook, fmt))
+def reads_missing():
+    return MissingAfterRun
+show("b2", reads_missing)

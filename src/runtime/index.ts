@@ -561,6 +561,14 @@ function layered(front: any, back: any): any {
 export function unboundName(k: string): never {
   return raise(T.NameError, `name '${k}' is not defined`);
 }
+// A load of a builtin's name that neither the globals nor the builtins have (a custom __builtins__ without it):
+// unbound; in annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), of
+// these globals, its stringifier_dict's __missing__, as builtinName's for a name the globals miss
+export function loadMiss(k: string, G: any): any {
+  const fake = Ty.annotateState.fake;
+  if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return Obj.callObj(Obj.getattr(fake.dict, "__missing__"), [k]);
+  return unboundName(k);
+}
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
 export function classModule(g: any, b: any): any {
@@ -1832,6 +1840,7 @@ export const R: any = {
   classDict,
   classModule,
   unboundName,
+  loadMiss,
   execIn,
   evalIn,
   callEx,

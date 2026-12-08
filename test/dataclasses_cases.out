@@ -109,3 +109,8 @@ r2 {'x': 'int'} {'x': <class 'int'>}
 r3 (True, 1, <class 'int'>, <class 'int'>)
 r4 Missing Other {'a': 'list[Missing]', 'b': 'Other'}
 r5 ((True, 1, <class 'int'>), (True, 1, <class 'int'>))
+b1 ForwardRef len {'x': 'len'}
+b1 NameError name 'len' is not defined
+b2 ZeroDivisionError division by zero
+b2 ZeroDivisionError division by zero
+b2 NameError name 'MissingAfterRun' is not defined
