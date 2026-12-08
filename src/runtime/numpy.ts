@@ -824,6 +824,11 @@ function warnInvalidReduce(): void {
   }
 }
 
+// A float32 array's data as its bits (any other data as it is): copied element by element, a float32 read as a number
+// would quiet a signaling NaN
+function f32Bits(d: any): any {
+  return d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d;
+}
 function assign(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
@@ -837,7 +842,10 @@ function assign(out: NDArray, src: NDArray) {
     return;
   }
   const sb = bstrides(src, out.shape);
-  const od = out.data, sd = src.data;
+  // (float32 into float32 by its bits: a float32 read as a number would quiet a signaling NaN, which NumPy copies as
+  // it is)
+  const same32 = src.dt === out.dt && out.data instanceof Float32Array && src.data instanceof Float32Array;
+  const od = same32 ? f32Bits(out.data) : out.data, sd = same32 ? f32Bits(src.data) : src.data;
   // (a float array into one of its dtype, in one or two dimensions, any strides (a transposed one's copy): the
   // general loop's element-for-element copy, without its call per element)
   if (src.dt === out.dt && out.dt.kind === "f" && !out.dt.cplx && sd.constructor === od.constructor && out.shape.length <= 2) {
@@ -1848,12 +1856,13 @@ function getitem(a: NDArray, key: any): any {
   }
   // a[mask] with a boolean mask of a's shape
   if (key instanceof NDArray && key.dt.kind === "b" && key.ndim === a.ndim && key.shape.every((v, i) => v === a.shape[i]) && !a.dt.cplx) {
-    const ad = a.data, kd = key.data;
+    // (float32 by its bits, as assign's)
+    const ad = f32Bits(a.data), kd = key.data;
     if (a.isC() && key.isC()) {
       const n = a.size, ao = a.offset, ko = key.offset;
       let cnt = 0;
       for (let i = 0; i < n; i++) if (kd[ko + i]) cnt++;
-      const res = empty([cnt], a.dt), rd = res.data;
+      const res = empty([cnt], a.dt), rd = f32Bits(res.data);
       for (let i = 0, j = 0; i < n; i++) if (kd[ko + i]) rd[j++] = ad[ao + i];
       return res;
     }
@@ -1862,7 +1871,7 @@ function getitem(a: NDArray, key: any): any {
       if (kd[q]) vals.push(ad[p]);
     });
     const res = empty([vals.length], a.dt);
-    res.data.set(vals);
+    f32Bits(res.data).set(vals);
     return res;
   }
   const r = resolveIndex(a, key);
@@ -1871,7 +1880,8 @@ function getitem(a: NDArray, key: any): any {
     return v.ndim === 0 ? pyScalarOf(v.dt, v.data, v.offset) : v;
   }
   const out = empty(r.shape, a.dt);
-  const od = out.data, ad = a.data;
+  // (float32 by its bits, as assign's)
+  const od = f32Bits(out.data), ad = f32Bits(a.data);
   if (a.dt.cplx) r.offsets.forEach((p, k) => ((od[2 * k] = ad[2 * p]), (od[2 * k + 1] = ad[2 * p + 1])));
   else r.offsets.forEach((p, k) => (od[k] = ad[p]));
   return out;
@@ -1888,7 +1898,8 @@ function setitem(a: NDArray, key: any, value: any) {
   if ("view" in r) return assign(r.view, src);
   const tmp = empty(r.shape, a.dt);
   assign(tmp, src);
-  const ad = a.data, td = tmp.data;
+  // (float32 by its bits, as assign's)
+  const ad = f32Bits(a.data), td = f32Bits(tmp.data);
   if (a.dt.cplx) r.offsets.forEach((p, k) => ((ad[2 * p] = td[2 * k]), (ad[2 * p + 1] = td[2 * k + 1])));
   else r.offsets.forEach((p, k) => (ad[p] = td[k]));
 }
@@ -6785,9 +6796,11 @@ newBuiltinModule("_numpy", (m) => {
     const xa = copy(X.arr, rt), ya = copy(Y.arr, rt);
     const out = empty(shape, rt);
     const w = rt.cplx ? 2 : 1;
+    // (float32 by its bits, as assign's)
+    const od = f32Bits(out.data), xd = f32Bits(xa.data), yd = f32Bits(ya.data);
     loop3(shape, bstrides(C, shape), C.offset, bstrides(xa, shape), xa.offset, bstrides(ya, shape), ya.offset, (pc, px, py, k) => {
-      const src = C.data[pc] !== 0 ? xa : ya, p = C.data[pc] !== 0 ? px : py;
-      for (let j = 0; j < w; j++) out.data[w * k + j] = src.data[w * p + j];
+      const src = C.data[pc] !== 0 ? xd : yd, p = C.data[pc] !== 0 ? px : py;
+      for (let j = 0; j < w; j++) od[w * k + j] = src[w * p + j];
     });
     return out;
   });
@@ -7226,8 +7239,7 @@ function concat(arrs: NDArray[], axis: number): NDArray {
     const od = out.data as any;
     // (float32's short blocks by their bits: a float32 read as a number would quiet a signaling NaN, which set()
     // and NumPy copy as they are)
-    const bits = (d: any): any => (d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d);
-    const odBits = bits(od), adBits = arrs.map((a) => bits(a.data));
+    const odBits = f32Bits(od), adBits = arrs.map((a) => f32Bits(a.data));
     let dst = 0;
     for (let o = 0; o < outer; o++)
       for (let j = 0; j < arrs.length; j++) {
