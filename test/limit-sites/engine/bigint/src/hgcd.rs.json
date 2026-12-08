@@ -4,6 +4,11 @@
   "owner": "bigint",
   "reason": "test code: perturbations of a common-factor pair for the product check; refuses nothing"
  },
+ "engine/bigint/src/hgcd.rs :: the_pretest_keeps_proportional_pairs_and_refuses_near_misses :: assert_eq!(bits64_at(&x, t), u64::try_from(&((&x >> t) & UBig::from(u64::MAX))).unwrap(), \"t {t}\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the low-end word reader against a shift (u64::MAX is a mask); refuses nothing"
+ },
  "engine/bigint/src/hgcd.rs :: xgcd_from :: fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) { #0": {
   "class": "none",
   "owner": "bigint",
