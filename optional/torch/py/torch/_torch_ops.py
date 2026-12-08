@@ -1,33 +1,18 @@
 """Element-wise arithmetic with PyTorch's type promotion (c10's promoteTypes and at::native::result_type: tensors of
 one or more dimensions decide the dtype, then 0-d tensors, then Python numbers, each only where it is of a higher
-category: bool < integer < floating < complex), its broadcasting error, its integer division and power errors, and
-arange and linspace as PyTorch's CPU kernels compute them.  The values are numpy arrays; the dtypes torch's."""
+category: bool < integer < floating < complex), its broadcasting error, its integer division, power and bool errors,
+and arange and linspace as PyTorch's CPU kernels compute them.  The values are numpy arrays; the dtypes torch's."""
 import math
+from fractions import Fraction
 
 import numpy as np
 
-_torch_CAT = {"b": 0, "u": 1, "i": 1, "f": 2, "c": 3}
-
-
-def _torch_cat(d):
-    return _torch_CAT[d._torch_np.kind]
+NO_ALPHA = object()
 
 
 def promote(a, b, T):
     """promoteTypes for two torch dtypes."""
-    if a is b:
-        return a
-    if a is T.bool:
-        return b
-    if b is T.bool:
-        return a
-    if {a.name, b.name} == {"uint8", "int8"}:
-        return T.int16
-    ca, cb = _torch_cat(a), _torch_cat(b)
-    if ca != cb and min(ca, cb) == 1:
-        # (an integer with a floating or complex dtype: that dtype, whatever the integer's width)
-        return a if ca > cb else b
-    return T._torch_of_np(np.promote_types(a._torch_np, b._torch_np))
+    return T._torch_promote(a, b)
 
 
 def _torch_combine(higher, lower, T):
@@ -53,68 +38,116 @@ def result_type(operands, T):
     for x in operands:
         if isinstance(x, T.Tensor):
             g, d = (0 if x.dim() else 1), x.dtype
-        elif isinstance(x, T._torch_bool):
-            g, d = 2, T.bool
-        elif isinstance(x, T._torch_int):
-            g, d = 2, T.int64
-        elif isinstance(x, T._torch_float):
-            g, d = 2, T.get_default_dtype()
-        elif isinstance(x, complex):
-            g, d = 2, T.get_default_dtype().to_complex()
         else:
-            raise TypeError("unsupported operand type: '%s'" % type(x).__name__)
+            g, d = 2, T._torch_scalar_dtype(x)
+            if d is None:
+                raise TypeError("unsupported operand type: '%s'" % type(x).__name__)
         groups[g] = d if groups[g] is None else promote(groups[g], d, T)
     return _torch_combine(groups[0], _torch_combine(groups[1], groups[2], T), T)
 
 
 def broadcast_check(shapes):
-    """PyTorch's RuntimeError for shapes that don't broadcast."""
+    """PyTorch's RuntimeError for shapes that don't broadcast: the first pair that doesn't, from the last dimension."""
     n = max(len(s) for s in shapes)
     for k in range(1, n + 1):
-        sizes = [s[-k] if k <= len(s) else 1 for s in shapes]
-        big = [z for z in sizes if z != 1]
-        if big and any(z != big[0] for z in big):
-            a, b = shapes[0][-k] if k <= len(shapes[0]) else 1, shapes[1][-k] if k <= len(shapes[1]) else 1
-            raise RuntimeError("The size of tensor a (%d) must match the size of tensor b (%d) at non-singleton "
-                               "dimension %d" % (a, b, n - k))
+        for i in range(len(shapes)):
+            for j in range(i + 1, len(shapes)):
+                a = shapes[i][-k] if k <= len(shapes[i]) else 1
+                b = shapes[j][-k] if k <= len(shapes[j]) else 1
+                if a != b and a != 1 and b != 1:
+                    raise RuntimeError("The size of tensor a (%d) must match the size of tensor b (%d) at "
+                                       "non-singleton dimension %d" % (a, b, n - k))
 
 
-def binary(op, x, y, T):
-    """x op y for a tensor and a tensor or Python number (either side): the numpy array of the result and its dtype."""
+def _torch_name(d, T):
+    return T._torch_TYPENAME[d.name]
+
+
+def operand(v, d, T, checked=True):
+    """A tensor's array or a Python number in dtype d: checked for overflow, as c10's checked scalar cast (pow's
+    exponent, where's operands), or wrapped, as a number in arithmetic is (a 0-d tensor, cast)."""
+    if isinstance(v, T.Tensor):
+        return v._torch_a.astype(d._torch_np, copy=False)
+    if checked and not T._torch_fits(d, v):
+        T._torch_overflow(d)
+    return T._torch_cast(v, d)
+
+
+def _torch_dt(v, T):
+    return v.dtype if isinstance(v, T.Tensor) else None
+
+
+_torch_BOOL_REFUSED = {"floordiv": '"div_floor_cpu"', "mod": '"remainder_cpu"', "pow": '"pow"'}
+_torch_MASK = ("Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a "
+               "mask, use the `~` or `logical_not()` operator instead.")
+
+
+def binary(op, x, y, T, alpha=NO_ALPHA):
+    """x op y (x + alpha * y for add and sub) for a tensor and a tensor or Python number (either side): the numpy
+    array of the result and its dtype."""
     d = result_type((x, y), T)
-    xa = x._torch_a if isinstance(x, T.Tensor) else x
-    ya = y._torch_a if isinstance(y, T.Tensor) else y
-    broadcast_check([np.shape(xa), np.shape(ya)])
-    if op == "truediv" and d._torch_np.kind in "biu":
+    broadcast_check([np.shape(x._torch_a if isinstance(x, T.Tensor) else x),
+                     np.shape(y._torch_a if isinstance(y, T.Tensor) else y)])
+    if op == "sub" and (d is T.bool or T.bool in (_torch_dt(x, T), _torch_dt(y, T))):
+        if _torch_dt(x, T) is T.bool and _torch_dt(y, T) is T.bool:
+            raise NotImplementedError("Subtraction, the `-` operator, with two bool tensors is not supported. Use "
+                                      "the `^` or `logical_xor()` operator instead.")
+        raise NotImplementedError(_torch_MASK)
+    if d is T.bool and op in _torch_BOOL_REFUSED:
+        raise NotImplementedError("%s not implemented for 'Bool'" % _torch_BOOL_REFUSED[op])
+    if alpha is not NO_ALPHA:
+        if d._torch_kind in "biu" and isinstance(alpha, T._torch_float):
+            raise RuntimeError("For integral input tensors, argument alpha must not be a floating point number.")
+        if type(alpha) is T._torch_bool and d is not T.bool:
+            raise RuntimeError("Boolean alpha only supported for Boolean results.")
+    if op == "truediv" and d._torch_kind in "biu":
         d = T.get_default_dtype()
-    if op in ("and", "or", "xor") and d._torch_np.kind in "fc":
-        raise NotImplementedError('"bitwise_%s_cpu" not implemented for \'%s\'' % (op, "Float" if d is T.float32
-                                  else d.name.capitalize()))
-    if op in ("floordiv", "mod") and d._torch_np.kind in "iu" and np.any(np.asarray(ya) == 0):
-        raise RuntimeError("ZeroDivisionError")
-    if op == "pow" and d._torch_np.kind in "iu" and isinstance(y, T._torch_int) and y < 0:
+    if op in ("and", "or", "xor") and d._torch_kind in "fc":
+        raise NotImplementedError('"bitwise_%s_cpu" not implemented for \'%s\'' % (op, _torch_name(d, T)))
+    if op in ("lt", "le", "gt", "ge") and d.is_complex:
+        raise NotImplementedError('"%s_cpu" not implemented for \'%s\'' % (op, _torch_name(d, T)))
+    if op in ("max", "min") and d.is_complex:
+        raise TypeError("%s not implemented for complex tensors." % ("maximum" if op == "max" else "minimum"))
+    if op == "pow" and d._torch_kind in "iu" and isinstance(y, T._torch_int) and type(y) is not T._torch_bool \
+            and y < 0:
         raise RuntimeError("Integers to negative integer powers are not allowed.")
-    nt = d._torch_np if op not in ("eq", "ne", "lt", "le", "gt", "ge") else None
-    # (a Python int wraps into a narrower integer dtype, as PyTorch's cast does)
-    e = d._torch_np if nt is not None else result_type((x, y), T)._torch_np
-    xa, ya = np.asarray(xa).astype(e, copy=False), np.asarray(ya).astype(e, copy=False)
+    cmp = op in ("eq", "ne", "lt", "le", "gt", "ge")
+    e = result_type((x, y), T) if cmp or op == "truediv" else d
+    if op == "truediv":
+        e = d
+    xa, ya = operand(x, e, T, op == "pow"), operand(y, e, T, op == "pow")
+    if op in ("floordiv", "mod") and e._torch_kind in "iu" and np.asarray(xa).size and np.any(ya == 0):
+        raise RuntimeError("ZeroDivisionError")
     with np.errstate(all="ignore"):
-        if op == "pow" and d._torch_np.kind in "iu" and np.any(ya < 0):
+        if alpha is not NO_ALPHA and op in ("add", "sub"):
+            sign = 1 if op == "add" else -1
+            if e._torch_kind in "fc":
+                # (a + alpha * b as one fused step, as PyTorch's kernel: in double, rounded once to the dtype)
+                w = np.dtype(np.complex128 if e.is_complex else np.float64)
+                r = xa.astype(w) + sign * (alpha * ya.astype(w))
+            else:
+                r = xa + sign * (np.asarray(alpha).astype(np.int64) * ya.astype(np.int64)).astype(e._torch_np)
+        elif op == "pow" and e._torch_kind in "iu" and np.any(ya < 0):
             # (an integer to a negative integer power: 1 for 1, +-1 for -1, else 0, as PyTorch's integral pow)
             neg = ya < 0
             r = np.power(xa, np.where(neg, 0, ya))
             r = np.where(neg, np.where(xa == 1, 1, np.where(xa == -1, np.where(ya % 2 == 0, 1, -1), 0)), r)
+        elif op in ("max", "min"):
+            # (NaN from either side; at equal values the first operand's, so -0.0 and 0.0 keep their places)
+            r = np.where((xa > ya if op == "max" else xa < ya) | (xa == ya), xa, ya)
+            if e._torch_kind == "f":
+                r = np.where(np.isnan(xa), xa, np.where(np.isnan(ya), ya, r))
         else:
             r = _torch_NP[op](xa, ya)
-    if nt is None:
+    if cmp:
         return np.asarray(r), T.bool
-    return np.asarray(r).astype(nt, copy=False), d
+    return np.asarray(r).astype(d._torch_np, copy=False), d
 
 
 _torch_NP = {"add": np.add, "sub": np.subtract, "mul": np.multiply, "truediv": np.true_divide,
              "floordiv": np.floor_divide, "mod": np.remainder, "pow": np.power, "eq": np.equal, "ne": np.not_equal,
              "lt": np.less, "le": np.less_equal, "gt": np.greater, "ge": np.greater_equal, "and": np.bitwise_and,
-             "or": np.bitwise_or, "xor": np.bitwise_xor, "max": np.maximum, "min": np.minimum}
+             "or": np.bitwise_or, "xor": np.bitwise_xor}
 
 
 def unary_float(f, x, T):
@@ -124,33 +157,78 @@ def unary_float(f, x, T):
         return np.asarray(f(x._torch_a.astype(d._torch_np, copy=False))).astype(d._torch_np, copy=False), d
 
 
+def fma(a, b, c):
+    """a * b + c rounded once, as the vectorized kernels' fused multiply-add (exactly, through fractions)."""
+    if not (math.isfinite(a) and math.isfinite(b) and math.isfinite(c)):
+        return a * b + c
+    return float(Fraction(a) * Fraction(b) + Fraction(c))
+
+
+def _torch_num(v):
+    return repr(v) if isinstance(v, float) and not math.isfinite(v) else str(v)
+
+
+def _torch_count(start, end, step):
+    if isinstance(start, float) or isinstance(end, float) or isinstance(step, float):
+        return math.ceil((end - start) / step)
+    return -((start - end) // step)
+
+
 def arange(start, end, step, dtype, T):
     if end is None:
         start, end = 0, start
-    if step == 0:
-        raise RuntimeError("step must be nonzero")
     if dtype is None:
         dtype = result_type([start, end, step], T)
-    n = math.ceil((end - start) / step) if (end - start) * step > 0 else 0
-    if dtype._torch_np.kind in "fc":
-        # (in double, start + i * step, then the dtype)
-        return (start + np.arange(n, dtype=np.float64) * step).astype(dtype._torch_np), dtype
-    return np.array([start + k * step for k in range(n)], dtype=dtype._torch_np), dtype
+    if dtype is T.bool or dtype.is_complex:
+        raise NotImplementedError('"arange_cpu" not implemented for \'%s\'' % _torch_name(dtype, T))
+    if not (math.isfinite(start) and math.isfinite(end)):
+        raise RuntimeError("unsupported range: %s -> %s" % (_torch_num(start), _torch_num(end)))
+    if not math.isfinite(step):
+        raise RuntimeError("step must be finite but got %s" % _torch_num(step))
+    if step == 0:
+        raise RuntimeError("step must be nonzero")
+    if (step > 0 and end < start) or (step < 0 and end > start):
+        raise RuntimeError("upper bound and lower bound inconsistent with step sign")
+    n = _torch_count(start, end, step)
+    if dtype._torch_kind in "iu":
+        # (the length from the bounds; the elements from the start and step cast to integers, exactly, wrapping)
+        s, k = int(start), int(step)
+        return np.array([s + i * k for i in range(n)], dtype=np.int64).astype(dtype._torch_np), dtype
+    # (each start + i * step fused, in double, then the dtype)
+    s, k = float(start), float(step)
+    return np.array([fma(k, float(i), s) for i in range(n)], dtype=np.float64).astype(dtype._torch_np), dtype
 
 
 def linspace(start, end, steps, dtype, T):
-    dtype = dtype or T.get_default_dtype()
+    if dtype is None:
+        dtype = T.get_default_dtype().to_complex() if isinstance(start, complex) or isinstance(end, complex) \
+            else T.get_default_dtype()
+    if dtype is T.bool:
+        raise NotImplementedError('"linspace_cpu" not implemented for \'Bool\'')
     if steps < 0:
         raise RuntimeError("number of steps must be non-negative")
-    t = dtype._torch_np if dtype._torch_np.kind in "fc" else np.dtype(np.float64)
-    out = np.zeros(steps, dtype=t)
+    if dtype._torch_kind in "iu":
+        # (the bounds cast to the dtype first, checked as c10's cast, then the float32 kernel, truncated)
+        for v in (start, end):
+            if not T._torch_fits(dtype, v):
+                T._torch_overflow(dtype)
+        start, end, work = math.trunc(start), math.trunc(end), np.dtype(np.float32)
+    else:
+        work = dtype._torch_np
+    out = [0.0] * steps
     if steps == 1:
         out[0] = start
     elif steps > 1:
-        # (the CPU kernel's: from the start up to the middle, from the end back down after it, in the dtype)
-        s, e = t.type(start), t.type(end)
-        step = (e - s) / t.type(steps - 1)
+        # (the CPU kernel's: from the start up to the middle, from the end back down after it, each a fused
+        # multiply-add in the working dtype; for float32 and complex the double result rounded once)
+        s, e = work.type(start), work.type(end)
+        step = (e - s) / work.type(steps - 1)
         half = steps // 2
         for k in range(steps):
-            out[k] = s + step * t.type(k) if k < half else e - step * t.type(steps - k - 1)
-    return out.astype(dtype._torch_np), dtype
+            if work.kind == "c":
+                out[k] = complex(s) + complex(step) * k if k < half else complex(e) - complex(step) * (steps - k - 1)
+            elif k < half:
+                out[k] = fma(float(step), float(k), float(s))
+            else:
+                out[k] = fma(-float(step), float(steps - k - 1), float(e))
+    return np.array(out).astype(work).astype(dtype._torch_np), dtype
