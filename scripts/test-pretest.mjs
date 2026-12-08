@@ -475,6 +475,57 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- the preflight as an awaited child (#6430): ok, a failure, a missing file, and one past its bound killed
+{
+  const dF = mkdtempSync(join(tmpdir(), "pretest-pf-"));
+  try {
+    const f = (name, text) => { writeFileSync(join(dF, name), text); return join(dF, name); };
+    const logs = [];
+    const okF = await C.runPreflight((l) => logs.push(l), { file: f("ok.mjs", "console.log('PASS 1. fine')") });
+    const bad = await C.runPreflight((l) => logs.push(l), { file: f("bad.mjs", "console.log('FAIL 2. no'); process.exit(3)") });
+    const none = await C.runPreflight(() => {}, { file: join(dF, "missing.mjs") });
+    const marker = join(dF, "alive");
+    const t0 = Date.now();
+    const slow = await C.runPreflight(() => {}, { file: f("slow.mjs", `import fs from "node:fs"; setTimeout(() => fs.writeFileSync(${JSON.stringify(marker)}, "x"), 1500);`), timeoutMs: 300 });
+    const took = Date.now() - t0;
+    await new Promise((r) => setTimeout(r, 1700));
+    ok(okF === true && bad === false && none === false && logs.join("|") === "preflight: PASS 1. fine|preflight: FAIL 2. no", `the preflight: ok true, a failure false, a missing file false, its lines logged (${logs.join("|")})`);
+    // (Codex's final round on #6430: the preflight never blocks the event loop: timers keep firing while it runs)
+    let ticks = 0;
+    const iv = setInterval(() => { ticks++; }, 20);
+    await C.runPreflight(() => {}, { file: f("busy.mjs", "setTimeout(() => {}, 400)") });
+    clearInterval(iv);
+    ok(ticks >= 10, `the event loop runs while a 400 ms preflight does (${ticks} timer ticks)`);
+    ok(slow === false && took >= 250 && took < 1000 && !existsSync(marker), `a preflight past its bound is false at once and its process is killed (${took} ms, marker ${existsSync(marker)})`);
+  } finally { rmSync(dF, { recursive: true, force: true }); }
+}
+
+// ---- lanes (#6430): main() runs the preflight and each PR's fetch, merge and plan under a.prep, so two runs at once
+// never share those steps (TESTS: a main() that ignored a.prep passed every suite)
+{
+  const { lock } = await import("../ci/pretest/service.mjs");
+  const dP = mkdtempSync(join(tmpdir(), "pretest-prep-"));
+  try {
+    const L = lock();
+    let inside = 0, peak = 0;
+    const kinds = [];
+    const prep = (fn) => L(async () => { inside++; peak = Math.max(peak, inside); try { return await fn(); } finally { inside--; } });
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const pre = async () => { kinds.push("preflight"); await tick(); return true; };
+    spawnSync("git", ["init", "-q", "--bare", join(dP, "bare.git")]);
+    const base = { prs: [7], bare: join(dP, "bare.git"), masterCheckout: join(dP, "m"), repo: join(dP, "no-such-origin"), expect: new Map([[7, "f".repeat(40)]]), prep };
+    const vmP = fakeVm({ fetch: () => greenResult });
+    await Promise.all([C.main({ ...base, out: join(dP, "a.jsonl") }, vmP, () => {}, Date.now, undefined, pre), C.main({ ...base, out: join(dP, "b.jsonl") }, vmP, () => {}, Date.now, undefined, pre)]);
+    const lines = ["a.jsonl", "b.jsonl"].map((f) => JSON.parse(readFileSync(join(dP, f), "utf8").trim()));
+    ok(kinds.length === 2 && peak === 1 && lines.every((l) => l.outcome === "error" && /fetch of PR 7 failed/.test(l.detail)) && vmP.calls.length === 0,
+      `two main() at once: both preflights and both fetches ran under prep, one at a time (peak ${peak}, ${kinds.length} preflights, ${lines.map((l) => `${l.outcome}: ${String(l.detail).slice(0, 40)}`)}, ${vmP.calls.length} VM calls)`);
+    let calls = 0;
+    const counting = (fn) => { calls++; return fn(); };
+    await C.main({ ...base, out: join(dP, "c.jsonl"), prep: counting }, vmP, () => {}, Date.now, undefined, async () => true);
+    ok(calls === 2, `main() puts the preflight and the PR's fetch/merge/plan each under prep (${calls} calls)`);
+  } finally { rmSync(dP, { recursive: true, force: true }); }
+}
+
 // ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
 {
   const W = await import("../ci/pretest/worker-run.mjs");
@@ -504,6 +555,69 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     ["an unterminated JSON value", '{"api_key": "abc SUFFIX-LEAK', "SUFFIX-LEAK"]]) {
     const r = W.redactLine(l);
     ok(!r.includes(leak), `${what} is redacted (${r})`);
+  }
+  // (#6356, sec2: the three forms TESTS found left as they were, as T4 rows: through a worker's tail and again on the
+  //  controller's side (readTails), never leaking; an exception's name and message (KeyError: 3) stay readable)
+  {
+    const gaps = [["an unquoted YAML password", "  password: hunter2-LEAK", "hunter2-LEAK"], ["an unquoted db_password", "db_password:s3cr3t-LEAK", "s3cr3t-LEAK"],
+      ["an X-Api-Key header", "X-Api-Key: abc123-LEAK", "abc123-LEAK"], ["a bare PRIVATE KEY", "PRIVATE KEY MIIEvQ-LEAK", "MIIEvQ-LEAK"],
+      ["PEM armour", "-----BEGIN RSA PRIVATE KEY----- MIIEvQ-LEAK", "MIIEvQ-LEAK"], ["a client_secret in a mapping", "{client_secret: shh-LEAK}", "shh-LEAK"],
+      // (sec2's round 1 on #6379: an exception's message has the rule applied too; a key after any non-key character)
+      ["a secret in an exception's message", "KeyError: password: hunter2-LEAK", "hunter2-LEAK"], ["a token in a token exception's message", "TokenExpiredError: token: abc123-LEAK", "abc123-LEAK"],
+      ["a key in brackets", "[api_key: abc123-LEAK]", "abc123-LEAK"], ["a password in double quotes", '"password: hunter2-LEAK"', "hunter2-LEAK"],
+      ["a secret in an exception's quoted message", "KeyError: 'password: x-LEAK'", "x-LEAK"],
+      // (TESTS on #6379: spaces around =, and a quoted key with an unquoted value)
+      ["password = x", "password = pw-LEAK", "pw-LEAK"], ["PASSWORD= x", "PASSWORD= pw-LEAK", "pw-LEAK"], ["a quoted key, unquoted value", '{"password": pw-LEAK}', "pw-LEAK"],
+      // (Codex on #6379, round 1: a header named like an exception, a header token's +, a key that isn't a valid URL
+      //  scheme, Unicode line separators)
+      ["a header named like an exception", "X-Api-KeyError: demo-LEAK", "demo-LEAK"], ["... with a quoted value", "X-Api-KeyError: 'demo-LEAK'", "demo-LEAK"],
+      ["a header token's +", "X-Api-Key+V2: demo-LEAK", "demo-LEAK"], ["a key that isn't a URL scheme", "db_password://demo-LEAK", "demo-LEAK"],
+      ["a key: value before U+2028", "password: demo-LEAK\u2028continued", "demo-LEAK"], ["PRIVATE KEY before U+2029", "PRIVATE KEY demo-LEAK\u2029continued", "demo-LEAK"],
+      ["a camelCase key", "apiKeyValue: demo-LEAK", "demo-LEAK"], ["a plural key", "passwords: demo-LEAK", "demo-LEAK"],
+      // (TESTS on #6379: a quoted key and value in an exception's message)
+      ["a quoted key in an exception's message", 'KeyError: "password": "sec-LEAK"', "sec-LEAK"],
+      // (sec2 on #6379 round 3: a key after a URL whose scheme looks like a key)
+      ["a key after token://", "token://x password: hunter2-LEAK", "hunter2-LEAK"], ["a key after keyvault://", "keyvault://v secret: s3cr3t-LEAK", "s3cr3t-LEAK"],
+      // (Codex final round on #6379: a numeric value with no path after it is a value, not a port)
+      ["a numeric value with no space", "password:1234", "1234"], ["a numeric value", "password: 1234", "1234"],
+      // (the coordinator's and sec2's checks of 775b5065: base64 padding after spaces, and digits and a slash outside a URL)
+      ["base64 with == after a space", "token= dGVzdA-LEAK==", "dGVzdA-LEAK"], ["base64 with = after a space", "token= dGVzdGE-LEAK=", "dGVzdGE-LEAK"],
+      ["base64 after spaces around =", "secret = c2VjcmV0-LEAK=", "c2VjcmV0-LEAK"],
+      ["digits and a slash, no URL", "password:1234/abc-LEAK", "abc-LEAK"], ["a port-like value, no URL", "api_key:8443/xYz9-LEAK", "xYz9-LEAK"]];
+    // (each form on its own, so a leak is named by its own row)
+    for (const [what, line, leak] of gaps) {
+      const tail = W.boundTail([line, "the last line"]);
+      ok(!tail.join("\n").includes(leak), `${what} is redacted in a worker's tail (${tail[0]})`);
+      const ctl = C.readTails({ a: [line] }, { jobs: ["a"], runs: { a: 1 } });
+      ok(ctl != null && !JSON.stringify(ctl).includes(leak), `... and on the controller's side (${what}: ${ctl ? ctl.a[0] : "null"})`);
+    }
+    ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("KeyError: 'monkey'") === "KeyError: 'monkey'" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay (KeyError: 3, KeyError: 'monkey')");
+    ok(W.redactLine('"KeyError": "abc"') === '"KeyError": "[redacted]"', "... but a quoted key, as in JSON, is a key whatever its name");
+    // (Codex final round on #6379: a field after a key's empty value stays, as on master; a quoted key keeps its quote)
+    ok(W.redactLine('"password": fixture') === '"password": [redacted]', `a quoted key keeps its closing quote (${W.redactLine('"password": fixture')})`);
+    // (Codex on #6379, round 1: a keyword inside a word is no key: master kept these, and so does this)
+    for (const l of ["keyboard: disconnected", "KEYBOARD: us", "tokenizer: loaded", "url: https://h/key://x", "key://x", "git+ssh://host/key", "see https://h/keys:443/path"]) ok(W.redactLine(l) === l, `"${l}" stays as it is (${W.redactLine(l)})`);
+    // (TESTS on #6379: no rule backtracks badly: 4 KB lines of repeated key words each redact in well under a second)
+    for (const [what, l] of [["token", "token".repeat(820)], ["password", "password".repeat(512)], ["key:", "key:".repeat(1024)], ["mixed", ("_token-key.secret").repeat(240)]]) {
+      const t0 = Date.now();
+      W.redactLine(l);
+      ok(Date.now() - t0 < 1000, `a 4 KB line of ${what} redacts in under 1 s (${Date.now() - t0} ms)`);
+    }
+    // (sec2 on #6379: a line of thousands of keys through boundTail and redact() doesn't throw (the recursion's depth))
+    for (const k of ["keyError:", "keyboard:", "KeyError: "]) {
+      let thrown = "";
+      try { W.boundTail([k.repeat(8000)]); W.redact(k.repeat(50000)); } catch (e) { thrown = e.name; }
+      ok(thrown === "", `an 8000-repeat "${k}" line through boundTail, and 50000 through redact(), doesn't throw (${thrown || "ok"})`);
+    }
+    // (Codex on #6379, round 1: a redaction that lengthens a line clipped at 2 KB costs that tail's oldest lines on the
+    //  controller's side, never every job's tail)
+    {
+      const long = W.boundTail(["older line", "ok ".repeat(679) + "password: x"]);
+      const two = C.readTails({ a: long, b: ["independent failure"] }, { jobs: ["a", "b"], runs: { a: 1, b: 1 } });
+      ok(two != null && JSON.stringify(two.b) === '["independent failure"]' && Buffer.byteLength(two.a.join("\n")) <= 2048 && !JSON.stringify(two.a).includes("password: x"),
+        `a tail lengthened by redaction is bounded again, the other job's kept (${two ? Object.keys(two).join(",") : "null"})`);
+    }
+    ok(W.redactLine("url: https://h/key://x") === "url: https://h/key://x" && W.redactLine('api_key: "abc"') === 'api_key: "[redacted]"', "a URL isn't a key: value, and a quoted value keeps its quoted form");
   }
   // (Codex #3/#4: TAILER, for real: each failing job's own lines by the markers, a skipped job's nothing, the summary not)
   {
@@ -826,6 +940,7 @@ try {
       const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
       if (method === "POST" && path === `/zones/${Z}/instances`) {
         if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.insertByType) { const x = five.insertByType(String(body?.machineType ?? "").split("/").pop()); if (x) return x; }
         if (five.insert) return five.insert;
         if (!five.noVm) vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
         return { status: 200, json: { name: "operation-123-abc", status: "RUNNING" } };
@@ -833,6 +948,7 @@ try {
       if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
       if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
       if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
+      if (method === "GET" && five.extraOp && path === `/zones/${Z}/operations/operation-first-type`) return { status: 200, json: five.extraOp };
       if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
         polls++;
         if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
@@ -862,8 +978,28 @@ try {
     let t = 0;
     const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
     const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
-    return { okAll, out, calls: f.calls, posts: f.posts, five: out.find((l) => / 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
+    return { okAll, out, calls: f.calls, posts: f.posts, five: out.find((l) => /^(PASS|FAIL) 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
   };
+  // (Codex on #6508: a stockout of the first worker type moves check 5 to the next type, as vm.mjs does; only the
+  //  policy refusal passes; a stockout on every type, or any other refusal, is a FAIL)
+  {
+    const stockout = { status: 503, json: { error: { errors: [{ reason: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS" }] } } };
+    const { DEFAULTS: D } = await import("../ci/pretest/vm.mjs");
+    const s1 = await run({ insertByType: (type) => (type === D.types[0] ? stockout : null) });
+    ok(/^PASS 5\./.test(s1.five) && s1.out.some((l) => l.startsWith(`INFO 5. ${D.types[0]} out of spot capacity`)) && s1.posts.filter((b) => b?.name === "pretest-w-preflight-1").map((b) => b.machineType.split("/").pop()).join() === `${D.types[0]},${D.types[1]}`,
+      `check 5: the first type out of capacity, the next tried, and the policy refusal passes (${s1.five.slice(0, 60)})`);
+    const s2 = await run({ insertByType: () => stockout });
+    ok(/^FAIL 5\./.test(s2.five) && !s2.okAll, `check 5: every type out of capacity is a FAIL (${s2.five.slice(0, 60)})`);
+    // (Codex's final round: a 429 POOL_CAPACITY_INSUFFICIENT on the first type is capacity too: the next type is tried)
+    const s4 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 429, json: { error: { errors: [{ reason: "POOL_CAPACITY_INSUFFICIENT" }] } } } : null) });
+    ok(/^PASS 5\./.test(s4.five) && s4.okAll !== undefined, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes (${s4.five.slice(0, 50)})`);
+    // (Codex's backlog: a stockout in the first type's OPERATION, then the policy refusal on the next: PASS, and the
+    //  preflight passes on that check)
+    const s5 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 200, json: { name: "operation-first-type" } } : null), extraOp: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS", message: "no capacity" }] } } });
+    ok(/^PASS 5\./.test(s5.five) && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line (${s5.five.slice(0, 50)})`);
+    const s3 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : null) });
+    ok(/^FAIL 5\./.test(s3.five) && s3.posts.filter((b) => b?.name === "pretest-w-preflight-1").length === 1, "check 5: any other refusal of the first type is a FAIL at once, no next type");
+  }
   let r = await run({});
   ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`) && !r.left, `refused in its operation, the constraint named: PASS (${r.five})`);
   ok(r.calls.indexOf(`GET /zones/${Z}/operations/operation-123-abc`) < r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) || !r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`), "the check waits for the operation before it deletes anything");
@@ -881,7 +1017,10 @@ try {
   r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } }, op: "never" }, 10_000);
   ok(!r.okAll && r.five.includes("no answer within 10 s"), `a foreign disk CREATING until the deadline: FAIL (${r.five})`);
   r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
-  ok(!r.okAll && r.five.includes("for another reason: ZONE_RESOURCE_POOL_EXHAUSTED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
+  // (a stockout in every type's operation: each type tried in turn, and still a FAIL (Codex on #6508: it proves nothing))
+  ok(!r.okAll && r.five.includes("failed for capacity") && r.out.filter((l) => /^INFO 5\. .* out of spot capacity/.test(l)).length === 2, `an operation's stockout proves nothing, on every type: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [{ code: "QUOTA_EXCEEDED", message: "no quota" }] } } });
+  ok(!r.okAll && r.five.includes("for another reason: QUOTA_EXCEEDED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
   r = await run({ op403: true });
   ok(!r.okAll && r.five.includes("the insert's operation: HTTP 403") && r.five.includes("compute.zoneOperations.get"), `an unreadable operation: FAIL, naming the missing right (${r.five})`);
   r = await run({ op: "never" }, 10_000);

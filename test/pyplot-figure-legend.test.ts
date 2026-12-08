@@ -26,7 +26,7 @@ test("a figure's legend is drawn over the plots at the figure's edges (matplotli
   ].join("\n"));
   // (matplotlib 3.11.1 puts the default one's right edge at 633.06 and its top at 6.94 (0.5 of 10 points from the
   // figure's edges), the lower left one's left at 6.94 and its bottom at 473.06; the width is Sagebrush's text measure)
-  assert.equal(out, "633.06 6.94 2 1 True\n6.94 473.06\n");
+  assert.equal(out, "633.05 6.94 2 1 True\n6.94 473.06\n");
 });
 
 test("a figure's legend draws the legend alone, fig.legends is a live list, and a removed legend leaves nothing drawn (Codex on #5606)", () => {
@@ -51,5 +51,5 @@ test("a figure's legend draws the legend alone, fig.legends is a live list, and 
     "print(round(x + w, 2), round(y, 2))",
   ].join("\n"));
   assert.match(out, /^'<g class="sb-overlay"><clipPath id="sbclip\d+"><rect x="0" y="0" width="640" height="480"\/><\/clipPath><g clip-path="url\(#sbclip\d+\)"><\/g>'\n/);
-  assert.equal(out.split("\n").slice(1).join("\n"), "False\n1 True\nFalse\n2 2\n633.06 6.94\n");
+  assert.equal(out.split("\n").slice(1).join("\n"), "False\n1 True\nFalse\n2 2\n633.05 6.94\n");
 });

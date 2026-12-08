@@ -65,6 +65,103 @@ export function compile(source: string, filename: string, moduleName: string, ev
   }
 }
 
+/** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 compiles a
+ * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
+ * when one of the shortest ways to go on makes it valid Python: the brackets left open closed, a triple-quoted string
+ * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
+ * its backslash.  Code wrong in itself (`x = 1 +`, `x = (1 2`, `@`) stays the cell's own error.  Reported on the
+ * cell's last line (one line break dropped, as IPython reads a cell) one past its end in code points, an unterminated
+ * string at its start.  Null for any other error. */
+export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
+  const norm = src.replace(/\r\n?/g, "\n");
+  const body = norm.replace(/\n$/, "");
+  const parses = (s: string) => {
+    try {
+      parse(s + "\n", "<incomplete>", "exec", opts);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays)
+  if (parses(body)) return null;
+  const lines = body.replace(/\n$/, "").split("\n");
+  const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
+  const indent = (l: string) => /^[ \t]*/.exec(l)![0];
+  const closers = openBrackets(body);
+  const tries: string[] = [];
+  const triple = /^unterminated triple-quoted (f-|t-)?string literal/.test(e.msg);
+  if (triple) {
+    for (const q of ["\'\'\'", '"""']) tries.push(body + q + closers);
+    // (the string, from where it starts, as a plain value: a prefix this parser doesn't close (t\'\'\') still tells
+    //  an unfinished string from code wrong before it)
+    const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
+    if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
+  }
+  if (closers) {
+    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
+    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
+    const ind = indent(lastText);
+    for (const more of ["", " 0"]) {
+      const c = openBrackets(body + more);
+      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+    }
+  }
+  // (an f-string's replacement field left open: `x = f"{1 +`)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
+  if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
+  if (!closers && !triple) {
+    const ind = indent(lastText);
+    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
+    // (only a try whose block goes on to the cell's end, every later line of code indented past it, may be the one
+    //  left without its handler: a cell of many finished try blocks isn't reparsed for each)
+    const code = (l: string) => l.trim() !== "" && !/^\s*#/.test(l);
+    let deepest = Infinity;
+    const open: string[] = [];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (!code(l)) continue;
+      const w = indent(l).length;
+      if (w < deepest) {
+        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        deepest = w;
+      }
+      if (w === 0) break;
+    }
+    for (const l of open) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
+  }
+  if (!tries.some(parses)) return null;
+  const cp = (s: string) => [...s].length;
+  if (triple && e.lineno >= 1) {
+    const line = norm.split("\n")[e.lineno - 1] ?? "";
+    return new PySyntaxError("incomplete input", e.filename, e.lineno, line + "\n", e.offset ?? 1, e.lineno, -1, "_IncompleteInputError");
+  }
+  const lineno = lines.length;
+  const text = lines[lineno - 1];
+  return new PySyntaxError("incomplete input", e.filename, lineno, text + "\n", cp(text) + 1, lineno, -1, "_IncompleteInputError");
+}
+
+/** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
+function openBrackets(src: string): string {
+  const stack: string[] = [];
+  const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "#") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    if (c === "'" || c === '"') {
+      const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      i += q.length;
+      while (i < src.length && !src.startsWith(q, i)) { if (src[i] === "\\") i++; else if (q.length === 1 && src[i] === "\n") break; i++; }
+      i += q.length - 1;
+      continue;
+    }
+    if (pairs[c]) stack.push(pairs[c]);
+    else if (c === ")" || c === "]" || c === "}") { if (stack[stack.length - 1] === c) stack.pop(); else return ""; }
+  }
+  return stack.reverse().join("");
+}
+
 function syntaxError(e: PySyntaxError): any {
   const cls = (R.T as any)[e.type] ?? R.T.SyntaxError;
   // (CPython's args: (msg, (filename, lineno, offset, text, end_lineno, end_offset)))
@@ -393,7 +490,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError(e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
