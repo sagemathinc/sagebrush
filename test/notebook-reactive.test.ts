@@ -1167,3 +1167,14 @@ test("the names a fix of a name must not make: every name the cells write, one r
   const { readFileSync } = await import("node:fs");
   assert.match(readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), /renameTaken\(/);
 });
+
+test("the names a fix of a name must not make include each written name as Python reads it (NFKC): a fullwidth parameter is taken (Codex round 2 of #6394)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const codes = ["x = 7", "x = 8", "def first(x_2): return x_2\ndef second(ｘ_3): return x\nprint(second(99))"];
+  const taken = mod.renameTaken(codes.map((code: string) => ({ code, analysis: analyzeCell(code) })));
+  assert.ok(taken.has("x_3"), JSON.stringify([...taken]));
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", taken, "python", "_");
+  assert.ok(r, "renamed");
+  assert.match(r!.get("c2")!, /return x_4\n/);
+});
