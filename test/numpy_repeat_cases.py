@@ -55,3 +55,9 @@ cases = [
 ]
 for i, f in enumerate(cases):
     show(500 + i, f)
+# Python and NumPy complex, float and unsigned counts, alone and in a list (a NumPy scalar alone cast as C casts it)
+for i, r in enumerate((2 + 1j, [2 + 1j], 1e30, [1e30], -1e30, np.float64(1e30), [np.float64(1e30)], np.uint64(2**64 - 1),
+                       [np.uint64(2**64 - 1)], np.complex128(2 + 1j), [np.complex128(2 + 1j)], float("inf"), np.float32(1e30),
+                       np.float64("nan"), np.float64(-1e30), np.float64(2.9), np.complex128(complex("nan")), [np.complex128(1e30)])):
+    show(600 + 2 * i, lambda: np.repeat([], r))
+    show(601 + 2 * i, lambda: np.repeat([10], r))

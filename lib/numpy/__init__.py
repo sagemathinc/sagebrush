@@ -3853,27 +3853,26 @@ def _repeat_seq(v):
     return hasattr(v, "__len__") and hasattr(v, "__getitem__")
 
 
-def _repeat_count(v):
-    # (one count, as NumPy's cast of repeats to intp: a Python int past intp refused; a NumPy scalar or a float
-    # cast as C casts it (an unsigned one wraps, a float out of range is the cast's invalid value, with its
-    # warning); a complex one's real part, with ComplexWarning; a float truncated; a string read as int() reads it)
-    if isinstance(v, ndarray):
-        v = v[()]
+def _repeat_count(v, alone=False):
+    # (one count, as NumPy reads repeats: a NumPy complex scalar's real part, with ComplexWarning (a Python complex
+    # refused); repeats that is itself one NumPy scalar cast as C casts it (an unsigned one wraps; a float out of
+    # range, NaN or infinite is the cast's invalid value, with its warning); any other count read as int() reads it,
+    # one past intp refused)
     import warnings
 
-    if isinstance(v, (complex, complexfloating)):
+    if isinstance(v, ndarray):
+        v = v[()]
+    if isinstance(v, complexfloating):
         warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=4)
-        v = v.real
-    if isinstance(v, (float, floating)):
+        v = float64(v.real)
+    if alone and isinstance(v, floating):
         f = float(v)
-        if f != f:
-            raise ValueError("cannot convert float NaN to integer")
         if not -9223372036854775808.0 <= f < 9223372036854775808.0:
             warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
             return -(1 << 63)
         return int(f)
     r = int(v)
-    if isinstance(v, unsignedinteger) and r >= (1 << 63):
+    if alone and isinstance(v, unsignedinteger) and r >= (1 << 63):
         return r - (1 << 64)
     if not -(1 << 63) <= r < (1 << 63):
         raise OverflowError("Python int too large to convert to C long")
@@ -3893,7 +3892,7 @@ def _repeat_counts(repeats):
                             % ("scalar" if repeats.ndim == 0 else "array data", dt))
         return [int(v) for v in repeats.ravel().tolist()]
     if not _repeat_seq(repeats):
-        return [_repeat_count(repeats)]
+        return [_repeat_count(repeats, True)]
     items = list(repeats)
     if _builtins.any(_repeat_seq(v) for v in items):
         raise ValueError(_REPEAT_DEPTH)
