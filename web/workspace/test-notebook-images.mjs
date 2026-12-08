@@ -307,13 +307,21 @@ try {
   //  the same with a fill byte (FF) before its APP1 marker, then before its APP0 one, as JPEG allows)
   const TURNED_JPG = `Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCABQAPADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooorlPrQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q=="), (c) => c.charCodeAt(0))`;
   const padded = (k) => `((b) => Uint8Array.from([...b.slice(0, ${k}), 0xff, ...b.slice(${k})]))(${TURNED_JPG})`;
-  for (const [label, bytes] of [["Turned:", TURNED_JPG], ["Padded APP1:", padded(20)], ["Padded APP0:", padded(2)]]) {
+  // (and with 4000 bytes after its end of image, as a phone's motion photo has its video: whole, its width kept)
+  for (const [label, bytes] of [["Turned:", TURNED_JPG], ["Padded APP1:", padded(20)], ["Padded APP0:", padded(2)],
+    ["Trailing:", `((b) => Uint8Array.from([...b, ...new Uint8Array(4000).fill(7)]))(${TURNED_JPG})`]]) {
     const at2j = await P.ev(`(() => { const c = ${NB}.addCell(${J(label)}, null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
     await give(at2j, `[[${bytes}, "turned.jpg", "image/jpeg"]]`);
     await P.until(`/attachment:/.test(${NB}.cells()[${at2j}].ta.value)`, 10000).catch(() => {});
     const t2j = await P.ev(`${NB}.cells()[${at2j}].ta.value`);
     ok(/width="40">$/.test(t2j), `N2b: ${label} a JPEG turned by its EXIF orientation: the width as shown (80) over the ratio, 40`, { t2j });
   }
+  // (a PNG with 100 bytes after its IEND, pasted at ratio 2: whole, so its width, 6 / 2 = 3)
+  const at2t = await P.ev(`(() => { const c = ${NB}.addCell("After:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2t, `[[Uint8Array.from([...${PNG2X_JS}, ...new Uint8Array(100)]), "after.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2t}].ta.value)`, 10000).catch(() => {});
+  const t2t = await P.ev(`${NB}.cells()[${at2t}].ta.value`);
+  ok(/width="3">$/.test(t2t), "N2b: a PNG with bytes after its end: whole, width 3", { t2t });
   // (a PNG cut short after its header, pasted at ratio 2: it can't be shown, so the plain form, no width)
   const at2c = await P.ev(`(() => { const c = ${NB}.addCell("Cut:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
   await give(at2c, `[[${PNG2X_JS}.subarray(0, 24), "cut.png", "image/png"]]`);

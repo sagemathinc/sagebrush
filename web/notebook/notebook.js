@@ -2256,8 +2256,9 @@ export function createNotebook(root, opts = {}) {
     if (scale > 1) {
       const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
       const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
-      // (a size only for a picture whose bytes run to its format's end: a header alone, cut short, decodes to
-      //  nothing, so it keeps the plain form, as one that can't be shown)
+      // (a size only for a picture whose bytes reach its format's end: one cut short keeps the plain form, its drawn
+      //  size not to be counted on (a PNG cut after its header shows at 0 x 0; one cut in its data at its full size,
+      //  part blank); bytes after the end, as a phone's motion photo's video, change nothing)
       const size = type && whole(type, bytes) ? imageSizeOf(type, bytes) : null;
       // (a JPEG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored height)
       const w = size && type === "image/jpeg" && jpegTurned(bytes) ? size.h : size?.w;
@@ -2265,15 +2266,45 @@ export function createNotebook(root, opts = {}) {
     }
     return `![image](attachment:${name})`;
   }
-  // Whether a picture's bytes run to its format's end, read without decoding it: a PNG's IEND chunk, a JPEG's end of
-  // image (FF D9), a GIF's trailer (3B), each within the last bytes (a few left after it are allowed, as browsers
-  // allow them); a WebP's RIFF length all there.
+  // Whether a picture's bytes reach its format's end, read from its structure without decoding it (anything after
+  // the end allowed, as browsers allow it): a PNG's chunks, by their lengths, to IEND; a JPEG's segments to its scan,
+  // then its end of image (FF D9) anywhere after (its coded data can't hold FF D9; a thumbnail's is inside a segment);
+  // a GIF's blocks to its trailer (3B); a WebP's RIFF length all there.
   function whole(type, b) {
-    const n = b.length, tail = (k) => b.subarray(Math.max(0, n - k));
-    const has = (t, seq) => { for (let i = 0; i + seq.length <= t.length; i++) if (seq.every((v, k) => t[i + k] === v)) return true; return false; };
-    if (type === "image/png") return has(tail(64), [0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
-    if (type === "image/jpeg") return has(tail(64), [0xff, 0xd9]);
-    if (type === "image/gif") return tail(16).includes(0x3b);
+    const n = b.length, u16 = (i) => (b[i] << 8) | b[i + 1];
+    if (type === "image/png") {
+      for (let i = 8; i + 8 <= n; ) {
+        const len = b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
+        if (b[i + 4] === 0x49 && b[i + 5] === 0x45 && b[i + 6] === 0x4e && b[i + 7] === 0x44) return i + 12 + len <= n;
+        i += 12 + len;
+      }
+      return false;
+    }
+    if (type === "image/jpeg") {
+      for (let i = 2; i + 4 <= n; ) {
+        if (b[i] !== 0xff) return false;
+        if (b[i + 1] === 0xff) { i++; continue; }
+        if (b[i + 1] === 0xda) {
+          for (let k = i + 2 + u16(i + 2); k + 1 < n; k++) if (b[k] === 0xff && b[k + 1] === 0xd9) return true;
+          return false;
+        }
+        if (b[i + 1] === 0xd9) return false;
+        i += 2 + u16(i + 2);
+      }
+      return false;
+    }
+    if (type === "image/gif") {
+      // (its header and screen, then its global color table if it has one)
+      let i = 13 + (n > 10 && b[10] & 0x80 ? 3 << ((b[10] & 7) + 1) : 0);
+      const blocks = () => { while (i < n && b[i] !== 0) i += b[i] + 1; i++; };
+      while (i < n) {
+        if (b[i] === 0x3b) return true;
+        if (b[i] === 0x21) { i += 2; blocks(); }
+        else if (b[i] === 0x2c) { const flags = b[i + 9]; i += 10 + (flags & 0x80 ? 3 << ((flags & 7) + 1) : 0) + 1; blocks(); }
+        else return false;
+      }
+      return false;
+    }
     if (type === "image/webp") return n >= 12 && (b[4] | (b[5] << 8) | (b[6] << 16)) + b[7] * 16777216 + 8 <= n;
     return false;
   }
