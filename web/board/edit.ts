@@ -1322,8 +1322,10 @@ export class Editor {
     if (mod && e.key.toLowerCase() === "z") { e.shiftKey ? this.redo() : this.undo(); }
     else if (mod && e.key.toLowerCase() === "y") this.redo();
     // (the rest are the selection's: not with the focus, or the text selected, in the drawer, whose keys they aren't;
-    // undo and redo, above, are the board's wherever the focus is)
-    else if (!this.on || this.inDrawer()) return;
+    // nor with the focus in a menu, or on a button opening a menu or a dialog, whose keys they are (Enter runs the
+    // item, the arrows move in the menu): the account's menu, the File and More menus (.menuwrap), Share; undo and
+    // redo, above, are the board's wherever the focus is)
+    else if (!this.on || this.inDrawer() || (e.target instanceof Element && e.target.closest('[role="menu"], .menuwrap, [aria-haspopup]'))) return;
     else if ((e.key === "Delete" || e.key === "Backspace") && this.edgeSel !== null) this.deleteEdge(this.edgeSel);
     else if (e.key === "Enter" && this.edgeSel !== null) this.openEdge(this.edgeSel);
     else if (e.key === "Escape" && this.edgeSel !== null) this.selectEdge(null);

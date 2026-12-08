@@ -201,6 +201,28 @@ try {
   check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000), "the board page: Account… opens the dialog, inside the board's root");
   await press("Escape", "Escape", 27);
   check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000), "…a person's Escape closes it");
+  // in Edit, a note selected: Enter on the account menu's focused item runs it, and the arrows move in the menu, not
+  // the note; Enter on the File button opens its menu; the note's editor never opens
+  await ev(`window.sagebrush.board.load(${J({ title: "Keys", nodes: [{ id: "k1", title: "A note", text: "selected", x: 0, y: 0, w: 240 }] })}).then(() => 1)`);
+  await until(`!!window.board?.item("k1")`, 10000);
+  await ev(`window.sagebrush.board.editing(true), 1`);
+  await sleep(300);
+  const k1 = await ev(`(() => { const r = window.board.clientRect("k1"); return { x: r.left + r.width / 2, y: r.top + 10 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: k1.x, y: k1.y, button: "left", clickCount: 1 });
+  check(await until(`window.board.grip === "k1" && !window.board.editing`, 3000), "the board page, in Edit: a click selects its note");
+  const at0 = await ev(`JSON.stringify(window.board.item("k1"))`);
+  await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+  await press("ArrowDown", "ArrowDown", 40);
+  check(await ev(`JSON.stringify(window.board.item("k1"))`) === at0, "…the account's menu open: ArrowDown leaves the selected note where it was");
+  await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").focus()`);
+  await press("Enter", "Enter", 13);
+  check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000) && await ev(`!window.board.editing`), "…Enter on its focused item (Account…) runs it, and the note's editor doesn't open", await ev(`window.board.editing`));
+  await press("Escape", "Escape", 27);
+  await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000);
+  await ev(`document.querySelector('#board [data-sbb="filebtn"]').focus()`);
+  await press("Enter", "Enter", 13);
+  check(await until(`!document.querySelector('#board [data-sbb="filemenu"]').hidden`, 3000) && await ev(`!window.board.editing`), "…Enter on the File button opens its menu, not the note's editor", await ev(`window.board.editing`));
+  await press("Escape", "Escape", 27);
   mode = "none";
   check(await load(base + "board/"), "the board page, a 404: loaded");
   check(await ev(`!(${shown(B)})`), "the board page, a 404: nothing");
