@@ -471,10 +471,24 @@ function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
   const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
   return t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (it.kind === "note" && isRound(it.shape) && !onlyImage(it) && roundCut(it, c, sp));
 }
-// (a code line's text as a browser draws it in a monospace font: a wide character takes two of its widths)
-const glyphWidth = (l: Line) => l.runs.reduce((w, r) => w + (r.m && !r.math ? ([...r.t].reduce((a, ch) => a + (wide(ch.codePointAt(0)!) ? 2 : 1), 0) * MONO * l.size) / 1000 : width(r, l.size)), 0);
+// (where a code line's glyphs are drawn, from its middle: it starts where textBlock puts it, centered at its measured
+//  width, and a browser draws each character (a grapheme: an emoji with its skin tone is one) in a monospace font,
+//  a wide one taking two of its widths)
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+function codeSpan(l: Line): [number, number] {
+  const em = (MONO * l.size) / 1000;
+  let x = -(lineWidth(l) - l.indent) / 2, lo = Infinity, hi = -Infinity;
+  for (const r of l.runs) {
+    for (const { segment: g } of r.m && !r.math ? graphemes.segment(r.t) : [{ segment: r.t }]) {
+      const w = r.m && !r.math ? (wide(g.codePointAt(0)!) ? 2 : 1) * em : width(r, l.size);
+      lo = Math.min(lo, x); hi = Math.max(hi, x + w);
+      x += w;
+    }
+  }
+  return lo <= hi ? [lo, hi] : [0, 0];
+}
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
-//  shorter side (board.css's 999px): each text line its own width, a code line its glyphs', a picture the whole text width)
+//  shorter side (board.css's 999px): each text line its own width, a code line where its glyphs are drawn, a picture the whole text width)
 function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
   const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
   const out = (half: number, y0: number, y1: number) => {
@@ -486,9 +500,12 @@ function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolea
   if (c.pic) { if (out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
   for (const l of c.ls) {
     at += l.gap;
-    // (a code line counts its glyphs, centered as drawn, a wide (CJK) character at two of the font's widths, not
-    //  its box's shading: the clip cutting only the shading cuts nothing of the text)
-    if (out(l.pic ? w / 2 : (l.box === "code" ? glyphWidth(l) : lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+    // (a code line counts its glyphs where they're drawn, not its box's shading: the clip cutting only the shading
+    //  cuts nothing of the text; from above its baseline by a CJK glyph's height to below it by a descender's)
+    if (l.box === "code" && !l.pic) {
+      const [lo, hi] = codeSpan(l), b = at + (l.base ?? l.lh * 0.74);
+      if (out(Math.max(-lo, hi), b - 0.88 * l.size, b + 0.24 * l.size)) return true;
+    } else if (out(l.pic ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
     at += l.lh;
   }
   return false;
