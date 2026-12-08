@@ -234,7 +234,7 @@ impl ZMat {
                     }
                     if !self.d[i * k + l].is_zero() {
                         acc.add(bigmul_units(la[i * k + l], lb[l * c + j]));
-                        s += &self.d[i * k + l] * &o.d[l * c + j];
+                        sagebrush_bigint::add_mul_assign(&mut s, &self.d[i * k + l], &o.d[l * c + j]);
                     }
                 }
                 d.push(s);

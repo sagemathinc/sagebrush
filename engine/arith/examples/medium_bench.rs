@@ -6,6 +6,7 @@
 //!     `acc += a * b` on the facade's BigRational (num-rational's operators), and by the facade's rational module
 //!     (Knuth's products and sums of reduced fractions, rational::add_mul_assign_q);
 //!   - the determinant of one seeded 50x50 matrix of signed 100-bit entries by the engine's det_bareiss.
+//!   - That matrix's square by the engine's matrix product (ZMat::mul), checked against the schoolbook sums.
 //! Each workload's result is checked against the value the comparison harness recorded (where it agreed with the
 //! reference library), and each grid operation against another way to compute it, before anything is timed.  Times
 //! are the median of five trials, in nanoseconds per operation, as a Markdown table on stdout.
@@ -170,7 +171,14 @@ fn main() {
     let k = rat_sum_knuth(&rats);
     assert_eq!(format!("{}/{}", k.numer(), k.denom()), RAT_SUM.trim(), "the sum of 256 rational products (rational::)");
     assert_eq!(det_bareiss(&m).to_string(), DET.trim(), "the 50x50 Bareiss determinant");
-    println!("checks: the grid's {} inputs and both workloads' results agree", inputs.len() * 8);
+    let p = m.mul(&m);
+    for i in 0..DIM {
+        for j in 0..DIM {
+            let s = (0..DIM).fold(BigInt::zero(), |s, l| s + m.get(i, l) * m.get(l, j));
+            assert_eq!(*p.get(i, j), s, "the 50x50 matrix product at ({i}, {j})");
+        }
+    }
+    println!("checks: the grid's {} inputs and the workloads' results agree", inputs.len() * 8);
     if check_only {
         return;
     }
@@ -184,6 +192,7 @@ fn main() {
     t.run("rat-sum-256", "workload", std::slice::from_ref(&rats), |x| rat_sum(x));
     t.run("rat-sum-256-knuth", "workload", std::slice::from_ref(&rats), |x| rat_sum_knuth(x));
     t.run("det-bareiss-50", "workload", std::slice::from_ref(&m), det_bareiss);
+    t.run("zmat-mul-50", "workload", std::slice::from_ref(&m), |m| m.mul(m));
     println!();
     println!("| operation | words | ns/op |");
     println!("|---|---:|---:|");

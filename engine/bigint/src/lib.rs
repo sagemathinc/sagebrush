@@ -178,12 +178,29 @@ pub fn from_limbs(neg: bool, limbs: &[u64]) -> BigInt {
     BigInt::from_biguint(if neg { Sign::Minus } else { Sign::Plus }, m)
 }
 
+/// Whether a b is NTT-sized: the operator `*` (dashu_impl::mul_ibig) multiplies it by the engine's NTT, which polls
+/// Stop and beats dashu's own above the threshold, so the fused operations below send it there too.
+#[cfg(not(feature = "num-backend"))]
+#[inline]
+fn ntt_sized(a: &BigInt, b: &BigInt) -> bool {
+    let (la, lb) = (a.0.as_sign_words().1.len(), b.0.as_sign_words().1.len());
+    #[cfg(target_pointer_width = "64")]
+    return la.min(lb) >= dashu_impl::NTT_MUL_WORDS;
+    #[cfg(target_pointer_width = "32")]
+    return la.min(lb) >= dashu_impl::NTT_MUL_WORDS32 && ntt32::supports_words(la, lb);
+}
+
 /// x += a b, accumulating the product into x's own buffer (no temporary
-/// for the product when x already holds a large value).
+/// for the product when x already holds a large value); an NTT-sized
+/// product is the operator's (see `ntt_sized`).
 #[cfg(not(feature = "num-backend"))]
 #[inline]
 pub fn add_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
-    x.0.add_mul_assign(&a.0, &b.0);
+    if ntt_sized(a, b) {
+        x.0 += dashu_impl::mul_ibig(&a.0, &b.0);
+    } else {
+        x.0.add_mul_assign(&a.0, &b.0);
+    }
 }
 
 /// x += a b.
@@ -194,11 +211,16 @@ pub fn add_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
 }
 
 /// x -= a b, subtracting the product from x's own buffer (no temporary for
-/// the product when x already holds a large value).
+/// the product when x already holds a large value); an NTT-sized product is
+/// the operator's (see `ntt_sized`).
 #[cfg(not(feature = "num-backend"))]
 #[inline]
 pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
-    x.0.sub_mul_assign(&a.0, &b.0);
+    if ntt_sized(a, b) {
+        x.0 -= dashu_impl::mul_ibig(&a.0, &b.0);
+    } else {
+        x.0.sub_mul_assign(&a.0, &b.0);
+    }
 }
 
 /// x -= a b.
