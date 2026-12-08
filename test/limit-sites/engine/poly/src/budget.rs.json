@@ -314,5 +314,15 @@
  "engine/poly/src/budget.rs :: work_and_memory_are_aggregate :: let b2 = Budget::unlimited(); #0": {
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: work_unlimited :: pub fn work_unlimited(&self) -> bool { #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "whether a work limit was set (it decides whether L^2 feeds, a speed choice); refuses nothing"
+ },
+ "engine/poly/src/budget.rs :: work_unlimited :: self.limits.work == u64::MAX #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "whether a work limit was set (it decides whether L^2 feeds, a speed choice); refuses nothing"
  }
 }
