@@ -705,9 +705,7 @@ export class Emitter {
     const localsExpr = (): string => {
       if (scope.kind === "module") return "R.moduleLocals($g)";
       if (scope.kind === "class") return "R.classLocals($ns)";
-      // (its own names, then the free variables it reads, as CPython's frame locals)
       const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
-      for (const x of scope.before.keys()) if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") ls.push(x);
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -716,6 +714,12 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
+      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
+      for (const x of scope.before.keys())
+        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
+          ls.push(x);
+          vs.push(js(x));
+        }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;

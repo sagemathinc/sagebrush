@@ -734,7 +734,7 @@ superType.$customGet = true;
 // __class__ or super() (the class body passes it to type.__new__ as
 // __classcell__), and types.CellType.
 // (src/runtime/index.ts: a __classdictcell__'s dict made the class's own)
-export const classDictHooks: { bind: ((c: PyCell, cls: PyType) => void) | null; view: ((ns: Map<string, any>) => PyDict) | null } = { bind: null, view: null };
+export const classDictHooks: { bind: ((c: PyCell, cls: PyType) => void) | null; view: ((ns: Map<string, any>) => PyDict) | null; detach: ((ns: Map<string, any>) => void) | null } = { bind: null, view: null, detach: null };
 export class PyCell {
   constructor(public v: any = undefined) {}
 }
@@ -1142,12 +1142,14 @@ export function makeClass(name: string, bases: any[], ns: Map<string, any> | Pre
   }
   return buildClass(name, bases, bodyCopy(ns, module, qualname), module, qualname, kw, T.type);
 }
-// (the class's own dict: a copy of the body's namespace, as CPython's type_new makes, so that the namespace, which
-// locals() in the body gives, goes on as it was, and a write to it later is not the class's)
+// (the class's own dict: the body's namespace, which its annotations go on reading; the dict over it that locals() in
+// the body gave, if one did, keeps a copy of it as it is now, as CPython's type_new copies the namespace for the
+// class: a write to that dict later is not the class's)
 function bodyCopy(ns: Map<string, any>, module: string, qualname: string): Map<string, any> {
   if (!ns.has("__module__")) ns.set("__module__", module);
   if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
-  return new Map(ns);
+  classDictHooks.detach!(ns);
+  return ns;
 }
 
 // The namespace a metaclass is given: the class body's own, a dict over
