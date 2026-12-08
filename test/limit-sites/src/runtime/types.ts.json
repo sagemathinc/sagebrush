@@ -82,6 +82,16 @@
   "owner": "python (@sagebrush-python)",
   "reason": "2**53 - 1, JavaScript's limit on a typed array's length (ECMAScript ToIndex), checked before allocating: past it a MemoryError, a physical limit of the host (an engine may stop lower, its RangeError then a MemoryError too); not a cap of ours"
  },
+ "src/runtime/types.ts :: typeModule :: NotADirectoryError: [112, 0, 16, 0, \"G\"], NotImplementedError: [72, 0, 16, 0, \"G\"], OSError: [112, 0, 16, 0, \"G\"], #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython 3.14.10's builtin type layouts (tp_basicsize and the like, for compatible_for_assignment), a data table: NotImplementedError and ResourceWarning are type names in it, no refusal or limit"
+ },
+ "src/runtime/types.ts :: typeModule :: ReferenceError: [72, 0, 16, 0, \"G\"], ResourceWarning: [72, 0, 16, 0, \"G\"], RuntimeError: [72, 0, 16, 0, \"G\"], #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython 3.14.10's builtin type layouts (tp_basicsize and the like, for compatible_for_assignment), a data table: NotImplementedError and ResourceWarning are type names in it, no refusal or limit"
+ },
  "src/runtime/types.ts :: utf8 :: const d = dist(nb, cb, maxDistance); #0": {
   "class": "none",
   "owner": "Python runtime",

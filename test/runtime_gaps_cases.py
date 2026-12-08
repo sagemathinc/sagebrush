@@ -268,3 +268,234 @@ t("unicode kw", lambda: AttributeError(**{"oḃj": 3}))
 t("kw ok", lambda: (lambda e: (e.args, e.name, e.obj))(AttributeError("m", obj=1)))
 t("nm", lambda: NameError("m", nm=1))
 t("nam", lambda: NameError("m", nam=1))
+
+# ---- round 3: __bases__ assignment as CPython's type_set_bases (mro_hierarchy, mro_check, reentrance, rollback),
+# compatible_for_assignment by CPython's layouts (__bases__ and __class__), eval and exec in CPython's order, a class
+# body's namespace (one dict, copied into the class)
+def show(label, f):
+    try:
+        print(label, repr(f()))
+    except Exception as e:
+        print(label, type(e).__name__, str(e)[:120])
+# 1
+class P: pass
+class Q: pass
+class A(P): pass
+class M(type):
+    def mro(cls):
+        if len(cls.__bases__) == 2: return [cls, P, object]
+        return type.mro(cls)
+class B(A, metaclass=M): pass
+B.__bases__ = (A, Q)
+def f1(): A.__bases__ = (B,)
+show(1, f1); print(1, [k.__name__ for k in A.__bases__], [k.__name__ for k in B.__bases__]); A.x = 3; print(1, A.x)
+# 2
+class A2: x = 1
+class B2: x = 2
+class C2(A2): pass
+c = C2()
+def read(o): return o.x
+seen = []
+armed = []
+class M2(type):
+    def mro(cls):
+        if armed:
+            seen.append(read(c))
+            raise RuntimeError("no")
+        return type.mro(cls)
+class D2(C2, metaclass=M2): pass
+armed.append(1)
+def f2(): C2.__bases__ = (B2,)
+show(2, f2); print(2, seen, (read(c), getattr(c, "x")), [k.__name__ for k in C2.__bases__])
+# 3
+class A3: x = "A"
+class B3: x = "B"
+class M3(type):
+    def mro(cls): return super().mro()
+class C3(A3, metaclass=M3): pass
+class D3(C3): pass
+C3.__bases__ = (B3,)
+print(3, D3().x, [k.__name__ for k in C3.__mro__], [k.__name__ for k in D3.__mro__])
+class C3b(A3, metaclass=M3):
+    mro = None
+C3b.__bases__ = (B3,)
+print(3, C3b.__mro__[1].__name__)
+# 4
+class A4: pass
+class B4: pass
+mode = []
+class M4(type):
+    def mro(cls):
+        if mode == ["empty"]: return []
+        if mode == ["list"]: return [cls, B4, list, object]
+        return type.mro(cls)
+class C4(A4, metaclass=M4): pass
+for m in ("empty", "list"):
+    mode[:] = [m]
+    def f4(): C4.__bases__ = (B4,)
+    show(4, f4); print(4, C4.__bases__[0].__name__, [k.__name__ for k in C4.__mro__])
+mode[:] = []
+# 5
+class A5: pass
+class B5: pass
+class D5: pass
+hits = []
+class M5(type):
+    def mro(cls):
+        if B5 in cls.__bases__ and not hits:
+            hits.append(1)
+            cls.__bases__ = (D5,)
+        return type.mro(cls)
+class C5(A5, metaclass=M5): pass
+C5.__bases__ = (B5,)
+print(5, [k.__name__ for k in C5.__bases__], [k.__name__ for k in C5.__mro__], C5 in B5.__subclasses__(), C5 in D5.__subclasses__(), C5 in A5.__subclasses__())
+# 8
+class A8: __slots__ = ("x", "__dict__")
+class B8: __slots__ = ("y", "__dict__")
+a = A8(); a.x = 7
+def f8(): a.__class__ = B8
+show(8, f8); print(8, type(a).__name__, a.x)
+# 9
+def rebase(A, B, setup=None):
+    class C(A): pass
+    if setup:
+        o = C(); setup(o)
+    try:
+        C.__bases__ = (B,); return ("ok", setup and (o.x, getattr(o, "y", None)))
+    except TypeError as e: return str(e)
+class A9: __slots__ = ("x", "y")
+class B9: __slots__ = ("y", "x")
+def st(o): o.x = 7; o.y = 8
+print(9, rebase(A9, B9, st))
+class S(str): pass
+class A9b: __slots__ = S("xy")
+class B9b: __slots__ = ("xy",)
+print(9, rebase(A9b, B9b))
+class A9c: __slots__ = ("x",)
+class B9c: __slots__ = ("x",)
+A9c.__slots__ = ["metadata"]
+print(9, rebase(A9c, B9c))
+# 10
+class A10: __slots__ = ("__x",)
+class B10: __slots__ = ("__x",)
+print(10, rebase(A10, B10))
+class A10b: __slots__ = iter(["x"])
+class B10b: __slots__ = iter(["y"])
+print(10, rebase(A10b, B10b))
+class A10c: __slots__ = ("x", "y")
+class B10c: __slots__ = ("x",)
+A10c.__slots__ = ("x",)
+print(10, rebase(A10c, B10c))
+# 11
+class A11: __slots__ = ("__weakref__",)
+class B11: __slots__ = ()
+print(11, rebase(A11, B11))
+class A11b: __slots__ = ("__dict__",)
+class B11b: pass
+print(11, rebase(A11b, B11b))
+class A11c(ValueError): pass
+print(11, rebase(A11c, ValueError))
+class A11d(type): pass
+print(11, rebase(A11d, type))
+print(11, rebase(object, B11b), rebase(B11b, object))
+class X: pass
+class Y: pass
+x = X(); x.v = 1
+x.__class__ = Y; print("cls", type(x).__name__, x.v)
+show("cls", lambda: setattr(x, "__class__", 5))
+show("cls", lambda: setattr(x, "__class__", int))
+show("cls", lambda: setattr(5, "__class__", Y))
+def f12():
+    a = 7
+    return eval('a', **{'globals': None})
+show(12, f12)
+def outer12():
+    x = 7
+    def inner(): return (x, eval('x', globals=None))
+    return inner()
+show(12, outer12)
+show(13, lambda: eval('1', globals=[], locals=7))
+show(13, lambda: eval(1, globals=[]))
+show(13, lambda: eval(compile('pass', '', 'exec'), globals=[]))
+show(13, lambda: eval('1', globals=5))
+show(13, lambda: eval('1', globals={}, locals=[]))
+d = {}
+show(13, lambda: eval(1, globals=d)); print(13, list(d))
+d2 = {}
+show(13, lambda: exec(1, d2)); print(13, list(d2))
+show(13, lambda: exec('1', [], 5))
+show(13, lambda: exec('1', None, 5))
+show("t1", lambda: exec("1", None, 5, closure=(1,)))
+show("t1", lambda: exec("1", {}, None, closure=(1,)))
+show("t1", lambda: exec(compile("1", "", "exec"), {}, None, closure=(1,)))
+show(14, lambda: eval(a=1, b=2, c=3, d=4))
+show(14, lambda: exec(a=1, b=2, c=3, d=4, e=5))
+show(14, lambda: eval(a=1))
+show(14, lambda: exec(a=1, b=2))
+show(14, lambda: eval('1', a=1))
+show(14, lambda: eval('1', globals={}, a=1))
+show(15, lambda: NameError(**{'z' * 160000: 1}))
+show(15, lambda: NameError(**{'nam': 1}))
+show(15, lambda: AttributeError(**{'o' + 'b' * 50: 1}))
+show(15, lambda: AttributeError(**{'objj': 1}))
+class C:
+    x = 1
+    ns = locals()
+def rd(o): return o.x
+c = C()
+a = rd(c)
+C.ns["x"] = 2
+print(6, (a, rd(c), getattr(c, "x")), C.ns["x"], sorted(k for k in C.ns if not k.startswith("__")))
+seen = []
+class M(type):
+    def __new__(m, name, bases, ns):
+        seen.append(ns)
+        return super().__new__(m, name, bases, ns)
+class D(metaclass=M):
+    d = locals()
+    same = d is locals() is vars() is eval("locals()")
+print(7, D.same, seen[0] is D.d)
+class E:
+    y = 1
+    locals()["z"] = 5
+print(7, E.z, "z" in vars(E))
+def f():
+    v = 3
+    def g(): return v, locals()
+    return g()
+print("loc", f())
+# the cases of the round's TESTS review
+class LA(list): __slots__ = ()
+class LC(LA): pass
+LC.__bases__ = (list,); print("t2", [k.__name__ for k in LC.__mro__])
+class SP: __slots__ = ('x',)
+class SQ: __slots__ = ('y',)
+class SR(SP): pass
+show("t2", lambda: setattr(SR, "__bases__", (SQ,)))
+class SA: __slots__ = ('a',)
+class SB(SA): __slots__ = ('b',)
+o = SB(); o.a = 1; o.b = 2; print("t2", o.a, o.b)
+class MB(type):
+    bad = False
+    def mro(cls): return [cls, 1, object] if MB.bad else type.mro(cls)
+class B0: pass
+class K3: pass
+class K2(B0, metaclass=MB): pass
+MB.bad = True
+show("t2", lambda: setattr(K2, "__bases__", (K3,)))
+print("t2", [k.__name__ for k in K2.__mro__], [k.__name__ for k in K2.__bases__])
+MB.bad = False
+show("t2", lambda: NameError(nAm=1))
+show("t2", lambda: exec(compile("1", "s", "exec"), None, [], closure=(1,)))
+# a module's class: ModuleType and its subclasses may trade classes, by compatible_for_assignment
+import types as _types
+class PM(_types.ModuleType):
+    @property
+    def q(self): return 5
+mm = _types.ModuleType("mm")
+mm.__class__ = PM; print("mod", type(mm).__name__, mm.q)
+class XM: pass
+show("mod", lambda: setattr(mm, "__class__", XM))
+class PM2(_types.ModuleType): __slots__ = ("z",)
+show("mod", lambda: setattr(mm, "__class__", PM2))
+mm.__class__ = _types.ModuleType; print("mod", type(mm).__name__)
