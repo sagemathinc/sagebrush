@@ -635,8 +635,7 @@ class Graphics3d:
                 # (the scene with "fill": true, the last key, as json.dumps writes it added)
                 return viewer_html(scene[:-1] + ',"fill":true}', picture(), title, standalone=True, full=True)
             # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too)
-            key = _json.dumps(self._options, sort_keys=True, default=repr)
-            out = jupyter_bundle(scene, picture, title, page, key)
+            out = jupyter_bundle(scene, picture, title, page, _page_key(self._options))
             out["text/plain"] = repr(self)
             return out
         svg = self._svg()
@@ -731,6 +730,55 @@ def _urlq(s):
     return "".join(c if c in safe else "".join("%%%02X" % b for b in c.encode("utf-8")) for c in s)
 
 
+def _page_key(options):
+    """A figure's options as one string, by their values: a number by its exact
+    value (a NumPy array's or a memoryview's elements too, so a size that
+    changed, or two sizes printed alike, never share a key), a dict's items in
+    an order of their own, a cycle marked; anything else by its type and repr.
+    Never raises: any options a figure takes give a key.
+
+    EXAMPLES::
+
+        sage: from sage_plot3d import _page_key  # sagebrush only
+        sage: _page_key({"figsize": (7, 5)}) == _page_key({"figsize": [7.0, 5.0]})  # sagebrush only
+        True
+        sage: _page_key({"figsize": (7, 5)}) == _page_key({"figsize": (7, 5.0000000001)})  # sagebrush only
+        False
+        sage: a = []; a.append(a); bool(_page_key({"axes_labels": [{0: "X", "k": "V"}, a]}))  # sagebrush only
+        True
+    """
+    def canon(v, seen, depth):
+        if v is None or isinstance(v, bool):
+            return repr(v)
+        if isinstance(v, int):
+            # (as the float it is when it is one exactly: 7 and 7.0 the same size)
+            return float(v).hex() if abs(v) <= 2**53 else "%d" % v
+        if isinstance(v, float):
+            return v.hex()
+        if isinstance(v, str):
+            return repr(v)
+        if depth > 32 or id(v) in seen:
+            return "<cycle>"
+        seen = seen | {id(v)}
+        try:
+            if isinstance(v, dict):
+                items = sorted((canon(k, seen, depth + 1), canon(x, seen, depth + 1)) for k, x in v.items())
+                return "{" + ",".join("%s:%s" % kv for kv in items) + "}"
+            if hasattr(v, "__index__") and not hasattr(v, "__len__"):
+                return canon(int(v.__index__()), seen, depth)
+            if hasattr(v, "__float__") and not hasattr(v, "__len__"):
+                return float(v).hex()
+            if hasattr(v, "__iter__"):
+                return "[" + ",".join(canon(x, seen, depth + 1) for x in list(v)[:4096]) + "]"
+        except Exception:
+            pass
+        try:
+            return "%s:%r" % (type(v).__name__, v)
+        except Exception:
+            return type(v).__name__
+    return canon(options, frozenset(), 0)
+
+
 def jupyter_bundle(scene_json, svg, title, page, key=""):
     """The Jupyter mime bundle of a 3D scene: the viewer embedded in HTML, or
     for a big scene an iframe on the page page() (a standalone viewer),
@@ -757,8 +805,10 @@ def jupyter_bundle(scene_json, svg, title, page, key=""):
     # page; v1's pages, possibly cut short by a Ctrl-C, are never shown again)
     path = os.path.join(".sagebrush", "plot3d-v2-%08x-%x.html" % (zlib.crc32(scene_json.encode()), len(scene_json)))
     if key:
-        # (the page's other inputs, its figure's options, in its name too)
-        path = path[:-len(".html")] + "-%08x.html" % zlib.crc32(key.encode("utf-8", "surrogatepass"))
+        # (the page's other inputs, its figure's options, in its name too: sha256's first 64 bits, so two keys never
+        # share a name in practice)
+        import hashlib
+        path = path[:-len(".html")] + "-%s.html" % hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:16]
     if not os.path.exists(path):
         os.makedirs(".sagebrush", exist_ok=True)
         _write_page(path, page())

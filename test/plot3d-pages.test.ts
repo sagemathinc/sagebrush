@@ -65,6 +65,45 @@ test("the same scene at another figure size gets its own page, never the first s
   }
 });
 
+test("a page's key: options the base rendered never raise, and sizes that differ never share a page", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-key-"));
+  try {
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "from sage_plot3d import line3d",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "def page(g):",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    return path, re.search(r'viewBox=\"([^\"]+)\"', open(path).read()).group(1)",
+        "pts = [(0, 0, 0), (1, 1, 1)]",
+        // (axis labels with mixed dict keys, and a self-referential list: a bundle, as the base gave)
+        "a = []; a.append(a)",
+        "print(page(line3d(pts, axes_labels=[{0: 'X', 'k': 'V'}, 'y', 'z']))[1])",
+        "print(page(line3d(pts, axes_labels=[a, 'y', 'z']))[1])",
+        // (two sizes whose old 32-bit checksums collided)
+        "p, q = page(line3d(pts, figsize=(8.144, 10.034))), page(line3d(pts, figsize=(9.128, 6.578)))",
+        "print(p[0] != q[0], p[1], q[1])",
+        // (a size held in a buffer that changes between two displays of one figure)
+        "buf = bytearray([7, 5]); g = line3d(pts, figsize=memoryview(buf))",
+        "p = page(g); buf[:] = bytes([8, 6]); q = page(g)",
+        "print(p[0] != q[0], p[1], q[1])",
+      ].join("\n"),
+      dir,
+    );
+    assert.deepEqual(out.trim().split("\n"), [
+      "0 0 560 460",
+      "0 0 560 460",
+      "True 0 0 814.4 1003.4 0 0 912.8 657.8",
+      "True 0 0 700 500 0 0 800 600",
+    ], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("_temp_for names a new temporary each time, by host, process, thread and 64 random bits; _write_page leaves no temporary", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {
