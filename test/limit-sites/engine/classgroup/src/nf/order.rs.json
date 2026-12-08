@@ -1,0 +1,12 @@
+{
+ "engine/classgroup/src/nf/order.rs :: maximal_order :: pub fn maximal_order(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>), FactorError> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/order.rs :: maximal_order_assuming :: pub fn maximal_order_assuming(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>, Vec<BigInt>), FactorError> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ }
+}

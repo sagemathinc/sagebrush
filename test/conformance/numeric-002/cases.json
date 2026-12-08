@@ -1,0 +1,530 @@
+[
+  {
+    "id": "SP1181-comb-exact-001",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(0,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-002",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(0,0,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-003",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(0,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-004",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(0,3,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-005",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(0,0,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-006",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(0,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-007",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(1,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-008",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(1,0,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-009",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(1,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-010",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(1,3,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-011",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(1,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-012",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(1,2,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-013",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(5,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-014",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(5,0,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-015",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(5,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-016",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(5,3,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-017",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(5,5,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-018",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(5,6,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-019",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(20,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-020",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(20,0,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-021",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(20,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-022",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(20,3,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-023",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(20,20,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-024",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(20,21,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-025",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(30,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-026",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(30,0,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-027",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(30,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-028",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(30,3,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-029",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(30,30,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-030",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(30,31,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-031",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(60,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-032",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(60,0,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-033",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(60,1,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-034",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(60,3,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-035",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(60,60,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-036",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "special.comb(60,61,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-001",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(-3,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-002",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(-1,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-003",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(0,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-004",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(1,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-005",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(5,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-006",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(12,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-007",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(20,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-008",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(30,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-001",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(0,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-002",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(0,0,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-003",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(0,2,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-004",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(0,0,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-005",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(0,1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-006",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(1,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-007",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(1,0,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-008",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(1,2,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-009",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(1,1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-010",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(1,2,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-011",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(3,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-012",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(3,0,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-013",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(3,2,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-014",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(3,3,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-015",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(3,4,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-016",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(10,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-017",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(10,0,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-018",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(10,2,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-019",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(10,10,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-020",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(10,11,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-021",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(21,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-022",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(21,0,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-023",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(21,2,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-024",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(21,21,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-025",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(21,22,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-026",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(30,-1,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-027",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(30,0,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-028",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(30,2,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-029",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(30,30,exact=True)"
+  },
+  {
+    "id": "SP1181-perm-exact-030",
+    "family": "perm-exact",
+    "setup": "",
+    "expr": "special.perm(30,31,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-repetition-001",
+    "family": "comb-repetition",
+    "setup": "",
+    "expr": "special.comb(0,0,exact=True,repetition=True)"
+  },
+  {
+    "id": "SP1181-comb-repetition-002",
+    "family": "comb-repetition",
+    "setup": "",
+    "expr": "special.comb(0,2,exact=True,repetition=True)"
+  },
+  {
+    "id": "SP1181-comb-repetition-003",
+    "family": "comb-repetition",
+    "setup": "",
+    "expr": "special.comb(1,5,exact=True,repetition=True)"
+  },
+  {
+    "id": "SP1181-comb-repetition-004",
+    "family": "comb-repetition",
+    "setup": "",
+    "expr": "special.comb(3,2,exact=True,repetition=True)"
+  },
+  {
+    "id": "SP1181-comb-repetition-005",
+    "family": "comb-repetition",
+    "setup": "",
+    "expr": "special.comb(10,4,exact=True,repetition=True)"
+  },
+  {
+    "id": "SP1181-comb-repetition-006",
+    "family": "comb-repetition",
+    "setup": "",
+    "expr": "special.comb(30,6,exact=True,repetition=True)"
+  },
+  {
+    "id": "SP1181-exact-errors-001",
+    "family": "exact-errors",
+    "setup": "",
+    "expr": "special.comb(3.5,2,exact=True)"
+  },
+  {
+    "id": "SP1181-exact-errors-002",
+    "family": "exact-errors",
+    "setup": "",
+    "expr": "special.perm(3.5,2,exact=True)"
+  },
+  {
+    "id": "SP1181-exact-errors-003",
+    "family": "exact-errors",
+    "setup": "",
+    "expr": "special.factorial(3.5,exact=True)"
+  },
+  {
+    "id": "SP1181-exact-errors-004",
+    "family": "exact-errors",
+    "setup": "",
+    "expr": "special.factorial(-1,exact=True,extend=\"complex\")"
+  },
+  {
+    "id": "SP1181-exact-errors-005",
+    "family": "exact-errors",
+    "setup": "",
+    "expr": "special.comb([3,4],2,exact=True)"
+  },
+  {
+    "id": "SP1181-exact-errors-006",
+    "family": "exact-errors",
+    "setup": "",
+    "expr": "special.perm([3,4],2,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-009",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(1600,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-dict-001",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "{'ways': special.comb(5,2,exact=True)}"
+  }
+]

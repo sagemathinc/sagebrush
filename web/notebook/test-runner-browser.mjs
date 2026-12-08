@@ -29,11 +29,11 @@ for (const [what, nav, want] of CASES) {
 }
 ok((await runs(undefined)) === false, "outside a browser (no navigator): no runner");
 // (both pages that run code in the runner decide by this check, not by Chromium's userAgentData: the notebook page and
-// the board, whose gate a Firefox leg doesn't reach)
+// the board, whose gate a Firefox leg doesn't reach; in the apps (web/tauri-ipc.ts tauri()) never)
 {
   const { readFileSync } = await import("node:fs");
   const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
-  for (const [what, file, gate] of [["the notebook page", "../index.html", /const RUNNER = [^\n]*crossOriginIsolated === true && RUNNER_BROWSER && !window\.__TAURI__;/], ["the board", "../board/page.ts", /crossOriginIsolated === true && RUNNER_BROWSER && !\(window as any\)\.__TAURI__/]]) {
+  for (const [what, file, gate] of [["the notebook page", "../index.html", /const RUNNER = [^\n]*crossOriginIsolated === true && RUNNER_BROWSER && !tauri\(\);/], ["the board", "../board/page.ts", /crossOriginIsolated === true && RUNNER_BROWSER && !TAURI;/]]) {
     const src = read(file);
     ok(gate.test(src) && !/"userAgentData" in navigator/.test(src) && /import \{ RUNNER_BROWSER \} from "\.\.?\/(notebook\/)?runner-browser\.js";/.test(src), `${what} (${file.slice(3)}) runs code in the runner by RUNNER_BROWSER, never by userAgentData`);
   }

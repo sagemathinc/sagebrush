@@ -1,0 +1,82 @@
+{
+ "engine/poly/src/limbs.rs :: entry_bits :: let m = if (c[c.len() - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: from_i64 :: let ext = if x < 0 { u64::MAX } else { 0 }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: limb :: u64::MAX #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: limb :: u64::MAX #1": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: assert!(want.iter().all(|y| y.bits() <= wa.max_bits())); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: let mb = wa.max_bits(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: let need = wa.max_bits().max(wb.max_bits() + 64) + 2; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: let sh = wa.max_bits().saturating_sub(63); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: limb_rows_agree_with_big_integers :: let sh2 = wa.max_bits().saturating_sub(120); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: max_bits :: Src::W(r) => r.max_bits(), #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: max_bits :: pub fn max_bits(&self) -> u64 { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: max_bits :: pub fn max_bits(&self) -> u64 { #1": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: row_op_costs :: let _ = wa.max_bits() + wb.max_bits(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/limbs.rs :: shifted :: let ext = if (c[w - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: shifted128 :: let ext = if (c[w - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/limbs.rs :: widen :: let ext = if (c[self.w - 1] as i64) < 0 { u64::MAX } else { 0 }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ }
+}

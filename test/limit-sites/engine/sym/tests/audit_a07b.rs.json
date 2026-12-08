@@ -1,0 +1,17 @@
+{
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x, x, 9223372036854775808)\", SymError::Overflow(\"Python int too large to convert to C long\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x^2, x, 18446744073709551616)\", SymError::Overflow(\"Python int too large to convert to C long\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x^3, x, 9223372036854775807)\", SymError::Overflow(\"value too large to convert to int\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ }
+}

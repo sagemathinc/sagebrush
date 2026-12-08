@@ -364,6 +364,9 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if vectorized:
             ya = ya.reshape(n, 1)
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
+        if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
+            # (odeint casts a zero-dimensional array safely, as SciPy: a complex or object one is refused)
+            raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
         if not vectorized and type(r) is list and len(r) == n:
             try:
                 return [conv(v) for v in r]
@@ -373,8 +376,22 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if vectorized:
             a = a.ravel()
         if a.shape != (n,):
-            raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
-                             % (who, tuple(a.shape), n))
+            if who == "odeint":
+                # (odeint's rule, SciPy's: one-dimensional or a scalar, holding y0's number of values; a scalar for a
+                # one-value state, as a course's delay-equation helper returns)
+                if a.ndim > 1:
+                    raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
+                if a.size != n:
+                    raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)."
+                                       % (a.size, n))
+                a = a.reshape(n)
+            elif a.ndim == 0:
+                # (solve_ivp's: SciPy broadcasts what fun returns into y0's shape, so a scalar is every value's
+                # derivative)
+                a = np.broadcast_to(a.reshape(()), (n,))
+            else:
+                raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
+                                 % (who, tuple(a.shape), n))
         return a.tolist()
     return g
 
@@ -520,7 +537,7 @@ class _RungeKutta(OdeSolver):
             h_abs = self.h_abs
         accepted = rejected = False
         while not accepted:
-            if h_abs < min_step:
+            if not h_abs >= min_step:  # (a NaN step, from a NaN derivative, too: it would never be accepted)
                 return False, self.TOO_SMALL_STEP
             h = h_abs * self.direction
             t_new = t + h
@@ -1271,7 +1288,7 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
             rejected = False
             while True:
                 h_abs = min(h_abs, hmax)
-                if h_abs < min_step:
+                if not h_abs >= min_step:  # (a NaN step, from a NaN derivative, too)
                     raise RuntimeError("odeint: the step size became too small at t=%r (%r): the tolerances may be "
                                        "too small, or the solution singular" % (tc, h_abs))
                 t_new = tc + direction * h_abs

@@ -367,7 +367,9 @@ _L = LaurentSeriesRing(QQ, "x"); _lx = _L.gen()
 assert _lx.is_unit() and not PowerSeriesRing(ZZ, "z")(2).is_unit() and not LaurentSeriesRing(ZZ, "z").is_field()
 _P = PowerSeriesRing(QQ, "x", default_prec=8); _px = _P.gen()
 assert str((_px**9)(_px)) == "x^9"
-raises(ValueError, (_lx**-1).exp)
+# (Sage 10.10's Laurent series have no exp or log: the lookup itself is an AttributeError)
+raises(AttributeError, lambda: (_lx**-1).exp)
+raises(AttributeError, lambda: (1 + _lx).log)
 _E1 = EuclideanSpace(2, names=("bad_r", "s")); _rr, _ss = list(_E1.cartesian_coordinates()); _v = _E1.vector_field(_rr, 0)
 EuclideanSpace(2, names=("a", "b")).polar_coordinates(names=("bad_r", "theta"))
 assert _v.norm()(_E1((-2, 0))) == 2
@@ -853,3 +855,17 @@ for _bad in [dict(dpi=float("inf")), dict(dpi=float("nan")), dict(dpi=0), dict(d
 _G.save(os.path.join(_d, "ok.png"), dpi=50)
 assert open(os.path.join(_d, "ok.png"), "rb").read(8) == b"\x89PNG\r\n\x1a\n"
 print("png limits: ok")
+
+
+# p-adic comparisons with an Integer on the left: Sage answers by the
+# operand order at unequal precisions, and CPython's Integer is a class of
+# its own, so it asks the p-adic with the integer first (a plain int stays
+# reflected, the p-adic-left form)
+from sagebrush.sage import Zp as _Zp, ZZ as _ZZ
+
+_a = _Zp(5, 6)(2, absprec=2)
+_n = _ZZ(26)
+assert (_n < _a, _n <= _a, _n > _a, _n >= _a) == (False, False, True, True)
+assert (_a > _n, _a >= _n, _a < _n, _a <= _n) == (True, True, False, False)
+assert (26 < _a, 26 > _a, _ZZ(27) < _a, _ZZ(2) == _a) == (True, False, False, True)
+print("p-adic integer-left order: ok")

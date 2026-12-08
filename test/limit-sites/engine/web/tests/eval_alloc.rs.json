@@ -1,0 +1,12 @@
+{
+ "engine/web/tests/eval_alloc.rs :: call :: fn call(a: &str, v: &str, limit: Option<u64>, work: Option<u64>) -> (Result<String, DivFault>, u64, u64, u64, u64) { #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/eval_alloc.rs :: call :: let led = Words::new(limit.unwrap_or(lim)); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ }
+}

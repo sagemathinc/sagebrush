@@ -1,4 +1,4 @@
-// SyncAccount: one account's sync state (design/sync-server.md §3).  Named
+// SyncAccount: one account's sync state (web/cloud/design/sync-server.md §3).  Named
 // idFromName("acct:" + account_hash).  Reached only from the Worker
 // (server.ts), which has authenticated the session, and from the account's
 // own document objects (doc.ts).
@@ -112,7 +112,7 @@ const VERSIONS_SCAN = 2000;
 /** Open batch holds an account may have at once (LIMIT-97A-2): as many as the live batches a document keeps. */
 const MAX_HOLDS = LIMITS.liveBatches;
 
-/** The limits CoCalc gives an account (design/sync-server.md §6), as this service reads them. */
+/** The limits CoCalc gives an account (web/cloud/design/sync-server.md §6), as this service reads them. */
 /** (one storage_bytes for sharing and sync together, §6.1: sync has no storage limit of its own) */
 /** A held blob's identity: its address, its stored bytes' SHA-256 and its size (e2e PR 3a). */
 /** A sealed op's answer: decided (accepted, with the hash of the envelope the log holds; or refused), or undecided. */
@@ -898,7 +898,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         if (dseq > next) throw new SyncError("order", "a gap in this device's ops", { next_dseq: next });
         try {
           const op = checkOp(raw);
-          // (a session acts for the person; "agent:<name>" from a session is an agent in the person's page, design/agent-endpoint.md §9.2)
+          // (a session acts for the person; "agent:<name>" from a session is an agent in the person's page, web/cloud/design/agent-endpoint.md §9.2)
           if (PERSON_ONLY.has(op.op) && op.by !== "person") throw new SyncError("forbidden", "only a person may " + op.op);
           // (a data file's bytes are uploaded before the op that names them, and the entry holds them, §3)
           // (or, with chunked files on, a manifest the server has verified: a row still verifying is `missing`, so no op
@@ -3998,7 +3998,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return out;
   }
 
-  // ---- agents' grants and their requests (design/agent-endpoint.md §1-§3, §7, §8; fs-sync step 1a, behind SYNC_AGENT
+  // ---- agents' grants and their requests (web/cloud/design/agent-endpoint.md §1-§3, §7, §8; fs-sync step 1a, behind SYNC_AGENT
   // on DEV).  The tables are made by the first grant, so an account without one is as it was.  The person makes,
   // lists, rotates and revokes grants from a session; an agent's request reaches agentCall only after the Worker has
   // checked its token's form and tag.
@@ -4321,7 +4321,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return { alarm: at === null ? null : at - now, alarms: this.alarms };
   }
 
-  // ---- the agents' index, the server's entries (design/sync-server.md §3; fs-sync step 1a2, behind SYNC_AGENT): the
+  // ---- the agents' index, the server's entries (web/cloud/design/sync-server.md §3; fs-sync step 1a2, behind SYNC_AGENT): the
   // shared reducer, unchanged, over SQLite (entries.ts). `meta` holds its state: ix_state building | ready | failed,
   // ix_cursor (the last op applied), ix_reason (why it failed), ix_n_entries and ix_n_gone. Rulings: a reviewer (LIMITS)
   // and a reviewer (ENGINE) on proposal r1, with a reviewer's conditions; accepted ops always stay accepted.
@@ -4741,7 +4741,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
     // unused chunked-file registrations past their hold (§4.3 of design/tiered-files.md): a page a step
     if (this.retireExpired(now)) this.wakeBy(Date.now() + 1);
-    // the access log's rows past its 7 days (design/agent-endpoint.md §8): a page a step, and arm() below sets the next
+    // the access log's rows past its 7 days (web/cloud/design/agent-endpoint.md §8): a page a step, and arm() below sets the next
     // step at once while any is left
     this.sweepLog(now);
     // the agents' list cursors past their expiry: a page a step, and arm() below sets the next

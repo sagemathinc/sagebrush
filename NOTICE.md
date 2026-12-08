@@ -32,9 +32,8 @@ Copyright (c) 2001 Python Software Foundation. See
   marked "Copied unchanged from CPython 3.14" in its first line.
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
-- `lib/statistics.py`: CPython 3.14's `Lib/statistics.py`, changed (the PSF License's clause 3 on derivative
-  works): when the `decimal` module is missing, as it is in Sagebrush, `Decimal` is a placeholder class that no
-  value is an instance of.
+- `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
+  runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have
@@ -91,6 +90,10 @@ Copyright (c) 2001 Python Software Foundation. See
 - `src/runtime/casefold-data.ts`: a table of Python 3.14's `str.casefold()`
   (the Unicode 16.0.0 full case folding of `CaseFolding.txt`), generated from
   CPython's own `str.casefold` by `scripts/gen-casefold.py`.
+- `src/runtime/unicodedata-tables.ts`: Unicode 16.0.0 character properties
+  (general category, East Asian width, combining class) and normalization
+  mappings, recorded from CPython 3.14's public `unicodedata` API by
+  `scripts/gen-unicodedata.py`.
 - `src/runtime/ops.ts`, `intTrueDiv`: int / int follows the scheme of
   CPython's `long_true_divide` (`Objects/longobject.c`): the shift, the two
   extra bits and the sticky bit, a single round to even at the result's
@@ -175,8 +178,12 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ### NumPy (BSD 3-Clause)
 
-`lib/numpy/__init__.py` (`poly1d.__str__` and `_raise_power`, from
-`numpy/lib/_polynomial_impl.py`), `src/runtime/numpy.ts` (array printing;
+`lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
+polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
+`polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
+`numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
+`numpy/lib/_type_check_impl.py`), `lib/numpy/polynomial/` (NumPy's
+`numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
 `crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
@@ -264,6 +271,60 @@ translation of MINPACK-2's dcsrch and dcstep), `ScalarFunction`
 (`_differentiable_functions.py`), the dense differences of `_numdiff.py`,
 `OptimizeResult`'s printing (`scipy/_lib/_util.py`) and `minimize` and
 `minimize_scalar` (`_minimize.py`), so that iterates and counts are SciPy's.
+
+`lib/scipy/interpolate.py` is SciPy 1.18's `scipy/interpolate` code,
+docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
+(`_interpolate.py`), `_Interpolator1D` (`_polyint.py`) and
+`CubicHermiteSpline`, `PchipInterpolator`, `pchip_interpolate` and
+`CubicSpline` (`_cubic.py`), with `PPoly`'s evaluation, `fix_continuity`
+and `integrate` (`_ppoly.pyx`) as numpy loops, so that results are SciPy's.
+Its tridiagonal solve translates LAPACK's dgtsv (3.12), under LAPACK's
+license:
+
+```
+Copyright (c) 1992-2023 The University of Tennessee and The University
+                        of Tennessee Research Foundation.  All rights
+                        reserved.
+Copyright (c) 2000-2023 The University of California Berkeley. All
+                        rights reserved.
+Copyright (c) 2006-2023 The University of Colorado Denver.  All rights
+                        reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+- Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer listed
+  in this license in the documentation and/or other materials
+  provided with the distribution.
+
+- Neither the name of the copyright holders nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+The copyright holders provide no reassurances that the source code
+provided does not infringe any patent, copyright, or any other
+intellectual property rights of third parties.  The copyright holders
+disclaim any liability to any recipient for claims brought against
+recipient by any third party for infringement of that parties
+intellectual property rights.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 `quad` in `lib/scipy/integrate.py` is a code translation, not only an
 implementation of the published algorithm: `_qags`, `_qk21`, `_qk15i`,
@@ -833,7 +894,7 @@ LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) 
 ### mpmath 1.3.0 (BSD-3-Clause), from PyPI
 
 `packages/pypi-mpmath/py/` is the Python source of mpmath 1.3.0's wheel, unchanged but for
-Sagebrush's overlay (packages/pypi-mpmath/overlay.patch, 6 files):
+Sagebrush's overlay (packages/pypi-mpmath/overlay.patch, 7 files):
 https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
 (SHA-256 a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c). Its license:
 

@@ -1,0 +1,12 @@
+{
+ "engine/nd/examples/solve_bench.rs :: main :: let an = (0..n).map(|i| (0..n).map(|j| a0[i + j * n].abs()).sum::<f64>()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests, benchmark); refuses nothing"
+ },
+ "engine/nd/examples/solve_bench.rs :: main :: let res = (0..n).map(|i| (b0[i] - (0..n).map(|p| a0[i + p * n] * b[p]).sum::<f64>()).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests, benchmark); refuses nothing"
+ }
+}

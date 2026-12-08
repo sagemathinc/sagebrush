@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, consumeCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import * as Obj from "./object";
 import * as O from "./ops";
 import * as F from "./format";
@@ -24,6 +24,7 @@ import * as Prog from "./progress";
 import "./raster";
 import "./mpcore";
 import "./skltree";
+import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
@@ -778,16 +779,18 @@ const RETURNS: Record<string, [any[], string]> = {
   // (and a JSON text, as this library's IPython.display.JSON gives)
   "application/json": [[T.list, T.dict, T.str], "(<class 'list'>, <class 'dict'>)"],
 };
-// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it))
-function formatterWarning(text: string): void {
+// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it). Its text,
+//  made in IPython.core.formatters as IPython's is, names the object by IPython's _safe_repr, so a "default" filter
+//  tells two objects' warnings apart)
+function formatterWarning(mime: string, r: any, said: string, v: any): void {
   B.stdout.flush();
-  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [text]);
+  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [mime, r, said, v]);
   B.stderr.flush();
 }
-function returnOk(mime: string, r: any): boolean {
+function returnOk(mime: string, r: any, v: any): boolean {
   const [types, said] = RETURNS[mime] ?? [[], ""];
   if (r === null || types.some((t: any) => Obj.isinstance(r, t))) return true;
-  formatterWarning(`${mime} formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected ${said})`);
+  formatterWarning(mime, r, said, v);
   return false;
 }
 function base64(b: Uint8Array): string {
@@ -869,7 +872,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
     if (r instanceof Obj.PyDict) {
       for (const k of O.toArray(r)) put(String(k), O.getitem(r, k));
     } else if (r !== FAILED && r !== null) {
-      formatterWarning(`application/x-mimebundle formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected (<class 'dict'>, <class 'tuple'>))`);
+      formatterWarning("application/x-mimebundle", r, "(<class 'dict'>, <class 'tuple'>)", v);
     }
   }
   // (what _repr_mimebundle_ gave, even text/plain alone, is a display: BUNDLED)
@@ -895,7 +898,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
       m = metadataOf(md);
       r = data;
     }
-    if (!returnOk(mime, r)) continue;
+    if (!returnOk(mime, r, v)) continue;
     if (m) meta[mime] = m;
     put(mime, r);
   }
@@ -1145,6 +1148,8 @@ export interface ScriptInfo {
   // its code and its functions' $globals hold it strongly; once none is left
   // it may be collected, as a dead exec's or cell's namespace should be)
   globals?: WeakRef<any>;
+  // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
+  module?: boolean;
 }
 export const scripts = new Map<string, ScriptInfo>();
 
@@ -1159,6 +1164,36 @@ interface Frame {
   // a def or lambda)
   kind?: string;
   info: ScriptInfo;
+  first?: number; // (the def's line: its function's header, where V8 gives the enclosing position)
+  // (a call marked live while it runs, src/emit.ts namesStack: whether this frame's function is one, and, in a
+  // capture that holds every marked call running, which call this frame is)
+  marked?: boolean;
+  call?: LiveCall;
+}
+
+// The calls of marked functions running (src/emit.ts namesStack: the functions that name a stack function), the
+// outermost first: each entered (R.frameEnter) when its function's code starts, and left (R.frameLeave) when it
+// ends, however it ends.  A call's object is its identity: a frame of a capture that held every marked call
+// running is that call's (readFrames), and it is still running while its object is live.  (Nothing else is
+// recorded per call: an unmarked function pays nothing.)
+interface LiveCall {
+  live: boolean;
+}
+// (the end of a marked function's JS name, src/emit.ts LIVE_MARK's: no Python name's JS name ends with it)
+const LIVE_MARK = "$F$";
+const liveCalls: LiveCall[] = [];
+export function frameEnter(): LiveCall {
+  const t = { live: true };
+  liveCalls.push(t);
+  return t;
+}
+export function frameLeave(t: LiveCall): void {
+  t.live = false;
+  const i = liveCalls.lastIndexOf(t);
+  if (i < 0) return;
+  // (calls inside it have ended with it)
+  for (let k = i + 1; k < liveCalls.length; k++) liveCalls[k].live = false;
+  liveCalls.length = i;
 }
 
 // The frames an exception was raised through, outermost first, and whether
@@ -1208,7 +1243,9 @@ function pyFrames(sites: any[]): Frame[] {
     const pyLine = info.lineMap[cs.getLineNumber()] ?? 0;
     // (a leading $ is the compiler's own function: a module's top level or a
     // comprehension, never a def, whose name comes from a Python identifier)
-    const raw = String(cs.getFunctionName() ?? "");
+    let raw = String(cs.getFunctionName() ?? "");
+    const marked = raw.endsWith(LIVE_MARK);
+    if (marked) raw = raw.slice(0, -LIVE_MARK.length);
     // (a global name's miss, the module's $N helper (src/emit.ts): part of the line that used the name, not a frame)
     if (raw === "$N") continue;
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
@@ -1216,7 +1253,7 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info });
+    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
 }
@@ -1333,6 +1370,10 @@ function readFrames(sites: any): Capture {
     const ns = frameState.testLostGlobals ? undefined : f.info.globals?.deref();
     globals.push(ns === undefined ? undefined : Ty.globalsOf(ns));
   }
+  // (each marked frame's call, when the marked frames are as many as the marked calls running: the stack holds
+  // every one, in the same order; else none is told)
+  const marked = frames.filter((f) => f.marked);
+  if (marked.length === liveCalls.length) marked.forEach((f, k) => (f.call = liveCalls[liveCalls.length - 1 - k]));
   return { frames, globals, complete: known && frameState.entryDepth >= 1 && markers === frameState.entryDepth, made: [] };
 }
 
@@ -1345,8 +1386,14 @@ function incomplete(fn: string, n: number): never {
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));
-  const c = withSites((s) => (isCallSites(s) ? readFrames(s) : null), true);
-  if (c === null) return raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return frameIn(fn, capture(fn), d);
+}
+// (the frames here, where they can be verified)
+function capture(fn: string): Capture {
+  if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+}
+function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
   return incomplete(fn, c.frames.length);
@@ -1432,6 +1479,41 @@ frames is a RuntimeError rather than None (see sys._getframe).`;
 for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
+// The frame a warning starts from: its caller's, with the frames of Python functions standing for C ones
+// (M.cFunctions: warnings.warn's own, lib/_operator.py's, functools.partial's __call__, lib/numpy's types' methods
+// and the functions of NumPy's C extension) dropped from the chain,
+// f_back too, as CPython's stacklevel counts Python frames and a C function has none. A frame is one by its
+// function's identity: its module's own code (never an exec's or another module's, whatever its filename), in
+// that module's namespace, at the def line. Keep the warning path independent of the replaceable sys._getframe
+// attribute.
+// In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
+// its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
+// code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+const ownModule = (f: Frame): any => {
+  const ns = f.info.module ? f.info.globals?.deref() : undefined;
+  return ns === undefined ? undefined : M.ownNamespace(ns);
+};
+M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
+  const c = capture("_getframe");
+  const keep: boolean[] = new Array(c.frames.length);
+  // (the modules of the C function being run, outermost frame first: c.frames is innermost first)
+  let inside = new Set<any>();
+  for (let i = c.frames.length - 1; i >= 0; i--) {
+    const f = c.frames[i], ns = ownModule(f);
+    if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
+      if (M.cHelperModules.has(ns)) inside.add(ns);
+      keep[i] = false;
+    } else if (ns !== undefined && inside.has(ns)) {
+      keep[i] = false;
+    } else {
+      keep[i] = true;
+      inside = new Set();
+    }
+  }
+  const python: Capture = { frames: c.frames.filter((_, i) => keep[i]), globals: c.globals.filter((_, i) => keep[i]), complete: c.complete, made: [] };
+  // (the helper's own caller, warnings.warn, is the first frame: dropped as standing for C, or else skipped here)
+  return frameIn("_getframe", python, keep[0] ? 1 : 0);
+}, "_sagebrush_warning_frame");
 
 // The frames of a handled exception's traceback, as CPython's: from the
 // frame that caught it (excEnter records which function that was) to where
@@ -1483,11 +1565,18 @@ function formatOne(e: any, caught = false, limit: number | null = null): string[
   if (limit !== null) frames = limit >= 0 ? frames.slice(0, limit) : frames.slice(Math.max(0, frames.length + limit));
   if (frames.length) {
     out.push("Traceback (most recent call last):\n");
-    for (const f of frames) out.push(`  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+    out.push(...entryLines(frames));
   }
   out.push(...exceptionOnly(e));
   return out;
 }
+// (a traceback's entries, each `  File "name", line N, in func` and its line)
+const entryLines = (frames: Frame[]) => frames.map((f) => `  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+
+// The entries of a handled exception's traceback alone, as format_exception lists them between its header and the
+// exception's lines, with no str() of the exception (atexit's report, lib/_atexit.py, writes the frames as
+// PyTraceBack_Print does, then str()s the exception once, as CPython's write_unraisable_exc_file)
+M.sysExtras._sagebrush_tb_entries = Obj.builtin((e: any) => entryLines(Obj.isinstance(e, T.BaseException) ? caughtFrames(e) : []), "_sagebrush_tb_entries");
 
 // The exception's own lines, as traceback.format_exception_only: its type and
 // message; a SyntaxError's with where it was found above (syntaxErrorLines).
@@ -1615,7 +1704,7 @@ function interrupted(): void {
     B.stdout.flush();
     B.stderr.flush();
   }
-  if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+  if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 export const R: any = {
@@ -1663,6 +1752,8 @@ export const R: any = {
   siteGet: Obj.siteGet,
   siteSet: Obj.siteSet,
   siteCall: Obj.siteCall,
+  frameEnter,
+  frameLeave,
   callObj: Obj.callObj,
   callKw: Obj.callKw,
   tooManyArgs: Obj.tooManyArgs,
@@ -1862,9 +1953,15 @@ M.newBuiltinModule("traceback", (m) => {
   }, true);
   fn("format_exception_only", (a: any, b: any = undefined) => {
     const e = exc(a, b);
-    // (a SyntaxError's location lines too, as CPython's)
+    // (a SyntaxError's location lines too, as CPython's; a str() that raises is "<exception str() failed>", as
+    // CPython's _safe_string writes it)
     if (Obj.isinstance(e, T.SyntaxError)) return exceptionOnly(e);
-    const s = F.str(e);
+    let s: string;
+    try {
+      s = F.str(e);
+    } catch {
+      s = "<exception str() failed>";
+    }
     return [`${typeName(e)}${s ? ": " + s : ""}\n`];
   });
   withKw("print_exception", ["exc", "value", "tb", "limit", "file", "chain"], 1, (g) => {
@@ -1887,9 +1984,95 @@ M.newBuiltinModule("traceback", (m) => {
   fn("format_tb", (..._a: any[]) => []);
   fn("extract_tb", (..._a: any[]) => []);
   fn("extract_stack", (..._a: any[]) => []);
-  fn("format_stack", (..._a: any[]) => []);
-  fn("print_stack", (..._a: any[]) => null);
+  // format_stack(f=None, limit=None) and print_stack(f=None, limit=None, file=None), as CPython 3.14's: the frames
+  // from the outermost to f (by default the caller's), each `  File "name", line N, in func` and its line, a frame
+  // repeated more than 3 times in a row as "[Previous line repeated N more times]"; limit as extract_stack's (the
+  // innermost `limit`, or with a negative one the outermost -limit), sys.tracebacklimit when None (logging's
+  // stack_info and its handleError's call stack print with these)
+  const stackItems = (fn: string, f: any, limit: any): string[] => {
+    // (a limit of 0 walks no frame at all, as CPython's islice(walk_stack(f), 0): nothing is read, on any engine)
+    const lim = limitOf(limit);
+    if (lim === 0) return [];
+    let fr: PyFrame;
+    if (f === undefined || f === null) {
+      const c = capture("print_stack");
+      if (c.frames.length === 0) return [];
+      fr = frameOf(c, 0);
+    } else if (f instanceof PyFrame) fr = f;
+    else {
+      // (CPython's walk_stack reads f.f_lineno, then f.f_back: anything else is refused, not walked)
+      Obj.getattr(f, "f_lineno");
+      return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`);
+    }
+    // (innermost first, as walk_stack goes; past a stack that can't be shown complete, the error f_back gives)
+    let frames = fr.c.frames.slice(fr.i);
+    if (!fr.c.complete) incomplete("_getframe", fr.c.frames.length);
+    // (each frame's line as its f_lineno reads when the stack is formatted, as CPython's.  A frame given is formatted
+    // only when it is provably still running, by identity with a call on the stack here: the nearest marked call
+    // at or inside it in its capture (src/emit.ts namesStack; it calls the frame's function, or is it) still
+    // running, as every frame outside a running call is, the same calls at the same depths outward; its frames
+    // are then read from the stack here, each at its current line.  Otherwise its current line is unknown (frames
+    // are snapshots, with no line kept up to date: one that has returned, or another call of the same function
+    // from the same line, can't be told by its function or lines), and it is refused, not given a wrong line)
+    if (f !== undefined && f !== null) frames = runningFrames(fn, fr);
+    if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
+    frames = frames.reverse();
+    const out: string[] = [];
+    const CUTOFF = 3;
+    let last: Frame | null = null,
+      count = 0;
+    const repeated = () => {
+      const n = count - CUTOFF;
+      out.push(`  [Previous line repeated ${n} more time${n > 1 ? "s" : ""}]\n`);
+    };
+    for (const s of frames) {
+      if (last === null || last.file !== s.file || last.line !== s.line || last.name !== s.name) {
+        if (count > CUTOFF) repeated();
+        last = s;
+        count = 0;
+      }
+      count++;
+      if (count > CUTOFF) continue;
+      out.push(`  File "${s.file}", line ${s.line}, in ${coName(s)}\n` + (s.text ? `    ${s.text}\n` : ""));
+    }
+    if (count > CUTOFF) repeated();
+    return out;
+  };
+  withKw("format_stack", ["f", "limit"], 0, (g) => stackItems("format_stack", g.f, g.limit ?? null));
+  withKw("print_stack", ["f", "limit", "file"], 0, (g) => emit(stackItems("print_stack", g.f, g.limit ?? null), g.file));
 });
+
+// The frames of a given frame, innermost first, read from the stack here at their current lines, when the frame
+// is proved still running (stackItems); else a NotImplementedError
+function runningFrames(fn: string, fr: PyFrame): Frame[] {
+  const refuse = (): never =>
+    raise(T.NotImplementedError, `traceback.${fn}(f): a frame that is no longer running is not supported in Sagebrush (its current line is not tracked; this frame of ${coName(fr.c.frames[fr.i])} isn't proved to be running here)`);
+  let k = fr.i;
+  while (k >= 0 && !fr.c.frames[k].marked) k--;
+  const call = k >= 0 ? fr.c.frames[k].call : undefined;
+  if (call === undefined || !call.live) return refuse();
+  const now = capture("_getframe");
+  const at = now.frames.findIndex((s) => s.call === call);
+  if (!now.complete || at < 0) return refuse();
+  const j = at + (fr.i - k);
+  if (now.frames.length - j !== fr.c.frames.length - fr.i) return refuse();
+  return now.frames.slice(j);
+}
+
+// The frame that caught a handled exception, as CPython's e.__traceback__.tb_frame (this runtime has no traceback
+// objects): a live frame of the stack, whose f_back is its caller (logging's Handler.handleError walks from it to
+// print the call stack).  An exception never raised has none, an AttributeError as None's tb_frame; one whose
+// catching frame can't be told is refused (caughtFrames)
+M.sysExtras._sagebrush_caught_frame = Obj.builtin((e: any) => {
+  if (!Obj.isinstance(e, T.BaseException)) raise(T.TypeError, "_sagebrush_caught_frame() takes an exception");
+  const tb = e.$tb === undefined ? [] : caughtFrames(e);
+  if (tb.length === 0) raise(T.AttributeError, "'NoneType' object has no attribute 'tb_frame'");
+  const c = capture("_getframe");
+  // (the catching function's innermost frame now: the one in whose handler this runs)
+  const i = c.frames.findIndex((f) => f.fn === tb[0].fn);
+  if (i < 0) raise(T.NotImplementedError, `the frame that caught this exception (${tb[0].name}) has returned: its frame object is gone here`);
+  return frameOf(c, i);
+}, "_sagebrush_caught_frame");
 
 // The module whose Python code is calling (for type(name, bases, ns), which
 // CPython names after the caller's globals): the nearest compiled frame.

@@ -1,0 +1,7 @@
+{
+ "lib/yfinance.py ::  :: _MESSAGE = \"Yahoo Finance data isn't available in Sagebrush: automated Yahoo access is unsupported\" #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
+ }
+}

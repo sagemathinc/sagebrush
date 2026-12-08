@@ -85,7 +85,6 @@ function floatFor(op: string, dt: DType): DType {
 // float16; int16 with uint16 to int32, but its loop is float32). A Python
 // int with a bool array is int64 (its kind is higher), so float64
 function floatLoop(op: string, a: { arr: NDArray; weak: Weak | null }, b: { arr: NDArray; weak: Weak | null }, ct: DType): DType {
-  if (op === "true_divide") return D.float64;
   let bits = 0;
   for (const x of [a, b]) {
     if (x.weak) {
@@ -159,6 +158,13 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
   return raise(T.TypeError, `Cannot interpret '${F.repr(x)}' as a data type`);
 }
 
+// NumPy's 'same_kind' casting, an in-place operator's: a safe cast, or one to the same kind or a higher one
+// (b < u < i < f < c: float64 into float32, as NumPy's `a *= b` does, but not float into int)
+function sameKind(from: DType, to: DType): boolean {
+  const order = { b: 0, u: 1, i: 2, f: 3, c: 4 } as Record<Kind, number>;
+  return promote(from, to) === to || order[from.kind] <= order[to.kind];
+}
+
 // The common type of two dtypes (np.result_type for arrays).
 function promote(a: DType, b: DType): DType {
   if (a === b) return a;
@@ -189,7 +195,7 @@ function promote(a: DType, b: DType): DType {
 // A Python scalar's dtype and value, if x is one ("weak": it adapts to arrays).
 // (big: a Python int's exact value, when it is a bigint)
 type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint };
-function pyScalar(x: any): Weak | null {
+function pyScalar(x: any, exactWide = false): Weak | null {
   if (typeof x === "boolean") return { kind: "b", v: +x, dt: null };
   if (typeof x === "number") return Number.isInteger(x) ? { kind: "i", v: x, dt: null } : { kind: "f", v: x, dt: null };
   if (typeof x === "bigint") {
@@ -205,7 +211,7 @@ function pyScalar(x: any): Weak | null {
     const s = pyScalar(x.$v);
     // (an int64 or uint64 scalar holds its Python int exactly; one a double
     // does not hold enters no array, refused, never rounded)
-    if (s && dt && isWide(dt) && s.inexact) wideRefuse(dt);
+    if (s && dt && isWide(dt) && s.inexact && !exactWide) wideRefuse(dt);
     if (s && dt) s.dt = dt;
     return s;
   }
@@ -461,9 +467,10 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
     return r;
   },
 };
+const wrap64 = (d: DType, b: bigint) => d.kind === "u" ? BigInt.asUintN(64, b) : BigInt.asIntN(64, b);
 // (a 64-bit integer exactly as a double, or undefined)
 function exact64(d: DType, b: bigint): number | undefined {
-  const w = d.kind === "u" ? BigInt.asUintN(64, b) : BigInt.asIntN(64, b);
+  const w = wrap64(d, b);
   const n = Number(w);
   return BigInt(n) === w ? n : undefined;
 }
@@ -768,14 +775,15 @@ function warnInvalidCast(): void {
   if (invalidMode === "ignore") return;
   const msg = `invalid value encountered in ${castLabel}`;
   if (invalidMode === "raise") raise(T.FloatingPointError, msg);
-  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 2]);
+  // (stacklevel 1, as NumPy's C code warns: the frames of lib/numpy's functions standing for C are not counted)
+  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
 }
 // (NumPy's ComplexWarning, once per cast of complex values to a real dtype other than bool: the imaginary parts
 // dropped; issued through warnings.warn, which a runtime test without the interpreter replaces)
 export const castWarnings = {
   complex(): void {
     const ComplexWarning = Obj.getattr(Obj.hooks.importModule("numpy.exceptions"), "ComplexWarning");
-    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), ["Casting complex values to real discards the imaginary part", ComplexWarning, 2]);
+    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), ["Casting complex values to real discards the imaginary part", ComplexWarning, 1]);
   },
 };
 function warnComplexCast(): void {
@@ -1198,7 +1206,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any): any {
       // TypeError naming that keyword, with its DeprecationWarning; any
       // other error, the method's own, propagates)
       if (!Obj.isinstance(e, T.TypeError) || !String(Obj.callObj(T.str, [e])).includes(COPY_KW_ERROR)) throw e;
-      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 2]);
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 1]);
       // (a method that can't promise no copy: copy=False is refused before
       // the method runs again, as NumPy's)
       if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
@@ -1286,7 +1294,7 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   else v = intOf(data[p]);
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
-const intOf = (x: number) => (Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
+const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
 // (NumPy's limits on a view (broadcast_to's): its iterator's first, the running product of the dimensions, first to
 // last, past the largest intp before a zero dimension makes it 0; then the array's, arrayTooBig. Exact, in BigInt)
 function tooBig(shape: readonly (number | bigint)[], itemsize: number): void {
@@ -2015,6 +2023,27 @@ function crecip(a: number, b: number): [number, number] {
   const r = a / b, d = a * r + b;
   return [r / d, -1 / d];
 }
+// (an integer power in 8 to 32 bits: modulo 2^32 as it goes, and the store's wrap gives NumPy's value; in
+// doubles the product passed 2^53 and lost its low bits, or overflowed to Infinity, stored as 0: int8 3 ** 100
+// was 0, NumPy's -47)
+function ipow32(x: number, y: number): number {
+  if (y < 0) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
+  let r = 1;
+  while (y > 0) {
+    if (y & 1) r = Math.imul(r, x);
+    x = Math.imul(x, x);
+    y = Math.floor(y / 2);
+  }
+  return r;
+}
+// (a shift of a loop of `bits` bits, as NumPy's npy_lshift and npy_rshift: a count below 0 or at least the
+// width gives 0 for <<, and 0 or -1 by the sign for >>; otherwise x * 2^y and floor(x / 2^y), exact in a double
+// (the store wraps the first, as C's shift does))
+function shiftKernel(op: string, bits: number): (x: number, y: number) => number {
+  return op === "left_shift"
+    ? (x, y) => (y < 0 || y >= bits ? 0 : x * 2 ** y)
+    : (x, y) => (y < 0 || y >= bits ? (x < 0 ? -1 : 0) : Math.floor(x / 2 ** y));
+}
 function ipow(x: number, y: number): number {
   if (y < 0) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
   let r = 1;
@@ -2077,6 +2106,8 @@ const FAST_EXPR: Record<string, (x: string, y: string) => string> = {
   "power 2": (x) => `${x} * ${x}`,
   // (float32: glibc's powf, as NumPy's float32 loop calls it)
   "power float32": (x, y) => `POW(${x}, ${y})`,
+  // (int32 and uint32 products modulo 2^32, as NumPy's wrap them: a double product past 2^53 loses its low bits)
+  "multiply imul": (x, y) => `Math.imul(${x}, ${y})`,
 };
 const POW_ONE: Record<string, (x: number, y: number) => number> = {
   "power -1": (x) => 1 / x,
@@ -2085,6 +2116,7 @@ const POW_ONE: Record<string, (x: number, y: number) => number> = {
   "power 1": (x) => x,
   "power 2": (x) => x * x,
   "power float32": (x, y) => powf32(x, y),
+  "multiply imul": Math.imul,
 };
 // NumPy's float power loop, given one exponent for the whole loop (a scalar,
 // or an array of one element), computes 1 / x, 1, sqrt(x), x and x * x for
@@ -2182,17 +2214,21 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       return bigMinMax(op, ct, o.arr, w.big);
     }
   }
+  // True division of integers casts both inputs straight to float64.
+  if (op === "true_divide" && (ct.kind === "b" || ct.isInt)) ct = D.float64;
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && ct.kind === "f") raise(T.OverflowError, "int too large to convert to float");
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt) checkWeak(ct, w);
   if (spec.out === "float" && (ct.kind === "b" || ct.isInt)) ct = floatLoop(op, A, B, ct);
-  if (op === "power" && ct.kind === "b") ct = D.int8;
+  // (power, the shifts, floor_divide and remainder have no bool loop in NumPy: two bools take its first integer
+  // loop, int8)
+  if ((op === "power" || op === "left_shift" || op === "right_shift" || op === "floor_divide" || op === "remainder") && ct.kind === "b") ct = D.int8;
   const rt = spec.out === "bool" ? D.bool : ct;
   // (a Python scalar takes a float32 loop's type before the loop runs, as NumPy casts it: 0.1 is the float32
   // nearest 0.1, so a float32 array times 0.1 rounds each product of two float32 values, and a comparison
   // with 0.1 compares float32 values)
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
   const a = A.arr, b = B.arr;
-  const kop = op === "power" ? powerExponent(ct, b) : op; // the kernel
+  const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply imul" : op; // the kernel
   const shape = broadcastShapes(a.shape, b.shape);
   if (tryOut && (rt !== out!.dt || out!.offset !== 0 || !out!.isC() || shape.length !== out!.ndim || shape.some((v, i) => v !== out!.shape[i]))) return undefined;
   // fast paths: real dtypes whose arithmetic needs no wrapping or truncation
@@ -2236,7 +2272,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     });
     return res;
   }
-  const f0 = kop !== op ? POW_ONE[kop] : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
+  const f0 = kop !== op ? POW_ONE[kop] : op === "power" && ct.isInt && ct.ctor !== Float64Array ? ipow32
+    : op === "left_shift" || op === "right_shift" ? shiftKernel(op, 8 * ct.itemsize)
+    : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
   const f = wide ? (x: number, y: number) => wideExact(rt, op, f0(x, y), x, y) : f0;
   const store = rt.kind === "f" || (rt.isInt && rt.ctor !== Float64Array) ? null : rt;
   if (contigOut) {
@@ -2443,6 +2481,79 @@ function unaryKernel(op: string, contiguous: boolean): any {
 // when an input or a result left the safe range (-(-2**63) is -2**63);
 // an operation without an exact form refused there)
 const UN_BIG: Record<string, (a: bigint) => bigint> = { negative: (a) => -a, positive: (a) => a, absolute: (a) => (a < 0n ? -a : a), square: (a) => a * a, invert: (a) => ~a };
+
+// Scalar operators may signal overflow even where the corresponding ufunc wraps silently.
+const scalarModes = { divide: "warn", over: "warn", under: "ignore", invalid: "warn" };
+const scalarStatusText = { divide: "divide by zero", over: "overflow", under: "underflow", invalid: "invalid value" };
+function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
+  const mode = scalarModes[flag], kind = scalarStatusText[flag];
+  const msg = `${kind} encountered in ${label}`;
+  if (mode === "ignore") return;
+  if (mode === "raise") raise(T.FloatingPointError, msg);
+  if (mode === "call") raise(T.NameError, `python callback specified for ${kind} (in  ${label}) but no function found.`);
+  if (mode === "log") raise(T.NameError, `log specified for ${kind} (in ${label}) but no object with write method found.`);
+  if (mode === "print") {
+    const stream = Obj.getattr(Obj.hooks.importModule("sys"), "__stderr__");
+    Obj.callObj(Obj.getattr(stream, "write"), [`Warning: ${msg}\n`]);
+  } else Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
+}
+
+function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): any {
+  const a = left.v, b = right.v;
+  Ty.intDoubleOverflow(left.big, a);
+  Ty.intDoubleOverflow(right.big, b);
+  if (op === "divmod") {
+    if (b === 0) {
+      if (a !== 0) scalarStatus("divide", label);
+      scalarStatus("invalid", label);
+    }
+    const [q, r] = fdivmod(a, b);
+    return tuple([pyScalarOf(D.float64, [q], 0), pyScalarOf(D.float64, [r], 0)]);
+  }
+  const r = BIN[op].f(a, b);
+  if (op === "power" && a === 0 && b < 0) scalarStatus("divide", label);
+  else if (op === "power" && a !== 0 && Math.abs(r) < 2 ** -1022) scalarStatus("under", label);
+  else if (op === "remainder" && b === 0) scalarStatus("invalid", label);
+  else if ((op === "true_divide" || op === "floor_divide") && b === 0) scalarStatus(a === 0 ? "invalid" : "divide", label);
+  else if (!Number.isFinite(r)) scalarStatus("over", label);
+  return pyScalarOf(D.float64, [r], 0);
+}
+
+const integralScalar = (w: Weak): boolean => w.kind === "i" || w.kind === "b";
+const scalarBig = (w: Weak): bigint => w.big ?? BigInt(w.v);
+function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any {
+  const ct = a.dt === null ? weakType(b.dt!, a) : b.dt === null ? weakType(a.dt, b) : promote(a.dt, b.dt);
+  const x = scalarBig(a), y = scalarBig(b);
+  if (CMP_OPS[op]) return pyScalarOf(D.bool, [+CMP_OPS[op](x, y)], 0);
+  const label = (operator && ct.isInt ? "scalar " : "") + (op === "true_divide" ? "divide" : op);
+  if (ct.kind === "f" || op === "true_divide") {
+    if (op.startsWith("bitwise") || op.endsWith("_shift")) {
+      raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
+    }
+    return wideScalarFloat(op, a, b, label);
+  }
+  for (const w of [a, b]) {
+    if (w.dt !== null || w.kind !== "i") continue;
+    const value = scalarBig(w);
+    cLongRange(ct, value);
+    if (ct.kind === "u" && value < 0n) raise(T.OverflowError, `Python integer ${value} out of bounds for uint64`);
+  }
+  if (op === "floor_divide" || op === "remainder" || op === "divmod") {
+    if (y === 0n) scalarStatus("divide", label);
+    else if (op !== "remainder" && ct.kind === "i" && x === I64MIN && y === -1n) scalarStatus("over", label);
+    if (op === "divmod") {
+      return tuple([pyScalarOf(ct, [wrap64(ct, bdiv(x, y))], 0), pyScalarOf(ct, [BIG_OPS.remainder(x, y)], 0)]);
+    }
+  }
+  if (op === "power" && y < 0n) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
+  const r = BIG_OPS[op](x, y), wrapped = wrap64(ct, r);
+  // (an np.bool_ on the left reports no overflow: NumPy's np.True_ + np.int64(2**63-1) takes its generic loop and
+  // wraps silently, while Python's True + np.int64(2**63-1) and np.int64(2**63-1) + np.True_ are flagged)
+  const boolLeft = a.dt !== null && a.dt.kind === "b";
+  if (operator && FAST_WIDE.has(op) && wrapped !== r && !boolLeft) scalarStatus("over", label);
+  return pyScalarOf(ct, [wrapped], 0);
+}
+
 export function unary(op: string, x: any): any {
   const r = unaryRaw(op, x);
   if (r instanceof NDArray && isWide(r.dt)) {
@@ -2498,6 +2609,11 @@ function unaryRaw(op: string, x: any): any {
       && wasmUnary(op === "exp" ? "vexp" : "vlog", op === "exp" ? EXP_TABLES : LOG_TABLES, ad as Float64Array, a.offset, a.size, od as Float64Array)) return out;
   if ((op === "sin" || op === "cos") && a.dt === D.float64 && rt === D.float64 && a.isC()
       && wasmSinCos(op === "cos", CR.SINCOS_TABLE, ad as Float64Array, a.offset, a.size, od as Float64Array, op === "cos" ? CR.cos : CR.sin)) return out;
+  // (an int32 or uint32 square modulo 2^32, as NumPy's wraps it: v * v past 2^53 loses its low bits)
+  if (op === "square" && (rt === D.int32 || rt === D.uint32)) {
+    loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = Math.imul(ad[p], ad[p])));
+    return out;
+  }
   if (UN_EXPR[op] && a.ndim > 0 && a.size > 0) {
     unaryKernel(op, a.isC())(ad, a.offset, a.strides, a.shape, od, a.size);
     // (an integer has no -0: -v at 0 is -0, which an int64 array would keep
@@ -2761,6 +2877,9 @@ function sumType(dt: DType): DType {
 // innermost, each kept element is added in turn. `cast`: a's values are
 // converted to rt as they are read, as NumPy's buffer converts them. The mask
 // may be a plain array (a broadcast True): only md[q] is read.
+// (a masked sum's start: initial, as NumPy's masked loop adds each run to it (B74); else the identity. A complex
+// one's imaginary part starts the imaginary parts' sum)
+let maskedStart = 0, maskedStartIm = 0;
 function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, rt: DType, fold: (acc: number, x: number) => number, inner?: (d: any, off: number, n: number, st: number) => number, cast = false): NDArray {
   const nd = a.ndim;
   const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i));
@@ -2770,7 +2889,7 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
   if (ax.some((i) => a.shape[i] === 0)) {
     admitWork(prod(outShape) * rt.itemsize, "the masked sum");
     const out = empty(outShape, rt);
-    for (let k = 0; k < out.size; k++) out.data[k] = castNum(rt, 0);
+    for (let k = 0; k < out.size; k++) out.data[k] = castNum(rt, maskedStart);
     return shaped(out);
   }
   // (a float operand into an integer or bool dtype: each element as an array cast converts it, #2149's per-element
@@ -2835,7 +2954,7 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
     return acc;
   };
   loop2(kshape, kst, a.offset, kmst, mask.offset, (p0, q0, kk) => {
-    let acc = 0;
+    let acc = maskedStart;
     loop2(rshape, rst, p0, rmst, q0, (p, q) => {
       if (!block.length) {
         if (md[q]) acc = fold(acc, conv ? conv(d[p]) : d[p]);
@@ -2896,13 +3015,16 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     else {
       warnComplexCast();
       a = realPart(a);
+      cast = true; // (converted as read, through NumPy's buffer, 8192 at a time, B74)
     }
   }
   if (!a.dt.cplx && rt.cplx) {
     // (a real operand summed in a complex dtype: each element cast to it, so its real parts summed in the part's
     // precision, as NumPy sums the complex array (its pairwise order), and every imaginary part zero)
     const r = sum(a, axis, keepdims, rt === D.complex64 ? D.float32 : D.float64, first, mask, true, true);
-    return combineComplex(r, r instanceof NDArray ? imagPart(r) : 0, rt);
+    // (the imaginary parts: a masked sum's imaginary start)
+    const im = !(r instanceof NDArray) ? maskedStartIm : maskedStartIm ? binary("add", imagPart(r), maskedStartIm) : imagPart(r);
+    return combineComplex(r, im, rt);
   }
   if (a.dt.cplx) {
     // (the whole complex sum admitted first: the real and imaginary sums,
@@ -2910,7 +3032,12 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     // LIMIT-PR56-1; the parts are views, not copies)
     admitWork(outN * (2 * (8 + 8) + 16), "sum");
     const re = realPart(a), im = imagPart(a);
-    const r = sum(re, axis, keepdims, null, first, mask, true), i = sum(im, axis, keepdims, null, first, mask, true);
+    // (into another complex dtype: each part converted to its precision as read, as NumPy's buffer converts it, B74)
+    const pt = rt.cplx && rt !== a.dt ? (rt === D.complex64 ? D.float32 : D.float64) : null;
+    const s = maskedStart, r = sum(re, axis, keepdims, pt, first, mask, true, pt !== null);
+    maskedStart = maskedStartIm;
+    const i = sum(im, axis, keepdims, pt, first, mask, true, pt !== null);
+    maskedStart = s;
     return combineComplex(r, i, rt.cplx ? rt : a.dt);
   }
   // (a float sum of another dtype sums a converted copy: that copy, the
@@ -3057,10 +3184,265 @@ function combineComplex(r: any, i: any, dt: DType): any {
   return out;
 }
 
+// NumPy's float32/float64 maximum, minimum, fmax and fmin reductions as its loops compute them on x86-64 with AVX2
+// (its default dispatch there: 256-bit vectors of W = 4 doubles or 8 floats), modelled lane by lane, so that the
+// signed zero a tie leaves, and which NaN, are NumPy's (B74). Its vector max (and min) gives the second operand on a
+// tie; maximum/minimum's scalar step too; fmax/fmin's scalar step (C's fmax) as each call site was compiled.
+// NumPy's iterator walks the operand's axes by stride, the smallest innermost, coalescing those that chain; each
+// result starts from initial, or from its first element (copied first, then skipped). The inner loop is then:
+// - a run of reduced elements of stride 1: W lanes from the result so far, each block of 8W elements reduced as a
+//   tree of 8 vectors into them, then each block of W, then the lanes as a tree (fmax/fmin's NaN lanes as -inf/+inf
+//   unless all are NaN; maximum/minimum's any NaN NaN), then the tail element by element (fmax/fmin keeping the
+//   result on a tie);
+// - a run of reduced elements of another stride: 8 scalar accumulators from the first 8 elements, each next block
+//   of 8 folded in (fmax/fmin keeping the accumulator on a tie), a tree of them folded into the result, then the
+//   tail element by element (fmax/fmin taking the element on a tie);
+// - a row of kept elements (the reduced axes outer): folded elementwise into the result row, W lanes at a time,
+//   then the tail (fmax/fmin's first W/2 elements keep the result on a tie, the rest take the element; a strided
+//   float32 row's all take it).
+// A broadcast axis (stride 0), a negative stride or an empty operand is null: the caller's fold. Other dispatches
+// (AVX-512's 8 doubles, none) give other signed zeros in longer runs: these are AVX2's.
+function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boolean, init: number | null, mask: NDArray | null = null): NDArray | null {
+  if (a.dt !== D.float32 && a.dt !== D.float64) return null;
+  const nd = a.ndim, W = a.dt === D.float32 ? 8 : 4;
+  const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))];
+  if (a.shape.some((n) => n === 0)) return null;
+  const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i));
+  const R = ax.filter((i) => a.shape[i] > 1), K = keep.filter((i) => a.shape[i] > 1);
+  const st = a.strides;
+  // (an axis walked backwards, which NumPy's iterator may flip, or a reduced one broadcast: not modelled; a kept one
+  // broadcast is a row read by stride 0)
+  if (R.some((i) => st[i] <= 0) || K.some((i) => st[i] < 0)) return null;
+  // (where=: a bool mask of a's shape; NumPy's masked loop reduces each run of kept elements, from initial)
+  const md = mask ? mask.data : null, mst = mask ? mask.strides : a.shape.map(() => 0);
+  const better = isMax ? (x: number, y: number) => x > y : (x: number, y: number) => x < y;
+  const mx = (x: number, y: number) => (better(x, y) ? x : y); // (the vector max: the second on a tie or a NaN)
+  // (maximum/minimum's step, vector or scalar: a NaN first operand kept, else mx, whose NaN second operand wins)
+  const S = (x: number, y: number) => (x !== x ? x : mx(x, y));
+  // (fmax/fmin's vector step: a NaN second operand skipped; their scalar steps, a tie to the first or the second)
+  const V = fm ? (x: number, y: number) => (y !== y ? x : mx(x, y)) : S;
+  const SA = fm ? (x: number, y: number) => (x !== x ? y : y !== y ? x : better(y, x) ? y : x) : S;
+  const SB = fm ? (x: number, y: number) => (x !== x ? y : y !== y ? x : mx(x, y)) : S;
+  const fill = isMax ? -Infinity : Infinity;
+  let d = a.data;
+  const lanes = new Float64Array(W);
+  const tree = (): number => {
+    let l = Array.from(lanes);
+    if (fm) {
+      if (l.every((x) => x !== x)) return l[0];
+      l = l.map((x) => (x !== x ? fill : x));
+    } else if (l.some((x) => x !== x)) return NaN;
+    while (l.length > 1) {
+      const h = l.length / 2;
+      l = l.slice(0, h).map((x, i) => mx(x, l[i + h]));
+    }
+    return l[0];
+  };
+  const contig = (first: number, p: number, n: number): number => {
+    lanes.fill(first);
+    let i = 0;
+    for (; n - i >= 8 * W; i += 8 * W) {
+      for (let l = 0; l < W; l++) {
+        const q = p + i + l;
+        const r01 = V(d[q], d[q + W]), r23 = V(d[q + 2 * W], d[q + 3 * W]);
+        const r45 = V(d[q + 4 * W], d[q + 5 * W]), r67 = V(d[q + 6 * W], d[q + 7 * W]);
+        lanes[l] = V(lanes[l], V(V(r01, r23), V(r45, r67)));
+      }
+      if ((i & 65535) === 0) O.pollInterrupt();
+    }
+    for (; n - i >= W; i += W) for (let l = 0; l < W; l++) lanes[l] = V(lanes[l], d[p + i + l]);
+    let r = tree();
+    for (; i < n; i++) r = SA(r, d[p + i]);
+    return r;
+  };
+  const strided = (first: number, p: number, n: number, s: number): number => {
+    let out = first, i = 0;
+    if (n >= 8) {
+      const m = Array.from({ length: 8 }, (_, j) => d[p + j * s]);
+      for (i = 8; i + 8 <= n; i += 8) {
+        for (let j = 0; j < 8; j++) m[j] = SA(m[j], d[p + (i + j) * s]);
+        if ((i & 65535) === 0) O.pollInterrupt();
+      }
+      out = SB(out, SB(SB(SB(m[0], m[1]), SB(m[2], m[3])), SB(SB(m[4], m[5]), SB(m[6], m[7]))));
+    }
+    for (; i < n; i++) out = SB(out, d[p + i * s]);
+    return out;
+  };
+  // (the result row's elements, at out's positions k0 + pos[j], folded with a row of n elements from p by s)
+  const bin = (od: any, k0: number, pos: number[], p: number, n: number, s: number, j0 = 0) => {
+    let j = 0;
+    for (; n - j >= W; j += W) for (let l = 0; l < W; l++) od[k0 + pos[j0 + j + l]] = V(od[k0 + pos[j0 + j + l]], d[p + (j + l) * s]);
+    for (let c = 0; j < n; j++, c++) od[k0 + pos[j0 + j]] = (c < W / 2 && (s === 1 || a.dt === D.float64) ? SA : SB)(od[k0 + pos[j0 + j]], d[p + j * s]);
+  };
+  const kshape = keep.map((i) => a.shape[i]);
+  admitWork(prod(kshape) * (a.dt.itemsize + 1), "the reduction");
+  const out = empty(kshape, a.dt);
+  const od = out.data;
+  // (out's stride, C order, for each axis of a: 0 for a reduced one; and as NumPy allocates out, its kept axes laid
+  // out in the operand's memory order, which decides what coalesces)
+  const ost = a.shape.map((_, i) => (keep.includes(i) ? prod(keep.slice(keep.indexOf(i) + 1).map((j) => a.shape[j])) : 0));
+  // (the axes in the iterator's order, innermost first, from the operand's strides and the mask's (a zero stride says
+  // nothing, C order where they disagree))
+  const perm = iterAxisOrder(nd, mask ? [st, mst] : [st]).filter((i) => R.includes(i) || K.includes(i));
+  // (a mask laid out otherwise than the operand: not modelled)
+  if (mask && iterAxisOrder(nd, [st]).filter((i) => R.includes(i) || K.includes(i)).join() !== perm.join()) return null;
+  const kmem = perm.filter((i) => K.includes(i));
+  const oit = a.shape.map((_, i) => (K.includes(i) ? prod(kmem.slice(0, kmem.indexOf(i)).map((j) => a.shape[j])) : 0));
+  if (!R.length && init === null) {
+    loop1(K.map((i) => a.shape[i]), K.map((i) => st[i]), a.offset, (p, k) => (od[k] = d[p]));
+    return out;
+  }
+  // (the inner run, the chained axes of the innermost one's kind)
+  const order = perm;
+  const reduceInner = order.length > 0 && R.includes(order[0]);
+  const run: number[] = [];
+  for (const i of order) {
+    if (R.includes(i) !== reduceInner) break;
+    const prev = run[run.length - 1];
+    if (run.length && (st[i] !== st[prev] * a.shape[prev] || oit[i] !== oit[prev] * a.shape[prev] || mst[i] !== mst[prev] * a.shape[prev])) break;
+    run.push(i);
+  }
+  const outer = order.filter((i) => !run.includes(i)).reverse();
+  const L = prod(run.map((i) => a.shape[i])), s = run.length ? st[run[0]] : 1, ms = run.length ? mst[run[0]] : 0;
+  // (a row's elements, in memory order, as offsets in out)
+  const pos: number[] = [];
+  if (!reduceInner) {
+    for (let j = 0; j < L; j++) {
+      let r = j, q = 0;
+      for (const i of run) {
+        q += (r % a.shape[i]) * ost[i];
+        r = Math.floor(r / a.shape[i]);
+      }
+      pos.push(q);
+    }
+  }
+  const seen = new Uint8Array(od.length);
+  if (init !== null) {
+    od.fill(init);
+    seen.fill(1);
+  }
+  if (!order.length) {
+    if (!md || md[mask!.offset]) od[0] = SB(od[0], d[a.offset]); // (one element folded into initial: the scalar loop's tail)
+    return out;
+  }
+  const agree = (x: number[]) => iterAxisOrder(nd, [x]).filter((i) => R.includes(i) || K.includes(i)).join() === perm.join();
+  // (no axis reduced (axis=()), the kept ones not one run: buffered or not as NumPy's iterator chooses (its
+  // npyiter_find_buffering_setup, the axes that chain for every operand merged first: a core of the inner ones,
+  // buffered where an operand doesn't chain over it and the cost (1 + the operands buffered) / min(size, 8192) is no
+  // worse); unbuffered, each row below, as before (B74))
+  const ops = md ? [st, mst] : [st], dn: number[] = [], ds: number[][] = ops.map(() => []), one = ops.map(() => 1);
+  for (const i of R.length ? [] : perm) {
+    const t = dn.length - 1;
+    if (t >= 0 && ops.every((x, o) => ds[o][t] * dn[t] === x[i])) dn[t] *= a.shape[i];
+    else {
+      dn.push(a.shape[i]);
+      ops.forEach((x, o) => ds[o].push(x[i]));
+    }
+  }
+  let size = dn[0] ?? 1, cost = 1, bDim = 0, bCost = 1, bSize = size, bCore = 1;
+  for (let k = 1; k < dn.length && !(size >= 8192 && cost > 1); k++) {
+    ops.forEach((_, o) => {
+      if (one[o] !== k) return;
+      if (ds[o][k - 1] * dn[k - 1] === ds[o][k]) one[o]++;
+      else cost++;
+    });
+    const core = size;
+    size *= dn[k];
+    if (cost * bSize <= bCost * (size > 8192 && cost > 1 ? 8192 : size)) [bCost, bCore, bSize, bDim] = [cost, core, size, k];
+  }
+  if (!R.length && run.length < K.length && one.some((x) => x <= bDim)) {
+    // (buffered: the elements in the iterator's order, in chunks of whole cores up to 8192, none past the outer axis's
+    // end, each run of them (of kept ones, masked) folded into out as a row: contiguous, or read by its own stride where
+    // the operand chains (only the mask buffered))
+    const N = prod(K.map((i) => a.shape[i])), ord = [...perm].reverse(), sh = ord.map((i) => a.shape[i]);
+    const blk = bCore * dn[bDim], chunk = bSize > 8192 ? bCore * Math.floor(8192 / bCore) : bSize;
+    admitWork(N * 17, "the reduction");
+    const buf = new Float64Array(N), at: number[] = new Array(N), bm = md ? new Uint8Array(N) : null;
+    const own = one[0] > bDim, s0 = own ? ds[0][0] : 1;
+    loop1(sh, ord.map((i) => st[i]), a.offset, (p, k) => (buf[k] = own ? p : d[p]));
+    loop1(sh, ord.map((i) => ost[i]), 0, (q, k) => (at[k] = q));
+    if (bm) loop1(sh, ord.map((i) => mst[i]), mask!.offset, (q, k) => (bm[k] = md![q] ? 1 : 0));
+    if (!own) d = buf;
+    for (let b = 0; b < N; b += blk)
+      for (let c = b; c < b + blk; c += chunk) {
+        const e = Math.min(c + chunk, b + blk);
+        for (let i = c, j = c; i < e; i = j) {
+          for (j = i + 1; (!bm || bm[i]) && j < e && (!bm || bm[j]); ) j++;
+          if (!bm || bm[i]) bin(od, 0, at, own ? buf[i] : i, j - i, s0, i);
+        }
+      }
+    return out;
+  }
+  if (!K.length && run.length < R.length && (!md || agree(mst))) {
+    // (a whole reduction that doesn't coalesce: NumPy's buffer holds its elements in the iterator's order, a stride-1
+    // run 8192 at a time, from initial or the first element; masked, each run of kept elements in it, where the mask
+    // is laid out as the operand or broadcast (B74))
+    const N = prod(R.map((i) => a.shape[i])), ord = [...perm].reverse();
+    admitWork(N * 9, "the reduction");
+    const buf = new Float64Array(N), bm = md ? new Uint8Array(N) : null;
+    loop1(ord.map((i) => a.shape[i]), ord.map((i) => st[i]), a.offset, (p, k) => (buf[k] = d[p]));
+    if (bm) loop1(ord.map((i) => a.shape[i]), ord.map((i) => mst[i]), mask!.offset, (q, k) => (bm[k] = md![q] ? 1 : 0));
+    d = buf;
+    let r = init ?? buf[0];
+    for (let c = init === null ? 1 : 0; c < N; c += 8192) {
+      const e = c + Math.min(8192, N - c);
+      if (!bm) r = contig(r, c, e - c);
+      else
+        for (let i = c, j; i < e; i = j) {
+          for (j = i + 1; bm[i] && j < e && bm[j]; ) j++;
+          if (bm[i]) r = contig(r, i, j - i);
+        }
+    }
+    od[0] = r;
+    return out;
+  }
+  // (each combination of the outer axes, in the iterator's order: its element's offset and out's)
+  const oshape = outer.map((i) => a.shape[i]), idx = new Array(outer.length).fill(0);
+  let p = a.offset, k = 0, q = mask ? mask.offset : 0;
+  for (;;) {
+    if (md) {
+      // (each run of kept elements, from the result so far: initial, which a mask needs)
+      for (let i = 0; i < L; ) {
+        if (!md[q + i * ms]) {
+          i++;
+          continue;
+        }
+        let j = i + 1;
+        while (j < L && md[q + j * ms]) j++;
+        if (!reduceInner) bin(od, k, pos, p + i * s, j - i, s, i);
+        else od[k] = s === 1 ? contig(od[k], p + i * s, j - i) : strided(od[k], p + i * s, j - i, s);
+        i = j;
+      }
+    } else if (reduceInner) {
+      od[k] = seen[k] ? (s === 1 ? contig(od[k], p, L) : strided(od[k], p, L, s)) : s === 1 ? contig(d[p], p + 1, L - 1) : strided(d[p], p + s, L - 1, s);
+      seen[k] = 1;
+    } else if (seen[k]) bin(od, k, pos, p, L, s);
+    else {
+      for (let j = 0; j < L; j++) od[k + pos[j]] = d[p + j * s];
+      seen[k] = 1;
+    }
+    let dd = outer.length - 1;
+    for (; dd >= 0; dd--) {
+      const i = outer[dd];
+      p += st[i];
+      k += ost[i];
+      q += mst[i];
+      if (++idx[dd] < oshape[dd]) break;
+      p -= st[i] * oshape[dd];
+      k -= ost[i] * oshape[dd];
+      q -= mst[i] * oshape[dd];
+      idx[dd] = 0;
+    }
+    if (dd < 0) break;
+    O.pollInterrupt();
+  }
+  return out;
+}
+
 // initial: the fold's start, a value of a's dtype (lib/numpy's amax converts it as NumPy does), so it takes part
 // (a NaN propagates) and is the result of a reduction over no elements. Without it there is no identity: NumPy
 // refuses any reduction over no elements, even one whose result is empty too, as max(zeros((0, 0)), axis=0)
-function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initial: any = null, firstWins = false): any {
+function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initial: any = null, firstWins = false, model = true, src: NDArray | null = null, mask: NDArray | null = null): any {
   const axes = axesArg(axis, a.ndim);
   if (initial === null && (axes === null ? a.size : prod([...new Set(axes)].map((i) => a.shape[i]))) === 0)
     raise(T.ValueError, `zero-size array to reduction operation ${isMax ? "maximum" : "minimum"} which has no identity`);
@@ -3070,6 +3452,14 @@ function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initia
   // element, as NumPy's reduce. A tie, as of +0 and -0: maximum/minimum keep the later operand, fmax/fmin the
   // accumulator, as NumPy's element loops)
   const init = initial !== null ? toNum(initial, a.dt) : firstWins ? NaN : isMax ? -Infinity : Infinity;
+  // (a float reduction as NumPy's SIMD loops compute it, where its layout is one they take (B74); not one whose
+  // masked elements the caller has filled)
+  // (a masked reduction's operand before the caller filled it, with its mask)
+  const simd = model ? simdMinmax(src ?? a, axes, isMax, firstWins, initial !== null ? init : null, mask) : null;
+  if (simd !== null) {
+    const ax = axes === null ? a.shape.map((_, i) => i) : axes.map((x) => normAxis(x, a.ndim));
+    return finish(keepdims ? reshape(simd, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : simd, axis, keepdims);
+  }
   const fold = firstWins
     ? isMax ? (x: number, y: number) => (x !== x ? y : y !== y ? x : y > x ? y : x) : (x: number, y: number) => (x !== x ? y : y !== y ? x : y < x ? y : x)
     : isMax ? (x: number, y: number) => (x !== x || y !== y ? NaN : x > y ? x : y) : (x: number, y: number) => (x !== x || y !== y ? NaN : x < y ? x : y);
@@ -5356,7 +5746,13 @@ newBuiltinModule("_numpy", (m) => {
   const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
-  fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
+  fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
+    invalidMode = scalarModes.invalid = String(mode);
+    scalarModes.divide = String(divide);
+    scalarModes.over = String(over);
+    scalarModes.under = String(under);
+    return null;
+  });
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
     const old = castLabel;
@@ -5592,7 +5988,7 @@ newBuiltinModule("_numpy", (m) => {
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
         const r = unary(f, a);
-        if (r.dt !== a.dt && !(promote(r.dt, a.dt) === a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+        if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
         assign(a, r);
         return a;
       }
@@ -5601,7 +5997,7 @@ newBuiltinModule("_numpy", (m) => {
       if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
       const r = binary(pick(a, o), a, o);
       const rt = r.dt;
-      if (rt !== a.dt && !(promote(rt, a.dt) === a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if (rt !== a.dt && !sameKind(rt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
       return a;
     });
@@ -5889,11 +6285,26 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any) => {
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
+    if (UN_BIG[op] !== undefined) {
+      const w = pyScalar(x, true);
+      if (w?.dt && isWide(w.dt)) {
+        const r = UN_BIG[op](scalarBig(w)), wrapped = wrap64(w.dt, r);
+        if (operator && (op === "negative" || op === "absolute") && wrapped !== r) scalarStatus("over", `scalar ${op}`);
+        return pyScalarOf(w.dt, [wrapped], 0);
+      }
+    }
     const r = unary(op, x);
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false) => {
+    if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
+      const a = pyScalar(x, true), b = pyScalar(y, true);
+      if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
+        return wideScalarBinary(op, a, b, operator);
+      }
+    }
+    if (op === "divmod") return NotImplemented;
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
@@ -5902,14 +6313,24 @@ newBuiltinModule("_numpy", (m) => {
       // (a string array: its comparisons, a flipped one for a string on the left; else refused)
       if (x instanceof StrArray) return STR_CMP[op] ? strCompareOut(op, x, y, true) : strRefuse();
       if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true) : strRefuse();
-      const wa = pyScalar(x), wb = pyScalar(y);
+      const wa = pyScalar(x, true), wb = pyScalar(y, true);
       const spec = BIN[op];
-      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool) {
+      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec) {
         const A = { arr: { dt: wa.dt ?? scalarDtype(wa) } as NDArray, weak: wa.dt ? null : wa };
         const B = { arr: { dt: wb.dt ?? scalarDtype(wb) } as NDArray, weak: wb.dt ? null : wb };
-        let ct = resultType(A, B);
-        // (floats only: integers take binary()'s checked kernel)
-        if (ct.kind === "f") {
+        const ct = resultType(A, B);
+        const bitwise = op.startsWith("bitwise") || op.endsWith("_shift");
+        // Wide scalars can hold exact integers beyond double precision. Keep these operations in BigInt
+        // through wrapping and scalar construction so they never enter double-backed array storage.
+        if (isWide(ct) && (bitwise || FAST_WIDE.has(op))) {
+          if (A.weak?.kind === "i") checkWeakRange(ct, A.weak);
+          if (B.weak?.kind === "i") checkWeakRange(ct, B.weak);
+          const a = wa.big ?? BigInt(wa.v), b = wb.big ?? BigInt(wb.v);
+          return pyScalarOf(ct, [wrap64(ct, BIG_OPS[op](a, b))], 0);
+        }
+        for (const w of [wa, wb]) if (w.dt && isWide(w.dt) && w.inexact) wideRefuse(w.dt);
+        // Bitwise ufuncs and shifts have no float loop. The array kernel handles those errors.
+        if (ct.kind === "f" && !spec.noBool && !bitwise) {
           const rt = spec.out === "bool" ? D.bool : ct;
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
@@ -5921,7 +6342,17 @@ newBuiltinModule("_numpy", (m) => {
     const r = binary(op, x, y);
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
-  fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null) => sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask)));
+  fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
+    [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
+    const x = asarray(a);
+    // (a start without a mask: every element kept, a mask of one True broadcast, so the masked sum adds each run to it)
+    const md = opt(mask) !== null ? asarray(mask) : opt(start) === null ? null : new NDArray(D.bool, [1], x.shape.slice(), x.shape.map(() => 0));
+    try {
+      return sum(x, opt(axis), !!keepdims, opt(dtype), !!first, md);
+    } finally {
+      maskedStart = maskedStartIm = 0;
+    }
+  });
   // sum((a - m)**2) over a whole C-contiguous float64 array, or None
   fn("sqdev_sum", (x: any, m: any) => {
     const a = asarray(x);
@@ -5953,8 +6384,24 @@ newBuiltinModule("_numpy", (m) => {
     warnInvalidReduce();
     return finish(r, axis, !!keepdims);
   });
-  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first));
-  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false) => minmax(asarray(a), opt(axis), !!keepdims, false, opt(initial), !!first));
+  // (whether two arrays are views of one buffer: a reduction's out= over its operand, B74)
+  fn("same_data", (a: any, b: any) => a instanceof NDArray && b instanceof NDArray && a.data === b.data);
+  // (whether out, of a reduction of a over the axes red, is laid out as NumPy allocates its result: its kept axes in
+  // a's memory order, C-contiguous so, as the reduction models assume (lib/numpy's _out_like, B74))
+  fn("out_like", (x: any, red: any, kd: any, o: any) => {
+    const keepdims = !!kd, a = asarray(x), out = asarray(o), r = O.toArray(red).map(Number);
+    const kept = a.shape.map((_, i) => i).filter((i) => !r.includes(i));
+    if (out.ndim !== (keepdims ? a.ndim : kept.length)) return false;
+    const ost = (i: number) => out.strides[keepdims ? i : kept.indexOf(i)];
+    let want = 1;
+    for (const i of kept.filter((i) => a.shape[i] > 1).sort((p, q) => Math.abs(a.strides[p]) - Math.abs(a.strides[q]) || q - p)) {
+      if (ost(i) !== want) return false;
+      want *= a.shape[i];
+    }
+    return true;
+  });
+  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
+  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
   fn("argmax", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), true));
   fn("argmin", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), false));
   fn("all", (a: any, axis: any = null, keepdims: any = false) => {

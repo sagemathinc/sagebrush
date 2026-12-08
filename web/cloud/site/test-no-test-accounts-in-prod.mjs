@@ -329,7 +329,7 @@ Bun.plugin({ name: "entry-marker", setup(b) {
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
 // (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1) and connected computers: exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIN_LIMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIN_LIMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
 const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
@@ -366,6 +366,8 @@ for (const mode of [undefined, "production"]) {
   ok(val(w.env?.FILES_ORIGIN).includes('"https://files.cocalcusercontent.com"') && val(w.env?.SHARE_DB).includes(PROD_D1) && val(w.env?.SHARE_DB).includes('"sagebrush-share"') && val(w.env?.SHARE_BUCKET).includes('"sagebrush-share"'), `production's sharing is production's: files at files.cocalcusercontent.com, D1 and R2 sagebrush-share (${val(w.env?.SHARE_DB)})`);
   ok(!val(w.env?.SHARE_DB).includes("-dev") && !val(w.env?.SHARE_BUCKET).includes("-dev") && !val(w.env?.FILES_ORIGIN).includes(".dev"), "production's storage and files origin are never DEV's");
   ok(val(w.env?.SITE_ORIGIN).includes('"https://sagebrush.space"') && !val(w.env?.SITE_ORIGIN).includes("dev."), `production's canonical site origin is https://sagebrush.space (${val(w.env?.SITE_ORIGIN)})`);
+  // (the signer origin SignerGate serves, production's keys Worker's: never DEV's keys-dev)
+  ok(val(w.env?.SIGNER_ORIGIN).includes('"https://keys.sagebrush.space"') && !val(w.env?.SIGNER_ORIGIN).includes("keys-dev"), `production's signer origin is https://keys.sagebrush.space (${val(w.env?.SIGNER_ORIGIN)})`);
   ok((w.triggers ?? []).length === 1, `production has sharing's daily scheduled job (${val(w.triggers)})`);
 }
 // the files Worker: production serves sharing, from production's bucket and database, and sync's signed reads for

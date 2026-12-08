@@ -6,8 +6,8 @@
 //!    diagonal, upper or lower triangular, or symmetric with a positive diagonal (a Cholesky candidate).
 //!    The first asymmetry disables only the Cholesky candidate; the other checks run to the end.
 //! 2. **Dispatch** (MATLAB's order): diagonal: each row of B divided by its diagonal element; triangular: the
-//!    triangular solve; symmetric with a positive diagonal: Cholesky ([`crate::chol`]), and if it fails, LU
-//!    on the untouched A; otherwise LU ([`crate::lu`]).
+//!    triangular solve; symmetric with a positive diagonal and n >= [`CHOL_MIN_N`]: Cholesky ([`crate::chol`]),
+//!    and if it fails, LU on the untouched A; otherwise LU ([`crate::lu`]).
 //! 3. **Report**: the status (solved, nearly singular: 0 < rcond < eps, singular: an exactly zero diagonal or
 //!    pivot, with X holding what division by it gives; or not computed: an Inf or NaN in A or B), rcond from
 //!    the factors ([`crate::cond`]) and the structure taken.
@@ -15,7 +15,7 @@
 use crate::chol::{potrf, potrf_work_len, potrs, potrs_work_len};
 use crate::cond::{asum, cond_work_len, diagcon, gecon, lower_col, pocon, trcon};
 use crate::gemm::{scratch_len, span, Kernel};
-use crate::lu::{getrf, getrf_work_len, getrs, getrs_work_len, nonfinite, trsm_upper, Refused};
+use crate::lu::{getrf, getrf_work_len, getrs, getrs_work_len, laswp, nonfinite, trsm_upper, Refused};
 
 /// Which solve [`solve`] does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +139,12 @@ fn symmetric(a: &[f64], n: usize, lda: usize) -> bool {
 /// MATLAB's warning threshold for rcond (eps).
 const EPS: f64 = f64::EPSILON;
 
+/// The smallest n at which a Cholesky candidate is solved by Cholesky; below it, LU, as MATLAB does (observed
+/// MATLAB R2026b, 2026-11-22: for a dense symmetric positive definite A, `decomposition(A).Type` is 'lu' for
+/// n <= 16 and 'chol' for n >= 17, and A\b is bit for bit that route's answer, at every n from 2 to 32 and at
+/// 40, 64, 100 and 300; so [4 -2 1; -2 4 -2; 1 -2 4] \ [11; -16; 17] is exactly [1; -2; 3])
+pub const CHOL_MIN_N: usize = 17;
+
 /// The workspace [`solve`] needs for an n x n A and n x r B in `mode`: gesv's is [`crate::lu::solve_work_len`];
 /// MATLAB's is n * n for the Cholesky factor (A stays untouched for the LU fallback), then the most any path
 /// needs; `None` on overflow.
@@ -148,6 +154,36 @@ pub fn solve_work_len(mode: Mode, n: usize, r: usize) -> Option<usize> {
     }
     let inner = [getrf_work_len(n, n)?, getrs_work_len(n, r)?, potrf_work_len(n)?, potrs_work_len(n, r)?, cond_work_len(n)?];
     n.checked_mul(n)?.checked_add(inner.into_iter().max()?)
+}
+
+/// x := L^-1 x for the lower triangle of `a` (leading dimension `lda`; unit diagonal when `unit`), by
+/// column-oriented forward substitution with no step skipped: x_k divided by its diagonal element even when
+/// x_k is 0, and x_k * l(i,k) subtracted even when x_k or l(i,k) is 0, so 0 / 0, 0 * Inf and their signs come
+/// out as IEEE arithmetic gives them. MATLAB's results for a singular A are these (the observed MATLAB R2026b
+/// corpus of 2026-11-21: [0 0; 0 0] \ [1; 1] is [Inf; NaN]); the fast routines skip a zero x_k, as the
+/// reference BLAS does, and are kept for nonsingular A, where skipping changes no value.
+fn lower_noskip(a: &[f64], lda: usize, n: usize, unit: bool, x: &mut [f64]) {
+    for k in 0..n {
+        if !unit {
+            x[k] /= a[k + k * lda];
+        }
+        let xk = x[k];
+        for i in k + 1..n {
+            x[i] -= xk * a[i + k * lda];
+        }
+    }
+}
+
+/// x := U^-1 x for the upper triangle of `a` (non-unit), by column-oriented back substitution with no step
+/// skipped, as [`lower_noskip`].
+fn upper_noskip(a: &[f64], lda: usize, n: usize, x: &mut [f64]) {
+    for k in (0..n).rev() {
+        x[k] /= a[k + k * lda];
+        let xk = x[k];
+        for i in 0..k {
+            x[i] -= xk * a[i + k * lda];
+        }
+    }
 }
 
 /// The first zero on A's diagonal.
@@ -188,17 +224,34 @@ pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &
     }
     let (wa, rest) = work.split_at_mut(n * n);
     let (structure, singular, rcond) = if sh.upper && sh.lower {
-        // diagonal: each row divided by its element (0 / 0 is NaN here, as in MATLAB)
+        // diagonal: each row divided by its element; with a zero on the diagonal, MATLAB's forward
+        // substitution instead, where an Inf or NaN reaches the later rows through their zero off-diagonal
+        // elements (0 * Inf is NaN: [0 0; 0 0] \ [1; 1] is [Inf; NaN], not [Inf; Inf])
+        let z = zero_diagonal(a, n, lda);
         for j in 0..r {
-            for i in 0..n {
-                b[i + j * ldb] /= a[i + i * lda];
+            let col = &mut b[j * ldb..j * ldb + n];
+            if z.is_some() {
+                lower_noskip(a, lda, n, false, col);
+            } else {
+                for i in 0..n {
+                    col[i] /= a[i + i * lda];
+                }
             }
         }
-        let z = zero_diagonal(a, n, lda);
         (Structure::Diagonal, z, if z.is_some() { 0.0 } else { diagcon(a, n, lda, sh.anorm) })
     } else if sh.upper || sh.lower {
         let z = zero_diagonal(a, n, lda);
-        if sh.upper {
+        if z.is_some() {
+            // (a zero on the diagonal: substitution with no step skipped, MATLAB's Inf and NaN)
+            for j in 0..r {
+                let col = &mut b[j * ldb..j * ldb + n];
+                if sh.upper {
+                    upper_noskip(a, lda, n, col);
+                } else {
+                    lower_noskip(a, lda, n, false, col);
+                }
+            }
+        } else if sh.upper {
             let (scratch, tmp) = rest.split_at_mut(scratch_len());
             trsm_upper(kern, a, lda, n, b, ldb, r, tmp, scratch);
         } else {
@@ -210,7 +263,8 @@ pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &
         (if sh.upper { Structure::Upper } else { Structure::Lower }, z, rc)
     } else {
         let mut chol = false;
-        if sh.spd_candidate {
+        let try_chol = sh.spd_candidate && n >= CHOL_MIN_N;
+        if try_chol {
             for j in 0..n {
                 wa[j * n..(j + 1) * n].copy_from_slice(&a[j * lda..j * lda + n]);
             }
@@ -223,9 +277,20 @@ pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &
             (Structure::Spd, None, pocon(wa, n, n, sh.anorm, rest))
         } else {
             let info = getrf(kern, a, n, n, lda, ipiv, rest)?;
-            getrs(kern, a, n, lda, ipiv, b, r, ldb, rest)?;
+            if info.is_some() {
+                // (a zero pivot: P, then L^-1 and U^-1 with no step skipped, MATLAB's Inf and NaN: getrs skips a
+                // zero x_k, so [1 2; 3 6] \ [1; 3] would give [1; 0] where MATLAB gives [NaN; NaN])
+                laswp(b, ldb, r, ipiv, 0, n);
+                for j in 0..r {
+                    let col = &mut b[j * ldb..j * ldb + n];
+                    lower_noskip(a, lda, n, true, col);
+                    upper_noskip(a, lda, n, col);
+                }
+            } else {
+                getrs(kern, a, n, lda, ipiv, b, r, ldb, rest)?;
+            }
             let rc = if info.is_some() { 0.0 } else { gecon(a, n, lda, sh.anorm, rest) };
-            (if sh.spd_candidate { Structure::SpdFallback } else { Structure::General }, info, rc)
+            (if try_chol { Structure::SpdFallback } else { Structure::General }, info, rc)
         }
     };
     let status = match singular {
@@ -258,6 +323,25 @@ mod tests {
         let mut work = vec![0.0; solve_work_len(Mode::Matlab, n, r).unwrap()];
         let rep = solve(k, Mode::Matlab, &mut a2, n, n.max(1), &mut x, r, n.max(1), &mut ipiv, &mut work).unwrap();
         (x, rep, a2)
+    }
+
+    /// Pad a small SPD witness with an identity block and a zero right-hand side to exercise Cholesky.
+    fn run_chol_witness(k: Kernel, a: &[f64], b: &[f64]) -> (Vec<f64>, Report) {
+        let n = CHOL_MIN_N;
+        let m = b.len();
+        let mut padded = vec![0.0; n * n];
+        let mut rhs = vec![0.0; n];
+        for j in 0..m {
+            padded[j * n..j * n + m].copy_from_slice(&a[j * m..(j + 1) * m]);
+        }
+        for i in m..n {
+            padded[i * n + i] = 1.0;
+        }
+        rhs[..m].copy_from_slice(b);
+        let (mut x, rep, _) = run(k, &padded, &rhs, n, 1);
+        assert!(x[m..].iter().all(|&v| v == 0.0));
+        x.truncate(m);
+        (x, rep)
     }
 
     fn eta(a: &[f64], x: &[f64], b: &[f64], n: usize) -> f64 {
@@ -300,7 +384,7 @@ mod tests {
                     (dg, Structure::Diagonal),
                     (up.clone(), if n == 1 { Structure::Diagonal } else { Structure::Upper }),
                     (transpose(&up, n), if n == 1 { Structure::Diagonal } else { Structure::Lower }),
-                    (spd(n, 9), if n == 1 { Structure::Diagonal } else { Structure::Spd }),
+                    (spd(n, 9), if n == 1 { Structure::Diagonal } else if n < CHOL_MIN_N { Structure::General } else { Structure::Spd }),
                     (g.clone(), if n == 1 { Structure::Diagonal } else { Structure::General }),
                 ];
                 for (a, want) in cases {
@@ -317,10 +401,11 @@ mod tests {
         }
     }
 
-    /// Symmetric with a positive diagonal but indefinite: Cholesky fails and LU on the untouched A solves it.
+    /// Symmetric with a positive diagonal but indefinite: Cholesky fails and LU on the untouched A solves it
+    /// (below [`CHOL_MIN_N`], LU without trying Cholesky: the same bits).
     #[test]
     fn an_indefinite_candidate_falls_back_to_lu() {
-        for n in [2usize, 40, 150] {
+        for n in [2usize, 17, 40, 150] {
             // (diagonal 1/2, off-diagonal 1 + 0.1 s_ij symmetric: eigenvalues near -1/2 and n - 1/2: indefinite)
             let s = seeded(n * n, &mut 13);
             let mut a = vec![0.0; n * n];
@@ -331,7 +416,7 @@ mod tests {
             }
             let b = seeded(n, &mut 14);
             let (x, rep, _) = run(Kernel::Scalar, &a, &b, n, 1);
-            assert_eq!(rep.structure, Structure::SpdFallback, "n={n}");
+            assert_eq!(rep.structure, if n < CHOL_MIN_N { Structure::General } else { Structure::SpdFallback }, "n={n}");
             assert!(eta(&a, &x, &b, n) <= 10.0 * n as f64 * U);
             // the same as LU alone, bit for bit (the fallback starts from A as it was)
             let mut a2 = a.clone();
@@ -436,6 +521,39 @@ mod tests {
         }
     }
 
+    /// The SPD A = 2^-1018 (I + (P + P')/8) at n = 32 (P the cyclic shift), A \ 1: rcond as at scale 1, about 0.6
+    /// (LAPACK's dpocon: 0x1.3333333333333p-1). Every solved entry is finite (at most about 7.3e306), but the
+    /// alternating vector's absolute sum rounds past the largest double, and the infinite extra estimate made
+    /// rcond 0.
+    #[test]
+    fn the_report_rcond_where_the_alternating_sum_overflows() {
+        let n = 32;
+        let mut c = vec![0.0; n * n];
+        for i in 0..n {
+            c[i + i * n] = 1.0;
+            c[i + ((i + 1) % n) * n] = 0.125;
+            c[(i + 1) % n + i * n] = 0.125;
+        }
+        let (_, base, _) = run(Kernel::Scalar, &c, &vec![1.0; n], n, 1);
+        // (and at 2^-1019, where LAPACK's dpocon gives 0 by its scaling guard, which mldivide's estimate does not
+        // take: #2361)
+        for k in [1018, 1019] {
+            let a: Vec<f64> = c.iter().map(|v| v * 2.0f64.powi(-k)).collect();
+            let (x, rep, _) = run(Kernel::Scalar, &a, &vec![1.0; n], n, 1);
+            assert_eq!((rep.status, rep.structure), (Status::Solved, Structure::Spd), "2^-{k}: {rep:?}");
+            assert!((rep.rcond - base.rcond).abs() <= 4.0 * f64::EPSILON && (rep.rcond - 0.6).abs() < 1e-12, "2^-{k}: {rep:?} vs {base:?}");
+            assert!(x.iter().all(|v| v.is_finite()));
+        }
+    }
+
+    /// [f64::MAX] \ [1]: rcond is 1 (the estimate 2^-1024 has no finite reciprocal; it once came out Infinity)
+    #[test]
+    fn the_report_rcond_of_the_largest_double_is_1() {
+        let (x, rep, _) = run(Kernel::Scalar, &[f64::MAX], &[1.0], 1, 1);
+        assert_eq!((rep.status, rep.structure, rep.rcond), (Status::Solved, Structure::Diagonal, 1.0), "{rep:?}");
+        assert_eq!(x, [1.0 / f64::MAX]);
+    }
+
     /// An estimate that overflows (A graded by 10^+-150 on both sides): rcond is 0 and the solve is Solved,
     /// not NearlySingular (the Python warning needs 0 < rcond < eps).
     #[test]
@@ -467,7 +585,7 @@ mod tests {
             let (x, rep, _) = run(k, &[f64::MAX], &[f64::MAX], 1, 1);
             assert_eq!((x[0], rep.status, rep.rcond), (1.0, Status::Solved, 1.0), "{rep:?}");
             let a = [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 6.0];
-            let (x, rep, _) = run(k, &a, &[h, h, h], 3, 1);
+            let (x, rep) = run_chol_witness(k, &a, &[h, h, h]);
             assert_eq!(x, vec![1.25 * h, 1.25 * h, -0.25 * h], "{}", k.name());
             assert_eq!((rep.structure, rep.status), (Structure::Spd, Status::Solved));
             assert!((rep.rcond - 1.0 / 14.0).abs() <= 1e-15, "{rep:?}");
@@ -510,7 +628,7 @@ mod tests {
             a[11] = 1.0;
             a[14] = 1.0;
             a[15] = 2.0;
-            let (x, rep, _) = run(k, &a, &[h, t, 0.0, 0.0], 4, 1);
+            let (x, rep) = run_chol_witness(k, &a, &[h, t, 0.0, 0.0]);
             assert_eq!(x, vec![f64::INFINITY, t, 0.0, 0.0], "{}", k.name());
             assert_eq!(rep.structure, Structure::Spd);
             for s in [1.0, h] {
@@ -586,8 +704,8 @@ mod tests {
         for mode in [Mode::Matlab, Mode::Gesv] {
             assert!(solve_work_len(mode, usize::MAX, 1).is_none() && solve_work_len(mode, 1 << 33, 1).is_none() && solve_work_len(mode, 4, usize::MAX).is_none());
         }
-        // exactly enough work, with padded leading dimensions
-        let (n, r, lda, ldb) = (5usize, 2usize, 7usize, 6usize);
+        // exactly enough work, with padded leading dimensions (n at least CHOL_MIN_N: the Cholesky path)
+        let (n, r, lda, ldb) = (17usize, 2usize, 19usize, 18usize);
         let mut a = vec![0.0; lda * n];
         let g = spd(n, 43);
         for j in 0..n {
@@ -698,5 +816,204 @@ mod tests {
         }
         #[cfg(target_arch = "aarch64")]
         assert_eq!(paths_fnv(Kernel::Neon), PATHS_FNV_FMA, "NEON");
+    }
+
+    /// Singular A in MATLAB mode, as MATLAB R2026b Update 2 prints them (the observed MATLAB corpus of
+    /// 2026-11-21 and its addendum, values and warnings only): no step of the substitutions is skipped, so 0 / 0 is NaN and
+    /// 0 * Inf is NaN where the reference BLAS's skip of a zero x_k would leave 0. Each derivation below is
+    /// partial-pivoting LU, or the triangular or diagonal route, in IEEE arithmetic. On every kernel.
+    #[test]
+    fn singular_systems_match_matlab() {
+        let nan = f64::NAN;
+        let inf = f64::INFINITY;
+        // (A row-major for reading, B, the X MATLAB printed, the structure taken)
+        let cases: [([f64; 4], [f64; 2], [f64; 2], Structure); 12] = [
+            // rows swap, U = [2 4; 0 0], y = [2; 0]: x2 = 0/0, then x1 NaN (a Cholesky candidate, but 2 x 2: LU)
+            ([1.0, 2.0, 2.0, 4.0], [1.0, 2.0], [nan, nan], Structure::General),
+            // rows swap, y2 = 1 - (1/3) * 3 = 0 exactly: 0/0
+            ([1.0, 2.0, 3.0, 6.0], [1.0, 3.0], [nan, nan], Structure::General),
+            // no swap, y = [1; 1.5]: x2 = 1.5/0 = Inf, x1 = (1 - 4 Inf)/2 = -Inf
+            ([2.0, 4.0, 1.0, 2.0], [1.0, 2.0], [-inf, inf], Structure::General),
+            // upper: x2 = 1/0 = Inf, x1 = (1 - 2 Inf)/1 = -Inf
+            ([1.0, 2.0, 0.0, 0.0], [1.0, 1.0], [-inf, inf], Structure::Upper),
+            // upper: x2 = 0/0, x1 NaN
+            ([1.0, 2.0, 0.0, 0.0], [1.0, 0.0], [nan, nan], Structure::Upper),
+            // upper: x2 = 1/1 = 1, x1 = (1 - 1)/0 = 0/0 (the skip would give 0)
+            ([0.0, 1.0, 0.0, 1.0], [1.0, 1.0], [nan, 1.0], Structure::Upper),
+            // diagonal, forward substitution: x1 = 1/0 = Inf, x2 = (1 - 0 Inf)/0 = NaN
+            ([0.0, 0.0, 0.0, 0.0], [1.0, 1.0], [inf, nan], Structure::Diagonal),
+            ([0.0, 0.0, 0.0, 0.0], [0.0, 0.0], [nan, nan], Structure::Diagonal),
+            // upper with a -0 pivot: x2 = 1, x1 = (0 - 1)/(-0) = +Inf
+            ([-0.0, 1.0, 0.0, 1.0], [0.0, 1.0], [inf, 1.0], Structure::Upper),
+            // lower: x1 = 0/0 = NaN, x2 = (1 - 1 NaN)/1 = NaN (the skip of a zero x1 would give [0; 1])
+            ([0.0, 0.0, 1.0, 1.0], [0.0, 1.0], [nan, nan], Structure::Lower),
+            // lower: x1 = 1/0 = Inf, x2 = (1 - 1 Inf)/1 = -Inf
+            ([0.0, 0.0, 1.0, 1.0], [1.0, 1.0], [inf, -inf], Structure::Lower),
+            // lower with its zero last: x1 = 1/1 = 1, x2 = (1 - 1)/0 = 0/0 = NaN
+            ([1.0, 0.0, 1.0, 0.0], [1.0, 1.0], [1.0, nan], Structure::Lower),
+        ];
+        for k in kernels() {
+            for (a, b, want, shape) in cases {
+                let col = [a[0], a[2], a[1], a[3]];
+                let (x, rep, _) = run(k, &col, &b, 2, 1);
+                assert!(matches!(rep.status, Status::Singular(_)), "{}: {:?} {:?}", k.name(), a, rep);
+                assert_eq!(rep.structure, shape, "{}: {:?}", k.name(), a);
+                // (a NaN's sign is not meaningful: NaN compared as NaN, every other value bit for bit)
+                for (g, w) in x.iter().zip(want) {
+                    assert!(if w.is_nan() { g.is_nan() } else { g.to_bits() == w.to_bits() }, "{}: {:?} \\ {:?} gave {:?}, MATLAB {:?}", k.name(), a, b, x, want);
+                }
+            }
+        }
+    }
+
+    /// LU's answer for the column-major A (n x n) and b, bit for bit lu::solve's.
+    fn lu_route(k: Kernel, a: &[f64], b: &[f64], n: usize) -> Vec<f64> {
+        let (mut a2, mut y, mut ipiv) = (a.to_vec(), b.to_vec(), vec![0; n]);
+        let mut work = vec![0.0; crate::lu::solve_work_len(n, 1).unwrap()];
+        crate::lu::solve(k, &mut a2, n, n, &mut y, 1, n, &mut ipiv, &mut work).unwrap();
+        y
+    }
+
+    /// Cholesky's answer for the column-major SPD A (n x n) and b: potrf, then potrs.
+    fn chol_route(k: Kernel, a: &[f64], b: &[f64], n: usize) -> Vec<f64> {
+        let (mut f, mut y) = (a.to_vec(), b.to_vec());
+        let mut work = vec![0.0; potrf_work_len(n).unwrap().max(potrs_work_len(n, 1).unwrap())];
+        assert!(potrf(k, &mut f, n, n, &mut work).unwrap().is_none());
+        potrs(k, &f, n, n, &mut y, 1, n, &mut work).unwrap();
+        y
+    }
+
+    /// A dense symmetric positive definite A is solved by LU for n < 17 and by Cholesky from n = 17, as MATLAB
+    /// R2026b does (observed 2026-11-22, values only: `decomposition(A).Type`, and A\b bit for bit that route's
+    /// answer). The small systems come out exact in MATLAB, where Cholesky is an ulp off; at the switch, matrices
+    /// whose two routes differ show which ran: Lehmer's (a_ij = min(i,j)/max(i,j)) and n I + ones(n), with
+    /// b = A (1:n)'. For n I + ones(n), b is exact, and x is nearer MATLAB's x than the other route's is. On every kernel.
+    #[test]
+    fn small_spd_is_lu_and_large_is_cholesky_as_matlab() {
+        for k in kernels() {
+            // [4 -2 1; -2 4 -2; 1 -2 4] \ [11; -16; 17] is exactly [1; -2; 3] in MATLAB (Cholesky: 3feffffffffffffe ...)
+            let (x, rep, _) = run(k, &[4.0, -2.0, 1.0, -2.0, 4.0, -2.0, 1.0, -2.0, 4.0], &[11.0, -16.0, 17.0], 3, 1);
+            assert_eq!((rep.structure, x.clone()), (Structure::General, vec![1.0, -2.0, 3.0]), "{}", k.name());
+            // [2 1; 1 2] \ [3; 3] is exactly [1; 1] in MATLAB
+            let (x, rep, _) = run(k, &[2.0, 1.0, 1.0, 2.0], &[3.0, 3.0], 2, 1);
+            assert_eq!((rep.structure, x.clone()), (Structure::General, vec![1.0, 1.0]), "{}", k.name());
+            for n in [16usize, 17] {
+                let lehmer: Vec<f64> = (0..n * n).map(|t| ((t % n).min(t / n) + 1) as f64 / ((t % n).max(t / n) + 1) as f64).collect();
+                let shift: Vec<f64> = (0..n * n).map(|t| if t % n == t / n { n as f64 + 1.0 } else { 1.0 }).collect();
+                for (name, a) in [("lehmer", lehmer), ("shift", shift)] {
+                    let b: Vec<f64> = (0..n).map(|i| (0..n).map(|j| a[i + j * n] * (j + 1) as f64).sum()).collect();
+                    let (lu, ch) = (lu_route(k, &a, &b, n), chol_route(k, &a, &b, n));
+                    assert!(lu.iter().zip(&ch).any(|(p, q)| p.to_bits() != q.to_bits()), "{} {name}{n}: the routes agree, so the row proves nothing", k.name());
+                    let (x, rep, _) = run(k, &a, &b, n, 1);
+                    let (want, route) = if n < CHOL_MIN_N { (Structure::General, &lu) } else { (Structure::Spd, &ch) };
+                    assert_eq!(rep.structure, want, "{} {name}{n}", k.name());
+                    assert!(x.iter().zip(route).all(|(p, q)| p.to_bits() == q.to_bits()), "{} {name}{n}: not {want:?}'s answer", k.name());
+                }
+            }
+            // MATLAB's x for n I + ones(n), n = 16 (LU) and n = 17 (Cholesky), as hex
+            let shift16: [u64; 16] = [0x3ff0000000000000, 0x4000000000000000, 0x4008000000000000, 0x4010000000000001, 0x4014000000000001,
+                0x4018000000000001, 0x401c000000000001, 0x4020000000000000, 0x4022000000000001, 0x4024000000000000, 0x4025ffffffffffff,
+                0x4027ffffffffffff, 0x402a000000000000, 0x402c000000000000, 0x402e000000000000, 0x4030000000000000];
+            let shift17: [u64; 17] = [0x3fefffffffffffef, 0x3ffffffffffffffa, 0x4007fffffffffffd, 0x4010000000000003, 0x4013ffffffffffff,
+                0x4017fffffffffffd, 0x401c000000000006, 0x4020000000000000, 0x4022000000000001, 0x4023ffffffffffff, 0x4026000000000000,
+                0x4028000000000001, 0x402a000000000001, 0x402c000000000002, 0x402dffffffffffff, 0x4030000000000000, 0x4031000000000000];
+            for (n, want) in [(16usize, &shift16[..]), (17, &shift17[..])] {
+                let a: Vec<f64> = (0..n * n).map(|t| if t % n == t / n { n as f64 + 1.0 } else { 1.0 }).collect();
+                let b: Vec<f64> = (0..n).map(|i| (n * (n + 1) / 2 + n * (i + 1)) as f64).collect();
+                let (x, _, _) = run(k, &a, &b, n, 1);
+                // (MATLAB's LAPACK sums in its own order, so its bits are not ours even on the same route: the total
+                // ulp distance from MATLAB's x shows the route instead. Here, n = 16: LU 1, Cholesky 21; n = 17:
+                // Cholesky 6, LU 55; and no element more than 4 ulps away)
+                let ulps = |y: &[f64]| y.iter().zip(want).map(|(v, &w)| v.to_bits().abs_diff(w)).sum::<u64>();
+                let (lu, ch) = (lu_route(k, &a, &b, n), chol_route(k, &a, &b, n));
+                let other = if n < CHOL_MIN_N { ulps(&ch) } else { ulps(&lu) };
+                assert!(ulps(&x) < other, "{}: {n} I + ones({n}) \\ b is {} ulps from MATLAB's, the other route {other}", k.name(), ulps(&x));
+                assert!(x.iter().zip(want).all(|(v, &w)| v.to_bits().abs_diff(w) <= 4), "{}: {n} I + ones({n}) \\ b: {x:?}", k.name());
+            }
+        }
+    }
+
+    /// A 3 x 3 lower triangle with a zero first pivot (the same corpus addendum): x1 = 0/0 = NaN reaches every
+    /// later row, [NaN; NaN; NaN].
+    #[test]
+    fn singular_lower_3x3_matches_matlab() {
+        // ([0 0 0; 1 1 0; 1 1 1], column by column)
+        let a = [0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0];
+        for k in kernels() {
+            let (x, rep, _) = run(k, &a, &[0.0, 1.0, 1.0], 3, 1);
+            assert_eq!(rep.structure, Structure::Lower, "{}", k.name());
+            assert!(matches!(rep.status, Status::Singular(0)), "{}: {:?}", k.name(), rep.status);
+            assert!(x.iter().all(|v| v.is_nan()), "{}: {:?}", k.name(), x);
+        }
+    }
+
+    /// A nonsingular diagonal or identity A keeps division's exact results and signed zeros (the corpus:
+    /// [2 0; 0 3] \ [1; 1] is [0.5; 1/3], [1 0; 0 1] \ [-0; 0] is [-0; 0]).
+    #[test]
+    fn nonsingular_diagonal_exact() {
+        for k in kernels() {
+            let (x, rep, _) = run(k, &[2.0, 0.0, 0.0, 3.0], &[1.0, 1.0], 2, 1);
+            assert_eq!(rep.structure, Structure::Diagonal);
+            assert_eq!((x[0].to_bits(), x[1].to_bits()), (0x3fe0000000000000, 0x3fd5555555555555), "{}", k.name());
+            let (x, _, _) = run(k, &[1.0, 0.0, 0.0, 1.0], &[-0.0, 0.0], 2, 1);
+            assert_eq!((x[0].to_bits(), x[1].to_bits()), (0x8000000000000000, 0), "{}", k.name());
+        }
+    }
+
+    /// Large singular systems (n = 100, past the small-block sizes) take the substitution with no step
+    /// skipped too: an upper triangle with a zero at position 50 gives the trailing rows as the nonsingular
+    /// block's solve and every row from 50 up non-finite; LU of a matrix with a repeated row gives no finite
+    /// entry. The same bits on every kernel.
+    #[test]
+    fn large_singular_no_skip() {
+        let n = 100;
+        let mut u = seeded(n * n, &mut 7);
+        for j in 0..n {
+            for i in j + 1..n {
+                u[i + j * n] = 0.0;
+            }
+            u[j + j * n] = 4.0 + u[j + j * n].abs();
+        }
+        u[50 + 50 * n] = 0.0;
+        let b = seeded(n, &mut 8);
+        let mut first: Option<Vec<u64>> = None;
+        for k in kernels() {
+            let (x, rep, _) = run(k, &u, &b, n, 1);
+            assert_eq!(rep.structure, Structure::Upper);
+            assert!(matches!(rep.status, Status::Singular(50)), "{:?}", rep.status);
+            assert!(x[51..].iter().all(|v| v.is_finite()), "{}: the rows below the zero stay finite", k.name());
+            assert!(x[..=50].iter().all(|v| !v.is_finite()), "{}: the zero's row and every row above it", k.name());
+            let bits: Vec<u64> = x.iter().map(|v| v.to_bits()).collect();
+            match &first {
+                None => first = Some(bits),
+                Some(f) => assert_eq!(&bits, f, "{}: the same bits on every kernel", k.name()),
+            }
+        }
+        // (A = L U exactly: L unit lower with entries in multiples of 1/4 within [-1/2, 1/2], U upper with
+        // integers in [-4, 4] and 8 on its diagonal but a 0 at position 50. Every product and sum is exact,
+        // and partial pivoting keeps the diagonal rows (|l| 8 < 8), so getrf meets an exact zero pivot at 50)
+        let r1 = seeded(n * n, &mut 9);
+        let r2 = seeded(n * n, &mut 11);
+        let lo = |i: usize, j: usize| if i == j { 1.0 } else if i > j { (r1[i + j * n] * 4.0).round().clamp(-2.0, 2.0) / 4.0 } else { 0.0 };
+        let up = |i: usize, j: usize| if i == j { if i == 50 { 0.0 } else { 8.0 } } else if i < j { (r2[i + j * n] * 8.0).round().clamp(-4.0, 4.0) } else { 0.0 };
+        let mut g = vec![0.0; n * n];
+        for j in 0..n {
+            for i in 0..n {
+                g[i + j * n] = (0..n).map(|q| lo(i, q) * up(q, j)).sum();
+            }
+        }
+        let gb = seeded(n, &mut 10);
+        let mut first: Option<Vec<u64>> = None;
+        for k in kernels() {
+            let (x, rep, _) = run(k, &g, &gb, n, 1);
+            assert_eq!(rep.structure, Structure::General);
+            assert!(matches!(rep.status, Status::Singular(50)), "{}: {:?}", k.name(), rep.status);
+            assert!(x.iter().any(|v| !v.is_finite()), "{}: the zero pivot's Inf or NaN", k.name());
+            let bits: Vec<u64> = x.iter().map(|v| if v.is_nan() { f64::NAN.to_bits() } else { v.to_bits() }).collect();
+            match &first {
+                None => first = Some(bits),
+                Some(f) => assert_eq!(&bits, f, "{}: the same values on every kernel", k.name()),
+            }
+        }
     }
 }

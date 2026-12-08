@@ -1,0 +1,176 @@
+{
+ "engine/web/src/bin_ops.rs ::  :: use crate::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN}; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: echelon :: if p >= MAX_P || !is_prime(p) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary echelon's admission: the modulus range (a prime below 2^63, as the JSON op) and the frame cap (its request cap); past the frame cap the library keeps its memory-admitted Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: echelon :: let len = echelon_reply_len(rows, cols, piv.len(), want_rows).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary echelon's plumbing (the reply's exact length, an invariant if it fails); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: echelon :: let need = echelon_reservation(rows, cols, want_rows).ok_or(fail(Code::Cap, 0, \"a memory bound too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary echelon's reservation bound overflowing its u64 (no shape the frame admits reaches it): refused as Cap, as the poly ops' bound; past the frame cap the library keeps its memory-admitted Python path"
+ },
+ "engine/web/src/bin_ops.rs :: echelon :: sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, \"the call's memory reservation was refused\"), #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary echelon's plumbing: the ledger's refusal mapped to its reply code (Cap), as the poly ops do; the ledger decides"
+ },
+ "engine/web/src/bin_ops.rs :: mat_mul :: if p >= MAX_P || !is_prime(p) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary product's admission: the modulus range (a prime below 2^63, as the echelon's) and the frame cap (its request cap); past the frame cap the library keeps its memory-admitted loop, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: mat_mul :: let len = mat_mul_reply_len(r, c).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary product's plumbing (the ledger's refusal mapped to its Cap code; the reply's exact length, an invariant if it fails); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: mat_mul :: let need = mat_mul_reservation(r, k, c, p).ok_or(fail(Code::Cap, 0, \"a memory bound too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary product's reservation bound overflowing its u64 (no shape the frame admits reaches it): refused as Cap, as the echelon's; past the frame cap the library keeps its memory-admitted loop"
+ },
+ "engine/web/src/bin_ops.rs :: mat_mul :: sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, \"the call's memory reservation was refused\"), #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary product's plumbing (the ledger's refusal mapped to its Cap code; the reply's exact length, an invariant if it fails); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: poly_view :: fn poly_view(a: wire::Arg<'_>, max: usize, p: u64) -> Result<U64s<'_>, WireError> { #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: poly_view :: if v.count == 0 || v.count > max { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: BinOp { name: \"nmod_poly_divrem\", kind: Kind::Divrem, polys: 2, max_len: DIV_MAX_LEN }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: BinOp { name: \"nmod_poly_gcd\", kind: Kind::Gcd, polys: 2, max_len: GCD_MAX_LEN }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: BinOp { name: \"nmod_poly_mul\", kind: Kind::Mul, polys: 2, max_len: MUL_MAX_LEN }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: assert!(matches!(request_cap(BIN_OPS[i].polys, BIN_OPS[i].max_len), Some(c) if c <= wire::FRAME_CAP)); #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: const MAX_P: u64 = 1 << 63; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: let Some(frame) = (4 + 4 + wire::OP_NAME_MAX + 4 + 12 + 8).checked_add(lengths) else { return None }; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: max_len: usize, #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: run_with :: if p >= MAX_P || !is_prime(p) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: run_with :: let a = poly_view(arg(1)?, op.max_len, p)?; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: run_with :: let b = poly_view(arg(2)?, op.max_len, p)?; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: run_with :: let f = wire::admit_with(req, spec, u64::try_from(usize::MAX).unwrap_or(u64::MAX), frame_cap)?; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary transport's plumbing (the platform's usize bound and the frame cap passed to admission, a count's u64 field); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: run_with :: let len = wire::ok_u641_len(&counts[..n]).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: run_with :: let need = bound(op.kind, la, lb).ok_or(fail(Code::Cap, 0, \"a memory bound too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: run_with :: sagebrush_ledger::EngineError::Memory(_) => fail(Code::Cap, 0, \"the call's memory reservation was refused\"), #0": {
+  "class": "none",
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary ops' plumbing (the table's fields, the request-cap arithmetic, mapping a refusal or invariant to its reply code); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops.rs :: spec :: Some(OpSpec { min_args: args, max_args: args, request_cap: request_cap(o.polys, o.max_len)? }) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: spec :: return Some(OpSpec { min_args: 3, max_args: 3, request_cap: wire::FRAME_CAP }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the binary echelon's admission: the modulus range (a prime below 2^63, as the JSON op) and the frame cap (its request cap); past the frame cap the library keeps its memory-admitted Python path, so no user computation is limited"
+ }
+}

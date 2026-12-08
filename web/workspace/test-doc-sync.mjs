@@ -1,11 +1,12 @@
-// ci: web-runner-sync.1 order=10 runner=bun chrome
+// ci: web-runner-sync.1 order=10 runner=bun chrome env=DOC_SYNC_PART=1
+// ci: web-runner-sync.1 order=11 runner=bun chrome env=DOC_SYNC_PART=2
 // Sync 2c-3 (notebooks' contents on the wire) in headless Chromium: two devices of one account, each its own browser
 // context (its own IndexedDB and Web Locks), against core's reference server (web/sync-protocol/reference-server.ts)
 // behind a small front here.  The front serves the page, carries each device's account socket to the server with
 // that device's session (the session cookie is __Host-, which a page on http://127.0.0.1 can't hold), and can rewrite
 // what the server sends one device (a chain, an owner, a snapshot), as a broken server would.  The cases are below:
 // each drives the two devices (test-doc-sync.page.js) and checks the server and both devices.
-//   CHROME=chromium bun web/workspace/test-doc-sync.mjs
+//   CHROME=chromium bun web/workspace/test-doc-sync.mjs      (every case; DOC_SYNC_PART=1 or 2 for one half)
 // SERVER=cloud runs the same cases against cloud's server (what DEV answers), started by the cloud checkout's own
 // entry for this test (beside its harness, run under cloud's with-core.sh), which gives this module startCloud
 // before loading it: core imports no server code.  The server-side figures only the
@@ -52,6 +53,11 @@ writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><t
 
 // ---- the server, and the front
 const CLOUD = process.env.SERVER === "cloud";
+// (DOC_SYNC_PART=1 runs cases R and 1 to 12g, DOC_SYNC_PART=2 cases 13, X, 14, E, K and C, each part with its own
+// server, front, Chrome and devices, so CI runs the two at once; unset, every case runs, in order)
+const PART_RAW = process.env.DOC_SYNC_PART ?? "";
+if (!["", "1", "2"].includes(PART_RAW)) throw new Error(`DOC_SYNC_PART is 1 or 2 (or unset), not ${JSON.stringify(PART_RAW)}`);
+const PART = Number(PART_RAW);
 // (everything this run prints is emitted by ./doc-sync-diag.mjs: structured lines from allow-listed fields,
 // any dynamic text only through its scrub(); this file has no console call of its own, no stream of this process is
 // wrapped, and any in-process console call (the reference server's, the cloud harness's) is scrubbed (guardConsole,
@@ -359,6 +365,29 @@ try {
   await A.call("connect", "A", ACCOUNT);
   await B.call("connect", "B", ACCOUNT);
 
+  // (a page of its own in a browser context, for case R (its own context) and case 13 (cctx): declared before both
+  // parts, as each calls it)
+  const { browserContextId: cctx } = await send("Target.createBrowserContext");
+  async function pageIn(label, ctx = cctx) {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId: ctx });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    labels.set(sessionId, label);
+    await send("Runtime.enable", {}, sessionId);
+    await send("Log.enable", {}, sessionId);
+    // (the page's network events, for its traced requests (the CDP handler above))
+    await send("Network.enable", {}, sessionId);
+    await send("Page.navigate", { url: `http://127.0.0.1:${front.port}/` }, sessionId);
+    const ev = async (expression) => {
+      const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId), sleep(45_000).then(() => ({ error: `timed out: ${expression.slice(0, 80)}` }))]);
+      if (r?.exceptionDetails || r?.error) throw new Error(`${label}: ` + J(r.exceptionDetails ?? r.error).slice(0, 600));
+      return r.result?.value;
+    };
+    for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+    // (the page's label, for its tracing fetch's call ids)
+    await ev(`T.pageLabel = ${J(label)}`);
+    return { targetId, ev, call: (f, ...args) => { progress(`${label}.${f}`); return ev(`T.${f}(${args.map((a) => J(a)).join(", ")})`); } };
+  }
+  if (PART !== 2) { // (part 1: cases R and 1 to 12g; not re-indented, so the cases keep their lines)
   progress("case R");
   // R. (case 14 under cloud) The relay control: the real server's status, through this front's two relays,
   // fetched by a real page in a context of its own with its tracing fetch, in three old/new pairs: /relay-old/
@@ -372,7 +401,7 @@ try {
     const named = (c) => /^net::ERR_[A-Z0-9_]{2,200}$/.test(String(c ?? ""));
     try {
       const { browserContextId: rctx } = await send("Target.createBrowserContext");
-      // (pageIn, declared below in this same block, is hoisted; its default context isn't used here)
+      // (pageIn, declared above both parts; its default context, case 13's, isn't used here)
       const Rp = await pageIn("R", rctx);
       // (the pairs, k = 1..3, each the k-th old call then the k-th new one, one after the other)
       const oldCalls = [], newCalls = [];
@@ -964,6 +993,8 @@ try {
     check(first === 1 && whileHeld === 1 && after >= 2 && br.codes === want && ar.codes === want, "12g: a page's second save waits for its first (held): one save started while held, then both kept everywhere: " + J({ first, whileHeld, after, recordB: br.codes, recordA: ar.codes }));
   }
 
+  } // (part 1 ends)
+  if (PART !== 1) { // (part 2: cases 13, X, 14, E, K and C; not re-indented, so the cases keep their lines)
   progress("case 13");
   // 13. One device, two pages of one browser context (one IndexedDB, one set of Web Locks and
   // channels): a board page whose DocSync (followDocSync) is on this harness's minimal socket, and the notebook page,
@@ -971,26 +1002,6 @@ try {
   // B (no kick of its own: the switch's DOC_SYNC.saved, on the channel), B's edit reaches the notebook page, the board
   // never closed; then the board page closes and the harness connects the notebook page's DocSync.  The transport
   // only: the real owners, their sender lock and the automatic takeover are case 14
-  const { browserContextId: cctx } = await send("Target.createBrowserContext");
-  async function pageIn(label, ctx = cctx) {
-    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId: ctx });
-    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    labels.set(sessionId, label);
-    await send("Runtime.enable", {}, sessionId);
-    await send("Log.enable", {}, sessionId);
-    // (the page's network events, for its traced requests (the CDP handler above))
-    await send("Network.enable", {}, sessionId);
-    await send("Page.navigate", { url: `http://127.0.0.1:${front.port}/` }, sessionId);
-    const ev = async (expression) => {
-      const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId), sleep(45_000).then(() => ({ error: `timed out: ${expression.slice(0, 80)}` }))]);
-      if (r?.exceptionDetails || r?.error) throw new Error(`${label}: ` + J(r.exceptionDetails ?? r.error).slice(0, 600));
-      return r.result?.value;
-    };
-    for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
-    // (the page's label, for its tracing fetch's call ids)
-    await ev(`T.pageLabel = ${J(label)}`);
-    return { targetId, ev, call: (f, ...args) => { progress(`${label}.${f}`); return ev(`T.${f}(${args.map((a) => J(a)).join(", ")})`); } };
-  }
   // (a failed check ends the case right after it is recorded (the rest depends on it), and a throw is recorded as this
   // case's failed check: the run goes on and prints every verdict (a run in which case 13's
   // C1.connect threw after its failed check ended with no verdict)
@@ -1650,6 +1661,7 @@ try {
     for (const d of [A, Nd, Qd]) await d.call("disconnect");
   }
 
+  } // (part 2 ends)
   censusAt("cases-done");
   if (!emit.failures(results, errors)) {
     emit.ok(results.length);

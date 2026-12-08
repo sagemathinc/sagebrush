@@ -1,0 +1,72 @@
+{
+ "engine/bigint/src/ntt.rs ::  :: assert!((1u128 << LOCAL32_MAX_LOG) * digit * digit < p0 * p1 * p2); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs ::  :: assert!((p - 1).trailing_zeros() == order && order >= LOCAL32_MAX_LOG); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs ::  :: const MAX_LOG: u32 = 50; #0": {
+  "class": "2",
+  "owner": "bigint",
+  "row": "inv-46"
+ },
+ "engine/bigint/src/ntt.rs ::  :: pub const LOCAL32_MAX_LOG: u32 = 23; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: mul_mod_matches_naive :: u64::MAX - 58, #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: mul_words_local_matches_mul_words_within_its_work :: assert_eq!(mul_words_local_peak(usize::MAX, 2), None); #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: mul_words_local_matches_mul_words_within_its_work :: assert_eq!(mul_words_local_work(usize::MAX, 2), None); #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: table_for :: let max_root_log = (p - 1).trailing_zeros(); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: table_for :: let table_log = log.max(8).min(max_root_log).max(log); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: table_for :: ntt_core::table_cached(&CACHE, p, g, max_root_log, table_log, 64) #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: with_root :: let log = log2_len(max_len); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: with_root :: let max_len = max_len.max(1); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: with_root :: m.n > 1 << 32 && m.n < 1 << 62 && (m.n - 1).trailing_zeros() >= max_len.next_power_of_two().trailing_zeros(), #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: with_root :: pub fn with_root(m: &Modulus, root: u64, max_len: usize) -> LocalTables { #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ }
+}

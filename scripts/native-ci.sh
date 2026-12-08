@@ -1,0 +1,62 @@
+#!/bin/sh
+# The native engine's CI (design N1 r3, "Native CI"): the addon's ABI and panic rows, then the Sage, calculus, Magma
+# and MATLAB corpora, conformance and the doctests, run on the native engine (engine/node), on linux-x64, against the same oracle-derived goldens the
+# wasm runs use.  The goldens are never regenerated from native output: the job fails if any file under the
+# corpora changed.  Native is forced (SAGEBRUSH_ENGINE=native), so a worker whose addon is missing or refused fails
+# every engine call in words instead of running wasm, and one run checks the backend in force before the corpora.
+# Run from a checkout after `pnpm run build && node scripts/build-cli.mjs` (bun builds the page if it isn't built):
+#   sh scripts/native-ci.sh
+set -eu
+cd "$(dirname "$0")/.."
+
+# (the addon, built from this checkout, put where only this run can write, and pinned by its own hash)
+sh engine/node/build.sh
+dir=$(mktemp -d)
+chmod 700 "$dir"
+install -m 755 engine/node/sagebrush.node "$dir/sagebrush.node"
+SAGEBRUSH_ADDON="$dir/sagebrush.node"
+# (sha256sum is GNU coreutils; macOS has shasum)
+SAGEBRUSH_ADDON_SHA256=$( (command -v sha256sum > /dev/null && sha256sum "$SAGEBRUSH_ADDON" || shasum -a 256 "$SAGEBRUSH_ADDON") | cut -d' ' -f1)
+SAGEBRUSH_ENGINE=native
+export SAGEBRUSH_ADDON SAGEBRUSH_ADDON_SHA256 SAGEBRUSH_ENGINE
+
+# (a second addon, with the test hooks, for the panic rows only: never the one the corpora run on)
+(cd engine/node && cargo build --release -p sagebrush-node --features test-hooks)
+# (the library is .dylib on macOS, .so on Linux)
+lib=engine/target/release/libsagebrush_node.dylib
+[ -f "$lib" ] || lib=engine/target/release/libsagebrush_node.so
+install -m 755 "$lib" "$dir/hooks.node"
+SAGEBRUSH_TEST_HOOKS_ADDON="$dir/hooks.node"
+export SAGEBRUSH_TEST_HOOKS_ADDON
+
+# (once: the backend in force is native, for the reason a verified addon gives)
+printf 'import sagebrush\ni = sagebrush.engine_info()\nprint(i["backend"], i["why"])\n' > "$dir/backend.py"
+got=$(node dist/src/cli.js "$dir/backend.py")
+echo "engine: $got"
+[ "$got" = "native a verified native engine" ] || { echo "::error::the native engine isn't in force: $got"; exit 1; }
+
+failed=""
+run() {
+  echo "::group::$*"
+  "$@" || failed="$failed [$*]"
+  echo "::endgroup::"
+}
+run node --test engine/node/test/abi.test.mjs dist/test/native-select.test.js
+run node --test engine/node/test/panic.test.mjs engine/node/test/stop.test.mjs
+# (the host path: the engine's per-session processes, which serve the built page)
+[ -f web/dist/sagebrush-worker.js ] || bun web/build.ts
+run node --test engine/node/test/host.test.mjs
+# (the local gateway: each Worker in a process of its own, native again after the fallback and a restart)
+run node --test --test-name-pattern "native sessions" dist/test/local-gateway.test.js
+run python3 sage-tests/run.py -v
+run python3 sage-tests/run_calculus.py
+run python3 magma-tests/run.py -v
+run python3 matlab-tests/run.py -v
+run python3 conformance/run.py --runtime node --show 20
+run node --test --test-timeout=600000 --test-concurrency="${SAGEBRUSH_CPUS:-4}" dist/test/doctest.test.js
+
+# (the goldens are the oracle's: nothing under the corpora may have changed)
+run git diff --exit-code -- sage-tests magma-tests matlab-tests conformance test/doctest-coverage.json
+
+[ -z "$failed" ] || { echo "::error::failed on the native engine:$failed"; exit 1; }
+echo "native CI: every corpus identical on the native engine"

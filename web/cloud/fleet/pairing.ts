@@ -9,6 +9,10 @@
 // the poll and the fleet can't disagree. An approve must first win an atomic claim (P1); an expired pairing stays as a
 // tombstone, its code cleared, so its host id keeps answering "expired" (P2). Every decision is one D1 statement or
 // one D1 batch, its conditions evaluated inside it. Nothing is cached (no-store); nothing is logged.
+//
+// The approve is a signed write, the signer origin's alone (signer-session-gate-d1.md §3): only under the signer's deps
+// (person.ts PersonDeps.signedWrites); on the public path it is 403 signer_required before its body is read. The lookup binds
+// nothing and stays on both origins.
 import { loadChain, pairHost, type WriterCore } from "./writers.ts";
 import { bucket, type D1 } from "./store.ts";
 import { reauthCovers, type PersonDeps, type PersonSession } from "./person.ts";
@@ -77,7 +81,7 @@ const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const CODE_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
   bad_form: 400, bad_audience: 401, clock_skew: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, stale_generation: 409,
-  not_granted: 403, approval_mismatch: 403, approval_stale: 403, device_unknown: 403, device_removed: 403, device_tier: 403,
+  not_granted: 403, signer_required: 403, approval_mismatch: 403, approval_stale: 403, device_unknown: 403, device_removed: 403, device_tier: 403,
   not_found: 404, no_fleet: 404, replay: 409, approval_used: 409, in_progress: 409, chain_fork: 409, limit: 413, rate: 429,
 });
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
@@ -105,6 +109,8 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
   const path = url.pathname;
   if (path !== HOST_PAIR && path !== HOST_RESULT && path !== LOOKUP && path !== APPROVE) return null;
   if (req.method !== "POST") return bare(405);
+  // (the write gate: an approve not under the signer's deps is refused before anything, its body included, is read)
+  if (path === APPROVE && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB, aud = env.FLEET_AUD;
   if (!db || !aud || !env.LEASE_KEY_SEED) return bare(503);
   const core = getCore();

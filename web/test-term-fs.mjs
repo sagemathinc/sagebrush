@@ -180,6 +180,49 @@ const raised = (f) => {
   shim.closeSync(ad);
 }
 
+// ---------------------------------------------------------------- a descriptor's metadata is its own file's
+// (fstat and lseek(SEEK_END) on a descriptor whose file was replaced at its path: refused (EBADF), as a read is; never
+// the replacement's size or inode)
+{
+  fileAt("/w/s.txt", enc.encode("abc"));
+  const fd = shim.openSync("/w/s.txt", 0);
+  const st = shim.fstatSync(fd);
+  ok(st.size === 3 && shim.seekFd(fd, 0, 2) === 3, "fstat and SEEK_END of an open file: its size");
+  fileAt("/w/s.txt", enc.encode("twelve bytes"));
+  const ef = raised(() => shim.fstatSync(fd)), es = raised(() => shim.seekFd(fd, 0, 2));
+  ok(ef?.code === "EBADF" && es?.code === "EBADF", `fstat and SEEK_END after the file was replaced at its path: EBADF, not the replacement's metadata (${ef?.code}, ${es?.code})`);
+  ok(shim.seekFd(fd, 1, 0) === 1, "a seek that needs no metadata still works");
+  shim.closeSync(fd);
+}
+
+// (removed since: EBADF too, as a read on it is, never the ENOENT of its path)
+{
+  fileAt("/w/u.txt", enc.encode("abc"));
+  const fd = shim.openSync("/w/u.txt", 0);
+  page.files.delete("/w/u.txt");
+  const ef = raised(() => shim.fstatSync(fd)), es = raised(() => shim.seekFd(fd, 0, 2)), er = raised(() => shim.readSync(fd, new Uint8Array(1)));
+  ok(ef?.code === "EBADF" && es?.code === "EBADF" && er?.code === "EBADF", `fstat, SEEK_END and read after the file was removed: EBADF (${ef?.code}, ${es?.code}, ${er?.code})`);
+  shim.closeSync(fd);
+}
+
+// ---------------------------------------------------------------- an empty write asks nothing and moves nothing
+{
+  fileAt("/w/e.txt", enc.encode("abc"));
+  const before = page.files.get("/w/e.txt").rev;
+  const fd = shim.openSync("/w/e.txt", 2 | 1024);
+  shim.seekFd(fd, 1, 0);
+  const n0 = page.log.length;
+  const n = shim.writeSync(fd, new Uint8Array(0));
+  ok(n === 0 && page.log.length === n0, `an empty append: 0, and no request to the page (${page.log.slice(n0).join(", ")})`);
+  ok(shim.seekFd(fd, 0, 1) === 1 && dec.decode(shim.readFd(fd, 1)) === "b", "…its cursor unmoved: the next read is b");
+  shim.closeSync(fd);
+  const fw = shim.openSync("/w/e.txt", 1);
+  shim.seekFd(fw, 1000000, 0);
+  const n1 = page.log.length;
+  ok(shim.writeSync(fw, new Uint8Array(0)) === 0 && page.log.length === n1 && page.files.get("/w/e.txt").bytes.length === 3 && page.files.get("/w/e.txt").rev === before, "an empty write past the end: 0, no request, size and revision unchanged");
+  shim.closeSync(fw);
+}
+
 // ---------------------------------------------------------------- renames, persistence, mounts, Stop
 {
   fileAt("/w/m.txt", enc.encode("m"));

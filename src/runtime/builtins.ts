@@ -6,7 +6,7 @@ import {
   isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
 } from "./object";
 import * as O from "./ops";
-import { consumeCtrlC } from "./interrupt";
+import { takeCtrlC } from "./interrupt";
 import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 
@@ -51,10 +51,12 @@ export const sysRef: { m: any } = { m: null };
 export const stderr = new StdStream(2, "<stderr>");
 const streamType = builtinType("TextIOWrapper", [T.object], () => raise(T.TypeError, "cannot create 'TextIOWrapper' instances"), "_io");
 Ty.bindClass(StdStream, streamType);
+// (a str subclass's value, as CPython's TextIOWrapper.write takes any str: none of its own methods called)
 Ty.method(streamType, "write", (s: StdStream, x: any) => {
-  if (typeof x !== "string") raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
-  s.write(x);
-  return x.length;
+  if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
+  const t: string = typeof x === "string" ? x : unbox(x);
+  s.write(t);
+  return t.length;
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
@@ -247,7 +249,7 @@ function sum(it: any, start: any = 0): any {
       else for (let j = 0; j < c; j++, x += step) acc += BigInt(x);
       acc += BigInt(small);
       k -= c;
-      if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+      if (takeCtrlC()) raise(T.KeyboardInterrupt);
     }
     return O.normBig(acc);
   }
@@ -585,7 +587,7 @@ function nextImpl(it: any, dflt: any = undefined): any {
 function powImpl(a: any, b: any, m: any = null): any {
   return O.pow(a, b, m);
 }
-function formatImpl(v: any, spec: any = ""): string {
+function formatImpl(v: any, spec: any = "") {
   return format(v, spec);
 }
 function asciiImpl(x: any): string {

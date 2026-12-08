@@ -155,6 +155,7 @@ numpy.broadcast_shapes
 numpy.byte
 numpy.can_cast
 numpy.cdouble
+numpy.common_type
 numpy.complex128
 numpy.complex64
 numpy.complex_
@@ -221,6 +222,7 @@ numpy.isposinf
 numpy.isrealobj
 numpy.isscalar
 numpy.issubdtype
+numpy.iterable
 numpy.left_shift
 numpy.less
 numpy.less_equal
@@ -246,6 +248,7 @@ numpy.logical_or
 numpy.logical_xor
 numpy.long
 numpy.longlong
+numpy.mintypecode
 numpy.nanargmax
 numpy.nanargmin
 numpy.nanmedian
@@ -258,7 +261,12 @@ numpy.negative
 numpy.nextafter
 numpy.not_equal
 numpy.number
-numpy.polynomial.polynomial
+numpy.polynomial.Chebyshev
+numpy.polynomial.Hermite
+numpy.polynomial.HermiteE
+numpy.polynomial.Laguerre
+numpy.polynomial.Legendre
+numpy.polynomial.set_default_printstyle
 numpy.polysub
 numpy.positive
 numpy.pow

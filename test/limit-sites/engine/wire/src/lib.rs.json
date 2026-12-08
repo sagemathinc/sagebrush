@@ -1,0 +1,392 @@
+{
+ "engine/wire/src/lib.rs ::  :: Cap = 7, #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs ::  :: pub const ERROR_REPLY_MAX: usize = 4 + 2 + 2 + 8 + 2 + ERROR_TEXT_MAX; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs ::  :: pub const ERROR_TEXT_MAX: usize = 256; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs ::  :: pub const MAX_ARGS: usize = 8; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs ::  :: pub const OP_NAME_MAX: usize = 32; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: admit_with :: if argc < spec.min_args || argc > spec.max_args || argc > MAX_ARGS { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: admit_with :: if n == 0 || n > OP_NAME_MAX { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: admit_with :: let mut args = [Arg { bytes: &[], offset: 0 }; MAX_ARGS]; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: admit_with :: return Err(err(Code::Cap, 0, \"the request exceeds the frame cap\")); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: admit_with :: return Err(err(Code::Cap, 0, \"the request exceeds the op's cap\")); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: admit_with :: return Err(err(Code::Header, 3, \"an unsupported frame version\")); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: bigint_heap_words :: pub max_limbs: u64, #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: done :: args: [Arg<'a>; MAX_ARGS], #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: done :: pub max_args: usize, #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: error_reply :: let mut v = Vec::with_capacity(ERROR_REPLY_MAX); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: error_reply :: let t = &text[..text.len().min(ERROR_TEXT_MAX)]; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: mat1_with :: let n = rows.checked_mul(cols).ok_or(err(Code::Count, at, \"rows x cols too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: mat1_with :: pub max_limbs: u64, #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: Ok(Mqr { rows, cols, body, base, heap_words, max_limbs }) #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: let _total = rows.checked_mul(per).ok_or(err(Code::Count, at, \"rows x (cols + 1) too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: let min_row = per.checked_mul(4).and_then(|x| x.checked_add(12)).ok_or(err(Code::Count, at, \"a row too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: let mut max_limbs: u64 = 0; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: let per = cols.checked_add(1).ok_or(err(Code::Count, at, \"cols + 1 too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: max_limbs = max_limbs.max(z.max_limbs); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: pub const TXT_MAX_BYTES: usize = 1024; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: pub const TXT_MAX_KEY: usize = 32; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: pub const TXT_MAX_LINES: usize = 16; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: mqr1_with :: pub const TXT_MAX_VALUE: usize = 64; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: ok_u641_len :: if counts.len() > MAX_ARGS { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "a reply writer's invariant (results already bounded by the op): an Internal error if broken, not a limit"
+ },
+ "engine/wire/src/lib.rs :: ok_u641_len :: let mut lens = [0usize; MAX_ARGS]; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: parse_reply :: if n > MAX_ARGS { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: parse_reply :: if tl > ERROR_TEXT_MAX { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: put_u641 :: out.extend_from_slice(&u64::try_from(words.len()).unwrap_or(u64::MAX).to_le_bytes()); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: to_usize :: if v > max { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: to_usize :: pub fn to_usize(v: u64, max: u64, offset: u64) -> Result<usize, WireError> { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: to_usize :: return Err(err(Code::Count, offset, \"a count too large for this platform\")); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: to_usize :: usize::try_from(v).map_err(|_| err(Code::Count, offset, \"a count too large for this platform\")) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: txt1 :: && key.len() <= TXT_MAX_KEY #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: txt1 :: if c.left() > TXT_MAX_BYTES { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: txt1 :: if lines > TXT_MAX_LINES { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: txt1 :: let value_ok = !value.is_empty() && value.len() <= TXT_MAX_VALUE && value.iter().all(|&b| (0x21..=0x7e).contains(&b) && b != b'='); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: txt1 :: return Err(err(Code::Cap, tat, \"options text longer than 1 KiB\")); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: usize_bound :: u64::try_from(usize::MAX).unwrap_or(u64::MAX) #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: words_body :: let bytes = n.checked_mul(8).ok_or(err(Code::Count, at, \"an element count too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: write_ok :: if payloads.len() > MAX_ARGS { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "a reply writer's invariant (results already bounded by the op): an Internal error if broken, not a limit"
+ },
+ "engine/wire/src/lib.rs :: write_ok :: let internal = err(Code::Internal, 0, \"a result too large to frame\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "a reply writer's invariant (results already bounded by the op): an Internal error if broken, not a limit"
+ },
+ "engine/wire/src/lib.rs :: write_ok :: let lens: [usize; MAX_ARGS] = { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: write_ok :: let mut a = [0usize; MAX_ARGS]; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: write_ok :: let need = ok_len(&lens[..payloads.len()]).ok_or(err(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "a reply writer's invariant (results already bounded by the op): an Internal error if broken, not a limit"
+ },
+ "engine/wire/src/lib.rs :: write_ok_u641 :: write_ok_u641_with(out, results, usize::MAX, |_| ()) #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the reply writer without chunking (a value, usize::MAX, as the run length); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: write_ok_u641_with :: if results.len() > MAX_ARGS { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "a reply writer's invariant (results already bounded by the op): an Internal error if broken, not a limit"
+ },
+ "engine/wire/src/lib.rs :: write_ok_u641_with :: let internal = err(Code::Internal, 0, \"a result too large to frame\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "a reply writer's invariant (results already bounded by the op): an Internal error if broken, not a limit"
+ },
+ "engine/wire/src/lib.rs :: write_ok_u641_with :: let mut counts = [0usize; MAX_ARGS]; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: write_ok_u641_with :: let need = ok_u641_len(&counts[..results.len()]).ok_or(err(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "a reply writer's invariant (results already bounded by the op): an Internal error if broken, not a limit"
+ },
+ "engine/wire/src/lib.rs :: write_ok_u641_with :: out.extend_from_slice(&u64::try_from(r.len()).unwrap_or(u64::MAX).to_le_bytes()); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary transport's plumbing (the platform's usize bound and the frame cap passed to admission, a count's u64 field); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: zv1_in :: .checked_add(bigint_heap_words(k).ok_or(err(Code::Count, at, \"a limb count too large\"))?) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: zv1_in :: Ok(Zv { body, count: n, offset: at, heap_words, max_limbs, all_fit_i64: all_fit }) #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: zv1_in :: let bytes = kk.checked_mul(8).ok_or(err(Code::Count, at, \"a limb count too large\"))?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the SBW1 parser's admission (the frame and op caps, argument and element counts against the bytes present, name and options-text grammar): a malformed or oversized request gets a typed error reply, before anything is allocated"
+ },
+ "engine/wire/src/lib.rs :: zv1_in :: let mut max_limbs: u64 = 0; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ },
+ "engine/wire/src/lib.rs :: zv1_in :: max_limbs = max_limbs.max(k); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the parser's plumbing (signatures, fields, fixed arrays sized by the argument maximum, figures for the caller's bound); refuses nothing itself"
+ }
+}

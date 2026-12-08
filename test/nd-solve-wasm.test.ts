@@ -183,9 +183,21 @@ test("nd_solve: the triangular and Cholesky paths give the native scalar family'
   // diagonal (1), and its singular case: [1 0; 0 0] \ [1; 1] = [1; Inf], status 2 at column 1, rcond 0
   let o = run(Float64Array.from([1, 0, 0, 0]), Float64Array.from([1, 1]), 2, 1);
   assert.deepEqual([o.structure, o.status, o.x[0], o.x[1], o.rcond], [1, 2, 1, Infinity, 0]);
-  // symmetric with a positive diagonal but indefinite: Cholesky fails, LU (5)
+  // symmetric with a positive diagonal but indefinite, 2 x 2: below n = 17, LU without trying Cholesky (0), as
+  // MATLAB solves a small symmetric matrix
   o = run(Float64Array.from([1, 2, 2, 1]), Float64Array.from([1, 1]), 2, 1);
+  assert.deepEqual([o.structure, o.status], [0, 1]);
+  // ... and 17 x 17 (diagonal 1/2, every other element 1: indefinite): Cholesky fails, LU (5)
+  const ind = new Float64Array(17 * 17).map((_, k) => (k % 18 === 0 ? 0.5 : 1));
+  o = run(ind, new Float64Array(17).fill(1), 17, 1);
   assert.deepEqual([o.structure, o.status], [5, 1]);
+  // positive definite n I + ones(n): LU (0) at n = 16, Cholesky (4) from n = 17, MATLAB's switch (observed
+  // MATLAB R2026b, 2026-11-22: decomposition(A).Type is 'lu' for n <= 16 and 'chol' for n >= 17)
+  for (const [nn, code] of [[16, 0], [17, 4]]) {
+    const S = new Float64Array(nn * nn).map((_, k) => (k % (nn + 1) === 0 ? nn + 1 : 1));
+    o = run(S, new Float64Array(nn).fill(1), nn, 1);
+    assert.deepEqual([o.structure, o.status], [code, 1], `n = ${nn}`);
+  }
   // nearly singular (4): [1 1; 1/2 1/2 + d], rcond about d / 3 just below eps
   const d = 0.5 + 3 * 2.220446049250313e-16 * 0.9 - 0.5;
   o = run(Float64Array.from([1, 0.5, 1, 0.5 + d]), Float64Array.from([1, 1]), 2, 1);
@@ -315,8 +327,15 @@ test("nd_solve: audit B157's overflow, range and singular witnesses", () => {
   assert.deepEqual([o.x, o.status, o.structure, o.rcond], [[1, 1], 4, 1, t]);
   o = solve([Number.MAX_VALUE], [Number.MAX_VALUE], 1);
   assert.deepEqual([o.x, o.status, o.rcond], [[1], 1, 1]);
-  o = solve([1, 0, 1, 0, 1, 1, 1, 1, 6], [h, h, h], 3);
-  assert.deepEqual([o.x, o.status, o.structure], [[1.25 * h, 1.25 * h, -0.25 * h], 1, 4]);
+  // Pad the 3 x 3 witness to MATLAB's Cholesky threshold with an identity block.
+  const m = 17, spd = new Float64Array(m * m), rhs = new Float64Array(m);
+  const cols = [[1, 0, 1], [0, 1, 1], [1, 1, 6]];
+  for (let j = 0; j < cols.length; j++) spd.set(cols[j], j * m);
+  for (let j = cols.length; j < m; j++) spd[j * m + j] = 1;
+  rhs.fill(h, 0, cols.length);
+  o = solve(spd, rhs, m);
+  assert.deepEqual([o.x.slice(0, 3), o.status, o.structure], [[1.25 * h, 1.25 * h, -0.25 * h], 1, 4]);
+  assert.ok(o.x.slice(3).every((v) => v === 0));
   o = solve([1, 0, 1, 0], [1, 0], 2);
   assert.deepEqual([o.status, o.col, o.structure, o.rcond], [2, 1, 2, 0]);
   assert.ok(o.x.every((v) => Number.isNaN(v)), `${o.x}`);

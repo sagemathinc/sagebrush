@@ -1,0 +1,82 @@
+{
+ "engine/mpoly/src/f4.rs :: bits_range :: ((crate::bits_for(d) + 2).max(8.min(max)), max) #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: bits_range :: let max = 64 / (n + extra); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: eliminate31 :: let ca: usize = rows.iter().map(|r| r.cols.iter().filter(|&&c| at[c as usize] != u32::MAX).count()).sum(); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: eliminate31 :: let mut at: Vec<u32> = vec![u32::MAX; nc]; #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: eliminate31 :: let pa: usize = store.iter().map(|r| r.cols[1..].iter().filter(|&&c| at[c as usize] != u32::MAX).count()).sum(); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: eliminate31 :: let piv = Pivots { p, rows: at.iter().map(|&k| (k != u32::MAX).then(|| &store[k as usize])).collect() }; #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: groebner_p_opt :: bits = (bits * 2).min(maxb) #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: groebner_p_opt :: if bits == maxb { #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: groebner_p_opt :: if bits > maxb { #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: groebner_p_opt :: let (mut bits, maxb) = bits_range(fs, o); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: groebner_p_opt :: return Err(\"exponents too large to pack\".into()); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: groebner_p_opt :: return Err(\"exponents too large to pack\".into()); #1": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: verify_q :: if let Some(b) = crate::certify::certify_spairs(&gz, &pairs, pk, o).map_err(|_| \"exponents too large to pack\".to_string())? { #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: verify_q :: let red = |f: ZT| -> Result<bool, String> { reduces_to_zero_z(f, &gz, &pk, o).map_err(|_| \"exponents too large to pack\".to_string()) }; #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: verify_q :: return Err(\"exponents too large to pack\".into()); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: verify_q :: return spairs_reduce_to_zero(&gz, &pairs, pk, o).map_err(|_| \"exponents too large to pack\".to_string()); #0": {
+  "class": "2+3",
+  "owner": "multivariate engine",
+  "row": "inv-36"
+ }
+}

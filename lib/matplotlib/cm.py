@@ -77,13 +77,20 @@ class ScalarMappable:
         import numpy as np
         self._A = A
         if A is not None and (self.norm.vmin is None or self.norm.vmax is None):
-            a = np.asarray(A, dtype=float)
-            a = a[np.isfinite(a)]
-            if a.size:
-                if self.norm.vmin is None:
-                    self.norm.vmin = float(a.min())
-                if self.norm.vmax is None:
-                    self.norm.vmax = float(a.max())
+            # (the norm's own autoscaling, from the finite values: a LogNorm's from the positive ones)
+            full = np.asarray(A)
+            fin = np.isfinite(full) if full.dtype.kind == "f" else None
+            if fin is None or fin.all():
+                # (every value finite, or none at all: the array as it is, its shape kept for a custom norm)
+                self.norm.autoscale_None(full)
+            elif fin.any():
+                # (the finite values; sagebrush has no masked arrays, so they come flattened)
+                self.norm.autoscale_None(full[fin])
+            else:
+                # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape
+                # and dtype (float32 kept), through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a
+                # subclass's own))
+                self.norm.autoscale_None(np.zeros(full.shape, dtype=full.dtype))
 
     def get_array(self):
         return self._A
@@ -107,10 +114,11 @@ class ScalarMappable:
         self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap or "viridis")
 
     def to_rgba(self, x, alpha=None):
+        # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's
+        # map, a BoundaryNorm's indices)
         import numpy as np
-        lo, hi = self.get_clim()
-        t = (np.asarray(x, dtype=float) - lo) / (hi - lo) if hi != lo else np.asarray(x, dtype=float) * 0
-        return self.cmap(t, alpha=alpha)
+        # (x as an array, as matplotlib's ma.asarray: a custom norm is given an array, not a list)
+        return self.cmap(self.norm(np.asarray(x)), alpha=alpha)
 
 
 def get_cmap(name=None, lut=None):

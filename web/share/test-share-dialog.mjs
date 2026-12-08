@@ -104,7 +104,14 @@ async function newPage(contextId, timing = {}) {
   await send("Page.enable");
   timing.pageEnable = Date.now() - t0;
   const ev = async (expression, ms) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, ms); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
-  const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
+  // (a wait that runs out says what the page's status line says: a page that never gets ready says why, as #3101's
+  // run showed, "optional packages are off: ...", not only that it timed out, #3296)
+  const until = async (expr, ms = 30000) => {
+    const t = Date.now();
+    while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); }
+    const status = await ev("document.querySelector('#status')?.textContent ?? null", 5000).catch(() => null);
+    throw new Error("timeout: " + expr + (typeof status === "string" ? ` (the page's status: ${JSON.stringify(status.slice(0, 300))})` : ""));
+  };
   const key = async (k, modifiers = 0) => {
     const code = k === " " ? "Space" : k;
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, modifiers, windowsVirtualKeyCode: k === " " ? 32 : k === "Escape" ? 27 : 0 });

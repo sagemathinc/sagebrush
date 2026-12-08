@@ -1,5 +1,5 @@
 // ci: web-sync.13 order=20
-// Agents' grants and their requests on the sync server (design/agent-endpoint.md §1-§3, §7, §8; fs-sync step 1a):
+// Agents' grants and their requests on the sync server (web/cloud/design/agent-endpoint.md §1-§3, §7, §8; fs-sync step 1a):
 // the person's grants from a session, the token's form and tag checked by the Worker before any object, no Origin,
 // the grant's check, its rates and the account's, scope on whole segments, and the access log.  Every verb answers
 // 404 not_built, but list and stat, which read the server's index (step 1a2, test-index.mjs).  Behind the SYNC_AGENT switch,

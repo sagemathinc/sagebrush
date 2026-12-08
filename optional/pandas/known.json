@@ -527,14 +527,44 @@
       "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
     },
     {
-      "case": "csv.implicit-index",
-      "message": "pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
+      "case": "csv.implicit-multiindex",
+      "message": "pandas.read_csv(an implicit index of 2 columns (a first row with 2 more fields than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a first row with two or more fields beyond the labels makes pandas' implicit MultiIndex, which Sagebrush doesn't have; one extra field (an implicit index) is read"
     },
     {
-      "case": "csv.names-fewer",
-      "message": "pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
+      "case": "csv.implicit-index-label",
+      "message": "pandas.read_csv(index_col='a' with an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with an implicit index, pandas reads index_col by position among the fields; a label (pandas' KeyError) is refused"
+    },
+    {
+      "case": "csv.implicit-index-usecols",
+      "message": "pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
+    },
+    {
+      "case": "csv.implicit-index-label-dtype",
+      "message": "pandas.read_csv(a dict dtype by label with an implicit index column not first (index_col=1)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with an implicit index taken from a later field, pandas applies a label's dtype entry to the field after the index's place, not to the field that gets the label, and then casts the labelled column again; refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-negative",
+      "message": "pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas reads a negative usecols position as no column, keeping the labels with no rows; refused rather than read nothing silently"
+    },
+    {
+      "case": "csv.usecols-past-labels",
+      "message": "pandas.read_csv(usecols positions past the labels, within the data's fields) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-past-labels-no-rows",
+      "message": "pandas.read_csv(usecols positions past the labels, with no rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-callable",
+      "message": "pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset",
+      "reason": "usecols as a function: only a list of names or of positions is read here"
     },
     {
       "case": "csv.uint64",
@@ -562,9 +592,9 @@
       "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
     },
     {
-      "case": "csv.wide-after-na '1\\nNA\\n18446744073709551615\\n1.5'",
-      "message": "pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
-      "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
+      "case": "csv.beyond-uint64-before-float",
+      "message": "pandas.read_csv: the integer 18446744073709551616 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "an integer beyond uint64 before a float's text makes pandas' uint64 parse overflow, and the column is a str of every text, a missing value's text included; Sagebrush doesn't keep those texts, so it is refused rather than made a float column"
     },
     {
       "case": "csv.int64-beyond-2-53",
@@ -612,19 +642,19 @@
       "reason": "read_csv doesn't build category columns while parsing in the subset yet (astype('category') after reading does); it raises before any work"
     },
     {
-      "case": "csv.usecols-mixed",
-      "message": "pandas.read_csv(usecols mixing names and positions) is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
-    },
-    {
       "case": "csv.binary-file",
       "message": "pandas.read_csv(a binary file object) is not in Sagebrush's pandas 0.x subset",
       "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
     },
     {
-      "case": "csv.quotechar-sep",
-      "message": "pandas.read_csv(quotechar=',') is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
+      "case": "csv.sep-non-ascii",
+      "message": "pandas.read_csv(sep='\u00e9' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
+    },
+    {
+      "case": "csv.quotechar-non-ascii",
+      "message": "pandas.read_csv(quotechar='\u00ab' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
     },
     {
       "case": "csv.url-https",

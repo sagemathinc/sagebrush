@@ -1,0 +1,17 @@
+{
+ "engine/hmf/src/defnew.rs ::  :: pub const MAX_MODULAR_WORK: u128 = 1 << 33; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/defnew.rs :: check_modular :: if self.cube_work.saturating_mul(count) > MAX_MODULAR_WORK { #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ },
+ "engine/hmf/src/defnew.rs :: check_modular :: return Err(format!(\"the characteristic polynomials of the newspaces of this level need about {} operations, above the limit of {} (unsupported)\", self.cube_work.saturating_mul(count), MAX_MODULAR_WORK)); #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-37"
+ }
+}

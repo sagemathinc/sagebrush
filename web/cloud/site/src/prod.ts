@@ -1,5 +1,5 @@
 // The production site's entry (sagebrush.space): the shared entry (./index.ts) with sync on (web/cloud/sync,
-// design/sync-server.md), as the dev entry (./dev.ts) has it, minus everything that is DEV's only: no
+// web/cloud/design/sync-server.md), as the dev entry (./dev.ts) has it, minus everything that is DEV's only: no
 // databaseSize probe (web/cloud/sync/dev-probe.ts) and no test seams (only web/cloud/sync/test-entry.ts sets them).
 // Sync answers first: /api/sync/, and its part of /auth/logout and /api/admin/ (sign-out's revoke, a purge's
 // sync part), before sharing's; then the shared entry answers as it always has.  Who may sync is
@@ -9,14 +9,21 @@
 import { env } from "cloudflare:workers";
 import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import site from "./index.ts";
+import { publicSignedWriteRefusal } from "../../share/signer.ts";
 export { SyncAccount } from "../../sync/account.ts";
 export { SyncDoc } from "../../sync/doc.ts";
 // (connected computers: the relay's and the account's object classes, for the production config's bindings)
 export { RemoteRelay } from "../../remote/relay.ts";
 export { RemoteAccount } from "../../remote/account.ts";
+// (the signer origin's entrypoint, which only the keys Worker's service binding reaches: ./index.ts)
+export { SignerGate } from "./index.ts";
 
 export default {
   async fetch(request, e, ctx) {
+    // (the signed fleet writes are the signer origin's alone: refused first, before sync's and every other handler, as
+    // ./index.ts's own fetch also does (signer-session-gate-d1.md §3))
+    const signedWrite = publicSignedWriteRefusal(request);
+    if (signedWrite) return signedWrite;
     // (DEV's own sync routes, /api/sync/dev/ (the databaseSize probe's), don't exist here: a 404 before sync's gates,
     // whatever the request carries, so an unauthenticated check can see it)
     if (new URL(request.url).pathname.startsWith("/api/sync/dev/")) return Response.json({ error: "not found" }, { status: 404 });

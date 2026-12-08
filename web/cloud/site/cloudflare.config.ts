@@ -12,7 +12,7 @@
 // configured files host.  Its secrets are set on the Worker or come from the
 // deploy's secrets file, never from this repository.
 //
-// Both sites have sync (web/cloud/sync, design/sync-server.md): its two object
+// Both sites have sync (web/cloud/sync, web/cloud/design/sync-server.md): its two object
 // classes (SQLite storage), their bindings and limits, for the accounts in
 // SYNC_ACCOUNTS (a secret: comma-separated CoCalc account ids; unset or
 // empty, nobody: the kill switch) only, each from its own entry: src/dev.ts
@@ -34,17 +34,23 @@ import * as devEntrypoint from "./src/dev.ts" with { type: "cf-worker" };
 // The fleet (core's web/cloud/fleet: agent hosts' leases, chain, grants and the person's fleet routes, /api/fleet/v1/*),
 // mounted in this Worker (src/index.ts), on the site's own host and session. Its D1 per mode is created in the first
 // deploy (wrangler d1 create, the owner's Cloudflare turn) and its id written here; until then the id is empty, the
-// fleet has no bindings, and every /api/fleet/v1 route stays a 404, as before. LEASE_KEY_SEED is a secret set with
-// `wrangler secret put` in that same turn, never in a repository or the deploy's secrets file.
-const FLEET_DB_ID: { dev: string; prod: string } = { dev: "", prod: "" };
+// fleet has no bindings, and every /api/fleet/v1 route stays a 404, as before. LEASE_KEY_SEED and LEASE_KEY_ID are set
+// together by the lease-seed command, in that same turn, never in a repository or the deploy's
+// secrets file. The id isn't secret (the command prints it, and the chain pins it), but it's made with the seed, a
+// fresh core id each time, so it's set where the seed is, both in one `wrangler secret bulk`. Until the seed is set, the
+// lease and pairing routes answer 503; the lease route also needs the id (pairing doesn't use it).
+// The two are declared only once they're set (LEASE_KEY_SET, flipped in the commit that follows the lease-seed
+// command): a deploy refuses a declared secret that has no value (auto-dev run 46485380320), so declaring them
+// earlier would stop every deploy of that mode.
+const FLEET_DB_ID: { dev: string; prod: string } = { dev: "d98bf41f-98d0-471c-889e-d00e6bd41adf", prod: "" };
+const LEASE_KEY_SET: { dev: boolean; prod: boolean } = { dev: false, prod: false };
 const fleetBindings = (dev: boolean) => {
   const id = dev ? FLEET_DB_ID.dev : FLEET_DB_ID.prod;
   if (!id) return {};
   return {
     FLEET_DB: bindings.d1({ name: dev ? "sagebrush-fleet-dev" : "sagebrush-fleet", id }),
     FLEET_AUD: bindings.text(dev ? "https://dev.sagebrush.space" : "https://sagebrush.space"),
-    LEASE_KEY_ID: bindings.text(dev ? "fleet-lease-dev-1" : "fleet-lease-1"),
-    LEASE_KEY_SEED: bindings.secret(),
+    ...((dev ? LEASE_KEY_SET.dev : LEASE_KEY_SET.prod) ? { LEASE_KEY_ID: bindings.secret(), LEASE_KEY_SEED: bindings.secret() } : {}),
   };
 };
 
@@ -64,6 +70,10 @@ export default defineConfig({
         ENGINES: bindings.r2({ name: "sagebrush-releases" }),
         // (the fleet's, on both modes once its D1 exists: above)
         ...fleetBindings(dev),
+        // (the signer origin, the keys Worker's (web/cloud/keys): its SignerGate entrypoint (web/cloud/keys/signer-gate.ts,
+        // exported by src/index.ts) serves it, building every redirect, return location and Origin check from this, never
+        // from a request's host)
+        SIGNER_ORIGIN: bindings.text(dev ? "https://keys-dev.sagebrush.space" : "https://keys.sagebrush.space"),
         ...(dev
           ? {
               SHARE_DB: bindings.d1({ name: "sagebrush-share-dev", id: "94675861-6f72-4cbc-a419-b28647eb9e9e" }),
@@ -86,7 +96,7 @@ export default defineConfig({
               REFRESH_KEYS: bindings.secret(),
               SESSION_KEY: bindings.secret(),
               DEV_AUTH_TOKEN: bindings.secret(),
-              // sync (design/sync-server.md §2, §3, §9, §11)
+              // sync (web/cloud/design/sync-server.md §2, §3, §9, §11)
               SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncAccount" }),
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDoc" }),
               // (the databaseSize probe's own namespace, DEV only: web/cloud/sync/dev-probe.ts, plan-sync-dev-dbsize-probe r3)
@@ -109,7 +119,7 @@ export default defineConfig({
               // after each campaign, removed from here when it ends).  Each gets DEV's fixed plan (sync/test-plan.ts))
               SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"),
               SYNC_URL_KEY: bindings.secret(),
-              // agents (design/agent-endpoint.md, fs-sync step 1a; release n19): on, DEV only (agentOn also needs
+              // agents (web/cloud/design/agent-endpoint.md, fs-sync step 1a; release n19): on, DEV only (agentOn also needs
               // SHARE_DEV "1" and GRANT_TAG_KEY, so unset means off); failed authentications per IP, 10 a minute (as
               // core's test-agent.mjs), a namespace of its own; the grant tag key a secret set by hand, never in the
               // deploy's secrets file: cf deploy inherits it, and refuses to deploy while it's unset.  Production binds
@@ -169,7 +179,7 @@ export default defineConfig({
               // (active users: /api/active, per client IP, 10 a minute; production's own namespace, 42xx as sync's,
               // files' and support's: namespace ids are account-wide, and 4104 is support's DEV SUPPORT_IP)
               ACTIVE_LIMIT: bindings.rateLimit({ namespace: "4205", simple: { limit: 10, period: 60 } }),
-              // sync (design/sync-server.md §2, §3, §9, §11): the dev site's bindings, production's own objects
+              // sync (web/cloud/design/sync-server.md §2, §3, §9, §11): the dev site's bindings, production's own objects
               SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncAccount" }),
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncDoc" }),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
