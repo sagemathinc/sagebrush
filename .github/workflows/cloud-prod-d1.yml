@@ -10,8 +10,8 @@ name: cloud-prod-d1
 #   - first, read-only, each named database's time-travel bookmark (the undo: cf d1 time-travel restore to it);
 #   - then PROD's pending list must be exactly the named files (before), the named files are applied from a dir holding
 #     only them (apply), and the pending list must then be [] (after), every database's step before the next, FAIL CLOSED.
-# No cloud-prod run may be active while it runs (queued, in_progress, waiting, requested, pending, each by total_count),
-# checked before the bookmark and again right before the apply: its own concurrency group, so a dispatch here never
+# No cloud-prod run may be active while it runs (one snapshot of its newest runs: any not completed), checked before the
+# bookmark and again right before the apply: its own concurrency group, so a dispatch here never
 # replaces a queued PROD promotion (GitHub keeps one pending run per group).  CF_PROD_D1_TOKEN is used only by the cf
 # calls, as CLOUDFLARE_API_TOKEN; every cf output is scanned for it (scan-log.mjs) before a line of it is printed.
 on:
@@ -58,20 +58,20 @@ jobs:
           RUNS_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          M=$(printf '%s' "${MIGRATIONS:-}" | tr -d '[:space:]')
-          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "::error::no migrations named: this workflow only applies named files"; exit 1; fi
-          # (no cloud-prod run active, so no promotion runs beside this; the token only for these reads)
+          # (a JSON list of at least one entry; anything else, blank or whitespace of any kind included, is refused)
+          node -e 'let m = null; try { m = JSON.parse(process.env.MIGRATIONS ?? ""); } catch {} if (!Array.isArray(m) || !m.length) process.exit(1)' \
+            || { echo "::error::no migrations named: this workflow only applies named files"; exit 1; }
+          # (no cloud-prod run active, so no promotion runs beside this: one snapshot of its newest runs, any not completed
+          #  is active, so no run slips between per-status polls; the token only for this read)
           no_prod() {
-            local s c
-            for s in queued in_progress waiting requested pending; do
-              c=$(GH_TOKEN="$RUNS_TOKEN" gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-prod.yml/runs?status=$s&per_page=1" --jq .total_count)
-              [ "$c" = 0 ] || { echo "::error::a cloud-prod run is $s ($c): wait until none is active"; return 1; }
-            done
+            local c
+            c=$(GH_TOKEN="$RUNS_TOKEN" gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-prod.yml/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            [ "$c" = 0 ] || { echo "::error::a cloud-prod run is active ($c): wait until none is"; return 1; }
           }
           D="$RUNNER_TEMP/d1"
           node web/cloud/deploy/d1-migrate.mjs plan --mode prod "$D"
           # run cf, its output scanned before it is printed; $1: the output's name, $2: cf's working dir
-          run() { local out="$D/$1"; shift; local rc=0; (cd web/cloud/site && npx cf "$@" < /dev/null) > "$out" 2> "$out.err" || rc=$?; node web/cloud/deploy/scan-log.mjs "$out" "$out.err"; echo "== $(basename "$out") (rc $rc)"; tail -n 40 "$out" "$out.err"; return "$rc"; }
+          run() { local out="$D/$1.out"; shift; local rc=0; (cd web/cloud/site && npx cf "$@" < /dev/null) > "$out" 2> "$out.err" || rc=$?; node web/cloud/deploy/scan-log.mjs "$out" "$out.err"; echo "== $(basename "$out") (rc $rc)"; tail -n 40 "$out" "$out.err"; return "$rc"; }
           no_prod
           for db in share fleet; do
             [ -d "$D/$db-apply" ] || continue
@@ -80,14 +80,12 @@ jobs:
           for phase in before apply after; do
             [ "$phase" = apply ] && no_prod
             for db in share fleet; do
-              [ -f "$D/$db.id" ] || continue
+              # (only a database with named files: one never named is never listed, which could create cf's table there)
+              [ -d "$D/$db-apply" ] || continue
               id=$(cat "$D/$db.id")
               verb=list; dir="$D/$db"
-              if [ "$phase" = apply ]; then
-                [ -d "$D/$db-apply" ] || continue
-                verb=apply; dir="$D/$db-apply"
-              fi
+              [ "$phase" = apply ] && { verb=apply; dir="$D/$db-apply"; }
               run "$db-$phase" d1 migrations "$verb" "$id" --dir "$dir"
-              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$D/$db-$phase"
+              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$D/$db-$phase.out"
             done
           done
