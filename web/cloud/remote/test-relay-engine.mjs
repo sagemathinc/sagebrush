@@ -435,6 +435,10 @@ ok(x.status === 403 && x.error === "sync_unavailable", `H5: no sync binding (pro
 await site(`/__relay/__nosync?remote=${r1.rid}&on=0`);
 // (no binding fenced the generation too: an active read then clears the transition)
 {
+  // (the runner hears it over its socket, a moment after the refused open returns: wait for the frame, then take all
+  //  that's queued, so a late cgen can't be left behind for the next open to take as its page-open, putting every row
+  //  below one frame behind: CI, Dec 6)
+  await until(() => p.got.some((t) => { const m = J(t); return m?.relay === "cgen" && m.cgen === cur + 1; }));
   const seen = [];
   while (p.got.length) seen.push(J(p.got.shift()));
   ok(seen.some((m) => m?.relay === "cgen" && m.cgen === cur + 1), `H5: no binding is definitive: cgen ${cur + 1} (${JSON.stringify(seen)})`);
