@@ -32,3 +32,26 @@ xs = [float(x) for x in re.findall(r'<text x="([^"]*)"[^>]*text-anchor="start"[^
 print(round(bar[0], 2), round(bar[0] + bar[1], 2), len(xs) > 0 and all(round(x - (bar[0] + bar[1]), 2) == 6 for x in xs), max(xs) + 27 <= 400)`]);
   assert.equal(out, "313.5 325.05 True True\n");
 });
+
+test("colorbar geometry is Matplotlib's: set_position on the parent or the bar, a subplot row, use_gridspec, panchor, extendfrac", () => {
+  const TEST = __dirname + "/../../test/";
+  assert.equal(run([TEST + "mpl_colorbar_geometry_cases.py"]), "1a parent set_position ([0.2, 0.2, 0.5, 0.5], [0.7838, 0.11, 0.0289, 0.77])\n1b cax set_position ([0.125, 0.2194, 0.62, 0.5511], [0.7, 0.2, 0.0225, 0.6])\n2 row [[0.125, 0.11, 0.2818, 0.77], [0.5477, 0.11, 0.3523, 0.77]]\n3 default ([0.2, 0.2867, 0.48, 0.4267], [0.71, 0.2, 0.0225, 0.6])\n3 gridspec False ([0.2, 0.2333, 0.6, 0.5333], [0.7837, 0.11, 0.0289, 0.77])\n3 gridspec True ([0.2, 0.2867, 0.48, 0.4267], [0.71, 0.2, 0.0225, 0.6])\n4 short [0.0, 100.0]\n5 panchor False [0.5488, 0.11, 0.0722, 0.77]\n6 extendfrac [0.7838, 0.2062, 0.0289, 0.4813]\n");
+});
+
+test("those colorbars are drawn in Matplotlib's boxes, and a short bar has Matplotlib's two ticks", () => {
+  // (Matplotlib 3.11.1's get_window_extent() boxes, x, y from the top, width, height in px, rounded to 0.1, each
+  // compared within 0.2; the image boxes in the order the program lists its Axes)
+  const want = "1a [[80.0, 90.0, 200.0, 150.0], [313.5, 36.0, 11.6, 231.0]]\n1b [[50.0, 68.8, 248.0, 165.3], [280.0, 60.0, 9.0, 180.0]]\n2 [[80.0, 57.6, 180.4, 369.6], [271.6, 57.6, 18.5, 369.6], [350.5, 57.6, 225.5, 369.6]]\n3 [[80.0, 70.0, 240.0, 160.0], [313.5, 36.0, 11.5, 231.0]]\n4 ['0', '100']\n5 [[219.5, 36.0, 28.9, 231.0], [313.5, 36.0, 11.6, 231.0], [260.8, 36.0, 11.6, 231.0]]\n6 [[50.0, 68.8, 248.0, 165.3], [313.5, 93.8, 11.6, 144.4]]\n".trim().split("\n");
+  const out = run([__dirname + "/../../test/mpl_colorbar_geometry_drawn.py"]);
+  const got = out.trim().split("\n");
+  assert.equal(got.length, want.length);
+  const parse = (l: string) => { const [k, ...r] = l.split(" "); return [k, JSON.parse(r.join(" ").replace(/'/g, '"'))] as [string, any]; };
+  got.forEach((l, i) => {
+    const [k, g] = parse(l), [, w] = parse(want[i]);
+    if (k === "4") return assert.deepEqual(g, w);
+    const sorted = (bs: number[][]) => [...bs].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const [gs, ws] = [sorted(g), sorted(w)];
+    assert.equal(gs.length, ws.length, k);
+    gs.forEach((b, j) => b.forEach((v, n) => assert.ok(Math.abs(v - ws[j][n]) <= 0.2, `${k}: ${JSON.stringify(b)} vs ${JSON.stringify(ws[j])}`)));
+  });
+});

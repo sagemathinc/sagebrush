@@ -41,18 +41,29 @@ def grid_bbox(nrows, ncols, row, col, pars=None):
     return Bbox([[left + l0[col], top - t1[row]], [left + l1[col], top - t0[row]]])
 
 
-def _uses_grid(ax):
+def _uses_grid(ax, bounds=True):
+    """whether an Axes is placed by its grid (the subplot parameters); bounds=False: whether it was before
+    set_position gave it a box (its grid cell kept)"""
+    if not bounds and getattr(ax, "_bounds", None) is not None:
+        kept = getattr(ax, "_grid_cell", None)
+        return getattr(ax, "_grid", None) is not None and kept is not None and not kept[1]
     return getattr(ax, "_grid", None) is not None and not ax._opts.get("exact") and getattr(ax, "_bounds", None) is None
 
 
-def _cell(ax):
+def _cell(ax, bounds=True):
     """The box an Axes was given, before any colorbar's room was taken from
-    it: the bounds given, its grid cell (the subplot parameters), or the
-    rect (one made outside a grid)."""
-    if getattr(ax, "_bounds", None) is not None:
+    it: the bounds given (unless bounds=False: the box its grid or rect
+    gives it), its grid cell (the subplot parameters), or the rect (one made
+    outside a grid)."""
+    if bounds and getattr(ax, "_bounds", None) is not None:
         return Bbox.from_bounds(*ax._bounds)
     rect = getattr(ax, "_cb_rect", None) or ax._rect
-    if not _uses_grid(ax):
+    grid = _uses_grid(ax, bounds)
+    if not bounds and getattr(ax, "_bounds", None) is not None:
+        # (the box before set_position: its grid cell, kept, or the rect it had)
+        kept = getattr(ax, "_grid_cell", None)
+        rect = getattr(ax, "_cb_rect", None) or (kept[0] if kept else rect)
+    if not grid:
         l, t, w, h = rect
         return Bbox.from_bounds(l, 1 - t - h, w, h)
     nrows, ncols = ax._grid
@@ -146,23 +157,29 @@ def extend_ends(ax, extend, vertical):
     _extend_lower/_extend_upper: an inverted long axis has its 'max' extension at the start"""
     # (its view's direction from the limits set (a colorbar's always are; inverting swaps them), or the invert flag:
     # not its panel, which asks this box for its tick space)
-    a = "y" if vertical else "x"
-    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
-    inverted = lo > hi if lo is not None and hi is not None else bool(ax._opts.get(a + "invert"))
-    first, last = ("max", "min") if inverted else ("min", "max")
+    first, last = ("max", "min") if extend_inverted(ax, vertical) else ("min", "max")
     return extend in ("both", first), extend in ("both", last)
 
 
-def extend_box(ax, pb, extend, vertical):
+def extend_inverted(ax, vertical):
+    """whether a colorbar's long axis is inverted (its limits set high to low, or the invert flag)"""
+    a = "y" if vertical else "x"
+    lo, hi = ax._opts.get(a + "min"), ax._opts.get(a + "max")
+    return lo > hi if lo is not None and hi is not None else bool(ax._opts.get(a + "invert"))
+
+
+def extend_box(ax, pb, extend, vertical, frac=(0.05, 0.05)):
     """(box, n): a colorbar's box shortened along its length by n = 1 + 0.05 for each extension, the start one's room
     before it, as matplotlib's _ColorbarAxesLocator (none: the box as it is, its view not read)"""
     if extend in (None, "neither"):
         return pb, 1
     lower, upper = extend_ends(ax, extend, vertical)
-    n = 1 + 0.05 * (lower + upper)
+    # (the start end's fraction the 'min' one's, unless the axis is inverted)
+    lo_f, hi_f = frac if not extend_inverted(ax, vertical) else frac[::-1]
+    n = 1 + lo_f * lower + hi_f * upper
     if n == 1:
         return pb, n
-    off = 0.05 * lower / n
+    off = lo_f * lower / n
     if vertical:
         y0 = pb.y0 + off * pb.height
         return Bbox([[pb.x0, y0], [pb.x1, y0 + pb.height / n]]), n
@@ -186,12 +203,27 @@ def position(ax, original=False):
     ax = root(ax)
     owner = getattr(ax, "_cb_of", None)
     parent, k = owner if owner else (ax, None)
-    pb = _cell(parent)
     cbs = getattr(parent, "_cbs", [])
+    # (a box set with set_position after colorbars took their room: that box, theirs taken already, as matplotlib's;
+    # a colorbar's own box from the parent's cell as it was)
+    before = getattr(parent, "_bounds_cbs", 0) if getattr(parent, "_bounds", None) is not None else 0
+    pb = _cell(parent, bounds=k is None or k >= before)
     for i, g in enumerate(cbs if k is None else cbs[:k + 1]):
-        pb, cb = _colorbar_split(pb, g, _uses_grid(parent))
+        if k is None and i < before:
+            continue
+        frozen = g.get("frozen")
+        if frozen is not None and (frozen.x0, frozen.y0, frozen.x1, frozen.y1) != (pb.x0, pb.y0, pb.x1, pb.y1):
+            # (use_gridspec=False: the colorbar placed once, in the box it was made in, as matplotlib's make_axes;
+            # the parent back in its own box when subplots_adjust moves it)
+            if i == k:
+                cb = _colorbar_split(frozen, g, False)[1]
+            continue
+        pb, cb = _colorbar_split(pb, g, _uses_grid(parent, k is None or k >= before) and g.get("use_gridspec", True))
     if k is not None:
         pb = cb
+        if getattr(ax, "_bounds", None) is not None:
+            # (a colorbar's axes moved with set_position: that box, its aspect still applied)
+            pb = Bbox.from_bounds(*ax._bounds)
     if original:
         return pb
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
@@ -203,13 +235,13 @@ def position(ax, original=False):
         # (its extensions, extend=: the box shorter along its length by 1 + 0.05 for each, the lower one's room
         # below or left of it, and its box aspect with it, as matplotlib's _ColorbarAxesLocator)
         vertical = g["location"] in ("left", "right")
-        pb, n = extend_box(ax, pb, g.get("extend"), vertical)
+        pb, n = extend_box(ax, pb, g.get("extend"), vertical, g.get("extendfrac", (0.05, 0.05)))
         box_aspect = box_aspect / n if vertical else box_aspect * n
         return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), g["anchor"], pb)
     if getattr(ax, "_cb_extend", None):
         # (an explicit cax's extensions: its box shortened alike, its aspect its own)
-        extend, vertical = ax._cb_extend
-        return extend_box(ax, pb, extend, vertical)[0]
+        extend, vertical, frac = ax._cb_extend
+        return extend_box(ax, pb, extend, vertical, frac)[0]
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
         return pb
@@ -220,7 +252,8 @@ def position(ax, original=False):
     if not (xsize > 0 and ysize > 0):
         return pb
     box_aspect = float(ar) * (ysize / xsize)
-    anchor = cbs[-1]["panchor"] if cbs and cbs[-1]["panchor"] is not False else (0.5, 0.5)
+    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone)
+    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), (0.5, 0.5))
     return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), anchor, pb)
 
 
@@ -239,7 +272,20 @@ def colorbar_geometry(kw):
         raise TypeError("location and orientation are mutually exclusive")
     return dict(location=location, fraction=float(kw.get("fraction", 0.15)), shrink=float(kw.get("shrink", 1.0)),
                 aspect=float(kw.get("aspect", 20)), pad=float(kw.get("pad", pad)),
-                anchor=tuple(kw.get("anchor", anchor)), panchor=kw.get("panchor", panchor), extend="neither")
+                anchor=tuple(kw.get("anchor", anchor)), panchor=kw.get("panchor", panchor), extend="neither",
+                extendfrac=_extendfrac(kw.get("extendfrac")), use_gridspec=bool(kw.get("use_gridspec", True)))
+
+
+def _extendfrac(f):
+    """(lower, upper): a colorbar's extendfrac, as fractions of its interior's length; 0.05 each by default (and for
+    'auto', which matplotlib sizes from the boundaries: a continuous bar's default)"""
+    if f is None or isinstance(f, str):
+        return (0.05, 0.05)
+    try:
+        lo, hi = f
+    except TypeError:
+        lo = hi = f
+    return (float(lo), float(hi))
 
 
 def _scale(ax, a):
@@ -563,4 +609,6 @@ def set_position(ax, pos):
         ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
+    # (the colorbars made before: their room taken from the box this replaces)
+    ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True

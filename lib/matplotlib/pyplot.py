@@ -4011,8 +4011,9 @@ class Axes:
         W, H = self.figure._size
         _, _, w, h = self._rect
         if getattr(self, "_cb_exact", False):
-            # (a colorbar placed by its geometry: its length there now, the subplot parameters as they are when drawn)
-            b = self.get_position(original=True)
+            # (a colorbar placed by its geometry: its length there now, after its box aspect (a short bar's few ticks),
+            # the subplot parameters as they are when drawn)
+            b = self.get_position()
             w, h = b.width, b.height
         grid = getattr(self, "_grid", None)
         fig = self.figure
@@ -4582,7 +4583,10 @@ class Figure:
         plot area, as matplotlib's); else as before."""
         p = ax._panel()
         # (a 3-D Axes places itself, its square box from these parameters too: its _draw_rect)
-        if self._subplotpars is not None and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
+        # (a figure with a colorbar placed by matplotlib's geometry: its other grid Axes placed by it too, aligned with
+        # its parent as matplotlib's subplots are)
+        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) for a in self.axes)
+        if geometry and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
                 and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(ax):
@@ -5503,9 +5507,10 @@ class _ExtendTips(_Primitive):
     the color below the range at the 'min' end and above it at the 'max' end."""
     kind = "colorbar_extends"
 
-    def __init__(self, axis, extend, under, over, alpha=None):
+    def __init__(self, axis, extend, under, over, alpha=None, frac=(0.05, 0.05)):
         super().__init__(clip=False, legend_role="none")
         self.axis, self.extend, self.under, self.over, self.alpha = axis, extend, under, over, alpha
+        self.frac = frac  # (the 'min' and 'max' extensions' lengths, fractions of the axes' length: extendfrac)
 
     def bbox(self):
         return None
@@ -5518,7 +5523,8 @@ class _ExtendTips(_Primitive):
             if self.extend not in ("both", end):
                 continue
             start = (end == "min") == rising
-            base, tip = (0.0, -0.05) if start else (1.0, 1.05)
+            f = self.frac[0] if end == "min" else self.frac[1]
+            base, tip = (0.0, -f) if start else (1.0, 1.0 + f)
             pts = [(0.0, base), (0.5, tip), (1.0, base)]
             if self.axis == "y":
                 xy = [(P.left + a * P.w, P.top + P.h - f * P.h) for a, f in pts]
@@ -5631,7 +5637,7 @@ class Colorbar:
         if alpha is not None:
             # (an artist's alpha replaces the colors' own, as matplotlib's to_rgba(..., alpha))
             under, over = tuple(under[:3]) + (1.0,), tuple(over[:3]) + (1.0,)
-        self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha))
+        self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha, self._extendfrac))
 
 
     def set_label(self, label, *, loc=None, labelpad=None, **kw):
@@ -5676,6 +5682,7 @@ _NO_MAPPABLE = ("No mappable was found to use for colorbar creation. First defin
 
 
 def _colorbar(fig, mappable, cax, ax, **kw):
+    from matplotlib._axes_geometry import _extendfrac
     if mappable is None:
         mappable = getattr(fig, "_gci", None)
         if mappable is None:
@@ -5708,6 +5715,10 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         # (get_position reports matplotlib's make_axes geometry: the
         # arguments kept, and the parent's box before any colorbar)
         g = colorbar_geometry(kw)
+        if not g["use_gridspec"]:
+            # (use_gridspec=False: placed once, in the parent's box as it is now, as matplotlib's make_axes)
+            from matplotlib._axes_geometry import position as _position
+            g["frozen"] = _position(parent, original=True)
         fx, fy, fw, fh = parent._rect
         if getattr(parent, "_cb_rect", None) is None:
             parent._cb_rect = parent._rect
@@ -5755,9 +5766,10 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
     cb.extend = extend
+    cb._extendfrac = _extendfrac(kw.get("extendfrac"))
     if g is None and extend != "neither":
         # (an explicit cax: shortened for its extensions too, as matplotlib's locator does)
-        cax._cb_extend = (extend, cb._long() == "y")
+        cax._cb_extend = (extend, cb._long() == "y", _extendfrac(kw.get("extendfrac")))
     if g is not None:
         g["extend"] = extend
     cb._add_extends()
