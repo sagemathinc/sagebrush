@@ -477,9 +477,10 @@
   [data-sbb=top] [data-sbb=title] { margin-left: 0; }
   [data-sbb=top]:has([data-sbb=runpaused]:not([hidden])) [data-sbb=title] { display: none; }
   :where(.sbb, .sbb-layer) .menu .sbb-narrow[hidden], :where(.sbb, .sbb-layer) .menu .sbb-pagelist[hidden] { display: none; }
-  :where(.sbb, .sbb-layer) .menu [data-sbb=pageitem].sbb-narrow:not([hidden]) { display: block; white-space: normal; overflow-wrap: anywhere; text-align: left; }
-  :where(.sbb, .sbb-layer) .menu .sbb-pagelist:not([hidden]) { display: block; }
-  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button { display: block; width: 100%; box-sizing: border-box; text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 22px; }
+  :where(.sbb, .sbb-layer) .menu [data-sbb=pageitem].sbb-narrow:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  [data-sbb=lang] { flex-wrap: wrap; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist:not([hidden]) { display: block; max-height: min(50vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; width: 100%; box-sizing: border-box; text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 22px; }
   :where(.sbb, .sbb-layer) .menu .sbb-pagelist button[aria-current] { font-weight: 600; }
   [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 7px; padding-right: 7px; }
   [data-sbb=top] .sbacct-in { padding-left: 8px; padding-right: 8px; }

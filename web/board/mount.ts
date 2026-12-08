@@ -1249,10 +1249,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (on a narrow phone the page picker is ⋯'s Page item, its whole name, and its list of the pages, this one marked)
     $("pageitem").hidden = n < 2;
     $("pagecur").textContent = n < 2 ? "" : name(pageIx);
+    // (its whole name, where two lines cut it, in its title)
+    $("pageitem").title = n < 2 ? "" : name(pageIx);
     $("pagelist").replaceChildren(...Array.from({ length: n < 2 ? 0 : n }, (_, i) => {
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = name(i);
+      b.title = name(i);
       if (i === pageIx) b.setAttribute("aria-current", "page");
       b.onclick = () => go(() => page(i));
       return b;

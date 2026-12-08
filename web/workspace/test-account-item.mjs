@@ -271,8 +271,10 @@ try {
     ["two pages", { title: "Two pages", pages: [{ title: "West", nodes: [{ id: "w1", title: "W", x: 0, y: 0 }] }, { title: LONG, nodes: [{ id: "w2", title: "L", x: 0, y: 0 }] }] }, ["1. West", "2. " + LONG]],
     ["three pages", { title: "Three pages", pages: [{ title: "East", nodes: [{ id: "p1", title: "E", x: 0, y: 0 }] }, { title: "West", nodes: [{ id: "p2", title: "W", x: 0, y: 0 }] }, { title: "North", nodes: [{ id: "p3", title: "N", x: 0, y: 0 }] }] }, ["1. East", "2. West", "3. North"]],
   ];
-  const pageItem = () => ev(`(() => { const i = document.querySelector('#board [data-sbb="pageitem"]'), r = i.getClientRects().length ? i.getBoundingClientRect() : null; return { text: i.innerText.replace(/\\s+/g, " ").trim(), cur: document.querySelector('#board [data-sbb="pagecur"]').textContent, box: r && [Math.round(r.left), Math.round(r.right)], width: innerWidth }; })()`);
-  for (const w of [320, 360, 390]) {
+  // (the item, its visible text's own right edge too, measured on the text, not the box; its title, the whole name)
+  const pageItem = () => ev(`(() => { const i = document.querySelector('#board [data-sbb="pageitem"]'), r = i.getClientRects().length ? i.getBoundingClientRect() : null, g = document.createRange(); g.selectNodeContents(i); const t = [...g.getClientRects()].filter((q) => q.width > 0 && q.bottom <= (r?.bottom ?? 0) + 1); return { text: i.innerText.replace(/\\s+/g, " ").trim(), cur: document.querySelector('#board [data-sbb="pagecur"]').textContent, title: i.title, box: r && [Math.round(r.left), Math.round(r.right), Math.round(r.height)], textRight: t.length ? Math.round(Math.max(...t.map((q) => q.right))) : null, width: innerWidth }; })()`);
+  const itemOk = (it, name) => it.cur === name && it.title === name && it.box && it.box[0] >= 0 && it.box[1] <= it.width && it.textRight !== null && it.textRight <= it.width;
+  for (const w of [320, 335, 360, 390]) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: 640, deviceScaleFactor: 2, mobile: true });
     for (const who of ["in", "out"]) {
       mode = who;
@@ -291,7 +293,7 @@ try {
         await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
         let it = await pageItem();
         const k = names.indexOf(it.cur), j = (k + 1) % names.length;
-        if (k < 0 || !it.text.includes(names[k]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, item: it });
+        if (k < 0 || !itemOk(it, names[k]) || (names[k].length < 30 && !it.text.includes(names[k]))) bad.push({ here, item: it });
         // (its list: the pages, this one marked; another chosen turns to it, ⋯ closing, the item following)
         await ev(`(document.querySelector('#board [data-sbb="pageitem"]').click(), 1)`);
         const list = await ev(`(() => { const l = document.querySelector('#board [data-sbb="pagelist"]'); return { shown: !!l.getClientRects().length, names: [...l.querySelectorAll("button")].map((b) => b.textContent), cur: [...l.querySelectorAll("button")].findIndex((b) => b.getAttribute("aria-current") === "page"), open: !document.querySelector('#board [data-sbb="menu"]').hidden }; })()`);
@@ -300,14 +302,34 @@ try {
         if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(names[j])} && document.querySelector('#board [data-sbb="menu"]').hidden`, 3000))) bad.push({ here, chose: await pageItem() });
         await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
         it = await pageItem();
-        if (!it.text.includes(names[j]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, after: it });
+        if (!itemOk(it, names[j]) || (names[j].length < 30 && !it.text.includes(names[j]))) bad.push({ here, after: it });
         await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
-        // (PageUp, or on the first page PageDown, still turns the page, the item following)
+        // (PageDown advances a page and PageUp goes back, the item following each)
         await ev(`(document.activeElement?.blur?.(), 1)`);
-        const up = j > 0, want = names[up ? j - 1 : j + 1];
-        await press(up ? "PageUp" : "PageDown", up ? "PageUp" : "PageDown", up ? 33 : 34);
-        if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(want)}`, 3000))) bad.push({ here, key: await pageItem() });
+        const from = j === names.length - 1 ? j - 1 : j;
+        if (from !== j) { await press("PageUp", "PageUp", 33); await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(names[from])}`, 3000); }
+        await press("PageDown", "PageDown", 34);
+        if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(names[from + 1])}`, 3000))) bad.push({ here, pagedown: await pageItem() });
+        await press("PageUp", "PageUp", 33);
+        if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(names[from])}`, 3000))) bad.push({ here, pageup: await pageItem() });
       }
+      // (a page named with 800 characters: the Page item two lines at most, its title the whole name; the list
+      //  scrolling inside the window, the pages after it reachable)
+      const huge = "W".repeat(10) + " " + "very-long-name-".repeat(53);
+      await ev(`window.sagebrush.board.load(${J({ title: "Huge", pages: [{ title: huge, nodes: [{ id: "h1", title: "H", x: 0, y: 0 }] }, { title: "After", nodes: [{ id: "h2", title: "A", x: 0, y: 0 }] }, { title: "Last", nodes: [{ id: "h3", title: "L", x: 0, y: 0 }] }] })}).then(() => 1)`); await sleep(300);
+      await ev(`(document.querySelectorAll('#board .sbb-pagelist button')[0]?.click(), 1)`); await sleep(200);
+      await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
+      const hi = await pageItem(), lh = await ev(`parseFloat(getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).lineHeight) || 20`);
+      await ev(`(document.querySelector('#board [data-sbb="pageitem"]').click(), 1)`);
+      const hl = await ev(`(() => { const l = document.querySelector('#board [data-sbb="pagelist"]'), r = l.getBoundingClientRect(), last = l.querySelectorAll("button")[2]; last.scrollIntoView({ block: "nearest" }); const q = last.getBoundingClientRect(); return { bottom: Math.round(r.bottom), height: innerHeight, lastIn: q.top >= r.top - 1 && q.bottom <= r.bottom + 1 && q.bottom <= innerHeight, at: document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === last }; })()`);
+      if (!(hi.box && hi.box[2] <= 2 * lh + 24 && hi.title === "1. " + huge && hi.textRight <= hi.width && hl.bottom <= hl.height && hl.lastIn && hl.at)) bad.push({ here: "800-character name", hi, lh, hl });
+      await ev(`(document.querySelectorAll('#board [data-sbb="pagelist"] button')[2].click(), 1)`);
+      if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === "3. Last"`, 3000))) bad.push({ here: "800-character name, Last chosen", item: await pageItem() });
+      // (⋯'s Code row: every language's button in the window)
+      await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
+      const langOut = await ev(`[...document.querySelectorAll('#board [data-sbb="lang"] button')].map((b) => [b.textContent, b.getBoundingClientRect()]).filter(([, q]) => q.left < 0 || q.right > innerWidth).map(([t, q]) => t + "@" + Math.round(q.left) + "-" + Math.round(q.right))`);
+      if (langOut.length) bad.push({ here: "Code row", langOut });
+      await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
       await shot(`phone-${w}-board-${who}`);
       check(!bad.length, `…${w} px, signed ${who}: on one, two and three pages, running or paused, the whole bar in the window, the account's control uncovered; ⋯'s Page item its whole page name, its list and PageDown turning the page`, bad);
     }
