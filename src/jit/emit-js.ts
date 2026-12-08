@@ -1,0 +1,333 @@
+// The JIT's JS backend (design/jit.md §3.3): a typed, verified IR function to one JavaScript function, made once with
+// `new Function` per specialisation.  Values are typed locals (a JS number or boolean, an NDArray, a JS array for a
+// tuple); a union-typed value carries its current member's type key in a second local, its tag.  Blocks become the
+// cases of one dispatch loop, block parameters plain locals assigned on each edge; a checked op's overflow edge is a
+// jump to its block from the middle of the source block (only values before the op are used there: the verifier's
+// rule).  Every operation is the interpreter's, exactly, or a deopt (src/jit/rt.ts): the emitter never answers
+// differently from the interpreter, it declines to answer.
+//
+// Phase 1 B covers the scalar, checked-int, comparison, cast, array (len, load, store, alloc, copy, shape) and tuple
+// operations, the exact intrinsics and the sums; an op it does not cover (a call, a draw, a slice, an intrinsic
+// that needs the runtime's kernel) is a refusal, and the function runs in the interpreter.
+
+import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
+import { type Contract, refuse } from "./infer";
+import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unbox } from "./rt";
+import * as Obj from "../runtime/object";
+
+
+export interface Compiled {
+  fn: Fn;
+  /** The generated source, for tests and `SAGEBRUSH_JIT_DUMP`. */
+  src: string;
+  /** The compiled function: the context, then the parameters unboxed. */
+  run: (c: Ctx, ...args: any[]) => any;
+}
+
+const SAFE_LIT = "9007199254740991";
+const name = (v: Value) => `v${v.id}`;
+const tagName = (v: Value) => `k${v.id}`;
+
+/** A JS literal for a constant of type `t`. */
+function lit(x: unknown, t: Ty): string {
+  if (t.k !== "scalar") return refuse(`a constant of a ${t.k}`);
+  if (t.rep === "bool") {
+    if (typeof x !== "boolean") return refuse("a bool constant that is not a boolean");
+    return String(x);
+  }
+  if (typeof x !== "number") return refuse(`a ${tyKey(t)} constant that is not a JS number (the BigInt path is the lowering's)`);
+  if ((t.rep === "int" || t.rep === "i64") && !(Number.isSafeInteger(x) && !Object.is(x, -0))) return refuse(`the int constant ${x} past 2**53`);
+  return Object.is(x, -0) ? "-0" : String(x);
+}
+
+type Bin = (x: string, y: string) => string;
+// (each arithmetic op by its result type: the interpreter's operation, or a deopt where it would raise, warn or leave
+//  the safe range)
+const ARITH: Record<string, Record<string, Bin>> = {
+  add: { "int:py": (x, y) => `H.ia(${x}, ${y})`, "i64:np": (x, y) => `H.safe(${x} + ${y})`, "f64:py": (x, y) => `(${x} + ${y})`, "f64:np": (x, y) => `H.F(${x} + ${y})` },
+  sub: { "int:py": (x, y) => `H.is(${x}, ${y})`, "i64:np": (x, y) => `H.safe(${x} - ${y})`, "f64:py": (x, y) => `(${x} - ${y})`, "f64:np": (x, y) => `H.F(${x} - ${y})` },
+  mul: { "int:py": (x, y) => `H.im(${x}, ${y})`, "i64:np": (x, y) => `H.safe(${x} * ${y})`, "f64:py": (x, y) => `(${x} * ${y})`, "f64:np": (x, y) => `H.F(${x} * ${y})` },
+  div: { "f64:py": (x, y) => `H.fdiv(${x}, ${y})`, "f64:np": (x, y) => `H.Fdiv(${x}, ${y})` },
+  fdiv: { "int:py": (x, y) => `H.ifd(${x}, ${y})`, "i64:np": (x, y) => `H.safe(H.ifd(${x}, ${y}))`, "f64:py": (x, y) => `H.ffd(${x}, ${y})`, "f64:np": (x, y) => `H.Ffd(${x}, ${y})` },
+  mod: { "int:py": (x, y) => `H.imod(${x}, ${y})`, "i64:np": (x, y) => `H.imod(${x}, ${y})`, "f64:py": (x, y) => `H.fmod(${x}, ${y})`, "f64:np": (x, y) => `H.Fmod(${x}, ${y})` },
+  pow: { "int:py": (x, y) => `H.ipow(${x}, ${y})`, "f64:py": (x, y) => `H.fpow(${x}, ${y})`, "f64:np": (x, y) => `H.Fpow(${x}, ${y})` },
+  band: { "int:py": (x, y) => `H.bit("band", ${x}, ${y})` },
+  bor: { "int:py": (x, y) => `H.bit("bor", ${x}, ${y})` },
+  bxor: { "int:py": (x, y) => `H.bit("bxor", ${x}, ${y})` },
+  shl: { "int:py": (x, y) => `H.shl(${x}, ${y})` },
+  shr: { "int:py": (x, y) => `H.shr(${x}, ${y})` },
+};
+// (bool & bool, | and ^: a bool, Python's)
+const BOOL_BIT: Record<string, string> = { band: "&", bor: "|", bxor: "^" };
+const UNARY: Record<string, Record<string, (x: string) => string>> = {
+  neg: { "int:py": (x) => `(0 - ${x})`, "i64:np": (x) => `(0 - ${x})`, "f64:py": (x) => `(-${x})`, "f64:np": (x) => `(-${x})` },
+  abs: { "int:py": (x) => `Math.abs(${x})`, "i64:np": (x) => `Math.abs(${x})`, "f64:py": (x) => `Math.abs(${x})`, "f64:np": (x) => `Math.abs(${x})` },
+};
+const CMP: Record<string, string> = { lt: "<", le: "<=", eq: "===", ne: "!==", ge: ">=", gt: ">" };
+
+/**
+ * The JavaScript for `fn`, typed by inference under `contract`, and the function made from it.  A refusal (an op
+ * this backend does not cover) throws a Refusal, as inference's do.
+ */
+export function emitJs(fn: Fn, contract: Contract): Compiled {
+  const errs = verify(fn);
+  if (errs.length) throw new Error(`emitJs of an IR function that does not verify: ${errs.join("; ")}`);
+  const order = rpo(fn);
+  const K: unknown[] = [];
+  const konst = (x: unknown) => `K[${K.push(x) - 1}]`;
+  const tyOf = (v: Value): Ty => v.ty ?? refuse(`%${v.id} has no type`);
+  const keyOf = (v: Value) => tyKey(tyOf(v));
+  const isU = (v: Value) => tyOf(v).k === "union";
+  const members = (v: Value): ScalarTy[] => {
+    const t = tyOf(v);
+    return t.k === "union" ? t.members : t.k === "scalar" ? [t] : refuse(`a ${t.k} where a scalar is needed`);
+  };
+  // (a scalar operand as a number: a bool coerced, as Python's bools are ints)
+  const num = (v: Value) => (members(v).some((m) => m.rep === "bool") ? `(+${name(v)})` : name(v));
+  const tag = (v: Value) => (isU(v) ? tagName(v) : JSON.stringify(keyOf(v)));
+  // (the arrays this call made: stores into them need no log)
+  const fresh = new Set<number>();
+  for (const b of order) for (const i of b.insts) if (i.op === "alloc" || i.op === "copy") fresh.add(i.id);
+
+  // A binary op's result type for each pair of member types, by the contract (as inference had it).
+  const table2 = (inst: Inst, a: Value, b: Value): Record<string, string> => {
+    const t: Record<string, string> = {};
+    for (const x of members(a)) for (const y of members(b)) t[`${tyKey(x)}|${tyKey(y)}`] = tyKey(contract.result(inst, [x, y]));
+    return t;
+  };
+  const table1 = (inst: Inst, a: Value): Record<string, string> => {
+    const t: Record<string, string> = {};
+    for (const x of members(a)) t[tyKey(x)] = tyKey(contract.result(inst, [x]));
+    return t;
+  };
+  // (`out = rk`-dispatched code: one case per result type the value may have)
+  const byResult = (out: Value, rkExpr: string, each: (rk: string) => string): string[] => {
+    if (!isU(out)) return [`${name(out)} = ${each(keyOf(out))};`];
+    const lines = [`${tagName(out)} = ${rkExpr};`, `switch (${tagName(out)}) {`];
+    for (const m of members(out)) lines.push(`case ${JSON.stringify(tyKey(m))}: ${name(out)} = ${each(tyKey(m))}; break;`);
+    lines.push("}");
+    return lines;
+  };
+
+  function inst(i: Inst, b: Block): string[] {
+    const a = i.args, v = name(i);
+    switch (i.op) {
+      case "const":
+        return [`${v} = ${lit(i.imm, tyOf(i))};`];
+      case "add": case "sub": case "mul": case "div": case "fdiv": case "mod": case "pow":
+      case "band": case "bor": case "bxor": case "shl": case "shr": {
+        const [x, y] = a;
+        if (isU(x) || isU(y) || isU(i)) {
+          if (i.op === "pow" || i.op === "fdiv" || i.op === "mod" || BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr") refuse(`${i.op} of a union (phase C)`);
+          const tbl = konst(table2(i, x, y));
+          return byResult(i, `${tbl}[${tag(x)} + "|" + ${tag(y)}]`, (rk) => (ARITH[i.op][rk] ?? refuse(`${i.op} giving ${rk}`))(num(x), num(y)));
+        }
+        const rk = keyOf(i);
+        if (rk === "bool:py" && BOOL_BIT[i.op]) return [`${v} = (${name(x)} ${BOOL_BIT[i.op]} ${name(y)}) !== 0;`];
+        const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
+        return [`${v} = ${f(num(x), num(y))};`];
+      }
+      case "addc": case "subc": case "mulc": {
+        // (the result, or the overflow edge: the overflow block re-does the op on the BigInt path, from values before it)
+        const [x, y] = a, op = { addc: "+", subc: "-", mulc: "*" }[i.op];
+        return [
+          `${v} = ${num(x)} ${op} ${num(y)} + 0;`,
+          `if (${v} > ${SAFE_LIT} || ${v} < -${SAFE_LIT}) { $b = ${i.overflow!.id}; continue; }`,
+        ];
+      }
+      case "neg": case "abs": {
+        const [x] = a;
+        const f = (rk: string) => (UNARY[i.op][rk] ?? refuse(`${i.op} giving ${rk}`))(num(x));
+        if (isU(x) || isU(i)) return byResult(i, `${konst(table1(i, x))}[${tag(x)}]`, f);
+        return [`${v} = ${f(keyOf(i))};`];
+      }
+      case "inv":
+        if (isU(a[0])) refuse("~ of a union (phase C)");
+        return [`${v} = H.inv(${num(a[0])});`];
+      case "not":
+        // (Python's truth: a number is false only at zero, so not NaN is False)
+        return [`${v} = ${num(a[0])} === 0;`];
+      case "cmp": {
+        const [x, y] = a, op = CMP[String(i.imm)] ?? refuse(`the comparison ${String(i.imm)}`);
+        const e = `${num(x)} ${op} ${num(y)}`;
+        if (isU(i)) return [`${tagName(i)} = ${konst(table2(i, x, y))}[${tag(x)} + "|" + ${tag(y)}];`, `${v} = ${e};`];
+        return [`${v} = ${e};`];
+      }
+      case "cast": {
+        const [x] = a;
+        if (isU(x)) refuse("a cast of a union (phase C)");
+        const from = members(x)[0], to = tyOf(i);
+        if (to.k !== "scalar") return refuse(`a cast to a ${to.k}`);
+        if (to.rep === "bool") return [`${v} = ${from.rep === "bool" ? name(x) : `${name(x)} !== 0`};`];
+        if (to.rep === "f64") return [`${v} = ${num(x)};`];
+        if (to.rep === "int" || to.rep === "i64") return [`${v} = ${from.rep === "f64" ? `H.trunc(${name(x)})` : num(x)};`];
+        return refuse(`a cast to ${tyKey(to)}`);
+      }
+      case "math": {
+        const fnm = String(i.imm), [x] = a;
+        if (a.some(isU)) refuse(`${fnm} of a union (phase C)`);
+        const rk = keyOf(i), np = i.flavor === "np";
+        const e = (() => {
+          switch (fnm) {
+            case "isnan": return `(${num(x)} !== ${num(x)})`;
+            case "isinf": return `(${num(x)} === Infinity || ${num(x)} === -Infinity)`;
+            case "isfinite": return `(${num(x)} - ${num(x)} === 0)`;
+            case "fabs": return `Math.abs(${num(x)})`;
+            case "sqrt": return `H.sqrt(${num(x)})`;
+            case "floor": case "ceil": case "trunc":
+              // (math's give an int, NumPy's of an int that int, of a float a float)
+              if (!np) return `H.${fnm}(${num(x)})`;
+              return rk === "i64:np" ? num(x) : `Math.${fnm}(${num(x)})`;
+            default: return refuse(`the intrinsic ${fnm}: the runtime's kernel is wired in phase C`);
+          }
+        })();
+        return [`${v} = ${e};`];
+      }
+      case "len":
+        return [`${v} = ${name(a[0])}.shape[${num(a[1])}];`];
+      case "load": {
+        const arr = tyOf(a[0]);
+        if (arr.k !== "arr") return refuse("a load from a non-array");
+        const p = place(a[0], a.slice(1));
+        return [`${v} = ${arr.el.rep === "bool" ? `${name(a[0])}.data[${p}] !== 0` : `${name(a[0])}.data[${p}]`};`];
+      }
+      case "store": {
+        const arr = tyOf(a[0]), val = a[a.length - 1];
+        if (arr.k !== "arr") return refuse("a store into a non-array");
+        if (isU(val)) refuse("storing a union (phase C)");
+        const vt = members(val)[0], el = arr.el.rep;
+        const x = el === "bool"
+          ? (vt.rep === "bool" ? `(${name(val)} ? 1 : 0)` : refuse(`storing a ${tyKey(vt)} into a bool array`))
+          : el === "i64" && vt.rep === "f64" ? refuse("storing a float into an int64 array (NumPy's cast: phase C)") : num(val);
+        const p = place(a[0], a.slice(1, -1));
+        return [fresh.has(a[0].id) ? `${name(a[0])}.data[${p}] = ${x};` : `H.st(c, ${name(a[0])}.data, ${p}, ${x});`];
+      }
+      case "alloc": {
+        const t = tyOf(i);
+        if (t.k !== "arr") return refuse("an alloc of a non-array");
+        return [`${v} = H.alloc(${JSON.stringify(tyKey(t.el))}, [${a.map(num).join(", ")}]);`];
+      }
+      case "copy":
+        return [`${v} = H.copy(${name(a[0])});`];
+      case "reduce": {
+        const arr = tyOf(a[0]), how = String(i.imm);
+        if (arr.k !== "arr") return refuse("a reduction of a non-array");
+        if (how === "sum") return [`${v} = ${arr.el.rep === "f64" ? "H.sumF" : "H.sumI"}(${name(a[0])});`];
+        if (how === "mean" && arr.el.rep === "f64") return [`${v} = H.meanF(${name(a[0])});`];
+        return refuse(`np.${how} of an array of ${arr.el.rep} (phase C)`);
+      }
+      case "tuple":
+        if (a.some(isU)) refuse("a tuple holding a union (phase C)");
+        return [`${v} = [${a.map(name).join(", ")}];`];
+      case "item":
+        return [`${v} = ${name(a[0])}[${Number(i.imm)}];`];
+      case "shape": {
+        const t = tyOf(a[0]);
+        return [`${v} = ${t.k === "arr" ? `${name(a[0])}.shape.slice()` : "[]"};`];
+      }
+      case "bshape": {
+        const sh = (x: Value) => (tyOf(x).k === "arr" ? `${name(x)}.shape` : "[]");
+        return [`${v} = H.bshape(${sh(a[0])}, ${sh(a[1])});`];
+      }
+      default:
+        return refuse(`${i.op} in the JS backend (phase C)`);
+    }
+    // (the element's place: offset plus each in-range index times its stride)
+    function place(arr: Value, idx: Value[]): string {
+      const A = name(arr);
+      return [`${A}.offset`, ...idx.map((x, d) => `H.bx(${num(x)}, ${A}.shape[${d}]) * ${A}.strides[${d}]`)].join(" + ");
+    }
+  }
+
+  // an edge: the target's parameters assigned at once (each argument read before any parameter is written)
+  function edge(to: Block, args: Value[]): string[] {
+    const out: string[] = [];
+    const tmp = args.map((x, k) => `t${k}`);
+    if (args.length) {
+      out.push(`{ const ${args.map((x, k) => `${tmp[k]} = ${name(x)}`).join(", ")};`);
+      to.params.forEach((p, k) => {
+        if (isU(p)) out.push(`const ${tmp[k]}k = ${tag(args[k])};`);
+      });
+      to.params.forEach((p, k) => {
+        out.push(`${name(p)} = ${tmp[k]};`);
+        if (isU(p)) out.push(`${tagName(p)} = ${tmp[k]}k;`);
+      });
+      out.push("}");
+    }
+    out.push(`$b = ${to.id}; continue;`);
+    return out;
+  }
+
+  const lines: string[] = [];
+  const decl: string[] = [];
+  const init = (v: Value) => {
+    const t = v.ty!;
+    return t.k === "scalar" ? (t.rep === "bool" ? "false" : "0") : t.k === "union" ? (t.members[0].rep === "bool" ? "false" : "0") : "null";
+  };
+  for (const b of order) {
+    for (const p of b.params) {
+      decl.push(`${name(p)} = ${init(p)}`);
+      if (isU(p)) decl.push(`${tagName(p)} = ""`);
+    }
+    for (const i of b.insts) {
+      decl.push(`${name(i)} = ${init(i)}`);
+      if (isU(i)) decl.push(`${tagName(i)} = ""`);
+    }
+  }
+  const retU = fn.ret?.k === "union";
+  for (const b of order) {
+    lines.push(`case ${b.id}: {`);
+    if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
+    for (const i of b.insts) lines.push(...inst(i, b));
+    const t = b.term!;
+    if (t.k === "br") lines.push(...edge(t.to, t.args));
+    else if (t.k === "cbr") {
+      const cv = members(t.cond).every((m) => m.rep === "bool") ? name(t.cond) : `${num(t.cond)} !== 0`;
+      lines.push(`if (${cv}) {`, ...edge(t.then, t.thenArgs), "} else {", ...edge(t.else, t.elseArgs), "}");
+    } else if (t.k === "ret") {
+      if (t.value === null) lines.push("return null;");
+      else {
+        if (retU) lines.push(`c.rk = ${tag(t.value)};`);
+        lines.push(`return ${name(t.value)};`);
+      }
+    } else lines.push(`H.bail(${JSON.stringify(t.reason)});`);
+    lines.push("}");
+  }
+  const params = fn.params.map(name);
+  const fname = fn.name.replace(/[^A-Za-z0-9_$]/g, "_");
+  const src = [
+    `return function ${fname}$jit(c${params.map((p) => `, ${p}`).join("")}) {`,
+    ...(decl.length ? [`let ${decl.join(", ")};`] : []),
+    `let $b = ${fn.entry.id};`,
+    "for (;;) switch ($b) {",
+    ...lines,
+    `default: H.bail("no block " + $b);`,
+    "}",
+    "};",
+  ].join("\n");
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval
+  const run = new Function("H", "INTR", "K", src)(H, INTR, K);
+  return { fn, src, run };
+}
+
+/** The outcome of a compiled call: its value boxed for the interpreter, or the deopt's reason (the call undone). */
+export type Outcome = { ok: true; value: any } | { ok: false; why: string };
+
+/**
+ * Calls `comp` with interpreter values `args`, of the types its parameters were specialised to: unboxed, run, the
+ * result boxed.  On a deopt, or any exception other than the interrupt, the call is rolled back and the reason
+ * returned: the caller runs the interpreter (src/jit's dispatcher, phase C).
+ */
+export function invoke(comp: Compiled, args: any[]): Outcome {
+  const c = newCtx();
+  try {
+    const xs = comp.fn.params.map((p, k) => unbox(tyKey(p.ty!), args[k]));
+    const r = comp.run(c, ...xs);
+    return { ok: true, value: box(comp.fn.ret!, r, c.rk) };
+  } catch (e) {
+    if (c.intr) throw e;
+    rollback(c);
+    const why = e instanceof Deopt ? e.why : `exception: ${e instanceof Error ? e.message : Obj.isinstance(e, Obj.T.BaseException) ? Obj.typeName(e) : String(e)}`;
+    return { ok: false, why };
+  }
+}

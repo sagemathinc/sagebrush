@@ -1,0 +1,364 @@
+// The JIT's runtime (design/jit.md §2.1, §3.2, §3.4): what code made by src/jit/emit-js.ts calls.  A call's context
+// (the store log, the random generators' snapshots, the union return's tag), deopt and rollback, the interrupt poll,
+// the checked scalar operations, and boxing between the interpreter's values and the IR's types.
+//
+// The rule is the njit prototype's (#4191): whatever compiled code cannot answer exactly as the interpreter would,
+// it does not answer.  It deopts: the call is undone (every store into an array the call did not make put back, in
+// reverse; each random generator it drew from put back as it was before the first draw) and run again in the
+// interpreter, which answers, raises or warns as it always does.  A Stop (KeyboardInterrupt) is passed on as it is.
+// Ported from the prototype's src/njit.ts (this repository's own code), keyed by the IR's types.
+
+import { R } from "../runtime/index";
+import * as Obj from "../runtime/object";
+import * as O from "../runtime/ops";
+import { NDArray, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
+import { glibcPow } from "../runtime/libm";
+import { INTR } from "../runtime/interrupt";
+import { type ScalarTy, type Ty, tyKey } from "./ir";
+
+const NS = jitSupport(), D = NS.D;
+export const SAFE = 9007199254740991;
+
+// ------------------------------------------------------------------ deopt and rollback
+
+/** Thrown by compiled code to deopt; `why` is recorded for the compile report. */
+export class Deopt {
+  constructor(readonly why: string) {}
+}
+export function bail(why: string): never {
+  throw new Deopt(why);
+}
+
+/** A random generator's state, as the prototype snapshots MT19937 (key, position, the cached Gaussian). */
+interface Gen { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number }
+
+/**
+ * One call's context, shared by every compiled function the call reaches (design/jit.md §3.2: rollback spans the
+ * compiled call tree, so a callee's stores and draws are undone with its caller's).
+ */
+export interface Ctx {
+  /** (array data, index, old value) triples: stores into arrays the call did not make. */
+  log: any[] | null;
+  /** Past the log's bound: each such array's data as it was then. */
+  snaps: Map<any, any> | null;
+  /** Each random generator drawn from, with its state before the first draw. */
+  gens: Map<Gen, { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number }> | null;
+  /** Set while the interrupt is raised, so that it passes on, not rolled back. */
+  intr: boolean;
+  /** The tag (a type key) of a union-typed return value. */
+  rk: string;
+}
+export const newCtx = (): Ctx => ({ log: null, snaps: null, gens: null, intr: false, rk: "" });
+
+export function rollback(c: Ctx): void {
+  if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
+  const log = c.log;
+  if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) log[k][log[k + 1]] = log[k + 2];
+  if (c.gens !== null) {
+    for (const [g, s] of c.gens) {
+      g.key.set(s.key);
+      g.pos = s.pos;
+      g.hasGauss = s.hasGauss;
+      g.gauss = s.gauss;
+    }
+  }
+  c.log = c.snaps = c.gens = null;
+}
+
+/** The log's bound, in entries; past it each logged array is copied whole (`snaps`). */
+export const LOG_LIMIT = 65536;
+
+// ------------------------------------------------------------------ boxing
+
+/**
+ * An interpreter value's IR type, or null where compiled code does not take it.  The scalars and arrays the Python
+ * contract models (src/jit/contract-python.ts): int, float, bool; np.int64, np.float64, np.bool_; numpy.ndarray of
+ * float64, int64 or bool, rank 1-3, writable, numpy.ndarray itself (no subclass).  An int past 2^53 and a float NaN
+ * with a payload are not taken (null): the interpreter answers.
+ */
+export function typeOf(x: any): Ty | null {
+  switch (typeof x) {
+    case "number":
+      return Number.isInteger(x) ? PY_INT : PY_FLOAT;
+    case "boolean":
+      return PY_BOOL;
+    case "object": {
+      if (x === null) return null;
+      if (x instanceof NDArray) {
+        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
+        const nd = x.shape.length;
+        if (nd < 1 || nd > 3) return null;
+        const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
+        // (the layout is a hint to the code generator; loads and stores always use the strides)
+        return el === null ? null : { k: "arr", el, rank: nd as 1 | 2 | 3, layout: "C" };
+      }
+      if (x instanceof Obj.FloatBox) return x.nanBits === undefined ? PY_FLOAT : null;
+      const c = x.constructor;
+      if (c === undefined) return null;
+      if (c === O.f64Class()) {
+        if (!O.f64FastOk()) return null;
+        const v = x.$v;
+        return typeof v === "number" || (v instanceof Obj.FloatBox && v.nanBits === undefined) ? NP_FLOAT : null;
+      }
+      if (c === NS.scalarClass("int64")) return typeof x.$v === "number" ? NP_INT : null;
+      if (c === NS.scalarClass("bool")) return NP_BOOL;
+      return null;
+    }
+  }
+  return null;
+}
+const PY_INT: ScalarTy = { k: "scalar", rep: "int", box: "py" }, PY_FLOAT: ScalarTy = { k: "scalar", rep: "f64", box: "py" };
+const PY_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "py" };
+const NP_INT: ScalarTy = { k: "scalar", rep: "i64", box: "np" }, NP_FLOAT: ScalarTy = { k: "scalar", rep: "f64", box: "np" };
+const NP_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "np" };
+
+/**
+ * An interpreter value of the type keyed `k` (typeOf's) as compiled code holds it: a number, a boolean, an NDArray.
+ * A float NaN with a payload deopts (design/jit.md §2.1): compiled code would quiet it.
+ */
+export function unbox(k: string, x: any): any {
+  switch (k) {
+    case "int:py":
+      return typeof x === "number" ? x : bail("an int past 2**53");
+    case "f64:py":
+      if (typeof x === "number") return x;
+      if (x instanceof Obj.FloatBox && x.nanBits === undefined) return x.v;
+      return bail("a float NaN with a payload");
+    case "f64:np": {
+      const v = x.$v;
+      if (typeof v === "number") return v;
+      if (v instanceof Obj.FloatBox && v.nanBits === undefined) return v.v;
+      return bail("an np.float64 NaN with a payload");
+    }
+    case "i64:np":
+      return typeof x.$v === "number" ? x.$v : bail("an np.int64 past 2**53");
+    case "bool:py":
+      return x;
+    case "bool:np":
+      return O.truth(x);
+  }
+  return x;
+}
+
+/**
+ * A compiled value of type `t` as the interpreter holds it (design/jit.md §2.1, re-boxing at every exit): an int is
+ * never -0; a float is the runtime's (a FloatBox when integral or -0).  A union's value is boxed by its tag `k`.
+ */
+export function box(t: Ty, v: any, k = ""): any {
+  switch (t.k) {
+    case "scalar":
+      return boxScalar(tyKey(t), v);
+    case "union":
+      return boxScalar(k, v);
+    case "none":
+      return null;
+    case "tuple":
+      return Obj.tuple(t.els.map((e, i) => box(e, v[i])));
+    case "arr":
+      return v;
+  }
+  return bail(`returning a ${t.k}`);
+}
+function boxScalar(k: string, v: any): any {
+  switch (k) {
+    case "int:py":
+      return v + 0;
+    case "bool:py":
+      return v;
+    case "f64:py":
+      return O.mkfloat(v);
+    case "f64:np":
+      return O.f64Make(v);
+    case "i64:np":
+      return NS.scalar("int64", v + 0);
+    case "bool:np": {
+      const [tt, ff] = O.f64Bools();
+      return tt !== null ? (v ? tt : ff) : NS.scalar("bool", v ? 1 : 0);
+    }
+  }
+  return bail(`boxing a ${k}`);
+}
+
+// ------------------------------------------------------------------ what compiled code calls
+
+const fin = (r: number) => r - r === 0;
+const okNpPow = (x: number, y: number, r: number) =>
+  Number.isFinite(r) && !(x === 0 && y < 0) && (r === 0 ? x === 0 || y === 0 : Math.abs(r) >= 2 ** -1022);
+
+export const H = {
+  bail,
+  SAFE,
+  /** The interrupt poll's slow path: raises KeyboardInterrupt, passed on without rollback. */
+  intr(c: Ctx): void {
+    c.intr = true;
+    R.interrupted();
+    c.intr = false;
+  },
+  // Python ints: exact within ±(2^53-1); past it the interpreter answers (its BigInt)
+  ia(a: number, b: number): number {
+    const r = a + b;
+    return r > SAFE || r < -SAFE ? bail("int past 2**53") : r;
+  },
+  is(a: number, b: number): number {
+    const r = a - b;
+    return r > SAFE || r < -SAFE ? bail("int past 2**53") : r;
+  },
+  im(a: number, b: number): number {
+    const r = a * b;
+    return r > SAFE || r < -SAFE ? bail("int past 2**53") : r + 0;
+  },
+  /** An np.int64 result within ±(2^53-1) (NumPy's int64 storage here is a Float64Array: exact up to 2^53). */
+  safe(r: number): number {
+    return r > SAFE || r < -SAFE ? bail("int64 value past 2**53") : r + 0;
+  },
+  ifd(a: number, b: number): number {
+    return b === 0 ? bail("integer division by zero") : O.floordiv(a, b);
+  },
+  imod(a: number, b: number): number {
+    return b === 0 ? bail("integer modulo by zero") : O.mod(a, b);
+  },
+  ipow(a: number, b: number): number {
+    const r = O.pow(a, b);
+    return typeof r === "number" ? r + 0 : bail("int past 2**53");
+  },
+  /** ~x: -x - 1, exact. */
+  inv(a: number): number {
+    return H.ia(0 - a, -1);
+  },
+  // the bitwise operations on ints: JS's are 32-bit, so only operands within int32 are answered here
+  bit(op: string, a: number, b: number): number {
+    if ((a | 0) !== a || (b | 0) !== b) bail("a bitwise operation past 32 bits");
+    return op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+  },
+  shl(a: number, b: number): number {
+    if (b < 0) bail("a negative shift count");
+    if (a === 0) return 0;
+    return b > 53 ? bail("int past 2**53") : H.im(a, 2 ** b);
+  },
+  shr(a: number, b: number): number {
+    if (b < 0) bail("a negative shift count");
+    if (b > 53) return a < 0 ? -1 : 0;
+    return Math.floor(a / 2 ** b) + 0;
+  },
+  // Python floats
+  fdiv(a: number, b: number): number {
+    return b === 0 ? bail("float division by zero") : a / b;
+  },
+  ffd(a: number, b: number): number {
+    return b === 0 ? bail("float floor division by zero") : O.floatDivmod(a, b)[0];
+  },
+  fmod(a: number, b: number): number {
+    return b === 0 ? bail("float modulo by zero") : O.floatDivmod(a, b)[1];
+  },
+  /** float ** float, as the runtime's floatPow: what raises or is complex deopts. */
+  fpow(x: number, y: number): number {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) bail("a non-finite float power");
+    if (x === 0 && y < 0) bail("zero to a negative power");
+    if (x < 0 && !Number.isInteger(y)) bail("a complex power");
+    const r = glibcPow(x, y);
+    return Number.isFinite(r) ? r : bail("a float power out of range");
+  },
+  // np.float64 results: finite, as the runtime's fast path computes them; else the interpreter (its warnings)
+  F(r: number): number {
+    return fin(r) ? r : bail("np.float64 result not finite");
+  },
+  Fdiv(a: number, b: number): number {
+    return b === 0 ? bail("np.float64 division by zero") : H.F(a / b);
+  },
+  Ffd(a: number, b: number): number {
+    return b === 0 ? bail("np.float64 floor division by zero") : H.F(O.floatDivmod(a, b)[0]);
+  },
+  Fmod(a: number, b: number): number {
+    return b === 0 ? bail("np.float64 modulo by zero") : H.F(O.floatDivmod(a, b)[1]);
+  },
+  /** np.float64 ** np.float64, where the runtime's fast path answers without a warning. */
+  Fpow(x: number, y: number): number {
+    if (x !== x || y !== y || (x < 0 && !Number.isInteger(y))) bail("an np.float64 power that is NaN");
+    const r = glibcPow(x, y);
+    return okNpPow(x, y, r) ? r : bail("an np.float64 power the interpreter answers");
+  },
+  /** int(x) of a float: the truncation, finite and within ±(2^53-1). */
+  trunc(x: number): number {
+    if (!fin(x)) bail("int() of a non-finite float");
+    const r = Math.trunc(x);
+    return r > SAFE || r < -SAFE ? bail("int past 2**53") : r + 0;
+  },
+  floor(x: number): number {
+    return H.trunc(Math.floor(x));
+  },
+  ceil(x: number): number {
+    return H.trunc(Math.ceil(x));
+  },
+  sqrt(x: number): number {
+    return x >= 0 ? Math.sqrt(x) : bail("sqrt of a negative number or NaN");
+  },
+  /** A 0-based index within [0, n): the lowering has applied its language's base and wrapping. */
+  bx(i: number, n: number): number {
+    return i >= 0 && i < n ? i : bail("index out of range");
+  },
+  /** A store into an array the call did not make: logged, so a deopt puts it back. */
+  st(c: Ctx, d: any, k: number, v: number): void {
+    const snaps = c.snaps;
+    if (snaps !== null) {
+      if (!snaps.has(d)) snaps.set(d, d.slice());
+      d[k] = v;
+      return;
+    }
+    const log = (c.log ??= []);
+    log.push(d, k, d[k]);
+    d[k] = v;
+    // (a long log: each array it names copied as it is now, and no more entries; a deopt puts the copies back, then
+    //  the log's older values)
+    if (log.length >= 3 * LOG_LIMIT) {
+      c.snaps = new Map();
+      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) c.snaps.set(log[i], log[i].slice());
+    }
+  },
+  /** A random generator about to be drawn from: its state kept the first time in this call. */
+  gen(c: Ctx, g: Gen): Gen {
+    const gens = (c.gens ??= new Map());
+    if (!gens.has(g)) gens.set(g, { key: Uint32Array.from(g.key), pos: g.pos, hasGauss: g.hasGauss, gauss: g.gauss });
+    return g;
+  },
+  alloc(el: string, shape: number[]): NDArray {
+    for (const n of shape) if (!(Number.isInteger(n) && n >= 0)) bail("negative dimensions");
+    return empty(shape, el === "f64:np" ? D.float64 : el === "i64:np" ? D.int64 : D.bool);
+  },
+  copy(a: NDArray): NDArray {
+    return ndCopy(a);
+  },
+  /** The shape two operands broadcast to (NumPy's rule), or a deopt where NumPy raises. */
+  bshape(a: number[], b: number[]): number[] {
+    const n = Math.max(a.length, b.length), out: number[] = [];
+    for (let k = 0; k < n; k++) {
+      const x = a[a.length - n + k] ?? 1, y = b[b.length - n + k] ?? 1;
+      if (x !== y && x !== 1 && y !== 1) bail("shapes that do not broadcast");
+      out.push(x === 1 ? y : x);
+    }
+    return out;
+  },
+  /** np.sum of a contiguous float64 array: the runtime's pairwise sum, in its order. */
+  sumF(a: NDArray): number {
+    if (!a.isC()) bail("a strided sum");
+    return NS.pairwise(a.data, a.offset, a.size, 1);
+  },
+  meanF(a: NDArray): number {
+    const n = a.size;
+    return n === 0 ? bail("mean of an empty array") : H.sumF(a) / n;
+  },
+  /** np.sum of an int64 or bool array, exact within ±(2^53-1). */
+  sumI(a: NDArray): number {
+    if (!a.isC()) bail("a strided sum");
+    const d = a.data, o = a.offset, n = a.size;
+    let r = 0;
+    for (let k = 0; k < n; k++) {
+      r += d[o + k];
+      if (r > SAFE || r < -SAFE) bail("int64 sum past 2**53");
+    }
+    return r + 0;
+  },
+};
+export type Helpers = typeof H;
+
+/** The interrupt word compiled code polls (design/jit.md §3.4): `if (INTR[0] & 17) H.intr(c)`, as src/emit.ts's. */
+export { INTR };
