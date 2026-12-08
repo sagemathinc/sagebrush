@@ -4435,6 +4435,11 @@ class Figure:
         self._subplotpars = pars
         try:
             for ax in self.axes:
+                # (a colorbar made with use_gridspec=False stays where it was made; its parent back in its own cell,
+                # as matplotlib's subplots_adjust puts it, whether or not the parameters changed)
+                for g in getattr(ax, "_cbs", None) or []:
+                    if g.get("frozen") is not None:
+                        g["released"] = True
                 cell = getattr(ax, "_grid_cell", None)
                 if cell is not None:
                     ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
@@ -5523,7 +5528,9 @@ class _ExtendTips(_Primitive):
             if self.extend not in ("both", end):
                 continue
             start = (end == "min") == rising
-            f = self.frac[0] if end == "min" else self.frac[1]
+            # (extendfrac's first length the start end's (bottom, left), its second the far end's, as matplotlib's
+            # locator reads them, whichever way the axis runs)
+            f = self.frac[0] if start else self.frac[1]
             base, tip = (0.0, -f) if start else (1.0, 1.0 + f)
             pts = [(0.0, base), (0.5, tip), (1.0, base)]
             if self.axis == "y":
@@ -5715,6 +5722,17 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         # (get_position reports matplotlib's make_axes geometry: the
         # arguments kept, and the parent's box before any colorbar)
         g = colorbar_geometry(kw)
+        from matplotlib._axes_geometry import _uses_grid as _grid_now
+        kept = getattr(parent, "_grid_cell", None)
+        if g["use_gridspec"] and getattr(parent, "_bounds", None) is not None and _grid_now(parent, False):
+            # (a grid parent moved with set_position: a gridspec colorbar puts it back in its grid, as matplotlib's
+            # make_axes_gridspec gives it a new subplot spec)
+            parent._rect, parent._bounds, parent._grid_cell = kept[0], None, None
+            parent.__dict__.pop("_bounds_cbs", None)
+            if kept[1]:
+                parent._opts["exact"] = kept[1]
+            else:
+                parent._opts.pop("exact", None)
         if not g["use_gridspec"]:
             # (use_gridspec=False: placed once, in the parent's box as it is now, as matplotlib's make_axes)
             from matplotlib._axes_geometry import position as _position
@@ -5766,12 +5784,22 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
     cb.extend = extend
-    cb._extendfrac = _extendfrac(kw.get("extendfrac"))
+    frac = _extendfrac(kw.get("extendfrac"))
+    if frac == "auto":
+        # (one boundary interval of the bar's interior: a contour set's bands, else its colormap's N entries)
+        if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
+            n = max(1, len(mappable.levels) - 1)
+        else:
+            cm = mappable.get_cmap() if hasattr(mappable, "get_cmap") else None
+            n = int(getattr(_cmap_object(cm or _default_cmap()), "N", 256) or 256)
+        frac = (1.0 / n, 1.0 / n)
+    cb._extendfrac = frac
     if g is None and extend != "neither":
         # (an explicit cax: shortened for its extensions too, as matplotlib's locator does)
-        cax._cb_extend = (extend, cb._long() == "y", _extendfrac(kw.get("extendfrac")))
+        cax._cb_extend = (extend, cb._long() == "y", frac)
     if g is not None:
         g["extend"] = extend
+        g["extendfrac"] = frac
     cb._add_extends()
     # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
     # sets its locator and formatter)

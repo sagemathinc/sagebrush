@@ -174,8 +174,9 @@ def extend_box(ax, pb, extend, vertical, frac=(0.05, 0.05)):
     if extend in (None, "neither"):
         return pb, 1
     lower, upper = extend_ends(ax, extend, vertical)
-    # (the start end's fraction the 'min' one's, unless the axis is inverted)
-    lo_f, hi_f = frac if not extend_inverted(ax, vertical) else frac[::-1]
+    # (extendfrac's first length at the start end (bottom, left), its second at the far end, whichever way the axis
+    # runs, as matplotlib's _ColorbarAxesLocator)
+    lo_f, hi_f = frac
     n = 1 + lo_f * lower + hi_f * upper
     if n == 1:
         return pb, n
@@ -212,7 +213,7 @@ def position(ax, original=False):
         if k is None and i < before:
             continue
         frozen = g.get("frozen")
-        if frozen is not None and (frozen.x0, frozen.y0, frozen.x1, frozen.y1) != (pb.x0, pb.y0, pb.x1, pb.y1):
+        if frozen is not None and g.get("released"):
             # (use_gridspec=False: the colorbar placed once, in the box it was made in, as matplotlib's make_axes;
             # the parent back in its own box when subplots_adjust moves it)
             if i == k:
@@ -279,8 +280,12 @@ def colorbar_geometry(kw):
 def _extendfrac(f):
     """(lower, upper): a colorbar's extendfrac, as fractions of its interior's length; 0.05 each by default (and for
     'auto', which matplotlib sizes from the boundaries: a continuous bar's default)"""
-    if f is None or isinstance(f, str):
+    if f is None:
         return (0.05, 0.05)
+    if isinstance(f, str):
+        # ('auto': one boundary interval, as matplotlib's for a continuous bar, its colormap's N boundaries: 1/256 of
+        # its interior; set by the colorbar from its mappable)
+        return "auto"
     try:
         lo, hi = f
     except TypeError:

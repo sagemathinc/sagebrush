@@ -24,3 +24,7 @@ fig, ax = plt.subplots(figsize=(4, 3)); cb = fig.colorbar(ax.imshow([[0,1,2],[3,
 fig, ax = plt.subplots(figsize=(4, 3)); cb = fig.colorbar(ax.imshow([[0,100],[100,0]]), aspect=3, fraction=.05); print("4", labels(fig, cb))
 fig, ax = plt.subplots(figsize=(4, 3)); im = ax.imshow(np.arange(8).reshape(8, 1)); c1 = fig.colorbar(im); c2 = fig.colorbar(im, panchor=False); print("5", boxes(fig, [ax, c1.ax, c2.ax]))
 fig, ax = plt.subplots(figsize=(4, 3)); cb = fig.colorbar(ax.imshow([[0,1,2],[3,4,5]]), extend="both", extendfrac=(.2,.4)); print("6", boxes(fig, [ax, cb.ax]))
+fig, ax = plt.subplots(figsize=(4, 3)); im = ax.imshow([[0,1,2],[3,4,5]], aspect="auto"); c1 = fig.colorbar(im); ax.set_position([.2,.2,.5,.5]); c2 = fig.colorbar(im); print("7", boxes(fig, [ax, c1.ax, c2.ax]))
+fig, ax = plt.subplots(figsize=(4, 3)); cb = fig.colorbar(ax.imshow([[0,1,2],[3,4,5]], aspect="auto"), use_gridspec=False); fig.subplots_adjust(left=.125, right=.9, bottom=.11, top=.88); print("8", boxes(fig, [ax, cb.ax]))
+fig, ax = plt.subplots(figsize=(4, 3)); cb = fig.colorbar(ax.imshow([[0,1,2],[3,4,5]]), extend="both", extendfrac=(.2,.4)); cb.ax.invert_yaxis(); print("9", boxes(fig, [ax, cb.ax]))
+fig, ax = plt.subplots(figsize=(4, 3)); cb = fig.colorbar(ax.imshow([[0,1,2],[3,4,5]]), extend="both", extendfrac="auto"); print("10", boxes(fig, [ax, cb.ax]))
