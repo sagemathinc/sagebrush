@@ -65,6 +65,29 @@ export function compile(source: string, filename: string, moduleName: string, ev
   }
 }
 
+/** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 runs a
+ * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input", at the end of the cell's
+ * last line that isn't blank, or at an unterminated string's start.  Null for any other error, which is the cell's
+ * as before: a block cut short by more code after it, or a statement wrong in itself (`x = 1 +`, `def f()`). */
+export function incompleteCell(e: PySyntaxError, src: string): PySyntaxError | null {
+  const lines = src.split("\n");
+  let last = lines.length;
+  while (last > 0 && lines[last - 1].trim() === "") last--;
+  if (last === 0) return null;
+  const at = (lineno: number, offset: number) => new PySyntaxError("incomplete input", e.filename, lineno, lines[lineno - 1] + "\n", offset, lineno, offset, "_IncompleteInputError");
+  const end = () => at(last, lines[last - 1].length + 1);
+  if (/^unterminated triple-quoted string literal/.test(e.msg)) return at(e.lineno, e.offset ?? 1);
+  if (/was never closed$/.test(e.msg) || /^unexpected EOF/.test(e.msg)) return end();
+  // (a block's header with nothing after it: the error is on the last line, past what it says)
+  if (/^expected an indented block/.test(e.msg)) {
+    const rest = e.lineno === last ? lines[last - 1].slice(Math.max(0, (e.offset ?? 1) - 1)) : e.lineno > last ? "" : null;
+    return rest !== null && rest.trim() === "" ? end() : null;
+  }
+  // (a decorator with nothing after it)
+  if (e.msg === "invalid syntax" && e.lineno >= last && /^\s*@/.test(lines[last - 1])) return end();
+  return null;
+}
+
 function syntaxError(e: PySyntaxError): any {
   const cls = (R.T as any)[e.type] ?? R.T.SyntaxError;
   // (CPython's args: (msg, (filename, lineno, offset, text, end_lineno, end_offset)))
@@ -393,7 +416,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError(e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
