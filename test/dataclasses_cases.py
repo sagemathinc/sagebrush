@@ -495,3 +495,15 @@ print("r3", scope3())
 def fg2(a: list[Missing], b: (lambda q: q)(Other)): pass
 a = get_annotations(fg2, format=Format.FORWARDREF)
 print("r4", a["a"].__args__[0].__forward_arg__, a["b"].__forward_arg__, get_annotations(fg2, format=Format.STRING))
+# ---- one closure variable's cell, also for an __annotate__ in a class body: repeated calls give equal references
+def scope5():
+    class CB:
+        def f(a: T): pass
+        b: T
+    r = call_annotate_function(CB.f.__annotate__, Format.FORWARDREF)["a"]
+    s = call_annotate_function(CB.f.__annotate__, Format.FORWARDREF)["a"]
+    u = call_annotate_function(CB.__annotate__, Format.FORWARDREF)["b"]
+    v = call_annotate_function(CB.__annotate__, Format.FORWARDREF)["b"]
+    T = int
+    return (r == s, len({r, s}), r.evaluate()), (u == v, len({u, v}), u.evaluate())
+print("r5", scope5())
