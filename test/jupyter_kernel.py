@@ -200,6 +200,17 @@ check("@interact: integer defaults past 2^53 that floats hold exactly shown digi
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so exact ran once with its default values: "
       "a=1152921504606846976, n=-1152921504606846976, r=(1152921504606846976, 1152921504606847232)]\n"
       "1152921504606846976 -1152921504606846976 (1152921504606846976, 1152921504606847232)\n", (r["status"], out))
+# (bounds past a float's range: the note and the run, the default exact (a long value cut at 60 characters))
+r, m = run(kc, "@interact\ndef huge(b=slider(0, 10^400, 1, 10^399)):\n    print(len(str(b)))")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: a slider past a float's range runs, its default exact", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so huge ran once with its default values: b=1" + "0" * 58 + "\u2026]\n400\n", (r["status"], out))
+# (a Control of the notebook's own: its conversion runs once, when the function runs, never for the note)
+r, m = run(kc, "from _interact import Control\nclass AuditSlider(Control):\n    def spec(self):\n        return dict(kind='slider', ints=True, value=3, min=0, max=10, step=1)\n"
+               "    def convert(self, v):\n        print('convert', v)\n        return v\n@interact\ndef audited(a=AuditSlider(3)):\n    print('body', a)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: a custom control's conversion runs once, after the note", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so audited ran once with its default values: a=3]\nconvert 3\nbody 3\n", (r["status"], out))
 # (past 12 values, the rest counted; a button there is not one of them)
 r, m = run(kc, "from _interact import button\ninteract(lambda **kw: None, **{**{'c%d' % i: True for i in range(12)}, 'go': button('Go'), 'c12': True})")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
