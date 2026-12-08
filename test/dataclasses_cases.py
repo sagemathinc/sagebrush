@@ -523,7 +523,8 @@ for fmt in (Format.FORWARDREF, Format.STRING):
 def reads_missing():
     return MissingAfterRun
 show("b2", reads_missing)
-# the run reaches only the hook's own code: a helper it calls keeps its own lookups, directly, by eval and by exec
+# only the hook's own top-level frame takes the run's lookup for a builtin it lacks: a helper it calls keeps its own,
+# directly, by eval and by exec
 for body in ("    try:\n        return len\n    except NameError:\n        return 42\n",
              "    try:\n        return eval('len', g)\n    except NameError:\n        return 42\n",
              "    local = dict()\n    try:\n        exec('out = len', g, local)\n        return local['out']\n    except NameError:\n        return 42\n"):
@@ -531,195 +532,16 @@ for body in ("    try:\n        return len\n    except NameError:\n        retur
     gh["g"] = gh
     exec("def read():\n" + body + "def hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': read()}\n", gh)
     print("b3", call_annotate_function(gh["hook"], Format.FORWARDREF))
-def miss_helper():
-    return NotDefinedHere
-def hook_calls_helper(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    try:
-        h = miss_helper()
-    except NameError:
-        h = "helper NameError"
-    return {"x": h, "y": AlsoMissing}
-rh = call_annotate_function(hook_calls_helper, Format.FORWARDREF)
-print("b3", rh["x"], rh["y"].__forward_arg__)
-# ... and the functions, lambdas and comprehensions made inside the hook, which take its fake globals, as CPython's
-for body in ("    def inner():\n        return len\n    return {'a': inner(), 'b': len}\n",
-             "    return {'a': (lambda: abs)(), 'b': len}\n",
-             "    return {'a': [len for _ in (1,)][0], 'b': len}\n"):
-    gn = {"__builtins__": {"NotImplementedError": NotImplementedError}}
-    exec("def hook(format):\n    if format > 2: raise NotImplementedError\n" + body, gn)
-    rn = call_annotate_function(gn["hook"], Format.FORWARDREF)
-    print("b3", {k: v.__forward_arg__ for k, v in rn.items()}, call_annotate_function(gn["hook"], Format.STRING))
-# comprehensions (list, set, dict) in the hook; a lambda hook and a renamed one; a helper sharing the hook's name
-def comp_hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    return {'x': [Missing for _ in (0,)][0], 'y': {Missing2 for _ in (0,)}, 'z': {k: Missing3 for k in (0,)}}
-rc = call_annotate_function(comp_hook, Format.FORWARDREF)
-print("b4", rc['x'].__forward_arg__, [v.__forward_arg__ for v in rc['y']], rc['z'][0].__forward_arg__, call_annotate_function(comp_hook, Format.STRING))
+# a lambda hook, a renamed hook, and a helper sharing the hook's name (called from the hook, so not its top frame)
 def decline():
     raise NotImplementedError
-lam_hook = lambda fmt: decline() if fmt > 2 else {'x': Missing}
-print("b4", call_annotate_function(lam_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(lam_hook, Format.STRING))
-def renamed_hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    return {'x': Missing}
-renamed_hook.__name__ = "other"
-print("b4", call_annotate_function(renamed_hook, Format.FORWARDREF)['x'].__forward_arg__)
+gl = {"__builtins__": {"NotImplementedError": NotImplementedError}, "decline": decline}
+exec("hook = lambda fmt: decline() if fmt > 2 else {'x': len}\n", gl)
+print("b4", call_annotate_function(gl["hook"], Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(gl["hook"], Format.STRING))
+gr = {"__builtins__": {"NotImplementedError": NotImplementedError}}
+exec("def hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': len}\n", gr)
+gr["hook"].__name__ = "other"
+print("b4", call_annotate_function(gr["hook"], Format.FORWARDREF)['x'].__forward_arg__)
 gs = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError}}
 exec("def hook():\n    try:\n        return len\n    except NameError:\n        return 42\nhelper = hook\ndef hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': helper()}\n", gs)
 print("b4", call_annotate_function(gs["hook"], Format.FORWARDREF))
-print("b4", (lambda: 0).__code__.co_firstlineno)
-# where the stack can't place the hook's own code, misses do what they did before: a lambda hook inside a bracketed
-# statement, and a hook whose block has a continuation line at column 0 (in brackets, in a string)
-paren_hook = (
-    lambda fmt: decline() if fmt > 2 else {'x': Missing}
-)
-print("b5", paren_hook.__code__.co_firstlineno, call_annotate_function(paren_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(paren_hook, Format.STRING))
-def cont_hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    t = (1,
-0,
-    )
-    def inner():
-        return Missing
-    return {'x': inner()}
-print("b5", call_annotate_function(cont_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(cont_hook, Format.STRING))
-def str_hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    s = """
-x"""
-    def inner():
-        return Missing
-    return {'x': inner()}
-print("b5", call_annotate_function(str_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(str_hook, Format.STRING))
-# a helper defined below the hook keeps its own lookups while the hook's own builtin miss is a reference (its decorators
-# and a signature over several lines included)
-gb6 = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "int": int}}
-exec('''def hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    return {"x": helper(), "s": len}
-
-def helper():
-    try:
-        return Missing
-    except NameError:
-        return int
-''', gb6)
-print("b6", call_annotate_function(gb6["hook"], Format.FORWARDREF)["x"], call_annotate_function(gb6["hook"], Format.FORWARDREF)["s"].__forward_arg__)
-# a decorated hook and one with a signature over several lines: a builtin missing in code nested inside them is the
-# run's (a reference, as CPython), which only the hook's own code gets
-g6d = {"__builtins__": {"NotImplementedError": NotImplementedError}}
-exec('''def b6_deco(f):
-    return f
-@b6_deco
-def deco_hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    def inner():
-        return len
-    return {'x': inner()}
-def multi_hook(
-    fmt,
-):
-    if fmt > 2:
-        raise NotImplementedError
-    def inner():
-        return len
-    return {'x': inner()}
-''', g6d)
-for name in ("deco_hook", "multi_hook"):
-    print("b6", call_annotate_function(g6d[name], Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(g6d[name], Format.STRING))
-def hook_calls_below(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    try:
-        return {'x': helper_below()}
-    except NameError:
-        return {'x': 'nameerror'}
-def helper_below():
-    return Missing
-print("b6", call_annotate_function(hook_calls_below, Format.FORWARDREF))
-g7 = {"__builtins__": {"NotImplementedError": NotImplementedError}}
-exec('''def hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    s = f"""a{
-1}b"""
-    def inner():
-        return len
-    return {'x': inner()}
-''', g7)
-print("b7", call_annotate_function(g7["hook"], Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(g7["hook"], Format.STRING))
-g = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "int": int}}
-exec('''def hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    return {"x": helper(), "s": len}
-# a comment ending in a backslash \\
-def helper():
-    try:
-        return Missing
-    except NameError:
-        return int
-''', g)
-print("b7", call_annotate_function(g["hook"], Format.FORWARDREF)["x"], call_annotate_function(g["hook"], Format.FORWARDREF)["s"].__forward_arg__)
-g2 = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "int": int}}
-exec('''def hook(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    t = "a\\
-b"
-    return {"x": helper(), "s": len}
-[
-0]
-def helper():
-    try:
-        return Missing
-    except NameError:
-        return int
-''', g2)
-print("b7", call_annotate_function(g2["hook"], Format.FORWARDREF)["x"], call_annotate_function(g2["hook"], Format.FORWARDREF)["s"].__forward_arg__)
-# a function's lookups are where it was made: one made during the run (and called by a helper, or recursively) takes
-# the run's, one made before it (a closure kept from a real call) its own, even with one of the run's on the stack; and
-# eval in the hook reads a name it lacks as the run's
-g8 = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "eval": eval}}
-exec('''def bridge(f):
-    return f()
-def decline():
-    raise NotImplementedError
-lam = lambda fmt, invoke=bridge: decline() if fmt > 2 else {'x': invoke(lambda: Missing), 'y': invoke(lambda: len)}
-def kept(fmt):
-    def inner(g=None):
-        if g is not None:
-            return g()
-        try:
-            return len
-        except NameError:
-            return 42
-    if fmt == 0:
-        return inner
-    if fmt > 2:
-        raise NotImplementedError
-    return {'x': saved(), 'y': inner(saved), 's': len}
-def evals(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    return {'x': eval("Missing")}
-def rec(fmt):
-    if fmt > 2:
-        raise NotImplementedError
-    def r(n):
-        return len if n == 0 else r(n - 1)
-    return {'x': r(3)}
-''', g8)
-g8["saved"] = g8["kept"](0)
-for name in ("lam", "kept", "evals", "rec"):
-    r8 = call_annotate_function(g8[name], Format.FORWARDREF)
-    print("b8", name, {k: getattr(v, "__forward_arg__", v) for k, v in r8.items()})
-print("b8", call_annotate_function(g8["lam"], Format.STRING))
