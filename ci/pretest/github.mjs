@@ -65,10 +65,12 @@ export function checkText(line, { shadow = false } = {}) {
   // (the shards' engine builds: their digests, hex only, as the controller checked them; two different ones made it red)
   const eng = Array.isArray(line?.engine_digests) ? line.engine_digests.filter((e) => Number.isInteger(e?.shard) && e.shard >= 0 && e.shard < 64) : [];
   if (eng.length) {
-    const hex = (d) => (/^[0-9a-f]{64}$/.test(String(d)) ? String(d).slice(0, 16) : "none");
-    const ds = new Set(eng.filter((e) => e.ok === true).map((e) => hex(e.digest)));
-    lines.push(ds.size === 1 && eng.every((e) => e.ok === true)
-      ? `- engine builds: ${eng.length} shards, one digest ${[...ds][0]}`
+    const full = (d) => (typeof d === "string" && /^[0-9a-f]{64}$/.test(d) ? d : null);
+    const hex = (d) => full(d)?.slice(0, 16) ?? "none";
+    // (compared whole: two digests that share their first 16 hex digits still differ)
+    const ds = new Set(eng.filter((e) => e.ok === true && full(e.digest)).map((e) => e.digest));
+    lines.push(ds.size === 1 && eng.every((e) => e.ok === true && full(e.digest))
+      ? `- engine builds: ${eng.length} shards, one digest ${hex([...ds][0])}`
       : `- engine builds: ${eng.map((e) => `shard ${e.shard} ${e.ok === true ? hex(e.digest) : "failed"}`).join(", ")}${ds.size > 1 ? " (differ: red)" : ""}`);
   }
   let room = SUMMARY_MAX - lines.join("\n").length;

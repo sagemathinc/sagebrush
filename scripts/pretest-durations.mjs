@@ -49,6 +49,25 @@ export function durations(runs, { window = WINDOW, now = () => new Date() } = {}
   };
 }
 
+// The window: the newest `window` successful runs whose job lists GitHub serves, read page by page (list(page) -> runs,
+// newest first) for as many pages as it takes (at most 10); a run whose job list fails three times (a 502) is passed
+// over for the next one and named in unread.  -> {runs, unread}
+export function readWindow({ list, jobs, retry = () => {}, window = WINDOW }) {
+  const runs = [], unread = [];
+  for (let page = 1; runs.length < window && page <= 10; page++) {
+    const got = list(page);
+    if (!got.length) break;
+    for (const w of got) {
+      if (runs.length >= window) break;
+      let js = null;
+      for (let t = 0; t < 3 && !js; t++) { try { js = jobs(w.id); } catch { if (t < 2) retry(); } }
+      if (js) runs.push({ id: w.id, created_at: w.created_at, jobs: js });
+      else unread.push(w.id);
+    }
+  }
+  return { runs, unread };
+}
+
 const gh = (path) => {
   const r = spawnSync("gh", ["api", "--paginate", path], { encoding: "utf8", maxBuffer: 256 << 20 });
   if (r.status !== 0) throw new Error(`gh api ${path}: ${r.stderr.trim()}`);
@@ -67,17 +86,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (!Number.isInteger(window) || window < 1 || window > 100) { console.error("--window is 1 to 100"); process.exit(2); }
   // (a run whose job list GitHub keeps failing to serve (a 502, three tries a few seconds apart) is passed over for the
   //  next one, and named in the file: the window is still the last WINDOW runs that could be read)
-  const list = JSON.parse(spawnSync("gh", ["api", `repos/${REPO}/actions/workflows/ci.yml/runs?status=success&per_page=${Math.min(100, window + 20)}`], { encoding: "utf8", maxBuffer: 64 << 20 }).stdout);
-  const runs = [], unread = [];
-  for (const w of list.workflow_runs) {
-    if (runs.length >= window) break;
-    let jobs = null;
-    for (let t = 0; t < 3 && !jobs; t++) {
-      try { jobs = gh(`repos/${REPO}/actions/runs/${w.id}/jobs?per_page=100&filter=latest`).flatMap((p) => p.jobs); } catch { spawnSync("sleep", ["5"]); }
-    }
-    if (jobs) runs.push({ id: w.id, created_at: w.created_at, jobs });
-    else unread.push(w.id);
-  }
+  const { runs, unread } = readWindow({
+    list: (page) => JSON.parse(spawnSync("gh", ["api", `repos/${REPO}/actions/workflows/ci.yml/runs?status=success&per_page=100&page=${page}`], { encoding: "utf8", maxBuffer: 64 << 20 }).stdout).workflow_runs ?? [],
+    jobs: (id) => gh(`repos/${REPO}/actions/runs/${id}/jobs?per_page=100&filter=latest`).flatMap((p) => p.jobs),
+    retry: () => spawnSync("sleep", ["5"]),
+    window,
+  });
+  // (a window GitHub couldn't fill is no window: nothing is written)
+  if (runs.length < window) { console.error(`only ${runs.length} of ${window} runs could be read (${unread.length} unreadable): durations.json left as it was`); process.exit(1); }
   const d = durations(runs, { window });
   d.window.unread = unread;
   writeFileSync(out, JSON.stringify(d, null, 1) + "\n");
