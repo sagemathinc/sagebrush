@@ -219,13 +219,13 @@ export function readResult(buf, { tree, shard }) {
     seconds[n] = Math.round(seconds[n] ?? 0);
   }
   // (the run itself failed, its cleanup or the restore of the engine, with no job failed: not a pass)
-  const jobTails = readTails(r.job_tails, shard);
+  const jobTails = readTails(r.job_tails, shard, new Set(Object.keys(jobs).filter((n) => jobs[n] === "fail")));
   return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
 }
 
 // The worker's failing jobs' tails (sec2's T2): believed only as an object of this shard's own units to arrays of strings,
 // within the bounds; each line redacted again; anything off-shape drops them all.  For runs.jsonl only, never posted
-export function readTails(t, shard) {
+export function readTails(t, shard, failed = null) {
   if (t == null) return null;
   if (typeof t !== "object" || Array.isArray(t)) return null;
   const units = Object.keys(t);
@@ -235,6 +235,9 @@ export function readTails(t, shard) {
   for (const u of units) {
     const lines = t[u];
     if (!Array.isArray(lines) || lines.length > TAIL_LINES || !lines.every((l) => typeof l === "string")) return null;
+    // (the bounds hold for what the worker sent, before redaction shrinks it; and a tail is for a failing unit only)
+    if (Buffer.byteLength(lines.join("\n")) > TAIL_JOB_MAX) return null;
+    if (failed && !failed.has(u)) return null;
     const red = lines.map(redactLine);
     const n = Buffer.byteLength(red.join("\n"));
     if (n > TAIL_JOB_MAX) return null;
@@ -362,23 +365,27 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     if (x.preempted) return out("infra", { why: "preempted" });
     if (x.timedOut && byBudget) return out("infra", { why: "run_budget" });
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
-    if (x.code == null) {
-      // (the exec died on a live VM: its heartbeat, fetched within HEARTBEAT_FETCH_MS and the budget, says whether it ran
-      //  out of memory; the VM is destroyed after, whatever the fetch did)
+    // (the worker's heartbeat, when its run ended without a usable result (an exec that died, a worker killed, a result
+    //  that's missing): fetched only before the budget's end, within HEARTBEAT_FETCH_MS and the budget; the VM is
+    //  destroyed after, whatever the fetch did)
+    const diag = async () => {
       let heartbeat = null;
-      try {
-        const hb = await untilDeadline(untilDeadline(vm.fetch(name, HEARTBEAT_NAME, HEARTBEAT_MAX), now() + HEARTBEAT_FETCH_MS, now, sleep), deadline, now, sleep);
-        if (hb !== LATE) heartbeat = readHeartbeat(hb);
-      } catch { /* (no heartbeat) */ }
-      return out("infra", { why: "exec", ...(heartbeat ? { heartbeat } : {}), ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) });
-    }
+      if (now() < deadline) {
+        try {
+          const hb = await untilDeadline(untilDeadline(vm.fetch(name, HEARTBEAT_NAME, HEARTBEAT_MAX), now() + HEARTBEAT_FETCH_MS, now, sleep), deadline, now, sleep);
+          if (hb !== LATE) heartbeat = readHeartbeat(hb);
+        } catch { /* (no heartbeat) */ }
+      }
+      return { ...(heartbeat ? { heartbeat } : {}), ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) };
+    };
+    if (x.code == null) return out("infra", { why: "exec", ...(await diag()) });
     if (now() >= deadline) return out("infra", { why: "run_budget" });
     const got = await untilDeadline(vm.fetch(name, RESULT_NAME, MAX_RESULT), deadline, now, sleep);
     if (got === LATE) return out("infra", { why: "run_budget" });
     // (a result that came in only past the budget isn't believed: the run had ended)
     if (now() > deadline) return out("infra", { why: "run_budget" });
     const res = readResult(got, { tree, shard: jobs });
-    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}) });
+    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}), ...(res.why === "no_result" ? await diag() : {}) });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
     const eng = res.engine ? { engine: res.engine } : {};
     const tails = res.jobTails ? { jobTails: res.jobTails, ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) } : {};

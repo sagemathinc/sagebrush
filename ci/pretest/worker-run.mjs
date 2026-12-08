@@ -49,24 +49,18 @@ export const DETAIL_MAX = 2048;
 export function redactLine(text) {
   let s = typeof text === "string" ? text.trim() : "";
   s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+  // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
+  //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
   return s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
-    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d))=\S*/gi, "$1=[redacted]")
-    .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*\S+(\s+\S+)?/gi, "$1: [redacted]")
+    .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("[^"]*"|'[^']*')/gi, "$1$2$1: \"[redacted]\"")
+    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))=\S*/gi, "$1=[redacted]")
+    .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
 }
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
 export function redact(text, max = DETAIL_MAX) {
   const last = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   return clip(redactLine(last), max);
-}
-// (the last 4 MB of a log: the tails are near its end)
-function readTail(path, max = 4 << 20) {
-  const fd = openSync(path, "r");
-  try {
-    const size = fstatSync(fd).size, n = Math.min(size, max), buf = Buffer.alloc(n);
-    readSync(fd, buf, 0, n, size - n);
-    return buf.toString("utf8");
-  } finally { closeSync(fd); }
 }
 // ---- a failing job's tail (sec2's D2 terms, T1-T3): the last TAIL_LINES lines of its own ci-local output, every line
 // redacted, at most TAIL_JOB_MAX bytes per job (oldest lines dropped first), TAIL_JOBS jobs and TAIL_ALL_MAX bytes in all;
@@ -77,32 +71,48 @@ export function boundTail(lines) {
   while (out.length && Buffer.byteLength(out.join("\n")) > TAIL_JOB_MAX) out = out.slice(1);
   return out;
 }
-// The run's output split into its jobs' sections (ci-local's "--- <job>[ combo]: <step>" headers), one per job run
-// (combination) in the order they ran, which is the report's order: -> [{name, key, lines}]
-export function sections(log) {
-  const out = [];
-  for (const line of String(log).split("\n")) {
-    const m = /^--- ([a-z0-9][a-z0-9-]*)((?: \{.*\})?): /.exec(line);
-    if (m) {
-      const key = m[1] + m[2];
-      if (!out.length || out.at(-1).key !== key) out.push({ name: m[1], key, lines: [] });
-    }
-    if (out.length) out.at(-1).lines.push(line);
-  }
-  return out;
-}
-// The failing entries' tails, by unit: entries are the report's jobs in order ({unit, ok}), matched to the sections in
-// order; into acc (unit -> lines), within the job and total bounds
-export function addTails(acc, log, entries) {
-  const secs = sections(log);
-  entries.forEach((e, i) => {
-    if (e.ok || e.unit == null || Object.keys(acc).length >= TAIL_JOBS || Object.hasOwn(acc, e.unit)) return;
-    const t = boundTail(secs[i]?.lines ?? []);
+// The failing job runs' kept lines (TAILER's file: [{name, index, lines}], in the order they failed) into acc (unit ->
+// lines), each under its own unit (unitOf: the job whole, or its combination's), within the job and total bounds
+export function addTails(acc, kept, units) {
+  for (const k of Array.isArray(kept) ? kept : []) {
+    if (Object.keys(acc).length >= TAIL_JOBS) break;
+    const unit = unitOf(units, String(k?.name), Number.isInteger(k?.index) ? k.index : null);
+    if (unit == null || Object.hasOwn(acc, unit) || !Array.isArray(k.lines)) continue;
+    const t = boundTail(k.lines.map(String));
     const used = Object.values(acc).reduce((n, l) => n + Buffer.byteLength(l.join("\n")), 0);
-    if (t.length && used + Buffer.byteLength(t.join("\n")) <= TAIL_ALL_MAX) acc[e.unit] = t;
-  });
+    if (t.length && used + Buffer.byteLength(t.join("\n")) <= TAIL_ALL_MAX) acc[unit] = t;
+  }
   return acc;
 }
+// Runs a command with its output passed straight through, and keeps, by ci-local's job markers, each failing job run's
+// last lines (at most `keep` lines each, `jobs` job runs), written as JSON to path when the command ends; its exit code
+// is the command's.  Nothing but the marked runs' own lines is kept: the summary after the last job isn't
+export const TAILER = `import collections, json, os, signal, subprocess, sys
+path, keep, jobs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+p = subprocess.Popen(sys.argv[4:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+for s in (signal.SIGTERM, signal.SIGHUP):
+    signal.signal(s, lambda n, f: p.send_signal(n))
+out, cur, buf = [], None, collections.deque(maxlen=keep)
+for raw in iter(p.stdout.readline, b""):
+    sys.stdout.buffer.write(raw)
+    sys.stdout.buffer.flush()
+    line = raw.decode("utf-8", "replace").rstrip("\\n")
+    if line.startswith("::ci-local-job:: "):
+        w = line.split()
+        if len(w) == 4 and w[1] == "start" and w[3].isdigit():
+            cur, buf = (w[2], int(w[3])), collections.deque(maxlen=keep)
+        elif len(w) == 5 and w[1] == "end" and cur == (w[2], int(w[3]) if w[3].isdigit() else None):
+            if w[4] == "fail" and len(out) < jobs:
+                out.append({"name": cur[0], "index": cur[1], "lines": list(buf)})
+            cur = None
+        continue
+    if cur is not None:
+        buf.append(line[:4096])
+code = p.wait()
+with open(path + ".tmp", "w") as f:
+    json.dump(out, f)
+os.replace(path + ".tmp", path)
+sys.exit(code if code >= 0 else 128 - code)`;
 // ---- the heartbeat (sec2's closed form): a detached sampler writes heartbeat.json beside the result every HEARTBEAT_MS,
 // integers only (unix seconds, MemAvailable and MemTotal kB, load x100, uptime s), the last HEARTBEAT_KEEP samples and the
 // lowest MemAvailable seen; it stops when worker-run is gone.  The controller fetches it when an exec dies.
@@ -391,11 +401,11 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
     rmSync(report, { force: true });
     const args = ["scripts/ci-local.py", "--only", onlyItems(group).join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
-    // (its output kept beside the clone, for the failing jobs' tails)
-    const logPath = join(a.dir, "..", `${basename(a.dir)}.ci-local.log`);
-    const lfd = openSync(logPath, "w", 0o600);
-    let r;
-    try { r = spawnSync("python3", args, { cwd: a.dir, env: { ...ENV, ...extra }, stdio: ["ignore", lfd, lfd] }); } finally { closeSync(lfd); }
+    // (run under TAILER: ci-local's output passes straight through, as before, and only the failing jobs' last lines are
+    //  kept, in memory, by its job markers; no log file)
+    const tailsPath = join(a.dir, "..", `${basename(a.dir)}.ci-local-tails.json`);
+    rmSync(tailsPath, { force: true });
+    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAIL_LINES), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
     log(`ci-local.py exited ${r.status ?? r.signal}`);
     let rep;
     try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }
@@ -407,7 +417,7 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     const entries = rep.jobs.map((j) => ({ unit: unitOf(group, String(j.name), Number.isInteger(j.index) ? j.index : null), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
     result.jobs.push(...entries.filter((e) => e.unit != null).map((e) => ({ name: e.unit, ok: e.ok, seconds: e.seconds })));
     if (entries.some((e) => !e.ok)) {
-      try { result.job_tails = addTails(result.job_tails ?? {}, readTail(logPath), entries); } catch { /* (no log: no tails) */ }
+      try { result.job_tails = addTails(result.job_tails ?? {}, JSON.parse(readFileSync(tailsPath, "utf8")), group); } catch { /* (none kept: no tails) */ }
     }
     // (a run that ended with a process it couldn't reap, or interrupted, stops the shard there, as one ci-local run
     //  does: the engine jobs' run isn't started on a machine in that state; its jobs are missing)
