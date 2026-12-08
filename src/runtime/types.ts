@@ -2979,8 +2979,30 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     return w !== undefined && O.eqBool(w, kv[1]);
   });
   if (kind !== 1) {
+    // (CPython's _PyDictView_Intersect: an exact set at least as large intersects with the view; another view larger
+    // than this one is walked against it instead; else the other operand is walked, each element kept that the view
+    // contains, found as the view's own containment finds it: a key by the dict's lookup (an unhashable one its
+    // "dict key" TypeError), an item only as a pair)
+    const has = (w: DictView, x: any): boolean => {
+      if (w.kind === 0) return dictGet(w.d, x) !== undefined;
+      if (!isinstance(x, T.tuple) || x.length !== 2) return false;
+      const got = dictGet(w.d, x[0]);
+      return got !== undefined && O.eqBool(got, x[1]);
+    };
+    const intersect = (v: DictView, other: any): any => {
+      const n = v.d.$m.size;
+      if (other instanceof O.PySet && typeOf(other) === T.set && n <= other.$d.$m.size) return callObj(getattr(other, "intersection"), [v]);
+      if (other instanceof DictView && other.kind !== 1 && other.d.$m.size > n) [v, other] = [other, v];
+      const result = O.newSet([]);
+      const it = O.iter(other);
+      for (let x = it.$next(); x !== DONE; x = it.$next()) if (has(v, x)) O.setAdd(result, x);
+      return result;
+    };
     for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
-      method(vt, op, (v: DictView, other: any) => O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+      method(vt, op, (v: DictView, other: any) => (f === "and" ? intersect(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f)));
+      // (the view on the right, as CPython's dictviews_or, _sub and _xor called with it second: a set of the left
+      // operand's elements, then the view's; & from the view's side, as dictviews_and swaps them)
+      method(vt, "__r" + op.slice(2), (v: DictView, other: any) => (f === "and" ? intersect(v, other) : O.setOp(O.newSet(other), O.newSet(O.dictIter(v.d, v.kind)), f)));
     }
     // (set-like comparisons, as CPython's dictview_richcompare: against a set, a frozenset or another keys or items
     // view only, else NotImplemented; the sizes first, then whether every element of the one is in the other)
