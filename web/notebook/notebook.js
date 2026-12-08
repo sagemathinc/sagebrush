@@ -2256,12 +2256,26 @@ export function createNotebook(root, opts = {}) {
     if (scale > 1) {
       const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
       const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" }[ext];
-      const size = type ? imageSizeOf(type, bytes) : null;
+      // (a size only for a picture whose bytes run to its format's end: a header alone, cut short, decodes to
+      //  nothing, so it keeps the plain form, as one that can't be shown)
+      const size = type && whole(type, bytes) ? imageSizeOf(type, bytes) : null;
       // (a JPEG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored height)
       const w = size && type === "image/jpeg" && jpegTurned(bytes) ? size.h : size?.w;
       if (w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(w / scale))}">`;
     }
     return `![image](attachment:${name})`;
+  }
+  // Whether a picture's bytes run to its format's end, read without decoding it: a PNG's IEND chunk, a JPEG's end of
+  // image (FF D9), a GIF's trailer (3B), each within the last bytes (a few left after it are allowed, as browsers
+  // allow them); a WebP's RIFF length all there.
+  function whole(type, b) {
+    const n = b.length, tail = (k) => b.subarray(Math.max(0, n - k));
+    const has = (t, seq) => { for (let i = 0; i + seq.length <= t.length; i++) if (seq.every((v, k) => t[i + k] === v)) return true; return false; };
+    if (type === "image/png") return has(tail(64), [0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+    if (type === "image/jpeg") return has(tail(64), [0xff, 0xd9]);
+    if (type === "image/gif") return tail(16).includes(0x3b);
+    if (type === "image/webp") return n >= 12 && (b[4] | (b[5] << 8) | (b[6] << 16)) + b[7] * 16777216 + 8 <= n;
+    return false;
   }
   // Whether a JPEG's EXIF orientation (APP1 "Exif", tag 0x0112) turns it a quarter turn (values 5 to 8), as browsers
   // draw it; false for none or anything that can't be read.

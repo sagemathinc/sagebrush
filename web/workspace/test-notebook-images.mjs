@@ -13,6 +13,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/workspace/test-notebook-images.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { startServe } from "../test-port.mjs";
 import { browser } from "../agents/a14-cases.mjs";
 
@@ -21,6 +22,19 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 800) : "")); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
+// (a w x h PNG, 1-bit grayscale, all black, whole: its rows deflated, so a large one is a few kilobytes; base64)
+function grayPng(w, h) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const v of buf) c = crcTable[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(4); head.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]), sum = Buffer.alloc(4); sum.writeUInt32BE(crc(body));
+    return Buffer.concat([head, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 1; ihdr[9] = 0;
+  const raw = Buffer.alloc(h * (1 + Math.ceil(w / 8)));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]).toString("base64");
+}
 
 let server;
 const sitePort = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -273,10 +287,22 @@ try {
   // (a 9000-pixel-wide PNG pasted at ratio 2: its width read from the header, never decoded: width 4500)
   await P.ev(`(Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true }), true)`);
   const at2w = await P.ev(`(() => { const c = ${NB}.addCell("Wide:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  // (every way the page could decode a picture, counted while the paste is made: createImageBitmap, an <img>'s
+  //  decode(), an <img>'s src set)
+  await P.ev(`(() => {
+    window.__decodes = 0;
+    const cib = window.createImageBitmap, dec = HTMLImageElement.prototype.decode, src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    window.__undecode = () => { window.createImageBitmap = cib; HTMLImageElement.prototype.decode = dec; Object.defineProperty(HTMLImageElement.prototype, "src", src); };
+    window.createImageBitmap = function (...a) { window.__decodes++; return cib.apply(this, a); };
+    HTMLImageElement.prototype.decode = function () { window.__decodes++; return dec.call(this); };
+    Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(v) { window.__decodes++; src.set.call(this, v); } });
+    return true;
+  })()`);
   await give(at2w, `[[Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAIygAAAACCAIAAAC61eC8AAAAVklEQVR4nO3OMQkAAAgAMKMYxWhGt4KfCIMFWHQlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMALcT4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFga1mGJlEkvntEAAAAASUVORK5CYII="), (c) => c.charCodeAt(0)), "wide.png", "image/png"]]`);
   await P.until(`/attachment:/.test(${NB}.cells()[${at2w}].ta.value)`, 10000).catch(() => {});
   const t2w = await P.ev(`${NB}.cells()[${at2w}].ta.value`);
-  ok(/width="4500">$/.test(t2w), "N2b: a 9000-pixel-wide paste at ratio 2: width 4500 from its header, not decoded", { t2w });
+  const decodes = await P.ev(`(() => { const n = window.__decodes; window.__undecode(); return n; })()`);
+  ok(/width="4500">$/.test(t2w) && decodes === 0, "N2b: a 9000-pixel-wide paste at ratio 2: width 4500 from its header, no picture decoded", { t2w, decodes });
   // (a 240x80 JPEG with EXIF orientation 6, shown a quarter turn round as 80x240, pasted at ratio 2: width 80 / 2 = 40;
   //  the same with a fill byte (FF) before its APP1 marker, then before its APP0 one, as JPEG allows)
   const TURNED_JPG = `Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCABQAPADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooorlPrQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q=="), (c) => c.charCodeAt(0))`;
@@ -288,6 +314,19 @@ try {
     const t2j = await P.ev(`${NB}.cells()[${at2j}].ta.value`);
     ok(/width="40">$/.test(t2j), `N2b: ${label} a JPEG turned by its EXIF orientation: the width as shown (80) over the ratio, 40`, { t2j });
   }
+  // (a PNG cut short after its header, pasted at ratio 2: it can't be shown, so the plain form, no width)
+  const at2c = await P.ev(`(() => { const c = ${NB}.addCell("Cut:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2c, `[[${PNG2X_JS}.subarray(0, 24), "cut.png", "image/png"]]`);
+  await P.until(`/attachment:/.test(${NB}.cells()[${at2c}].ta.value)`, 10000).catch(() => {});
+  const t2c = await P.ev(`${NB}.cells()[${at2c}].ta.value`);
+  ok(/^Cut:\n\n!\[image\]\(attachment:[0-9a-f]{24}\.png\)$/.test(t2c), "N2b: a PNG cut short after its header: the plain form, no width", { t2c });
+  // (two pastes, a 3800x3000 PNG then a 48x30 one, one right after the other: in the order pasted, 1900 then 24)
+  const at2o = await P.ev(`(() => { const c = ${NB}.addCell("Two:", null, false, "markdown"); return ${NB}.cells().indexOf(c); })()`);
+  await give(at2o, `[[Uint8Array.from(atob(${J(grayPng(3800, 3000))}), (c) => c.charCodeAt(0)), "big.png", "image/png"]]`);
+  await give(at2o, `[[Uint8Array.from(atob(${J(grayPng(48, 30))}), (c) => c.charCodeAt(0)), "small.png", "image/png"]]`);
+  await P.until(`(${NB}.cells()[${at2o}].ta.value.match(/attachment:/g) || []).length === 2`, 15000).catch(() => {});
+  const t2o = await P.ev(`${NB}.cells()[${at2o}].ta.value`);
+  ok(/width="1900">[\s\S]*width="24">$/.test(t2o), "N2b: two pastes, a large picture then a small one: in the order pasted (1900, then 24)", { t2o });
   await P.ev(`(delete window.devicePixelRatio, true)`);
 
   ok(P.errors.length === 0, "no page errors", P.errors);
