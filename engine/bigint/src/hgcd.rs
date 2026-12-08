@@ -276,30 +276,37 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     if neg {
         (cx, cy) = (-cx, -cy);
     }
-    let (cx, cy) = euclid_form(cx, cy, a, b, &g);
+    // a / g and b / g from M and the reduced pair: (a, b) = M (x, y), and
+    // x / g, y / g are small (below the cutoff) where a / g at full size
+    // is a division of the whole numbers
+    let gi = IBig::from(g.clone());
+    // (ended at (g, 0), a collapse: x / g = 1 with no division at full size)
+    let (xg, yg) = if y.is_zero() { (IBig::ONE, IBig::ZERO) } else { (IBig::from(x) / &gi, IBig::from(y) / &gi) };
+    let (ag, bg) = (mm(m11, &xg) + mm(m12, &yg), mm(m21, &xg) + mm(m22, &yg));
+    debug_assert!(mm(&ag, &gi) == IBig::from(a.clone()) && mm(&bg, &gi) == IBig::from(b.clone()));
+    let (cx, cy) = euclid_form(cx, cy, &ag, &bg);
     (g, cx, cy)
 }
 
-/// The Euclidean cofactors of a >= b > 0 (dashu's gcd_ext's): from any
-/// x a + y b = g, x reduced into (-b/2g, b/2g] and y moved with it.  The
-/// half-gcd's matrices are the Euclidean ones, so this leaves its result as
-/// it is; it pins the form down should a safeguard step (a plain division
-/// instead of a half-gcd matrix) ever leave a different but valid pair.
-fn euclid_form(x: IBig, y: IBig, a: &UBig, b: &UBig, g: &UBig) -> (IBig, IBig) {
-    let gi = IBig::from(g.clone());
-    let (bg, ag) = (IBig::from(b.clone()) / &gi, IBig::from(a.clone()) / &gi);
+/// The Euclidean cofactors of a >= b > 0 (dashu's gcd_ext's), given
+/// a / g and b / g: from any x a + y b = g, x reduced into (-b/2g, b/2g]
+/// and y moved with it.  The half-gcd's matrices are the Euclidean ones, so
+/// this leaves its result as it is; it pins the form down should a
+/// safeguard step (a plain division instead of a half-gcd matrix) ever
+/// leave a different but valid pair.
+fn euclid_form(x: IBig, y: IBig, ag: &IBig, bg: &IBig) -> (IBig, IBig) {
     if bg.is_zero() {
         return (x, y);
     }
-    let mut r = &x % &bg;
+    let mut r = &x % bg;
     if r < IBig::ZERO {
-        r += &bg;
+        r += bg;
     }
-    if (&r << 1usize) > bg {
-        r -= &bg;
+    if (&r << 1usize) > *bg {
+        r -= bg;
     }
-    let k = (&x - &r) / &bg;
-    (r, y + crate::dashu_impl::mul_ibig(&k, &ag))
+    let k = (&x - &r) / bg;
+    (r, y + crate::dashu_impl::mul_ibig(&k, ag))
 }
 
 #[cfg(test)]
@@ -419,7 +426,7 @@ mod tests {
                 for k in [1i64, -1, 7, -1000, 1 << 40] {
                     let k = IBig::from(k);
                     let (xs, ys) = (&x + &k * &bg, &y - &k * &ag);
-                    assert_eq!(euclid_form(xs, ys, &a, &b, &g), (x.clone(), y.clone()), "bits {bits}, k {k}");
+                    assert_eq!(euclid_form(xs, ys, &ag, &bg), (x.clone(), y.clone()), "bits {bits}, k {k}");
                 }
             }
         }
