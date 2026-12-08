@@ -595,6 +595,50 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
 }
 // (TESTS on #6430: the live dependencies pass the day's budget to pass(), from vm.capacity's dayUsdLeft)
 ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "the service's deps give pass() the day's budget left (vm.capacity's dayUsdLeft)");
+// (Codex on #6431 #1: a train runs alone: the PR runs in flight end before it starts, and none starts while it runs)
+{
+  const dT = mkdtempSync(join(tmpdir(), "pretest-lanes-tr-"));
+  try {
+    const ps = [pr(130), pr(131), pr(132)];
+    const order = [];
+    let releaseA;
+    let looks = 0;
+    const p = S.pass({ out: join(dT, "runs.jsonl"), max: 10, lanes: 3 }, {
+      list: async () => ps, get: async (k) => ps.find((x) => x.number === k),
+      measure: async (k) => { order.push(`start ${k}`); if (order.filter((x) => x.startsWith("start")).length === 1) await new Promise((r) => { releaseA = r; }); order.push(`end ${k}`); return true; },
+      trains: async () => (looks++ === 1 ? [{ id: "9", head: "c".repeat(40) }] : []),
+      guard: async () => true,
+      measureTrain: async () => { order.push("train start"); await new Promise((r) => setTimeout(r, 20)); order.push("train end"); },
+      log: () => {},
+    });
+    for (let k = 0; k < 40; k++) await new Promise((r) => setImmediate(r));
+    const beforeRelease = [...order];
+    releaseA?.();
+    await p;
+    const ts = order.indexOf("train start"), te = order.indexOf("train end");
+    const firstEnd = order.findIndex((x) => x.startsWith("end "));
+    ok(!beforeRelease.includes("train start") && ts > firstEnd && !order.slice(ts, te).some((x) => x.startsWith("start ")), `a train starts only after the PR run in flight ended, and no PR starts during it (${order.join(", ")})`);
+  } finally { rmSync(dT, { recursive: true, force: true }); }
+}
+// (#3: the budget is read again after the head refresh: a reserve that fell meanwhile keeps the third lane waiting)
+{
+  const dB = mkdtempSync(join(tmpdir(), "pretest-lanes-b3-"));
+  try {
+    const ps = [pr(140), pr(141), pr(142)];
+    let live = 0, peak = 0, gets = 0;
+    const gates = [];
+    const p = S.pass({ out: join(dB, "runs.jsonl"), max: 10, lanes: 3 }, {
+      list: async () => ps,
+      get: async (k) => { gets++; return ps.find((x) => x.number === k); },
+      budget: async () => (gets >= 3 ? 3 * S.RUN_RESERVE_USD - 0.05 : 3 * S.RUN_RESERVE_USD),
+      measure: () => new Promise((r) => { live++; peak = Math.max(peak, live); gates.push(() => { live--; r(true); }); }),
+      log: () => {},
+    });
+    for (let k = 0; k < 300; k++) { await new Promise((r) => setImmediate(r)); if (k === 100) gates.shift()?.(); if (k > 150 && k % 20 === 0) gates.shift()?.(); }
+    await p;
+    ok(peak === 2, `the reserve fell from 3.75 to 3.70 during the third head's refresh: never three at once (${peak})`);
+  } finally { rmSync(dB, { recursive: true, force: true }); }
+}
 // (Codex's final round on #6430: the last run in flight ends while the next lane's budget is read: no hang, it starts)
 {
   const dH = mkdtempSync(join(tmpdir(), "pretest-lanes-h-"));
@@ -704,7 +748,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
   const rs = await Promise.allSettled([step(20), step(5, true), step(1)]);
   ok(peak === 1 && rs[0].value === 20 && rs[1].status === "rejected" && rs[2].value === 1, `the lock runs one step at a time, and a failed one doesn't block the next (peak ${peak})`);
   const src = readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "controller.mjs"), "utf8");
-  ok(/await prep\(\(\) => preflight\(log\)\)/.test(src) && /const prepared = await prep\(async \(\) => \{\s*const \{ master, head \} = \(got = fetchPr/.test(src) && /planShards\(masterPlan\(/.test(src.slice(src.indexOf("const prepared"), src.indexOf("if (prepared == null)"))),
+  ok(/await prep\(\(\) => preflight\(log\)\)/.test(src) && /const prepared = await prep\(async \(\) => \{\s*if \(typeof a\.prep === "function"\) \{\s*const r = await prepareInThread\(/.test(src) && /planShards\(masterPlan\(/.test(src.slice(src.indexOf("const prepared"), src.indexOf("if (prepared == null)"))),
     "the controller's preflight and each PR's fetch, merge and plan run under the lanes' lock");
   const ssrc = readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8");
   ok(/measureTrain: \(t\) => prep\(\(\) => marked\(/.test(ssrc), "... and a train whole");
