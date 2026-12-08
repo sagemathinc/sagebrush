@@ -33,6 +33,23 @@ const CMP: Record<string, string> = {
   Eq: "==", NotEq: "!=", Lt: "<", LtE: "<=", Gt: ">", GtE: ">=", Is: "is", IsNot: "is not", In: "in", NotIn: "not in",
 };
 
+/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval"): any {
+  try {
+    return pyparse(source, mode, {});
+  } catch (e) {
+    if (e instanceof PegenError) {
+      const i = e.info;
+      // (the line's text with its newline only if the source has one after it, as CPython's for a str source)
+      const lines = source.split("\n");
+      let text: string = i.text ?? lines[i.lineno - 1] ?? "";
+      if (i.lineno === lines.length && text === lines[i.lineno - 1] + "\n") text = lines[i.lineno - 1];
+      throw new PySyntaxError(i.msg, filename, i.lineno, text, i.offset, i.end_lineno, i.end_offset, i.type);
+    }
+    throw e;
+  }
+}
+
 /** Parse `source` (mode "exec" or "eval") into the compiler's Module. */
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
