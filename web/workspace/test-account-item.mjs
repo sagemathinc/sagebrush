@@ -265,6 +265,52 @@ try {
   await enter();
   check(await until(`document.getElementById("kpanel").hidden`, 3000) && await ev(`!window.board.editing && window.board.grip === "k1"`), "…Enter on a panel's focused Close (a role=dialog panel in the board) presses it, not the note's editor", await ev(`[window.board.editing, document.getElementById("kpanel").hidden]`));
   await ev(`(document.getElementById("kpanel").remove(), 1)`);
+  const key = async (k, code, vk, modifiers = 0, text) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers, ...(type === "keyDown" && text ? { text } : {}) }); };
+  const count = () => ev(`window.sagebrush.board.snapshot().items.length`);
+  const clickK1 = async () => { const at = await ev(`(() => { const r = window.board.clientRect("k1"); return { x: r.left + r.width / 2, y: r.top + 10 }; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 }); await until(`window.board.grip === "k1"`, 2000); };
+  // (a bar's button that kept the focus after a note was clicked leaves the board its keys: Alt+Enter adds a note below)
+  await ev(`document.querySelector('#board [data-sbb="help"]').focus()`);
+  await clickK1();
+  const n0 = await count();
+  await key("Enter", "Enter", 13, 1);
+  check(await until(`window.sagebrush.board.snapshot().items.length === ${n0} + 1`, 3000), "…Help keeping the focus, a note selected: Alt+Enter adds a note below it", { n0, n: await count() });
+  await press("Escape", "Escape", 27);
+  await sleep(200);
+  await ev(`window.sagebrush.board.editing(false), 1`);
+  await ev(`window.sagebrush.board.editing(true), 1`);
+  await sleep(200);
+  await clickK1();
+  // (Find open: Escape in File closes File, Find stays)
+  await ev(`document.querySelector('#board [data-sbb="filebtn"]').focus()`);
+  await key("f", "KeyF", 70, 2);
+  await until(`!document.querySelector('#board [data-sbb="find"]').hidden`, 2000);
+  await ev(`document.querySelector('#board [data-sbb="filebtn"]').click()`);
+  await ev(`[...document.querySelectorAll('#board [data-sbb="filemenu"] button')].find((b) => b.getClientRects().length).focus()`);
+  await press("Escape", "Escape", 27);
+  check(await until(`document.querySelector('#board [data-sbb="filemenu"]').hidden && !document.querySelector('#board [data-sbb="find"]').hidden`, 2000), "…Find open: Escape in File closes File, Find stays", await ev(`[document.querySelector('#board [data-sbb="filemenu"]').hidden, document.querySelector('#board [data-sbb="find"]').hidden]`));
+  await ev(`(document.querySelector('#board [data-sbb="findq"]').focus(), 1)`);
+  await press("Escape", "Escape", 27);
+  await until(`document.querySelector('#board [data-sbb="find"]').hidden`, 2000);
+  // (a note's drawer open: Escape in the account's menu closes the menu, the drawer stays)
+  await clickK1();
+  await ev(`(document.querySelector('#board [data-sbb="filebtn"]').focus(), 1)`);
+  await key("o", "KeyO", 79, 0, "o");
+  const drawerOpen = `!!document.querySelector(".sbb-drawer") && !document.querySelector(".sbb-drawer").hidden`;
+  if (await until(drawerOpen, 3000)) {
+    await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+    await until(`document.activeElement?.textContent === "Account…"`, 2000);
+    await press("Escape", "Escape", 27);
+    check(await until(`document.querySelector(${J(B + " .sbacct-menu")})?.hidden !== false && ${drawerOpen}`, 2000), "…a drawer open: Escape in the account's menu closes the menu, the drawer stays", await ev(drawerOpen));
+    await ev(`(document.querySelector(".sbb-drawer-close")?.click(), 1)`);
+  } else check(false, "…O opens the selected note's drawer", await ev(`[window.board.grip, window.sagebrush.board.snapshot().page, !!document.querySelector(".sbb-drawer"), document.activeElement?.tagName, document.activeElement?.dataset?.sbb, !!document.querySelector("dialog[open]")]`));
+  // (View, page 1 of 2: Space on the focused ? presses it, the page stays)
+  await ev(`window.sagebrush.board.editing(false), 1`);
+  await sleep(200);
+  const p0 = await ev(`window.sagebrush.board.snapshot().page`);
+  await ev(`document.querySelector('#board [data-sbb="help"]').focus()`);
+  await key(" ", "Space", 32, 0, " ");
+  check(await until(`!!document.querySelector("#board [data-sbb=helpdlg]")?.open`, 3000) && await ev(`window.sagebrush.board.snapshot().page === ${p0}`), "…View: Space on the focused ? opens Help, the page stays", await ev(`[window.sagebrush.board.snapshot().page, !!document.querySelector("#board [data-sbb=helpdlg]")?.open]`));
+  await press("Escape", "Escape", 27);
   mode = "none";
   check(await load(base + "board/"), "the board page, a 404: loaded");
   check(await ev(`!(${shown(B)})`), "the board page, a 404: nothing");

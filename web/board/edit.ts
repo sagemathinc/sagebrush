@@ -32,11 +32,14 @@ export function menuKey(e: Event): boolean {
   if (opener?.parentElement?.querySelector(':scope > [role="menu"]:not([hidden]), :scope > .menu:not([hidden])')) return true;
   return e instanceof KeyboardEvent && (e.key === "Enter" || e.key === " ") && !!opener;
 }
-/** Whether a key is a focused control's own: Enter or Space on a button, link, select or menu item presses it, never
- * the selected note's editor (Submit's Close, say, closes its panel). */
+/** Whether a key is a focused control's own: plain Enter or Space on a button, link, select or menu item in a panel
+ * or menu (Submit's panel, say) presses it, never the selected note's editor (its Close closes the panel).  A bar's
+ * button that kept the focus after a note was clicked leaves the board its keys (Enter opens the note, Alt+Enter adds
+ * one below it), as before. */
 export function controlKey(e: KeyboardEvent): boolean {
   const t = e.target instanceof Element ? e.target : null;
-  return !!t && (e.key === "Enter" || e.key === " ") && !!t.closest('button, a[href], select, summary, [role="button"], [role="menuitem"]');
+  if (!t || (e.key !== "Enter" && e.key !== " ") || e.altKey || e.ctrlKey || e.metaKey) return false;
+  return !!t.closest('button, a[href], select, summary, [role="button"], [role="menuitem"]') && !!t.closest('[role="dialog"], dialog, [role="menu"], .menu');
 }
 export function find(doc: BoardDoc | BoardPage, id: string): Found | null {
   const walk = (list: DocNode[], parent: DocGroup | null): Found | null => {

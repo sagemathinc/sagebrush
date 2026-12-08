@@ -1414,6 +1414,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (the drawer's keys are its own: drawer.ts stops them; and with the focus in it, never the tour's, say; nor a
     //  menu's: PageDown or an arrow in the account's menu doesn't turn the page or step the tour)
     if (inDrawer() || menuKey(e)) return;
+    // (Space on a focused button, link or the like presses it, as a browser's own does: not the next step)
+    if (e.key === " " && e.target instanceof Element && e.target.closest('button, a[href], select, summary, [role="button"], [role="menuitem"]')) return;
     // (items selected in Edit: the arrow keys move them; in Edit, Space held pans)
     if (editor.hasSelection && e.key.startsWith("Arrow")) return;
     if (editor.on && e.key === " ") return;
@@ -1668,7 +1670,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   on(window, "keydown", (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !dr.isOpen || !mine() || e.defaultPrevented || editor.writing) return;
     // (an edge's panel, the toolbar's, an open menu or Find: theirs first)
-    if (document.querySelector(".board-editor, .board-toolbar-panel:not([hidden])") || root.querySelector(".menu:not([hidden]), [data-sbb=find]:not([hidden])")) return;
+    if (document.querySelector(".board-editor, .board-toolbar-panel:not([hidden])") || root.querySelector(".menu:not([hidden]), [role=menu]:not([hidden]), [data-sbb=find]:not([hidden])")) return;
     const t = e.target;
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && (t.isContentEditable || t.closest(".board-editing, .ip-bar")))) return;
     e.preventDefault();
@@ -2489,7 +2491,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       e.preventDefault();
       e.stopImmediatePropagation();
       openFind();
-    } else if (e.key === "Escape" && !findBar.hidden && mine() && (e.target === findQ || !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) && !board.editing && !root.querySelector("dialog[open]")) {
+    // (an open menu's Escape is the menu's: it closes first, Find stays)
+    } else if (e.key === "Escape" && !findBar.hidden && mine() && (e.target === findQ || !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) && !board.editing && !root.querySelector("dialog[open]") && !root.querySelector(".menu:not([hidden]), [role=menu]:not([hidden])")) {
       e.preventDefault();
       e.stopImmediatePropagation();
       closeFind();
