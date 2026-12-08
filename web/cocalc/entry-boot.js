@@ -97,9 +97,10 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     const store = path ? createStore({ files, session: ENTRY_WRITES ? session : readOnlyView(session), path }) : null;
     const bar = trustBar({ session, store, root, doc, path, onDownload, onSignedOut });
     if (store) {
-      await open(store, path);
-      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back)
-      session.on("reconnected", () => { if (store.state === "refused") Promise.resolve(open(store, path)).catch(() => {}); });
+      // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
+      try { await open(store, path); } catch (e) { if (!store.closed) throw e; return { files, session, store, bar }; }
+      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out)
+      session.on("reconnected", () => { if (store.state === "refused" && !store.closed) Promise.resolve(open(store, path)).catch(() => {}); });
     } else status("Open a notebook from CoCalc to see it here.");
     return { files, session, store, bar };
   } catch (e) {

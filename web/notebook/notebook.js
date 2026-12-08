@@ -2606,7 +2606,10 @@ export function createNotebook(root, opts = {}) {
   // only a later save of that same notebook that succeeds clears it, never another notebook's; saved() sends a left one
   // again, and rejects, naming it, while any is still failed; a left one stays counted (LIMIT-900-2))
   const failed = new Map();
+  // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
+  const discarded = new WeakSet();
   function saveFailed(mine, st, sent, json, seq, error) {
+    if (discarded.has(mine)) return;
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
     failed.set(mine, { st, sent, json, seq, error });
     outstanding.add(mine);
@@ -2617,6 +2620,7 @@ export function createNotebook(root, opts = {}) {
   // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
   // { refused, message }, passed to the page so that what it names and says is what happened)
   async function keepDetached(key, doc, theirs, why = null) {
+    if (discarded.has(key)) return;
     const what = why ? `couldn't be saved after it was closed here (${why.refused ? "refused" : "failed"}: ${why.message})` : "changed elsewhere after it was closed here";
     try {
       if (!detachedConflict) throw new Error(`${what}, and not kept`);
@@ -3480,6 +3484,9 @@ export function createNotebook(root, opts = {}) {
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
     get store() { return store; },
+    /** Forget every unsaved document, shown or left, and what its failed saves sent (a confirmed discard: signing out
+     *  of a CoCalc project): nothing of it is kept, sent again or asked about before leaving. */
+    discardUnsaved() { if (timer) { clearTimeout(timer); timer = null; } discarded.add(shown); for (const k of outstanding) discarded.add(k); failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard(); },
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
     setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = !!ro; guard(); },

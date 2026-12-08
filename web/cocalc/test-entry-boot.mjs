@@ -133,6 +133,38 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   ok(ENTRY_WRITES === false && e.store.state === "readOnly" && saved === "not saved: read-only here" && !w.project.calls.writeIfUnchanged, `M1: the store sees a read-only session; a save is refused as read-only (${saved}), nothing written`);
   e.store.close?.();
 }
+// the coordinator's narrow check at 899e9f23
+{
+  // (1) an edit refused as read-only, then Sign out: refused, the edit kept (still unsaved in the store), still signed in
+  const w = fakeWin();
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, open: async (store) => { await store.load(); } });
+  const edit = { name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "100+9" }] };
+  const refused = await e.store.save(edit).then(() => "saved", (x) => x.message);
+  await all(root).find((x) => x.textContent === "Sign out of Sagebrush").onclick();
+  const st = all(root).find((x) => x.className === "sb-trust-status").textContent;
+  ok(refused === "not saved: read-only here" && /^Not signed out: not everything is saved to CoCalc yet\. Nothing was cleared\./.test(st) && !e.session.lapsed && e.store.unsynced() && e.store.refusedDoc?.cells[0].code === "100+9" && !e.store.closed, `a refused edit, then Sign out: refused, the edit kept, still signed in (${st})`);
+  e.store.discardUnsaved();
+  ok(!e.store.unsynced(), "…and once discarded (chosen), it no longer counts as unsaved");
+  e.store.close();
+}
+{
+  // (2) Sign out while the file is still being read: the read, when it comes, is discarded; nothing attached, no check
+  // scheduled, nothing said over the bar's "signed out"
+  const w = fakeWin();
+  let release;
+  const connect = w.connect;
+  w.connect = (o) => { const c = connect(o); const read = c.read; c.read = (p) => new Promise((r) => (release = () => r(read(p)))); return c; };
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  let attached = null, store = null;
+  const done = finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, status: (t) => statuses.push(t), open: async (s) => { store = s; attached = await s.load(); } });
+  for (let i = 0; i < 50 && !release; i++) await settle();
+  await all(root).find((x) => x.textContent === "Sign out of Sagebrush").onclick();
+  const signed = all(root).find((x) => x.className === "sb-trust-status").textContent;
+  release();
+  const e = await done;
+  ok(/^Signed out of Sagebrush/.test(signed) && store?.closed && attached === null && statuses.length === 0 && e.bar && store.offs.length === 0 && store.timer === null, `signed out during the first read: the read discarded, nothing attached, no check scheduled, nothing said (${JSON.stringify({ signed: signed.slice(0, 40), attached, statuses })})`);
+}
 {
   // (3) the browser refusing storage: the fragment still goes first, and the session opens in this page's memory
   const w = fakeWin();
@@ -197,10 +229,10 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const start = src.indexOf("const ENTRY = startCocalcEntry();"), hashRead = src.indexOf("if (!pairLink() && !location.search && !location.hash)");
   ok(start > 0 && hashRead > start, "index.html starts the entry before the page first reads location.hash");
   ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
-  ok(/  if \(ENTRY\) \{[\s\S]{0,1200}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
+  ok(/  if \(ENTRY\) \{[\s\S]{0,2400}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
-  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[^}]*store\?\.close[\s\S]{0,200}replaceChildren\(\);\s*location\.reload\(\);/.test(src), "…after sign-out closes the store and removes the project's view, then loads the page again (a cancelled leave prompt shows nothing of it)");
+  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,300}nbHistory = null;[\s\S]{0,100}nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\)[\s\S]{0,300}replaceChildren\(\);\s*location\.reload\(\);/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, empties the model and removes the view, then loads the page again (a cancelled leave prompt keeps nothing of it)");
   ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
 }
 

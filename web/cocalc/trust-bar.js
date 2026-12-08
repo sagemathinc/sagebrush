@@ -176,6 +176,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (store?.unsynced()) throw unsaved();
       if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
       await session.signOut();
+      // (the notebook's store closed with the session: a read still out is discarded, never shown, no check scheduled)
+      try { store?.close?.(); } catch {}
     } catch (e) {
       if (!gone) {
         const why = e?.code === "UNSYNCED" ? "not everything is saved to CoCalc yet" : String(e?.message ?? e).slice(0, 300);

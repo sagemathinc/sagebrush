@@ -6223,7 +6223,14 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     //  no session, opens nothing and says so)
     let e = null;
     const signedOut = () => {
-      try { e?.store?.close?.(); } catch {}
+      // (the project's notebook gone from this page for good, the reload let go on or not: its store closed (the trust
+      //  bar closed it too, a read still out discarded), its unsaved edits (chosen to be discarded, or none) forgotten,
+      //  the model emptied, its history closed, then its view)
+      try { (e?.store ?? nb.store)?.close?.(); } catch {}
+      try { nbHistory?.close?.(); } catch {}
+      nbHistory = null;
+      try { nb.discardUnsaved(); nb.detach(); nb.load({ mode: nb.mode, cells: [] }); } catch {}
+      historyQueue = [];
       for (const el of document.querySelectorAll("main, #nbname, #saved")) el.style.display = "none";
       $("#cells").replaceChildren();
       location.reload();
