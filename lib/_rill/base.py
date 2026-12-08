@@ -12,10 +12,11 @@ Each builtin is called as f(session, call, args) with args a list of
 import math
 
 from . import collate, factors, fmt, frames, lists, mem
+from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .frames import data_frame, dim_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
-from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
+from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
@@ -1521,7 +1522,7 @@ def _preflight_options(call, plan):
     for name, _ in call.args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
-        if name not in SETTABLE_OPTIONS:
+        if option_refused(name):
             raise NotSupported("options(%s =)" % name)
 
 
@@ -1611,6 +1612,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "library":
+            from .library import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1990,6 +1993,21 @@ BUILTINS["all.equal"] = all_equal_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
+# (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
+library_ = _lazy("library", "library")
+require_ = _lazy("library", "require")
+suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
+BUILTINS["library"] = library_
+BUILTINS["require"] = require_
+BUILTINS["search"] = search
+BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
+FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
+                             "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
+FORMALS["require"] = Closure("package", "lib.loc", "quietly", "warn.conflicts", "character.only")
+FORMALS["search"] = Closure()
+FORMALS["suppressPackageStartupMessages"] = Closure("expr")
+PREFLIGHT["library"] = preflight_library
+PREFLIGHT["require"] = preflight_library
 BUILTINS["Im"] = Im_
 BUILTINS["is.null"] = is_null
 BUILTINS["is.na"] = is_na
