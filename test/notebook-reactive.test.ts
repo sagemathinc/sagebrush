@@ -1178,3 +1178,14 @@ test("the names a fix of a name must not make include each written name as Pytho
   assert.ok(r, "renamed");
   assert.match(r!.get("c2")!, /return x_4\n/);
 });
+
+test("the names a fix of a name must not make: a name with any connector punctuation (a fullwidth low line) is scanned whole (coordinator check of #6394)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const taken = mod.renameTaken([{ code: "def f(\uff58\uff3f\uff13): return 1\ndef g(x\u203f3): return 2" }]);
+  // (Python reads \uff58\uff3f\uff13 as x_3; x\u203f3 is a name of its own)
+  assert.ok(taken.has("x_3") && taken.has("x\u203f3"), JSON.stringify([...taken]));
+  const codes = ["x = 7", "x = 8", "def first(x_2): return x_2\ndef second(\uff58\uff3f\uff13): return x\nprint(second(99))"];
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", mod.renameTaken(codes.map((code) => ({ code, analysis: analyzeCell(code) }))), "python", "_");
+  assert.match(r!.get("c2")!, /return x_4\n/);
+});
