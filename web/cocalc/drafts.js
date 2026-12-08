@@ -136,6 +136,14 @@ export class Drafts {
     for (const key of await this.kv.keys(PREFIX)) await update(this.kv, key, (e) => (this.keep(e, placement) ? (kept++, undefined) : null));
     return kept;
   }
+  /** Sign out and discard (the trust bar, when the sign-in can't come back: no longer a collaborator, exam mode, an
+   *  archived project): every entry in this origin goes, unsaved drafts and unconfirmed copies included, after the
+   *  user chose it. Returns how many were deleted. */
+  async discardAll() {
+    let n = 0;
+    for (const key of await this.kv.keys(PREFIX)) { await this.kv.del(key); n++; }
+    return n;
+  }
 }
 
 // (f applied to the entry at `key` in one transaction when the storage can, as idbKv; else read then write)

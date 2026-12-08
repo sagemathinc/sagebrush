@@ -310,6 +310,44 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   ok(/Restore the project in CoCalc/.test(all(bar2.el).find((e) => e.className === "sb-trust-lapse").textContent), "an older Reconnect resolving never hides a newer archive warning");
 }
 
+// #5969: a sign-in that can't come back offers Download and a discarding sign-out, asked twice; it deletes everything
+{
+  const h = session();
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+  await kv.put(draftKey("p", "hw/a.ipynb", "t1") + "~recovery", { kind: "recovery", doc: { cells: [] }, savedSha: "y", savedAt: NOW, placementAtSave: "p1", placementChangedAt: null, confirmations: [] });
+  let downloads = 0, out = 0;
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal: async () => { h.calls.push("clearLocal"); }, root, doc, onDownload: () => downloads++, onSignedOut: () => out++ });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved"), download = byText(bar.el, "Download this notebook");
+  ok(discard.hidden && download.hidden, "no lapse: neither Download nor the discarding sign-out is offered");
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  ok(discard.hidden && download.hidden, "an ended sign-in (Reconnect can help): still not offered");
+  h.emit("authLapse", { reason: "NOT_COLLABORATOR" });
+  ok(!discard.hidden && !download.hidden, "no longer a collaborator: Download and the discarding sign-out are offered");
+  download.onclick();
+  ok(downloads === 1, "Download calls the page's download");
+  await discard.onclick();
+  ok(kv.m.size === 2 && !h.calls.includes("signOut") && /Click again/.test(discard.textContent), "the first click only asks again: nothing deleted, still signed in");
+  await discard.onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(kv.m.size === 0 && h.calls.join(",") === "clearLocal,signOut" && out === 1, `the second click: every draft and copy deleted (unconfirmed too), the history, then the session (${h.calls.join(",")})`);
+  ok(/notebooks kept only in this browser's own workspace stay on this computer/.test(st) && discard.hidden && download.hidden, "…and the bar says the local workspace stays, the buttons gone");
+}
+{
+  // (exam mode and an archived project offer it too; a reconnect disarms and hides it; no page download: not offered)
+  const h = session({ lapsed: true, lapseReason: "EXAM_MODE" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved"), download = byText(bar.el, "Download this notebook");
+  ok(!discard.hidden && download.hidden, "exam mode at start: the discarding sign-out offered; Download not, with no page download");
+  await discard.onclick();
+  h.emit("reconnected");
+  ok(discard.hidden && discard.textContent === "Sign out and discard what isn't saved" && !h.calls.includes("signOut"), "a reconnect hides it and takes back the first click");
+  h.emit("authLapse", { reason: "PROJECT_ARCHIVED" });
+  ok(!discard.hidden, "an archived project offers it");
+}
+
 await settle();
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
 process.exit(fails.length ? 1 : 0);
