@@ -1128,7 +1128,7 @@
   },
   "builtin:library": {
    "decision": "internal",
-   "why": "attaches a package from Rill's own registry (packages.py), or gives R's error for any other name; its package argument is read unevaluated, never run"
+   "why": "attaches a package from Rill's own registry (packages.py), or gives R's error for any other name; its package argument is read unevaluated, never run, and its other arguments are forced by the evaluator only when R forces them"
   },
   "builtin:require": {
    "decision": "internal",
@@ -1149,6 +1149,10 @@
   "import:collections": {
    "decision": "internal",
    "why": "ChainMap, the session's search path over its tables: no host effect"
+  },
+  "builtin:suppressPackageStartupMessages": {
+   "decision": "internal",
+   "why": "evaluates its expr, read unevaluated, with what attaching a package writes dropped: no host effect"
   }
  }
 }

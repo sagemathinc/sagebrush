@@ -1,0 +1,193 @@
+{
+ "cases": [
+  {
+   "id": "library-deep-recursion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-deep-recursion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "library-forwarded-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "require-forwarded-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "library-forwarded-dots-missing",
+   "status": 1,
+   "stderr": "Error in library(...) : there is no package called ‘nopkg’\nCalls: f -> library\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-library-function-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "library-logical-return-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "require-named-character-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "library-empty-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "library-missing-logical-return-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-empty-quietly-printed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-character-0",
+   "status": 0,
+   "stderr": "character(0)\nFailed with error:  ‘'package' must be of length 1’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-character-0-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "library-call-as-package",
+   "status": 1,
+   "stderr": "Error in library(f()) : there is no package called ‘f’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-call-with-arguments",
+   "status": 1,
+   "stderr": "Error in library(f(1)) : 'package' must be of length 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-true",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"there is no package called ‘TRUE’\"\n"
+  },
+  {
+   "id": "library-number",
+   "status": 1,
+   "stderr": "Error in library(1) : there is no package called ‘1’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-plain-quotes",
+   "status": 1,
+   "stderr": "Error in library(nopkg) : there is no package called 'nopkg'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-plain-quotes",
+   "status": 0,
+   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called 'nopkg'\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-plain-quotes-invalid",
+   "status": 0,
+   "stderr": "Loading required package: \nFailed with error:  'invalid package name'\n",
+   "stdout": ""
+  },
+  {
+   "id": "suppress-library-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "suppress-require-missing",
+   "status": 0,
+   "stderr": "Warning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "suppress-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "suppress-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "suppress-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "suppress-library-missing",
+   "status": 1,
+   "stderr": "Error in library(nopkg) : there is no package called ‘nopkg’\nCalls: suppressPackageStartupMessages -> withCallingHandlers -> library\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "suppress-stop",
+   "status": 1,
+   "stderr": "Error in withCallingHandlers(expr, packageStartupMessage = function(c) tryInvokeRestart(\"muffleMessage\")) : \n  x\nCalls: suppressPackageStartupMessages -> withCallingHandlers\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "suppress-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn withCallingHandlers(expr, packageStartupMessage = function(c) tryInvokeRestart(\"muffleMessage\")) :\n  NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "suppress-missing-expr",
+   "status": 1,
+   "stderr": "Error in suppressPackageStartupMessages() : \n  argument \"expr\" is missing, with no default\nCalls: suppressPackageStartupMessages -> withCallingHandlers\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-partial-match-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn library(stats, quiet = TRUE) :\n  partial argument match of 'quiet' to 'quietly'\n",
+   "stdout": "after\n"
+  },
+  {
+   "id": "require-partial-match-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn require(stats, char = FALSE) :\n  partial argument match of 'char' to 'character.only'\n",
+   "stdout": "[1] TRUE\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}
