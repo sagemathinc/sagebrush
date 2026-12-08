@@ -1,0 +1,155 @@
+z1 ['DEF_BUF_SIZE', 'DEF_MEM_LEVEL', 'Z_BEST_COMPRESSION', 'Z_BEST_SPEED', 'Z_BLOCK', 'Z_DEFAULT_COMPRESSION', 'Z_DEFAULT_STRATEGY', 'Z_FILTERED', 'Z_FINISH', 'Z_FIXED', 'Z_FULL_FLUSH', 'Z_HUFFMAN_ONLY', 'Z_NO_COMPRESSION', 'Z_NO_FLUSH', 'Z_PARTIAL_FLUSH', 'Z_RLE', 'Z_SYNC_FLUSH', 'Z_TREES']
+z1 2 3 4 0 8 16384
+z2 1f8b0800000000000403010300fcff616263c241243503000000 010300fcff616263
+z2 010000ffff 284861c570110100
+z3 9 -1 True
+z3 9 0 True
+z3 9 1 True
+z3 9 6 True
+z3 9 9 True
+z3 15 -1 True
+z3 15 0 True
+z3 15 1 True
+z3 15 6 True
+z3 15 9 True
+z3 -9 -1 True
+z3 -9 0 True
+z3 -9 1 True
+z3 -9 6 True
+z3 -9 9 True
+z3 -15 -1 True
+z3 -15 0 True
+z3 -15 1 True
+z3 -15 6 True
+z3 -15 9 True
+z3 25 -1 True
+z3 25 0 True
+z3 25 1 True
+z3 25 6 True
+z3 25 9 True
+z3 31 -1 True
+z3 31 0 True
+z3 31 1 True
+z3 31 6 True
+z3 31 9 True
+z4 error Bad compression level
+z4 error Bad compression level
+z4 error Bad compression level
+z5 (10,) ValueError Invalid initialization option
+z5 (-2,) ValueError Invalid initialization option
+z5 (6, 9) ValueError Invalid initialization option
+z5 (6, 8, 7) ValueError Invalid initialization option
+z5 (6, 8, 32) ValueError Invalid initialization option
+z5 (6, 8, 15, 0) ValueError Invalid initialization option
+z5 (6, 8, 15, 10) ValueError Invalid initialization option
+z5 (6, 8, 15, 8, 5) ValueError Invalid initialization option
+z6 7801000300fcff616263000000ffff010200fdff646505c801f0
+z6 000300fcff616263000000ffff010000ffff
+z6 1f8b0800000000000403010300fcff616263c241243503000000
+z7 True 1f8b0800000000000003
+z7 error Error -2 while compressing data: inconsistent stream state
+z7 error Error -2 while flushing: inconsistent stream state
+z8 -1 0 0
+z8 -1 1 0
+z8 -1 2 4
+z8 -1 3 4
+z8 -1 4 4
+z8 0 0 4
+z8 0 1 4
+z8 0 2 4
+z8 0 3 4
+z8 0 4 4
+z8 1 0 4
+z8 1 1 4
+z8 1 2 4
+z8 1 3 4
+z8 1 4 4
+z8 2 0 0
+z8 2 1 0
+z8 2 2 4
+z8 2 3 4
+z8 2 4 4
+z8 6 0 0
+z8 6 1 0
+z8 6 2 4
+z8 6 3 4
+z8 6 4 4
+z8 9 0 2
+z8 9 1 2
+z8 9 2 2
+z8 9 3 2
+z8 9 4 2
+z9 b'hello' False False
+z9 2 True False
+z9 473 True b'XYZ' False
+z9 EOFError End of stream already reached
+z9 True b''
+z10 100 False False
+z10 [100, 4000, False, 4000, False, 1900, False] True
+z12 10000 True b''
+z11 True True
+z11 True
+z9 b'gz' True
+b1 b'h' b'he' b'llo\n' b'wor' b'ld\nxyz' b''
+b2 4 bytearray(b'efcd') 2 bytearray(b'efcd')
+b2 7 bytearray(b'abcdefg')
+b3 ['l1\n', 'l2\n']
+b4 b'012' 3 1 b'12' True True False BytesIO
+b5 ValueError buffer size must be strictly positive
+b5 TypeError BufferedReader() missing required argument 'raw' (pos 1)
+b5 ValueError buffer size must be strictly positive
+b5 TypeError BufferedReader() takes at most 2 arguments (3 given)
+b6 ValueError read of closed file
+b6 ValueError peek of closed file
+b6 ValueError readinto of closed file
+b7 b'ab\n' b'cd' b'ef\n' b'g' b'' b''
+b7 b'ab\n' b''
+b7 b'xyxyxyxyxyxyxyxyxyxy\n' b'z' b''
+b7 TypeError argument should be integer or None, not 'float'
+b7 TypeError argument should be integer or None, not 'str'
+b7 b'a'
+b7 ValueError readline of closed file
+b7 [b'a\n', b'b\n', b'c'] []
+b7 [b'a\n', b'b\n']
+b7 b'01' b'23\n' 5 b'456' 8
+g1 0 0 1f8b08000000000004ff True 563
+g1 0 123456789 1f8b080015cd5b0704ff True 563
+g1 1 0 1f8b08000000000004ff True -
+g1 1 123456789 1f8b080015cd5b0704ff True -
+g1 6 0 1f8b08000000000000ff True -
+g1 6 123456789 1f8b080015cd5b0700ff True -
+g1 9 0 1f8b08000000000002ff True -
+g1 9 123456789 1f8b080015cd5b0702ff True -
+g2 1f8b08000000000004ff010300fcff616263c241243503000000
+g3 True b'tail'
+g3 b'' True
+g4 EOFError Compressed file ended before the end-of-stream marker was reached
+g4 EOFError Compressed file ended before the end-of-stream marker was reached
+g4 BadGzipFile Not a gzipped file (b'ga')
+g4 BadGzipFile Not a gzipped file (b'no')
+g4 BadGzipFile CRC check failed
+g4 BadGzipFile Incorrect length of data produced
+g5 True rb wb
+f1 11 6 wb data.txt True False
+f1 1f8b08080000000000ff646174612e74787400011100eeff616c7068610a626574610a67616d6d610a83bb9ead11000000
+f2 rb True True b'a' b'alpha\n' 6 [b'beta\n', b'gamma\n']
+f2 2 b'pha' 5 b'\nbet' 0
+f2 OSError [Errno 9] write() on read-only GzipFile object
+f3 ValueError I/O operation on closed file
+f4 True
+f5 12
+f5 'x,y\n' ['1,2\n', '3,4\n']
+f5 b'x,y\n1,2\n3,4\n' x.csv.gz rb
+f6 ['x,y\n', '1,2\n', '3,4\n', '5,6\r\n']
+f6 b'5,6\r\n'
+f7 ValueError Invalid mode: 'rbt'
+f7 ValueError Argument 'encoding' not supported in binary mode
+f7 ValueError invalid mode: 'qb'
+f7 TypeError filename must be a str or bytes object, or a file
+f7 FileExistsError
+f7 ValueError Invalid mode: 'zb'
+f7 ValueError Invalid initialization option
+f8 b'' b''
+f9 True 232
+f9 60 540
+f9 EOFError Compressed file ended before the end-of-stream marker was reached

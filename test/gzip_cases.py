@@ -1,0 +1,234 @@
+# gzip (CPython 3.14.10's, unchanged) over Sagebrush's zlib streaming objects (lib/_zlib_stream.py) and
+# io.BufferedReader (CPython's pure-Python one, in lib/_io_text.py): compared with CPython 3.14.10 line by line.
+# Sagebrush's deflate writes stored blocks, so compressed bytes are printed only at level 0 for streams of one block,
+# where they are CPython's exactly, and as headers; above level 0 the cases print what the bytes decompress to. The
+# streams read here that carry compressed blocks are CPython's own (level 9), as hex.
+import gzip
+import io
+import os
+import tempfile
+import zlib
+
+
+def show(tag, f):
+    try:
+        print(tag, f())
+    except Exception as e:
+        print(tag, type(e).__name__, e)
+
+
+# ---- zlib: the constants, compress() with a level and wbits, compressobj and its flush modes, _ZlibDecompressor
+print("z1", [n for n in dir(zlib) if n.startswith("Z_") or n.startswith("DEF_")])
+print("z1", zlib.Z_SYNC_FLUSH, zlib.Z_FULL_FLUSH, zlib.Z_FINISH, zlib.Z_NO_FLUSH, zlib.DEF_MEM_LEVEL, zlib.DEF_BUF_SIZE)
+data = b"hello world " * 40
+print("z2", zlib.compress(b"abc", 0, wbits=31).hex(), zlib.compress(b"abc", 0, -15).hex())
+print("z2", zlib.compress(b"", level=0, wbits=-9).hex(), zlib.compress(b"x" * 70000, 0, 31)[-8:].hex())
+for wbits in (9, 15, -9, -15, 25, 31):
+    for level in (-1, 0, 1, 6, 9):
+        show("z3 %d %d" % (wbits, level), lambda: zlib.decompress(zlib.compress(data, level, wbits), wbits) == data)
+show("z4", lambda: zlib.compress(b"x", wbits=99))
+show("z4", lambda: zlib.compress(b"x", 10))
+show("z4", lambda: zlib.compress(b"x", wbits=16))
+for args in ((10,), (-2,), (6, 9), (6, 8, 7), (6, 8, 32), (6, 8, 15, 0), (6, 8, 15, 10), (6, 8, 15, 8, 5)):
+    show("z5 %r" % (args,), lambda: zlib.compressobj(*args) and "ok")
+c = zlib.compressobj(0)
+print("z6", (c.compress(b"abc") + c.flush(zlib.Z_SYNC_FLUSH) + c.compress(b"de") + c.flush()).hex())
+c = zlib.compressobj(0, zlib.DEFLATED, -15)
+print("z6", (c.compress(b"abc") + c.flush(zlib.Z_FULL_FLUSH) + c.flush()).hex())
+c = zlib.compressobj(0, zlib.DEFLATED, 31)
+print("z6", (c.compress(b"abc") + c.flush(zlib.Z_NO_FLUSH) + c.flush()).hex())
+c = zlib.compressobj(6, zlib.DEFLATED, 31)
+s = c.compress(data[:100]) + c.flush(zlib.Z_SYNC_FLUSH) + c.compress(data[100:]) + c.flush()
+print("z7", zlib.decompress(s, 31) == data, s[:10].hex())
+show("z7", lambda: c.compress(b"x"))
+show("z7", lambda: c.flush())
+for level in (-1, 0, 1, 2, 6, 9):
+    for strategy in (0, 1, 2, 3, 4):
+        print("z8", level, strategy, zlib.compressobj(level, 8, 31, 8, strategy).flush()[8])
+cz = bytes.fromhex("78dacb48cdc9c95728cf2fca4951c818650f3b3600c4d8b361")
+d = zlib._ZlibDecompressor()
+print("z9", d.decompress(cz[:10], 5), d.needs_input, d.eof)
+print("z9", len(d.decompress(b"", -1)), d.needs_input, d.eof)
+print("z9", len(d.decompress(cz[10:] + b"XYZ")), d.eof, d.unused_data, d.needs_input)
+show("z9", lambda: d.decompress(b"x"))
+# (fed seven bytes at a time, and called with no input while it has more to give; at most 50 bytes a call)
+d = zlib._ZlibDecompressor(-15)
+raw = zlib.compress(data, 0, -15)
+out, calls = b"", 0
+while not d.eof:
+    if d.needs_input:
+        chunk, raw = raw[:7], raw[7:]
+    else:
+        chunk = b""
+    part = d.decompress(chunk, 50)
+    out += part
+    calls += 1
+    if len(part) > 50:
+        print("z9 over the bound")
+print("z9", out == data, d.unused_data)
+# (a stream taken whole whose output is bounded: no input left, more output to come, so needs_input is false until
+# the output is all given)
+ca = bytes.fromhex("78daedc1010d000000c2a0acef5fc21c6e40010000000000000000c0bf019fbbcde3")
+d = zlib._ZlibDecompressor()
+first = d.decompress(ca, 100)
+print("z10", len(first), d.needs_input, d.eof)
+rest = [len(first)]
+while not d.eof:
+    rest.append(len(d.decompress(b"", 4000)))
+    rest.append(d.needs_input)
+print("z10", rest, d.eof)
+# (fed one byte at a time when it asks for input, at most 100 bytes out a call: where zlib consumes a byte is its own,
+# so only the output and the end are compared)
+d = zlib._ZlibDecompressor()
+log, src = [], ca
+while not d.eof:
+    if d.needs_input:
+        part = d.decompress(src[:1], 100)
+        src = src[1:]
+    else:
+        part = d.decompress(b"", 100)
+    log.append(len(part))
+    if len(part) > 100:
+        print("z12 over the bound")
+print("z12", sum(log), d.eof, d.unused_data)
+# (past 65,535 bytes, more than one stored block: the blocks are split where Sagebrush's are, not zlib's, so only
+# what they decompress to is compared)
+big = zlib.compress(b"x" * 70000, 0, 31)
+print("z11", zlib.decompress(big, 31) == b"x" * 70000, gzip.decompress(big) == b"x" * 70000)
+c = zlib.compressobj(0)
+big = c.compress(b"y" * 140000) + c.compress(b"z") + c.flush()
+print("z11", zlib.decompress(big) == b"y" * 140000 + b"z")
+d = zlib._ZlibDecompressor(wbits=31)
+print("z9", d.decompress(zlib.compress(b"gz", 0, 31)), d.eof)
+
+# ---- io.BufferedReader over a raw stream that gives at most three bytes a call
+class Raw(io.RawIOBase):
+    def __init__(self, d):
+        self.d = d
+        self.p = 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        n = min(len(b), 3, len(self.d) - self.p)
+        b[:n] = self.d[self.p:self.p + n]
+        self.p += n
+        return n
+
+
+r = io.BufferedReader(Raw(b"hello\nworld\nxyz"), 4)
+print("b1", r.peek(1)[:1], r.read(2), r.readline(), r.read1(10), r.read(), r.read())
+r = io.BufferedReader(Raw(b"abcdef"))
+b = bytearray(4)
+print("b2", r.readinto(b), b, r.readinto1(b), b)
+r = io.BufferedReader(Raw(b"abcdefghij"), 2)
+b = bytearray(7)
+print("b2", r.readinto(b), b)
+print("b3", list(io.TextIOWrapper(io.BufferedReader(Raw(b"l1\nl2\n")), encoding="utf-8")))
+r = io.BufferedReader(io.BytesIO(b"0123456789"))
+print("b4", r.read(3), r.tell(), r.seek(1), r.read(2), r.seekable(), r.readable(), r.writable(), type(r.raw).__name__)
+show("b5", lambda: io.BufferedReader(Raw(b""), 0))
+show("b5", lambda: io.BufferedReader())
+show("b5", lambda: io.BufferedReader(io.BytesIO(), buffer_size=-1))
+show("b5", lambda: io.BufferedReader(io.BytesIO(), 1, 2))
+r = io.BufferedReader(io.BytesIO(b"x"))
+r.close()
+show("b6", lambda: r.read())
+show("b6", lambda: r.peek())
+show("b6", lambda: r.readinto(bytearray(1)))
+
+# (readline: C's, a line found in the buffer; sizes, None, types, closed, and readlines over it)
+r = io.BufferedReader(io.BytesIO(b"ab\ncdef\ng"))
+print("b7", r.readline(), r.readline(2), r.readline(-1), r.readline(None), r.readline(), r.readline())
+r = io.BufferedReader(io.BytesIO(b"ab\n"), 1)
+print("b7", r.readline(), r.readline(0))
+r = io.BufferedReader(io.BytesIO(b"xy" * 10 + b"\nz"), 3)
+print("b7", r.readline(), r.readline(5), r.read())
+for a in (1.5, "x", True):
+    show("b7", lambda: io.BufferedReader(io.BytesIO(b"ab\n")).readline(a))
+r = io.BufferedReader(io.BytesIO(b"x"))
+r.close()
+show("b7", lambda: r.readline())
+r = io.BufferedReader(io.BytesIO(b"a\nb\nc"))
+print("b7", list(r), r.readlines())
+r = io.BufferedReader(io.BytesIO(b"a\nb\nc"))
+print("b7", r.readlines(2))
+r = io.BufferedReader(io.BytesIO(b"0123\n456"))
+print("b7", r.read(2), r.readline(), r.tell(), r.readline(), r.tell())
+
+# ---- gzip: compress and decompress, headers, members, errors
+text = b"line one\nline two\n" * 30
+for level in (0, 1, 6, 9):
+    for mtime in (0, 123456789):
+        g = gzip.compress(text, level, mtime=mtime)
+        print("g1", level, mtime, g[:10].hex(), gzip.decompress(g) == text, len(g) if level == 0 else "-")
+print("g2", gzip.compress(b"abc", 0).hex())
+cg = bytes.fromhex("1f8b08000000000002ffcbc9cc4b55c8cf4be5ca01314acaf3218c519151112e00001ce67d1c020000")
+print("g3", gzip.decompress(cg) == text, gzip.decompress(cg + gzip.compress(b"tail", 0)) [-4:])
+print("g3", gzip.decompress(b""), gzip.decompress(cg + b"\x00" * 10) == text)
+show("g4", lambda: gzip.decompress(cg[:-3]))
+show("g4", lambda: gzip.decompress(b"\x1f\x8bXX"))
+show("g4", lambda: gzip.decompress(cg + b"garbage!"))
+show("g4", lambda: gzip.decompress(b"not gzip at all"))
+show("g4", lambda: gzip.decompress(cg[:-8] + b"\x00\x00\x00\x00" + cg[-4:]))
+show("g4", lambda: gzip.decompress(cg[:-4] + b"\x00\x00\x00\x00"))
+print("g5", issubclass(gzip.BadGzipFile, OSError), gzip.READ, gzip.WRITE)
+
+# ---- GzipFile over BytesIO and files: modes, text, lines, seeking, names
+buf = io.BytesIO()
+with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=0, mtime=0, filename="data.txt") as f:
+    print("f1", f.write(b"alpha\nbeta\n"), f.write(memoryview(b"gamma\n")), f.mode, f.name, f.writable(), f.readable())
+print("f1", buf.getvalue().hex())
+buf.seek(0)
+with gzip.GzipFile(fileobj=buf) as f:
+    print("f2", f.mode, f.readable(), f.seekable(), f.peek(1)[:1], f.readline(), f.tell(), list(f))
+    print("f2", f.seek(2), f.read(3), f.seek(0, io.SEEK_CUR), f.read1(4), f.mtime)
+    show("f2", lambda: f.write(b"x"))
+show("f3", lambda: f.read())
+buf.seek(0)
+with gzip.GzipFile(fileobj=io.BytesIO(buf.getvalue() + cg)) as f:
+    print("f4", f.read() == b"alpha\nbeta\ngamma\n" + text)
+d = tempfile.mkdtemp()
+p = os.path.join(d, "x.csv.gz")
+with gzip.open(p, "wt", encoding="utf-8") as f:
+    print("f5", f.write("x,y\n1,2\n3,4\n"))
+with gzip.open(p, "rt") as f:
+    print("f5", repr(f.readline()), [line for line in f])
+with gzip.open(p, "rb") as f:
+    print("f5", f.read(), os.path.basename(f.name), f.mode)
+with gzip.open(p, "at", encoding="utf-8", newline="") as f:
+    f.write("5,6\r\n")
+with gzip.open(p, "rt", newline="") as f:
+    print("f6", f.read().splitlines(True))
+with open(p, "rb") as raw:
+    with gzip.open(raw) as f:
+        print("f6", f.read()[-5:])
+show("f7", lambda: gzip.open(p, "rbt"))
+show("f7", lambda: gzip.open(p, "rb", encoding="utf-8"))
+show("f7", lambda: gzip.open(p, "q"))
+show("f7", lambda: gzip.open(123.5))
+try:
+    gzip.open(p, "xb")
+except OSError as e:
+    print("f7", type(e).__name__)  # (its message names the temporary path)
+show("f7", lambda: gzip.GzipFile(fileobj=io.BytesIO(), mode="z"))
+show("f7", lambda: gzip.GzipFile(fileobj=io.BytesIO(), mode="wb", compresslevel=12).write(b"x"))
+with gzip.open(p, "wb", compresslevel=0) as f:
+    f.write(b"")
+with gzip.open(p) as f:
+    print("f8", f.read(), f.read(1))
+os.remove(p)
+os.rmdir(d)
+# (CPython's level-9 stream read through GzipFile seven bytes at a time, and by lines)
+with gzip.GzipFile(fileobj=io.BytesIO(cg * 3)) as f:
+    parts = []
+    while True:
+        b = f.read(7)
+        if not b:
+            break
+        parts.append(b)
+    print("f9", b"".join(parts) == text * 3, len(parts))
+with gzip.GzipFile(fileobj=io.BytesIO(cg)) as f:
+    print("f9", sum(1 for _ in f), f.tell())
+show("f9", lambda: gzip.GzipFile(fileobj=io.BytesIO(cg[:-12])).read())
