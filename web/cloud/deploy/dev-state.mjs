@@ -21,7 +21,7 @@
 //     automation until a person clears it (gates.mjs haltOf): even with the prior version still live, a request that
 //     timed out may yet land, so "nothing deployed" is never claimed after an attempt.
 // A rollback restores the Worker's code and configuration only, never what the failed version wrote while it was live.
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -155,14 +155,31 @@ export async function prior({ decision, cf, fetchImpl }) {
       if (annotated && annotated !== version) diff.push(`the deployment carrying "${ad.message}" is ${annotated}, not the live ${version}`);
     }
   } else {
-    if (b.worker_version && b.worker_version !== version) diff.push(`version ${version}, the baseline's ${b.worker_version}`);
+    // (ack_version, this run's input only: a person vouches for one exact live version id, made by changing only the
+    // Worker's secrets or config by hand (a new version, the same code).  It stands in for the baseline's id only when
+    // it IS the live id, string for string, and DEV still serves the baseline's n with a stamp of the baseline's core
+    // and n; anything else still stops.  The deploy that follows is the new baseline)
+    const acked = decision.deploy.ack_version ?? null;
+    if (acked !== null) {
+      if (!UUID.test(acked)) diff.push(`ack_version isn't a full version id: ${JSON.stringify(acked)}`);
+      else if (acked !== version) diff.push(`ack_version ${acked} isn't the live version ${version}`);
+      if (!Number.isSafeInteger(b.n)) diff.push("ack_version needs the baseline's n, and the baseline has none");
+      if (!s.stamp) diff.push("ack_version needs DEV's stamp (/api/version), and DEV answers none");
+    } else if (b.worker_version && b.worker_version !== version) diff.push(`version ${version}, the baseline's ${b.worker_version}`);
     if (Number.isSafeInteger(b.n) && b.n !== s.served) diff.push(`served n${s.served}, the baseline's n${b.n}`);
     if (s.stamp && s.stamp.core !== b.core) diff.push(`stamp core ${s.stamp.core.slice(0, 8)}, the baseline's ${b.core.slice(0, 8)}`);
     if (s.stamp && Number.isSafeInteger(b.n) && s.stamp.n !== b.n) diff.push(`stamp n${s.stamp.n}, the baseline's n${b.n}`);
     if (b.stamp && !s.stamp) diff.push("no stamp, where the baseline had one");
+    if (acked !== null && !diff.length) {
+      const line = b.worker_version === version
+        ? `prior: the live version ${version} is acked by this run's ack_version and is the baseline's own: nothing differs; DEV serves the baseline's n${b.n}, stamp core ${b.core.slice(0, 8)} n${b.n}`
+        : `prior: the live version ${version} is acked by this run's ack_version in place of the baseline's ${b.worker_version ?? "(unrecorded)"}; only the version id differs: DEV serves the baseline's n${b.n}, stamp core ${b.core.slice(0, 8)} n${b.n}`;
+      console.log(line);
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+    }
   }
   if (diff.length) throw new Error(`stop: DEV isn't ${ad ? `run ${ad.run_id}'s adopted deploy` : "the baseline"} (${diff.join("; ")}): a person deployed in between, or the baseline is stale; this workflow never overwrites what it didn't make`);
-  return { version, served: s.served, stamp: s.stamp };
+  return { version, served: s.served, stamp: s.stamp, ...(decision.deploy.ack_version && !ad ? { acked_version: version } : {}) };
 }
 
 /** The version id this run's own `cf deploy` reported: its log's one "Current Version ID: <uuid>" line (the cf CLI prints
@@ -248,7 +265,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (cmd === "prior" && b) {
       const p = await prior({ decision: read(a), cf: cf() });
       writeFileSync(b, JSON.stringify(p) + "\n");
-      console.log(`prior: version ${p.version}, served n${p.served}, stamp ${p.stamp ? `core ${p.stamp.core.slice(0, 8)}` : "none"}: the baseline's`);
+      console.log(`prior: version ${p.version}, served n${p.served}, stamp ${p.stamp ? `core ${p.stamp.core.slice(0, 8)}` : "none"}: ${p.acked_version ? "acked by ack_version (the baseline's n and stamp)" : "the baseline's"}`);
     } else if (cmd === "after" && b) {
       let deployLog = "";
       try { deployLog = readFileSync(process.env.DEPLOY_LOG ?? "", "utf8"); } catch {}
