@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
+import { pretestVm } from "../ci/pretest/vm.mjs";
 
 let failed = 0;
 const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
@@ -245,6 +246,10 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     let since = null, pidAlone = null, arg = null;
     await S.marked(d6, async (st) => { arg = st; since = readFileSync(g, "utf8"); pidAlone = readFileSync(f, "utf8"); }, { pid: 4242, now: () => 1796700000999 });
     ok(arg === 1796700000999, "the measurement is given the run's start, the same moment busy-since holds (Codex on #6070 #1)");
+    let bArg = null;
+    await S.marked(d6, async (st, b) => { bArg = b; }, { pid: 4242, now: () => 1796700000999, steady: () => 5_000_000 });
+    ok(bArg === 5_000_000, "... and the same start on the budget's clock (Codex on #6305: the deadline's origin never passes through the wall clock)");
+    ok(/marked\(state, async \(started, budgetStart\) => .*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")) && /marked\(state, \(started, budgetStart\) => T\.measureTrain\(\{ [^}]*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "... passed on to a PR's run and a train's");
     ok(since === "1796700000\n" && pidAlone === "4242\n" && !existsSync(g), "busy-since holds the run's start in Unix seconds (busy the pid alone, as before), and is gone after it");
     threw = false;
     try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
@@ -372,6 +377,26 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   let threw = false;
   try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
   ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");
+  // (Codex on #6305, final round: after a PENDING delete, a 200 listing whose worker's zone carries Compute's own
+  //  UNREACHABLE warning (no top-level unreachables) proves nothing: no reap, no record. Through the real live())
+  {
+    const d9 = mkdtempSync(join(tmpdir(), "pretest-reap-unreach-"));
+    try {
+      // (two readings with the worker: the reap's own, and destroy's lookup of its zone; the confirmations after the
+      //  delete have the zone UNREACHABLE)
+      let lists = 0;
+      const inst = { name: "pretest-w-5161-mxckl5g0-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "5161-mxckl5g0" }, creationTimestamp: new Date(T0 - 3_600_000).toISOString() };
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: lists++ < 2 ? { items: { "zones/us-central1-b": { instances: [inst] } } } : { items: { "zones/us-central1-b": { warning: { code: "UNREACHABLE", message: "zone unreachable" } } } } };
+        if (method === "DELETE") return { status: 200, json: { status: "PENDING" } };
+        return { status: 404, json: {} };
+      };
+      const v9 = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d9, "k"), ledger: join(d9, "l.jsonl") });
+      const logs9 = [], recs9 = [];
+      const n9 = await S.reapOrphans(v9, { started: T0, log: (l) => logs9.push(l), record: (o) => recs9.push(o), sleep: async () => {} });
+      ok(n9.length === 0 && recs9.length === 0 && lists === 2 + S.REAP_CONFIRM_TRIES && logs9.some((l) => /couldn't be read to confirm/.test(l)), `a listing with the worker's zone UNREACHABLE confirms no reap: none counted, no record (${n9.length}, ${recs9.length})`);
+    } finally { rmSync(d9, { recursive: true, force: true }); }
+  }
 }
 
 // ---- the unit's start: an earlier marker removed, the reap before the first pass with the start time, and a failed

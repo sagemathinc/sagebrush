@@ -114,12 +114,15 @@ export async function metadataToken() {
 }
 
 /** The Compute API over fetch: (method, path, body?) -> { status, json }. */
-export function computeApi({ project, token = metadataToken } = {}) {
+// (before: the caller's last check, run after the token is fresh and before the request is sent (an insert's deadline:
+//  a refresh due at the call itself, after warm(), can't send it late: Codex on #6305); a throw sends nothing)
+export function computeApi({ project, token = metadataToken, now = Date.now } = {}) {
   const base = `https://compute.googleapis.com/compute/v1/projects/${project}`;
   let cached = null, at = 0;
-  const refresh = async () => { if (!cached || Date.now() - at > 30 * 60_000) { cached = await token(); at = Date.now(); } };
-  const call = async (method, path, body) => {
+  const refresh = async () => { if (!cached || now() - at > 30 * 60_000) { cached = await token(); at = now(); } };
+  const call = async (method, path, body, { before = null } = {}) => {
     await refresh();
+    before?.();
     const r = await fetch(base + path, { method, headers: { Authorization: `Bearer ${cached}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
     let json = null;
     try { json = await r.json(); } catch { json = null; }
@@ -140,11 +143,15 @@ export function pretestVm(opts = {}) {
   // (every API call bounded, whatever the transport does: a call that hangs is an "api" error, never a stuck controller)
   const rawApi = o.api ?? computeApi({ project: o.project });
   const apiMs = o.apiMs ?? 90_000;
-  const api = (method, path, body) => {
+  const bounded = (what, p) => {
     let t;
-    const late = new Promise((_, rej) => { t = setTimeout(() => rej(new VmError("api", `${method} timed out`)), apiMs); });
-    return Promise.race([rawApi(method, path, body), late]).finally(() => clearTimeout(t));
+    const late = new Promise((_, rej) => { t = setTimeout(() => rej(new VmError("api", `${what} timed out`)), apiMs); });
+    return Promise.race([p, late]).finally(() => clearTimeout(t));
   };
+  const api = (method, path, body, opts) => bounded(method, Promise.resolve().then(() => rawApi(method, path, body, opts)));
+  // (the token's warming under the same watchdog: a refresh that never settles is an "api" error, never a stuck
+  //  controller: Codex on #6305)
+  const warm = () => (typeof rawApi.warm === "function" ? bounded("token refresh", Promise.resolve().then(() => rawApi.warm())) : Promise.resolve());
   const spawn = o.spawn ?? nodeSpawn;
   const now = o.now ?? Date.now;
   const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -180,6 +187,9 @@ export function pretestVm(opts = {}) {
       //  that a VM is gone)
       if (Array.isArray(r.json.unreachables) && r.json.unreachables.length) throw new VmError("api", "list 200 with unreachable zones");
       if (r.json.items != null && (typeof r.json.items !== "object" || Array.isArray(r.json.items))) throw new VmError("api", "list 200 with items that aren't a map of zones");
+      // (a zone's own UNREACHABLE warning, with no top-level unreachables, is a part too: Compute's aggregated listing
+      //  reports a zone it couldn't reach that way: Codex on #6305)
+      for (const v of Object.values(r.json.items ?? {})) if (v?.warning?.code === "UNREACHABLE") throw new VmError("api", "list 200 with an unreachable zone");
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status, labels: { ...(i.labels ?? {}) }, created: Date.parse(i.creationTimestamp ?? "") });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -293,8 +303,9 @@ export function pretestVm(opts = {}) {
       let lastRefusal = "";
       for (const type of o.types) {
         for (const zone of o.zones) {
-          if (typeof rawApi.warm === "function") await rawApi.warm();
-          if (expired()) throw new VmError("run_budget", `${name}: the run's budget ended before an insert`);
+          const budgetOver = () => { if (expired()) throw new VmError("run_budget", `${name}: the run's budget ended before an insert`); };
+          await warm();
+          budgetOver();
           const want = { name, type, pub, zone };
           const body = {
             name, machineType: `zones/${zone}/machineTypes/${type}`, canIpForward: false,
@@ -311,7 +322,8 @@ export function pretestVm(opts = {}) {
           //  before the error goes up; the name is the run's own, so nothing else can be hit)
           const drop = async () => { try { await rawApi("DELETE", `/zones/${zone}/instances/${name}`); } catch { /* (the delete's own failure: maxRunDuration ends it) */ } };
           let r;
-          try { r = await api("POST", `/zones/${zone}/instances`, body); } catch (e) { await drop(); throw e; }
+          // (asked again inside the call, after its own token check, so a refresh there can't send the insert late)
+          try { r = await api("POST", `/zones/${zone}/instances`, body, { before: budgetOver }); } catch (e) { if (e?.code !== "run_budget") await drop(); throw e; }
           if (r.status === 409) throw new VmError("exists", `${name} already exists${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
           if (r.status !== 200) {
             // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of

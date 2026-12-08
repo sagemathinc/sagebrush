@@ -407,11 +407,14 @@ export const shardAlarm = (log, label) => (i, s) => log(`${label}: shard ${i} st
 //  the deploy's wait count from the same moment; without it, the shards' start)
 // (budgetNow: the budget's own clock (steadyNow in the service); now stays the wall clock for the line's times. The run's
 //  start (wall, busy-since's) is carried over as the time already spent, so both clocks agree on the budget's origin)
-export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout, started = null, budgetNow = null }, now = Date.now, sleep = sleepMs) {
+// (budgetStart: the run's start read on budgetNow's own clock, when the caller has it (the service does): the origin then
+//  never passes through the wall clock, so a wall-clock step during preflight can't move the deadline: Codex on #6305)
+export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout, started = null, budgetNow = null, budgetStart = null }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
-  const spent = Number.isFinite(started) && started <= t0 ? t0 - started : 0;
   const bnow = budgetNow ?? now;
-  const deadline = bnow() - spent + RUN_BUDGET_MIN * 60_000;
+  const b0 = bnow();
+  const spent = budgetNow && Number.isFinite(budgetStart) ? Math.max(0, b0 - budgetStart) : Number.isFinite(started) && started <= t0 ? t0 - started : 0;
+  const deadline = b0 - spent + RUN_BUDGET_MIN * 60_000;
   let finished = 0;
   const pending = new Set(shards.map((_, i) => i));
   const clock = alarm ? timer(() => { for (const i of pending) { try { alarm(i, shards[i]); } catch { /* (a log line never costs a result) */ } } }, ALARM_MIN * 60_000) : null;
@@ -551,7 +554,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
       } else {
         const shards = planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards, { units: true, engineBuild: true });
-        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm: shardAlarm(log, `PR ${pr}`), started: a.runStarted, budgetNow: a.budgetNow }, now, sleep);
+        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm: shardAlarm(log, `PR ${pr}`), started: a.runStarted, budgetNow: a.budgetNow, budgetStart: a.budgetStart }, now, sleep);
       }
     } catch (e) {
       // (a head the service chose stays on the line even when its fetch failed, so the try counts against that head's

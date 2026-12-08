@@ -462,6 +462,15 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     const bigS = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
     await C.measurePr(vS, { pr: 7, master: M, head: H, tree: T, shards: [bigS], repo: C.REPO, long: false, run: "7-r", started: wall - 4 * 60_000, budgetNow: () => steady }, () => wall);
     ok(vS.calls.find((c) => c[0] === "exec")[3].timeoutMs === 116 * 60_000, "the budget's origin carries over to the budget clock: 4 wall minutes spent leave 116");
+    // (Codex on #6305, final round: 12 minutes of preflight, the wall clock stepped back 10 minutes before the shards:
+    //  with the start read on the budget's clock, the worker gets 108 minutes, as the deadline is 120 from the start)
+    {
+      const vB = fakeVm({ fetch: () => greenResult });
+      const w0 = 1_796_700_000_000;
+      await C.measurePr(vB, { pr: 7, master: M, head: H, tree: T, shards: [bigS], repo: C.REPO, long: false, run: "7-s", started: w0, budgetNow: () => 5_000_000 + 12 * 60_000, budgetStart: 5_000_000 }, () => w0 + 2 * 60_000);
+      ok(vB.calls.find((c) => c[0] === "exec")[3].timeoutMs === 108 * 60_000, `a wall-clock step during preflight doesn't move the deadline: 108 minutes left after 12 (${vB.calls.find((c) => c[0] === "exec")[3].timeoutMs / 60_000})`);
+      ok(/budgetStart: a\.budgetStart/.test(readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8")) && /budgetStart: a\.budgetStart/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "... the start on the budget's clock passed on by main and the train path");
+    }
     ok(/budgetNow: C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")) && /console\.log, Date\.now,/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service: wall clock for main (run ids, busy-since), steady clock only for the budget");
   }
 }
@@ -968,7 +977,7 @@ try {
   for (const bad of ["projects/debian-cloud/global/images/family/debian-12", "global/images/family/pretest-img", "global/images/pretest-base-20261204", "projects/sagebrush-pretest/global/images/pretest-img-x", "global/images/pretest-img-x/../../debian", "global/images/pretest-img-", "global/images/pretest-img-X", "https://compute.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12", undefined, ""])
     ok(!ownImage(bad), `refused: ${bad}`);
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/vm.mjs"), "utf8");
-  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body)');
+  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body');
   ok(at > 0 && post > at, "create checks the very sourceImage it sends, before the insert");
 }
 
@@ -1067,6 +1076,40 @@ try {
     let code2 = "";
     try { await vm2.create({ run: "7-y", shard: "0", expired: () => t >= 7200_000 }); } catch (e) { code2 = e.code; }
     ok(ins2.length === 0 && code2 === "run_budget", `a credentials refresh that ends past the budget: no insert (${ins2.length}, ${code2})`);
+    // (Codex on #6305, final round: the token fresh at warm(), due again at the insert's own call, its refresh ending
+    //  past the deadline: no POST, run_budget. Through the real computeApi, over a fake fetch)
+    {
+      const { computeApi } = await import("../ci/pretest/vm.mjs");
+      let tokT = 0, tokens = 0, posts = 0;
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        const path = new URL(url).pathname + new URL(url).search;
+        if (init.method === "POST") { posts++; return new Response(JSON.stringify({ error: { code: 503, errors: [{ reason: "resourceNotReady" }] } }), { status: 503 }); }
+        if (path.includes("/global/images")) return new Response(JSON.stringify({ items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] }), { status: 200 });
+        if (path.includes("/aggregated/instances")) return new Response(JSON.stringify({ items: {} }), { status: 200 });
+        return new Response("{}", { status: 404 });
+      };
+      try {
+        // (the first token at the start; the second, fetched at the insert's call, finishes past the deadline)
+        const capi = computeApi({ project: "p", now: () => tokT, token: async () => { if (tokens++ === 1) t = 7200_001; return "x"; } });
+        const vm3 = pretestVm({ api: capi, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k5"), ledger: join(d7, "l5.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+        t = 7199_000;
+        let code3 = "";
+        // (expired is asked after warm(); the token's age passes 30 minutes right then, before the POST's own check)
+        try { await vm3.create({ run: "7-z", shard: "0", expired: () => { tokT += 31 * 60_000; return t >= 7200_000; } }); } catch (e) { code3 = e.code; }
+        ok(posts === 0 && code3 === "run_budget", `a token due again at the insert's own call, its refresh ending past the budget: no POST (${posts}, ${code3})`);
+      } finally { globalThis.fetch = realFetch; }
+    }
+    // (Codex on #6305, final round: a token refresh that never settles is under the API's watchdog: an "api" error)
+    {
+      const hung = async (method, path) => api(method, path);
+      hung.warm = () => new Promise(() => {});
+      const vm4 = pretestVm({ api: hung, apiMs: 40, spawn: keygen2, now: () => 0, sleep: async () => {}, tmp: join(d7, "k6"), ledger: join(d7, "l6.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+      const t4 = Date.now();
+      let code4 = "";
+      const r4 = await Promise.race([vm4.create({ run: "7-w", shard: "0" }).then(() => "created", (e) => { code4 = e.code; return "threw"; }), new Promise((r) => setTimeout(() => r("pending"), 2000))]);
+      ok(r4 === "threw" && code4 === "api" && Date.now() - t4 < 1000, `a token refresh that hangs is an api error within the watchdog (${r4}, ${code4}, ${Date.now() - t4} ms)`);
+    }
     // (Codex on #6305: listings that don't prove a VM gone: an array body, zones unreachable, items not a map)
     for (const [what, json] of [["an array body", []], ["unreachable zones", { items: {}, unreachables: ["zones/us-central1-a"] }], ["items as an array", { items: [] }]]) {
       const v = pretestVm({ api: async () => ({ status: 200, json }), spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d7, "k4"), ledger: join(d7, "l4.jsonl") });
