@@ -7,6 +7,12 @@ from ..values import RList, RVector
 TBL_CLASS = ["tbl_df", "tbl", "data.frame"]
 
 
+def classed(v, name):
+    """Whether v (a vector or a list: a data frame is one) has class `name`."""
+    cls = (getattr(v, "attrs", None) or {}).get("class")
+    return cls is not None and name in cls.data
+
+
 def take(col, rows):
     """Column `col` at `rows` (0-based), keeping its class and other attributes but its names."""
     if is_factor(col):
