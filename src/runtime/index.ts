@@ -1182,13 +1182,14 @@ const nsView = (ns: Map<string, any>) => {
   return d;
 };
 Ty.classDictHooks.view = nsView;
-// (the class made from the namespace: the dict over it that locals() gave goes on with a copy of it, the class
-// with the namespace itself)
+// (the class made from the namespace: the dict over it that locals() gave goes on as a plain dict, a copy of it that
+// takes any key, the class with the namespace itself)
 Ty.classDictHooks.detach = (ns: Map<string, any>) => {
   const d = nsViews.get(ns);
   if (d !== undefined) {
     nsViews.delete(ns);
-    (d as any).$m.m = new Map(ns);
+    (d as any).$m = new Map(ns);
+    (d as any).$strOnly = false;
   }
 };
 export const classDictCell = (ns: Map<string, any> | Ty.PreparedNs) => Ty.newCell(ns instanceof Ty.PreparedNs ? ns.m : nsView(ns));
