@@ -173,7 +173,7 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 
 `library(ggplot2)` and `library(dplyr)` attach our implementations. `library(other)` gives R's own error for a missing package (its exact text, quotes included, recorded from the oracle in the phase PR).
 
-**One package registry** (`lib/_rill/packages.py`, in Rill's start) is what `library()` and `require()` attach from:
+**One package registry** (`lib/_rill/packages.py`, in Rill's start) is what `library()` and `require()` attach from. Loading and attaching, and the builtins themselves, are `lib/_rill/library.py`, in rill-more and imported at the first `library()`, so Rill's start carries only the registry:
 - `register(name, load, depends=(), startup=None, conflicts=None, version=None)` names a package and its loader: a function in Rill's code that imports the package's `_rill` module with a plain relative import and returns it. Rill imports no module by a computed name. Nothing is imported until the package's first `library()`.
 - The module exports `ENTRIES` (its builtins), and optionally `OBJECTS`, `FORMALS`, `CHECKS` (preflights) and `METHODS` (S3 methods, registered when the package loads).
 - Attaching puts the package's names on the session's search path, newest first. A global still comes first, and the package comes ahead of the default packages (base's special forms too), which gives R's masking.
