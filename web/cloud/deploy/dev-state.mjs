@@ -213,14 +213,34 @@ export async function after({ priorState, cf, message, deployLog }) {
 }
 
 /** The live version is this run's own; it serves the artifact's release, exactly its stamp once main's Worker routes it, and exactly the declared secret names. */
-export async function verify({ decision, release, stamp, afterState, cf, fetchImpl }) {
+// (the site is read again every pollMs, up to waitMs, while it doesn't serve the artifact yet: a new version takes a
+//  while to answer everywhere, and run 48107371145 read the old stamp 12 s after its own version went live, so it rolled
+//  back a good deploy, Dec 8 2026.  Cloudflare's own answers, the live version and the secret names, are read once)
+export const VERIFY_WAIT_MS = 90000, VERIFY_POLL_MS = 5000;
+export async function verify({ decision, release, stamp, afterState, cf, fetchImpl, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now }) {
   const why = [];
   const live = await cf.activeVersion();
   if (!afterState?.ours || live !== afterState.ours) why.push(`the live version ${live} isn't this run's own (${afterState?.ours ?? "none identified"})`);
   const route = decision.deploy.versionRoute === true;
-  const s = await siteState({ fetchImpl, needStamp: route });
-  if (s.served !== release.n) why.push(`served n${s.served}, not the artifact's n${release.n}`);
-  if (route && !sameStamp(s.stamp, stamp)) why.push(`the stamp is ${JSON.stringify(s.stamp)}, not the artifact's ${JSON.stringify(stamp)}`);
+  const site = async () => {
+    try {
+      const s = await siteState({ fetchImpl, needStamp: route });
+      const bad = [];
+      if (s.served !== release.n) bad.push(`served n${s.served}, not the artifact's n${release.n}`);
+      if (route && !sameStamp(s.stamp, stamp)) bad.push(`the stamp is ${JSON.stringify(s.stamp)}, not the artifact's ${JSON.stringify(stamp)}`);
+      return { s, bad };
+    } catch (e) {
+      return { s: null, bad: [e.message] };
+    }
+  };
+  const t0 = now();
+  let r = await site();
+  while (r.bad.length && !why.length && now() - t0 < waitMs) {
+    await sleep(pollMs);
+    r = await site();
+  }
+  if (r.bad.length) why.push(...r.bad, ...(why.length ? [] : [`(still so after ${Math.round((now() - t0) / 1000)} s)`]));
+  const s = r.s ?? { served: null, stamp: null };
   const names = await cf.secretNames();
   if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the ${DEV_SECRETS.length} declared (${names.length} names; values never read)`);
   if (why.length) throw new Error(why.join("; "));
