@@ -88,6 +88,10 @@ export function gcpWhy(r) {
 const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
 export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
 
+// (check-rules.sh's own names for its checks, as ssh-entry.py relays them: nothing else is believed)
+export const CHECK_ITEMS = Object.freeze(["v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
+  "resolv.conf isn't the stub", "resolv.conf names the metadata address", "a link's DNS is the metadata address", "resolved.conf isn't root's"]);
+export const checkItems = (out) => [...new Set(String(out ?? "").split("\n").map((l) => l.replace(/^check-rules: /, "").trim()).filter((l) => CHECK_ITEMS.includes(l)))];
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
 }
@@ -421,11 +425,14 @@ export function pretestVm(opts = {}) {
   }
 
   /** SEC D2 before each run: the image's rules are all present (check-rules.sh as root). true, or false for anything else. */
+  // (true when every check holds; else false, with .items: the names check-rules.sh gives each failed check, fixed text
+  //  the worker relays (ssh-entry.py) and only from CHECK_ITEMS, so the run's record says which step failed)
   async function check(name) {
     const v = vms.get(name);
     if (!v?.ip) return false;
     const r = await run("ssh", sshArgs(v, ["check"]), 60_000);
-    return r.code === 0 && !r.timedOut;
+    if (r.code === 0 && !r.timedOut) return true;
+    return Object.assign(new Boolean(false), { items: checkItems(r.out) });
   }
 
   async function fetchFile(name, file, maxBytes) {

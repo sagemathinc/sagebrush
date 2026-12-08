@@ -475,6 +475,42 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- check_rules: which checks failed is recorded (check-rules.sh's fixed names only), and the worker's first boot
+// runs the full check before it publishes its host key (sec2's terms: ordering first, never a softer check)
+{
+  const { CHECK_ITEMS, checkItems } = await import("../ci/pretest/vm.mjs");
+  ok(JSON.stringify(checkItems("check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\nsomething else\ncheck-rules: v4 reject missing\ncheck-rules: rm -rf /")) === JSON.stringify(["v4 reject missing", "a link's DNS is the metadata address"]),
+    "the check's failed items: only check-rules.sh's own names, once each; anything else is dropped");
+  const rules = readFileSync(join(root, "ci", "pretest", "image", "check-rules.sh"), "utf8");
+  const said = [...rules.matchAll(/\bno "([^"]+)"/g)].map((m) => m[1]).sort();
+  const entry = readFileSync(join(root, "ci", "pretest", "image", "ssh-entry.py"), "utf8");
+  const block = entry.slice(entry.indexOf("CHECK_ITEMS = {"), entry.indexOf(")}", entry.indexOf("CHECK_ITEMS = {")));
+  const relay = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((x) => x !== "check-rules: ").sort();
+  ok(JSON.stringify(said) === JSON.stringify([...CHECK_ITEMS].sort()) && JSON.stringify(relay) === JSON.stringify([...CHECK_ITEMS].sort()), `check-rules.sh's names, ssh-entry.py's relay set and vm.mjs's CHECK_ITEMS are the same (${said.length}, ${relay.length}, ${CHECK_ITEMS.length})`);
+  // (ssh-entry.py itself, its sudo call replaced: on a failed check it relays exactly the allowlisted names, nothing else)
+  {
+    const wrap = `import subprocess, runpy, sys
+class R: returncode = int(sys.argv[2]); stderr = sys.argv[3].encode()
+subprocess.run = lambda *a, **k: R()
+sys.argv = ["ssh-entry.py"]
+runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pretest", "image", "ssh-entry.py"))}, run_name="__main__")`;
+    const go = (rc, err) => spawnSync("python3", ["-I", "-c", wrap, "x", String(rc), err], { encoding: "utf8", env: { SSH_ORIGINAL_COMMAND: "check" } });
+    const bad = go(1, "check-rules: v4 reject missing\nPWNED token=abc\ncheck-rules: a link's DNS is the metadata address\ncheck-rules: not a real item");
+    const good = go(0, "check-rules: v4 reject missing");
+    ok(bad.status === 1 && bad.stdout === "check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\n" && good.status === 0 && good.stdout === "",
+      `ssh-entry.py relays only check-rules.sh's own names, and only on a failed check (${JSON.stringify(bad.stdout)}, ${bad.status}/${good.status})`);
+  }
+  const failing = Object.assign(new Boolean(false), { items: ["a link's DNS is the metadata address"] });
+  const vmK = fakeVm({ check: () => failing });
+  const rK = await C.runShard(vmK, { run: "7-k", index: 0, shard: { jobs: ["a"], runs: { a: 1 }, minutes: 5 }, repo: C.REPO, master: M, head: H, tree: T, long: false, deadline: Date.now() + 3_600_000 }, Date.now, async () => {});
+  ok(rK.attempts.every((a) => a.why === "check_rules" && a.detail === "a link's DNS is the metadata address") && rK.final.outcome === "infra" && !vmK.calls.some((c) => c[0] === "exec"),
+    `a failed check records which checks failed, runs nothing, and is infra as before (${JSON.stringify(rK.attempts.map((a) => a.detail))})`);
+  const boot = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+  const gateAt = boot.indexOf("why=$(/opt/pretest/check-rules.sh 2>&1)"), keyAt = boot.indexOf("guest-attributes/pretest/hostkey");
+  ok(gateAt > 0 && keyAt > gateAt && /\[ "\$passed" = 1 \] \|\| \{.*no host key" >&2; exit 1; \}/.test(boot) && /while \[ "\$\(date \+%s\)" -lt "\$deadline" \]; do\n  if why=\$\(\/opt\/pretest\/check-rules\.sh/.test(boot),
+    "boot.sh runs the full rule check before it publishes the host key, within the 90 s, and publishes nothing when it doesn't pass");
+}
+
 // ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
 {
   const W = await import("../ci/pretest/worker-run.mjs");

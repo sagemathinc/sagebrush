@@ -51,6 +51,20 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 done
 [ "$ready" = 1 ] || { echo "pretest-boot: the resolver wasn't ready in 90 s ($gate): no host key" >&2; exit 1; }
 
+# (and the full rule check, check-rules.sh itself, the same one the controller runs before every run, passing here
+#  before the host key is published: the controller's check then finds a settled worker. Within the same 90 s; a
+#  check that hasn't passed by then publishes no host key, so the VM is replaced: fail closed, never a softer check.
+#  The console says when it passed and which checks failed first (check-rules.sh's fixed names), so a late step shows:
+#  sec2, Dec 8)
+first="" t0=$(date +%s) passed=0
+while [ "$(date +%s)" -lt "$deadline" ]; do
+  if why=$(/opt/pretest/check-rules.sh 2>&1); then passed=1; break; fi
+  [ -n "$first" ] || first=$(printf '%s' "$why" | tr '\n' ';' | cut -c1-300)
+  sleep 2
+done
+[ "$passed" = 1 ] || { echo "pretest-boot: check-rules didn't pass in 90 s (${first:-no output}): no host key" >&2; exit 1; }
+echo "pretest-boot: check-rules passed after $(( $(date +%s) - t0 )) s${first:+ (failing first: $first)}"
+
 hk=$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)
 curl "${H[@]}" -X PUT --data "$hk" "$MD/guest-attributes/pretest/hostkey" >/dev/null
 echo "pretest-boot: ready"

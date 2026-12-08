@@ -11,6 +11,10 @@ WORD = re.compile(r"[A-Za-z0-9._:/=,@+-]{1,200}")
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 DIR = "/var/lib/pretest"
 PR_UID = 2000
+CHECK_ITEMS = {"check-rules: " + x for x in (
+    "v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
+    "resolv.conf isn't the stub", "resolv.conf names the metadata address", "a link's DNS is the metadata address",
+    "resolved.conf isn't root's")}
 
 
 def done(code):
@@ -28,7 +32,12 @@ if verb == "run":
                        stdin=null, stdout=null, stderr=null, close_fds=True)
     done(r.returncode if r.returncode >= 0 else 128 - r.returncode)
 elif verb == "check" and not args:
-    r = subprocess.run(["/usr/bin/sudo", "-n", "/opt/pretest/check-rules.sh"], stdin=null, stdout=null, stderr=null)
+    r = subprocess.run(["/usr/bin/sudo", "-n", "/opt/pretest/check-rules.sh"], stdin=null, stdout=null, stderr=subprocess.PIPE)
+    # (the failed checks' names, check-rules.sh's own fixed text, relayed only when they are exactly one of them)
+    if r.returncode != 0:
+        for line in r.stderr.decode("ascii", "replace").splitlines()[:16]:
+            if line in CHECK_ITEMS:
+                sys.stdout.write(line + "\n")
     done(0 if r.returncode == 0 else 1)
 elif verb == "fetch" and len(args) == 2 and NAME.fullmatch(args[0]) and args[1].isdigit():
     cap = int(args[1])
