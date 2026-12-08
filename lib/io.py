@@ -550,9 +550,9 @@ import builtins as _builtins
 open = _builtins.open
 
 
-# (TextIOWrapper, BufferedWriter and IncrementalNewlineDecoder: CPython's pure-Python ones, in _io_text, which
-# loads on first use, so a program that never wraps a binary stream never reads it)
-_LAZY_NAMES = ("TextIOWrapper", "BufferedWriter", "IncrementalNewlineDecoder")
+# (TextIOWrapper, BufferedReader, BufferedWriter and IncrementalNewlineDecoder: CPython's pure-Python ones, in
+# _io_text, which loads on first use, so a program that never wraps a binary stream never reads it)
+_LAZY_NAMES = ("TextIOWrapper", "BufferedReader", "BufferedWriter", "IncrementalNewlineDecoder")
 
 
 def __getattr__(name):

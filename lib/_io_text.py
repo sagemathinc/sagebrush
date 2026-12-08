@@ -1,5 +1,5 @@
-# Sagebrush: io.TextIOWrapper, io.BufferedWriter and io.IncrementalNewlineDecoder, loaded by io's module
-# __getattr__ on first use (a program that never wraps a binary stream never loads this file).
+# Sagebrush: io.TextIOWrapper, io.BufferedReader, io.BufferedWriter and io.IncrementalNewlineDecoder, loaded by
+# io's module __getattr__ on first use (a program that never wraps a binary stream never loads this file).
 #
 # The classes are CPython 3.14.10's pure-Python ones, from Lib/_pyio.py, unchanged but for the lines marked
 # "(Sagebrush)": they subclass Sagebrush's io base classes, and their codecs are the incremental codecs below.
@@ -770,6 +770,244 @@ class BufferedWriter(_BufferedIOMixin):
 
 
 # -- CPython 3.14.10's _pyio.py: IncrementalNewlineDecoder and TextIOWrapper (lines 1948-2714)
+
+class BufferedReader(_BufferedIOMixin):
+    # (Sagebrush: _pyio's, but for C's argument checks and messages in the constructor, its thread lock, and
+    # readinto and readinto1, which _pyio's BufferedIOBase gives it and Sagebrush's io base classes don't)
+
+    """BufferedReader(raw[, buffer_size])
+
+    A buffer for a readable, sequential BaseRawIO object.
+
+    The constructor creates a BufferedReader for the given readable raw
+    stream and buffer_size. If buffer_size is omitted, DEFAULT_BUFFER_SIZE
+    is used.
+    """
+
+    def __init__(self, *args, **kwargs):  # (Sagebrush: C's argument parsing and messages)
+        self._init(**_c_args("BufferedReader", ("raw", "buffer_size"), 1, args, kwargs))
+
+    def _init(self, raw, buffer_size=DEFAULT_BUFFER_SIZE):
+        """Create a new buffered reader using the given readable raw IO object.
+        """
+        buffer_size = _ssize_arg(buffer_size)  # (Sagebrush: C's)
+        if not raw.readable():
+            raise UnsupportedOperation("File or stream is not readable.")  # (Sagebrush: C's)
+
+        _BufferedIOMixin.__init__(self, raw)
+        if buffer_size <= 0:
+            raise ValueError("buffer size must be strictly positive")  # (Sagebrush: C's)
+        self.buffer_size = buffer_size
+        self._reset_read_buf()
+        self._read_lock = _NoLock()  # (Sagebrush)
+
+    def readable(self):
+        return self.raw.readable()
+
+    def _reset_read_buf(self):
+        self._read_buf = b""
+        self._read_pos = 0
+
+    def read(self, size=None):
+        """Read size bytes.
+
+        Returns exactly size bytes of data unless the underlying raw IO
+        stream reaches EOF or if the call would block in non-blocking
+        mode. If size is negative, read until EOF or until read() would
+        block.
+        """
+        if size is not None and size < -1:
+            raise ValueError("invalid number of bytes to read")
+        self._checkClosed("read of closed file")  # (Sagebrush: C's)
+        with self._read_lock:
+            return self._read_unlocked(size)
+
+    def _read_unlocked(self, n=None):
+        nodata_val = b""
+        empty_values = (b"", None)
+        buf = self._read_buf
+        pos = self._read_pos
+
+        # Special case for when the number of bytes to read is unspecified.
+        if n is None or n == -1:
+            self._reset_read_buf()
+            if hasattr(self.raw, 'readall'):
+                chunk = self.raw.readall()
+                if chunk is None:
+                    return buf[pos:] or None
+                else:
+                    return buf[pos:] + chunk
+            chunks = [buf[pos:]]  # Strip the consumed bytes.
+            current_size = 0
+            while True:
+                # Read until EOF or until read() would block.
+                chunk = self.raw.read()
+                if chunk in empty_values:
+                    nodata_val = chunk
+                    break
+                current_size += len(chunk)
+                chunks.append(chunk)
+            return b"".join(chunks) or nodata_val
+
+        # The number of bytes to read is specified, return at most n bytes.
+        avail = len(buf) - pos  # Length of the available buffered data.
+        if n <= avail:
+            # Fast path: the data to read is fully buffered.
+            self._read_pos += n
+            return buf[pos:pos+n]
+        # Slow path: read from the stream until enough bytes are read,
+        # or until an EOF occurs or until read() would block.
+        chunks = [buf[pos:]]
+        wanted = max(self.buffer_size, n)
+        while avail < n:
+            chunk = self.raw.read(wanted)
+            if chunk in empty_values:
+                nodata_val = chunk
+                break
+            avail += len(chunk)
+            chunks.append(chunk)
+        # n is more than avail only when an EOF occurred or when
+        # read() would have blocked.
+        n = min(n, avail)
+        out = b"".join(chunks)
+        self._read_buf = out[n:]  # Save the extra data in the buffer.
+        self._read_pos = 0
+        return out[:n] if out else nodata_val
+
+    def peek(self, size=0):
+        """Returns buffered bytes without advancing the position.
+
+        The argument indicates a desired minimal number of bytes; we
+        do at most one raw read to satisfy it.  We never return more
+        than self.buffer_size.
+        """
+        self._checkClosed("peek of closed file")
+        with self._read_lock:
+            return self._peek_unlocked(size)
+
+    def _peek_unlocked(self, n=0):
+        want = min(n, self.buffer_size)
+        have = len(self._read_buf) - self._read_pos
+        if have < want or have <= 0:
+            to_read = self.buffer_size - have
+            current = self.raw.read(to_read)
+            if current:
+                self._read_buf = self._read_buf[self._read_pos:] + current
+                self._read_pos = 0
+        return self._read_buf[self._read_pos:]
+
+    def read1(self, size=-1):
+        """Reads up to size bytes, with at most one read() system call."""
+        # Returns up to size bytes.  If at least one byte is buffered, we
+        # only return buffered bytes.  Otherwise, we do one raw read.
+        self._checkClosed("read of closed file")
+        if size < 0:
+            size = self.buffer_size
+        if size == 0:
+            return b""
+        with self._read_lock:
+            self._peek_unlocked(1)
+            return self._read_unlocked(
+                min(size, len(self._read_buf) - self._read_pos))
+
+    # Implementing readinto() and readinto1() is not strictly necessary (we
+    # could rely on the base class that provides an implementation in terms of
+    # read() and read1()). We do it anyway to keep the _pyio implementation
+    # similar to the io implementation (which implements the methods for
+    # performance reasons).
+    def readline(self, size=-1):
+        # (Sagebrush: C's _buffered_readline, a line found in the buffer a refill at a time; Sagebrush's IOBase reads
+        # one byte a call. Its size is C's: an integer or None, a negative one or None for the whole line)
+        size = io._index_hint(size, "argument should be integer or None, not '%s'")
+        if size is None:
+            size = -1
+        self._checkClosed("readline of closed file")
+        res = b""
+        with self._read_lock:
+            while size < 0 or len(res) < size:
+                # (searched where it lies in the buffer, which is refilled only once it is used up)
+                if self._read_pos >= len(self._read_buf) and not self._peek_unlocked(1):
+                    break
+                buf, pos = self._read_buf, self._read_pos
+                end = len(buf) if size < 0 else min(len(buf), pos + size - len(res))
+                i = buf.find(b"\n", pos, end)
+                stop = i + 1 if i >= 0 else end
+                res += buf[pos:stop]
+                self._read_pos = stop
+                if i >= 0:
+                    break
+        return res
+
+    def readinto(self, b):  # (Sagebrush: _pyio's BufferedIOBase.readinto)
+        return self._readinto(b, read1=False)
+
+    def readinto1(self, b):  # (Sagebrush: _pyio's BufferedIOBase.readinto1)
+        return self._readinto(b, read1=True)
+
+    def _readinto(self, buf, read1):
+        """Read data into *buf* with at most one system call."""
+
+        self._checkClosed("readinto of closed file")
+
+        # Need to create a memoryview object of type 'b', otherwise
+        # we may not be able to assign bytes to it, and slicing it
+        # would create a new object.
+        if not isinstance(buf, memoryview):
+            buf = memoryview(buf)
+        if buf.nbytes == 0:
+            return 0
+        buf = buf.cast('B')
+
+        written = 0
+        with self._read_lock:
+            while written < len(buf):
+
+                # First try to read from internal buffer
+                # (Sagebrush: C's, the room left in buf; _pyio's min with len(buf) overruns a part-filled buf)
+                avail = min(len(self._read_buf) - self._read_pos, len(buf) - written)
+                if avail:
+                    buf[written:written+avail] = \
+                        self._read_buf[self._read_pos:self._read_pos+avail]
+                    self._read_pos += avail
+                    written += avail
+                    if written == len(buf):
+                        break
+
+                # If remaining space in callers buffer is larger than
+                # internal buffer, read directly into callers buffer
+                if len(buf) - written > self.buffer_size:
+                    n = self.raw.readinto(buf[written:])
+                    if not n:
+                        break # eof
+                    written += n
+
+                # Otherwise refill internal buffer - unless we're
+                # in read1 mode and already got some data
+                elif not (read1 and written):
+                    if not self._peek_unlocked(1):
+                        break # eof
+
+                # In readinto1 mode, return as soon as we have some data
+                if read1 and written:
+                    break
+
+        return written
+
+    def tell(self):
+        # GH-95782: Keep return value non-negative
+        return max(_BufferedIOMixin.tell(self) - len(self._read_buf) + self._read_pos, 0)
+
+    def seek(self, pos, whence=0):
+        if whence not in valid_seek_flags:
+            raise ValueError("invalid whence value")
+        self._checkClosed("seek of closed file")
+        with self._read_lock:
+            if whence == 1:
+                pos -= len(self._read_buf) - self._read_pos
+            pos = _BufferedIOMixin.seek(self, pos, whence)
+            self._reset_read_buf()
+            return pos
+
 
 class IncrementalNewlineDecoder(IncrementalDecoder):  # (Sagebrush: the codecs base above)
     r"""Codec used when reading a file in universal newlines mode.  It wraps
