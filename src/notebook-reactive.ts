@@ -192,6 +192,16 @@ export interface ExecResult {
   note?: string;
 }
 
+/**
+ * What the renamer (src/rename.ts, renameRedefinitions) is told of a cell for a name: one rule for the scheduler and
+ * the page's fix of a name (#5629 3).  `defines`: it binds the name, `except E as x` included (it binds x and deletes
+ * it: a definition, after which x is gone, as in plain Python); `soft`: only Sage's var() or function() binds it
+ * (`f(x) = ...`, #5436's injects), a definition the renamer does not start renaming at; `reads`: it reads the name.
+ */
+export function renameFlags(a: CellAnalysis, name: string): { defines: boolean; soft: boolean; reads: boolean } {
+  return { defines: a.defs.has(name) || !!a.unbinds?.has(name), soft: !!a.injects?.has(name) && !a.unbinds?.has(name), reads: a.refs.has(name) };
+}
+
 /** The separator of page-order scoping's names: `xʹ2` (U+02B9, a letter Python allows in names). */
 export const SCOPE_SEP = "\u02b9";
 /** A name as written (without page-order scoping's suffix). */
@@ -217,16 +227,6 @@ export interface RunReport {
 }
 
 type Registered = Registration;
-
-/**
- * What the renamer (src/rename.ts, renameRedefinitions) is told of a cell for a name: one rule for the scheduler and
- * the page's fix of a name (#5629 3).  `defines`: it binds the name, `except E as x` included (it binds x and deletes
- * it: a definition, after which x is gone, as in plain Python); `soft`: only Sage's var() or function() binds it
- * (`f(x) = ...`, #5436's injects), a definition the renamer does not start renaming at; `reads`: it reads the name.
- */
-export function renameFlags(a: CellAnalysis, name: string): { defines: boolean; soft: boolean; reads: boolean } {
-  return { defines: a.defs.has(name) || !!a.unbinds?.has(name), soft: !!a.injects?.has(name) && !a.unbinds?.has(name), reads: a.refs.has(name) };
-}
 
 export class Reactive {
   /** the cells' code as last submitted (the graph's) */
