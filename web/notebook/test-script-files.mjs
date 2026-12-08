@@ -28,6 +28,18 @@ for (const mode of ["python", "sage", "matlab", "magma", "r"]) {
   check(back.mode === mode && J(back.cells.map((c) => [c.type ?? "code", c.code])) === J([["code", "1 + 1"], ["markdown", "Notes"]]), `a ${mode} notebook's script (${f.ext}) opens again in ${mode}: ${back.mode} ${J(back.cells)}`);
   check(openableAs("nb" + f.ext) === "notebook", `the workspace opens ${f.ext} as a notebook`);
 }
+// (as jupytext 1.18.1 reads R:percent: Windows line ends; "// %%" in R is code, not a marker; its "# ---" header is
+// metadata, not a cell; a cell a marker starts is kept even if empty)
+const kinds = (d) => J(d.cells.map((c) => [c.type ?? "code", c.code]));
+const three = J([["code", "x <- 2L"], ["markdown", "Notes"], ["code", "print(x+1L)"]]);
+check(kinds(fromFile("w.R", "# %%\r\nx <- 2L\r\n\r\n# %% [markdown]\r\n# Notes\r\n\r\n# %%\r\nprint(x+1L)\r\n", "python")) === three, "a .R with Windows line ends: its three cells");
+const str = { mode: "r", cells: [{ id: "a", code: 's <- "first\n// %%\nlast"' }, { id: "b", code: "print(s)" }] };
+check(kinds(fromFile("s.R", toScript(str), "python")) === J([["code", 's <- "first\n// %%\nlast"'], ["code", "print(s)"]]), "an R string holding \"// %%\": the cell kept whole, downloaded and opened again");
+const header = "# ---\n# jupyter:\n#   jupytext:\n#     text_representation:\n#       extension: .R\n#       format_name: percent\n#       format_version: '1.3'\n#       jupytext_version: 1.18.1\n#   kernelspec:\n#     display_name: R\n#     language: R\n#     name: ir\n# ---\n\n";
+check(kinds(fromFile("h.R", header + "# %%\nx <- 2L\n\n# %% [markdown]\n# Notes\n\n# %%\nprint(x+1L)\n", "python")) === three, "jupytext's header is not a cell");
+const empties = { mode: "r", cells: [{ id: "a", code: "x <- 2L" }, { id: "b", code: "" }, { id: "c", type: "markdown", code: "" }, { id: "d", type: "raw", code: "" }, { id: "e", code: "print(x)" }] };
+check(kinds(fromFile("e.R", toScript(empties), "python")) === J([["code", "x <- 2L"], ["code", ""], ["markdown", ""], ["raw", ""], ["code", "print(x)"]]), "empty cells kept, downloaded and opened again: " + kinds(fromFile("e.R", toScript(empties), "python")));
+check(kinds(fromFile("f.R", "# %%\n\n# %%\nx\n", "python")) === J([["code", ""], ["code", "x"]]), "an empty first cell is kept");
 check(J(scriptFile("r")) === J({ ext: ".R", type: "text/plain" }), `an R notebook downloads as .R, text/plain: ${J(scriptFile("r"))}`);
 check(J(scriptFile("python")) === J({ ext: ".py", type: "text/x-python" }) && J(scriptFile("sage")) === J({ ext: ".sage", type: "text/x-python" }) && J(scriptFile("matlab")) === J({ ext: ".m", type: "text/plain" }), "the other modes' files as before");
 
