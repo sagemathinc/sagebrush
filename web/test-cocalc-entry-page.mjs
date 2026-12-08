@@ -113,21 +113,23 @@ try {
   ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
 
   at = "signing out with an edit that can't be saved";
-  // (a real click on a trust bar button, found by its text, so the browser may ask before the page is left)
+  // (a real click on a trust bar button, found by its text and scrolled into view, so the browser may ask before the
+  // page is left)
   const click = async (label) => {
-    const at2 = await ev(`(() => { const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === ${JSON.stringify(label)} && !x.hidden); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const at2 = await ev(`(() => { const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === ${JSON.stringify(label)} && !x.hidden); if (!b) return null; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     if (!at2) throw new Error(`no button "${label}"`);
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at2.x, y: at2.y, button: "left", clickCount: 1 });
   };
   const barStatus = "document.querySelector('.sb-trust-status')?.textContent ?? ''";
-  // (an edit typed into the cell, as a person would: the save asked for after it is refused, read-only here)
+  // (an edit typed into the cell, as a person would, and Sign out clicked at once, its autosave not yet run: the edit
+  // is flushed first, refused (read-only here), and sign-out refused with the way out offered)
   await ev(`(() => { const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await send("Input.insertText", { text: " # kept" });
-  await until(`/read-only here/.test(document.querySelector('#saved')?.textContent ?? '')`, 30000, "({ saved: document.querySelector('#saved')?.textContent, refused: !!sagebrush.notebook.store?.refusedDoc, code: sagebrush.notebook.cells()[0].ta.value })");
+  const beforeAutosave = await ev("!sagebrush.notebook.store?.refusedDoc");
   await click("Sign out of Sagebrush");
   await until(`/^Not signed out/.test(${barStatus})`, 30000, barStatus);
   const refusedView = await ev(`({ st: ${barStatus}, dl: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => b.textContent === "Download this notebook" && !b.hidden), discard: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => /^Sign out and discard/.test(b.textContent) && !b.hidden), cells: sagebrush.notebook.snapshot().cells.length, code: sagebrush.notebook.cells()[0].ta.value, hash: location.hash })`);
-  ok(/can't be saved to CoCalc, because it is read-only here\. Download it to keep them, or sign out and discard them/.test(refusedView.st) && refusedView.dl && refusedView.discard && refusedView.cells === 1 && refusedView.code.endsWith("# kept"), `a refused edit, then Sign out: refused, read-only said plainly, Download and discard offered, the notebook kept (${JSON.stringify({ ...refusedView, st: refusedView.st.slice(0, 50) })})`);
+  ok(/can't be saved to CoCalc, because it is read-only here\. Download it to keep them, or sign out and discard them/.test(refusedView.st) && refusedView.dl && refusedView.discard && refusedView.cells === 1 && refusedView.code.endsWith("# kept") && beforeAutosave, `an edit, Sign out clicked before its autosave: flushed, refused, read-only said plainly, Download and discard offered, the notebook kept (${JSON.stringify({ ...refusedView, st: refusedView.st.slice(0, 50) })})`);
 
   at = "discarding and signing out with the leave prompt cancelled";
   // (a page that asks before it is left: Sign out and discard, confirmed, the browser's leave prompt cancelled. The
@@ -136,12 +138,15 @@ try {
   const dialogs = [];
   events.push((m) => { if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params.type); void send("Page.handleJavaScriptDialog", { accept: false }); } });
   await ev(`addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true`);
+  // (TimeTravel open on the edit: another view of the notebook that a confirmed sign-out must clear too)
+  await ev(`(document.querySelector("#ttbtn").click(), true)`);
+  await until(`document.querySelector("#ttview")?.textContent.includes("# kept")`, 30000, `({ tt: !document.querySelector("#timetravel").hidden, info: document.querySelector("#ttinfo")?.textContent, view: document.querySelector("#ttview")?.textContent.slice(0, 80) })`);
   await click("Sign out and discard what isn't saved");
   await click("Click again to discard: changes not saved to CoCalc are lost");
   await until(`/^Signed out of Sagebrush/.test(${barStatus})`, 30000, barStatus);
   await sleep(1000);
-  const view = await ev(`({ main: getComputedStyle(document.querySelector("main")).display, cells: document.querySelectorAll("#cells .cell").length, model: sagebrush.notebook.snapshot().cells.filter((c) => (c.code ?? "") !== "" || (c.outputs ?? []).length).length, left: sagebrush.notebook.leftOutstanding, store: sagebrush.notebook.store === null, name: getComputedStyle(document.querySelector("#nbname")).display, text: document.body.innerText.includes("print(6 * 7)") })`);
-  ok(dialogs.includes("beforeunload") && view.main === "none" && view.cells === 0 && view.model === 0 && view.left === 0 && view.store && view.name === "none" && !view.text && !(await ev("document.body.innerText.includes('# kept')")), `discarded and signed out, the leave prompt cancelled: nothing of the project's notebook remains, in the view or the model (${JSON.stringify({ dialogs, ...view })})`);
+  const view = await ev(`({ main: getComputedStyle(document.querySelector("main")).display, cells: document.querySelectorAll("#cells .cell").length, model: sagebrush.notebook.snapshot().cells.filter((c) => (c.code ?? "") !== "" || (c.outputs ?? []).length).length, left: sagebrush.notebook.leftOutstanding, store: sagebrush.notebook.store === null, name: getComputedStyle(document.querySelector("#nbname")).display, text: document.body.innerText.includes("print(6 * 7)"), anywhere: document.body.textContent.includes("# kept"), tt: document.querySelector("#ttview").childElementCount, ttOpen: !document.querySelector("#timetravel").hidden })`);
+  ok(dialogs.includes("beforeunload") && view.main === "none" && view.cells === 0 && view.model === 0 && view.left === 0 && view.store && view.name === "none" && !view.text && !view.anywhere && view.tt === 0 && !view.ttOpen, `discarded and signed out, the leave prompt cancelled: nothing of the project's notebook remains, in the view, the model or TimeTravel (${JSON.stringify({ dialogs, ...view })})`);
 } catch (e) {
   ok(false, `${at}: ${e?.message ?? e}`);
 } finally {

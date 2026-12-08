@@ -328,7 +328,8 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const discard = byText(bar.el, "Sign out and discard what isn't saved"), download = byText(bar.el, "Download this notebook");
   ok(discard.hidden && download.hidden, "no lapse: neither Download nor the discarding sign-out is offered");
   h.emit("authLapse", { reason: "SID_DEAD" });
-  ok(discard.hidden && download.hidden, "an ended sign-in (Reconnect can help): still not offered");
+  // (coordinator ruling at 68d91787: never Reconnect alone)
+  ok(!discard.hidden && !download.hidden && !byText(bar.el, "Reconnect").hidden, "an ended sign-in (Reconnect can help): Download and the discarding sign-out offered beside Reconnect");
   h.emit("authLapse", { reason: "NOT_COLLABORATOR" });
   ok(!discard.hidden && !download.hidden, "no longer a collaborator: Download and the discarding sign-out are offered");
   download.onclick();
@@ -435,6 +436,41 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   await discard2.onclick(); await discard2.onclick(); await settle();
   kv2.keys = keys;
   ok(!h2.calls.includes("signOut") && /^Not signed out/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent) && kv2.m.has(SESSION_MARKER), "storage failing before the session went: not signed out, the session kept, the marker back");
+}
+
+// (coordinator ruling at 68d91787) the editor's own edits, autosave still to run, flushed before sign-out decides
+{
+  // (signed in, an edit whose autosave hasn't run: flushed, refused (it can't be saved), sign-out refused and the way
+  //  out offered; nothing pushed, cleared or signed out)
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  let flushed = 0;
+  const bar = trustBar({ session: s, store: store(calls), clearLocal: async () => { calls.push("clearLocal"); }, root, doc, onDownload: () => {},
+    flushEdits: async () => { flushed++; throw new Error("not saved: read-only here"); } });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(flushed === 1 && calls.length === 0 && /^Not signed out: this notebook has changes not saved to CoCalc yet\. Download it to keep them, or sign out and discard them\. Nothing was cleared\./.test(st) && !byText(bar.el, "Sign out and discard what isn't saved").hidden && !byText(bar.el, "Download this notebook").hidden, `an edit still waiting for autosave: flushed first, sign-out refused, Download and discard offered, nothing done (${st})`);
+}
+{
+  // (a flush that never answers: taken as unsaved after the wait, never as saved)
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const bar = trustBar({ session: s, store: store(calls), clearLocal: async () => {}, root, doc, flushEdits: () => new Promise(() => {}) });
+  const t0 = Date.now();
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(calls.length === 0 && Date.now() - t0 >= 2900 && /^Not signed out/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "a flush that never answers: unsaved after the wait, not signed out");
+}
+{
+  // (lapsed, with an edit not saved: Download and discard offered beside Reconnect, the lapse said; nothing else done)
+  const h = session({ lapsed: true, lapseReason: "SID_DEAD" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc, onDownload: () => {}, flushEdits: async () => { throw new Error("not saved: read-only here"); } });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(/^Not signed out: your CoCalc sign-in lapsed, and this notebook has changes not saved to CoCalc\. Reconnect, or Download/.test(st) && !byText(bar.el, "Reconnect").hidden && !byText(bar.el, "Sign out and discard what isn't saved").hidden && !byText(bar.el, "Download this notebook").hidden && !h.calls.includes("signOut"), `lapsed with an unsaved edit: Reconnect, Download and discard offered (${st.slice(0, 70)})`);
+  const h2 = session({ lapsed: true, lapseReason: "SID_DEAD" });
+  const root2 = doc.createElement("div");
+  const bar2 = trustBar({ session: h2.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root: root2, doc, flushEdits: async () => {} });
+  await byText(bar2.el, "Sign out of Sagebrush").onclick();
+  ok(/^Not signed out: reconnect first/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent), "lapsed with nothing unsaved: reconnect first, as before");
 }
 
 await settle();

@@ -72,6 +72,7 @@ export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HIS
 }
 
 const fault = (code, message) => Object.assign(new Error(message), { code });
+const EDITS_WAIT_MS = 3000;
 const DISCARD_LABEL = "Sign out and discard what isn't saved";
 const DISCARD_CONFIRM = "Click again to discard: changes not saved to CoCalc are lost";
 const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in CoCalc; notebooks kept only in this browser's own workspace stay on this computer.";
@@ -84,7 +85,7 @@ const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in
  * o.onDownload() the open notebook's download (offered with the discard path; none: not offered)
  * @returns {el, destroy()}
  */
-export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, historyInProject = false }) {
+export function trustBar({ session, store = null, drafts = null, clearLocal = () => deleteLocalHistory(), root, doc = globalThis.document, path = "", onSignedOut = () => {}, onDownload = null, flushEdits = null, historyInProject = false }) {
   const el = doc.createElement("div");
   el.className = "sb-trust-bar";
   el.setAttribute?.("role", "region");
@@ -124,20 +125,33 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     lapse.textContent = l.text;
     lapse.hidden = false;
     reconnect.hidden = !l.reconnect;
-    // (a sign-in that can't come back: the way out is to discard, after a download if the page offers one)
-    discard.hidden = l.reconnect;
-    download.hidden = l.reconnect || !onDownload;
+    // (whether or not it can come back: Download and discard are offered beside Reconnect, never Reconnect alone, so
+    //  edits that can't be saved meanwhile always have a way out that keeps or drops them as chosen)
+    discard.hidden = false;
+    download.hidden = !onDownload;
     disarm();
   };
   // (sign-out refused over edits that aren't saved: Download, and Sign out and discard (asked twice), offered)
-  const offerDiscard = () => {
+  const offerDiscard = (lapsedNow = false) => {
     const readOnly = store?.refusedDoc != null;
-    status.textContent = readOnly
+    status.textContent = lapsedNow
+      ? "Not signed out: your CoCalc sign-in lapsed, and this notebook has changes not saved to CoCalc. Reconnect, or Download it to keep them, or sign out and discard them. Nothing was cleared."
+      : readOnly
       ? "Not signed out: this notebook has changes that can't be saved to CoCalc, because it is read-only here. Download it to keep them, or sign out and discard them. Nothing was cleared."
       : "Not signed out: this notebook has changes not saved to CoCalc yet. Download it to keep them, or sign out and discard them. Nothing was cleared.";
     discard.hidden = false;
     download.hidden = !onDownload;
     disarm();
+  };
+  // (the page's editor flushed (its autosave run now) and waited for: true if something in it isn't saved, refused or
+  //  not answered within EDITS_WAIT_MS (a save that can't land, a lapse while it waits))
+  const editsPending = async () => {
+    if (!flushEdits) return false;
+    let timer;
+    try {
+      await Promise.race([Promise.resolve().then(flushEdits), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("not answered")), EDITS_WAIT_MS); })]);
+      return false;
+    } catch { return true; } finally { clearTimeout(timer); }
   };
   const hideLapse = () => { lapsed = false; lapse.textContent = ""; lapse.hidden = true; reconnect.hidden = true; discard.hidden = true; download.hidden = true; disarm(); };
   // (discarding asks once more: the first click arms it, the second discards)
@@ -207,8 +221,16 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
 
   signOut.onclick = async () => {
     if (signingOut || gone) return;
-    // (nothing can be saved while the sign-in is lapsed: refused at once, so the user reconnects first)
-    if (lapsed) { status.textContent = "Not signed out: reconnect first, so what's here can be saved to CoCalc. Nothing was cleared."; return; }
+    // (nothing can be saved while the sign-in is lapsed: refused, so the user reconnects first, or, with edits not
+    //  saved (typed just now, autosave still to run, included), downloads or discards them)
+    if (lapsed) {
+      signingOut = true;
+      const unsaved = await editsPending().finally(() => { signingOut = false; });
+      if (gone) return;
+      if (unsaved || store?.unsynced?.()) offerDiscard(true);
+      else status.textContent = "Not signed out: reconnect first, so what's here can be saved to CoCalc. Nothing was cleared.";
+      return;
+    }
     signingOut = true;
     signOut.disabled = true;
     status.textContent = "Saving to CoCalc before signing out…";
@@ -223,8 +245,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     });
     lapsedNow.catch(() => {});
     const step = (p) => Promise.race([p, lapsedNow]);
-    let d = store?.drafts ?? null, ended = false;
+    let d = store?.drafts ?? null, ended = false, pendingEdits = false;
     try {
+      // (the editor's own unsaved edits first, an autosave still to run included: flushed, and if they can't be saved
+      //  (read-only here, say), sign-out is refused with the way out offered, before anything else is decided)
+      if (await step(editsPending())) { pendingEdits = true; throw fault("UNSYNCED", "not everything is saved to CoCalc yet"); }
       if (store) {
         await step(store.push());
         stage = "clear";
@@ -265,7 +290,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         signOut.disabled = false;
         // (the open notebook has edits that aren't saved (read-only here, they can't be): the way out is to download
         //  them, or to sign out and discard them, confirmed; else nothing changes and the edits stay)
-        if (stage === "save" && e?.code !== "AUTH_LAPSED" && (e?.code === "UNSYNCED" || store?.refusedDoc != null) && store?.unsynced?.()) offerDiscard();
+        if (stage === "save" && e?.code !== "AUTH_LAPSED" && (pendingEdits || ((e?.code === "UNSYNCED" || store?.refusedDoc != null) && store?.unsynced?.()))) offerDiscard();
       }
       return;
     } finally {

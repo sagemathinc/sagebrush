@@ -149,12 +149,13 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const btn = (t) => all(root).find((x) => x.textContent === t);
   const dl = btn("Download this notebook"), discard = btn("Sign out and discard what isn't saved");
   ok(dl && !dl.hidden && discard && !discard.hidden, "…Download and Sign out and discard offered");
-  dl.onclick();
-  await discard.onclick();
-  ok(downloads === 1 && !e.session.lapsed && e.store.unsynced() && signedOutCalls === 0, "…Download gives the page's copy; one click on discard changes nothing (asked again)");
-  // (this origin's drafts, in memory here (no IndexedDB in this test), as the bar finds them on the store)
+  // (this origin's drafts, in memory here (no IndexedDB in this test), as the bar finds them on the store: in place before the first click, so
+  //  that click would sign out if it didn't only ask again)
   const m = new Map([["sb-cocalc-session", { at: 0 }]]);
   e.store.drafts = new Drafts({ kv: { get: async (k) => m.get(k), put: async (k, v) => void m.set(k, v), del: async (k) => void m.delete(k), keys: async (p) => [...m.keys()].filter((k) => k.startsWith(p)) }, project: PROJECT, path: "", tab: "" });
+  dl.onclick();
+  await discard.onclick();
+  ok(downloads === 1 && !e.session.lapsed && e.store.unsynced() && signedOutCalls === 0 && m.has("sb-cocalc-session") && /^Click again/.test(discard.textContent), "…Download gives the page's copy; one click on discard changes nothing (asked again; the session marker still there)");
   await btn("Click again to discard: changes not saved to CoCalc are lost").onclick();
   const st2 = all(root).find((x) => x.className === "sb-trust-status").textContent;
   ok(/^Signed out of Sagebrush/.test(st2) && e.session.lapsed && !e.store.unsynced() && e.store.closed && signedOutCalls === 1, `…confirmed: signed out, the edit discarded, the store closed, the page told (${st2.slice(0, 60)})`);
@@ -240,10 +241,11 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const start = src.indexOf("const ENTRY = startCocalcEntry();"), hashRead = src.indexOf("if (!pairLink() && !location.search && !location.hash)");
   ok(start > 0 && hashRead > start, "index.html starts the entry before the page first reads location.hash");
   ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
-  ok(/  if \(ENTRY\) \{[\s\S]{0,3000}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,600}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
+  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,1200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
-  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,300}nbHistory = null;[\s\S]{0,100}nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\)[\s\S]{0,300}replaceChildren\(\);\s*location\.reload\(\);/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, empties the model and removes the view, then loads the page again (a cancelled leave prompt keeps nothing of it)");
+  ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
+  ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;[\s\S]{0,100}nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\)[\s\S]{0,300}replaceChildren\(\);\s*location\.reload\(\);/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, empties the model and removes the view, then loads the page again (a cancelled leave prompt keeps nothing of it)");
   ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");
 }
 

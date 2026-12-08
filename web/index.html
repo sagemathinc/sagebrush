@@ -6227,6 +6227,15 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       //  bar closed it too, a read still out discarded), its unsaved edits (chosen to be discarded, or none) forgotten,
       //  the model emptied, its history closed, then its view)
       try { (e?.store ?? nb.store)?.close?.(); } catch {}
+      // (every other view of it too: TimeTravel's (closed, its view destroyed and emptied), the interpreters that ran
+      //  it, and the console (its session and what it shows))
+      try { ttShow(false); ttView?.destroy(); } catch {}
+      ttView = null;
+      $("#ttview").replaceChildren(); $("#ttinfo").textContent = "";
+      for (const [oid, o] of [...kernels]) { try { o.kernel.close(); o.stopRunnerInfo(); } catch {} kernels.delete(oid); }
+      try { consoleKernel?.close?.(); } catch {}
+      consoleKernel = null;
+      $("#console").hidden = true; $("#term").replaceChildren(); $("#cplot").replaceChildren();
       try { nbHistory?.close?.(); } catch {}
       nbHistory = null;
       try { nb.discardUnsaved(); nb.detach(); nb.load({ mode: nb.mode, cells: [] }); } catch {}
@@ -6236,6 +6245,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       location.reload();
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+      // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
+      //  rejection is something not saved, and sign-out offers Download and discard)
+      flushEdits: () => nb.saved(),
       // (the trust bar's Download: the notebook as shown, edits not saved to CoCalc included, as an .ipynb file)
       onDownload: () => { void nb.imagesReady().then(() => download(fileBase() + ".ipynb", notebookFileText(notebookForExport()))); } });
     if (e.handedOff) window.close();
