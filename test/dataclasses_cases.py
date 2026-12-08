@@ -343,7 +343,7 @@ show("11c", lambda: ForwardRef("int").evaluate(format=0))
 def o1(): pass
 def o2(): pass
 print("12", ForwardRef("x", owner=o1) == ForwardRef("x", owner=o2), ForwardRef("x", is_class=True) == ForwardRef("x"), repr(ForwardRef("x", is_class=True)))
-def sub(): 
+def sub():
     class Ref(ForwardRef): pass
 show("12s", sub)
 # 13 type_repr
@@ -381,3 +381,92 @@ try:
 except TypeError as e:
     print("TypeError", e)
 print(ForwardRef("list[Unknown]").evaluate(format=Format.FORWARDREF), ForwardRef("Unknown2 | int").evaluate(format=Format.FORWARDREF))
+
+# ---- the stringifier (round 3): each name not found, and each operation on one, a stringifier turned into a
+# ForwardRef in place at the end; an existing ForwardRef left as it is; errors with no name to blame go on
+def owner_of(r):
+    return getattr(r.__owner__, "__qualname__", r.__owner__)
+r = ForwardRef("Existing"); d = {r: 1}; h = hash(r)
+def f1(x: r, y: Missing): pass
+a = get_annotations(f1, format=Format.FORWARDREF)
+print("s1", a["x"] is r, hash(r) == h, r in d, r.__owner__, owner_of(a["y"]))
+def f2(x: 1 / 0): pass
+show("s2", lambda: get_annotations(f2, format=Format.FORWARDREF))
+class Hook:
+    def __annotate__(format):
+        if format in (1, 2):
+            return {"x": Missing, "y": list[Missing], "z": int}
+        raise NotImplementedError
+print("s3", get_annotations(Hook, format=Format.FORWARDREF), get_annotations(Hook, format=Format.STRING))
+def ev(format):
+    if format in (1, 2):
+        return list[Missing]
+    raise NotImplementedError
+print("s3", annotationlib.call_evaluate_function(ev, Format.FORWARDREF), annotationlib.call_evaluate_function(ev, Format.STRING))
+def scope():
+    def f(x: T, y: list[T]): pass
+    fr = get_annotations(f, format=Format.FORWARDREF)
+    same = fr == get_annotations(f, format=Format.FORWARDREF)
+    T = int
+    return fr["x"].evaluate(), fr["y"].__args__[0].evaluate(), same
+print("s4", scope())
+def f4(x: {Missing}, y: {Missing: int}):
+    pass
+a = get_annotations(f4, format=Format.FORWARDREF)
+s, k = next(iter(a["x"])), next(iter(a["y"]))
+print("s4", owner_of(s), owner_of(k))
+Missing = str
+print("s4", s.evaluate(), k.evaluate())
+del Missing
+def f5(x: list[Missing.Type], y: Missing == int, z: -Missing ** 2, w: (Missing + 1) * 2, v: Missing(1, k=2)[1:2, ...], u: tuple[*Missing], t: Missing[int, str]):
+    pass
+a = get_annotations(f5, format=Format.FORWARDREF)
+print("s5", a["x"].__args__[0].__forward_arg__, [a[n].__forward_arg__ for n in "yzwvt"], a["u"].__args__[0].__forward_arg__)
+print("s5", repr(a["t"]).split(", owner=")[0], a["t"].evaluate(format=Format.STRING), sorted(a["t"].__extra_names__.values(), key=repr))
+print("s5", ForwardRef("list[Missing.Type]").evaluate(format=Format.FORWARDREF))
+print("s5", get_annotations(f5, format=Format.STRING))
+def f6(a: list[1 + 2], b: Missing < 1 < 2, c: [i for i in range(2)], d: 1e300 * 1e300): pass
+print("s6", get_annotations(f6, format=Format.STRING))
+calls = []
+def scope2():
+    def make():
+        calls.append(1)
+        return int
+    def g(x: make()): pass
+    return get_annotations(g, format=Format.STRING)
+print("s6", scope2(), calls)
+try:
+    ForwardRef("Missing").evaluate()
+except NameError as e:
+    print("s7", type(e).__name__, e, e.name)
+class V:
+    @property
+    def __args__(self):
+        raise ValueError("not read")
+v = V()
+@dataclass
+class C8:
+    x: v
+    y: "C8"
+print("s8", C8(1, 2))
+class P: pass
+class Q: pass
+class R(P, Q): pass
+sys._clear_type_descriptors(P)
+o = R(); o.z = 1
+print("s9", o.__dict__, end=" ")
+o.__dict__ = {"w": 2}
+print(o.w)
+class P2: pass
+class Q2: pass
+class R2(P2, Q2): pass
+sys._clear_type_descriptors(Q2)
+o = R2(); o.z = 1
+print("s9", o.__dict__)
+class U: pass
+sys._clear_type_descriptors(U)
+show("s9", lambda: delattr(U(), "__dict__"))
+show("s9", lambda: delattr(P2(), "__dict__"))
+class D(list): pass
+class E(dict): pass
+print("s10", annotationlib.type_repr(D().append), annotationlib.type_repr(E.fromkeys), annotationlib.type_repr([].append), annotationlib.type_repr(dict.fromkeys))

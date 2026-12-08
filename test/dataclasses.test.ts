@@ -102,7 +102,25 @@ c2.cell_contents = str
 print(make.__name__, c2.cell_contents is str)
 def top(): return 1
 print(sys._sagebrush_class_cell(top))
+def two():
+    __class__ = int
+    def a(): return __class__
+    def b(): return __class__
+    return a, b
+a, b = two()
+print(sys._sagebrush_class_cell(a) is sys._sagebrush_class_cell(b), sys._sagebrush_class_cell(two))
+class B:
+    def m(self):
+        def inner():
+            __class__ = 5
+            return __class__
+        return inner
+    def n(self):
+        __class__ = 3
+        def inner(): return __class__
+        return inner
+print(sys._sagebrush_class_cell(B.m), sys._sagebrush_class_cell(B().m()), sys._sagebrush_class_cell(B.n), sys._sagebrush_class_cell(B().n()).cell_contents)
 `),
-    "cell True\nTrue True True\nNone None None None\nNone True\nTrue cell\nmake True\nNone\n",
+    "cell True\nTrue True True\nNone None None None\nNone True\nTrue cell\nmake True\nNone\nTrue None\nNone None None 3\n",
   );
 });

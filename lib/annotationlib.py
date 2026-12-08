@@ -1,9 +1,10 @@
 """annotationlib (Python 3.14): a definition's annotations, as values, forward references or strings.
 
-CPython 3.14's Lib/annotationlib.py (PSF License; see cdn/LICENSE-CPython.txt): Format, ForwardRef, get_annotations,
-call_annotate_function and their helpers, without what needs the ast module or a function's code object (the
-stringifier and the fake-globals run CPython makes FORWARDREF and STRING with). A compiled __annotate__ gives those two
-formats itself instead (src/emit.ts annotateFn). Sagebrush's changes are marked "(Sagebrush: ...)".
+CPython 3.14's Lib/annotationlib.py (PSF License; see cdn/LICENSE-CPython.txt): Format, ForwardRef, the stringifier,
+get_annotations, call_annotate_function and their helpers. Without the ast module, a stringifier's expression is its
+source text (as ast.unparse writes it); without a function's code object, the fake-globals run CPython makes
+FORWARDREF and STRING with is the runtime's (sys._sagebrush_fake_annotate, src/emit.ts annotateFn). Sagebrush's
+changes are marked "(Sagebrush: ...)".
 """
 
 import builtins
@@ -71,7 +72,8 @@ class ForwardRef:
 
     """
 
-    __slots__ = _SLOTS
+    # (Sagebrush: no __slots__, here and on _Stringifier: one is turned into the other in place, by __class__
+    # assignment, which this runtime makes only between classes whose instances have a __dict__)
 
     def __init__(
         self,
@@ -207,7 +209,10 @@ class ForwardRef:
             elif is_forwardref_format:
                 return self
             else:
-                raise NameError(_NAME_ERROR_MSG.format(name=arg), name=arg)
+                # (Sagebrush: NameError doesn't take name= here yet: set after)
+                error = NameError(_NAME_ERROR_MSG.format(name=arg))
+                error.name = arg
+                raise error
         else:
             code = self.__forward_code__
             try:
@@ -217,18 +222,23 @@ class ForwardRef:
                 if not is_forwardref_format:
                     raise
 
-            # (Sagebrush: no stringifier, which needs ast: the names not found are ForwardRefs of their own, through a
-            # locals mapping's __missing__, as the stringifier's are; an expression that still fails stays itself)
-            new_locals = _ForwardRefDict(
+            # All variables, in scoping order, should be checked before
+            # triggering __missing__ to create a _Stringifier.
+            new_locals = _StringifierDict(
                 {**builtins.__dict__, **globals, **locals},
-                owner=owner,
                 globals=globals,
+                owner=owner,
                 is_class=self.__forward_is_class__,
+                format=format,
             )
             try:
-                return eval(code, globals, new_locals)
+                # (Sagebrush: globals and locals by position)
+                result = eval(code, globals, new_locals)
             except Exception:
                 return self
+            else:
+                new_locals.transmogrify(self.__cell__)
+                return result
 
     def _evaluate(self, globalns, localns, type_params=_sentinel, *, recursive_guard):
         import typing
@@ -257,7 +267,10 @@ class ForwardRef:
     def __forward_arg__(self):
         if self.__arg__ is not None:
             return self.__arg__
-        # (Sagebrush: no ast; a reference is made from its text only, never from an ast node)
+        if self.__ast_node__ is not None:
+            # (Sagebrush: the node is its text, as ast.unparse writes it)
+            self.__arg__ = _unparse(self.__ast_node__)
+            return self.__arg__
         raise AssertionError(
             "Attempted to access '__forward_arg__' on an uninitialized ForwardRef"
         )
@@ -270,8 +283,12 @@ class ForwardRef:
             resolved_str = self.__forward_arg__
             names = self.__extra_names__
 
-            # (Sagebrush: no ast, and never extra names: only a stringified annotation, which Sagebrush doesn't
-            # make, has them)
+            if names:
+                # (Sagebrush: no ast: each extra name, a unique identifier, replaced in the text, as _ExtraNameFixer
+                # replaces its Name node)
+                resolved_str = _EXTRA_NAME.sub(
+                    lambda m: type_repr(names[m.group(0)]) if m.group(0) in names else m.group(0), resolved_str
+                )
 
             self.__resolved_str_cache__ = resolved_str
 
@@ -345,19 +362,347 @@ class ForwardRef:
 
 
 
-# (Sagebrush: the stringifier's dict, for ForwardRef.evaluate's FORWARDREF: a name not found is a ForwardRef of it,
-# with the owner, globals and class context the evaluation had)
-class _ForwardRefDict(dict):
-    def __init__(self, namespace, *, owner, globals, is_class):
+# (Sagebrush: no ast module: a stringifier's node is a name (a str, as CPython's) or a _Node, its source text as
+# ast.unparse writes it and the precedence of its outermost operation (ast's _Precedence values); an operand is
+# parenthesized where ast.unparse puts parentheses, when the place it is in needs more than its own)
+_P_TUPLE, _P_TEST, _P_CMP, _P_EXPR, _P_FACTOR, _P_ATOM = 2, 4, 8, 9, 15, 18
+_INFSTR = "1e" + repr(sys.float_info.max_10_exp + 1)
+
+
+class _Node:
+    __slots__ = ("text", "prec")
+
+    def __init__(self, text, prec=_P_ATOM):
+        self.text = text
+        self.prec = prec
+
+
+def _unparse(node, need=_P_TEST):
+    if isinstance(node, str):
+        return node
+    return f"({node.text})" if need > node.prec else node.text
+
+
+def _items(nodes):
+    # (ast.unparse's items_view: one item with a trailing comma)
+    if len(nodes) == 1:
+        return _unparse(nodes[0]) + ","
+    return ", ".join(_unparse(n) for n in nodes)
+
+
+def _constant(value):
+    # (ast.unparse's Constant)
+    if isinstance(value, tuple):
+        return _Node("(" + (_constant(value[0]).text + "," if len(value) == 1 else ", ".join(_constant(v).text for v in value)) + ")")
+    if value is ...:
+        return _Node("...")
+    if isinstance(value, (float, complex)):
+        return _Node(repr(value).replace("inf", _INFSTR).replace("nan", f"({_INFSTR}-{_INFSTR})"))
+    return _Node(repr(value))
+
+
+_EXTRA_NAME = __import__("re").compile(r"\b__annotationlib_name_\d+__\b")
+
+
+class _Stringifier:
+    # Must match the slots on ForwardRef, so we can turn an instance of one into an
+    # instance of the other in place.
+    # (Sagebrush: no __slots__, as ForwardRef has none)
+
+    def __init__(
+        self,
+        node,
+        globals=None,
+        owner=None,
+        is_class=False,
+        cell=None,
+        *,
+        stringifier_dict,
+        extra_names=None,
+    ):
+        # Either an AST node or a simple str (for the common case where a ForwardRef
+        # represent a single name).
+        assert isinstance(node, (_Node, str))
+        self.__arg__ = None
+        self.__forward_is_argument__ = False
+        self.__forward_is_class__ = is_class
+        self.__forward_module__ = None
+        self.__code__ = None
+        self.__ast_node__ = node
+        self.__globals__ = globals
+        self.__extra_names__ = extra_names
+        self.__cell__ = cell
+        self.__owner__ = owner
+        self.__stringifier_dict__ = stringifier_dict
+        self.__resolved_str_cache__ = None  # Needed for ForwardRef
+
+    def __convert_to_ast(self, other):
+        if isinstance(other, _Stringifier):
+            return other.__ast_node__, other.__extra_names__
+        elif (
+            # In STRING format we don't bother with the create_unique_name() dance;
+            # it's better to emit the repr() of the object instead of an opaque name.
+            self.__stringifier_dict__.format == Format.STRING
+            or other is None
+            or type(other) in (str, int, float, bool, complex)
+        ):
+            return _constant(other), None
+        elif type(other) is dict:
+            extra_names = {}
+            items = []
+            for key, value in other.items():
+                new_key, new_extra_names = self.__convert_to_ast(key)
+                if new_extra_names is not None:
+                    extra_names.update(new_extra_names)
+                new_value, new_extra_names = self.__convert_to_ast(value)
+                if new_extra_names is not None:
+                    extra_names.update(new_extra_names)
+                items.append(f"{_unparse(new_key)}: {_unparse(new_value)}")
+            return _Node("{" + ", ".join(items) + "}"), extra_names
+        elif type(other) in (list, tuple, set):
+            extra_names = {}
+            elts = []
+            for elt in other:
+                new_elt, new_extra_names = self.__convert_to_ast(elt)
+                if new_extra_names is not None:
+                    extra_names.update(new_extra_names)
+                elts.append(new_elt)
+            if type(other) is list:
+                return _Node("[" + ", ".join(_unparse(e) for e in elts) + "]"), extra_names
+            if type(other) is set:
+                return _Node("{" + ", ".join(_unparse(e) for e in elts) + "}" if elts else "{*()}"), extra_names
+            return (_Node(_items(elts), _P_TUPLE) if elts else _Node("()")), extra_names
+        else:
+            name = self.__stringifier_dict__.create_unique_name()
+            return name, {name: other}
+
+    def __convert_to_ast_getitem(self, other):
+        if isinstance(other, slice):
+            extra_names = {}
+
+            def conv(obj):
+                if obj is None:
+                    return ""
+                new_obj, new_extra_names = self.__convert_to_ast(obj)
+                if new_extra_names is not None:
+                    extra_names.update(new_extra_names)
+                return _unparse(new_obj)
+
+            text = conv(other.start) + ":" + conv(other.stop)
+            if other.step is not None:
+                text += ":" + conv(other.step)
+            return _Node(text), extra_names
+        else:
+            return self.__convert_to_ast(other)
+
+    def __make_new(self, node, extra_names=None):
+        new_extra_names = {}
+        if self.__extra_names__ is not None:
+            new_extra_names.update(self.__extra_names__)
+        if extra_names is not None:
+            new_extra_names.update(extra_names)
+        stringifier = _Stringifier(
+            node,
+            self.__globals__,
+            self.__owner__,
+            self.__forward_is_class__,
+            stringifier_dict=self.__stringifier_dict__,
+            extra_names=new_extra_names or None,
+        )
+        self.__stringifier_dict__.stringifiers.append(stringifier)
+        return stringifier
+
+    # Must implement this since we set __eq__. We hash by identity so that
+    # stringifiers in dict keys are kept separate.
+    def __hash__(self):
+        return id(self)
+
+    def __getitem__(self, other):
+        # Special case, to avoid stringifying references to class-scoped variables
+        # as '__classdict__["x"]'.
+        if self.__ast_node__ == "__classdict__":
+            raise KeyError
+        if isinstance(other, tuple):
+            extra_names = {}
+            elts = []
+            for elt in other:
+                new_elt, new_extra_names = self.__convert_to_ast_getitem(elt)
+                if new_extra_names is not None:
+                    extra_names.update(new_extra_names)
+                elts.append(new_elt)
+            # (a non-empty tuple's items without parentheses, as ast.unparse's Subscript)
+            index = _items(elts) if elts else "()"
+        else:
+            other, extra_names = self.__convert_to_ast_getitem(other)
+            index = _unparse(other)
+        return self.__make_new(_Node(f"{_unparse(self.__ast_node__, _P_ATOM)}[{index}]"), extra_names)
+
+    def __getattr__(self, attr):
+        return self.__make_new(_Node(f"{_unparse(self.__ast_node__, _P_ATOM)}.{attr}"))
+
+    def __call__(self, *args, **kwargs):
+        extra_names = {}
+        ast_args = []
+        for arg in args:
+            new_arg, new_extra_names = self.__convert_to_ast(arg)
+            if new_extra_names is not None:
+                extra_names.update(new_extra_names)
+            ast_args.append(_unparse(new_arg))
+        for key, value in kwargs.items():
+            new_value, new_extra_names = self.__convert_to_ast(value)
+            if new_extra_names is not None:
+                extra_names.update(new_extra_names)
+            ast_args.append(f"{key}={_unparse(new_value)}")
+        return self.__make_new(_Node(f"{_unparse(self.__ast_node__, _P_ATOM)}({', '.join(ast_args)})"), extra_names)
+
+    def __iter__(self):
+        yield self.__make_new(_Node("*" + _unparse(self.__ast_node__, _P_EXPR)))
+
+    def __repr__(self):
+        if isinstance(self.__ast_node__, str):
+            return self.__ast_node__
+        return _unparse(self.__ast_node__)
+
+    def __format__(self, format_spec):
+        raise TypeError("Cannot stringify annotation containing string formatting")
+
+    # (Sagebrush: each operator's text and precedence, ast.unparse's; ** binds to the right)
+    def _make_binop(op, prec):
+        left, right = (prec + 1, prec) if op == "**" else (prec, prec + 1)
+
+        def binop(self, other):
+            rhs, extra_names = self.__convert_to_ast(other)
+            return self.__make_new(
+                _Node(f"{_unparse(self.__ast_node__, left)} {op} {_unparse(rhs, right)}", prec), extra_names
+            )
+
+        return binop
+
+    __add__ = _make_binop("+", 13)
+    __sub__ = _make_binop("-", 13)
+    __mul__ = _make_binop("*", 14)
+    __matmul__ = _make_binop("@", 14)
+    __truediv__ = _make_binop("/", 14)
+    __mod__ = _make_binop("%", 14)
+    __lshift__ = _make_binop("<<", 12)
+    __rshift__ = _make_binop(">>", 12)
+    __or__ = _make_binop("|", 9)
+    __xor__ = _make_binop("^", 10)
+    __and__ = _make_binop("&", 11)
+    __floordiv__ = _make_binop("//", 14)
+    __pow__ = _make_binop("**", 16)
+
+    del _make_binop
+
+    def _make_rbinop(op, prec):
+        left, right = (prec + 1, prec) if op == "**" else (prec, prec + 1)
+
+        def rbinop(self, other):
+            new_other, extra_names = self.__convert_to_ast(other)
+            return self.__make_new(
+                _Node(f"{_unparse(new_other, left)} {op} {_unparse(self.__ast_node__, right)}", prec), extra_names
+            )
+
+        return rbinop
+
+    __radd__ = _make_rbinop("+", 13)
+    __rsub__ = _make_rbinop("-", 13)
+    __rmul__ = _make_rbinop("*", 14)
+    __rmatmul__ = _make_rbinop("@", 14)
+    __rtruediv__ = _make_rbinop("/", 14)
+    __rmod__ = _make_rbinop("%", 14)
+    __rlshift__ = _make_rbinop("<<", 12)
+    __rrshift__ = _make_rbinop(">>", 12)
+    __ror__ = _make_rbinop("|", 9)
+    __rxor__ = _make_rbinop("^", 10)
+    __rand__ = _make_rbinop("&", 11)
+    __rfloordiv__ = _make_rbinop("//", 14)
+    __rpow__ = _make_rbinop("**", 16)
+
+    del _make_rbinop
+
+    def _make_compare(op):
+        def compare(self, other):
+            rhs, extra_names = self.__convert_to_ast(other)
+            return self.__make_new(
+                _Node(f"{_unparse(self.__ast_node__, _P_EXPR)} {op} {_unparse(rhs, _P_EXPR)}", _P_CMP),
+                extra_names,
+            )
+
+        return compare
+
+    __lt__ = _make_compare("<")
+    __le__ = _make_compare("<=")
+    __eq__ = _make_compare("==")
+    __ne__ = _make_compare("!=")
+    __gt__ = _make_compare(">")
+    __ge__ = _make_compare(">=")
+
+    del _make_compare
+
+    def _make_unary_op(op):
+        def unary_op(self):
+            return self.__make_new(_Node(op + _unparse(self.__ast_node__, _P_FACTOR), _P_FACTOR))
+
+        return unary_op
+
+    __invert__ = _make_unary_op("~")
+    __pos__ = _make_unary_op("+")
+    __neg__ = _make_unary_op("-")
+
+    del _make_unary_op
+
+
+class _StringifierDict(dict):
+    def __init__(self, namespace, *, globals=None, owner=None, is_class=False, format):
         super().__init__(namespace)
-        self.owner = owner
+        self.namespace = namespace
         self.globals = globals
+        self.owner = owner
         self.is_class = is_class
+        self.stringifiers = []
+        self.next_id = 1
+        self.format = format
 
     def __missing__(self, key):
-        fwdref = ForwardRef(key, owner=self.owner, is_class=self.is_class)
-        fwdref.__globals__ = self.globals
+        fwdref = _Stringifier(
+            key,
+            globals=self.globals,
+            owner=self.owner,
+            is_class=self.is_class,
+            stringifier_dict=self,
+        )
+        self.stringifiers.append(fwdref)
         return fwdref
+
+    # (Sagebrush: _build_closure's stringifier for a closure's name, which the runtime asks for when the fake-globals
+    # run reads one it doesn't evaluate: the cell it stands for kept)
+    def _sagebrush_cell_name(self, name, cell):
+        fwdref = _Stringifier(
+            name,
+            cell=cell,
+            owner=self.owner,
+            globals=self.globals,
+            is_class=self.is_class,
+            stringifier_dict=self,
+        )
+        self.stringifiers.append(fwdref)
+        return fwdref
+
+    def transmogrify(self, cell_dict):
+        for obj in self.stringifiers:
+            obj.__class__ = ForwardRef
+            obj.__stringifier_dict__ = None  # not needed for ForwardRef
+            if isinstance(obj.__ast_node__, str):
+                obj.__arg__ = obj.__ast_node__
+                obj.__ast_node__ = None
+            if cell_dict is not None and obj.__cell__ is None:
+                obj.__cell__ = cell_dict
+
+    def create_unique_name(self):
+        name = f"__annotationlib_name_{self.next_id}__"
+        self.next_id += 1
+        return name
 
 
 def _rewrite_star_unpack(arg):
@@ -379,14 +724,13 @@ def type_repr(value):
 
     """
     # (Sagebrush: a builtin's method bound to an object or a class is a method object here, its __func__ the builtin's
-    # descriptor or, for a builtin class's method written in Python, a function; CPython's is a
-    # builtin_function_or_method, which the branch below spells by its class)
+    # descriptor or a function of no module; CPython's is a builtin_function_or_method, whose __qualname__ is its
+    # receiver's class's (meth_get__qualname__), spelled as the branch below spells it)
     if isinstance(value, types.MethodType) and (not isinstance(value.__func__, types.FunctionType)
-                                                or (value.__self__ if isinstance(value.__self__, type)
-                                                    else type(value.__self__)).__module__ == "builtins"):
+                                                or value.__func__.__module__ in (None, "builtins")):
         bound = value.__self__
         cls = bound if isinstance(bound, type) else type(bound)
-        qualname = value.__qualname__ if "." in value.__qualname__ else f"{cls.__qualname__}.{value.__name__}"
+        qualname = f"{cls.__qualname__}.{value.__name__}"
         module = cls.__module__
         if module is None or module == "builtins":
             return qualname
@@ -419,39 +763,14 @@ def annotations_to_string(annotations):
     }
 
 
-# (Sagebrush: a compiled __annotate__ gives FORWARDREF and STRING itself when called through sys._sagebrush_annotate,
-# its annotations' source text and their values with ForwardRefs for what isn't found (src/emit.ts annotateFn), where
-# CPython runs it again with fake globals; called directly it refuses them, as CPython's does)
-def _call(annotate, format):
-    hook = getattr(sys, "_sagebrush_annotate", None)
-    return hook(annotate, format) if hook is not None else (annotate(format), False)
-
-
-# (Sagebrush: what CPython's fake-globals run gives the ForwardRefs it makes, given here to those the compiled function
-# made: the owner, its class context, the function's globals)
-def _fill_forward_refs(value, annotate, owner, seen=None):
-    if seen is None:
-        seen = set()
-    if id(value) in seen:
-        return
-    seen.add(id(value))
-    if isinstance(value, ForwardRef):
-        if value.__owner__ is None and value.__globals__ is None:
-            value.__owner__ = owner
-            value.__forward_is_class__ = isinstance(owner, type)
-            value.__globals__ = getattr(annotate, "__globals__", None)
-        return
-    if isinstance(value, dict):
-        for v in value.values():
-            _fill_forward_refs(v, annotate, owner, seen)
-    elif isinstance(value, (tuple, list)):
-        for v in value:
-            _fill_forward_refs(v, annotate, owner, seen)
-    else:
-        args = getattr(value, "__args__", None)
-        if isinstance(args, tuple):
-            for v in args:
-                _fill_forward_refs(v, annotate, owner, seen)
+# (Sagebrush: CPython's run of the function's code with fake globals and closure, VALUE_WITH_FAKE_GLOBALS, the
+# runtime's: a name it reads that its globals and builtins don't have, the stringifier_dict's __missing__'s; and, a
+# compiled __annotate__'s, a closure's name unbound, or any name when evaluate is false, a stringifier of its own (for
+# a closure's, with its cell). Returns the result and, a compiled __annotate__'s, the dict of its closure's cells,
+# _build_closure's cell_dict (else None), and whether it was a compiled one. Another function's names that are found
+# are always their values)
+def _fake_call(annotate, stringifier_dict, evaluate):
+    return sys._sagebrush_fake_annotate(annotate, stringifier_dict, evaluate, Format.VALUE_WITH_FAKE_GLOBALS)
 
 
 def call_evaluate_function(evaluate, format, *, owner=None):
@@ -485,26 +804,126 @@ def call_annotate_function(annotate, format, *, owner=None, _is_evaluate=False):
     if format == Format.VALUE_WITH_FAKE_GLOBALS:
         raise ValueError("The VALUE_WITH_FAKE_GLOBALS format is for internal use only")
     try:
-        result, compiled = _call(annotate, format)
+        return annotate(format)
     except NotImplementedError:
         pass
-    else:
-        if format == Format.FORWARDREF and compiled:
-            _fill_forward_refs(result, annotate, owner)
-        return result
-    if format == Format.STRING or format == Format.FORWARDREF:
-        # (Sagebrush: an annotate function of only VALUE (a hand-written one): no fake globals to run it in, which
-        # need its code object; its values, as strings for STRING)
-        result = annotate(Format.VALUE)
-        if format == Format.STRING:
-            return type_repr(result) if _is_evaluate else annotations_to_string(result)
-        return result
+    if format == Format.STRING:
+        # STRING is implemented by calling the annotate function in a special
+        # environment where every name lookup results in an instance of _Stringifier.
+        # _Stringifier supports every dunder operation and returns a new _Stringifier.
+        # At the end, we get a dictionary that mostly contains _Stringifier objects (or
+        # possibly constants if the annotate function uses them directly). We then
+        # convert each of those into a string to get an approximation of the
+        # original source.
+
+        # Attempt to call with VALUE_WITH_FAKE_GLOBALS to check if it is implemented
+        # See: https://github.com/python/cpython/issues/138764
+        # Only fail on NotImplementedError
+        try:
+            annotate(Format.VALUE_WITH_FAKE_GLOBALS)
+        except NotImplementedError:
+            # Both STRING and VALUE_WITH_FAKE_GLOBALS are not implemented: fallback to VALUE
+            return annotations_to_string(annotate(Format.VALUE))
+        except Exception:
+            pass
+
+        globals = _StringifierDict({}, format=format)
+        annos, _, compiled = _fake_call(annotate, globals, False)
+        # (Sagebrush: another function's values for the names it found, which CPython's fake globals would have made
+        # stringifiers of: type_repr's)
+        single = _stringify_single if compiled else _stringify_found
+        if _is_evaluate:
+            return single(annos)
+        return {
+            key: single(val)
+            for key, val in annos.items()
+        }
+    elif format == Format.FORWARDREF:
+        # FORWARDREF is implemented similarly to STRING, but there are two changes,
+        # at the beginning and the end of the process.
+        # First, while STRING uses an empty dictionary as the namespace, so that all
+        # name lookups result in _Stringifier objects, FORWARDREF uses the globals
+        # and builtins, so that defined names map to their real values.
+        # Second, instead of returning strings, we want to return either real values
+        # or ForwardRef objects. To do this, we keep track of all _Stringifier objects
+        # created while the annotation is being evaluated, and at the end we convert
+        # them all to ForwardRef objects by assigning to __class__. To make this
+        # technique work, we have to ensure that the _Stringifier and ForwardRef
+        # classes share the same attributes.
+        # We use this technique because while the annotations are being evaluated,
+        # we want to support all operations that the language allows, including even
+        # __getattr__ and __eq__, and return new _Stringifier objects so we can accurately
+        # reconstruct the source. But in the dictionary that we eventually return, we
+        # want to return objects with more user-friendly behavior, such as an __eq__
+        # that returns a bool and an defined set of attributes.
+        # (Sagebrush: the globals and builtins are the function's own, read by the runtime: the namespace is empty)
+        is_class = isinstance(owner, type)
+        globals = _StringifierDict(
+            {},
+            globals=annotate.__globals__,
+            owner=owner,
+            is_class=is_class,
+            format=format,
+        )
+        try:
+            result, cell_dict, _ = _fake_call(annotate, globals, True)
+        except NotImplementedError:
+            # FORWARDREF and VALUE_WITH_FAKE_GLOBALS not supported, fall back to VALUE
+            return annotate(Format.VALUE)
+        except Exception:
+            pass
+        else:
+            globals.transmogrify(cell_dict)
+            return result
+
+        # Try again, but do not provide any globals. This allows us to return
+        # a value in certain cases where an exception gets raised during evaluation.
+        globals = _StringifierDict(
+            {},
+            globals=annotate.__globals__,
+            owner=owner,
+            is_class=is_class,
+            format=format,
+        )
+        result, cell_dict, _ = _fake_call(annotate, globals, False)
+        globals.transmogrify(cell_dict)
+        if _is_evaluate:
+            if isinstance(result, ForwardRef):
+                return result.evaluate(format=Format.FORWARDREF)
+            else:
+                return result
+        else:
+            return {
+                key: (
+                    val.evaluate(format=Format.FORWARDREF)
+                    if isinstance(val, ForwardRef)
+                    else val
+                )
+                for key, val in result.items()
+            }
     elif format == Format.VALUE:
         # Should be impossible because __annotate__ functions must not raise
         # NotImplementedError for this format.
         raise RuntimeError("annotate function does not support VALUE format")
     else:
         raise ValueError(f"Invalid format: {format!r}")
+
+
+def _stringify_single(anno):
+    if anno is ...:
+        return "..."
+    # We have to handle str specially to support PEP 563 stringified annotations.
+    elif isinstance(anno, str):
+        return anno
+    else:
+        return repr(anno)
+
+
+# (Sagebrush: _stringify_single for a function not compiled here, whose names found are their values)
+def _stringify_found(anno):
+    if isinstance(anno, (str, _Stringifier)) or anno is ...:
+        return _stringify_single(anno)
+    return type_repr(anno)
 
 
 def get_annotate_from_class_namespace(obj):

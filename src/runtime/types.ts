@@ -637,9 +637,11 @@ const cellType = builtinType("cell", [object], (...a: any[]) => {
 bindClass(PyCell, cellType);
 getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.ValueError, "Cell is empty") : c.v), (c: PyCell, v: any) => void (c.v = v), (c: PyCell) => void (c.v = undefined));
 export const newCell = (v?: any) => new PyCell(v);
-// (the compiled __annotate__ that sys._sagebrush_annotate is calling, which then gives FORWARDREF and STRING itself;
-// called any other way, one refuses them, as CPython's: src/runtime/index.ts annotateFormat)
-export const annotateState: { extended: any; served: boolean } = { extended: null, served: false };
+// (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
+// _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
+// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
+export const annotateState: { fake: FakeRun | null } = { fake: null };
 // (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
 // read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
 export function varCell(get: () => any, set: (v: any) => void): PyCell {
@@ -4199,9 +4201,14 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c) || c.$ctor === null || !hasInstanceDict(o) || c.$jsBase !== null || o.$cls.$jsBase !== null) raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   Object.setPrototypeOf(o, c.$ctor!.prototype);
 });
-// (an instance whose class, or a base along its MRO, had its __dict__ descriptor taken out by
-// sys._clear_type_descriptors has none to read or set, as CPython's: its attributes are still its own)
-const dictCleared = (o: any): boolean => typeOf(o).$mro.some((c: any) => c.$dictDescrCleared === true);
+// (an instance's __dict__ descriptor, as CPython's lookup finds it along the MRO, in the class that gave its instances
+// a dict over its base's (a builtin exception type's own): sys._clear_type_descriptors takes it out of a class, and an
+// instance none of whose classes still has one has none to read, set or delete; its attributes are still its own)
+const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException);
+const dictCleared = (o: any): boolean => {
+  const mro = typeOf(o).$mro;
+  return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
+};
 getset(object, "__dict__", (o) => {
   if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   return instanceDict(o);
@@ -4214,6 +4221,10 @@ getset(object, "__dict__", (o) => {
   detachInstanceDict(o);
   instanceDict(o).$m.clear();
   for (const [k, x] of items) instanceDict(o).$m.set(k, x);
+}, (o) => {
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
+  raise(T.AttributeError, "attribute '__dict__' of 'object' objects is not writable");
 });
 
 // bytes/bytearray methods that mirror str methods run the str version on a

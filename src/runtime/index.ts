@@ -1756,40 +1756,29 @@ function interrupted(): void {
 
 export const R: any = {
   $i: B.intrinsics,
-  // a compiled __annotate__'s format check, as CPython's (`format > 2`:
-  // only VALUE and VALUE_WITH_FAKE_GLOBALS; a non-number a TypeError)
-  // (a compiled __annotate__'s format: 1 for VALUE and VALUE_WITH_FAKE_GLOBALS, 3 FORWARDREF, 4 STRING (ours: src/emit.ts
-  // annotateFn); any other, NotImplementedError, as CPython's)
+  // a compiled __annotate__'s format: 1 for VALUE and VALUE_WITH_FAKE_GLOBALS, as CPython's (`format > 2`, a TypeError
+  // for a format that isn't a number; any other NotImplementedError); ours, 3 for annotationlib's fake-globals run of it
+  // (sys._sagebrush_fake_annotate, given VALUE_WITH_FAKE_GLOBALS: src/emit.ts annotateFn)
   annotateFormat: (f: any, self: any): number => {
-    // (CPython's test first, format > 2, a TypeError for a format that isn't a number)
-    if (!O.truth(O.gt(f, 2))) return 1;
-    if (Ty.annotateState.extended === self) {
-      if (O.truth(O.eq(f, 3))) return (Ty.annotateState.served = true), 3;
-      if (O.truth(O.eq(f, 4))) return (Ty.annotateState.served = true), 4;
-    }
-    return raise(T.NotImplementedError);
+    if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError);
+    const fake = Ty.annotateState.fake;
+    return fake !== null && fake.fn === self && O.truth(O.eq(f, 2)) ? ((fake.compiled = true), 3) : 1;
   },
-  // (STRING for an annotation without names: its value, a str as itself, anything else by repr, as CPython's
-  // _stringify_single)
-  annotConstString: (v: any): any => (typeof v === "string" ? v : Obj.callObj(B.builtins.repr, [v])),
-  // (STRING for an annotation whose source text couldn't be written: annotationlib's fallback)
-  annotateNoString: (): never => raise(T.NotImplementedError),
-  // (FORWARDREF: a name not found, an annotationlib.ForwardRef of it; any other error goes on)
-  fwdName: (miss: () => any, name: string): any => {
-    try {
-      return miss();
-    } catch (e: any) {
-      if (!Obj.isinstance(Obj.toPyExc(e), T.NameError)) throw e;
-      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "ForwardRef"), [name]);
-    }
+  // (the fake-globals run's: whether it evaluates no name, CPython's second run, every name a stringifier)
+  fwdAll: (): boolean => Ty.annotateState.fake !== null && !Ty.annotateState.fake.evaluate,
+  // (the fake-globals run's stringifier for a name: a global's from its dict's __missing__, a closure's with its cell)
+  fwdName: (name: string, cell: any): any => {
+    const d = Ty.annotateState.fake!.dict;
+    return cell == null ? Obj.callObj(Obj.getattr(d, "__missing__"), [name]) : Obj.callObj(Obj.getattr(d, "_sagebrush_cell_name"), [name, cell]);
   },
-  // (FORWARDREF: an annotation whose evaluation fails otherwise, a ForwardRef of its whole text)
-  fwdEval: (f: () => any, text: string): any => {
-    try {
-      return f();
-    } catch (e: any) {
-      if (!Obj.isinstance(Obj.toPyExc(e), T.Exception)) throw e;
-      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "ForwardRef"), [text]);
+  // (the fake-globals run's dict of the function's closure cells, _build_closure's cell_dict: none, None)
+  fwdCells: (cells: () => any): void => {
+    const c = cells();
+    if (Ty.annotateState.fake !== null) {
+      if (c === null) return void (Ty.annotateState.fake.cells = null);
+      const d = Obj.newDict();
+      for (const k of Object.keys(c)) Obj.dictSet(d, k, c[k]);
+      Ty.annotateState.fake.cells = d;
     }
   },
   annotateSig: Obj.sig(["format"], { posonly: 1 }),
