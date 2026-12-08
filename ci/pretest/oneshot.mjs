@@ -13,8 +13,11 @@
 //    M = `git merge-tree --write-tree` of the two (a conflict is the result, and nothing runs);
 // 2. the plan is MASTER's: its ci-local --list-json and its ci.yml's runners (the controller's masterPlan): Linux
 //    jobs only, CI's own and other platforms' jobs left out;
-// 3. the engine: rebuilt (engine-wasm, then the jobs that test it, in one lane) only when the PR changes engine/;
-//    otherwise every job tests the engine M's pins name, and the engine jobs are packed like the rest;
+// 3. the engine: rebuilt when the PR changes engine/ or master's pins are pending (they record an older engine): M's
+//    five modules are built once, in a clone of M of their own, and every lane and every retry lays them in, so every
+//    job tests M's engine (CI's own jobs build or install them the same way); engine-wasm, which builds them itself
+//    from the pinned start, has a lane of its own, started at once.  Otherwise every job tests the engine M's pins
+//    name, and engine-wasm isn't run;
 // 4. --lanes lanes at once (planShards), each in its own local clone (sharing objects, writing nothing to another's
 //    repository), its own TMPDIR and cpus/lanes CPUs, each one worker-run.mjs over its jobs;
 // 5. every job that failed is run once more, alone, in a fresh clone, after the lanes, while the budget lasts:
@@ -31,7 +34,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ENGINE_ORDER, masterPlan, mergeTree, planShards } from "./controller.mjs";
+import { masterPlan, mergeTree, planShards } from "./controller.mjs";
 import { imageEnv } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -68,6 +71,13 @@ const must = (r, what) => {
   return r.stdout.trim();
 };
 
+// Master's pins against master's own engine source (scripts/wasm-pins.mjs --state, in master's checkout): "current",
+// or anything else (pending, or no answer: the engine is then rebuilt, never trusted)
+export function pinsState(checkout) {
+  const r = spawnSync(process.execPath, ["scripts/wasm-pins.mjs", "--state"], { cwd: checkout, encoding: "utf8", timeout: 120_000 });
+  return r.status === 0 && /^[a-z-]{1,20}$/.test(r.stdout.trim()) ? r.stdout.trim() : "unknown";
+}
+
 // Does the PR change the engine (anything under engine/, from the merge base)?
 export function touchesEngine(dir, master, head) {
   // (--no-renames: a file moved out of engine/ names its old path too)
@@ -77,7 +87,7 @@ export function touchesEngine(dir, master, head) {
 }
 
 // One lane: worker-run over its jobs in its own clone; resolves worker-run's result (or null)
-function lane(a, base, i, jobs, tree, extraEnv) {
+function lane(a, base, i, jobs, tree, extraEnv, wasmDir = null) {
   const dir = join(a.work, `lane-${i}`);
   const tmp = join(a.work, `tmp-${i}`);
   const out = join(a.work, `result-${i}.json`);
@@ -88,6 +98,7 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   const args = [WORKER, "--repo", base, "--master", a.master, "--head", a.head, "--tree", tree, "--out", out, "--dir", dir, ...jobs.flatMap((j) => ["--jobs", j])];
   if (a.env) args.push("--env", a.env);
   if (a.ciLocal) args.push("--ci-local", a.ciLocal);
+  if (wasmDir) args.push("--wasm-dir", wasmDir);
   // (TMPDIR as an argument too: glibc drops it from the environment of a node with file capabilities)
   args.push("--tmp", tmp);
   const env = { ...process.env, TMPDIR: tmp, SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), ...extraEnv };
@@ -104,13 +115,113 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   });
 }
 
-// Whether a failed job may run again alone: never an engine job when this run rebuilt the engine (alone, it would
-// test the pinned engine, and a failure against the rebuilt one would pass as flaky)
-export const retryable = (n, engine) => !(engine === "rebuilt" && ENGINE_ORDER.includes(n));
+// M's five modules, built once (CI's wasm-modules job, or its composite action on pending pins: build-engine, then
+// check-fresh-wasm) in a clone of M of their own, within engine-wasm's own time bound (runSteps): -> {ok, dir (its
+// wasm/), log, why}
+export const BUILD_STEPS = [["scripts/build-engine.mjs"], ["scripts/check-fresh-wasm.mjs"]];
+export const BUILD_MINUTES = 60;
+export async function buildModules(a, base, tree, { steps = BUILD_STEPS, timeoutMs = BUILD_MINUTES * 60_000 } = {}) {
+  const dir = join(a.work, "engine-build");
+  const log = join(a.work, "engine-build.log");
+  rmSync(dir, { recursive: true, force: true });
+  must(git(a.work, ["clone", "-q", "--shared", "--no-checkout", base, dir]), "clone");
+  const c = git(dir, ["-c", "user.name=pretest", "-c", "user.email=pretest@invalid", "commit-tree", tree, "-p", a.master, "-p", a.head, "-m", "pretest"]);
+  const commit = must(c, "commit-tree");
+  must(git(dir, ["checkout", "-q", "--force", "--detach", commit]), "checkout");
+  const fd = openSync(log, "w");
+  try {
+    const x = await runSteps(steps, { cwd: dir, env: { ...process.env, SAGEBRUSH_CPUS: String(a.cpus) }, fd, timeoutMs });
+    if (x.timedOut) {
+      writeFileSync(fd, `--- oneshot: the build passed its bound (${Math.round(timeoutMs / 60_000)} min) and was killed\n`);
+      return { ok: false, dir: null, log, why: "M's engine build timed out" };
+    }
+    if (x.code !== 0) return { ok: false, dir: null, log, why: "M's engine didn't build" };
+  } finally {
+    closeSync(fd);
+  }
+  return { ok: true, dir: join(dir, "wasm"), log };
+}
+// The build's steps, one after another, under a Python that is the subreaper of everything they start (Linux's
+// PR_SET_CHILD_SUBREAPER, as ci-local.py is for a job's steps): what a step leaves runs on into the next step, and
+// at the end, or when the bound sends TERM, every process left under it, by ancestry (a helper in a session or group
+// of its own, or with an environment of its own, too), is killed and reaped; one that exits meanwhile is reaped at once
+export const STEPS_RUNNER = `import ctypes, json, os, signal, subprocess, sys, time
+if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
+    sys.exit("can't become the subreaper of the build's processes")
+def descendants():
+    kids = {}
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                with open(f"/proc/{p}/stat") as f:
+                    ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                continue
+            kids.setdefault(ppid, []).append(int(p))
+    out, todo = [], [os.getpid()]
+    while todo:
+        for c in kids.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out
+def sweep():
+    for _ in range(20):
+        left = descendants()
+        if not left:
+            return
+        for p in left:
+            try:
+                os.kill(p, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        while True:
+            try:
+                if os.waitpid(-1, os.WNOHANG) == (0, 0):
+                    break
+            except ChildProcessError:
+                break
+        time.sleep(0.05)
+def term(*_):
+    sweep()
+    os._exit(124)
+signal.signal(signal.SIGTERM, term)
+# (each step waited for by waiting for ANY child: what a step left and then exits is reaped at once, never left a
+#  zombie that a later step would still see)
+code = 0
+for step in json.loads(sys.argv[1]):
+    p = subprocess.Popen(step)
+    while True:
+        pid, status = os.waitpid(-1, 0)
+        if pid == p.pid:
+            code = os.waitstatus_to_exitcode(status)
+            p.returncode = code
+            break
+    if code != 0:
+        code = code if code > 0 else 128 - code
+        break
+sweep()
+sys.exit(code)`;
+function runSteps(steps, { cwd, env, fd, timeoutMs }) {
+  return new Promise((done) => {
+    const child = spawn("python3", ["-I", "-c", STEPS_RUNNER, JSON.stringify(steps.map((s) => [process.execPath, ...s]))], { cwd, env, stdio: ["ignore", fd, fd], detached: true });
+    let timedOut = false, hard = null;
+    const t = setTimeout(() => {
+      timedOut = true;
+      try { process.kill(child.pid, "SIGTERM"); } catch { /* (gone) */ }
+      // (the runner ends what's under it on TERM; its own group is killed if it doesn't end)
+      hard = setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch { /* (gone) */ } }, 30_000);
+    }, timeoutMs);
+    child.on("close", (code, sig) => { clearTimeout(t); clearTimeout(hard); done({ code: sig ?? code, timedOut }); });
+    child.on("error", () => { clearTimeout(t); clearTimeout(hard); done({ code: "error", timedOut }); });
+  });
+}
+
+// The modules a retry of job n lays in: the run's own build when it rebuilt the engine (engine-wasm builds its own)
+export const retryWasm = (n, engine, built) => (engine === "rebuilt" && n !== "engine-wasm" ? built : null);
 // A retry's state for job n: a retry that didn't run to its report proves nothing (missing: the failure stands)
 export const retryState = (x, n) => (laneTrouble(x) ? "missing" : statuses([x], [n]).st[n] ?? "missing");
 // The failed jobs to run again, in the plan's order
-export const retryList = (all, st, engine) => all.filter((n) => st[n] === "fail" && retryable(n, engine));
+export const retryList = (all, st) => all.filter((n) => st[n] === "fail");
 
 // Why a lane's result can't be trusted, or null: it ran its list to ci-local's report, nothing interrupted or left
 export function laneTrouble(x) {
@@ -137,7 +248,7 @@ function statuses(results, jobs) {
 
 export async function run(a, now = Date.now, extraEnv = {}) {
   const t0 = now();
-  const r = { v: 1, pr: a.pr, head: a.head, master: a.master, tree: null, outcome: "infra", why: null, engine: null, lanes: a.lanes, fail: [], flaky: [], missing: [], jobs: {}, minutes: 0 };
+  const r = { v: 1, pr: a.pr, head: a.head, master: a.master, tree: null, outcome: "infra", why: null, engine: null, pins: null, lanes: a.lanes, fail: [], flaky: [], missing: [], jobs: {}, minutes: 0 };
   const done = () => ((r.minutes = Math.round((now() - t0) / 60_000)), r);
   try {
     // (the toolchains' environment for this run's own steps too, master's plan included: sudo reset it)
@@ -153,26 +264,58 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     const m = mergeTree(base, a.master, a.head);
     if (m.conflict) return (r.outcome = "conflict"), done();
     r.tree = m.tree;
-    r.engine = touchesEngine(base, a.master, a.head) ? "rebuilt" : "pinned";
     if (a.ciLocal && !existsSync(a.ciLocal)) throw Object.assign(new Error(`no ${a.ciLocal}`), { why: "ci-local" });
     const plan = masterPlan(base, base, a.master, false, { ciLocal: a.ciLocal ?? null });
-    plan.jobs = plan.jobs.filter((j) => !NOT_ALONE.includes(j.name) && !(r.engine === "pinned" && j.name === "engine-wasm"));
-    const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt" });
+    // (the engine the jobs test, as make test decides it: the merge's own, rebuilt, when the PR changes engine/ or when
+    //  master's pins don't record master's own engine source (pending: the pinned modules are an older engine's, and
+    //  master's own tests fail on them); else the pinned one. base is master's checkout here, after its plan)
+    r.pins = pinsState(base);
+    r.engine = touchesEngine(base, a.master, a.head) || r.pins !== "current" ? "rebuilt" : "pinned";
+    const rebuilt = r.engine === "rebuilt";
+    const wasmPlan = plan.jobs.find((j) => j.name === "engine-wasm");
+    const wasmJob = rebuilt && !!wasmPlan;
+    plan.jobs = plan.jobs.filter((j) => !NOT_ALONE.includes(j.name) && j.name !== "engine-wasm");
+    // (engine-wasm's own lane, at once: it starts from the pins and builds the modules itself, as CI's does)
+    const engineLane = wasmJob ? lane(a, base, "engine", ["engine-wasm"], m.tree, extraEnv) : null;
+    let built = null;
+    if (rebuilt) {
+      // (within engine-wasm's own bound, as CI's; a step that throws still waits for engine-wasm's lane to end)
+      let b;
+      try {
+        b = await buildModules(a, base, m.tree, { timeoutMs: (Number(wasmPlan?.timeout_minutes) > 0 ? Number(wasmPlan.timeout_minutes) : BUILD_MINUTES) * 60_000 });
+      } catch (e) {
+        if (engineLane) await engineLane;
+        throw e;
+      }
+      if (!b.ok) {
+        // (M's engine doesn't build: nothing else can test it; engine-wasm's own lane says why too)
+        const x = engineLane ? await engineLane : null;
+        if (x) r.jobs["engine-wasm"] = [statuses([x], ["engine-wasm"]).st["engine-wasm"] ?? "missing", 0];
+        r.outcome = "fail";
+        r.why = `${b.why}: no job ran on it`;
+        r.fail = r.jobs["engine-wasm"]?.[0] === "fail" ? ["engine-wasm"] : [];
+        r.diag = tailOf(b.log, "engine-build").map((l) => `engine-build ${l}`);
+        return done();
+      }
+      built = b.dir;
+    }
+    const shards = planShards(plan, wasmJob ? Math.max(1, a.lanes - 1) : a.lanes, { engineTogether: false });
+    const lanes = shards.map((s, i) => lane(a, base, i, s.jobs, m.tree, extraEnv, built));
+    if (engineLane) shards.push({ jobs: ["engine-wasm"] }), lanes.push(engineLane);
     const all = shards.flatMap((s) => s.jobs);
-    const results = await Promise.all(shards.map((s, i) => lane(a, base, i, s.jobs, m.tree, extraEnv)));
+    const results = await Promise.all(lanes);
     // (a lane that didn't run its list to its report: an error before its jobs, a cut-short or interrupted run, a process
     //  left behind, or a run that failed with no job failed (the engine's restore, say). Its jobs' results can't be
     //  trusted either way, so the run is infra)
     const broken = results.map((x, i) => [i, laneTrouble(x)]).find(([, t]) => t);
     const logOf = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i]?.log])));
     const { st, secs } = statuses(results, all);
-    // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts; never an engine job when
-    //  this run rebuilt the engine: alone, it would test the pinned one)
-    const failed = retryList(all, st, r.engine);
+    // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts, on the same engine)
+    const failed = retryList(all, st);
     const again = {};
     for (const [k, n] of failed.entries()) {
       if ((now() - t0) / 60_000 > a.budgetMin) break;
-      const x = await lane({ ...a, lanes: 1 }, base, `again-${k}`, [n], m.tree, extraEnv);
+      const x = await lane({ ...a, lanes: 1 }, base, `again-${k}`, [n], m.tree, extraEnv, retryWasm(n, r.engine, built));
       // (a retry that didn't run to its report proves nothing: the failure stands)
       again[n] = retryState(x, n);
     }

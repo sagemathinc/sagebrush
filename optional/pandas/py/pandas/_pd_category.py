@@ -113,6 +113,7 @@ class CatColumn(Column):
     def __init__(self, dtype, codes):
         self._pd_dtype = dtype
         self._pd_codes = codes
+        self._pd_writes = 0
 
     @property
     def _pd_values(self):

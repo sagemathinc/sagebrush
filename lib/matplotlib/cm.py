@@ -51,7 +51,9 @@ class ColormapRegistry(_Mapping):
 
     def get_cmap(self, cmap):
         if cmap is None:
-            return self["viridis"]
+            # (rcParams['image.cmap'], as matplotlib's)
+            from matplotlib import rcParams
+            return self[rcParams["image.cmap"]]
         if isinstance(cmap, Colormap):
             return cmap
         if isinstance(cmap, str):
@@ -111,7 +113,10 @@ class ScalarMappable:
 
     def set_cmap(self, cmap):
         cmap = _cmap(cmap)
-        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap or "viridis")
+        if cmap is None:
+            from matplotlib import rcParams
+            cmap = rcParams["image.cmap"]
+        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
 
     def to_rgba(self, x, alpha=None):
         # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's
@@ -126,7 +131,8 @@ def get_cmap(name=None, lut=None):
     matplotlib.colormaps.get_cmap.  (matplotlib 3.11.1 has no cm.get_cmap:
     it stays, as Sagebrush's Core API has it.)"""
     if lut is not None:
-        raise NotImplementedError("get_cmap(name, lut): a colormap resampled to lut colors is not in Sagebrush yet")
+        # (matplotlib's: the colormap resampled to lut colors)
+        return _colormaps.get_cmap(name).resampled(lut)
     return _colormaps.get_cmap(name)
 
 
