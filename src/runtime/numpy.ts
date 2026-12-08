@@ -6874,7 +6874,7 @@ newBuiltinModule("_numpy", (m) => {
       else {
         let l = 0, h = n;
         while (l < h) {
-          const m = (l + h) >>> 1;
+          const m = Math.floor((l + h) / 2);
           if (v < ad[ao + m * as]) h = m;
           else l = m + 1;
         }
@@ -6920,7 +6920,7 @@ newBuiltinModule("_numpy", (m) => {
     else {
       let l = 0, h = n;
       while (l < h) {
-        const m = (l + h) >>> 1;
+        const m = Math.floor((l + h) / 2);
         if (v < ad[ao + m * as]) h = m;
         else l = m + 1;
       }
@@ -6981,7 +6981,7 @@ newBuiltinModule("_numpy", (m) => {
       // (bisect_left: a[mid] < v moves right, as the bisect module's)
       let l = 0, h = n;
       while (l < h) {
-        const m = (l + h) >>> 1;
+        const m = Math.floor((l + h) / 2);
         if (ad[ao + m * as] < v) l = m + 1;
         else h = m;
       }
@@ -7055,7 +7055,7 @@ newBuiltinModule("_numpy", (m) => {
       else {
         let l = 0, h = n;
         while (l < h) {
-          const m = (l + h) >>> 1;
+          const m = Math.floor((l + h) / 2);
           if (v < ad[ao + m * as]) h = m;
           else l = m + 1;
         }

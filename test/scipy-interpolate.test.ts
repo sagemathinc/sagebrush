@@ -266,3 +266,22 @@ print(same, n)
 `);
   assert.equal(out, "400 400\n");
 });
+
+test("interp1d's point-by-point lookups on a 2**32-point broadcast view: the general path's answer, promptly", () => {
+  // (the bisection's midpoint exact past 2**31: a 32-bit one stopped advancing and never returned)
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+from scipy.interpolate import interp1d
+n = 2**32
+f = interp1d(np.broadcast_to(np.array([0.0]), (n,)), np.broadcast_to(np.array([[1.0, 2.0]]), (n, 2)), axis=0,
+             assume_sorted=True, copy=False, bounds_error=False, fill_value=-1.0)
+g = interp1d(np.broadcast_to(np.array([0.0]), (n,)), np.broadcast_to(np.array([1.0]), (n,)), assume_sorted=True,
+             copy=False, bounds_error=False, fill_value=-1.0)
+for h in (f, g):
+    try:
+        print(h(1.0).tolist())
+    except MemoryError:
+        print("MemoryError")
+`], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(out, "MemoryError\n-1.0\n");
+});
