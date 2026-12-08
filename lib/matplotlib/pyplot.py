@@ -4639,15 +4639,14 @@ class Figure:
         head, rest = svg.split(">", 1)
         vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
         dpi = float(dpi)
-        boxes = []
-        for region in _ink_regions(svg, vx - vw, vy - vh, 3 * vw, 3 * vh):
-            box = _ink_box(svg, *region, dpi)
-            if box is not None and box[4] > 100.0 / dpi:
-                fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
-                                box[3] - box[1] + 4 * box[4], dpi)
-                box = fine or box
-            if box is not None:
-                boxes.append(box[:4])
+        boxes = _ink_outside(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        box = _ink_box(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        if box is not None and box[4] > 100.0 / dpi:
+            fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
+                            box[3] - box[1] + 4 * box[4], dpi)
+            box = fine or box
+        if box is not None:
+            boxes.append(box[:4])
         # (each Axes' box counts, drawn or not, as matplotlib's Axes.get_tightbbox)
         for m in _re.finditer(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg):
             x, y, w, h = (float(v) for v in m.group(1).split())
@@ -4852,41 +4851,98 @@ def _svg_background(svg, css, w, h, x=0, y=0):
 _INK_PIXELS = 1 << 22
 
 
-def _ink_regions(svg, x, y, w, h):
-    """The regions (x, y, w, h) the tight box's search rasterizes: (x, y, w, h), and a square around each text
-    anchored where that square leaves it, wide enough for the text in any direction (rotated too) at its font size
-    (the drawing's largest for a text without one, or with parts); squares that overlap are one region."""
+def _ink_outside(svg, x, y, w, h, dpi):
+    """The boxes (x0, y0, x1, y1) of the ink of each text drawn beyond the region (x, y, w, h), as _ink_box finds it:
+    a square around each such text, wide enough for it in any direction (rotated too) at its font size (the
+    drawing's largest for a text without one, or with parts); squares that overlap grouped in one sweep, each group
+    rasterized alone (its texts on the drawing's root, without what else it draws), all the groups within one pixel
+    budget (_INK_PIXELS, the dpi lowered for all as it needs). A text a group's resolution leaves under a pixel
+    high counts as its square, a box too large rather than a text lost. A text in a clipped group (an Axes') is
+    within its clip, so not beyond the region."""
+    import heapq
     sizes = [float(v) for v in _re.findall(r'font-size="([0-9.eE+-]+)"', svg)]
     fs = max([v for v in sizes if math.isfinite(v)] + [11.0])
-    out = []
-    for m in _re.finditer(r'<text\b([^>]*)>(.*?)</text>', svg, _re.S):
-        ax, ay = _re.search(r'\bx="([^"]*)"', m.group(1)), _re.search(r'\by="([^"]*)"', m.group(1))
+    texts, clipped = [], []
+    for m in _re.finditer(r'<g\b([^>]*)>|</g>|<text\b([^>]*)>(.*?)</text>', svg, _re.S):
+        tag = m.group(0)
+        if tag.startswith("</g"):
+            if clipped:
+                clipped.pop()
+            continue
+        if tag.startswith("<g"):
+            clipped.append("clip-path=" in m.group(1) or (bool(clipped) and clipped[-1]))
+            continue
+        if clipped and clipped[-1]:
+            continue
+        attrs, body = m.group(2), m.group(3)
+        ax, ay = _re.search(r'\bx="([^"]*)"', attrs), _re.search(r'\by="([^"]*)"', attrs)
         try:
             tx, ty = float(ax.group(1)), float(ay.group(1))
         except (AttributeError, ValueError):
             continue
-        own = _re.search(r'font-size="([0-9.eE+-]+)"', m.group(1))
-        size = float(own.group(1)) if own and "<" not in m.group(2) else fs
-        r = size * (len(_re.sub(r'<[^>]*>|&[^;]*;', "x", m.group(2))) + 2)
-        if not (math.isfinite(tx) and math.isfinite(ty) and math.isfinite(r)):
+        own = _re.search(r'font-size="([0-9.eE+-]+)"', attrs)
+        size = float(own.group(1)) if own and "<" not in body else fs
+        r = size * (len(_re.sub(r'<[^>]*>|&[^;]*;', "x", body)) + 2)
+        if not (math.isfinite(tx) and math.isfinite(ty) and math.isfinite(r)) or \
+                (x <= tx - r and tx + r <= x + w and y <= ty - r and ty + r <= y + h):
             continue
-        if not (x <= tx - r and tx + r <= x + w and y <= ty - r and ty + r <= y + h):
-            out.append((tx - r, ty - r, 2 * r, 2 * r))
-    # (squares that overlap merged into one, so texts side by side are rasterized together; squares apart each on
-    # its own, at the dpi: a region around texts far apart would be rasterized too coarsely to see them)
-    merged = sorted([b[0], b[1], b[0] + b[2], b[1] + b[3]] for b in out)
-    changed = True
-    while changed:
-        changed, boxes, merged = False, merged, []
-        for b in boxes:
-            for m in merged:
-                if b[0] <= m[2] and m[0] <= b[2] and b[1] <= m[3] and m[1] <= b[3]:
-                    m[0], m[1], m[2], m[3] = min(m[0], b[0]), min(m[1], b[1]), max(m[2], b[2]), max(m[3], b[3])
-                    changed = True
-                    break
-            else:
-                merged.append(b)
-    return [(x, y, w, h)] + [(b[0], b[1], b[2] - b[0], b[3] - b[1]) for b in merged]
+        # (drawn alone: its own font size, or the largest, given it, as the groups it inherited one from are left)
+        el = tag if own else tag.replace("<text", '<text font-size="%s"' % _svg_num(fs), 1)  # (tag: the whole element)
+        texts.append((tx - r, ty - r, tx + r, ty + r, el, size))
+    if not texts:
+        return []
+    # (one sweep along x: each square joined to those it overlaps of the ones still open there)
+    n = len(texts)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    open_ = []
+    for i in sorted(range(n), key=lambda i: texts[i][0]):
+        b = texts[i]
+        while open_ and open_[0][0] < b[0]:
+            heapq.heappop(open_)
+        for _, j in open_:
+            c = texts[j]
+            if b[1] <= c[3] and c[1] <= b[3]:
+                parent[find(i)] = find(j)
+        heapq.heappush(open_, (b[2], i))
+    groups = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    head = svg[:svg.index(">", svg.index("<svg")) + 1]
+    out, areas = [], []
+    regions = []
+    for members in groups.values():
+        g = [min(texts[i][0] for i in members), min(texts[i][1] for i in members),
+             max(texts[i][2] for i in members), max(texts[i][3] for i in members)]
+        regions.append((g, members))
+        areas.append((g[2] - g[0]) * (g[3] - g[1]))
+    # (one budget for all the groups: the resolution the dpi, or lower for all)
+    k = min(dpi / 100.0, math.sqrt(_INK_PIXELS / max(sum(areas), 1e-300)))
+    found = []
+    for (g, members), _a in zip(regions, areas):
+        small = [i for i in members if texts[i][5] * k < 1]
+        for i in small:
+            out.append(texts[i][:4])
+        drawn = [i for i in members if texts[i][5] * k >= 1]
+        if not drawn:
+            continue
+        part = head + "".join(texts[i][4] for i in drawn) + "</svg>"
+        box = _ink_box(part, g[0], g[1], g[2] - g[0], g[3] - g[1], 100.0 * k)
+        if box is not None:
+            found.append((part, box))
+    # (then each group's ink again at the dpi, or as near it as one budget for all of them allows)
+    fine_areas = [(b[2] - b[0] + 4 * b[4]) * (b[3] - b[1] + 4 * b[4]) for _, b in found]
+    k2 = min(dpi / 100.0, math.sqrt(_INK_PIXELS / max(sum(fine_areas), 1e-300)))
+    for part, b in found:
+        fine = _ink_box(part, b[0] - 2 * b[4], b[1] - 2 * b[4], b[2] - b[0] + 4 * b[4], b[3] - b[1] + 4 * b[4],
+                        100.0 * k2) if b[4] > 1 / k2 else None
+        out.append((fine or b)[:4])
+    return out
 
 
 def _ink_box(svg, x, y, w, h, dpi):

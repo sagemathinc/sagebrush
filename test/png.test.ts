@@ -525,7 +525,18 @@ try:
     print("no error")
 except ValueError as e:
     print("ValueError", str(e).split(" of ")[0])
+# (1000 texts outside, 25 rows of 40 apart: within one pixel budget, in seconds; the farthest one, red, in the
+# picture at its bottom right; coordinator check on the PR)
+import time
+fig, ax = plt.subplots(figsize=(4, 3))
+for i in range(1000):
+    ax.text(2 + 0.5 * (i % 40), 0.5 * (i // 40) - 6, "N%d" % i, color="red" if i == 999 else "black", transform=ax.transAxes)
+t = time.time()
+a = image.imread(io.BytesIO(png(fig, dpi=50, transparent=True)))
+red = ((a[..., 0] > 0.8) & (a[..., 1] < 0.3) & (a[..., 3] > 0.5))
+rows, cols = red.any(axis=1).nonzero()[0], red.any(axis=0).nonzero()[0]
+print(time.time() - t < 30, cols.size > 0 and a.shape[1] - cols[-1] < 10 and rows[0] < 20)
 `);
   assert.equal(out, ["True 440 True", "True True True", "True", "True True True", "(800, 600) (400.0, 300.0)", "True",
-    "ValueError a PNG", ""].join("\n"));
+    "ValueError a PNG", "True True", ""].join("\n"));
 });
