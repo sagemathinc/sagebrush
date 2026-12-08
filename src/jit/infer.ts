@@ -46,6 +46,8 @@ export function joinStructural(a: Ty, b: Ty, scalars: (a: ScalarTy[], b: ScalarT
   const sa = sc(a), sb = sc(b);
   if (sa && sb) return scalars(sa, sb);
   if (a.k === "tuple" && b.k === "tuple" && a.els.length === b.els.length) return { k: "tuple", els: a.els.map((e, i) => joinStructural(e, b.els[i], scalars)) };
+  // (tuples of different widths meet as a boxed tuple: so a loop that grows one, t = (t, x), settles; Codex review)
+  if (a.k === "tuple" && b.k === "tuple") return OPAQUE;
   return refuse(`values of the types ${tyKey(a)} and ${tyKey(b)} in one place`);
 }
 

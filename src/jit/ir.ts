@@ -30,7 +30,12 @@ export interface NoneTy { k: "none" }
 export interface OpaqueTy { k: "opaque" }
 export type Ty = ScalarTy | ArrTy | TupleTy | UnionTy | NoneTy | OpaqueTy;
 
-export const scalar = (rep: Rep, box: string, na = false): ScalarTy => (na ? { k: "scalar", rep, box, na: true } : { k: "scalar", rep, box });
+// (a box name is a plain identifier, so the key "rep:box" with "?" for NA names one type: Codex review of #6544)
+const BOX = /^[a-z][a-z0-9_]*$/;
+export const scalar = (rep: Rep, box: string, na = false): ScalarTy => {
+  if (!BOX.test(box)) throw new Error(`a scalar's box is an identifier, not ${JSON.stringify(box)}`);
+  return na ? { k: "scalar", rep, box, na: true } : { k: "scalar", rep, box };
+};
 export const arr = (el: ScalarTy, rank: 1 | 2 | 3, layout: "C" | "F" = "C"): ArrTy => ({ k: "arr", el, rank, layout });
 export const tuple = (els: Ty[]): TupleTy => ({ k: "tuple", els });
 export const NONE: NoneTy = { k: "none" };
@@ -39,7 +44,9 @@ export const OPAQUE: OpaqueTy = { k: "opaque" };
 /** A type's canonical key: equal types, equal keys. */
 export function tyKey(t: Ty): string {
   switch (t.k) {
-    case "scalar": return `${t.rep}:${t.box}${t.na ? "?" : ""}`;
+    case "scalar":
+      if (!BOX.test(t.box)) throw new Error(`a scalar's box is an identifier, not ${JSON.stringify(t.box)}`);
+      return `${t.rep}:${t.box}${t.na ? "?" : ""}`;
     case "arr": return `arr<${tyKey(t.el)},${t.rank},${t.layout}>`;
     case "tuple": return `(${t.els.map(tyKey).join(",")})`;
     case "union": return `U<${t.members.map(tyKey).sort().join("|")}>`;
@@ -77,17 +84,20 @@ export const OPS = {
   // a conversion to the instruction's type
   cast: { arity: 1 },
   // a math intrinsic: `imm` names it (sqrt, exp, log, sin, floor, ...); the runtime's own kernel is called
-  math: { arity: -1 },
+  math: { arity: -1, min: 1 },
   // arrays: `imm` of alloc is its element type's key; load/store take one index per dimension
-  alloc: { arity: -1 }, len: { arity: 2 }, load: { arity: -1 }, store: { arity: -1 }, slice: { arity: 4 },
+  //  (a variable arity, -1, has a least: `min`)
+  alloc: { arity: -1, min: 1 }, len: { arity: 2 }, load: { arity: -1, min: 2 }, store: { arity: -1, min: 3 }, slice: { arity: 4 },
   gather: { arity: 2 }, broadcast: { arity: 2 }, reduce: { arity: 1 }, copy: { arity: 1 },
+  // an array's shape, and the shape two operands broadcast to (a scalar's is ()): tuples of ints
+  shape: { arity: 1 }, bshape: { arity: 2 },
   // tuples
   tuple: { arity: -1 }, item: { arity: 1 },
   // random numbers from a named stream (`imm`: the stream), so rollback knows what to snapshot (design/jit.md §3.2)
   rng: { arity: -1 },
   // calls: to another compiled function (`imm`: its key), or the runtime's own operation (`imm`: its name)
   call: { arity: -1 }, callRuntime: { arity: -1 },
-} as const;
+} as const satisfies Record<string, { arity: number; min?: number }>;
 export type Op = keyof typeof OPS;
 
 export interface Value { id: number; ty: Ty | null }
@@ -261,11 +271,16 @@ function idoms(entry: string, succ: Map<string, string[]>): Map<string, string> 
 export function verify(fn: Fn): string[] {
   const errs: string[] = [];
   const order = rpo(fn);
-  const defBlock = new Map<number, Block>(), defIndex = new Map<number, number>();
+  const defBlock = new Map<number, Block>(), defIndex = new Map<number, number>(), defValue = new Map<number, Value>();
   const define = (v: Value, b: Block, i: number) => {
     if (defBlock.has(v.id)) errs.push(`value %${v.id} defined twice`);
-    defBlock.set(v.id, b); defIndex.set(v.id, i);
+    defBlock.set(v.id, b); defIndex.set(v.id, i); defValue.set(v.id, v);
   };
+  // (every block is the function's, listed once, and terminated, reachable or not: Codex review of #6544)
+  const mine = new Set(fn.blocks);
+  if (!mine.has(fn.entry)) errs.push("the entry block is not in the function's blocks");
+  if (mine.size !== fn.blocks.length) errs.push("a block is listed twice");
+  for (const b of fn.blocks) if (b.term === null && !order.includes(b)) errs.push(`block ${b.id} is not terminated`);
   for (const p of fn.params) define(p, fn.entry, -2);
   for (const b of order) {
     for (const p of b.params) define(p, b, -1);
@@ -314,6 +329,8 @@ export function verify(fn: Fn): string[] {
   const available = (v: Value, b: Block, i: number, what: string) => {
     const db = defBlock.get(v.id);
     if (db === undefined) return errs.push(`${what}: %${v.id} is not defined`);
+    // (a value is its definition, not another object with its id)
+    if (defValue.get(v.id) !== v) return errs.push(`${what}: %${v.id} is not the value defined with that id`);
     const di = defIndex.get(v.id)!, ds = defSeg(db, di), us = useSeg(b, i);
     // (a use sees its own segment's earlier definitions; a block's parameters (index -1) start its first segment)
     const ok = ds === us ? di < i : segDominates(ds, us);
@@ -322,9 +339,11 @@ export function verify(fn: Fn): string[] {
   if (fn.entry.params.length) errs.push("the entry block takes no parameters (the function's are its own)");
   for (const b of order) {
     b.insts.forEach((inst, i) => {
-      const ar = OPS[inst.op]?.arity;
+      const spec: { arity: number; min?: number } | undefined = OPS[inst.op];
+      const ar = spec?.arity;
       if (ar === undefined) errs.push(`block ${b.id}: unknown op ${inst.op}`);
       else if (ar >= 0 && inst.args.length !== ar) errs.push(`block ${b.id}: ${inst.op} takes ${ar} arguments, given ${inst.args.length}`);
+      else if (ar < 0 && inst.args.length < (spec!.min ?? 0)) errs.push(`block ${b.id}: ${inst.op} takes at least ${spec!.min} arguments, given ${inst.args.length}`);
       const checked = inst.op === "addc" || inst.op === "subc" || inst.op === "mulc";
       if (checked !== (inst.overflow !== undefined)) errs.push(`block ${b.id}: ${inst.op} ${checked ? "needs" : "takes no"} overflow edge`);
       for (const a of inst.args) available(a, b, i, `block ${b.id} ${inst.op}`);
@@ -335,6 +354,7 @@ export function verify(fn: Fn): string[] {
     if (t.k === "cbr") available(t.cond, b, n, `block ${b.id} cbr`);
     if (t.k === "ret" && t.value !== null) available(t.value, b, n, `block ${b.id} ret`);
     for (const [s, args] of successors(b)) {
+      if (!mine.has(s)) { errs.push(`block ${b.id} -> ${s.id}: not a block of this function`); continue; }
       if (args.length !== s.params.length) errs.push(`block ${b.id} -> ${s.id}: ${args.length} arguments for ${s.params.length} parameters`);
       for (const a of args) available(a, b, n, `block ${b.id} -> ${s.id}`);
     }
@@ -345,6 +365,10 @@ export function verify(fn: Fn): string[] {
 
 // ------------------------------------------------------------------ printer
 
+// (NaN, ±Infinity and −0 printed as themselves, which JSON cannot: Codex review of #6544)
+const immText = (v: unknown): string =>
+  typeof v === "number" ? (Object.is(v, -0) ? "-0" : String(v)) : typeof v === "bigint" ? `${v}n` : JSON.stringify(v) ?? String(v);
+
 /** A readable dump, for tests and `SAGEBRUSH_JIT_DUMP`. */
 export function print(fn: Fn): string {
   const ty = (v: Value) => (v.ty === null ? "?" : tyKey(v.ty));
@@ -353,7 +377,7 @@ export function print(fn: Fn): string {
   for (const b of rpo(fn)) {
     lines.push(`b${b.id}(${b.params.map((p) => `${val(p)} ${p.name}: ${ty(p)}`).join(", ")}):${b.poll ? " poll" : ""}`);
     for (const i of b.insts) {
-      const imm = i.imm === undefined ? "" : ` ${JSON.stringify(i.imm, (_, v) => (typeof v === "bigint" ? `${v}n` : v))}`;
+      const imm = i.imm === undefined ? "" : ` ${immText(i.imm)}`;
       const fl = i.flavor ? `.${i.flavor}` : "";
       const ex = (i.deopt ? ` deopt(${i.deopt})` : "") + (i.overflow ? ` overflow b${i.overflow.id}` : "") + (i.effect ? ` !${i.effect}` : "");
       lines.push(`  ${val(i)} = ${i.op}${fl}${imm}(${i.args.map(val).join(", ")}) : ${ty(i)}${ex}`);
