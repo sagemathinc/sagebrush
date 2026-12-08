@@ -53,12 +53,15 @@ export function durations(runs, { window = WINDOW, now = () => new Date() } = {}
 // newest first) for as many pages as it takes (at most 10); a run whose job list fails three times (a 502) is passed
 // over for the next one and named in unread.  -> {runs, unread}
 export function readWindow({ list, jobs, retry = () => {}, window = WINDOW }) {
-  const runs = [], unread = [];
+  const runs = [], unread = [], seen = new Set();
   for (let page = 1; runs.length < window && page <= 10; page++) {
     const got = list(page);
     if (!got.length) break;
     for (const w of got) {
       if (runs.length >= window) break;
+      // (a run a later page repeats, when a new success shifted the list between reads, is counted once)
+      if (seen.has(w.id)) continue;
+      seen.add(w.id);
       let js = null;
       for (let t = 0; t < 3 && !js; t++) { try { js = jobs(w.id); } catch { if (t < 2) retry(); } }
       if (js) runs.push({ id: w.id, created_at: w.created_at, jobs: js });

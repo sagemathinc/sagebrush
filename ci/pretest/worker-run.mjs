@@ -33,7 +33,7 @@
 //    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -151,16 +151,18 @@ for step in json.loads(sys.argv[1]):
         break
 sweep()
 sys.exit(code)`;
-// A directory's files, name -> bytes (none: null), and putting it back exactly as it was
+// A directory's own regular files (its top level only), name -> {bytes, mode}, and putting them back as they were: a
+// file the build added there is removed, one it changed or removed is written back with its mode.  Its directories
+// (a tracked fixture's, an ignored cache's) and anything in them are never touched (none: dir absent, null)
 export function snapshotDir(dir) {
   if (!existsSync(dir)) return null;
-  return new Map(readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, readFileSync(join(dir, e.name))]));
+  return new Map(readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, { bytes: readFileSync(join(dir, e.name)), mode: statSync(join(dir, e.name)).mode & 0o7777 }]));
 }
 export function restoreDir(dir, snap) {
-  if (snap == null) { rmSync(dir, { recursive: true, force: true }); return; }
-  mkdirSync(dir, { recursive: true });
-  for (const e of readdirSync(dir, { withFileTypes: true })) if (!snap.has(e.name)) rmSync(join(dir, e.name), { recursive: true, force: true });
-  for (const [n, b] of snap) writeFileSync(join(dir, n), b);
+  if (!existsSync(dir)) { if (snap == null) return; mkdirSync(dir, { recursive: true }); }
+  const keep = snap ?? new Map();
+  for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isFile() && !keep.has(e.name)) rmSync(join(dir, e.name), { force: true });
+  for (const [n, { bytes, mode }] of keep) { rmSync(join(dir, n), { force: true }); writeFileSync(join(dir, n), bytes, { mode }); chmodSync(join(dir, n), mode); }
 }
 // The digest of the modules in dir: sha256 over their "name sha256" lines, by name
 export function modulesDigest(dir) {
@@ -320,6 +322,9 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     if (rep.unresolved != null) result.unresolved = String(rep.unresolved);
     // (each report entry under its unit: the job named whole, or its combination's unit; one no unit asked for is dropped)
     result.jobs.push(...rep.jobs.map((j) => ({ name: unitOf(group, String(j.name), Number.isInteger(j.index) ? j.index : null), ok: j.ok === true, seconds: Number(j.seconds) || 0 })).filter((j) => j.name != null));
+    // (a run that ended with a process it couldn't reap, or interrupted, stops the shard there, as one ci-local run
+    //  does: the engine jobs' run isn't started on a machine in that state; its jobs are missing)
+    if (result.unresolved != null || result.interrupted != null || r.status == null) break;
   }
   return done(null);
 }

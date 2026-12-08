@@ -973,6 +973,11 @@ try {
     const all = Array.from({ length: 101 }, (_, i) => ({ id: 1000 - i, created_at: `2026-12-07T${String(i % 24).padStart(2, "0")}:00:00Z` }));
     const w9 = D9.readWindow({ list: (page) => all.slice((page - 1) * 100, page * 100), jobs: (id) => { if (id === 1000) throw new Error("502"); return []; }, window: 100 });
     ok(w9.runs.length === 100 && JSON.stringify(w9.unread) === "[1000]" && w9.runs.at(-1).id === 900, `a window of 100 with the newest run unreadable is filled from page 2 (${w9.runs.length} runs, unread ${w9.unread})`);
+    // (Codex round 2 #3: a new success between page reads shifts run 901 onto page 2: it's counted once, 900 still read)
+    const shifted = [{ id: 1001, created_at: "2026-12-08T00:00:00Z" }, ...all];
+    const w9s = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 100) : shifted.slice(100, 200)), jobs: (id) => { if (id === 1000) throw new Error("502"); return []; }, window: 100 });
+    ok(w9s.runs.length === 100 && new Set(w9s.runs.map((r) => r.id)).size === 100 && w9s.runs.some((r) => r.id === 900) && w9s.runs.filter((r) => r.id === 901).length === 1,
+      `pages that overlap (the list shifted between reads) count each run once: 100 distinct, 900 included (${new Set(w9s.runs.map((r) => r.id)).size} distinct)`);
     const short = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 40) : []), jobs: (id) => { if (id % 2) throw new Error("502"); return []; }, window: 40 });
     ok(short.runs.length < 40, "... and one GitHub can't fill comes back short, which the script refuses to write");
     ok(readFileSync(join(root, "scripts", "pretest-durations.mjs"), "utf8").split("\n").some((l) => l.includes("if (runs.length < window)") && l.includes("process.exit(1)")), "the script exits 1, writing nothing, when the window comes back short");
@@ -1011,8 +1016,12 @@ try {
       "else writeFileSync('wasm/sagebrush-engine.wasm', 'built from M');", ""].join("\n"));
     writeFileSync(join(o, "scripts", "check-fresh-wasm.mjs"), "process.exit(0);\n");
     writeFileSync(join(o, ".github", "workflows", "ci.yml"),
-      "name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    strategy:\n      matrix:\n        k: [a, b, c]\n    steps:\n      - env:\n          ENGINE_FULL: \"false\"\n        run: test \"$ENGINE_FULL\" = true && grep -qx 'built from M' wasm/sagebrush-engine.wasm && echo ${{ matrix.k }} >> ran.txt\n  other:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: grep -qx pinned wasm/sagebrush-engine.wasm\n");
-    writeFileSync(join(o, ".gitignore"), "wasm/\nran.txt\n");
+      "name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    strategy:\n      matrix:\n        k: [a, b, c]\n    steps:\n      - env:\n          ENGINE_FULL: \"false\"\n        run: test \"$ENGINE_FULL\" = true && grep -qx 'built from M' wasm/sagebrush-engine.wasm && test -f wasm/fixtures/f.txt && test -f wasm/cache/warm.bin && echo ${{ matrix.k }} >> ran.txt\n  other:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: grep -qx pinned wasm/sagebrush-engine.wasm && test -f wasm/fixtures/f.txt && test -f wasm/cache/warm.bin\n");
+    // (wasm/ as the repository has it: a tracked fixture in a directory of its own, and an ignored warm cache, neither of
+    //  which any restore may touch: Codex round 2)
+    mkdirSync(join(o, "wasm", "fixtures"), { recursive: true });
+    writeFileSync(join(o, "wasm", "fixtures", "f.txt"), "fixture\n");
+    writeFileSync(join(o, ".gitignore"), "wasm/*.wasm\nwasm/cache/\nran.txt\n");
     git(o, "init", "-q", "-b", "master");
     git(o, "add", ".");
     git(o, "commit", "-q", "-m", "base");
@@ -1022,6 +1031,8 @@ try {
     const go = (extra = {}, jobs = "node-tests.0,node-tests.1+,other", flag = ["--engine-build"]) => {
       const repo = join(d9, `repo-${Math.random().toString(36).slice(2)}`);
       git(d9, "clone", "-q", o, repo);
+      mkdirSync(join(repo, "wasm", "cache"), { recursive: true });
+      writeFileSync(join(repo, "wasm", "cache", "warm.bin"), "warm");
       const out = join(d9, `r-${Math.random().toString(36).slice(2)}.json`);
       spawnSync("node", [workerPath, "--repo", o, "--master", mm, "--head", mm, "--tree", git(o, "rev-parse", "HEAD^{tree}"), "--jobs", jobs, "--out", out, "--dir", repo, "--env", env9, ...flag],
         { encoding: "utf8", env: { ...process.env, ...extra }, timeout: 120_000 });
@@ -1045,6 +1056,53 @@ try {
     await new Promise((r) => setTimeout(r, 4000));
     ok(h9.engine?.ok === false && Date.now() - t0 < 30_000 && !existsSync(marker) && h9.jobs.some((j) => j.name === "other" && j.ok),
       "a build past its bound is stopped with every process it started: its helper never writes its marker (Codex #5), and the other job still runs");
+    // (Codex round 2 #1: restoreDir puts back only the top level's own files, with their modes; directories untouched)
+    {
+      const rd = join(d9, "restore");
+      mkdirSync(join(rd, "fixtures"), { recursive: true });
+      mkdirSync(join(rd, "cache"), { recursive: true });
+      writeFileSync(join(rd, "fixtures", "f.txt"), "fixture");
+      writeFileSync(join(rd, "cache", "warm.bin"), "warm");
+      writeFileSync(join(rd, "a.wasm"), "pin", { mode: 0o755 });
+      const snap = W.snapshotDir(rd);
+      writeFileSync(join(rd, "a.wasm"), "built");
+      writeFileSync(join(rd, "b.wasm"), "added");
+      W.restoreDir(rd, snap);
+      ok(readFileSync(join(rd, "a.wasm"), "utf8") === "pin" && (statSync(join(rd, "a.wasm")).mode & 0o777) === 0o755 && !existsSync(join(rd, "b.wasm"))
+        && readFileSync(join(rd, "fixtures", "f.txt"), "utf8") === "fixture" && readFileSync(join(rd, "cache", "warm.bin"), "utf8") === "warm",
+        "restoreDir puts the top level's files back with their modes, removes one added, and never touches a directory (a tracked fixture, a warm cache)");
+    }
+    // (Codex round 2 #2: a first ci-local run that ends with a process it couldn't reap stops the shard: no engine run)
+    {
+      const o2 = join(d9, "origin-unresolved");
+      mkdirSync(join(o2, "scripts"), { recursive: true });
+      copyFileSync(join(o, "scripts", "wasm-fetch.mjs"), join(o2, "scripts", "wasm-fetch.mjs"));
+      copyFileSync(join(o, "scripts", "build-engine.mjs"), join(o2, "scripts", "build-engine.mjs"));
+      copyFileSync(join(o, "scripts", "check-fresh-wasm.mjs"), join(o2, "scripts", "check-fresh-wasm.mjs"));
+      // (a stand-in ci-local: the plan, and a run that reports its job done but a process unresolved, noting each call)
+      writeFileSync(join(o2, "scripts", "ci-local.py"), [
+        "import json, sys",
+        "a = sys.argv[1:]",
+        "if '--list-json' in a:",
+        "    print(json.dumps({'jobs': [{'name': 'other', 'runs': 1, 'timeout_minutes': 2}, {'name': 'node-tests', 'runs': 1, 'timeout_minutes': 2}], 'skipped': [], 'units': True})); sys.exit(0)",
+        "only = a[a.index('--only') + 1]",
+        "open('calls.txt', 'a').write(only + '\\n')",
+        "rep = a[a.index('--report-json') + 1]",
+        "json.dump({'v': 1, 'failed': True, 'unresolved': 'pid 4242 left running', 'jobs': [{'name': n, 'ok': True, 'seconds': 1} for n in only.split(',')]}, open(rep, 'w'))",
+        "sys.exit(1)", ""].join("\n"));
+      writeFileSync(join(o2, ".gitignore"), "wasm/\ncalls.txt\n");
+      git(o2, "init", "-q", "-b", "master");
+      git(o2, "add", ".");
+      git(o2, "commit", "-q", "-m", "base");
+      const m2 = git(o2, "rev-parse", "HEAD");
+      const repo2 = join(d9, "repo-unresolved");
+      git(d9, "clone", "-q", o2, repo2);
+      const out2 = join(d9, "r-unresolved.json");
+      spawnSync("node", [workerPath, "--repo", o2, "--master", m2, "--head", m2, "--tree", git(o2, "rev-parse", "HEAD^{tree}"), "--jobs", "other,node-tests", "--out", out2, "--dir", repo2, "--env", env9, "--engine-build"], { encoding: "utf8", timeout: 120_000 });
+      const u2 = JSON.parse(readFileSync(out2, "utf8"));
+      ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
+        `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
+    }
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
