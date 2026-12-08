@@ -207,6 +207,29 @@ pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
     *x -= a * b;
 }
 
+/// x / d where d divides x exactly (a fraction-free elimination's division): dashu's exact division, the quotient
+/// written into x's own buffer; d is borrowed (cloned for dashu, which takes it by value).  A d that doesn't divide x
+/// is a caller's error: it panics, saying so.
+#[cfg(not(feature = "num-backend"))]
+pub fn div_exact(x: BigInt, d: &BigInt) -> BigInt {
+    use dashu_base::DivExact;
+    // (zero first: dashu's exact division says a two-word dividend can't be divided by a larger divisor, zero
+    // included)
+    if x.0 == dashu_int::IBig::ZERO {
+        return x;
+    }
+    BigInt(x.0.div_exact(d.0.clone(), &()).expect("div_exact: the divisor does not divide the dividend"))
+}
+
+/// x / d where d divides x exactly.
+#[cfg(feature = "num-backend")]
+pub fn div_exact(x: BigInt, d: &BigInt) -> BigInt {
+    use num_integer::Integer;
+    let (q, r) = x.div_rem(d);
+    assert!(r == BigInt::from(0), "div_exact: the divisor does not divide the dividend");
+    q
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

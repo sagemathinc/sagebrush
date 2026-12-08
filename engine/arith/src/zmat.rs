@@ -34,7 +34,7 @@ use crate::nmod::{Modulus, Primes};
 use crate::nmod_mat::{Lu, Mat, Poll};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
-use sagebrush_bigint::BigInt;
+use sagebrush_bigint::{div_exact, sub_mul_assign, BigInt};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ZMat {
@@ -707,8 +707,10 @@ pub fn det_bareiss(a: &ZMat) -> BigInt {
                 acc.add(bigmul_units(lij, lkk));
                 acc.add(bigmul_units(lik, lkj));
                 acc.add(bigdiv_units(lij.max(lik) + lkk.max(lkj), lp));
-                let v = &m[i * n + j] * &m[k * n + k] - &m[i * n + k] * &m[k * n + j];
-                m[i * n + j] = v / &prev;
+                // (the minor a_ij a_kk - a_ik a_kj built in one buffer, then divided exactly by the last pivot into it)
+                let mut v = &m[i * n + j] * &m[k * n + k];
+                sub_mul_assign(&mut v, &m[i * n + k], &m[k * n + j]);
+                m[i * n + j] = div_exact(v, &prev);
             }
         }
         prev = m[k * n + k].clone();
