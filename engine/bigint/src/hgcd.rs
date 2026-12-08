@@ -25,26 +25,35 @@ const BASE_BITS: usize = 126;
 /// about 800K bits).
 pub const GCD_THRESHOLD_BITS: usize = 1 << 20;
 
-/// (a; b) = M (a'; b'), M = [[m11, m12], [m21, m22]], det M = +-1.
+/// (a; b) = M (a'; b'), M = [[m11, m12], [m21, m22]], det M = +-1: -1
+/// when `neg`, kept as the matrices are formed (a quotient step's is -1, a
+/// column negated or the columns swapped flip it), never recomputed.
 struct Mat {
     m: [IBig; 4],
+    neg: bool,
 }
 
 impl Mat {
     fn identity() -> Mat {
-        Mat { m: [IBig::ONE, IBig::ZERO, IBig::ZERO, IBig::ONE] }
+        Mat { m: [IBig::ONE, IBig::ZERO, IBig::ZERO, IBig::ONE], neg: false }
     }
 
     fn mul(&self, o: &Mat) -> Mat {
         let [a, b, c, d] = &self.m;
         let [e, f, g, h] = &o.m;
         let mm = crate::dashu_impl::mul_ibig;
-        Mat { m: [mm(a, e) + mm(b, g), mm(a, f) + mm(b, h), mm(c, e) + mm(d, g), mm(c, f) + mm(d, h)] }
+        Mat { m: [mm(a, e) + mm(b, g), mm(a, f) + mm(b, h), mm(c, e) + mm(d, g), mm(c, f) + mm(d, h)], neg: self.neg ^ o.neg }
+    }
+
+    /// self [[q, 1], [1, 0]]: two products, not the general product's eight.
+    fn mul_step(&self, q: &IBig) -> Mat {
+        let [m11, m12, m21, m22] = &self.m;
+        let mm = crate::dashu_impl::mul_ibig;
+        Mat { m: [mm(m11, q) + m12, m11.clone(), mm(m21, q) + m22, m21.clone()], neg: !self.neg }
     }
 
     fn det_is_one(&self) -> bool {
-        let [a, b, c, d] = &self.m;
-        a * d - b * c == IBig::ONE
+        !self.neg
     }
 
     /// (a', b') = M^-1 (a, b) = det [[m22, -m12], [-m21, m11]] (a, b).
@@ -69,16 +78,19 @@ impl Mat {
             x = -x;
             self.m[0] = -std::mem::take(&mut self.m[0]);
             self.m[2] = -std::mem::take(&mut self.m[2]);
+            self.neg = !self.neg;
         }
         if y < IBig::ZERO {
             y = -y;
             self.m[1] = -std::mem::take(&mut self.m[1]);
             self.m[3] = -std::mem::take(&mut self.m[3]);
+            self.neg = !self.neg;
         }
         if x < y {
             std::mem::swap(&mut x, &mut y);
             self.m.swap(0, 1);
             self.m.swap(2, 3);
+            self.neg = !self.neg;
         }
         (x.unsigned_abs(), y.unsigned_abs())
     }
@@ -94,7 +106,9 @@ fn euclid_small(a: &UBig, b: &UBig, s: usize) -> Mat {
     let (mut a, mut b) = (u128::try_from(a).unwrap(), u128::try_from(b).unwrap());
     // the entries stay below a's size, so they fit in i128
     let (mut m11, mut m12, mut m21, mut m22) = (1i128, 0i128, 0i128, 1i128);
+    let mut neg = false;
     while 128 - b.leading_zeros() as usize > s {
+        neg = !neg;
         let q = a / b;
         let r = a - q * b;
         let qi = q as i128;
@@ -103,7 +117,7 @@ fn euclid_small(a: &UBig, b: &UBig, s: usize) -> Mat {
         a = b;
         b = r;
     }
-    Mat { m: [IBig::from(m11), IBig::from(m12), IBig::from(m21), IBig::from(m22)] }
+    Mat { m: [IBig::from(m11), IBig::from(m12), IBig::from(m21), IBig::from(m22)], neg }
 }
 
 /// M with (a, b) = M (a', b'), a' >= b' >= 0 of about half the bits of a
@@ -128,8 +142,7 @@ fn half(a: &UBig, b: &UBig) -> Mat {
     // one division step, then the top of (b1, r), halved, takes it to n/2
     let (q, r) = (&a1).div_rem(&b1);
     let q = IBig::from(q);
-    let step = Mat { m: [q, IBig::ONE, IBig::ONE, IBig::ZERO] };
-    let mut m = m1.mul(&step);
+    let mut m = m1.mul_step(&q);
     let (a2, b2) = (b1, r);
     if bits(&b2) <= s {
         return m;
@@ -209,10 +222,9 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
         // (dashu's convention)
         return (a.clone(), IBig::ONE, IBig::ZERO);
     }
-    // (a, b) = m (x, y), det m = sign
+    // (a, b) = m (x, y)
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut m = Mat::identity();
-    let mut neg = false;
     loop {
         if y.is_zero() || bits(&y) < threshold {
             break;
@@ -228,8 +240,7 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
                 break;
             }
             let (q, r) = (&x).div_rem(&y);
-            m = m.mul(&Mat { m: [IBig::from(q), IBig::ONE, IBig::ONE, IBig::ZERO] });
-            neg = !neg;
+            m = m.mul_step(&IBig::from(q));
             (x, y) = (y, r);
             if y.is_zero() || bits(&y) < threshold {
                 done = true;
@@ -253,15 +264,13 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
         };
         match step {
             Some((h, p, q)) => {
-                neg ^= !h.det_is_one();
                 m = m.mul(&h);
                 (x, y) = (p, q);
             }
             None => {
                 // one division: (x, y) = [[q, 1], [1, 0]] (y, r), det -1
                 let (q, r) = (&x).div_rem(&y);
-                m = m.mul(&Mat { m: [IBig::from(q), IBig::ONE, IBig::ONE, IBig::ZERO] });
-                neg = !neg;
+                m = m.mul_step(&IBig::from(q));
                 (x, y) = (y, r);
             }
         }
@@ -273,7 +282,7 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     let [m11, m12, m21, m22] = &m.m;
     let mm = crate::dashu_impl::mul_ibig;
     let (mut cx, mut cy) = (mm(&u, m22) - mm(&v, m21), mm(&v, m11) - mm(&u, m12));
-    if neg {
+    if m.neg {
         (cx, cy) = (-cx, -cy);
     }
     // a / g and b / g from M and the reduced pair: (a, b) = M (x, y), and
@@ -445,6 +454,31 @@ mod tests {
             let (a, b) = (&g * UBig::from(5u8), &g * UBig::from(2u8));
             for threshold in [130usize, 1000] {
                 assert_eq!(xgcd_from(&a, &b, threshold), (g.clone(), IBig::ONE, IBig::from(-2)), "bits {bits}, threshold {threshold}");
+            }
+        }
+    }
+
+    /// The determinant's sign kept with each matrix is its determinant:
+    /// half's matrices (quotient steps, normalized columns, products) and
+    /// the quotient step's product, checked against m11 m22 - m12 m21.
+    #[test]
+    fn kept_determinant_sign_is_the_determinant() {
+        let det = |m: &Mat| { let [a, b, c, d] = &m.m; a * d - b * c };
+        let mut seed = 0x6465_7473_6967_6e31u64;
+        for bits in [100usize, 400, 2000, 9000] {
+            for _ in 0..6 {
+                let a = rand_ubig(bits, &mut seed);
+                let b = rand_ubig(bits - 2, &mut seed);
+                let (a, b) = if a >= b { (a, b) } else { (b, a) };
+                let mut h = half(&a, &b);
+                assert_eq!(det(&h), if h.neg { IBig::NEG_ONE } else { IBig::ONE }, "half, bits {bits}");
+                let (x, y) = h.apply_inv(&a, &b);
+                let _ = h.normalize(x, y);
+                assert_eq!(det(&h), if h.neg { IBig::NEG_ONE } else { IBig::ONE }, "normalized, bits {bits}");
+                let s = h.mul_step(&IBig::from(rand_ubig(70, &mut seed)));
+                assert_eq!(det(&s), if s.neg { IBig::NEG_ONE } else { IBig::ONE }, "step, bits {bits}");
+                let p = s.mul(&h);
+                assert_eq!(det(&p), if p.neg { IBig::NEG_ONE } else { IBig::ONE }, "product, bits {bits}");
             }
         }
     }
