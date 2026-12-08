@@ -6235,7 +6235,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       $("#cells").replaceChildren();
       location.reload();
     };
-    e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut });
+    e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+      // (the trust bar's Download: the notebook as shown, edits not saved to CoCalc included, as an .ipynb file)
+      onDownload: () => { void nb.imagesReady().then(() => download(fileBase() + ".ipynb", notebookFileText(notebookForExport()))); } });
     if (e.handedOff) window.close();
     entryBar = e.bar ?? null;
   }
