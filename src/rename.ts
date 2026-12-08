@@ -1572,6 +1572,22 @@ function renameVar(source: string, name: string, to: string, before: string): st
   return [...(i ? [head] : []), `${to} = SR.var(${JSON.stringify(name)})`, ...(i + 1 < lines.length ? [tail] : [])].join("\n");
 }
 
+// How many `var(...)` calls in a parsed tree name the name in their first argument, a string as Python reads it.
+function varCallsInTree(tree: any, name: string): number {
+  let n = 0;
+  const scan = (x: any): void => {
+    if (!x || typeof x !== "object") return;
+    if (Array.isArray(x)) return x.forEach(scan);
+    if (x._type === "Call" && x.func?._type === "Name" && x.func.id === "var") {
+      const a = x.args?.[0];
+      if (a?._type === "Constant" && typeof a.value === "string" && a.value.split(/[\s,]+/).includes(name)) n++;
+    }
+    for (const k of Object.keys(x)) if (k !== "_type") scan(x[k]);
+  };
+  scan(tree.body);
+  return n;
+}
+
 // The positions of Sage code's `var('... name ...')` calls (outside strings and comments).
 function varCalls(code: string, name: string): number[] {
   // (the whole cell at once: a triple-quoted string may span lines)
@@ -1794,6 +1810,10 @@ function renameUnsafe(code: string, name: string, mode: Mode, reached = true, ta
   if (spelled || (reached && (unsafe || (callsGlobals && namedAnywhere)))) return true;
   if (mode === "sage" && reached) {
     for (const m of preparse(code).matchAll(/(?:^|;)[ \t]*__tmp__\s*=\s*var\(\s*"([^"]*)"\s*\)/gm)) if (m[1].split(/[\s,]+/).includes(name)) return true;
+    // (a var() call naming it in a string the text scan cannot read (r'x', '\170', '''x''', '' 'x'): its string read
+    // from the tree, as Python reads it; more such calls than the scan found are calls it would leave to bind the
+    // name itself, #5629 1)
+    if (varCallsInTree(tree, name) > varCalls(code, name).length) return true;
   }
   return false;
 }
