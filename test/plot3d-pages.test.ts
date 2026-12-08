@@ -38,6 +38,33 @@ test("a big scene's fresh page: written whole by jupyter_bundle, and .sagebrush 
   }
 });
 
+test("the same scene at another figure size gets its own page, never the first size's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-size-"));
+  try {
+    // (the same line at the default size, then at figsize=(7, 5), each past the inline bound: each page's fallback
+    // picture its own size's)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "from sage_plot3d import line3d",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "for kw in ({}, {'figsize': (7, 5)}):",
+        "    b = line3d([(0, 0, 0), (1, 1, 1)], **kw)._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    print(path, re.search(r'viewBox=\"([^\"]+)\"', open(path).read()).group(1))",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 2, out);
+    assert.notEqual(lines[0][0], lines[1][0], out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["0 0 560 460", "0 0 700 500"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("_temp_for names a new temporary each time, by host, process, thread and 64 random bits; _write_page leaves no temporary", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {

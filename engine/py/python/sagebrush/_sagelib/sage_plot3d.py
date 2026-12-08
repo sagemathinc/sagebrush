@@ -634,7 +634,9 @@ class Graphics3d:
             def page():
                 # (the scene with "fill": true, the last key, as json.dumps writes it added)
                 return viewer_html(scene[:-1] + ',"fill":true}', picture(), title, standalone=True, full=True)
-            out = jupyter_bundle(scene, picture, title, page)
+            # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too)
+            key = _json.dumps(self._options, sort_keys=True, default=repr)
+            out = jupyter_bundle(scene, picture, title, page, key)
             out["text/plain"] = repr(self)
             return out
         svg = self._svg()
@@ -729,11 +731,14 @@ def _urlq(s):
     return "".join(c if c in safe else "".join("%%%02X" % b for b in c.encode("utf-8")) for c in s)
 
 
-def jupyter_bundle(scene_json, svg, title, page):
+def jupyter_bundle(scene_json, svg, title, page, key=""):
     """The Jupyter mime bundle of a 3D scene: the viewer embedded in HTML, or
     for a big scene an iframe on the page page() (a standalone viewer),
     saved as .sagebrush/plot3d-<checksum>.html in the working directory.
     svg: the SVG, or a function giving it, called only if it is needed.
+    key: what else the page depends on (a figure's size), as a string: its
+    checksum is in the page's name beside the scene's, so a page written for
+    another size is never shown for this one.
 
     EXAMPLES::
 
@@ -751,6 +756,9 @@ def jupyter_bundle(scene_json, svg, title, page):
     # (v2: written whole, then renamed, so the name only ever holds a whole
     # page; v1's pages, possibly cut short by a Ctrl-C, are never shown again)
     path = os.path.join(".sagebrush", "plot3d-v2-%08x-%x.html" % (zlib.crc32(scene_json.encode()), len(scene_json)))
+    if key:
+        # (the page's other inputs, its figure's options, in its name too)
+        path = path[:-len(".html")] + "-%08x.html" % zlib.crc32(key.encode("utf-8", "surrogatepass"))
     if not os.path.exists(path):
         os.makedirs(".sagebrush", exist_ok=True)
         _write_page(path, page())
