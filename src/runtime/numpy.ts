@@ -1868,6 +1868,7 @@ function getitem(a: NDArray, key: any): any {
     const out = empty(key.shape.slice(), a.dt), od = f32Bits(out.data);
     // (a 1-D index read through its stride, a C-ordered one in order; Stop polled every 1024 elements, as loop1)
     const ks = key.ndim === 1 ? key.strides[0] : 1;
+    O.pollInterrupt();
     for (let k = 0, p = key.offset; k < key.size; k++, p += ks) {
       const raw = kd[p], v = raw < 0 ? raw + n : raw;
       if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
@@ -6921,9 +6922,10 @@ newBuiltinModule("_numpy", (m) => {
     const n = a.size;
     if (n === 0 || n > 1024 || !(a.ndim === 1 || a.isC())) return null;
     admitArray([n], D.float64);
+    // (a pending Stop is taken once per call, as the general path's sort takes it whatever the size)
+    O.pollInterrupt();
     const buf = new Float64Array(n), d = a.data, st = a.ndim === 1 ? a.strides[0] : 1;
     for (let k = 0, p = a.offset; k < n; k++, p += st) buf[k] = d[p];
-    if (n === 1024) O.pollInterrupt();
     for (let i = 0; i < n; i++) if (buf[i] !== buf[i]) return null;
     buf.sort();
     const h = n >> 1;

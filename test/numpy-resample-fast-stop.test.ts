@@ -30,7 +30,10 @@ function withStopPending(code: string): Promise<string> {
   });
 }
 
-test("a pending Stop interrupts the 1-D gather and the small median", async () => {
+test("a pending Stop interrupts the 1-D gather and the small median, whatever their size", async () => {
   assert.equal(await withStopPending("import numpy as np\nnp.arange(5.)[np.zeros(2048, dtype=np.int32)]"), "KeyboardInterrupt");
   assert.equal(await withStopPending("import numpy as np\nnp.median(np.arange(1024.))"), "KeyboardInterrupt");
+  assert.equal(await withStopPending("import numpy as np\nnp.median(np.arange(1., 1024.))"), "KeyboardInterrupt");
+  assert.equal(await withStopPending("import numpy as np\nnp.median(np.arange(40.))"), "KeyboardInterrupt");
+  assert.equal(await withStopPending("import numpy as np\nnp.arange(5.)[np.zeros(4, dtype=np.int64)]"), "KeyboardInterrupt");
 });
