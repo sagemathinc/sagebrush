@@ -68,12 +68,16 @@ SSA over a control-flow graph of basic blocks. It is not a tree, because the MAT
 | `f64`, `f32` | IEEE float | number (f32 rounded with `Math.fround`) |
 | `c128` | complex | pair of f64 |
 | `bool` | | boolean |
-| `na<t>` | `t` or R's NA (§4.3) | `t` with a sentinel |
+| `na<t>` | `t` or R's NA (§4.3) | `t` plus a missing flag (a mask per element for arrays), as Rill keeps NA |
 | `arr<t, rank, layout>` | dense array, rank 1-2 (3 later), `C` or `F` order | typed buffer, offset, strides, shape |
 | `tuple<t…>`, `none` | | |
 | `opaque` | anything else | the boxed runtime value |
 
 `opaque` is what keeps the IR small. An operation the IR does not model goes through `callRuntime(f, args) : t`. It boxes its arguments, calls the interpreter's own operation and checks that the result is exactly `t`, deopting otherwise. This is the prototype's `H.op2`/`H.call`, given a name. A function that is mostly `callRuntime` is not worth compiling, and the cost model (§3.5) declines it.
+
+**`callRuntime` is side-effecting unless listed pure.** A `callRuntime` reaches arbitrary interpreter code (a user function, an `opaque` method, `np.random.*`, a list `append`), which can mutate what the store log and RNG snapshots do not cover. So each contract lists its **pure targets** (e.g. `mtimes`, `QQ` construction, the NumPy reductions on arrays the call does not own), and a `callRuntime` to anything else is a commit point (§3.2), or refused. The compiler never infers purity.
+
+**Values leaving compiled code are re-boxed.** Returns, stores into `opaque` or language containers, and the arguments of a `callRuntime` all go through one `box(t)` that restores the runtime's canonical form (§1): an `int` is a JS number up to ±(2^53−1) and a BigInt only beyond it (a BigInt that fits is converted back), and an integral or −0.0 `float` becomes a `FloatBox`. Inside compiled code any representation is allowed; at an exit only the canonical one. The harness compares result types and representations (§5).
 
 **Operations.** About 60, grouped:
 
@@ -120,7 +124,7 @@ Every frontend produces the same IR. Each one also produces a **refusal** with a
 
 ### 3.1 Type inference
 
-Forward dataflow over the SSA graph to a fixed point. The lattice in §2.1 is finite in height for scalars, and array ranks are capped at 3, so it terminates without the prototype's 30-round cutoff.
+Forward dataflow over the SSA graph to a fixed point. Scalars and their unions form a finite lattice and array ranks are capped at 3; tuples are the one way to grow (a loop doing `t = (t, x)`), so a tuple nested deeper than 4 or wider than 16 **widens to `opaque`**, as does a union of more than 8 members. With that widening the lattice has finite height and inference terminates; a round cap stays as a guard against a bug in a contract's rules (exceeding it is a refusal, never a wrong type).
 
 **Promotion is not shared.** Each `add`, `mul` and so on asks the contract for its result type: NumPy 2's rules (Python scalars weak), MATLAB's (a double mixed with an integer class gives that integer class, saturating), R's (integer `+` integer is integer, with NA on overflow). Only the machinery is shared.
 
@@ -137,10 +141,10 @@ Deopting always resumes **at the call's start** in the interpreter, never in the
 | writes into an argument array (or one reachable from a global) | store log (address, old value), replayed in reverse; a whole-array snapshot past 65 536 entries |
 | RNG state (NumPy's MT19937 and PCG64, MATLAB's `rand` stream, R's `.Random.seed`) | snapshot of each stream the function's `rng.*` ops touch, taken at entry |
 | allocation of new arrays | nothing to undo (garbage) |
-| output (`print`, `disp`, `cat`) | **not compiled**: a call that prints is `callRuntime`, and any `callRuntime` with side effects marks the function non-rollbackable |
+| output (`print`, `disp`, `cat`), and any `callRuntime` not on the contract's pure table (§2.1) | not undone: the call is a commit point |
 | global or environment assignment (MATLAB `global`, R's `<<-`, `assign`) | not compiled (a refusal) |
 
-A function marked non-rollbackable may still be compiled. It then runs compiled only up to its first side-effecting `callRuntime`, and the compiler inserts a **commit point** there: no deopt edge may follow. Everything after a commit point must be total (no checked ops). Otherwise the function is refused. This is stricter than numba, and it is what lets every deopt simply re-run.
+A function with a side-effecting `callRuntime` may still be compiled. The compiler inserts a **commit point** before the first one: from there on no deopt edge may follow, so the store log and RNG snapshots have no further obligations and are dropped. Everything after a commit point must be total (no checked ops that deopt); otherwise the function is refused. `poll` and Stop stay allowed after a commit point, because Stop never rolls back. This is stricter than numba, and it is what lets every deopt simply re-run.
 
 **Stop is not a deopt.** A KeyboardInterrupt (Stop) unwinds without rollback, exactly as interrupting the interpreter does.
 
@@ -164,12 +168,12 @@ No wasm backend is built until a benchmark settles it. For each open class we wr
 
 **Poll.** Every loop back-edge gets one `poll` (`if (INTR[0] & 17) H.intr(c)`), as today. A function with no loops gets none.
 
-**Budgets.** The runtime's memory budget (`src/runtime/heap.ts`) applies to `alloc`. The compiled code calls the same allocator, so a refused allocation raises the same error the interpreter would. Running out of memory is a deopt only if the interpreter would have run in less (it would not), so it is raised directly.
+**Budgets.** The runtime's memory budget (`src/runtime/heap.ts`) applies to `alloc`, and the compiled code calls the same allocator. Its allocation sequence is not the interpreter's (escape analysis removes copies, growth is amortised), so a refused allocation **before a commit point rolls back and deopts**: the interpreter then runs from the call's start and raises from its own state. After a commit point there is no rollback, so the error is raised directly.
 
 ### 3.5 When to compile
 
 - **Python and Sage:** only functions with `@njit`/`@jit` (the decorator exists), as with numba.
-- **MATLAB:** automatic. Every function in a function file is tried once it has been called N times (start at 2) with the same argument classes and sizes. MATLAB users do not write decorators, and MATLAB's own engine JIT-compiles everything, so automatic is what they expect. The cost: a compile attempt per hot function, and refusals cached per signature so they cost nothing the second time.
+- **MATLAB:** automatic. Every function in a function file is tried once it has been called N times (start at 2) with the same argument classes and ranks (not sizes, which would recompile per size). MATLAB users do not write decorators, and MATLAB's own engine JIT-compiles everything, so automatic is what they expect. The cost: a compile attempt per hot function, and refusals cached per signature so they cost nothing the second time.
 - **R:** automatic, like MATLAB, but only for closures whose body passes the guard check (§2.2).
 - **Magma:** automatic for `function`/`procedure` definitions.
 
@@ -197,7 +201,7 @@ The prototype's rules:
 
 ### 4.3 R
 
-- **NA.** `NA_integer_` is outside the int32 range R uses, so integers are `na<i32>` with a sentinel (−2^31, as R does). `NA_real_` is a NaN with a payload distinct from `NaN`. The IR keeps the bit pattern, so `is.na` and `is.nan` differ as in R. Logical NA is a third value. Every arithmetic op propagates NA per the contract. The JS representation is `t` with a sentinel, which costs one compare per op, and only for types that can be NA.
+- **NA.** The interpreter is the oracle, so the IR models NA as Rill does (`lib/_rill/values.py`: NA is `None` in a vector's data, in every type, "not a NaN payload, which the runtime doesn't keep in every state"). An `na<t>` value is a `t` plus a missing flag, and an `na<t>` array carries a missing mask per element. NaN stays a plain float NaN, so `is.na` and `is.nan` differ exactly as in Rill. (R's `NA_integer_` is −2^31, inside int32 but excluded from valid values; the mask makes that irrelevant here.) Every arithmetic op propagates the flag per the contract. The cost is one flag test per op, and only for types that can be NA.
 - **Integer overflow** gives NA with a warning. Warnings are output (§3.2), so an overflow deopts and the interpreter both warns and produces NA.
 - **Recycling.** `x + y` with lengths m and n recycles the shorter. The lowering emits `broadcast` with a modulo index, and a deopt when the lengths do not divide (R warns).
 - **Copy on modify.** Rill's sticky "named" rule (`design/rill.md` §8.3): a value is mutable in place only if fresh and bound to one name. Compiled code receives only unshared arguments as mutable. Anything shared gets an IR `copy` at its first `store`, and the store log covers the rest.
@@ -208,7 +212,7 @@ The prototype's rules:
 
 Both use Python ints (number or BigInt).
 
-**The fast path.** `int` ops compile as `i53` with checked `addc/subc/mulc`. On overflow they jump to the same block compiled for BigInt. That is a second copy of the loop, entered with the current values. It is not a deopt, because the result is exact either way, and it is what keeps integer-heavy number theory loops fast until the numbers get big.
+**The fast path.** `int` ops compile as `i53` with checked `addc/subc/mulc`. The check is on the double result: `Math.abs(r) <= 2^53−1` is sound for `+`, `−` and `*` of `i53` values, because IEEE rounding is monotone (a true result past the bound cannot round back inside it); no wrapped-integer check is used. On overflow they jump to the same block compiled for BigInt. That is a second copy of the loop, entered with the current values. It is not a deopt, because the result is exact either way, and it is what keeps integer-heavy number theory loops fast until the numbers get big.
 
 **Integer semantics.**
 - Sage's `/` on integers gives a rational: `sagediv` with two `int`s is `callRuntime` (`QQ`), never float division.
@@ -243,7 +247,7 @@ Estimates are in agent-days of focused work, review rounds included. They assume
 
 | phase | scope | estimate | exit criterion |
 |---|---|---|---|
-| **1. IR and Python** | The IR, inference, rollback and JS backend, then the prototype re-hosted on them. Behaviour as in the prototype, plus the BigInt slow path and slices. | 8-12 | The prototype's tests and benchmark unchanged (3.8 µs/iter or better). Harness adapter for Python green over 10 000 generated programs. |
+| **1. IR and Python** | The IR, inference, rollback and JS backend, then the prototype re-hosted on them. Behaviour as in the prototype, plus the BigInt slow path and slices. | 8-12 | On the prototype's tests, results bit-identical to the interpreter's (values, types and representations). The benchmark at least as fast as the prototype in paired runs on the same host (median of 7, as `bench/njit/README.md`, which records the machine). Harness adapter for Python green over 10 000 generated programs. |
 | **2. MATLAB, automatic** | Lowering from the MATLAB AST, the MATLAB contract (double, integer classes, 1-based, implicit expansion, copy on assignment), automatic compilation of function files, amortised growth (§7.3). `mtimes` via `callRuntime`. | 10-15 | A set of MATLAB loop benchmarks (to be chosen from the numbl corpus) at least 5× faster. Every numbl corpus function unchanged with the JIT forced on. |
 | **3. R** | Lowering from Rill's language objects, the NA and recycling contract, copy-on-modify through Rill's named bits, automatic compilation of guarded closures. | 12-18 | R loop benchmarks at least 5× faster. Rill's oracle suite unchanged with the JIT on. |
 | **4. Sage and Magma integers** | Checked `i53` with the BigInt block, Sage's `sagediv`/`sagepow`, Magma lowered from its emitted Python. | 6-9 | Integer loop benchmarks (e.g. a sum of `gcd`, a Collatz count) at least 5× faster below 2^53 and no slower above. Sage and Magma doctests unchanged with the JIT on. |
