@@ -176,3 +176,37 @@ print(json.dumps(res))
   assert.deepEqual(got["e-150000"], [1, 0, "cannot allocate vector", 0]);
   assert.deepEqual(got["z-150000"], [1, 0, "cannot allocate vector", 0]);
 });
+
+test("R notebook: a frame's bundle reserves its text form's laid-out lines too (row names repeated in each block)", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = `
+import json, _rill, _graphics
+from _rill import mem
+shown = []
+_graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
+_rill.host_shows_figures()
+out = []
+s = _rill.session(); s.write_out = out.append
+rn = ["\\\\" * 3000] + [str(i) for i in range(2, 61)]
+src = "w <- data.frame(" + ", ".join("c%d = 1:60" % i for i in range(1, 21)) + ", row.names = c(" + ", ".join(json.dumps(x) for x in rn) + "))"
+assert _rill.run_cell(src) == 0
+assert _rill.run_cell("e <- data.frame(" + json.dumps("y" * 30000) + " = integer(0), check.names = FALSE)") == 0
+assert _rill.run_cell("invisible(options(width = 20))") == 0
+mem.SMALL_BYTES = 0
+res = {}
+for cell, allow in [("w", 6000000), ("e", 75000), ("w", 1 << 40)]:
+    mem._allowance = lambda a=allow: (a - mem.open_bytes(), None)
+    shown.clear(); out.clear()
+    st = _rill.run_cell(cell)
+    err = _rill.cell_error()
+    res["%s-%d" % (cell, allow)] = [st, len(shown), (err[0] if err else "")[:22], mem.open_bytes()]
+print(json.dumps(res))
+`;
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", src], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  // (a 60 x 20 frame at width 20, its first row name 3,000 backslashes: refused under 6 MB, as print() refuses it)
+  assert.deepEqual(got["w-6000000"], [1, 0, "cannot allocate vector", 0]);
+  assert.deepEqual(got["e-75000"], [1, 0, "cannot allocate vector", 0]);
+  assert.deepEqual(got[`w-${2 ** 40}`], [0, 1, "", 0]);
+});

@@ -76,23 +76,34 @@ def _shown(n, most):
 
 
 def _frame_need(df):
-    """The bundle's bytes, bounded before anything is built: each shown cell, column name and row name at its widest
-    text (a string ten times its length escaped, a number 24 characters) times CHAR_BYTES, plus each cell's markup."""
+    """The bundle's bytes, bounded before anything is built, never less than print()'s bound for the same cells
+    (frames.print_need): each shown cell, column name and row name at its widest text (a string ten times its length
+    escaped, a number 24 characters) times CHAR_BYTES, each cell's markup, a string per cell in each of the four
+    forms, and the text form's laid-out lines, the row names repeated in each block (at most one block a column),
+    held twice."""
     from .base import ESCAPE_BOUND
     f = _factors()
     rows, cols = _shown(nrow_of(df), MAX_ROWS), _shown(len(df.data), MAX_COLS)
     names, rn = df.attrs["names"].data, df.attrs["row.names"].data
-    chars = sum(ESCAPE_BOUND * len(str(rn[r])) for r in rows) + sum(ESCAPE_BOUND * len(names[j]) + 8 for j in cols)
+    rw = max([ESCAPE_BOUND * len(str(rn[r])) for r in rows] + [1])
+    chars = sum(ESCAPE_BOUND * len(str(rn[r])) for r in rows)
+    line = 0
     for j in cols:
-        col = df.data[j]
+        col, w = df.data[j], ESCAPE_BOUND * len(names[j])
+        chars += w + 8
         if f.is_factor(col):
             labels = f.labels_of(col)
-            chars += sum(4 if labels[r] is None else ESCAPE_BOUND * len(labels[r]) for r in rows)
+            cells = [4 if labels[r] is None else ESCAPE_BOUND * len(labels[r]) for r in rows]
         elif col.type == "character":
-            chars += sum(4 if col.data[r] is None else ESCAPE_BOUND * len(col.data[r]) for r in rows)
+            cells = [4 if col.data[r] is None else ESCAPE_BOUND * len(col.data[r]) for r in rows]
         else:
-            chars += 24 * len(rows)
-    return chars * CHAR_BYTES + CELL_BYTES * (len(rows) + 2) * (len(cols) + 1)
+            cells = [24] * len(rows)
+        chars += sum(cells)
+        line += 1 + max([w] + cells)
+    ncols = len(cols) + 1
+    laid_out = (len(rows) + 2) * (ncols * rw + line + 2)
+    strings = 4 * (len(rows) + 2) * ncols
+    return chars * CHAR_BYTES + CELL_BYTES * (len(rows) + 2) * ncols + 2 * laid_out + strings * mem.ELEMENT_BYTES["character"]
 
 
 def _opts(sess):
