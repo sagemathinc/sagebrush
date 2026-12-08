@@ -8,7 +8,8 @@ from torch import _torch_ops
 from torch._torch_str import get_printoptions, set_printoptions, tensor_repr as _torch_repr
 
 __version__ = "2.15.0+sagebrush"
-_torch_bool, _torch_int, _torch_float = bool, int, float  # (before torch.bool, torch.int and torch.float shadow them)
+# (Python's, before torch.bool, torch.int, torch.float, torch.any and torch.max shadow them)
+_torch_bool, _torch_int, _torch_float, _torch_any, _torch_max = bool, int, float, any, max
 
 
 def _torch_refuse(what):
@@ -149,11 +150,11 @@ def _torch_scan(data, depth, shape, kinds):
 
 
 def _torch_infer(kinds):
-    if "c" in kinds or any(isinstance(k, dtype) and k.is_complex for k in kinds):
+    if "c" in kinds or _torch_any(isinstance(k, dtype) and k.is_complex for k in kinds):
         return get_default_dtype().to_complex()
-    if "f" in kinds or any(isinstance(k, dtype) and k.is_floating_point for k in kinds):
+    if "f" in kinds or _torch_any(isinstance(k, dtype) and k.is_floating_point for k in kinds):
         return get_default_dtype()
-    if "i" in kinds or any(isinstance(k, dtype) and k is not bool for k in kinds):
+    if "i" in kinds or _torch_any(isinstance(k, dtype) and k is not bool for k in kinds):
         return int64
     return bool if kinds else get_default_dtype()
 
@@ -456,10 +457,10 @@ class Tensor:
 
 
 def _torch_dim(d, n):
-    if not -max(n, 1) <= d < max(n, 1):
-        raise IndexError("Dimension out of range (expected to be in range of [%d, %d], but got %d)"
-                         % (-max(n, 1), max(n, 1) - 1, d))
-    return d % max(n, 1)
+    m = _torch_max(n, 1)
+    if not -m <= d < m:
+        raise IndexError("Dimension out of range (expected to be in range of [%d, %d], but got %d)" % (-m, m - 1, d))
+    return d % m
 
 
 def _torch_key(key):
@@ -725,3 +726,261 @@ def linspace(start, end, steps, dtype=None, device=None, requires_grad=False):
 
 
 import torch as _torch_mod  # noqa: E402 (the module itself, for _torch_ops' dtype names)
+
+
+# ------------------------------------------------------------------ reductions and products (part 3)
+
+class _torch_ReturnTypes:
+    """torch.return_types.max and min: (values, indices), by name or position."""
+
+    def __init__(self, name, values, indices):
+        self._torch_name, self.values, self.indices = name, values, indices
+
+    def __iter__(self):
+        return iter((self.values, self.indices))
+
+    def __getitem__(self, k):
+        return (self.values, self.indices)[k]
+
+    def __len__(self):
+        return 2
+
+    def __repr__(self):
+        return "torch.return_types.%s(\nvalues=%r,\nindices=%r)" % (self._torch_name, self.values, self.indices)
+
+
+class _torch_RT_max(_torch_ReturnTypes):
+    pass
+
+
+class _torch_RT_min(_torch_ReturnTypes):
+    pass
+
+
+_torch_RT_max.__name__, _torch_RT_min.__name__ = "max", "min"
+
+
+def _torch_axis(x, dim):
+    if dim is None:
+        return None
+    n = x._torch_a.ndim
+    return tuple(_torch_dim(d, n) for d in dim) if isinstance(dim, (list, tuple)) else _torch_dim(dim, n)
+
+
+def _torch_float_input(x, what):
+    if not (x.dtype.is_floating_point or x.dtype.is_complex):
+        raise NotImplementedError("%s: could not infer output dtype. Input dtype must be either a floating point or "
+                                  "complex dtype. Got: %s" % (what, _torch_TYPENAME[x.dtype.name]))
+
+
+def sum(x, dim=None, keepdim=False, dtype=None):
+    # (integers and bools sum to int64, as PyTorch's)
+    d = dtype or (int64 if x.dtype._torch_np.kind in "biu" else x.dtype)
+    return _torch_wrap(np.sum(x._torch_a.astype(d._torch_np), axis=_torch_axis(x, dim), keepdims=keepdim))
+
+
+def prod(x, dim=None, keepdim=False, dtype=None):
+    d = dtype or (int64 if x.dtype._torch_np.kind in "biu" else x.dtype)
+    return _torch_wrap(np.prod(x._torch_a.astype(d._torch_np), axis=_torch_axis(x, dim), keepdims=keepdim))
+
+
+def mean(x, dim=None, keepdim=False, dtype=None):
+    if dtype is None:
+        _torch_float_input(x, "mean()")
+    d = dtype or x.dtype
+    return _torch_wrap(np.mean(x._torch_a.astype(d._torch_np), axis=_torch_axis(x, dim), keepdims=keepdim))
+
+
+def _torch_var(x, dim, unbiased, keepdim, correction, root):
+    _torch_float_input(x, "std()" if root else "var()")
+    c = (1 if unbiased is None or unbiased else 0) if correction is None else correction
+    with np.errstate(all="ignore"):
+        v = np.var(x._torch_a, axis=_torch_axis(x, dim), ddof=c, keepdims=keepdim)
+    return _torch_wrap((np.sqrt(v) if root else v).astype(x.dtype._torch_np))
+
+
+def std(x, dim=None, unbiased=None, keepdim=False, *, correction=None):
+    return _torch_var(x, dim, unbiased, keepdim, correction, True)
+
+
+def var(x, dim=None, unbiased=None, keepdim=False, *, correction=None):
+    return _torch_var(x, dim, unbiased, keepdim, correction, False)
+
+
+def _torch_extreme(name, f, argf, x, dim, keepdim):
+    if isinstance(dim, Tensor):
+        return maximum(x, dim) if name == "max" else minimum(x, dim)
+    a = x._torch_a
+    if dim is None:
+        if a.size == 0:
+            raise RuntimeError("%s(): Expected reduction dim to be specified for input.numel() == 0. Specify the "
+                               "reduction dim with the 'dim' argument." % name)
+        # (a NaN anywhere is the result, as PyTorch's)
+        return _torch_wrap(np.asarray(f(a)))
+    k = _torch_dim(dim, a.ndim)
+    return (_torch_RT_max if name == "max" else _torch_RT_min)(name, _torch_wrap(f(a, axis=k, keepdims=keepdim)),
+                              _torch_wrap(np.expand_dims(argf(a, axis=k), k) if keepdim else argf(a, axis=k)))
+
+
+def max(x, dim=None, keepdim=False):
+    return _torch_extreme("max", np.max, np.argmax, x, dim, keepdim)
+
+
+def min(x, dim=None, keepdim=False):
+    return _torch_extreme("min", np.min, np.argmin, x, dim, keepdim)
+
+
+def argmax(x, dim=None, keepdim=False):
+    a = x._torch_a
+    return _torch_wrap(np.argmax(a) if dim is None else np.argmax(a, axis=_torch_dim(dim, a.ndim), keepdims=keepdim))
+
+
+def argmin(x, dim=None, keepdim=False):
+    a = x._torch_a
+    return _torch_wrap(np.argmin(a) if dim is None else np.argmin(a, axis=_torch_dim(dim, a.ndim), keepdims=keepdim))
+
+
+def all(x, dim=None):
+    return _torch_wrap(np.all(x._torch_a, axis=_torch_axis(x, dim)))
+
+
+def any(x, dim=None):
+    return _torch_wrap(np.any(x._torch_a, axis=_torch_axis(x, dim)))
+
+
+def count_nonzero(x, dim=None):
+    return _torch_wrap(np.asarray(np.count_nonzero(x._torch_a, axis=_torch_axis(x, dim)), dtype=np.int64))
+
+
+def cumsum(x, dim, dtype=None):
+    d = dtype or (int64 if x.dtype._torch_np.kind in "biu" else x.dtype)
+    return _torch_wrap(np.cumsum(x._torch_a.astype(d._torch_np), axis=_torch_dim(dim, x._torch_a.ndim)))
+
+
+def _torch_vector_norm(x, ord=2, dim=None, keepdim=False):
+    if not (x.dtype.is_floating_point or x.dtype.is_complex):
+        raise NotImplementedError("linalg.vector_norm: Expected a floating point or complex tensor as input. Got "
+                                  + _torch_TYPENAME[x.dtype.name])
+    a, ax = np.abs(x._torch_a), _torch_axis(x, dim)
+    if ord == 2:
+        r = np.sqrt(np.sum(a * a, axis=ax, keepdims=keepdim))
+    elif ord == np.inf:
+        r = np.max(a, axis=ax, keepdims=keepdim)
+    elif ord == 0:
+        r = np.sum(a != 0, axis=ax, keepdims=keepdim).astype(a.dtype)
+    else:
+        r = np.sum(a ** ord, axis=ax, keepdims=keepdim) ** (1.0 / ord)
+    return _torch_wrap(np.asarray(r).astype(x.dtype.to_real()._torch_np))
+
+
+def norm(x, p="fro", dim=None, keepdim=False):
+    return _torch_vector_norm(x, 2 if p in ("fro", None) else p, dim, keepdim)
+
+
+class _torch_Linalg:
+    @staticmethod
+    def vector_norm(x, ord=2, dim=None, keepdim=False):
+        return _torch_vector_norm(x, ord, dim, keepdim)
+
+    @staticmethod
+    def matrix_norm(x, ord="fro", dim=(-2, -1), keepdim=False):
+        if ord != "fro":
+            _torch_refuse("torch.linalg.matrix_norm with ord=%r" % (ord,))
+        return _torch_vector_norm(x, 2, dim, keepdim)
+
+    @staticmethod
+    def norm(x, ord=None, dim=None, keepdim=False):
+        if ord is None:
+            return _torch_vector_norm(x, 2, dim, keepdim)
+        if x.dim() == 1 or dim is not None:
+            return _torch_vector_norm(x, ord, dim, keepdim)
+        if ord == "fro":
+            return _torch_vector_norm(x, 2, None, keepdim)
+        if ord in (1, -1, np.inf, -np.inf):
+            # (the largest or smallest column (1) or row (inf) sum of magnitudes)
+            s = np.sum(np.abs(x._torch_a), axis=0 if ord in (1, -1) else 1)
+            return _torch_wrap((np.max(s) if ord > 0 else np.min(s)).astype(x.dtype.to_real()._torch_np))
+        _torch_refuse("torch.linalg.norm of a matrix with ord=%r" % (ord,))
+
+
+linalg = _torch_Linalg()
+
+
+def _torch_same_dtype(a, b, msg):
+    if a.dtype is not b.dtype:
+        raise RuntimeError(msg % (a.dtype, b.dtype))
+
+
+def dot(a, b):
+    if a.dim() != 1 or b.dim() != 1:
+        raise RuntimeError("1D tensors expected, but got %dD and %dD tensors" % (a.dim(), b.dim()))
+    if a.dtype is not b.dtype:
+        raise RuntimeError("dot : expected both vectors to have same dtype, but found %s and %s"
+                           % (_torch_TYPENAME[a.dtype.name], _torch_TYPENAME[b.dtype.name]))
+    if a.shape[0] != b.shape[0]:
+        raise RuntimeError("inconsistent tensor size, expected tensor [%d] and src [%d] to have the same number of "
+                           "elements, but got %d and %d elements respectively" % (a.shape[0], b.shape[0], a.shape[0], b.shape[0]))
+    return _torch_wrap(np.asarray(np.dot(a._torch_a, b._torch_a), dtype=a.dtype._torch_np))
+
+
+def matmul(a, b):
+    if a.dim() == 1 and b.dim() == 1:
+        return dot(a, b)
+    if a.dim() == 2 and b.dim() == 2:
+        return mm(a, b)
+    if a.dim() == 2 and b.dim() == 1:
+        return mv(a, b)
+    if a.dtype is not b.dtype:
+        raise RuntimeError("expected m1 and m2 to have the same dtype, but got: %s != %s"
+                           % (_torch_CTYPE[a.dtype.name], _torch_CTYPE[b.dtype.name]))
+    try:
+        return _torch_wrap(np.matmul(a._torch_a, b._torch_a))
+    except ValueError:
+        raise RuntimeError("Expected size for first two dimensions of batch2 tensor to be: %s but got: %s."
+                           % (list(b.shape[:-2]) + [a.shape[-1]], list(b.shape[-2:]))) from None
+
+
+def mm(a, b):
+    if a.dim() != 2 or b.dim() != 2:
+        raise RuntimeError("self must be a matrix" if a.dim() != 2 else "mat2 must be a matrix")
+    if a.shape[1] != b.shape[0]:
+        raise RuntimeError("mat1 and mat2 shapes cannot be multiplied (%dx%d and %dx%d)"
+                           % (a.shape[0], a.shape[1], b.shape[0], b.shape[1]))
+    if a.dtype is not b.dtype:
+        raise RuntimeError("expected m1 and m2 to have the same dtype, but got: %s != %s"
+                           % (_torch_CTYPE[a.dtype.name], _torch_CTYPE[b.dtype.name]))
+    return _torch_wrap(np.matmul(a._torch_a, b._torch_a))
+
+
+def mv(a, v):
+    if a.dim() != 2 or v.dim() != 1 or a.shape[1] != v.shape[0]:
+        raise RuntimeError("size mismatch, got input (%d), mat (%dx%d), vec (%d)"
+                           % (a.shape[0], a.shape[0], a.shape[1] if a.dim() > 1 else 0, v.shape[0]))
+    if a.dtype is not v.dtype:
+        raise RuntimeError("addmv input tensors must have the same dtype, but got %s, %s, and %s"
+                           % tuple(_torch_TYPENAME[d.name] for d in (_torch_ops.promote(a.dtype, v.dtype, _torch_mod),
+                                                                     a.dtype, v.dtype)))
+    return _torch_wrap(np.matmul(a._torch_a, v._torch_a))
+
+
+def outer(a, b):
+    d = _torch_ops.promote(a.dtype, b.dtype, _torch_mod)
+    return _torch_wrap(np.outer(a._torch_a, b._torch_a).astype(d._torch_np))
+
+
+def einsum(subscripts, *operands):
+    if len(operands) == 1 and isinstance(operands[0], (list, tuple)):
+        operands = operands[0]
+    return _torch_wrap(np.einsum(subscripts, *[o._torch_a for o in operands]))
+
+
+_torch_CTYPE = {"float32": "float", "float64": "double", "int64": "long int", "int32": "int", "int16": "short int",
+                "int8": "signed char", "uint8": "unsigned char", "bool": "bool", "complex64": "c10::complex<float>",
+                "complex128": "c10::complex<double>"}
+
+Tensor.sum, Tensor.prod, Tensor.mean, Tensor.std, Tensor.var = sum, prod, mean, std, var
+Tensor.max, Tensor.min, Tensor.argmax, Tensor.argmin, Tensor.all, Tensor.any = max, min, argmax, argmin, all, any
+Tensor.cumsum, Tensor.norm, Tensor.dot, Tensor.matmul, Tensor.mm, Tensor.mv = cumsum, norm, dot, matmul, mm, mv
+Tensor.outer, Tensor.count_nonzero = outer, count_nonzero
+Tensor.__matmul__ = matmul
+Tensor.__rmatmul__ = lambda self, other: matmul(other, self)
