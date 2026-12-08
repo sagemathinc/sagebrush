@@ -144,6 +144,10 @@ export async function openTemplate(host: Host): Promise<void> {
     const total = 1 + rows.reduce((a, e) => a + e.pages, 0);
     let at = 2;
     list.textContent = o ? ["Name: page 1", ...rows.map((e) => { const first = at; at += e.pages; return `${e.title}: ${e.pages === 1 ? `page ${first}` : `pages ${first}–${at - 1}`}`; })].join("\n") + `\n(${plural(total, "page")})` : "";
+    drawNote();
+  }
+  function drawNote() {
+    const o = outline();
     note.textContent = busy ? "Saving…" : problem ?? (!o ? "" : same(o, saved) ? `Saved in this notebook (layout ${o.v}·${outlineHash(o)}): every copy made from it now has these pages.` : saved ? "Changed since it was saved: Save outline, then hand it out again. Copies made before keep the pages they had." : "Not saved yet: Save outline before you hand the notebook out, so every copy has these pages.");
   }
   async function redraw() {
@@ -247,7 +251,24 @@ export async function openTemplate(host: Host): Promise<void> {
   });
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
+  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
+  // until there is an outline to save)
+  saveBtn.disabled = true;
+  removeBtn.disabled = busy;
+  note.textContent = busy ? "Saving…" : "";
+  // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
+  // why not then, not once they are)
+  let measured = false;
+  if (pending) {
+    void pending.then(() => {
+      busy = false;
+      saved = savedNow();
+      problem = failedHere();
+      if (measured) draw();
+      else { drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }
+    });
+  }
   await redraw();
-  if (pending) await follow(pending);
+  measured = true;
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
 }
