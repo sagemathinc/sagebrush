@@ -293,7 +293,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }
