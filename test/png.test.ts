@@ -306,7 +306,7 @@ test("what PNG output and imread do not do is an error, and a character the font
   const out = py(`
 import io, matplotlib.pyplot as plt
 plt.plot([1, 2])
-for kw in [dict(format="pdf"), dict(format="jpg"), dict(bbox_inches="tight"), dict(orientation="portrait"), dict(format="svg", metadata={"a": "b"})]:
+for kw in [dict(format="pdf"), dict(format="jpg"), dict(bbox_inches=[0, 0, 1, 1]), dict(orientation="portrait"), dict(format="svg", metadata={"a": "b"})]:
     try:
         plt.savefig(io.BytesIO(), **kw)
         print("no error", kw)
@@ -334,7 +334,7 @@ except SyntaxError as e:
   assert.equal(out, [
     "NotImplementedError savefig: Sagebrush saves PNG and SVG files, not pdf",
     "NotImplementedError savefig: Sagebrush saves PNG and SVG files, not jpg",
-    "NotImplementedError savefig: bbox_inches='tight' is not implemented in Sagebrush",
+    "NotImplementedError savefig: bbox_inches=[0, 0, 1, 1] is not implemented in Sagebrush",
     "NotImplementedError savefig: orientation is not implemented in Sagebrush",
     "NotImplementedError savefig: metadata for SVG is not implemented in Sagebrush",
     "NotImplementedError savefig: PNG output in Sagebrush supports Latin-1, Greek and common math symbols, and this figure has 'あ' (U+3042), '☃' (U+2603); save it as SVG (a .svg file name) to keep them",
@@ -344,4 +344,54 @@ except SyntaxError as e:
     "SyntaxError not a PNG file",
     "",
   ].join("\n"));
+});
+
+test("savefig(bbox_inches='tight') cuts the figure to what it draws, padded by pad_inches, a legend outside it included", () => {
+  const out = py(`
+import io, struct
+import matplotlib.pyplot as plt
+from matplotlib import image, rcParams
+
+
+def png(fig, **kw):
+    b = io.BytesIO()
+    fig.savefig(b, format="png", **kw)
+    return b.getvalue()
+
+
+def size(data):
+    return struct.unpack(">II", data[16:24])
+
+
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.plot([0, 1, 2], [3, 1, 2])
+ax.set_xlabel("x"); ax.set_title("t")
+full, tight, bare = size(png(fig)), size(png(fig, bbox_inches="tight")), size(png(fig, bbox_inches="tight", pad_inches=0))
+print(full, tight[0] <= full[0] + 20, tight[0] - bare[0], tight[1] - bare[1])
+a = image.imread(io.BytesIO(png(fig, bbox_inches="tight", pad_inches=0, transparent=True)))[..., 3] > 0
+print(a[0].any(), a[-1].any(), a[:, 0].any(), a[:, -1].any())
+p = image.imread(io.BytesIO(png(fig, bbox_inches="tight", transparent=True)))[..., 3] > 0
+print(p[:10].any(), p[-10:].any(), p[:, :10].any(), p[:, -10:].any(), p[10:-10, 10:-10].any())
+print(size(png(fig, bbox_inches="tight", dpi=200)), size(png(fig, bbox_inches="tight", pad_inches=0.5))[0] - bare[0])
+rcParams["savefig.bbox"] = "tight"
+print(size(png(fig)) == tight)
+rcParams["savefig.bbox"] = None
+fig2, ax2 = plt.subplots(figsize=(4, 3))
+ax2.plot([0, 1], [0, 1], label="a long legend label")
+ax2.legend(bbox_to_anchor=(1.05, 1), loc="upper left")
+print(size(png(fig2))[0], size(png(fig2, bbox_inches="tight"))[0] > 400)
+s = io.StringIO()
+fig.savefig(s, format="svg", bbox_inches="tight", facecolor="yellow")
+svg = s.getvalue()
+head = svg[:svg.index(">")]
+vb = [float(v) for v in head.split('viewBox="')[1].split('"')[0].split()]
+xy = head.split('viewBox="')[1].split()[:2]
+print(vb[2] < 400, vb[3] < 300, ('<rect x="%s" y="%s"' % (xy[0], xy[1])) in svg, 'fill="#ffff00"' in svg)
+`);
+  const lines = out.trim().split("\n");
+  assert.equal(lines[0], "(400, 300) True 20 20");
+  assert.equal(lines[1], "True True True True");
+  assert.equal(lines[2], "False False False False True");
+  assert.match(lines[3], /^\(\d+, \d+\) 100$/);
+  assert.deepEqual(lines.slice(4), ["True", "400 True", "True True True True"]);
 });

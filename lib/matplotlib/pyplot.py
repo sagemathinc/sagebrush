@@ -19,6 +19,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 
 import math
 import os
+import re as _re
 from collections.abc import Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
 from _graphics import Primitive as _Primitive, _fmt as _svg_num
@@ -4629,6 +4630,32 @@ class Figure:
                 svg = _svg_background(svg, css, self._size[0] * 100, self._size[1] * 100)
         return svg
 
+    def _tight_svg(self, svg, dpi, pad):
+        """savefig's bbox_inches="tight": the drawing (svg, drawn with grow, so that a legend outside the figure is in
+        it) cut to what it draws, padded by `pad` inches; the SVG and its size in inches. What it draws is found from
+        the drawing itself, rasterized at `dpi` on a transparent background: the box of every pixel with any ink,
+        which is matplotlib's tight box (its artists' extents) to within the ink's margins inside a text's box."""
+        import io
+        import _png
+        import numpy as np
+        from matplotlib import image
+        head, rest = svg.split(">", 1)
+        vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
+        k = dpi / 100.0
+        alpha = image.imread(io.BytesIO(_png.figure_png(svg, vw / 100.0, vh / 100.0, dpi, None, [])))[..., 3] > 0
+        rows, cols = np.nonzero(alpha.any(axis=1))[0], np.nonzero(alpha.any(axis=0))[0]
+        if rows.size == 0:
+            x0, y0, x1, y1 = vx, vy, vx + vw, vy + vh
+        else:
+            x0, x1 = vx + cols[0] / k, vx + (cols[-1] + 1) / k
+            y0, y1 = vy + rows[0] / k, vy + (rows[-1] + 1) / k
+        p = pad * 100
+        x0, y0, w, h = x0 - p, y0 - p, x1 - x0 + 2 * p, y1 - y0 + 2 * p
+        head = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x0), _svg_num(y0), _svg_num(w), _svg_num(h)), head, 1)
+        head = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(w), head, 1)
+        head = _re.sub(r' height="[^"]*"', ' height="%s"' % _svg_num(h), head, 1)
+        return head + ">" + rest, (w / 100.0, h / 100.0), (x0, y0)
+
     def _sagebrush_svg_(self):
         anim = getattr(self, "_animation", None)
         if anim is not None:  # a figure being animated shows its animation
@@ -4674,8 +4701,13 @@ class Figure:
                                       % (", ".join(sorted(kw)), "is" if len(kw) == 1 else "are"))
         if bbox_inches is None:
             bbox_inches = rcParams.get("savefig.bbox")
-        if bbox_inches is not None:
+        if bbox_inches is not None and bbox_inches != "tight":
             raise NotImplementedError("savefig: bbox_inches=%r is not implemented in Sagebrush" % (bbox_inches,))
+        tight = bbox_inches == "tight"
+        if tight:
+            if pad_inches is None or pad_inches == "layout":
+                pad_inches = rcParams.get("savefig.pad_inches", 0.1)
+            pad_inches = float(pad_inches)
         if format is None:
             if hasattr(type(fname), "__fspath__"):
                 fname = os.fspath(fname)
@@ -4706,9 +4738,13 @@ class Figure:
             if metadata is not None:
                 raise NotImplementedError("savefig: metadata for SVG is not implemented in Sagebrush")
             # (savefig's own background: the one asked for, or none)
-            svg = self._svg(background=False, grow=False)
+            svg = self._svg(background=False, grow=tight)
+            w, h, x0, y0 = self._size[0] * 100, self._size[1] * 100, 0, 0
+            if tight:
+                svg, (w, h), (x0, y0) = self._tight_svg(svg, self.dpi, pad_inches)
+                w, h = w * 100, h * 100
             if given and background != "none":
-                svg = _svg_background(svg, background, self._size[0] * 100, self._size[1] * 100)
+                svg = _svg_background(svg, background, w, h, x0, y0)
             _write(fname, svg, text=True)
             return
         if dpi is None:
@@ -4719,12 +4755,15 @@ class Figure:
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
         try:
-            svg = self._svg(background=False, grow=False, raster=True)
+            svg = self._svg(background=False, grow=tight, raster=True)
         finally:
             if old is not None:
                 _pixel_size(old)
         if not transparent:
             svg = _axes_patches(svg, self.axes)
+        size = self._size
+        if tight:
+            svg, size, _ = self._tight_svg(svg, dpi, pad_inches)
         text = {"Software": "Sagebrush"}
         for k, v in (metadata or {}).items():
             if v is None:
@@ -4733,9 +4772,9 @@ class Figure:
                 text[k] = v
         import _png
         # (a figure less than a pixel wide or high, a zero size included: matplotlib's Agg error)
-        if dpi > 0 and math.isfinite(dpi) and (int(min(self._size[0] * dpi, 1.0)) == 0 or int(min(self._size[1] * dpi, 1.0)) == 0):
+        if dpi > 0 and math.isfinite(dpi) and (int(min(size[0] * dpi, 1.0)) == 0 or int(min(size[1] * dpi, 1.0)) == 0):
             raise ValueError("cannot write empty image")
-        png = _png.figure_png(svg, self._size[0], self._size[1], dpi, None if background == "none" else background, list(text.items()))
+        png = _png.figure_png(svg, size[0], size[1], dpi, None if background == "none" else background, list(text.items()))
         _write(fname, png)
 
     def show(self):
@@ -4769,15 +4808,16 @@ def _css_color(color):
     return "#" + "".join("%02x" % int((0.0 if v != v else float(v)) * 255 + 0.5) for v in rgba)
 
 
-def _svg_background(svg, css, w, h):
+def _svg_background(svg, css, w, h, x=0, y=0):
     """The figure's SVG on a rectangle of a color (an explicit facecolor,
-    as _css_color makes it: fill and fill-opacity, numbers only)."""
+    as _css_color makes it: fill and fill-opacity, numbers only), at (x, y)
+    (a tight figure's corner)."""
     import re
     if not re.fullmatch(r"#[0-9a-f]{8}", css):
         raise ValueError("Invalid RGBA argument: %r" % (css,))
     i = svg.index(">", svg.index("<svg")) + 1
-    rect = '<rect x="0" y="0" width="%s" height="%s" fill="%s"%s/>' % (
-        float(w), float(h), css[:7], ' fill-opacity="%s"' % round(int(css[7:], 16) / 255, 4) if css[7:] != "ff" else "")
+    rect = '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
+        _svg_num(x), _svg_num(y), float(w), float(h), css[:7], ' fill-opacity="%s"' % round(int(css[7:], 16) / 255, 4) if css[7:] != "ff" else "")
     return svg[:i] + rect + svg[i:]
 
 
