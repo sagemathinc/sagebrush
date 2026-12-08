@@ -2140,9 +2140,9 @@ class Axes:
                 Uf, Vf = Ux, Vx
         if thetas is not None and not (len(thetas) in (1, k) or k == 1):
             raise ValueError("operands could not be broadcast together with shapes (%d,8) (%d,1) " % (k, len(thetas)))
-        mags = [math.hypot(Uf[i % len(Uf)], Vf[i % len(Vf)]) for i in range(k)]
-        if single:
-            mags = [_f32(a) for a in mags]
+        # (NumPy's abs of U + V*1j: float32 for complex64)
+        from _graphics import _np_abs
+        mags = [_np_abs(Uf[i % len(Uf)], Vf[i % len(Vf)], single) for i in range(k)]
         if scale is None:
             if scale_units == "xy":
                 raise NotImplementedError("quiver(scale_units='xy') needs scale= in Sagebrush's matplotlib")
@@ -2162,9 +2162,10 @@ class Axes:
             if single:
                 # (float32 as NumPy's mean and matplotlib's products with Python floats)
                 amean = _f32(_pairwise_sum(drawn, _f32) / len(drawn)) if drawn else math.nan
-                scale_v = _f32(_f32(1.8 * amean) * max(10.0, math.sqrt(n))) / span
+                # (each Python float cast to float32 first, as NumPy's weak scalars are)
+                scale_v = _f32(_f32(_f32(1.8) * amean) * _f32(max(10.0, math.sqrt(n)))) / span
             else:
-                amean = sum(drawn) / len(drawn) if drawn else math.nan
+                amean = _pairwise_sum(drawn, float) / len(drawn) if drawn else math.nan
                 scale_v = 1.8 * amean * max(10.0, math.sqrt(n)) / span
         else:
             scale_v = float(scale)

@@ -1199,6 +1199,25 @@ def _f32(v):
         return math.copysign(math.inf, v)
 
 
+def _np_abs(x, y, single=False):
+    """NumPy's absolute value of the complex x + yj, as NumPy 2.5.1 gives it (measured on x86-64, where it isn't
+    math.hypot's correctly rounded value): the larger part times the square root of a fused 1 + r*r, r the smaller
+    over the larger; each step float32 when single"""
+    x, y = abs(x), abs(y)
+    hi, lo = (x, y) if x >= y else (y, x)
+    if hi == 0 or hi != hi or lo != lo or hi == math.inf:
+        return math.hypot(x, y)
+    if single:
+        r = _f32(lo / hi)
+        return _f32(hi * _f32(math.sqrt(_f32(1.0 + r * r))))
+    r = lo / hi
+    fma = getattr(math, "fma", None)
+    if fma is None:
+        from fractions import Fraction
+        return hi * math.sqrt(float(Fraction(r) * Fraction(r) + 1))
+    return hi * math.sqrt(fma(r, r, 1.0))
+
+
 class Quiver(Primitive):
     """Arrows from points (x, y) along vectors (u, v), as matplotlib's quiver draws them: each a filled
     arrow whose shaft is `width` of the axes' width wide, headwidth 3, headlength 5 and headaxislength 4.5 shaft
@@ -1227,7 +1246,7 @@ class Quiver(Primitive):
         hw, hl, ha = o.get("headwidth", 3.0), o.get("headlength", 5.0), o.get("headaxislength", 4.5)
         minlen = o.get("minlength", 1.0)
         # (single: n float32, as matplotlib's lengths from complex64 arrows, compared with float32 constants and
-        # shrunk in float32, as NumPy's float32 with Python floats)
+        # shrunk in float32, as NumPy's float32 with Python floats, those cast to float32 first)
         r32 = _f32 if o.get("single") else (lambda v: v)
         if n < r32(minlen):
             # (a dot, about the point whatever the pivot)
@@ -1235,7 +1254,7 @@ class Quiver(Primitive):
             return [(r * math.cos(k * math.pi / 3), r * math.sin(k * math.pi / 3)) for k in range(6)]
         minsh = o.get("minshaft", 1.0) * hl
         full = n if n >= r32(minsh) else minsh
-        k = 1.0 if n >= r32(minsh) else (r32(n / minsh) if minsh else 0.0)
+        k = 1.0 if n >= r32(minsh) else (r32(n / r32(minsh)) if minsh else 0.0)
         pts = [(x * k, y * k) for x, y in
                [(0, -0.5), (full - ha, -0.5), (full - hl, -hw / 2), (full, 0), (full - hl, hw / 2), (full - ha, 0.5), (0, 0.5)]]
         pivot = o.get("pivot")
@@ -1300,10 +1319,9 @@ class Quiver(Primitive):
                 ang_xy = math.atan2(dy, dx)
                 len_xy = math.hypot(dx, dy) / eps if eps else math.nan
             # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
-            a = (len_xy if sa else math.hypot(u, v)) / P.w if su == "xy" else math.hypot(u, v)
+            a = (len_xy if sa else _np_abs(u, v)) / P.w if su == "xy" else _np_abs(u, v, o.get("single"))
             if o.get("single"):
-                a = _f32(a)
-                n = _f32(a * (1.0 / den)) if den else (math.inf if a > 0 else math.nan)
+                n = _f32(a * _f32(1.0 / den)) if den else (math.inf if a > 0 else math.nan)
             else:
                 n = a / den if den else (math.inf if a > 0 else math.nan)
             if n != n:

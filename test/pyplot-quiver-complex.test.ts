@@ -91,6 +91,12 @@ test("quiver's arrows in NumPy's dtype for U + V*1j: complex64 (float32 lengths)
     "    print(np.dtype(d).name, repr(sc), a, b)",
     "for d in (np.float32, np.float64):",
     "    plt.close('all'); plt.gca().quiver(np.ones(1, d), np.zeros(1, d), **FIX); print(np.dtype(d).name, kind())",
+    // (a float32 mean whose products round with 1.8 cast to float32 first: TESTS on #6368)
+    "plt.close('all'); print(repr(float(plt.gca().quiver(np.array([1e-3-2j], np.complex64), np.array([1], np.complex64)).scale)))",
+    // (NumPy's complex abs, not math.hypot's correctly rounded one: 0.7615773043252122 here, for complex128 and
+    // float64 alike; TESTS on #6368)
+    "for u, v in ((np.array([0.3+0.7j], np.complex64), np.zeros(1, np.int8)), (np.array([0.30000001192092896]), np.array([0.699999988079071]))):",
+    "    plt.close('all'); print(repr(float(plt.gca().quiver(u, v).scale)))",
     "for kw in (dict(angles='xy', scale=1), dict(angles='xy', scale_units='width')):",
     "    plt.close('all')",
     "    with warnings.catch_warnings(record=True) as w:",
@@ -105,6 +111,9 @@ test("quiver's arrows in NumPy's dtype for U + V*1j: complex64 (float32 lengths)
     "float64 18.00000107288361 arrow arrow",
     "float32 arrow",
     "float64 dot",
+    "18.000007629394535",
+    "13.708391477853823",
+    "13.708391477853823",
     "1",
     "2",
     "",
