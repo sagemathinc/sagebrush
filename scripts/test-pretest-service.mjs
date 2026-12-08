@@ -123,7 +123,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     // (the key version isn't pinned here: a rotation is a one-line change to app.json, and this suite must pass it)
     ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
       `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
-    ok(mine.shadow === true, "ci/pretest/app.json is in shadow mode (until the flip)");
+    ok(mine.shadow === false, "ci/pretest/app.json gates: no shadow, so a check is success or failure (the flip)");
     writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
     ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
     for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
