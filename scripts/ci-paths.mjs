@@ -413,6 +413,10 @@ const unsafeSweepPaths = [
   /^\.github\/workflows\/ci\.yml$/,
 ];
 const unsafeSweep = full || matches(unsafeSweepPaths);
+// The vendored dashu crates' own tests, clippy and rustfmt (engine-dashu; engine/dashu/VENDORED.md): only when the copy
+// itself changes, never the full tier or a workflow edit.  The engine's suites, which run on any engine/ change, test
+// what the engine uses of it.
+const dashu = matches([/^engine\/dashu\//]);
 // The engine's full passes (node-tests and language-node on the engine built in this run, with the CLI and engine-wasm's
 // smoke first; engine-modes: the mode suites again on it): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
 // long tier.  Another pull request's engine is byte-identical to the published pin its ordinary suites already ran on,
@@ -536,6 +540,7 @@ const outputs = {
   web_share: webShare,
   census,
   unsafe_sweep: unsafeSweep,
+  dashu,
   slow_tests: slowTests,
   slow_scope: slowScope,
   // (the size comparison's own inputs: never docs-only)
@@ -570,7 +575,7 @@ const pinOnly = (list) => list !== null && list.length === 1 && list[0] === "was
 const pinGroup = event === "merge_group" && pinOnly(files) && pinOnly(targetFiles());
 if (queueTested || pinCommitPush || pinGroup) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
-    "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests", "size_inputs"]) outputs[key] = false;
+    "web_lookalike", "web_share", "census", "unsafe_sweep", "dashu", "slow_tests", "size_inputs"]) outputs[key] = false;
   Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
 }
 outputs.queue_tested = queueTested;

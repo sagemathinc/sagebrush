@@ -151,8 +151,10 @@ function render(pkg) {
   ({ meta, byId, nodes } = metadata(pkg.manifest ?? "engine"));
   const all = closure(pkg.crates);
   gate(pkg, all);
-  const own = all.filter((p) => !p.source);
-  const ext = all.filter((p) => p.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+  // (the vendored dashu crates, engine/dashu, are third-party code kept as a local copy: listed with the others)
+  const third = (p) => p.source || /\/engine\/dashu\//.test(p.manifest_path);
+  const own = all.filter((p) => !third(p));
+  const ext = all.filter(third).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
   const texts = new Map(); // hash -> {text, users: [name version (file)]}
   let standard = false;
   const rows = ext.map((p) => {

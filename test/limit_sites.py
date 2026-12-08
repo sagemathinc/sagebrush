@@ -136,7 +136,10 @@ def tracked(rev=None):
         out = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     keep = []
     for p in out.split("\n"):
-        if in_lib_census(p) or (p.startswith("engine/") and p.endswith(".rs") and "/target/" not in p) \
+        # (engine/dashu: the vendored dashu crates, outside the census as their git dependency was;
+        # engine/dashu/VENDORED.md)
+        if in_lib_census(p) or (p.startswith("engine/") and p.endswith(".rs") and "/target/" not in p
+                                and not p.startswith("engine/dashu/")) \
                 or (p.startswith("src/") and p.endswith(".ts")) or p in WEB:
             keep.append(p)
     return sorted(keep)

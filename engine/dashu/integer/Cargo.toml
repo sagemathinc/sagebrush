@@ -1,0 +1,97 @@
+[package]
+name = "dashu-int"
+version = "0.6.2"
+authors = ["Jacob Zhong <cmpute@gmail.com>", "Tomek Czajka <tczajka@gmail.com>"]
+edition = "2021"
+description = "Arbitrary-precision integer math library for Rust, balancing ergonomics and efficiency. Provides UBig and IBig (unsigned and signed), with small values inlined on the stack. Efficient arithmetic, modular arithmetic, and number theory (pow, ilog, gcd, gcd_ext); two's-complement bit operations; parsing and formatting in base 2-36; optional serde, rand, num-traits, rkyv, and zeroize."
+keywords = ["mathematics", "numerics", "integer", "bigint", "arbitrary-precision"]
+categories = ["mathematics", "no-std"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/cmpute/dashu"
+homepage = "https://github.com/cmpute/dashu/tree/master/integer"
+documentation = "https://docs.rs/dashu-int"
+readme = "README.md"
+rust-version = "1.68"
+
+[package.metadata]
+maintenance = "actively-developed"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["std", "num-order"]
+std = ["dashu-base/std"]
+tuning = ["std"]
+
+# unstable dependencies
+rand = ["rand_v010"]
+num-traits = ["num-traits_v02"]
+num-integer = ["num-integer_v01"]
+rkyv = ["rkyv_v08"]
+
+[dependencies]
+dashu-base = { version = "0.6.1", default-features = false, path = "../base" }
+cfg-if = { version = "1.0.0" }
+static_assertions = { version = "1.1" }
+num-modular = { version = "0.6.5", default-features = false }
+
+# stable dependencies
+num-order = { optional = true, version = "1.2.0", default-features = false }
+serde = { optional = true, version = "1.0.130", default-features = false }
+zeroize = { optional = true, version = "1.5.7", default-features = false }
+
+# unstable dependencies
+rand_v08 = { optional = true, version = "0.8.3", package = "rand", default-features = false }
+rand_v09 = { optional = true, version = "0.9", package = "rand", default-features = false }
+rand_v010 = { optional = true, version = "0.10", package = "rand", default-features = false }
+num-traits_v02 = { optional = true, version = "0.2.14", package = "num-traits", default-features = false }
+num-integer_v01 = { optional = true, version = "0.1.45", package = "num-integer", default-features = false }
+rkyv_v07 = { optional = true, version = "0.7", package = "rkyv", default-features = false, features = ["alloc", "size_32"] }
+rkyv_v08 = { optional = true, version = "0.8", package = "rkyv", default-features = false, features = ["alloc", "pointer_width_32"] }
+
+[dev-dependencies]
+rand_v08 = { version = "0.8.3", package = "rand" }
+rand_v09 = { version = "0.9", package = "rand" }
+rand_v010 = { version = "0.10", package = "rand" }
+postcard = { version = "1.0.2", features = ["alloc"] }
+serde_test = { version = "1.0.130" }
+serde_json = { version = "1.0" }
+proptest = "~1.7"
+
+criterion = { version = "0.5.1", features = ["html_reports"] }
+
+[lib]
+bench = false
+
+[[test]]
+name = "random"
+required-features = ["rand_v08"]
+
+[[test]]
+name = "serde"
+required-features = ["serde"]
+
+[[test]]
+name = "num_order"
+required-features = ["num-order"]
+
+[[bench]]
+name = "primitive"
+required-features = ["rand"]
+harness = false
+
+[[bench]]
+name = "io"
+required-features = ["rand"]
+harness = false
+
+[[bench]]
+name = "modular"
+required-features = ["rand"]
+harness = false
+
+[[bench]]
+name = "shift"
+required-features = ["rand"]
+harness = false

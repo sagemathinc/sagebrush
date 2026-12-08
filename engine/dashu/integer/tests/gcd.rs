@@ -1,0 +1,243 @@
+use dashu_int::ops::{ExtendedGcd, Gcd};
+use dashu_int::{IBig, UBig};
+
+mod helper_macros;
+
+#[test]
+fn test_gcd_ubig_ibig() {
+    // test cases (x, y, gcd(x,y))
+    let test_cases = [
+        // trivial cases
+        (ubig!(0), ubig!(123), ubig!(123)),
+        (ubig!(123), ubig!(0), ubig!(123)),
+        (ubig!(1), ubig!(123), ubig!(1)),
+        (ubig!(123), ubig!(1), ubig!(1)),
+        (ubig!(123), ubig!(123), ubig!(123)),
+        (
+            ubig!(0),
+            ubig!(0x123456789123456789123456789123456789),
+            ubig!(0x123456789123456789123456789123456789),
+        ),
+        (ubig!(1), ubig!(0x123456789123456789123456789123456789), ubig!(1)),
+        (
+            ubig!(0x123456789123456789123456789123456789),
+            ubig!(0x123456789123456789123456789123456789),
+            ubig!(0x123456789123456789123456789123456789),
+        ),
+        (
+            ubig!(0),
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000009d),
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000009d),
+        ),
+        (
+            ubig!(1),
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000009d),
+            ubig!(1),
+        ),
+        // small cases
+        (ubig!(3), ubig!(7), ubig!(1)),
+        (ubig!(8), ubig!(9), ubig!(1)),
+        (ubig!(9), ubig!(8), ubig!(1)),
+        (ubig!(42), ubig!(56), ubig!(14)),
+        (ubig!(7966496), ubig!(314080416), ubig!(32)),
+        // big cases
+        (
+            ubig!(0xffffffffffffffffffffffff1), // largest prime under 2^100
+            ubig!(0x7ffffffffffffffffffffff8d), // largest prime under 2^99
+            ubig!(1),
+        ),
+        (
+            ubig!(0xffffffffffffffffffffffffffffff61), // largest prime under 2^128
+            ubig!(0xffffffffffffffffffffffffffffff53), // second largest prime under 2^128
+            ubig!(1),
+        ),
+        (
+            ubig!(0x3ffffffffffffffffffffffffffffffffffffd), // largest prime under 2^150
+            ubig!(0x1fffffffffffffffffffffffffffffffffffe1), // largest prime under 2^149
+            ubig!(1),
+        ),
+        (ubig!(0x123456789123456789123456789123456789), ubig!(0x987654321), ubig!(0x2d)),
+        (
+            ubig!(0x123456789123456789123456789123456789),
+            ubig!(0x987654321987654321987654321987654321),
+            ubig!(0x2d00000002d00000002d00000002d),
+        ),
+        (
+            ubig!(0x5a4653ca673768565b41f775d6947d55cf3813d1), // 3^100
+            ubig!(0x1000000000000000000000000000000000000000),
+            ubig!(1),
+        ),
+        (
+            ubig!(0x1000000000000000000000000000000000000000000000000eb), // first prime after 2^200
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000009d), // first prime after 2^300
+            ubig!(1),
+        ),
+        (
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000009d),
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b5), // first prime after 2^400
+            ubig!(1),
+        ),
+        (
+            ubig!(0x123456789),
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000009d),
+            ubig!(1),
+        ),
+        (
+            ubig!(0x123456789123456789123456789),
+            ubig!(0x100000000000000000000000000000000000000000000000000000000000000000000000009d),
+            ubig!(1),
+        ),
+        (
+            ubig!(9541590761809372806823445181494772614224189786781),
+            ubig!(269120040206265862655074245332316974136638590557129744496105952360956998867985564496114298920939436079650169510482532190861609609644663884343086721587551983677544514295),
+            ubig!(1),
+        ),
+        (
+            ubig!(82374668589351327716850961655220860777198309362585356767551962516307253429467315703959898802658586372875264763319007374387473758850822495865554449187711436126),
+            ubig!(26670195456596011221424694237548782549589802807766865293275505988717182112618046143878494843215456811172970603344701167285123673971424775466198384682101501381319877471305282410925936647623427837324275758273098197674268400910393213728144245761180650830272102839801127045093737937200818),
+            ubig!(6),
+        ),
+        // random cases
+        (ubig!(2032), ubig!(494444716490368), ubig!(16)),
+        (ubig!(188), ubig!(614678047460453929180024679), ubig!(47)),
+        (ubig!(22725712718635), ubig!(2072275484441518576), ubig!(37)),
+    ];
+
+    for (a, b, c) in &test_cases {
+        let ia = -a.clone();
+        let ib = -b.clone();
+
+        assert_eq!(&a.gcd(b), c);
+        assert_eq!(&a.gcd(b.clone()), c);
+        assert_eq!(&b.gcd(a), c);
+        assert_eq!(&b.clone().gcd(a), c);
+        assert_eq!(&(&ia).gcd(&ib), c);
+        assert_eq!(&(&ia).gcd(ib.clone()), c);
+        assert_eq!(&(&ib).gcd(&ia), c);
+        assert_eq!(&(ib.clone()).gcd(&ia), c);
+
+        let (g, x, y) = a.gcd_ext(b);
+        assert_eq!(&g, c);
+        assert_eq!(x * a + y * b, g.into());
+        let (g, y, x) = b.gcd_ext(a);
+        assert_eq!(&g, c);
+        assert_eq!(x * a + y * b, g.into());
+
+        let (g, x, y) = (&ia).gcd_ext(&ib);
+        assert_eq!(&g, c);
+        assert_eq!(x * &ia + y * &ib, g.into());
+        let (g, y, x) = (&ib).gcd_ext(&ia);
+        assert_eq!(&g, c);
+        assert_eq!(x * &ia + y * &ib, g.into());
+    }
+}
+
+#[test]
+fn test_gcd_ext_one_divides_the_other() {
+    // Regression: when one operand is a multiple of the other, the Bézout
+    // cofactor of the larger operand is zero, so reconstructing it as
+    // `(g - rhs*b) / lhs` divides a value with fewer words than `lhs`. For
+    // operands past the multi-word (≈5-word) threshold this tripped
+    // `assert!(lhs_len >= n)` in the divider, e.g. `gcd_ext(2^320, 2^160)`.
+    let cases = [
+        (ubig!(1) << 320, ubig!(1) << 160),
+        (ubig!(1) << 512, ubig!(1) << 64),
+        ((ubig!(1) << 320) * ubig!(3), ubig!(1) << 160),
+        (ubig!(1) << 4096, ubig!(1) << 320),
+    ];
+    for (a, b) in &cases {
+        let c = a.gcd(b);
+        let (g, x, y) = a.gcd_ext(b);
+        assert_eq!(&g, &c);
+        assert_eq!(x * a + y * b, g.into());
+        let (g, x, y) = b.gcd_ext(a);
+        assert_eq!(&g, &c);
+        assert_eq!(x * b + y * a, g.into());
+    }
+}
+
+#[test]
+#[should_panic]
+fn test_gcd_0() {
+    let _ = ubig!(0).gcd(ubig!(0));
+}
+
+#[test]
+#[should_panic]
+fn test_gcd_ext_0() {
+    let _ = ubig!(0).gcd_ext(ubig!(0));
+}
+
+#[test]
+fn test_gcd_large_lopsided_reduction() {
+    // Regression test: the gcd scratchpad is reserved once from the *initial* operand
+    // lengths, but each euclidean step's division dispatches on the *current* lengths.
+    // Before the fix, two large, similarly-sized operands (zero initial scratch) that
+    // later reduced through a lopsided euclidean step (divisor > 48 words and quotient
+    // > 32 words, taking the Burnikel-Ziegler + Karatsuba path) aborted with
+    // "internal error: not enough memory allocated" in both debug and release.
+    use dashu_int::{UBig, Word};
+
+    // Build a reduction that starts from similar-sized operands (so the initial division
+    // is "simple" and reserves zero scratch) but reaches a lopsided Burnikel-Ziegler
+    // step. Let R (~100 words), Q (~50 words), L = Q*R + 1 (~150 words); then
+    //   gcd(L+R, L): step 1 (L+R)/L has quotient 1  -> next pair (L, R)
+    //                step 2  L/R has quotient Q (>32 words) with divisor R (>48 words)
+    //                -> Burnikel-Ziegler + Karatsuba, the under-reserved step.
+    // R and Q are fixed all-ones values chosen only for their size; the path is selected
+    // by operand length, not value.
+    let r = (UBig::from(1u8) << (100 * Word::BITS as usize)) - ubig!(1); // ~100 words
+    let q = (UBig::from(1u8) << (50 * Word::BITS as usize)) - ubig!(1); // ~50 words
+    let l = &q * &r + ubig!(1);
+    let a = &l + &r; // L + R
+    let b = l; // L
+
+    // gcd(L+R, L) = gcd(L, R) = gcd(Q*R+1, R) = gcd(1, R) = 1.
+    assert_eq!((&a).gcd(&b), ubig!(1));
+}
+
+/// A pair whose extended gcd takes a euclidean step with a quotient of one word (q_lo
+/// empty) while the rhs coefficient being updated is a word longer than the other: the
+/// update used to cover only len(q) + len(t1) words and write the carry over t0's high
+/// word, giving the right gcd with wrong coefficients. The pair, both argument orders
+/// and signs, its +-k neighbours (each of which took the same path), and the modular
+/// inverse (built on the same extended gcd).
+#[test]
+fn test_gcd_ext_small_quotient_long_coefficient() {
+    use dashu_int::fast_div::ConstDivisor;
+    let p = UBig::from_str_radix(
+        "3e305effa6bf927ddf078324565301a9e1aab659637a2771aa0f4de1fbe63cba2e987e1d4b50035ca373247017db5b73878e5189174fe80eb41e140024dcb69e88efd1beb1543647c167689a59794e7c4ed41516c42df9c75908b4ca6fe41a48c0581cba7c9a90d286c0df21198ac314f9d2e53248d790d152fb8651e6338a1aba6",
+        16,
+    )
+    .unwrap();
+    let a = UBig::from_str_radix(
+        "21a005a143e3b14283ba84db2d9700a84d51263e60a4e8eb97ba35712a94628e4418db57e691913e5ad7e9aaf4cc7314ef57d93935791caf77d7da3d3da1aae6be8ebe887be1e6b19ead96d799e0d2f126a4ebc4390f4b9df621e9ec0037feeaaab3034a917352b217a375c4c48b835626442bfa1df42bc85e9f104468a5737c727",
+        16,
+    )
+    .unwrap();
+    let check = |x: &IBig, y: &IBig| {
+        let (g, cx, cy) = x.gcd_ext(y);
+        assert_eq!(&cx * x + &cy * y, IBig::from(g.clone()), "gcd_ext({:?}, {:?})", x, y);
+        assert_eq!(g, x.gcd(y));
+    };
+    let (ip, ia) = (IBig::from(p.clone()), IBig::from(a.clone()));
+    for (x, y) in [(&ip, &ia), (&ia, &ip)] {
+        check(x, y);
+        check(&-x, y);
+        check(x, &-y);
+        check(&-x, &-y);
+    }
+    // (the unsigned operands' path)
+    for (x, y, ix, iy) in [(&p, &a, &ip, &ia), (&a, &p, &ia, &ip)] {
+        let (g, cx, cy) = x.gcd_ext(y);
+        assert_eq!(&cx * ix + &cy * iy, IBig::from(g));
+    }
+    for k in -50i32..50 {
+        check(&(&ip + IBig::from(k)), &ia);
+        check(&ip, &(&ia + IBig::from(k)));
+    }
+    // the inverse of a modulo p (gcd 1)
+    let ring = ConstDivisor::new(p.clone());
+    let inv = ring.reduce(a.clone()).inv().unwrap();
+    assert_eq!((inv * ring.reduce(a)).residue(), UBig::ONE);
+}
