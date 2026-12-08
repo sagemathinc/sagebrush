@@ -9,6 +9,11 @@
   "owner": "bigint",
   "reason": "the half-gcd's crossover to dashu's extended gcd (an algorithm choice from the operands' size); refuses nothing"
  },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: if y.is_zero() || bits(&y) < threshold { #1": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "the half-gcd's crossover to dashu's extended gcd (an algorithm choice from the operands' size); refuses nothing"
+ },
  "engine/bigint/src/hgcd.rs :: xgcd_from :: let (g, y, x) = xgcd_from(b, a, threshold); #0": {
   "class": "none",
   "owner": "bigint",

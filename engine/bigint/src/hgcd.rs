@@ -181,6 +181,9 @@ fn gcd_from(a: &UBig, b: &UBig, threshold: usize) -> UBig {
     }
 }
 
+/// Divisions `xgcd` takes before each half-gcd round (see there).
+const PRE_DIVISIONS: usize = 4;
+
 /// From this many bits on (the smaller operand), `xgcd` uses the half-gcd;
 /// below, dashu's Lehmer extended gcd.
 pub const XGCD_THRESHOLD_BITS: usize = 1 << 20;
@@ -212,6 +215,28 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     let mut neg = false;
     loop {
         if y.is_zero() || bits(&y) < threshold {
+            break;
+        }
+        // a few divisions first, each linear (its quotient is small): a pair
+        // whose remainders collapse (a large common factor, as (5g, 2g) ->
+        // (2g, g) -> (g, 0)) ends in these, where a half-gcd would recurse
+        // over the whole size; on other pairs they are Euclidean steps of
+        // the many, beside a half-gcd's O(M(n) log n)
+        let mut done = false;
+        for _ in 0..PRE_DIVISIONS {
+            if bits(&x) - bits(&y) > 64 {
+                break;
+            }
+            let (q, r) = (&x).div_rem(&y);
+            m = m.mul(&Mat { m: [IBig::from(q), IBig::ONE, IBig::ONE, IBig::ZERO] });
+            neg = !neg;
+            (x, y) = (y, r);
+            if y.is_zero() || bits(&y) < threshold {
+                done = true;
+                break;
+            }
+        }
+        if done {
             break;
         }
         let n = bits(&x);
