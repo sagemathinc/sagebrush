@@ -91,3 +91,10 @@ fn small_cases() {
     same(&add(&q(1, 4), &q(1, 4)), &q(1, 2), "1/4 + 1/4");
     same(&add(&q(0, 1), &q(-5, 3)), &q(-5, 3), "0 + -5/3");
 }
+
+#[test]
+#[should_panic(expected = "vectors of lengths 2 and 3")]
+fn a_dot_product_of_different_lengths_is_refused() {
+    let q = BigRational::from_integer(BigInt::from(1));
+    let _ = dot(&[q.clone(), q.clone()], &[q.clone(), q.clone(), q]);
+}

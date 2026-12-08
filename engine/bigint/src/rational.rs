@@ -75,8 +75,9 @@ pub fn add_mul_assign_q(acc: &mut BigRational, a: &BigRational, b: &BigRational)
     *acc = add(acc, &p);
 }
 
-/// sum a_i b_i, reduced (see [`add_mul_assign_q`]).
+/// sum a_i b_i, reduced (see [`add_mul_assign_q`]); a and b of one length (a caller's error otherwise: it panics).
 pub fn dot(a: &[BigRational], b: &[BigRational]) -> BigRational {
+    assert_eq!(a.len(), b.len(), "rational::dot: vectors of lengths {} and {}", a.len(), b.len());
     let mut acc = BigRational::zero();
     for (x, y) in a.iter().zip(b) {
         add_mul_assign_q(&mut acc, x, y);
