@@ -9125,7 +9125,7 @@ _CALL_POS_NAMES = frozenset((
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
-    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split())
+    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split())
 _CALLPOS = []
 
 
