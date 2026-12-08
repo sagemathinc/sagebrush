@@ -487,6 +487,20 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   const block = entry.slice(entry.indexOf("CHECK_ITEMS = {"), entry.indexOf(")}", entry.indexOf("CHECK_ITEMS = {")));
   const relay = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((x) => x !== "check-rules: ").sort();
   ok(JSON.stringify(said) === JSON.stringify([...CHECK_ITEMS].sort()) && JSON.stringify(relay) === JSON.stringify([...CHECK_ITEMS].sort()), `check-rules.sh's names, ssh-entry.py's relay set and vm.mjs's CHECK_ITEMS are the same (${said.length}, ${relay.length}, ${CHECK_ITEMS.length})`);
+  // (sec2: the real vm.check answers the PRIMITIVE false on a failure (an object would be truthy), the names to onItems)
+  {
+    const dK = mkdtempSync(join(tmpdir(), "pretest-check-"));
+    try {
+      const sshFake = (cmd, args) => { const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.kill = () => {};
+        setImmediate(() => { c.stdout.end("check-rules: v4 reject missing\nnot an item\n"); c.emit("close", 1); }); return c; };
+      const vmC = pretestVm({ api: async () => ({ status: 404, json: {} }), spawn: sshFake, sleep: async () => {}, tmp: join(dK, "k"), ledger: join(dK, "l.jsonl") });
+      let got = null;
+      const r = await vmC.check("pretest-w-9-c-0", { onItems: (x) => { got = x; } });
+      ok(r === false && typeof r === "boolean", `vm.check with no such VM is the primitive false (${typeof r})`);
+      ok(/return false;\n  \}/.test(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8").slice(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8").indexOf("async function check(name"))) && !/new Boolean/.test(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8")),
+        "vm.check returns only the primitives true and false (no Boolean object anywhere in vm.mjs)");
+    } finally { rmSync(dK, { recursive: true, force: true }); }
+  }
   // (ssh-entry.py itself, its sudo call replaced: on a failed check it relays exactly the allowlisted names, nothing else)
   {
     const wrap = `import subprocess, runpy, sys
@@ -500,11 +514,12 @@ runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pr
     ok(bad.status === 1 && bad.stdout === "check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\n" && good.status === 0 && good.stdout === "",
       `ssh-entry.py relays only check-rules.sh's own names, and only on a failed check (${JSON.stringify(bad.stdout)}, ${bad.status}/${good.status})`);
   }
-  const failing = Object.assign(new Boolean(false), { items: ["a link's DNS is the metadata address"] });
-  const vmK = fakeVm({ check: () => failing });
-  const rK = await C.runShard(vmK, { run: "7-k", index: 0, shard: { jobs: ["a"], runs: { a: 1 }, minutes: 5 }, repo: C.REPO, master: M, head: H, tree: T, long: false, deadline: Date.now() + 3_600_000 }, Date.now, async () => {});
+  const vmK = fakeVm({ check: () => false });
+  const realCheck = vmK.check;
+  vmK.check = async (name, o) => { o?.onItems?.(["a link's DNS is the metadata address"]); return realCheck.call(vmK, name, o); };
+  const rK = await C.runShard(vmK, { run: "7-k", index: 0, shard: { jobs: ["a"], runs: { a: 1 }, minutes: 5 }, repo: C.REPO, master: M, head: H, tree: T, long: false, deadline: Date.now() + 3_600_000 }, Date.now, () => new Promise(() => {}));
   ok(rK.attempts.every((a) => a.why === "check_rules" && a.detail === "a link's DNS is the metadata address") && rK.final.outcome === "infra" && !vmK.calls.some((c) => c[0] === "exec"),
-    `a failed check records which checks failed, runs nothing, and is infra as before (${JSON.stringify(rK.attempts.map((a) => a.detail))})`);
+    `a failed check records which checks failed, runs nothing, and is infra as before (${JSON.stringify(rK.attempts)})`);
   const boot = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
   const gateAt = boot.indexOf("why=$(/opt/pretest/check-rules.sh 2>&1)"), keyAt = boot.indexOf("guest-attributes/pretest/hostkey");
   ok(gateAt > 0 && keyAt > gateAt && /\[ "\$passed" = 1 \] \|\| \{.*no host key" >&2; exit 1; \}/.test(boot) && /while \[ "\$\(date \+%s\)" -lt "\$deadline" \]; do\n  if why=\$\(\/opt\/pretest\/check-rules\.sh/.test(boot),

@@ -352,10 +352,11 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     if ((await untilDeadline(created.ready, deadline, now, sleep)) === LATE || now() >= deadline) return out("infra", { why: "run_budget" });
     // (SEC D2: the owner drops and the resolver are present, or nothing runs)
     // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
-    const checked = await untilDeadline(vm.check(name), deadline, now, sleep);
+    let failedChecks = [];
+    const checked = await untilDeadline(vm.check(name, { onItems: (items) => { failedChecks = items; } }), deadline, now, sleep);
     if (checked === LATE) return out("infra", { why: "run_budget" });
     // (which checks failed, check-rules.sh's fixed names, when the worker said: the record shows the step)
-    if (checked !== true) return out("infra", { why: "check_rules", ...(checked?.items?.length ? { detail: checked.items.join("; ") } : {}) });
+    if (checked !== true) return out("infra", { why: "check_rules", ...(failedChecks.length ? { detail: failedChecks.join("; ") } : {}) });
     // (the shard's own limit, or what's left of the run's budget when that's sooner: then a timeout is the budget's)
     const own = (jobs.minutes + 20) * 60_000;
     const left = deadline - now();

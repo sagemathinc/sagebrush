@@ -425,14 +425,16 @@ export function pretestVm(opts = {}) {
   }
 
   /** SEC D2 before each run: the image's rules are all present (check-rules.sh as root). true, or false for anything else. */
-  // (true when every check holds; else false, with .items: the names check-rules.sh gives each failed check, fixed text
-  //  the worker relays (ssh-entry.py) and only from CHECK_ITEMS, so the run's record says which step failed)
-  async function check(name) {
+  // (the primitive true when every check holds, else the primitive false: never an object, which would be truthy (sec2).
+  //  On a failure, onItems gets the names check-rules.sh gives each failed check, fixed text the worker relays
+  //  (ssh-entry.py) and only from CHECK_ITEMS, so the run's record says which step failed)
+  async function check(name, { onItems = null } = {}) {
     const v = vms.get(name);
     if (!v?.ip) return false;
     const r = await run("ssh", sshArgs(v, ["check"]), 60_000);
     if (r.code === 0 && !r.timedOut) return true;
-    return Object.assign(new Boolean(false), { items: checkItems(r.out) });
+    try { onItems?.(checkItems(r.out)); } catch { /* (a record never changes the check's answer) */ }
+    return false;
   }
 
   async function fetchFile(name, file, maxBytes) {
