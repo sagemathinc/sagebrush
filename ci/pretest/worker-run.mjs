@@ -51,7 +51,7 @@ export const DETAIL_MAX = 2048;
 //  ("password": x).  Its keyword ends a word (api_key, apiKey, monkey, passwords), so keyboard: or tokenizer: is no key
 //  (Codex on #6379); an exception's identifier (KeyError, no hyphen) keeps its message, the rule applied to it; key://
 //  is a URL only when the key is a valid scheme (db_password://x is not one))
-const KV = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[^\s:="']*)["']?\s*:\s*(?!["'\s])(.+)$/gi;
+const KV = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[^\s:="']*)(["']?)\s*:\s*(?!["'\s])(.+)$/gi;
 // (an exception's name: an identifier, no hyphen (KeyError, TokenExpiredError; X-Api-KeyError is a header))
 const EXCEPTION = /^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning)$/;
 // (whether a key's keyword ends a word: at its end, before a non-letter, or before a capital after a small letter
@@ -66,12 +66,14 @@ function keywordEnds(k) {
   }
   return false;
 }
-const kvValue = (m, pre, k, rest) => {
+const kvValue = (m, pre, k, q, rest) => {
   const head = m.slice(0, m.length - rest.length);
+  // (a URL's port right after the colon (https://h/keys:443/path) is no value: Codex on #6379)
+  if (/^[^\s:]*:\d{1,5}\//.test(m.slice(pre.length + k.length + q.length)) && !/\s/.test(head.slice(pre.length))) return head + rest.replace(KV, kvValue);
   // (a URL's scheme isn't a key, but what follows it is still read: token://x password: y)
   if (/^[A-Za-z][A-Za-z0-9+.-]*$/.test(k) && rest.startsWith("//")) return head + rest.replace(KV, kvValue);
   if (EXCEPTION.test(k) || !keywordEnds(k)) return head + rest.replace(KV, kvValue);
-  return `${pre}${k}: [redacted]`;
+  return `${pre}${k}${q}: [redacted]`;
 };
 // (quoted keys as in JSON ("api_key": "...", 'secret': '...'): the value redacted.  After an exception's name the scan
 //  goes on from its message, so KeyError: 'monkey' stays and KeyError: "password": "x" is still redacted (TESTS on
@@ -98,7 +100,10 @@ export function redactLine(text) {
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
   return quoted(s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@"))
-    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))\s*=\s*\S*/gi, "$1=[redacted]")
+    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))\s*=(\s*)(\S*)/gi,
+      // (a value after spaces is the key's only when it isn't a field of its own: password= state=ready keeps
+      //  state=ready, as master did: Codex on #6379)
+      (m, k, sp, v) => (sp && v.includes("=") ? `${k}=[redacted]${sp}${v}` : `${k}=[redacted]`))
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
     // (unquoted key: value, as YAML and headers have it (password: x, X-Api-Key: x): the rest of the line; an exception's
     //  name keeps its message, which the same rule is applied to (KeyError: password: x): #6356, sec2)
