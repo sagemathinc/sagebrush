@@ -465,6 +465,69 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  ok(C.EXCLUDE.includes("nightly-red"), "nightly-red is never planned (GitHub runs it only on the schedule after ci failed)");
+  // (T4: every line of a tail is redacted, not only the last)
+  const raw = ["--- web-sync {'part': 1}: test", "fetch https://user:pass@h.example/x", "TOKEN=abc123 api_key=zzz", "Authorization: Bearer abc.def",
+    "blob " + "A".repeat(48), "the last line"];
+  const t = W.boundTail(raw);
+  const joined = t.join("\n");
+  ok(!/user:pass|abc123|zzz|Bearer abc|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/.test(joined) && /\[redacted\]@/.test(joined) && t.at(-1) === "the last line", `every line of a tail is redacted (${JSON.stringify(t).slice(0, 160)})`);
+  ok(W.redact("first TOKEN=x\nlast token=y") === "last token=[redacted]", "redact keeps its one-line form (the last line), on the shared rules");
+  // (T1 bounds: 40 lines, 2 KB per job (oldest dropped), 8 jobs, 16 KB in all)
+  const many = Array.from({ length: 100 }, (_, i) => `line ${i} ` + "x ".repeat(45));
+  const b = W.boundTail(many);
+  ok(b.length <= 40 && Buffer.byteLength(b.join("\n")) <= 2048 && b.at(-1).startsWith("line 99"), `a tail keeps its newest lines within 40 and 2 KB (${b.length} lines)`);
+  const log = Array.from({ length: 12 }, (_, k) => [`--- j${k}: run`, `out ${k}`, `error ${k}`].join("\n")).join("\n");
+  const acc = W.addTails({}, log, Array.from({ length: 12 }, (_, k) => ({ unit: `j${k}`, ok: false })));
+  ok(Object.keys(acc).length === 8 && acc.j0.at(-1) === "error 0" && acc.j7.at(-1) === "error 7", `tails for at most 8 failing jobs, each its own section (${Object.keys(acc).length})`);
+  const acc2 = W.addTails({}, "--- a: s\nok a\n--- b {'k': 1}: s\nbad b\n--- b {'k': 2}: s\nbad b2", [{ unit: "a", ok: true }, { unit: "b.0", ok: false }, { unit: "b.1+", ok: false }]);
+  ok(!("a" in acc2) && acc2["b.0"].at(-1) === "bad b" && acc2["b.1+"].at(-1) === "bad b2", "only failing jobs get tails, each combination its own section");
+  // (T2: the controller believes tails only in shape, re-redacts, drops all on anything off)
+  const sh = { jobs: ["a", "b.0"], runs: { a: 1, "b.0": 1 } };
+  ok(JSON.stringify(C.readTails({ a: ["x token=1"] }, sh)) === JSON.stringify({ a: ["x token=[redacted]"] }), "the controller re-redacts each tail line");
+  for (const [what, v] of [["a foreign unit", { zz: ["x"] }], ["a non-array", { a: "x" }], ["a non-string line", { a: [1] }], ["too many lines", { a: Array(41).fill("x") }], ["an array", [["x"]]], ["over 2 KB", { a: ["y ".repeat(1500)] }]]) {
+    ok(C.readTails(v, sh) === null, `tails with ${what} are dropped whole`);
+  }
+  // (heartbeat: integers only, at most 10 samples)
+  const hb = (o) => Buffer.from(JSON.stringify(o));
+  const good = { v: 1, min_avail_kb: 100, samples: [{ t: 1, avail_kb: 100, total_kb: 16000000, load100: 350, up_s: 60 }] };
+  ok(JSON.stringify(C.readHeartbeat(hb(good))) === JSON.stringify({ min_avail_kb: 100, samples: good.samples }), "a heartbeat in its closed form is read");
+  for (const [what, v] of [["a float", { ...good, min_avail_kb: 1.5 }], ["a string field", { ...good, samples: [{ ...good.samples[0], t: "1" }] }], ["11 samples", { ...good, samples: Array(11).fill(good.samples[0]) }], ["no version", { ...good, v: 2 }]]) {
+    ok(C.readHeartbeat(hb(v)) === null, `a heartbeat with ${what} is dropped`);
+  }
+  ok(C.readHeartbeat(Buffer.from("not json")) === null && C.readHeartbeat(null) === null, "an unreadable heartbeat is none");
+  ok(JSON.stringify(Object.keys(C.readHeartbeat(hb({ ...good, samples: [{ ...good.samples[0], extra: "x" }] })).samples[0])) === JSON.stringify(["t", "avail_kb", "total_kb", "load100", "up_s"]), "a sample's other fields are dropped");
+  // (an exec that dies: the heartbeat fetched once, bounded, the type kept; the VM destroyed after; both in runs.jsonl only)
+  let t2 = 0;
+  const fetched = [];
+  const vH = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: (name, file) => { fetched.push(file); return file === "heartbeat.json" ? hb(good) : null; } });
+  const lineH = await C.measurePr(vH, { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => t2);
+  const rec = C.recorded(lineH);
+  ok(fetched.filter((f) => f === "heartbeat.json").length === 2 && rec.worker_diag?.[0]?.heartbeat?.min_avail_kb === 100 && vH.live.size === 0, `an exec death fetches the heartbeat (each attempt), records it, and the VM is destroyed (${JSON.stringify(rec.worker_diag?.[0]).slice(0, 120)})`);
+  ok(!("worker_diag" in lineH) && !JSON.stringify(lineH).includes("min_avail_kb"), "the line itself (what a check may post) carries no diagnostics");
+  // (a heartbeat fetch that never answers ends within its bound, the VM destroyed)
+  let t3 = 0;
+  // (the test's clock moves only while the heartbeat is being fetched, by what each wait asks for)
+  let fetchingHb = false;
+  const waits = [];
+  const vN = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: () => { fetchingHb = true; return new Promise(() => {}); } });
+  const rN = await Promise.race([C.runShard(vN, { ...base, deadline: 10 * 3600_000 }, () => t3, async (ms) => { if (fetchingHb) { waits.push(ms); t3 += Math.min(ms, C.HEARTBEAT_FETCH_MS); } }), new Promise((r) => setTimeout(() => r(null), 5000))]);
+  ok(rN && rN.final.why === "exec" && vN.live.size === 0 && waits.includes(C.HEARTBEAT_FETCH_MS), `a heartbeat fetch that never answers is given up after its 20 s bound; the VM is destroyed (${rN?.final?.why}, waits ${waits.slice(0, 3)})`);
+  // (the sampler: closed form, written as it runs, gone with its parent)
+  const dH = mkdtempSync(join(tmpdir(), "pretest-hb-"));
+  try {
+    const path = join(dH, "heartbeat.json");
+    const h = W.startHeartbeat(path, { every: 100, keep: 3 });
+    await new Promise((r) => setTimeout(r, 700));
+    h.stop();
+    const got = C.readHeartbeat(readFileSync(path));
+    ok(got && got.samples.length >= 1 && got.samples.length <= 3 && got.min_avail_kb > 0, `the sampler writes closed-form heartbeats, at most keep of them (${got?.samples.length})`);
+  } finally { rmSync(dH, { recursive: true, force: true }); }
+}
+
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
 const dir = mkdtempSync(join(tmpdir(), "pretest-"));
 try {
@@ -1301,7 +1364,11 @@ try {
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
+    // (a failing job's tail comes back with the result, its lines redacted)
+    const { r: tl } = go({ PRETEST_BUILD_FAIL: "1" }, "other", []);
+    ok(tl.job_tails === undefined, "a passing job has no tail");
     const { r: n9 } = go({}, "node-tests.0", []);
+    ok(n9.job_tails && Array.isArray(n9.job_tails["node-tests.0"]) && n9.job_tails["node-tests.0"].some((l) => l.startsWith("--- node-tests")), `a failing job's tail comes back under its unit, from its own section (${JSON.stringify(n9.job_tails).slice(0, 120)})`);
     ok(!("engine" in n9) && n9.jobs.length === 1 && n9.jobs[0].ok === false, "without --engine-build, no build: the pinned engine (its test fails here)");
   } finally {
     rmSync(d9, { recursive: true, force: true });

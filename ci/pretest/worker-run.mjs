@@ -31,11 +31,11 @@
 //     beyond: the units past M's own combinations of a job, the PR having shrunk its matrix: nothing of them to run)
 //    `error` is null, or one of ERRORS: a run that didn't get as far as its jobs.  Nothing here is trusted by the
 //    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
@@ -44,16 +44,95 @@ export const MAX_RESULT = 1024 * 1024;
 //  from the PR), so redacted and bounded here and again by the controller, kept in result.json and runs.jsonl only,
 //  never posted: sec2's D2, Dec 7)
 export const DETAIL_MAX = 2048;
-export function redact(text, max = DETAIL_MAX) {
-  let s = typeof text === "string" ? text : "";
-  s = s.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+// (one line, redacted: terminal escapes and controls out, then credentials in URLs, key=value secrets, auth headers and
+//  long opaque runs; the one rule set for a detail's last line and for every line of a failing job's tail: sec2's T1)
+export function redactLine(text) {
+  let s = typeof text === "string" ? text.trim() : "";
   s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
-  s = s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
+  return s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
     .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d))=\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*\S+(\s+\S+)?/gi, "$1: [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
-  const b = Buffer.from(s, "utf8");
-  return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s;
+}
+const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
+export function redact(text, max = DETAIL_MAX) {
+  const last = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+  return clip(redactLine(last), max);
+}
+// (the last 4 MB of a log: the tails are near its end)
+function readTail(path, max = 4 << 20) {
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size, n = Math.min(size, max), buf = Buffer.alloc(n);
+    readSync(fd, buf, 0, n, size - n);
+    return buf.toString("utf8");
+  } finally { closeSync(fd); }
+}
+// ---- a failing job's tail (sec2's D2 terms, T1-T3): the last TAIL_LINES lines of its own ci-local output, every line
+// redacted, at most TAIL_JOB_MAX bytes per job (oldest lines dropped first), TAIL_JOBS jobs and TAIL_ALL_MAX bytes in all;
+// kept in result.json for runs.jsonl only, never posted
+export const TAIL_LINES = 40, TAIL_JOB_MAX = 2048, TAIL_JOBS = 8, TAIL_ALL_MAX = 16384;
+export function boundTail(lines) {
+  let out = lines.slice(-TAIL_LINES).map(redactLine).filter(Boolean).map((l) => clip(l, TAIL_JOB_MAX));
+  while (out.length && Buffer.byteLength(out.join("\n")) > TAIL_JOB_MAX) out = out.slice(1);
+  return out;
+}
+// The run's output split into its jobs' sections (ci-local's "--- <job>[ combo]: <step>" headers), one per job run
+// (combination) in the order they ran, which is the report's order: -> [{name, key, lines}]
+export function sections(log) {
+  const out = [];
+  for (const line of String(log).split("\n")) {
+    const m = /^--- ([a-z0-9][a-z0-9-]*)((?: \{.*\})?): /.exec(line);
+    if (m) {
+      const key = m[1] + m[2];
+      if (!out.length || out.at(-1).key !== key) out.push({ name: m[1], key, lines: [] });
+    }
+    if (out.length) out.at(-1).lines.push(line);
+  }
+  return out;
+}
+// The failing entries' tails, by unit: entries are the report's jobs in order ({unit, ok}), matched to the sections in
+// order; into acc (unit -> lines), within the job and total bounds
+export function addTails(acc, log, entries) {
+  const secs = sections(log);
+  entries.forEach((e, i) => {
+    if (e.ok || e.unit == null || Object.keys(acc).length >= TAIL_JOBS || Object.hasOwn(acc, e.unit)) return;
+    const t = boundTail(secs[i]?.lines ?? []);
+    const used = Object.values(acc).reduce((n, l) => n + Buffer.byteLength(l.join("\n")), 0);
+    if (t.length && used + Buffer.byteLength(t.join("\n")) <= TAIL_ALL_MAX) acc[e.unit] = t;
+  });
+  return acc;
+}
+// ---- the heartbeat (sec2's closed form): a detached sampler writes heartbeat.json beside the result every HEARTBEAT_MS,
+// integers only (unix seconds, MemAvailable and MemTotal kB, load x100, uptime s), the last HEARTBEAT_KEEP samples and the
+// lowest MemAvailable seen; it stops when worker-run is gone.  The controller fetches it when an exec dies.
+export const HEARTBEAT_MS = 60_000, HEARTBEAT_KEEP = 10;
+export const HEARTBEAT_SAMPLER = `const fs = require("fs");
+const [path, ppid, every, keep] = process.argv.slice(1);
+let samples = [], minAvail = null;
+const n = (v) => (Number.isFinite(v) ? Math.round(v) : 0);
+function tick() {
+  try { process.kill(Number(ppid), 0); } catch { process.exit(0); }
+  try {
+    const mem = fs.readFileSync("/proc/meminfo", "utf8");
+    const kb = (re) => n(Number((re.exec(mem) || [])[1]));
+    const s = { t: n(Date.now() / 1000), avail_kb: kb(/^MemAvailable:\\s+(\\d+)/m), total_kb: kb(/^MemTotal:\\s+(\\d+)/m), load100: n(Number(fs.readFileSync("/proc/loadavg", "utf8").split(" ")[0]) * 100), up_s: n(Number(fs.readFileSync("/proc/uptime", "utf8").split(" ")[0])) };
+    minAvail = minAvail == null ? s.avail_kb : Math.min(minAvail, s.avail_kb);
+    samples = [...samples, s].slice(-Number(keep));
+    fs.writeFileSync(path + ".tmp", JSON.stringify({ v: 1, min_avail_kb: minAvail, samples }), { mode: 0o644 });
+    fs.renameSync(path + ".tmp", path);
+  } catch {}
+}
+tick();
+setInterval(tick, Number(every));`;
+export function startHeartbeat(path, { every = HEARTBEAT_MS, keep = HEARTBEAT_KEEP, spawn: sp = spawn } = {}) {
+  try {
+    const c = sp(process.execPath, ["-e", HEARTBEAT_SAMPLER, path, String(process.pid), String(every), String(keep)], { detached: true, stdio: "ignore" });
+    c.unref?.();
+    return { stop: () => { try { c.kill("SIGTERM"); } catch { /* (gone) */ } } };
+  } catch {
+    return { stop: () => {} };
+  }
 }
 export const ENV_FILE = "/opt/pretest/env.json";
 
@@ -312,7 +391,11 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
     rmSync(report, { force: true });
     const args = ["scripts/ci-local.py", "--only", onlyItems(group).join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
-    const r = spawnSync("python3", args, { cwd: a.dir, env: { ...ENV, ...extra }, stdio: ["ignore", "inherit", "inherit"] });
+    // (its output kept beside the clone, for the failing jobs' tails)
+    const logPath = join(a.dir, "..", `${basename(a.dir)}.ci-local.log`);
+    const lfd = openSync(logPath, "w", 0o600);
+    let r;
+    try { r = spawnSync("python3", args, { cwd: a.dir, env: { ...ENV, ...extra }, stdio: ["ignore", lfd, lfd] }); } finally { closeSync(lfd); }
     log(`ci-local.py exited ${r.status ?? r.signal}`);
     let rep;
     try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }
@@ -321,7 +404,11 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     if (typeof rep.interrupted === "string") result.interrupted = rep.interrupted;
     if (rep.unresolved != null) result.unresolved = String(rep.unresolved);
     // (each report entry under its unit: the job named whole, or its combination's unit; one no unit asked for is dropped)
-    result.jobs.push(...rep.jobs.map((j) => ({ name: unitOf(group, String(j.name), Number.isInteger(j.index) ? j.index : null), ok: j.ok === true, seconds: Number(j.seconds) || 0 })).filter((j) => j.name != null));
+    const entries = rep.jobs.map((j) => ({ unit: unitOf(group, String(j.name), Number.isInteger(j.index) ? j.index : null), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
+    result.jobs.push(...entries.filter((e) => e.unit != null).map((e) => ({ name: e.unit, ok: e.ok, seconds: e.seconds })));
+    if (entries.some((e) => !e.ok)) {
+      try { result.job_tails = addTails(result.job_tails ?? {}, readTail(logPath), entries); } catch { /* (no log: no tails) */ }
+    }
     // (a run that ended with a process it couldn't reap, or interrupted, stops the shard there, as one ci-local run
     //  does: the engine jobs' run isn't started on a machine in that state; its jobs are missing)
     if (result.unresolved != null || result.interrupted != null || r.status == null) break;
@@ -351,7 +438,9 @@ if (isMain()) {
     process.exit(2);
   }
   rmSync(a.out, { force: true });
+  const hb = startHeartbeat(join(dirname(a.out), "heartbeat.json"));
   const result = run(a);
+  hb.stop();
   writeResult(a.out, result);
   process.exit(result.error || result.failed ? 1 : 0);
 }
