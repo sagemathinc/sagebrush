@@ -48,7 +48,8 @@ test("quiver with complex U and V draws matplotlib's arrows (U + V*1j; the real 
     // (the notebook's call: an eigenvector's components, complex with imaginary parts 0, as np.linalg.eig gives them)
     "e = np.array([0.8506508083520399 + 0j, -0.5257311121191336 + 0j])",
     "s1, w1 = svg(lambda: plt.gca().quiver(0, 0, e[0], e[1], **XY)); s2, _ = svg(lambda: plt.gca().quiver(0, 0, e[0].real, e[1].real, **XY))",
-    "print('notebook', s1 == s2, w1, s1.count('<path') > 0)",
+    "arrows = lambda s: len(re.findall(r'<path d=\"M[^\"]*Z\" fill', s))",
+    "plt.close('all'); print('notebook', s1 == s2, w1, arrows(s1), arrows(plt.figure()._svg()))",
   ].join("\n"));
   const refuse = "NotImplementedError: quiver: complex U or V with a nonzero imaginary part and angles or scale_units 'xy' is not supported by Sagebrush's matplotlib";
   const overflow = "NotImplementedError: quiver: complex U and V whose arrows U + V*1j overflow are not supported by Sagebrush's matplotlib";
@@ -66,7 +67,47 @@ test("quiver with complex U and V draws matplotlib's arrows (U + V*1j; the real 
     "NotImplementedError",
     "quiver: complex C is not supported by Sagebrush's matplotlib",
     "[(1+2j), (1+0j)] [(1+0j), 1j]",
-    "notebook True ['ComplexWarning'] True",
+    "notebook True ['ComplexWarning'] 1 0",
+    "",
+  ].join("\n"));
+});
+
+test("quiver's arrows in NumPy's dtype for U + V*1j: complex64 (float32 lengths) or complex128, as matplotlib 3.11.1 draws them and scales them (Codex and TESTS on #6368)", () => {
+  // (complex64 U and V of each dtype: matplotlib's q.scale when autoscaled, and an arrow or a dot at a length within
+  // float32's rounding of minlength; with scale_units given its lengths are float64 again. Real float32 U and V are
+  // float32 lengths too. With angles 'xy' and scale given, one ComplexWarning, two without a scale)
+  const out = run([
+    "import re, warnings, numpy as np, matplotlib.pyplot as plt",
+    "def kind(**kw):",
+    "    s = plt.gcf()._svg(); d = re.findall(r'<path d=\"(M[^\"]*Z)\" fill', s)[-1]",
+    "    return 'arrow' if len(re.findall('[ML]', d)) == 7 else 'dot'",
+    "FIX = dict(scale=8, width=0.125, minlength=1.00000003)",
+    "u = np.array([2**-24 * 1j], dtype=np.complex64)",
+    "for d in (np.int8, np.int16, np.bool_, np.float16, np.float32, np.float64):",
+    "    v = np.ones(1, dtype=d); plt.close('all')",
+    "    sc = float(plt.gca().quiver(u, v).scale); plt.close('all')",
+    "    plt.gca().quiver(u, v, **FIX); a = kind(); plt.close('all')",
+    "    plt.gca().quiver(u, v, scale_units='width', **FIX); b = kind()",
+    "    print(np.dtype(d).name, repr(sc), a, b)",
+    "for d in (np.float32, np.float64):",
+    "    plt.close('all'); plt.gca().quiver(np.ones(1, d), np.zeros(1, d), **FIX); print(np.dtype(d).name, kind())",
+    "for kw in (dict(angles='xy', scale=1), dict(angles='xy', scale_units='width')):",
+    "    plt.close('all')",
+    "    with warnings.catch_warnings(record=True) as w:",
+    "        warnings.simplefilter('always'); plt.gca().quiver([1, 2], [1, 1], [1+0j, 2+0j], [1, 1], **kw)",
+    "    print(len(w))",
+  ].join("\n"));
+  assert.equal(out, [
+    "int8 18.00000107288361 arrow arrow",
+    "int16 18.00000107288361 arrow arrow",
+    "bool 18.00000107288361 arrow arrow",
+    "float16 18.000000000000004 arrow dot",
+    "float32 18.000000000000004 arrow dot",
+    "float64 18.00000107288361 arrow arrow",
+    "float32 arrow",
+    "float64 dot",
+    "1",
+    "2",
     "",
   ].join("\n"));
 });

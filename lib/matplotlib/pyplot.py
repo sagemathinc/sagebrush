@@ -2103,10 +2103,14 @@ class Axes:
         Uf = [1.0 if b else v for v, b in zip(vals["U"], bad["U"])]
         Vf = [1.0 if b else v for v, b in zip(vals["V"], bad["V"])]
         k = 0 if 0 in (len(Uf), len(Vf)) else max(len(Uf), len(Vf))  # (the vectors: U's and V's broadcast)
+        # (matplotlib's arrows are U + V*1j in NumPy's dtype for it: complex64 when V is float16, float32 or complex64
+        # and U is too, or bool or an integer of at most 16 bits; then their lengths and the autoscale's mean are
+        # float32, and with scale_units None and angles not 'xy' the arrows' lengths and what they are compared with)
+        single = _quiver_single(U.dtype, V.dtype)
         if cplx:
             # (complex U or V, as matplotlib 3.11.1 draws them: its arrows are U + V*1j, computed in their dtype, so
             # (Re U - Im V, Im U + Re V), no warning. With angles or scale_units 'xy' it casts them to real (a
-            # ComplexWarning per cast: two with angles 'xy' alone, else one) and what it draws then depends on the axes'
+            # ComplexWarning per cast: two with angles 'xy' alone and no scale, else one) and what it draws then depends on the axes'
             # scales: modelled for imaginary parts of 0 only (the real parts, every way); with another one refused. A
             # combination that overflows (finite parts, a sum that isn't) isn't modelled either: refused)
             xy = (angles == "xy", scale_units == "xy")
@@ -2116,21 +2120,12 @@ class Axes:
                                           "'xy' is not supported by Sagebrush's matplotlib")
             if any(xy):
                 import warnings as _warnings
-                for _ in range(2 if xy == (True, False) else 1):
+                for _ in range(2 if xy == (True, False) and scale is None else 1):
                     _warnings.warn("Casting complex values to real discards the imaginary part",
                                    np.exceptions.ComplexWarning, stacklevel=2)
                 Uf, Vf = [complex(v).real for v in Uf], [complex(v).real for v in Vf]
             else:
-                # (in single precision when neither is wider than complex64, as matplotlib's arithmetic in their dtype)
-                single = all(a.dtype.kind != "c" or a.dtype.itemsize <= 8 for a in (U, V)) and \
-                    all(a.dtype.kind == "c" or a.dtype.itemsize <= 4 for a in (U, V))
-                import struct as _struct
-
-                def _f32(x):
-                    try:
-                        return _struct.unpack("f", _struct.pack("f", x))[0]
-                    except OverflowError:
-                        return math.inf
+                # (in single precision when complex64, as matplotlib's arithmetic in that dtype)
                 Ux, Vx = [], []
                 for i in range(k):
                     a, b = complex(Uf[i % len(Uf)]), complex(Vf[i % len(Vf)])
@@ -2146,14 +2141,31 @@ class Axes:
         if thetas is not None and not (len(thetas) in (1, k) or k == 1):
             raise ValueError("operands could not be broadcast together with shapes (%d,8) (%d,1) " % (k, len(thetas)))
         mags = [math.hypot(Uf[i % len(Uf)], Vf[i % len(Vf)]) for i in range(k)]
+        if single:
+            mags = [_f32(a) for a in mags]
         if scale is None:
             if scale_units == "xy":
                 raise NotImplementedError("quiver(scale_units='xy') needs scale= in Sagebrush's matplotlib")
             # (matplotlib's autoscaling: the mean of the drawn arrows' lengths about a 1.8 * max(10, sqrt(N))-th
             # of the axes' width; NaN with none drawn)
             drawn = [a for i, a in enumerate(mags) if not (m and mask[i % m])]
-            amean = sum(drawn) / len(drawn) if drawn else math.nan
-            scale_v = 1.8 * amean * max(10.0, math.sqrt(n))
+            # (over matplotlib's span: the Axes' width in pixels mapped back to widths, 1 give or take its rounding)
+            try:
+                fw = self.figure._size[0] * self.figure.dpi
+                pos = self.get_position()
+                x0, x1 = pos.x0 * fw, pos.x1 * fw
+                span = x1 * (1.0 / (x1 - x0)) - x0 * (1.0 / (x1 - x0))
+            except Exception:
+                span = 1.0
+            if not (math.isfinite(span) and span > 0):
+                span = 1.0
+            if single:
+                # (float32 as NumPy's mean and matplotlib's products with Python floats)
+                amean = _f32(_pairwise_sum(drawn, _f32) / len(drawn)) if drawn else math.nan
+                scale_v = _f32(_f32(1.8 * amean) * max(10.0, math.sqrt(n))) / span
+            else:
+                amean = sum(drawn) / len(drawn) if drawn else math.nan
+                scale_v = 1.8 * amean * max(10.0, math.sqrt(n)) / span
         else:
             scale_v = float(scale)
         width_v = 0.06 / min(max(math.sqrt(n), 8.0), 25.0) if width is None else float(width)
@@ -2196,7 +2208,8 @@ class Axes:
         swatch = _swatch(_rgba_css(fc[0]) if fc else None)
         p = Quiver(X.tolist(), Y.tolist(), us, vs, scale_v, width_v, color=swatch, fills=fills, label=label,
                    angles=angles if thetas is None else None, thetas=thetas, scale_units=scale_units, pivot=pivot,
-                   headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4])
+                   headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4],
+                   single=single and scale_units is None and angles != "xy")
         p.swatch = swatch
         art = _Artist(self._add(p), "quiver.Quiver")
         art.N, art.scale, art.width = n, scale_v if scale is None else scale, width_v if width is None else width
@@ -5011,6 +5024,15 @@ def _color_like(c):
         return len(c) in (3, 4) and all(isinstance(v, (int, float)) for v in c)
     except TypeError:
         return False
+
+
+def _quiver_single(du, dv):
+    """Whether NumPy's U + V*1j is complex64 for U and V of these dtypes (NumPy 2.5.1's promotion, V*1j a Python
+    complex scalar's: complex64 from float16, float32 or complex64, else complex128)"""
+    def fits(d, ints):
+        return d.kind == "b" or (d.kind in "iu" and d.itemsize <= ints) or (d.kind == "f" and d.itemsize <= 4) or \
+            (d.kind == "c" and d.itemsize <= 8)
+    return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
 
 
 def _pairwise_sum(vals, rnd):
