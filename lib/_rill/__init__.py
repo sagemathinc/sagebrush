@@ -133,6 +133,16 @@ def run_cell(src):
     return status
 
 
+def _shown(sess, value):
+    """A notebook's host shows a data frame or a plain list as IRkernel does (lib/_rill/irdisplay.py, loaded only
+    then); True if it did, else the value is printed as before."""
+    from .values import RList
+    if not isinstance(value, RList):
+        return False
+    from .irdisplay import display
+    return display(sess, value)
+
+
 def _keep_error(text):
     """write_err when the host shows the error (cell_error): a warning still goes to stderr, the error is kept."""
     if _ERROR[0] is None:
@@ -274,7 +284,7 @@ def _run(sess, src, write_err, error=None):
         sess.warnings = [(None, w) for w in parser.warnings]
         try:
             value = sess.evaluate(expr)
-            if sess.visible:
+            if sess.visible and not (getattr(sess, "shows_figures", False) and _shown(sess, value)):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
