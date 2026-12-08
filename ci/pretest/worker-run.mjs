@@ -46,15 +46,69 @@ export const MAX_RESULT = 1024 * 1024;
 export const DETAIL_MAX = 2048;
 // (one line, redacted: terminal escapes and controls out, then credentials in URLs, key=value secrets, auth headers and
 //  long opaque runs; the one rule set for a detail's last line and for every line of a failing job's tail: sec2's T1)
+// (the unquoted key: value rule; a key follows any character that can't be part of one ([api_key: x], "password: x"),
+//  and runs to its colon through any header-token character (X-Api-Key+V2: x); a quoted key with an unquoted value too
+//  ("password": x).  Its keyword ends a word (api_key, apiKey, monkey, passwords), so keyboard: or tokenizer: is no key
+//  (Codex on #6379); an exception's identifier (KeyError, no hyphen) keeps its message, the rule applied to it; key://
+//  is a URL only when the key is a valid scheme (db_password://x is not one))
+const KV = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[^\s:="']*)(["']?)\s*:\s*(?!["'\s])(.+)$/gi;
+// (an exception's name: an identifier, no hyphen (KeyError, TokenExpiredError; X-Api-KeyError is a header))
+const EXCEPTION = /^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning)$/;
+// (whether a key's keyword ends a word: at its end, before a non-letter, or before a capital after a small letter
+//  (apiKeyValue); a plural s allowed)
+function keywordEnds(k) {
+  const re = /token|key|secret|passw(?:or)?d|credential/gi;
+  for (let m = re.exec(k); m; m = re.exec(k)) {
+    let e = m.index + m[0].length;
+    if (k[e] === "s" || k[e] === "S") e++;
+    const next = k[e];
+    if (next === undefined || !/[A-Za-z]/.test(next) || (/[a-z]/.test(k[e - 1]) && /[A-Z]/.test(next))) return true;
+  }
+  return false;
+}
+const kvValue = (m, pre, k, q, rest, at, line) => {
+  const head = m.slice(0, m.length - rest.length);
+  // (a URL's path segment and port (https://h/keys:443/path) is no key: only a segment right after a "/", in a line
+  //  with "://" before it, and the colon followed by digits and "/"; anything else, password:1234/x included, is a
+  //  value: Codex's final round, the coordinator's check on #6379)
+  if (pre === "/" && !q && line.slice(0, at).includes("://") && /^:\d{1,5}\//.test(m.slice(pre.length + k.length))) return head + rest.replace(KV, kvValue);
+  // (a URL's scheme isn't a key, but what follows it is still read: token://x password: y)
+  if (/^[A-Za-z][A-Za-z0-9+.-]*$/.test(k) && rest.startsWith("//")) return head + rest.replace(KV, kvValue);
+  if (EXCEPTION.test(k) || !keywordEnds(k)) return head + rest.replace(KV, kvValue);
+  return `${pre}${k}${q}: [redacted]`;
+};
+// (quoted keys as in JSON ("api_key": "...", 'secret': '...'): the value redacted.  After an exception's name the scan
+//  goes on from its message, so KeyError: 'monkey' stays and KeyError: "password": "x" is still redacted (TESTS on
+//  #6379); a loop, not recursion, so no line's length reaches the stack)
+// (the key's start anchored and its two runs bounded: unanchored, a long run of "token" backtracked cubically, 17.8 s for
+//  4 KB: TESTS on #6379)
+const QUOTED = /(["']?)((?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,64}?(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]{0,64})\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi;
+function quoted(s) {
+  let out = "", last = 0;
+  QUOTED.lastIndex = 0;
+  for (let m = QUOTED.exec(s); m; m = QUOTED.exec(s)) {
+    const [all, q, k, v] = m;
+    if (!q && EXCEPTION.test(k)) { QUOTED.lastIndex = m.index + all.length - v.length; continue; }
+    out += s.slice(last, m.index) + `${q}${k}${q}: "[redacted]"`;
+    last = m.index + all.length;
+  }
+  return out + s.slice(last);
+}
 export function redactLine(text) {
-  let s = typeof text === "string" ? text.trim() : "";
-  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+  // (the input clipped first: the key: value rule recurses once per key, and the output is at most 2 KB anyway, so a
+  //  long line of keys can't overflow the stack: sec2 on #6379)
+  let s = typeof text === "string" ? text.trim().slice(0, 4096) : "";
+  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
-  return s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
-    .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi, "$1$2$1: \"[redacted]\"")
-    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))=\S*/gi, "$1=[redacted]")
+  return quoted(s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@"))
+    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))\s*=\s*\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
+    // (unquoted key: value, as YAML and headers have it (password: x, X-Api-Key: x): the rest of the line; an exception's
+    //  name keeps its message, which the same rule is applied to (KeyError: password: x): #6356, sec2)
+    .replace(KV, kvValue)
+    // (a private key named bare, PEM armour or not: everything after it: #6356)
+    .replace(/\bPRIVATE KEY\b.*$/gi, "PRIVATE KEY [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
 }
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };

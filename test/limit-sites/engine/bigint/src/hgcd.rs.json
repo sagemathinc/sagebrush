@@ -4,6 +4,11 @@
   "owner": "bigint",
   "reason": "test code: perturbations of a common-factor pair for the product check; refuses nothing"
  },
+ "engine/bigint/src/hgcd.rs :: gcd_from :: const XGCD_TAIL_MAX_BITS: usize = 1 << 20; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "where the half-gcd extended gcd hands over to dashu's (an algorithm choice from the operands' size, measured); refuses nothing"
+ },
  "engine/bigint/src/hgcd.rs :: proportional_decides_the_products_exactly :: assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(true), \"streamed, shifts {sp} {sq} {sg}\"); #0": {
   "class": "none",
   "owner": "bigint",
@@ -28,6 +33,11 @@
   "class": "none",
   "owner": "bigint",
   "reason": "a word mask for the column sums (u64::MAX); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: XGCD_TAIL_USED.with(|c| c.set(Some(threshold))); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test-only record of the hand-over size xgcd passes; refuses nothing"
  },
  "engine/bigint/src/hgcd.rs :: xgcd_from :: fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) { #0": {
   "class": "none",
@@ -68,6 +78,16 @@
   "class": "none",
   "owner": "bigint",
   "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_hands_over_at_half_the_size_up_to_2_20 :: assert_eq!(xgcd_tail(&p(1 << 26), &p(1 << 26)), XGCD_TAIL_MAX_BITS); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd's hand-over size; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_tail :: XGCD_TAIL_MAX_BITS.min(bits(a).min(bits(b)) / 2).max(1) #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "where the half-gcd extended gcd hands over to dashu's (an algorithm choice from the operands' size, measured); refuses nothing"
  },
  "engine/bigint/src/hgcd.rs :: xgcd_tie_and_large_common_factor :: assert_eq!(xgcd_from(&a, &b, threshold), (g.clone(), IBig::ONE, IBig::from(-2)), \"bits {bits}, threshold {threshold}\"); #0": {
   "class": "none",
