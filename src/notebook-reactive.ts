@@ -192,6 +192,33 @@ export interface ExecResult {
   note?: string;
 }
 
+/**
+ * What the renamer (src/rename.ts, renameRedefinitions) is told of a cell for a name: one rule for the scheduler and
+ * the page's fix of a name (#5629 3).  `defines`: it binds the name, `except E as x` included (it binds x and deletes
+ * it: a definition, after which x is gone, as in plain Python); `soft`: only Sage's var() or function() binds it
+ * (`f(x) = ...`, #5436's injects), a definition the renamer does not start renaming at; `reads`: it reads the name.
+ */
+export function renameFlags(a: CellAnalysis, name: string): { defines: boolean; soft: boolean; reads: boolean } {
+  return { defines: a.defs.has(name) || !!a.unbinds?.has(name), soft: !!a.injects?.has(name) && !a.unbinds?.has(name), reads: a.refs.has(name) };
+}
+
+/**
+ * The names a fix of a name must not make (the renamer's `taken`): every name the cells' analyses define, unbind or
+ * read, and every name written anywhere in them, in any scope (a parameter or an `except` alias named xʹ2 must not
+ * capture the new name).  One rule for the scheduler and the page's fix of a name (Codex review of #6394).
+ */
+export function renameTaken(cells: { code: string; analysis?: CellAnalysis }[]): Set<string> {
+  const taken = new Set<string>();
+  for (const { code, analysis: a } of cells) {
+    if (a) for (const n of [...a.defs, ...(a.unbinds ?? []), ...a.refs]) taken.add(n);
+    // (as written and as Python reads it, NFKC: a fullwidth ｘ_3 is the name x_3, Codex round 2 of #6394)
+    // (Python's identifier classes, ID_Start and ID_Continue, which hold every connector punctuation: a fullwidth low
+    // line in \uff58\uff3f\uff13 is part of the name, coordinator check of #6394)
+    for (const m of code.matchAll(/[\p{ID_Start}_][\p{ID_Continue}\u02b9]*/gu)) { taken.add(m[0]); taken.add(m[0].normalize("NFKC")); }
+  }
+  return taken;
+}
+
 /** The separator of page-order scoping's names: `xʹ2` (U+02B9, a letter Python allows in names). */
 export const SCOPE_SEP = "\u02b9";
 /** A name as written (without page-order scoping's suffix). */
@@ -640,21 +667,13 @@ export class Reactive {
       const a = await this.host.analyze(code);
       if (!("error" in a)) an.set(id, a);
     }
-    const definers = new Map<string, string[]>(), readers = new Set<string>(), taken = new Set<string>();
-    // (`except E as x` binds x and deletes it: for page-order scoping, a
-    // definition, after which x is gone, as in plain Python)
-    const definesName = (a: CellAnalysis, n: string) => a.defs.has(n) || !!a.unbinds?.has(n);
-    // (a name only Sage's var() or function() binds (`f(x) = ...`, #5436's injects): a soft definition, which the
-    // renamer does not start renaming at, src/rename.ts)
-    const softName = (a: CellAnalysis, n: string) => !!a.injects?.has(n) && !a.unbinds?.has(n);
+    const definers = new Map<string, string[]>(), readers = new Set<string>();
+    const definesName = (a: CellAnalysis, n: string) => renameFlags(a, n).defines;
     for (const [id, a] of an) {
       for (const n of new Set([...a.defs, ...(a.unbinds ?? [])])) (definers.get(n) ?? definers.set(n, []).get(n)!).push(id);
       for (const n of a.refs) readers.add(n);
-      for (const n of [...a.defs, ...a.refs]) taken.add(n);
     }
-    // (and every name written anywhere in the cells, in any scope: a
-    // parameter or local named xʹ2 must not capture the new name)
-    for (const code of sources.values()) for (const m of code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)) taken.add(m[0]);
+    const taken = renameTaken([...sources].map(([id, code]) => ({ code, analysis: an.get(id) })));
     // (`unread`: defined by several cells but read by none, as the analysis
     // says; still renamed if a later definition reads the one before it,
     // as `x += 1` does, which marimo's analysis does not count as a read)
@@ -668,7 +687,7 @@ export class Reactive {
     }).map(([n]) => n).sort();
     const scoped = new Map<string, string>();
     for (const name of conflicts) {
-      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), soft: !!an.get(id) && softName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
+      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, ...(an.get(id) ? renameFlags(an.get(id)!, name) : { defines: false, soft: false, reads: false }) }));
       const r = await this.host.rename({ name, cells, taken: [...taken] });
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
