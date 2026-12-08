@@ -286,24 +286,26 @@ try {
         const b = await barOut(acct);
         if (!(b.acct && b.acct[0] >= 0 && b.acct[1] <= b.width && b.covered === null && !b.out.length)) bad.push({ here, ...b });
         if (!names.length) continue;
-        // (⋯'s Page item: the whole name of the page shown, in the window)
+        // (⋯'s Page item: the whole name of the page shown (the page the board is on: it keeps the one last shown), in
+        //  the window)
         await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
         let it = await pageItem();
-        if (it.cur !== names[0] || !it.text.includes(names[0]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, item: it });
+        const k = names.indexOf(it.cur), j = (k + 1) % names.length;
+        if (k < 0 || !it.text.includes(names[k]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, item: it });
         // (its list: the pages, this one marked; another chosen turns to it, ⋯ closing, the item following)
         await ev(`(document.querySelector('#board [data-sbb="pageitem"]').click(), 1)`);
         const list = await ev(`(() => { const l = document.querySelector('#board [data-sbb="pagelist"]'); return { shown: !!l.getClientRects().length, names: [...l.querySelectorAll("button")].map((b) => b.textContent), cur: [...l.querySelectorAll("button")].findIndex((b) => b.getAttribute("aria-current") === "page"), open: !document.querySelector('#board [data-sbb="menu"]').hidden }; })()`);
-        if (!list.shown || !list.open || J(list.names) !== J(names) || list.cur !== 0) bad.push({ here, list });
-        await ev(`(document.querySelectorAll('#board [data-sbb="pagelist"] button')[1].click(), 1)`);
-        if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(names[1])} && document.querySelector('#board [data-sbb="menu"]').hidden`, 3000))) bad.push({ here, chose: await pageItem() });
+        if (!list.shown || !list.open || J(list.names) !== J(names) || list.cur !== k) bad.push({ here, list });
+        await ev(`(document.querySelectorAll('#board [data-sbb="pagelist"] button')[${j}].click(), 1)`);
+        if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(names[j])} && document.querySelector('#board [data-sbb="menu"]').hidden`, 3000))) bad.push({ here, chose: await pageItem() });
         await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
         it = await pageItem();
-        if (!it.text.includes(names[1]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, after: it });
+        if (!it.text.includes(names[j]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, after: it });
         await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
-        // (PageDown still turns the page, the item following; PageUp back)
+        // (PageUp, or on the first page PageDown, still turns the page, the item following)
         await ev(`(document.activeElement?.blur?.(), 1)`);
-        await press(names.length > 2 ? "PageDown" : "PageUp", names.length > 2 ? "PageDown" : "PageUp", names.length > 2 ? 34 : 33);
-        const want = names.length > 2 ? names[2] : names[0];
+        const up = j > 0, want = names[up ? j - 1 : j + 1];
+        await press(up ? "PageUp" : "PageDown", up ? "PageUp" : "PageDown", up ? 33 : 34);
         if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(want)}`, 3000))) bad.push({ here, key: await pageItem() });
       }
       await shot(`phone-${w}-board-${who}`);
