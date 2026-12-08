@@ -567,6 +567,7 @@ mod tests {
     /// one word short of the size, which takes the products' path.
     #[test]
     fn dots_share_transforms_exactly() {
+        const SHARED: usize = cfg!(target_pointer_width = "64") as usize;
         let mut seed = 0x646f_7473u64;
         let w = crate::dashu_impl::NTT_MUL_WORDS;
         let mm = crate::dashu_impl::mul_ibig;
@@ -581,7 +582,8 @@ mod tests {
             let outs: [&[(usize, usize, bool)]; 3] = [&[(3, 4, false), (1, 5, true)], &[(5, 0, false)], &[(0, 1, false), (2, 3, true), (4, 4, false), (5, 2, true)]];
             let before = DOTS_SHARED.with(|c| c.get());
             let got = dots(&refs, outs);
-            assert_eq!(DOTS_SHARED.with(|c| c.get()), before + 1, "round {round}: shared");
+            // (shared on 64-bit targets; 32-bit ones keep the products)
+            assert_eq!(DOTS_SHARED.with(|c| c.get()), before + SHARED, "round {round}: shared");
             for (k, o) in outs.iter().enumerate() {
                 let want = o.iter().fold(IBig::ZERO, |acc, &(i, j, neg)| if neg { acc - mm(&ops[i], &ops[j]) } else { acc + mm(&ops[i], &ops[j]) });
                 assert_eq!(got[k], want, "round {round} output {k}");
@@ -594,6 +596,18 @@ mod tests {
         let got = dots(&[&small, &big], [&[(0, 1, true), (1, 1, false)]]);
         assert_eq!(DOTS_SHARED.with(|c| c.get()), before, "below the size: not shared");
         assert_eq!(got[0], mm(&big, &big) - mm(&small, &big));
+        // the cutoff exactly: every operand of NTT_MUL_WORDS words shares; one of a word fewer doesn't
+        let at = IBig::from((UBig::ONE << (64 * w - 1)) | rand_ubig(64 * w - 1, &mut seed));
+        let at2 = IBig::from((UBig::ONE << (64 * w - 1)) | rand_ubig(64 * w - 2, &mut seed));
+        let under = IBig::from((UBig::ONE << (64 * (w - 1) - 1)) | rand_ubig(64 * (w - 1) - 1, &mut seed));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let got = dots(&[&at, &at2], [&[(0, 1, false)]]);
+        assert_eq!(DOTS_SHARED.with(|c| c.get()), before + SHARED, "exactly NTT_MUL_WORDS words: shared");
+        assert_eq!(got[0], mm(&at, &at2));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let got = dots(&[&at, &under], [&[(0, 1, true)]]);
+        assert_eq!(DOTS_SHARED.with(|c| c.get()), before, "one operand a word under: not shared");
+        assert_eq!(got[0], -mm(&at, &under));
     }
 
     /// The half-gcd and the extended gcd at sizes whose matrices take the
@@ -611,7 +625,8 @@ mod tests {
         let mut m = half(&a, &b);
         let (x, y) = m.apply_inv(&a, &b);
         let (x, y) = m.normalize(x, y);
-        assert!(DOTS_SHARED.with(|c| c.get()) > before, "the shared path ran");
+        let shared = cfg!(target_pointer_width = "64");
+        assert!(!shared || DOTS_SHARED.with(|c| c.get()) > before, "the shared path ran");
         assert!(bits(&x) < n - n / 4 && x >= y);
         let mm = crate::dashu_impl::mul_ibig;
         let [m11, m12, m21, m22] = &m.m;
@@ -629,7 +644,7 @@ mod tests {
             let before = DOTS_SHARED.with(|c| c.get());
             assert_eq!(gcd_from(&a, &b, 1 << 18), (&a).gcd(&b));
             assert_eq!(xgcd_from(&a, &b, 1 << 18), (&a).gcd_ext(&b));
-            assert!(DOTS_SHARED.with(|c| c.get()) > before, "the shared path ran");
+            assert!(!shared || DOTS_SHARED.with(|c| c.get()) > before, "the shared path ran");
         }
     }
 

@@ -575,7 +575,10 @@ pub const fn mul_words_local_peak(la: usize, lb: usize) -> Option<u64> {
 /// operand is transformed once per prime, however many products it is in,
 /// and each output is formed in the transform domain and inverse-transformed
 /// once: a 2x2 matrix product takes 8 forward transforms and 4 inverse per
-/// prime instead of 16 and 8.  At most 4 terms per output.
+/// prime instead of 16 and 8.  At most 4 terms per output.  Only operands in
+/// two or more terms are kept transformed (for one prime at a time); the
+/// rest are transformed where used, so the live transforms are the kept
+/// ones, one accumulator and two others.
 ///
 /// Exact: with N = 2^log points (log <= MAX_LOG = 50) and every coefficient
 /// of a product below min(la, lb) 2^128 <= 2^178, an output's coefficients
@@ -598,26 +601,32 @@ pub fn sums_of_products(ops: &[&[u64]], outs: &[&[(usize, usize, bool)]]) -> Vec
     }
     let log = log2_len(longest);
     assert!(log <= MAX_LOG);
-    let mut used = vec![false; ops.len()];
+    // an operand in two or more terms is transformed once per prime and kept
+    // for that prime; the others are transformed where they're used and
+    // dropped (the live transforms: the kept ones, one accumulator and at
+    // most two of the others)
+    let mut uses = vec![0usize; ops.len()];
     for o in &terms {
         for &(i, j, _) in o {
-            used[i] = true;
-            used[j] = true;
+            uses[i] += 1;
+            uses[j] += 1;
         }
     }
     let mut res: Vec<Vec<Vec<u64>>> = vec![Vec::with_capacity(3); outs.len()];
     for idx in 0..3 {
         let t = table(idx, log);
-        let f: Vec<Option<Vec<u64>>> = ops.iter().zip(&used).map(|(x, &u)| u.then(|| crate::ntt_core::forward(x, &t, log))).collect();
+        let kept: Vec<Option<Vec<u64>>> = ops.iter().zip(&uses).map(|(x, &u)| (u >= 2).then(|| crate::ntt_core::forward(x, &t, log))).collect();
         for (k, o) in terms.iter().enumerate() {
             if o.is_empty() {
                 continue;
             }
-            let pairs: Vec<(&[u64], &[u64], bool)> = o
-                .iter()
-                .map(|&(i, j, neg)| (f[i].as_deref().unwrap(), f[j].as_deref().unwrap(), neg))
-                .collect();
-            res[k].push(crate::ntt_core::sum_inverse(&pairs, &t, log, lens[k]));
+            let mut acc = crate::ntt_core::accumulator::<u64>(log);
+            for &(i, j, neg) in o {
+                let fi = kept[i].as_deref().map(std::borrow::Cow::Borrowed).unwrap_or_else(|| std::borrow::Cow::Owned(crate::ntt_core::forward(ops[i], &t, log)));
+                let fj = if i == j { None } else { Some(kept[j].as_deref().map(std::borrow::Cow::Borrowed).unwrap_or_else(|| std::borrow::Cow::Owned(crate::ntt_core::forward(ops[j], &t, log)))) };
+                crate::ntt_core::accumulate(&mut acc, &fi, fj.as_deref().unwrap_or(&fi), neg, &t);
+            }
+            res[k].push(crate::ntt_core::finish(acc, &t, lens[k]));
         }
     }
     res.iter()
@@ -743,7 +752,8 @@ mod tests {
             seed ^= seed << 17;
             seed
         };
-        let val = |w: &[u64]| IBig::from(UBig::from_words(w));
+        // (from bytes: dashu's words are u32 on 32-bit targets)
+        let val = |w: &[u64]| IBig::from(UBig::from_le_bytes(&w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()));
         let check = |ops: &[Vec<u64>], outs: &[Vec<(usize, usize, bool)>], what: &str| {
             let refs: Vec<&[u64]> = ops.iter().map(|v| v.as_slice()).collect();
             let orefs: Vec<&[(usize, usize, bool)]> = outs.iter().map(|o| o.as_slice()).collect();
@@ -788,6 +798,20 @@ mod tests {
         check(&[big.clone(), big.clone()], &[vec![(0, 1, false); 4], vec![(0, 1, true); 4]], "largest coefficients");
         // nothing to multiply
         check(&[vec![], vec![5]], &[vec![(0, 1, false)], vec![]], "empty");
+    }
+
+    /// `sums_of_products` counts its work as the products do: per prime, each
+    /// transformed operand's load and the accumulator's zero fill (here two
+    /// one-point loads and one accumulator, 3 words), its reductions and
+    /// transforms.
+    #[test]
+    fn sums_of_products_count_their_zero_fills() {
+        let u0 = units();
+        let r = sums_of_products(&[&[2], &[3]], &[&[(0, 1, false)]]);
+        let u1 = units();
+        assert_eq!(r, vec![(false, vec![6])]);
+        assert_eq!(u1[2].wrapping_sub(u0[2]), 9, "zero-filled words: 3 primes x (2 loads + 1 accumulator)");
+        assert!(u1[0].wrapping_sub(u0[0]) >= 3 && u1[1].wrapping_sub(u0[1]) >= 3);
     }
 
     /// The per-thread work counter (units) against the butterflies the
