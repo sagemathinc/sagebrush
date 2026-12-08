@@ -242,8 +242,9 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
     ok(threw && !existsSync(f), "... and gone after a measurement that threw, the error passed on");
     const g = join(d6, S.BUSY_SINCE);
-    let since = null, pidAlone = null;
-    await S.marked(d6, async () => { since = readFileSync(g, "utf8"); pidAlone = readFileSync(f, "utf8"); }, { pid: 4242, now: () => 1796700000999 });
+    let since = null, pidAlone = null, arg = null;
+    await S.marked(d6, async (st) => { arg = st; since = readFileSync(g, "utf8"); pidAlone = readFileSync(f, "utf8"); }, { pid: 4242, now: () => 1796700000999 });
+    ok(arg === 1796700000999, "the measurement is given the run's start, the same moment busy-since holds (Codex on #6070 #1)");
     ok(since === "1796700000\n" && pidAlone === "4242\n" && !existsSync(g), "busy-since holds the run's start in Unix seconds (busy the pid alone, as before), and is gone after it");
     threw = false;
     try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
@@ -291,6 +292,30 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     rmSync(f);
     await S.gapWithTrains({ out, max: 5 }, { trains: async () => { looks++; return []; }, guard: async () => true, measureTrain: async () => true }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
     ok(looks > 0, "... which it looks at again once the deploy is done");
+    // (Codex on #6070 #2: trains too. The first train makes the marker while it runs: the second never starts, nor the PR)
+    S.resetRulesState();
+    const started = [];
+    const trainsList = async () => [{ id: "t1", head: "1".repeat(40) }, { id: "t2", head: "2".repeat(40) }];
+    const mt = async (t) => { started.push(t.id); writeFileSync(f, ""); return true; };
+    await S.pass({ out, max: 5 }, { list: async () => [pr(61)], get: async (k) => pr(k), measure: async (k) => { started.push(k); return true; }, trains: trainsList, guard: async () => true, measureTrain: mt, log: () => {} });
+    ok(JSON.stringify(started) === '["t1"]', `a deploy that begins waiting during a train: no second train, no PR (${JSON.stringify(started)})`);
+    rmSync(f);
+    S.resetRulesState();
+    const started2 = [];
+    await S.gapWithTrains({ out, max: 5 }, { trains: trainsList, guard: async () => true, measureTrain: async (t) => { started2.push(t.id); writeFileSync(f, ""); return true; } }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    ok(JSON.stringify(started2) === '["t1"]', `... and in the gap between passes the same (${JSON.stringify(started2)})`);
+    rmSync(f);
+    // (#2: a marker made while the PR's head is re-read stops that PR from starting)
+    const ran3 = [];
+    await S.pass({ out, max: 5 }, { list: async () => [pr(71)], get: async (k) => { writeFileSync(f, ""); return pr(k); }, measure: async (k) => { ran3.push(k); return true; }, log: () => {} });
+    ok(ran3.length === 0, "a deploy that begins waiting during the PR's head refresh: that PR doesn't start");
+    rmSync(f);
+    // (backlog: a marker dated in the future is no marker)
+    writeFileSync(f, "");
+    const fut = (Date.now() + 24 * 3600_000) / 1000;
+    utimesSync(f, fut, fut);
+    ok(!S.deployWaiting(d8), "deploy-pending dated a day ahead is believed no more");
+    rmSync(f);
   } finally {
     rmSync(d8, { recursive: true, force: true });
   }
@@ -315,7 +340,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     w("pretest-w-6-fail-0", { purpose: "pretest-worker", run: "6-fail" }, before),
   ];
   const deleted = [], logs = [], recs = [];
-  const vm = { live: async () => vms, destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
+  const vm = { live: async () => vms.filter((v) => !deleted.includes(v.name)), destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
   const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l), record: (o) => recs.push(o), now: () => T0 + 5000 });
   ok(JSON.stringify(gone) === JSON.stringify(["pretest-w-5161-mxckl5g0-0", "pretest-w-5161-mxckl5g0-1r"]) && JSON.stringify(deleted) === JSON.stringify(gone),
     `the reap deletes only workers of a run not its own, created before it started (${gone.join(" ")})`);
@@ -325,8 +350,17 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   ok(JSON.stringify(recs) === JSON.stringify(gone.map((n) => ({ v: 1, event: "reap", vm: n, run: "5161-mxckl5g0", created: "2026-12-07T01:31:39.000Z", at: "2026-12-07T02:01:44.000Z", why: "left by an earlier process" }))),
     "... each delete recorded for runs.jsonl with its reason (a failed one isn't)");
   ok(S.measured(recs.map((r) => JSON.stringify(r)).join("\n")).size === 0, "... and a reap record is never read as a measured head");
-  const n2 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); } });
+  let gone2 = false;
+  const n2 = await S.reapOrphans({ live: async () => (gone2 ? [] : [vms[0]]), destroy: async () => { gone2 = true; } }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); } });
   ok(n2.length === 1, "a record that fails never costs the reap");
+  // (Codex on #6070: a delete that returns but leaves the VM running (an operation that ended in INTERNAL_ERROR) is no reap)
+  const logs3 = [], recs3 = [];
+  const n3 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: (l) => logs3.push(l), record: (o) => recs3.push(o) });
+  ok(n3.length === 0 && recs3.length === 0 && logs3.some((l) => /still listed: left to its lifetime limit/.test(l)), "a delete that returned with the VM still listed is no reap: none counted, no record, said so");
+  let first = true;
+  const logs4 = [], recs4 = [];
+  const n4 = await S.reapOrphans({ live: async () => { if (first) { first = false; return [vms[0]]; } throw new Error("list 503"); }, destroy: async () => {} }, { started: T0, log: (l) => logs4.push(l), record: (o) => recs4.push(o) });
+  ok(n4.length === 0 && recs4.length === 0 && logs4.some((l) => /couldn't be read to confirm/.test(l)), "... nor one whose deletion the listing can't confirm");
   let threw = false;
   try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
   ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");

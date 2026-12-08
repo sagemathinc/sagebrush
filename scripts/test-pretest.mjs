@@ -357,6 +357,49 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   ok(ok7.outcome === "green" && !("why" in ok7) && !("budget_minutes" in ok7), "... and a run within it says nothing of the budget");
 }
 
+// ---- Codex round 1 on #6070: every phase stops at the run's budget, which counts from the run's start
+{
+  let t = 0;
+  const now = () => t;
+  const D = 120 * 60_000;
+  // (#3: a VM ready only past the budget runs nothing, not even its check; it's destroyed)
+  const v1 = fakeVm({ create: () => { t = D + 120_000; } });
+  t = 0;
+  const r1 = await C.runShard(v1, { ...base, deadline: D }, now);
+  ok(r1.final.why === "run_budget" && !v1.calls.some((c) => c[0] === "check") && v1.live.size === 0, "a VM ready only past the budget: no check, no run, infra run_budget, destroyed");
+  // (#3: a result whose fetch finishes past the budget isn't believed)
+  t = 0;
+  const v2 = fakeVm({ exec: () => { t = D - 1000; return { code: 0 }; }, fetch: () => { t = D + 59_000; return greenResult; } });
+  const r2 = await C.runShard(v2, { ...base, deadline: D }, now);
+  ok(r2.final.outcome === "infra" && r2.final.why === "run_budget", `a result fetched only past the budget isn't believed: infra run_budget, never green (${r2.final.outcome})`);
+  // (#3: no VM is asked for past the budget: a refusal that came back late gets no second insert)
+  t = 0;
+  let creates = 0;
+  const v3 = fakeVm({ create: () => { creates++; t = D + 5000; throw vmError("mismatch"); } });
+  const r3 = await C.runShard(v3, { ...base, deadline: D }, now);
+  ok(creates === 1 && r3.final.why === "run_budget", `an insert refused past the budget isn't followed by another (${creates} inserts)`);
+  // (#4: a shard limit that falls exactly at the budget's end is the budget's: infra, with the budget on the line)
+  t = 20 * 60_000;
+  const s80 = { ...shard, minutes: 80 };
+  const v4 = fakeVm({ exec: (n, a, o) => { t += o.timeoutMs; return { code: null, timedOut: true }; } });
+  const r4 = await C.runShard(v4, { ...base, shard: s80, deadline: D }, now);
+  ok(r4.final.outcome === "infra" && r4.final.why === "run_budget", `a timeout exactly at the budget's end is infra run_budget, not red (${r4.final.outcome} ${r4.final.why})`);
+  // (#1: the budget counts from the run's start (the service's busy-since), not the shards': 4 minutes of preflight and plan
+  //  come out of the same 120)
+  t = 4 * 60_000;
+  const v5 = fakeVm({ exec: (n, a, o) => ({ code: 0, seen: o.timeoutMs }), fetch: () => greenResult });
+  const big5 = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+  await C.measurePr(v5, { pr: 7, master: M, head: H, tree: T, shards: [big5], repo: C.REPO, long: false, run: "7-r", started: 0 }, now);
+  const ex5 = v5.calls.find((c) => c[0] === "exec");
+  ok(ex5[3].timeoutMs === 116 * 60_000, `with the run started 4 minutes before its shards, the exec gets 116 minutes, so the budget ends where the deploy counts from (${ex5[3].timeoutMs / 60_000})`);
+  t = 4 * 60_000;
+  const v6 = fakeVm({ fetch: () => greenResult });
+  await C.measurePr(v6, { pr: 7, master: M, head: H, tree: T, shards: [big5], repo: C.REPO, long: false, run: "7-r", started: 10 * 60_000 }, now);
+  ok(v6.calls.find((c) => c[0] === "exec")[3].timeoutMs === 120 * 60_000, "a start in the future isn't believed: the budget counts from the shards' start");
+  ok(/started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8")) && /started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")),
+    "both a PR's and a train's measurement pass the run's start to the budget");
+}
+
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
 const dir = mkdtempSync(join(tmpdir(), "pretest-"));
 try {

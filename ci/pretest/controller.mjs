@@ -287,6 +287,8 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     name = created.name;
     setName(name);
     await created.ready;
+    // (a VM ready only past the budget runs nothing: its check isn't started)
+    if (now() >= deadline) return out("infra", { why: "run_budget" });
     // (SEC D2: the owner drops and the resolver are present, or nothing runs)
     // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
     if ((await vm.check(name)) !== true) return out("infra", { why: "check_rules" });
@@ -294,14 +296,19 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     const own = (jobs.minutes + 20) * 60_000;
     const left = deadline - now();
     if (left <= 0) return out("infra", { why: "run_budget" });
-    const byBudget = left < own;
+    // (a limit that falls exactly at the budget's end is the budget's: infra, never the PR's red)
+    const byBudget = left <= own;
     const timeoutMs = byBudget ? left : own;
     const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long, engine: jobs.engine === true }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
     if (x.timedOut && byBudget) return out("infra", { why: "run_budget" });
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
-    const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
+    if (now() >= deadline) return out("infra", { why: "run_budget" });
+    const got = await vm.fetch(name, RESULT_NAME, MAX_RESULT);
+    // (a result that came in only past the budget isn't believed: the run had ended)
+    if (now() > deadline) return out("infra", { why: "run_budget" });
+    const res = readResult(got, { tree, shard: jobs });
     if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}) });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
     const eng = res.engine ? { engine: res.engine } : {};
@@ -319,9 +326,11 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
 export const ALARM_MIN = 60;
 // (the alarm's log line: the run's label (PR n, train id), the shard, its jobs and weight)
 export const shardAlarm = (log, label) => (i, s) => log(`${label}: shard ${i} still running at ${ALARM_MIN} min (${s.jobs.length} jobs, weight ${s.weight} GitHub-min${s.engine ? ", engine build" : ""}): ${s.jobs.join(" ").slice(0, 300)}`);
-export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout }, now = Date.now, sleep = sleepMs) {
+// (started: when the run began, the service's busy-since (its preflight and plan included), so the controller's budget and
+//  the deploy's wait count from the same moment; without it, the shards' start)
+export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout, started = null }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
-  const deadline = t0 + RUN_BUDGET_MIN * 60_000;
+  const deadline = (Number.isFinite(started) && started <= t0 ? started : t0) + RUN_BUDGET_MIN * 60_000;
   let finished = 0;
   const pending = new Set(shards.map((_, i) => i));
   const clock = alarm ? timer(() => { for (const i of pending) { try { alarm(i, shards[i]); } catch { /* (a log line never costs a result) */ } } }, ALARM_MIN * 60_000) : null;
@@ -456,7 +465,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
       } else {
         const shards = planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards, { units: true, engineBuild: true });
-        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm: shardAlarm(log, `PR ${pr}`) }, now, sleep);
+        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm: shardAlarm(log, `PR ${pr}`), started: a.runStarted }, now, sleep);
       }
     } catch (e) {
       // (a head the service chose stays on the line even when its fetch failed, so the try counts against that head's

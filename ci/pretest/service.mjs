@@ -85,7 +85,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   if (waiting()) return 0;
   const done = readDone(a);
   // (a failure looking at the trains is logged, never the end of the PRs' pass)
-  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: () => deployWaiting(dirname(a.out), now) }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
   if (trains) await trainsLook(done);
   const todo = pick(await list(), done, a.max);
   let ran = 0;
@@ -99,6 +99,8 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
       log(`PR ${p.number}: changed since this pass listed it: skipped`);
       continue;
     }
+    // (and right before it starts: a deploy that began waiting during the head's refresh still goes first)
+    if (waiting()) break;
     // (measured: the controller wrote a line for it; a head that moved again before its fetch is skipped there)
     if (await measure(p.number, p.head.sha)) ran++;
   }
@@ -123,7 +125,7 @@ const asks = [];
 export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
 // (a branch never asked about is a moment ahead of one asked when it was first seen)
 const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
-export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now }) {
+export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now, waiting = () => false }) {
   const listed = await trains();
   // (branches gone since are forgotten)
   for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
@@ -147,6 +149,8 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
       continue;
     }
     unguarded.delete(t.id);
+    // (a deploy waiting: no train starts, as no PR does)
+    if (waiting()) { log("service: a deploy of master is waiting: no new train until it's done"); break; }
     await measureTrain(t);
   }
 }
@@ -244,7 +248,7 @@ export async function gapWithTrains(a, deps, { sleep, gap, log }) {
     await sleep(Math.min(left, TRAIN_POLL_MS));
     if (deployWaiting(dirname(a.out))) continue;
     try {
-      await passTrains(readDone(a), { ...deps, log });
+      await passTrains(readDone(a), { ...deps, log, waiting: () => deployWaiting(dirname(a.out)) });
     } catch (e) {
       log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
       if (/refused a right/.test(String(e?.message ?? e))) return sleep(RIGHTS_GAP_MS);
@@ -262,7 +266,10 @@ export const DEPLOY_PENDING_MS = 15 * 60_000;
 export function deployWaiting(state, now = Date.now) {
   try {
     const st = lstatSync(join(state, DEPLOY_PENDING));
-    return st.isFile() && now() - st.mtimeMs < DEPLOY_PENDING_MS;
+    // (only one touched in the last DEPLOY_PENDING_MS, a minute of clock skew allowed: a marker dated in the future is
+    //  no marker, so it can't hold runs back indefinitely)
+    const age = now() - st.mtimeMs;
+    return st.isFile() && age < DEPLOY_PENDING_MS && age > -60_000;
   } catch {
     return false;
   }
@@ -277,10 +284,12 @@ export const BUSY = "busy";
 export const BUSY_SINCE = "busy-since";
 export async function marked(state, f, { pid = process.pid, now = Date.now } = {}) {
   const p = join(state, BUSY), q = join(state, BUSY_SINCE);
-  writeFileSync(q, `${Math.floor(now() / 1000)}\n`, { mode: 0o644 });
+  const started = now();
+  writeFileSync(q, `${Math.floor(started / 1000)}\n`, { mode: 0o644 });
   writeFileSync(p, `${pid}\n`, { mode: 0o644 });
   try {
-    return await f();
+    // (f gets the run's start, so the controller's budget counts from the same moment as the deploy's wait)
+    return await f(started);
   } finally {
     rmSync(p, { force: true });
     rmSync(q, { force: true });
@@ -295,7 +304,7 @@ export async function marked(state, f, { pid = process.pid, now = Date.now } = {
 // lifetime limit.  -> the names deleted
 export async function reapOrphans(vm, { started, own = new Set(), log = console.log, record = () => {}, now = Date.now }) {
   if (!Number.isFinite(started)) throw new Error("reapOrphans needs the process's start time");
-  const gone = [];
+  const gone = [], deleted = [];
   for (const v of await vm.live()) {
     const run = String(v.labels?.run ?? "");
     const shard = v.name.startsWith(`pretest-w-${run}-`) ? v.name.slice(`pretest-w-${run}-`.length) : "";
@@ -303,12 +312,23 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
     if (own.has(run) || !Number.isFinite(v.created) || v.created >= started) continue;
     try {
       await vm.destroy(v.name);
-      gone.push(v.name);
-      log(`reap: ${v.name} (run ${run}, created ${new Date(v.created).toISOString()}, before this process): deleted`);
-      try { record({ v: 1, event: "reap", vm: v.name, run, created: new Date(v.created).toISOString(), at: new Date(now()).toISOString(), why: "left by an earlier process" }); } catch { /* (a record never costs the reap) */ }
+      deleted.push({ name: v.name, run, created: v.created });
     } catch (e) {
       log(`reap: ${v.name} (run ${run}): the delete failed, left to its lifetime limit: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
     }
+  }
+  // (a delete is believed only once the VM is gone from the listing: an operation that ended in an error, or a VM still
+  //  there, isn't a reap, and gets no record)
+  let still = null;
+  if (deleted.length) { try { still = new Set((await vm.live()).map((v) => v.name)); } catch { still = null; } }
+  for (const d of deleted) {
+    if (still == null || still.has(d.name)) {
+      log(`reap: ${d.name} (run ${d.run}): the delete returned, but ${still == null ? "the listing couldn't be read to confirm it" : "it's still listed"}: left to its lifetime limit`);
+      continue;
+    }
+    gone.push(d.name);
+    log(`reap: ${d.name} (run ${d.run}, created ${new Date(d.created).toISOString()}, before this process): deleted`);
+    try { record({ v: 1, event: "reap", vm: d.name, run: d.run, created: new Date(d.created).toISOString(), at: new Date(now()).toISOString(), why: "left by an earlier process" }); } catch { /* (a record never costs the reap) */ }
   }
   return gone;
 }
@@ -317,11 +337,11 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
 export async function deps(a, { started = Date.now() } = {}) {
   const { vm, post, check } = await C.wire(a);
   const state = dirname(a.out);
-  const measure = (pr, head) => marked(state, async () => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
+  const measure = (pr, head) => marked(state, async (started) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
-    measureTrain: (t) => marked(state, () => T.measureTrain(a, vm, t, { check, text: G.trainCheck })),
+    measureTrain: (t) => marked(state, (started) => T.measureTrain({ ...a, runStarted: started }, vm, t, { check, text: G.trainCheck })),
     // (at the unit's start no run is this process's own yet)
     reap: (log) => reapOrphans(vm, { started, log, record: (o) => appendFileSync(a.out, JSON.stringify(o) + "\n") }),
   };
