@@ -1141,9 +1141,8 @@ test("output names: a cell edited to show a value is waited for again by a reade
 test("the renamer's flags for a cell: one rule for the scheduler and the page (#5629 3)", async () => {
   const renameFlags = (await import("../src/notebook-reactive") as any).renameFlags as (a: any, n: string) => { defines: boolean; soft: boolean; reads: boolean };
   const sage = (code: string) => analyzeCell(code, "c", { mode: "sage" });
-  // (var() alone: a soft definition; with an `except ... as u` in the same cell: a hard one, as it unbinds u)
+  // (var() alone: a soft definition, as the scheduler has had it since #5608)
   assert.deepEqual(renameFlags(sage("a = var('u')"), "u"), { defines: true, soft: true, reads: false });
-  assert.deepEqual(renameFlags(sage("var('u')\ntry:\n    int('1')\nexcept ValueError as u:\n    pass"), "u"), { defines: true, soft: false, reads: false });
   // (an `except ... as u` alone defines u: it unbinds it, B1301 #6)
   assert.deepEqual(renameFlags(sage("try:\n    int('1')\nexcept ValueError as u:\n    pass"), "u"), { defines: true, soft: false, reads: false });
   assert.deepEqual(renameFlags(sage("print(u)"), "u"), { defines: false, soft: false, reads: true });

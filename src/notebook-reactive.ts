@@ -218,6 +218,16 @@ export interface RunReport {
 
 type Registered = Registration;
 
+/**
+ * What the renamer (src/rename.ts, renameRedefinitions) is told of a cell for a name: one rule for the scheduler and
+ * the page's fix of a name (#5629 3).  `defines`: it binds the name, `except E as x` included (it binds x and deletes
+ * it: a definition, after which x is gone, as in plain Python); `soft`: only Sage's var() or function() binds it
+ * (`f(x) = ...`, #5436's injects), a definition the renamer does not start renaming at; `reads`: it reads the name.
+ */
+export function renameFlags(a: CellAnalysis, name: string): { defines: boolean; soft: boolean; reads: boolean } {
+  return { defines: a.defs.has(name) || !!a.unbinds?.has(name), soft: !!a.injects?.has(name) && !a.unbinds?.has(name), reads: a.refs.has(name) };
+}
+
 export class Reactive {
   /** the cells' code as last submitted (the graph's) */
   private registered = new Map<string, Registered>();
@@ -641,12 +651,7 @@ export class Reactive {
       if (!("error" in a)) an.set(id, a);
     }
     const definers = new Map<string, string[]>(), readers = new Set<string>(), taken = new Set<string>();
-    // (`except E as x` binds x and deletes it: for page-order scoping, a
-    // definition, after which x is gone, as in plain Python)
-    const definesName = (a: CellAnalysis, n: string) => a.defs.has(n) || !!a.unbinds?.has(n);
-    // (a name only Sage's var() or function() binds (`f(x) = ...`, #5436's injects): a soft definition, which the
-    // renamer does not start renaming at, src/rename.ts)
-    const softName = (a: CellAnalysis, n: string) => !!a.injects?.has(n) && !a.unbinds?.has(n);
+    const definesName = (a: CellAnalysis, n: string) => renameFlags(a, n).defines;
     for (const [id, a] of an) {
       for (const n of new Set([...a.defs, ...(a.unbinds ?? [])])) (definers.get(n) ?? definers.set(n, []).get(n)!).push(id);
       for (const n of a.refs) readers.add(n);
@@ -668,7 +673,7 @@ export class Reactive {
     }).map(([n]) => n).sort();
     const scoped = new Map<string, string>();
     for (const name of conflicts) {
-      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), soft: !!an.get(id) && softName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
+      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, ...(an.get(id) ? renameFlags(an.get(id)!, name) : { defines: false, soft: false, reads: false }) }));
       const r = await this.host.rename({ name, cells, taken: [...taken] });
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
