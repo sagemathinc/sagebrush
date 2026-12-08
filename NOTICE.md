@@ -1409,3 +1409,18 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+### PDF.js 6.5.438 (Apache-2.0)
+
+`web/vendor/pdfjs/pdf.min.mjs` and `web/vendor/pdfjs/pdf.worker.min.mjs` are
+the files `build/pdf.min.mjs` and `build/pdf.worker.min.mjs` of the npm
+package `pdfjs-dist` 6.5.438, unmodified: the Files panel's PDF preview
+(`sagebrush-pdf.js`, built from `web/pdf/view.ts`, and its worker,
+`sagebrush-pdf-worker.js`), loaded when a PDF is first previewed.
+`web/vendor/pdfjs/provenance.json` records the registry tarball's integrity
+and each file's SHA-256.
+
+Source: https://github.com/mozilla/pdf.js
+
+Copyright 2024 Mozilla Foundation, under the Apache License 2.0
+(`web/vendor/pdfjs/LICENSE`, the package's own copy, below).
