@@ -11,155 +11,181 @@ from _pyjs_ast import tree as _tree
 
 __all__ = ["literal_eval", "AST"]
 
-# CPython 3.14.10's node classes: name -> (base, _fields, _attributes)
+# CPython 3.14.10's node classes: name -> (base, _fields, _attributes, each field's kind: r required, l a list,
+# o optional, c an expr_context)
 _NODES = {
-    'Add': ('operator', (), ()),
-    'And': ('boolop', (), ()),
-    'AnnAssign': ('stmt', ('target', 'annotation', 'value', 'simple'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Assert': ('stmt', ('test', 'msg'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Assign': ('stmt', ('targets', 'value', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'AsyncFor': ('stmt', ('target', 'iter', 'body', 'orelse', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'AsyncFunctionDef': ('stmt', ('name', 'args', 'body', 'decorator_list', 'returns', 'type_comment', 'type_params'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'AsyncWith': ('stmt', ('items', 'body', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Attribute': ('expr', ('value', 'attr', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'AugAssign': ('stmt', ('target', 'op', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'AugLoad': ('expr_context', (), ()),
-    'AugStore': ('expr_context', (), ()),
-    'Await': ('expr', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'BinOp': ('expr', ('left', 'op', 'right'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'BitAnd': ('operator', (), ()),
-    'BitOr': ('operator', (), ()),
-    'BitXor': ('operator', (), ()),
-    'BoolOp': ('expr', ('op', 'values'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Break': ('stmt', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Call': ('expr', ('func', 'args', 'keywords'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'ClassDef': ('stmt', ('name', 'bases', 'keywords', 'body', 'decorator_list', 'type_params'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Compare': ('expr', ('left', 'ops', 'comparators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Constant': ('expr', ('value', 'kind'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Continue': ('stmt', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Del': ('expr_context', (), ()),
-    'Delete': ('stmt', ('targets',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Dict': ('expr', ('keys', 'values'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'DictComp': ('expr', ('key', 'value', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Div': ('operator', (), ()),
-    'Eq': ('cmpop', (), ()),
-    'ExceptHandler': ('excepthandler', ('type', 'name', 'body'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Expr': ('stmt', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Expression': ('mod', ('body',), ()),
-    'ExtSlice': ('slice', (), ()),
-    'FloorDiv': ('operator', (), ()),
-    'For': ('stmt', ('target', 'iter', 'body', 'orelse', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'FormattedValue': ('expr', ('value', 'conversion', 'format_spec'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'FunctionDef': ('stmt', ('name', 'args', 'body', 'decorator_list', 'returns', 'type_comment', 'type_params'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'FunctionType': ('mod', ('argtypes', 'returns'), ()),
-    'GeneratorExp': ('expr', ('elt', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Global': ('stmt', ('names',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Gt': ('cmpop', (), ()),
-    'GtE': ('cmpop', (), ()),
-    'If': ('stmt', ('test', 'body', 'orelse'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'IfExp': ('expr', ('test', 'body', 'orelse'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Import': ('stmt', ('names',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'ImportFrom': ('stmt', ('module', 'names', 'level'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'In': ('cmpop', (), ()),
-    'Index': ('slice', (), ()),
-    'Interactive': ('mod', ('body',), ()),
-    'Interpolation': ('expr', ('value', 'str', 'conversion', 'format_spec'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Invert': ('unaryop', (), ()),
-    'Is': ('cmpop', (), ()),
-    'IsNot': ('cmpop', (), ()),
-    'JoinedStr': ('expr', ('values',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'LShift': ('operator', (), ()),
-    'Lambda': ('expr', ('args', 'body'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'List': ('expr', ('elts', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'ListComp': ('expr', ('elt', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Load': ('expr_context', (), ()),
-    'Lt': ('cmpop', (), ()),
-    'LtE': ('cmpop', (), ()),
-    'MatMult': ('operator', (), ()),
-    'Match': ('stmt', ('subject', 'cases'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchAs': ('pattern', ('pattern', 'name'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchClass': ('pattern', ('cls', 'patterns', 'kwd_attrs', 'kwd_patterns'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchMapping': ('pattern', ('keys', 'patterns', 'rest'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchOr': ('pattern', ('patterns',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchSequence': ('pattern', ('patterns',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchSingleton': ('pattern', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchStar': ('pattern', ('name',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'MatchValue': ('pattern', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Mod': ('operator', (), ()),
-    'Module': ('mod', ('body', 'type_ignores'), ()),
-    'Mult': ('operator', (), ()),
-    'Name': ('expr', ('id', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'NamedExpr': ('expr', ('target', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Nonlocal': ('stmt', ('names',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Not': ('unaryop', (), ()),
-    'NotEq': ('cmpop', (), ()),
-    'NotIn': ('cmpop', (), ()),
-    'Or': ('boolop', (), ()),
-    'Param': ('expr_context', (), ()),
-    'ParamSpec': ('type_param', ('name', 'default_value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Pass': ('stmt', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Pow': ('operator', (), ()),
-    'RShift': ('operator', (), ()),
-    'Raise': ('stmt', ('exc', 'cause'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Return': ('stmt', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Set': ('expr', ('elts',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'SetComp': ('expr', ('elt', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Slice': ('expr', ('lower', 'upper', 'step'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Starred': ('expr', ('value', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Store': ('expr_context', (), ()),
-    'Sub': ('operator', (), ()),
-    'Subscript': ('expr', ('value', 'slice', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Suite': ('mod', (), ()),
-    'TemplateStr': ('expr', ('values',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Try': ('stmt', ('body', 'handlers', 'orelse', 'finalbody'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'TryStar': ('stmt', ('body', 'handlers', 'orelse', 'finalbody'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Tuple': ('expr', ('elts', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'TypeAlias': ('stmt', ('name', 'type_params', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'TypeIgnore': ('type_ignore', ('lineno', 'tag'), ()),
-    'TypeVar': ('type_param', ('name', 'bound', 'default_value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'TypeVarTuple': ('type_param', ('name', 'default_value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'UAdd': ('unaryop', (), ()),
-    'USub': ('unaryop', (), ()),
-    'UnaryOp': ('expr', ('op', 'operand'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'While': ('stmt', ('test', 'body', 'orelse'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'With': ('stmt', ('items', 'body', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'Yield': ('expr', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'YieldFrom': ('expr', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'alias': ('AST', ('name', 'asname'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'arg': ('AST', ('arg', 'annotation', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'arguments': ('AST', ('posonlyargs', 'args', 'vararg', 'kwonlyargs', 'kw_defaults', 'kwarg', 'defaults'), ()),
-    'boolop': ('AST', (), ()),
-    'cmpop': ('AST', (), ()),
-    'comprehension': ('AST', ('target', 'iter', 'ifs', 'is_async'), ()),
-    'excepthandler': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'expr': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'expr_context': ('AST', (), ()),
-    'keyword': ('AST', ('arg', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'match_case': ('AST', ('pattern', 'guard', 'body'), ()),
-    'mod': ('AST', (), ()),
-    'operator': ('AST', (), ()),
-    'pattern': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'slice': ('AST', (), ()),
-    'stmt': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'type_ignore': ('AST', (), ()),
-    'type_param': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')),
-    'unaryop': ('AST', (), ()),
-    'withitem': ('AST', ('context_expr', 'optional_vars'), ()),
+    'Add': ('operator', (), (), ''),
+    'And': ('boolop', (), (), ''),
+    'AnnAssign': ('stmt', ('target', 'annotation', 'value', 'simple'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rror'),
+    'Assert': ('stmt', ('test', 'msg'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'ro'),
+    'Assign': ('stmt', ('targets', 'value', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'lro'),
+    'AsyncFor': ('stmt', ('target', 'iter', 'body', 'orelse', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrllo'),
+    'AsyncFunctionDef': ('stmt', ('name', 'args', 'body', 'decorator_list', 'returns', 'type_comment', 'type_params'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrllool'),
+    'AsyncWith': ('stmt', ('items', 'body', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'llo'),
+    'Attribute': ('expr', ('value', 'attr', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrc'),
+    'AugAssign': ('stmt', ('target', 'op', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrr'),
+    'AugLoad': ('expr_context', (), (), ''),
+    'AugStore': ('expr_context', (), (), ''),
+    'Await': ('expr', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'r'),
+    'BinOp': ('expr', ('left', 'op', 'right'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrr'),
+    'BitAnd': ('operator', (), (), ''),
+    'BitOr': ('operator', (), (), ''),
+    'BitXor': ('operator', (), (), ''),
+    'BoolOp': ('expr', ('op', 'values'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rl'),
+    'Break': ('stmt', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'Call': ('expr', ('func', 'args', 'keywords'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rll'),
+    'ClassDef': ('stmt', ('name', 'bases', 'keywords', 'body', 'decorator_list', 'type_params'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rlllll'),
+    'Compare': ('expr', ('left', 'ops', 'comparators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rll'),
+    'Constant': ('expr', ('value', 'kind'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'ro'),
+    'Continue': ('stmt', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'Del': ('expr_context', (), (), ''),
+    'Delete': ('stmt', ('targets',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'Dict': ('expr', ('keys', 'values'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'll'),
+    'DictComp': ('expr', ('key', 'value', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrl'),
+    'Div': ('operator', (), (), ''),
+    'Eq': ('cmpop', (), (), ''),
+    'ExceptHandler': ('excepthandler', ('type', 'name', 'body'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'ool'),
+    'Expr': ('stmt', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'r'),
+    'Expression': ('mod', ('body',), (), 'r'),
+    'ExtSlice': ('slice', (), (), ''),
+    'FloorDiv': ('operator', (), (), ''),
+    'For': ('stmt', ('target', 'iter', 'body', 'orelse', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrllo'),
+    'FormattedValue': ('expr', ('value', 'conversion', 'format_spec'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rro'),
+    'FunctionDef': ('stmt', ('name', 'args', 'body', 'decorator_list', 'returns', 'type_comment', 'type_params'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrllool'),
+    'FunctionType': ('mod', ('argtypes', 'returns'), (), 'lr'),
+    'GeneratorExp': ('expr', ('elt', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rl'),
+    'Global': ('stmt', ('names',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'Gt': ('cmpop', (), (), ''),
+    'GtE': ('cmpop', (), (), ''),
+    'If': ('stmt', ('test', 'body', 'orelse'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rll'),
+    'IfExp': ('expr', ('test', 'body', 'orelse'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrr'),
+    'Import': ('stmt', ('names',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'ImportFrom': ('stmt', ('module', 'names', 'level'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'olo'),
+    'In': ('cmpop', (), (), ''),
+    'Index': ('slice', (), (), ''),
+    'Interactive': ('mod', ('body',), (), 'l'),
+    'Interpolation': ('expr', ('value', 'str', 'conversion', 'format_spec'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrro'),
+    'Invert': ('unaryop', (), (), ''),
+    'Is': ('cmpop', (), (), ''),
+    'IsNot': ('cmpop', (), (), ''),
+    'JoinedStr': ('expr', ('values',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'LShift': ('operator', (), (), ''),
+    'Lambda': ('expr', ('args', 'body'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rr'),
+    'List': ('expr', ('elts', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'lc'),
+    'ListComp': ('expr', ('elt', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rl'),
+    'Load': ('expr_context', (), (), ''),
+    'Lt': ('cmpop', (), (), ''),
+    'LtE': ('cmpop', (), (), ''),
+    'MatMult': ('operator', (), (), ''),
+    'Match': ('stmt', ('subject', 'cases'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rl'),
+    'MatchAs': ('pattern', ('pattern', 'name'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'oo'),
+    'MatchClass': ('pattern', ('cls', 'patterns', 'kwd_attrs', 'kwd_patterns'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rlll'),
+    'MatchMapping': ('pattern', ('keys', 'patterns', 'rest'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'llo'),
+    'MatchOr': ('pattern', ('patterns',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'MatchSequence': ('pattern', ('patterns',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'MatchSingleton': ('pattern', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'r'),
+    'MatchStar': ('pattern', ('name',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'o'),
+    'MatchValue': ('pattern', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'r'),
+    'Mod': ('operator', (), (), ''),
+    'Module': ('mod', ('body', 'type_ignores'), (), 'll'),
+    'Mult': ('operator', (), (), ''),
+    'Name': ('expr', ('id', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rc'),
+    'NamedExpr': ('expr', ('target', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rr'),
+    'Nonlocal': ('stmt', ('names',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'Not': ('unaryop', (), (), ''),
+    'NotEq': ('cmpop', (), (), ''),
+    'NotIn': ('cmpop', (), (), ''),
+    'Or': ('boolop', (), (), ''),
+    'Param': ('expr_context', (), (), ''),
+    'ParamSpec': ('type_param', ('name', 'default_value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'ro'),
+    'Pass': ('stmt', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'Pow': ('operator', (), (), ''),
+    'RShift': ('operator', (), (), ''),
+    'Raise': ('stmt', ('exc', 'cause'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'oo'),
+    'Return': ('stmt', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'o'),
+    'Set': ('expr', ('elts',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'SetComp': ('expr', ('elt', 'generators'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rl'),
+    'Slice': ('expr', ('lower', 'upper', 'step'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'ooo'),
+    'Starred': ('expr', ('value', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rc'),
+    'Store': ('expr_context', (), (), ''),
+    'Sub': ('operator', (), (), ''),
+    'Subscript': ('expr', ('value', 'slice', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rrc'),
+    'Suite': ('mod', (), (), ''),
+    'TemplateStr': ('expr', ('values',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'l'),
+    'Try': ('stmt', ('body', 'handlers', 'orelse', 'finalbody'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'llll'),
+    'TryStar': ('stmt', ('body', 'handlers', 'orelse', 'finalbody'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'llll'),
+    'Tuple': ('expr', ('elts', 'ctx'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'lc'),
+    'TypeAlias': ('stmt', ('name', 'type_params', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rlr'),
+    'TypeIgnore': ('type_ignore', ('lineno', 'tag'), (), 'rr'),
+    'TypeVar': ('type_param', ('name', 'bound', 'default_value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'roo'),
+    'TypeVarTuple': ('type_param', ('name', 'default_value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'ro'),
+    'UAdd': ('unaryop', (), (), ''),
+    'USub': ('unaryop', (), (), ''),
+    'UnaryOp': ('expr', ('op', 'operand'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rr'),
+    'While': ('stmt', ('test', 'body', 'orelse'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'rll'),
+    'With': ('stmt', ('items', 'body', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'llo'),
+    'Yield': ('expr', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'o'),
+    'YieldFrom': ('expr', ('value',), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'r'),
+    'alias': ('AST', ('name', 'asname'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'ro'),
+    'arg': ('AST', ('arg', 'annotation', 'type_comment'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'roo'),
+    'arguments': ('AST', ('posonlyargs', 'args', 'vararg', 'kwonlyargs', 'kw_defaults', 'kwarg', 'defaults'), (), 'llollol'),
+    'boolop': ('AST', (), (), ''),
+    'cmpop': ('AST', (), (), ''),
+    'comprehension': ('AST', ('target', 'iter', 'ifs', 'is_async'), (), 'rrlr'),
+    'excepthandler': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'expr': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'expr_context': ('AST', (), (), ''),
+    'keyword': ('AST', ('arg', 'value'), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), 'or'),
+    'match_case': ('AST', ('pattern', 'guard', 'body'), (), 'rol'),
+    'mod': ('AST', (), (), ''),
+    'operator': ('AST', (), (), ''),
+    'pattern': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'slice': ('AST', (), (), ''),
+    'stmt': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'type_ignore': ('AST', (), (), ''),
+    'type_param': ('AST', (), ('lineno', 'col_offset', 'end_lineno', 'end_col_offset'), ''),
+    'unaryop': ('AST', (), (), ''),
+    'withitem': ('AST', ('context_expr', 'optional_vars'), (), 'ro'),
 }
 
 
 class AST:
     _fields = ()
     _attributes = ()
+    _kinds = ""
 
+    # (CPython 3.14's ast_type_init: positional arguments in _fields' order, then keywords (one given twice refused,
+    # one that is neither a field nor an attribute warned of); a field not given: a list [], an expression's context
+    # Load(), an optional one the class's None, a required one warned of and left unset)
     def __init__(self, *args, **kwargs):
-        if len(args) > len(self._fields):
-            raise TypeError(f"{type(self).__name__} constructor takes at most "
-                            f"{len(self._fields)} positional argument{'' if len(self._fields) == 1 else 's'}")
-        for name, value in zip(self._fields, args):
-            setattr(self, name, value)
-        for name, value in kwargs.items():
-            setattr(self, name, value)
+        cls = type(self)
+        name = cls.__name__
+        fields = cls._fields
+        if len(args) > len(fields):
+            raise TypeError(f"{name} constructor takes at most {len(fields)} positional "
+                            f"argument{'' if len(fields) == 1 else 's'}")
+        for field, value in zip(fields, args):
+            setattr(self, field, value)
+        for key, value in kwargs.items():
+            if key in fields[:len(args)]:
+                raise TypeError(f"{name} got multiple values for argument '{key}'")
+            if key not in fields and key not in cls._attributes:
+                import warnings
+                warnings.warn(f"{name}.__init__ got an unexpected keyword argument '{key}'. Support for arbitrary "
+                              "keyword arguments is deprecated and will be removed in Python 3.15.",
+                              DeprecationWarning, stacklevel=2)
+            setattr(self, key, value)
+        for field, kind in zip(fields[len(args):], cls._kinds[len(args):]):
+            if field in kwargs:
+                continue
+            if kind == "l":
+                setattr(self, field, [])
+            elif kind == "c":
+                setattr(self, field, _LOAD)
+            elif kind == "r":
+                import warnings
+                warnings.warn(f"{name}.__init__ missing 1 required positional argument: '{field}'. This will become "
+                              "an error in Python 3.15.", DeprecationWarning, stacklevel=2)
 
     # (CPython 3.14's ast_repr_max_depth: the fields in order, three levels deep, a list of more than two shown by
     # its first and last)
@@ -203,12 +229,16 @@ def _make_classes():
     made = {"AST": AST}
     pending = dict(_NODES)
     while pending:
-        for name, (base, fields, attributes) in list(pending.items()):
+        for name, (base, fields, attributes, kinds) in list(pending.items()):
             if base not in made:
                 continue
-            made[name] = type(name, (made[base],), {
-                "__module__": "ast", "__qualname__": name, "_fields": fields, "_attributes": attributes,
-            })
+            body = {"__module__": "ast", "__qualname__": name, "_fields": fields, "_attributes": attributes,
+                    "_kinds": kinds}
+            # (an optional field's default and the optional end positions: the class's None, as CPython's)
+            body.update((f, None) for f, k in zip(fields, kinds) if k == "o")
+            if "end_lineno" in attributes:
+                body["end_lineno"] = body["end_col_offset"] = None
+            made[name] = type(name, (made[base],), body)
             del pending[name]
     return made
 
@@ -217,23 +247,81 @@ _CLASSES = _make_classes()
 globals().update(_CLASSES)
 __all__ += list(_NODES)
 AST.__module__ = "ast"
+_LOAD = Load()
 
 
 def _build(value):
-    if isinstance(value, list):
-        return [_build(x) for x in value]
-    if isinstance(value, tuple):
-        name, fields = value
-        node = _CLASSES[name].__new__(_CLASSES[name])
-        for k, v in fields.items():
-            setattr(node, k, _build(v))
-        return node
-    return value
+    # (iteratively: a long chain of operators is as deep as it is long; each node's fields set once all are built)
+    root = [value]
+    todo = [(root, 0)]
+    finish = []
+    while todo:
+        holder, i = todo.pop()
+        v = holder[i]
+        if isinstance(v, list):
+            v = holder[i] = list(v)
+            todo.extend((v, j) for j in range(len(v)))
+        elif isinstance(v, tuple):
+            name, fields = v
+            cls = _CLASSES[name]
+            node = holder[i] = cls.__new__(cls)
+            keys = list(fields)
+            vals = [fields[k] for k in keys]
+            finish.append((node, keys, vals))
+            todo.extend((vals, j) for j in range(len(vals)))
+    for node, keys, vals in finish:
+        for k, x in zip(keys, vals):
+            setattr(node, k, x)
+    return root[0]
+
+
+def _line(source, lineno):
+    # (a SyntaxError's text: the line, with its newline if the source has one after it)
+    lines = source.split("\n")
+    return lines[lineno - 1] + ("\n" if lineno < len(lines) else "")
 
 
 def _parse_eval(source):
-    """ast.parse(source, mode='eval'), as literal_eval calls it."""
-    return _build(_tree(source, "<unknown>", "eval"))
+    """ast.parse(source, mode='eval'), as literal_eval calls it: CPython's compile of a str source."""
+    # (its UTF-8 first: a lone surrogate's UnicodeEncodeError; then a NUL refused; a BOM is a character like another
+    # here, never skipped, as CPython's tokenizer reads a str's)
+    source.encode("utf-8")
+    if "\0" in source:
+        raise SyntaxError("source code string cannot contain null bytes")
+    if source.startswith("\ufeff"):
+        raise SyntaxError("invalid non-printable character U+FEFF", ("<unknown>", 1, 1, _line(source, 1), 1, 1))
+    tree = _build(_tree(source, "<unknown>", "eval"))
+    _check_digits(tree, source)
+    return tree
+
+
+def _check_digits(tree, source):
+    # (CPython's parser converts a decimal literal under sys.get_int_max_str_digits(): one with more digits is a
+    # SyntaxError at its line, offset 0, the first in the source; a hexadecimal, octal or binary one never is)
+    import sys
+    limit = sys.get_int_max_str_digits()
+    if not limit:
+        return
+    found = []
+    todo = [tree]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, list):
+            todo.extend(node)
+        elif isinstance(node, AST):
+            if type(node) is Constant and type(node.value) is int and node.value.bit_length() > 3 * limit:
+                found.append(node)
+            todo.extend(getattr(node, f, None) for f in node._fields)
+    for node in sorted(found, key=lambda n: (n.lineno, n.col_offset)):
+        line = _line(source, node.lineno)
+        text = line.encode("utf-8")[node.col_offset:node.end_col_offset].decode("utf-8").replace("_", "")
+        if text[:2].lower() in ("0x", "0o", "0b"):
+            continue
+        if len(text) > limit:
+            raise SyntaxError(f"Exceeds the limit ({limit} digits) for integer string conversion: value has "
+                              f"{len(text)} digits; use sys.set_int_max_str_digits() to increase the limit - "
+                              "Consider hexadecimal for huge integer literals to avoid decimal conversion limits.",
+                              ("<unknown>", node.lineno, 0, line, node.lineno, 0))
 
 
 def literal_eval(node_or_string):

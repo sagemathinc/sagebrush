@@ -1,7 +1,8 @@
-"""_queue, CPython's C module (Modules/_queuemodule.c), in Python: Empty, and SimpleQueue with the logic of
-CPython 3.14's Lib/queue.py _PySimpleQueue (PSF License; see cdn/LICENSE-CPython.txt), under the C module's names,
-so queue.Empty and queue.SimpleQueue are _queue's, as in CPython."""
-import threading
+"""_queue, CPython's C module (Modules/_queuemodule.c), in Python: Empty, and SimpleQueue, with the C module's get
+(its timeout's checks, the item, then the wait) and the docstrings of CPython 3.14's Lib/queue.py _PySimpleQueue
+(PSF License; see cdn/LICENSE-CPython.txt), under the C module's names, so queue.Empty and queue.SimpleQueue are
+_queue's, as in CPython. One thread runs here: a wait on an empty queue sleeps its timeout out, then raises Empty;
+one without a timeout, which only another thread could end, is a RuntimeError, never a hang."""
 import types
 from collections import deque
 
@@ -12,12 +13,29 @@ class Empty(Exception):
     "Exception raised by Queue.get(block=0)/get_nowait()."
 
 
+def _timeout_seconds(timeout):
+    # (CPython's _PyTime_FromSecondsObject, as SimpleQueue.get converts its timeout: a float, or an int by __index__;
+    # a NaN, a time out of PyTime_t's range; then a negative one refused)
+    if isinstance(timeout, float):
+        if timeout != timeout:
+            raise ValueError("Invalid value NaN (not a number)")
+    else:
+        try:
+            timeout = timeout.__index__()
+        except AttributeError:
+            raise TypeError(f"'{type(timeout).__name__}' object cannot be interpreted as an integer or float") from None
+    if abs(timeout) * 1e9 >= 2.0 ** 63:
+        raise OverflowError("timestamp out of range for C PyTime_t")
+    if timeout < 0:
+        raise ValueError("'timeout' must be a non-negative number")
+    return timeout
+
+
 class SimpleQueue:
     """Simple, unbounded, reentrant FIFO queue."""
 
     def __init__(self):
         self._queue = deque()
-        self._count = threading.Semaphore(0)
 
     def put(self, item, block=True, timeout=None):
         """Put the item on the queue.
@@ -25,7 +43,6 @@ class SimpleQueue:
         The optional 'block' and 'timeout' arguments are ignored, as this method
         never blocks.  They are provided for compatibility with the Queue class."""
         self._queue.append(item)
-        self._count.release()
 
     def get(self, block=True, timeout=None):
         """Remove and return an item from the queue.
@@ -37,13 +54,20 @@ class SimpleQueue:
         Otherwise ('block' is false), return an item if one is immediately
         available, else raise the Empty exception ('timeout' is ignored
         in that case)."""
+        # (as the C module's: the timeout checked first, then an item taken if there is one; on an empty queue the
+        # wait no other thread can end: a timeout slept out, then Empty, and no timeout the single thread's refusal)
+        if block and timeout is not None:
+            timeout = _timeout_seconds(timeout)
+        if self._queue:
+            return self._queue.popleft()
         if not block:
-            timeout = None
-        elif timeout is not None and timeout < 0:
-            raise ValueError("'timeout' must be a non-negative number")
-        if not self._count.acquire(block, timeout):
             raise Empty
-        return self._queue.popleft()
+        if timeout is None:
+            raise RuntimeError("SimpleQueue.get(): only one thread runs here, so nothing else could end the wait")
+        if timeout > 0:
+            import time
+            time.sleep(timeout)
+        raise Empty
 
     def put_nowait(self, item):
         """Put an item into the queue without blocking.
@@ -66,6 +90,9 @@ class SimpleQueue:
     def qsize(self):
         """Return the approximate size of the queue (not reliable!)."""
         return len(self._queue)
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("cannot pickle '_queue.SimpleQueue' object")
 
     __class_getitem__ = classmethod(types.GenericAlias)
 

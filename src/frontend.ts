@@ -40,7 +40,11 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval")
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
-      throw new PySyntaxError(i.msg, filename, i.lineno, i.text ?? source.split("\n")[i.lineno - 1] ?? "", i.offset, i.end_lineno, i.end_offset, i.type);
+      // (the line's text with its newline only if the source has one after it, as CPython's for a str source)
+      const lines = source.split("\n");
+      let text: string = i.text ?? lines[i.lineno - 1] ?? "";
+      if (i.lineno === lines.length && text === lines[i.lineno - 1] + "\n") text = lines[i.lineno - 1];
+      throw new PySyntaxError(i.msg, filename, i.lineno, text, i.offset, i.end_lineno, i.end_offset, i.type);
     }
     throw e;
   }

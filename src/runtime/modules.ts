@@ -30,11 +30,15 @@ export const loader: {
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
+  resource: (path: string) => string | null;
+  resourceNames: (dir: string) => string[] | null;
 } = {
   load: () => null,
   exec: () => null,
   graded: () => {},
   astTree: () => null,
+  resource: () => null,
+  resourceNames: () => null,
 };
 
 export function builtinModuleNames(): string[] {
@@ -304,6 +308,10 @@ newBuiltinModule("_pyjs_import", (m) => {
     importEpoch.n++;
     return null;
   }, "invalidate_caches");
+  // (importlib.resources over the library and packages Sagebrush carries, at their virtual paths: a file's text or
+  // None; a directory's entry names or None)
+  m.resource = builtin((p: any) => (typeof p === "string" ? loader.resource(p) : null), "resource");
+  m.resource_names = builtin((p: any) => (typeof p === "string" ? loader.resourceNames(p) : null), "resource_names");
 });
 
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and

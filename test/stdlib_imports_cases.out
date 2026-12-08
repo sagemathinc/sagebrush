@@ -140,3 +140,64 @@ ImportError no package specified for '.b' (required for relative module names)
 ImportError attempted relative import beyond top-level package
 True json True True True
 True
+== review round 1
+Queue inf ! OverflowError timestamp out of range for C PyTime_t
+Queue 1e10 ! OverflowError timestamp out of range for C PyTime_t
+Queue nan ! ValueError Invalid value NaN (not a number)
+Queue 0.05 ! Empty 
+Queue waited True
+SimpleQueue 0.075 ! Empty 
+SimpleQueue waited True
+SimpleQueue item nan ! ValueError Invalid value NaN (not a number)
+SimpleQueue item inf ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item str ! TypeError 'str' object cannot be interpreted as an integer or float
+SimpleQueue item neg ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item index -> 1
+SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
+SimpleQueue kept 1
+SimpleQueue nonblocking nan -> 1
+blake2b index -> 'cec7ea'
+blake2s fanout index -> 'ee51b100ab96f08d'
+blake2b 2**40 ! OverflowError Python int too large to convert to C int
+blake2b -2**40 ! OverflowError Python int too large to convert to C int
+blake2b float ! TypeError 'float' object cannot be interpreted as an integer
+blake2b leaf 2**64 ! OverflowError Python int too large for C unsigned long
+blake2b offset 2**64 ! OverflowError Python int too large for C unsigned long long
+blake2b usedforsecurity ! RuntimeError bool!
+blake2s last_node ! RuntimeError bool!
+blake2b key view ! BufferError memoryview: underlying buffer is not C-contiguous
+blake2s person view ! BufferError memoryview: underlying buffer is not C-contiguous
+blake2b conversion first ! TypeError 'float' object cannot be interpreted as an integer
+ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923
+List -> []
+Tuple -> ()
+Dict -> {}
+Constant -> 'Constant(value=3, kind=None)'
+Expression -> 5
+twice ! TypeError Constant got multiple values for argument 'value'
+too many ! TypeError Constant constructor takes at most 2 positional arguments
+Load ! TypeError Load constructor takes at most 0 positional arguments
+arguments -> 'arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[])'
+Name -> "Name(id='x', ctx=Load())"
+missing [('DeprecationWarning', "Constant.__init__ missing 1 required positional argument: 'value'. This will become an error in Python 3.15.")] False None None
+unknown [('DeprecationWarning', "Constant.__init__ got an unexpected keyword argument 'foo'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.")] 2
+attribute [] 3
+missing repr ! AttributeError 'Constant' object has no attribute 'value'
+bom ! SyntaxError invalid non-printable character U+FEFF (<unknown>, line 1)
+surrogate ! UnicodeEncodeError 'utf-8' codec can't encode character '\ud800' in position 1: surrogates not allowed
+nul ! SyntaxError source code string cannot contain null bytes
+a b ! SyntaxError invalid syntax (<unknown>, line 2)
+deep ! ValueError malformed node or string on line 1: BinOp(left=BinOp(left=BinOp(left=BinOp(...), op=Add(...), right=Constant(...)), op=Add(), right=Constant(value=1, kind=None)), op=Add(), right=Constant(value=1, kind=None))
+bom fields 1 1 '\ufeff7' 1 1
+a b fields 2 1 'b'
+digits ! SyntaxError Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits. (<unknown>, line 1)
+digits hex -> True
+digits ok -> True
+digits fields 2 0 '  -222' 2 0
+True decoder.py False
+True
+True
+json [('DeprecationWarning', "First parameter to files is renamed to 'anchor'")]
+files both ! TypeError files() takes from 0 to 1 positional arguments but 2 were given
+files int ! AttributeError 'int' object has no attribute '__spec__'
+files main ! AttributeError 'NoneType' object has no attribute 'name'

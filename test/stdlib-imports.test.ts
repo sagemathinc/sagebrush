@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // What networkx imports from the standard library: ast.literal_eval (CPython's, over the node classes built from
@@ -56,4 +56,27 @@ for f in (lambda: ast.nothing, lambda: importlib.util.nothing):
     "AttributeError module 'ast' has no attribute 'nothing'",
     "AttributeError module 'importlib.util' has no attribute 'nothing'",
   ]);
+});
+
+// (the bundle carries the library at virtual paths no open() reaches: importlib.resources reads them through the
+// runtime, and as_file copies one out)
+test("importlib.resources reads the library's files in the bundle too", (t) => {
+  const bundle = join(ROOT, "build/cli/pyjs.cjs");
+  if (!existsSync(bundle)) return t.skip("no build/cli/pyjs.cjs");
+  const src = String.raw`
+import importlib.resources as r
+p = r.files("json") / "decoder.py"
+print(p.is_file(), p.is_dir(), p.name, r.files("json").is_dir(), "decoder.py" in [c.name for c in r.files("json").iterdir()])
+print(p.read_bytes() == p.read_text().encode(), p.open("rb").read(5) == p.read_bytes()[:5], (r.files("json") / "nope").is_file())
+with r.as_file(p) as q:
+    print(q.read_bytes() == p.read_bytes(), q.name)
+with r.as_file(r.files("json")) as d:
+    print("decoder.py" in [x.name for x in d.iterdir()])
+try:
+    (r.files("json") / "nope").read_bytes()
+except FileNotFoundError as e:
+    print("FileNotFoundError", e.errno)
+`;
+  const got = execFileSync(process.execPath, [bundle, "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(got, ["True False decoder.py True True", "True True False", "True decoder.py", "True", "FileNotFoundError 2"]);
 });

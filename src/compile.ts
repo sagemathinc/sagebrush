@@ -501,6 +501,30 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
 };
 
+// importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
+// a mounted package, by its virtual path, its text, or null; a virtual directory's entries, or null if none is there
+R.loader.resource = (p: string): string | null => {
+  if (!isVirtual(p)) return null;
+  const m = mounted.get(p);
+  if (m !== undefined) return m;
+  if (embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = p.slice(LIB_VIRTUAL.length + 1);
+    if (Object.hasOwn(embedded, rel)) return fileRead(p);
+  }
+  return null;
+};
+R.loader.resourceNames = (dir: string): string[] | null => {
+  if (!isVirtual(dir)) return null;
+  const pre = dir.endsWith("/") ? dir : dir + "/";
+  const names = new Set<string>();
+  for (const k of mounted.keys()) if (k.startsWith(pre)) names.add(k.slice(pre.length).split("/")[0]);
+  if (embedded !== undefined && pre.startsWith(LIB_VIRTUAL + "/")) {
+    const rel = pre.slice(LIB_VIRTUAL.length + 1);
+    for (const k of Object.keys(embedded)) if (k.startsWith(rel)) names.add(k.slice(rel.length).split("/")[0]);
+  }
+  return names.size ? [...names].sort() : null;
+};
+
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
 R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
   try {

@@ -1,5 +1,5 @@
 {
- "lib/_bz2.py ::  :: one of them does before any data is read or written, raises NotImplementedError.\"\"\" #0": {
+ "lib/_bz2.py ::  :: them does before it compresses or decompresses anything, raises NotImplementedError. (BZ2File opens its file #0": {
   "class": "coverage",
   "owner": "python",
   "reason": "bz2's compressor and decompressor (CPython's C _bz2 over libbzip2) are not here yet: an unsupported feature, refused with NotImplementedError"

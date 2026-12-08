@@ -28,6 +28,8 @@ _NAMES = ("md5", "sha1", "sha224", "sha256", "sha384", "sha512", "blake2b", "bla
 algorithms_guaranteed = frozenset(_NAMES)
 algorithms_available = frozenset(_NAMES)
 
+from operator import index as _index
+
 _M32 = 0xFFFFFFFF
 _M64 = 0xFFFFFFFFFFFFFFFF
 
@@ -387,18 +389,29 @@ def _blake2_compress(alg, h, block, t, last, last_node):
 def _buffer(value):
     # (a key, salt or person: a buffer's bytes, as the C argument converter's y*)
     try:
-        return bytes(memoryview(value))
+        view = memoryview(value)
     except TypeError:
         raise TypeError(f"a bytes-like object is required, not '{type(value).__name__}'") from None
+    if not view.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
+    return view.tobytes()
 
 
-def _uint(value, name, limit, too_large):
-    # (as the C converters: an int, not negative, then the field's range)
-    value = int.__index__(value)
+def _c_int(value):
+    # (the C argument converter i: an int by __index__, within a C int)
+    value = _index(value)
+    if not -2 ** 31 <= value < 2 ** 31:
+        raise OverflowError("Python int too large to convert to C int")
+    return value
+
+
+def _c_unsigned(value, bits, ctype):
+    # (the C module's unsigned converters: an int by __index__, not negative, within the C type)
+    value = _index(value)
     if value < 0:
         raise ValueError("Cannot convert negative int")
-    if value > limit:
-        raise OverflowError(too_large)
+    if value >> bits:
+        raise OverflowError(f"Python int too large for C {ctype}")
     return value
 
 
@@ -416,37 +429,38 @@ def _blake2_type(alg):
         def __new__(cls, data=_NO_DATA, *, digest_size=max_size, key=b"", salt=b"", person=b"", fanout=1, depth=1,
                     leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True,
                     string=_NO_STRING):
+            # (the C module's argument parsing converts every argument first, in order (an int's or a buffer's
+            # TypeError, OverflowError or BufferError, a flag's __bool__); its body then checks the values)
+            digest_size = _c_int(digest_size)
+            key, salt, person = _buffer(key), _buffer(salt), _buffer(person)
+            fanout, depth = _c_int(fanout), _c_int(depth)
+            leaf_size = _c_unsigned(leaf_size, 64, "unsigned long")
+            node_offset = _c_unsigned(node_offset, 64, "unsigned long long")
+            node_depth, inner_size = _c_int(node_depth), _c_int(inner_size)
+            last_node = bool(last_node)
+            bool(usedforsecurity)
             if string is not _NO_STRING:
                 if data is not _NO_DATA:
                     raise TypeError("'data' and 'string' are mutually exclusive and support for "
                                     "'string' keyword parameter is slated for removal in a future version.")
                 data = string
-            digest_size = int.__index__(digest_size)
             if not 1 <= digest_size <= max_size:
                 raise ValueError(f"digest_size for {title} must be between 1 and {max_size} bytes, "
                                  f"here it is {digest_size}")
-            salt, person, key = _buffer(salt), _buffer(person), _buffer(key)
             if len(salt) > salt_size:
                 raise ValueError(f"maximum salt length is {salt_size} bytes")
             if len(person) > salt_size:
                 raise ValueError(f"maximum person length is {salt_size} bytes")
-            fanout = int.__index__(fanout)
             if not 0 <= fanout <= 255:
                 raise ValueError("fanout must be between 0 and 255")
-            depth = int.__index__(depth)
             if not 1 <= depth <= 255:
                 raise ValueError("depth must be between 1 and 255")
-            leaf_size = _uint(leaf_size, "leaf_size", 0xFFFFFFFFFFFFFFFF, "Python int too large for C unsigned long")
             if leaf_size > 0xFFFFFFFF:
                 raise OverflowError("leaf_size is too large")
-            node_offset = _uint(node_offset, "node_offset", 0xFFFFFFFFFFFFFFFF,
-                                "Python int too large for C unsigned long long")
             if node_offset >> (8 * offset_bytes):
                 raise OverflowError("node_offset is too large")
-            node_depth = int.__index__(node_depth)
             if not 0 <= node_depth <= 255:
                 raise ValueError("node_depth must be between 0 and 255")
-            inner_size = int.__index__(inner_size)
             if not 0 <= inner_size <= max_size:
                 raise ValueError(f"inner_size must be between 0 and is {max_size}")
             if len(key) > max_size:
@@ -459,7 +473,7 @@ def _blake2_type(alg):
             wb = w // 8
             h = tuple(x ^ int.from_bytes(params[i * wb:(i + 1) * wb], "little") for i, x in enumerate(iv))
             self = object.__new__(cls)
-            self._state = (h, key.ljust(bs, b"\0") if key else b"", 0, digest_size, bool(last_node))
+            self._state = (h, key.ljust(bs, b"\0") if key else b"", 0, digest_size, last_node)
             if data is not _NO_DATA:
                 self.update(data)
             return self

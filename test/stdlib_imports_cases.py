@@ -81,3 +81,118 @@ p = importlib.resources.files("json")
 print(type(p) is type(pathlib.Path()), p.name, (p / "decoder.py").is_file(), importlib.resources.files(json.decoder) == p, importlib.resources.files(json) == p)
 with importlib.resources.as_file(p / "x.py") as q:
     print(q == p / "x.py")
+print("== review round 1")
+import copy, time, warnings
+
+
+def show(label, f):
+    try:
+        print(label, "->", repr(f()))
+    except BaseException as e:
+        print(label, "!", type(e).__name__, e)
+
+
+class Three:
+    def __index__(self):
+        return 3
+
+
+class BadBool:
+    def __bool__(self):
+        raise RuntimeError("bool!")
+
+
+# (a timeout's checks: a wait no other thread can end is slept out, or refused before it starts)
+show("Queue inf", lambda: queue.Queue().get(timeout=float("inf")))
+show("Queue 1e10", lambda: queue.Queue().get(timeout=1e10))
+show("Queue nan", lambda: queue.Queue().get(timeout=float("nan")))
+t0 = time.monotonic()
+show("Queue 0.05", lambda: queue.Queue().get(timeout=0.05))
+print("Queue waited", time.monotonic() - t0 >= 0.05)
+sq = queue.SimpleQueue()
+t0 = time.monotonic()
+show("SimpleQueue 0.075", lambda: sq.get(timeout=0.075))
+print("SimpleQueue waited", time.monotonic() - t0 >= 0.075)
+for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"), ("neg", -1), ("index", Three())):
+    sq.put(1)
+    show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
+    while not sq.empty():
+        sq.get_nowait()
+sq.put(1)
+show("SimpleQueue copy", lambda: copy.copy(sq))
+print("SimpleQueue kept", sq.qsize())
+show("SimpleQueue nonblocking nan", lambda: sq.get(False, float("nan")))
+# (blake2's argument conversion: ints by __index__ within C's types, flags by their truth, contiguous buffers)
+show("blake2b index", lambda: hashlib.blake2b(digest_size=Three()).hexdigest())
+show("blake2s fanout index", lambda: hashlib.blake2s(fanout=Three(), depth=Three(), node_depth=Three(), inner_size=Three(), leaf_size=Three(), node_offset=Three()).hexdigest()[:16])
+show("blake2b 2**40", lambda: hashlib.blake2b(digest_size=2 ** 40))
+show("blake2b -2**40", lambda: hashlib.blake2b(fanout=-2 ** 40))
+show("blake2b float", lambda: hashlib.blake2b(digest_size=3.0))
+show("blake2b leaf 2**64", lambda: hashlib.blake2b(leaf_size=2 ** 64))
+show("blake2b offset 2**64", lambda: hashlib.blake2b(node_offset=2 ** 64))
+show("blake2b usedforsecurity", lambda: hashlib.blake2b(usedforsecurity=BadBool()))
+show("blake2s last_node", lambda: hashlib.blake2s(last_node=BadBool()))
+show("blake2b key view", lambda: hashlib.blake2b(key=memoryview(b"abcdef")[::2]))
+show("blake2s person view", lambda: hashlib.blake2s(person=memoryview(b"abcdef")[::2]))
+show("blake2b conversion first", lambda: hashlib.blake2b(digest_size=0, depth=2.0))
+print(hashlib.blake2b(b"abc").hexdigest())
+# (ast's constructors: defaults, a field given twice, too many)
+show("List", lambda: ast.literal_eval(ast.List()))
+show("Tuple", lambda: ast.literal_eval(ast.Tuple()))
+show("Dict", lambda: ast.literal_eval(ast.Dict()))
+show("Constant", lambda: repr(ast.Constant(3)))
+show("Expression", lambda: ast.literal_eval(ast.Expression(ast.Constant(5))))
+show("twice", lambda: ast.Constant(3, value=4))
+show("too many", lambda: ast.Constant(1, 2, 3))
+show("Load", lambda: ast.Load(1))
+show("arguments", lambda: repr(ast.arguments()))
+show("Name", lambda: repr(ast.Name("x")))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    node = ast.Constant()
+    print("missing", [(x.category.__name__, str(x.message)) for x in w], hasattr(node, "value"), node.kind, node.end_lineno)
+    w.clear()
+    node = ast.Constant(1, foo=2)
+    print("unknown", [(x.category.__name__, str(x.message)) for x in w], node.foo)
+    w.clear()
+    node = ast.Constant(1, lineno=3)
+    print("attribute", [str(x.message) for x in w], node.lineno)
+    show("missing repr", lambda: repr(ast.Constant()))
+# (literal_eval's source: CPython's compile of a str)
+show("bom", lambda: ast.literal_eval("﻿7"))
+show("surrogate", lambda: ast.literal_eval("'" + chr(0xD800) + "'"))
+show("nul", lambda: ast.literal_eval("\0"))
+show("a b", lambda: ast.literal_eval("a\nb"))
+show("deep", lambda: ast.literal_eval("+".join(["1"] * 4000)))
+for e in [None]:
+    try:
+        ast.literal_eval("﻿7")
+    except SyntaxError as e:
+        print("bom fields", e.lineno, e.offset, repr(e.text), e.end_lineno, e.end_offset)
+    try:
+        ast.literal_eval("a\nb")
+    except SyntaxError as e:
+        print("a b fields", e.lineno, e.offset, repr(e.text))
+sys.set_int_max_str_digits(640)
+show("digits", lambda: ast.literal_eval("1" * 641))
+show("digits hex", lambda: ast.literal_eval("0x" + "1" * 641) > 0)
+show("digits ok", lambda: ast.literal_eval("1" * 640) > 0)
+try:
+    ast.literal_eval("[1,\n  -" + "2" * 641 + "]")
+except SyntaxError as e:
+    print("digits fields", e.lineno, e.offset, repr(e.text[:6]), e.end_lineno, e.end_offset)
+sys.set_int_max_str_digits(4300)
+# (importlib.resources: a package's files read through files(), as_file a real path, the old keyword)
+import json.decoder as jd
+p = importlib.resources.files("json") / "decoder.py"
+print(p.is_file(), p.name, (importlib.resources.files("json") / "nope").is_file())
+with open(jd.__file__, "rb") as f:
+    print(p.read_bytes() == f.read())
+with importlib.resources.as_file(p) as q:
+    print(q.read_bytes() == p.read_bytes())
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    print(importlib.resources.files(package="json").name, [(x.category.__name__, str(x.message)) for x in w])
+show("files both", lambda: importlib.resources.files("json", package="json"))
+show("files int", lambda: importlib.resources.files(5))
+show("files main", lambda: importlib.resources.files())
