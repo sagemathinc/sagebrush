@@ -195,7 +195,7 @@ function promote(a: DType, b: DType): DType {
 
 // A Python scalar's dtype and value, if x is one ("weak": it adapts to arrays).
 // (big: a Python int's exact value, when it is a bigint)
-type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint };
+type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint; f32?: number };
 function pyScalar(x: any, exactWide = false): Weak | null {
   if (typeof x === "boolean") return { kind: "b", v: +x, dt: null };
   if (typeof x === "number") return Number.isInteger(x) ? { kind: "i", v: x, dt: null } : { kind: "f", v: x, dt: null };
@@ -214,6 +214,8 @@ function pyScalar(x: any, exactWide = false): Weak | null {
     // does not hold enters no array, refused, never rounded)
     if (s && dt && isWide(dt) && s.inexact && !exactWide) wideRefuse(dt);
     if (s && dt) s.dt = dt;
+    // (a float32 NaN's bits, pyScalarOf's)
+    if (s && (x as any).$f32 !== undefined) s.f32 = (x as any).$f32;
     return s;
   }
   if (x !== null && typeof x === "object" && x.$npscalar !== undefined) {
@@ -1009,7 +1011,8 @@ function fill(out: NDArray, x: any) {
       const c = toC(v);
       d[2 * k] = c[0];
       d[2 * k + 1] = c[1];
-    } else d[k] = castNum(dt, toNum(v, dt));
+    } else if (v !== null && typeof v === "object" && v.$f32 !== undefined && d instanceof Float32Array) f32Bits(d)[k] = v.$f32; // (a float32 NaN scalar's bits, pyScalarOf's)
+    else d[k] = castNum(dt, toNum(v, dt));
     k++;
   };
   put(x);
@@ -1419,6 +1422,9 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
     const o = new ctor.$ctor();
     const x = data[p];
     o.$v = dt.kind === "f" ? O.mkfloat(x) : dt.kind === "b" ? (x !== 0 ? 1 : 0) : intOf(x);
+    // (a float32 NaN keeps its bits, as NumPy's scalar holds them: a signaling one read as a number would be quieted;
+    // operand puts them back into a float32 array)
+    if (x !== x && data instanceof Float32Array) o.$f32 = f32Bits(data)[p];
     return o;
   }
   let v: any;
@@ -2245,7 +2251,8 @@ function operand(x: any): { arr: NDArray; weak: Weak | null } {
       // (a Python int no int64 holds exactly: its double here, an operand;
       // checkWeak refuses it, or its range check names it, in an operation)
       a.data[0] = w.v;
-    } else a.data[0] = castNum(a.dt, w.v);
+    } else if (w.f32 !== undefined && a.data instanceof Float32Array) f32Bits(a.data)[0] = w.f32;
+    else a.data[0] = castNum(a.dt, w.v);
     return { arr: a, weak: w.dt ? null : w };
   }
   return { arr: fromPy(x), weak: null };

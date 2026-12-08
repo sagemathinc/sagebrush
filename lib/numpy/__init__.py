@@ -360,6 +360,9 @@ class float32(float, floating):
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, ndarray)):
             return asarray(v, float32)
+        if isinstance(v, float32) and v != v:
+            # (a NaN keeps its bits, as NumPy's: through an array, which holds them)
+            return asarray(v, float32)[()]
         return float.__new__(cls, _f32(v))
 
     def __repr__(self):

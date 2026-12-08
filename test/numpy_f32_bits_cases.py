@@ -19,3 +19,11 @@ hx(b[::-1].copy()); hx(m.T.copy()); hx(np.ascontiguousarray(np.stack([m, m]).tra
 hx(b[[3, 0, 1, 2]]); hx(m[:, [1, 0]]); hx(b[np.array([True, True, True, False])]); hx(m[m == m]); hx(m.T[np.ones((4, 2), bool)])
 hx(np.take(b, [0, 2])); hx(np.repeat(b, 2)); hx(np.tile(b, 2)); hx(np.roll(b, 1)); hx(np.flip(b))
 hx(np.where(np.array([True, False, True, False]), b, b[::-1])); hx(b[::2].astype(np.float32)); hx(np.swapaxes(m, 0, 1).copy())
+# ... and a float32 scalar taken from an array holds a NaN's bits, back into an array (assignment, where, array, full,
+# the scalar's tobytes) and through np.float32
+s0, s1 = np.take(b, 0), b[2]
+print(s0.tobytes().hex(), s1.tobytes().hex(), b[3].tobytes().hex())
+a = np.zeros(4, np.float32); a[::2] = s0; a[1] = s1; hx(a)
+a = np.zeros(4, np.float32); a[:] = s1; hx(a)
+hx(np.where(True, s0, b)); hx(np.where(np.array([True, False]), s0, s1))
+hx(np.array(s0)); hx(np.array([s0, s1])); hx(np.full(2, s0)); hx(np.float32(s0)); hx(s0.astype(np.float32))
