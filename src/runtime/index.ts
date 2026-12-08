@@ -566,7 +566,8 @@ export function unboundName(k: string): never {
 // these globals, its stringifier_dict's __missing__, as builtinName's for a name the globals miss
 export function loadMiss(k: string, G: any): any {
   const fake = Ty.annotateState.fake;
-  if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return Obj.callObj(Obj.getattr(fake.dict, "__missing__"), [k]);
+  if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && Ty.annotateState.ownFrame(fake.fn))
+    return Obj.callObj(Obj.getattr(fake.dict, "__missing__"), [k]);
   return unboundName(k);
 }
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
@@ -1392,6 +1393,18 @@ function incomplete(fn: string, n: number): never {
 
 // The frame `depth` calls out from the caller (sys._getframe's argument, a C
 // int: a negative one is 0), or null past a complete stack's last
+// (annotationlib's fake-globals run of a hand-written function: a lookup miss is the run's only in that function's
+// own code, the innermost Python frame its, as CPython runs only its code over the fake globals; a function it calls
+// keeps its own lookups. Where frames can't be verified, any of its globals')
+Ty.annotateState.ownFrame = (fn: any): boolean => {
+  if (!engineVerified()) return true;
+  const frames = withSites((s) => (isCallSites(s) ? pyFrames(s) : null), false);
+  if (frames === null || frames.length === 0) return true;
+  const top = frames[frames.length - 1];
+  const code = Obj.getattr(fn, "__code__", null);
+  const file = code === null ? null : Obj.getattr(code, "co_filename", null);
+  return top.name === fn.__name__ && (file === null || top.file === file);
+};
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));

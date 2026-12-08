@@ -114,3 +114,7 @@ b1 NameError name 'len' is not defined
 b2 ZeroDivisionError division by zero
 b2 ZeroDivisionError division by zero
 b2 NameError name 'MissingAfterRun' is not defined
+b3 {'x': 42}
+b3 {'x': 42}
+b3 {'x': 42}
+b3 helper NameError AlsoMissing

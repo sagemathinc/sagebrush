@@ -523,3 +523,23 @@ for fmt in (Format.FORWARDREF, Format.STRING):
 def reads_missing():
     return MissingAfterRun
 show("b2", reads_missing)
+# the run reaches only the hook's own code: a helper it calls keeps its own lookups, directly, by eval and by exec
+for body in ("    try:\n        return len\n    except NameError:\n        return 42\n",
+             "    try:\n        return eval('len', g)\n    except NameError:\n        return 42\n",
+             "    local = dict()\n    try:\n        exec('out = len', g, local)\n        return local['out']\n    except NameError:\n        return 42\n"):
+    gh = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "eval": eval, "exec": exec, "dict": dict}}
+    gh["g"] = gh
+    exec("def read():\n" + body + "def hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': read()}\n", gh)
+    print("b3", call_annotate_function(gh["hook"], Format.FORWARDREF))
+def miss_helper():
+    return NotDefinedHere
+def hook_calls_helper(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    try:
+        h = miss_helper()
+    except NameError:
+        h = "helper NameError"
+    return {"x": h, "y": AlsoMissing}
+rh = call_annotate_function(hook_calls_helper, Format.FORWARDREF)
+print("b3", rh["x"], rh["y"].__forward_arg__)
