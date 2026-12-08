@@ -3,10 +3,17 @@ import math
 
 # @njit against the same functions run as plain Python (#4191): each function called through its dispatcher and
 # through its py_func, from the same seed, must give the same value (repr and dtype) and leave np.random's state the
-# same. Under CPython without numba the shim makes both plain calls, and the values printed are NumPy's: the
-# comparison with NumPy itself (numpy-tests/run.py) holds the compiled code to NumPy's numbers too.
+# same. Under Sagebrush the dispatcher is its compiler's (_njit, what the numba package's njit returns; this runner
+# has no package set); under CPython a no-op shim makes both plain calls (never numba itself, whose np.random in
+# compiled code is a stream of its own), and the values printed are NumPy's: the comparison with NumPy itself
+# (numpy-tests/run.py) holds the compiled code to NumPy's numbers too.
 try:
-    from numba import njit
+    import _njit
+
+    def njit(*args, **kwargs):
+        if len(args) == 1 and callable(args[0]) and not kwargs:
+            return _njit.dispatcher(args[0])
+        return _njit.dispatcher
 except ImportError:
     def njit(*args, **kwargs):
         if len(args) == 1 and callable(args[0]) and not kwargs:
@@ -138,6 +145,38 @@ def fill_inplace(a, v):
 
 
 @njit
+def regather(x, idx, k):
+    # (a gather from the array the same variable held: the compiled code may not fill it in place)
+    a = x[idx]
+    s = 0.0
+    for r in range(k):
+        a = a[idx]
+        s += np.median(a) + a[1]
+    return s
+
+
+@njit
+def varsize(x, reps):
+    t = 0.0
+    for r in range(1, reps):
+        a = x[np.random.randint(0, len(x), r % 7 + 1)]
+        t += np.median(a) + a.sum() + a[0] + a.mean() + len(a)
+    return t
+
+
+@njit
+def keeps(x, reps):
+    # (a gathered array kept past its pass: a new array each time)
+    out = np.zeros(reps)
+    prev = x[np.random.randint(0, len(x), 3)]
+    for r in range(reps):
+        a = x[np.random.randint(0, len(x), 3)]
+        out[r] = prev[0] - a[0]
+        prev = a
+    return out
+
+
+@njit
 def mixed(flag, x):
     r = 1 if flag else 2.5
     return r * x, (x if flag else 0)
@@ -197,5 +236,8 @@ same(draws, 10)
 same(draws, 1000)
 same(fill_inplace, np.arange(5.0), 2.0)
 same(fill_inplace, np.arange(5), 3)
+same(regather, np.arange(10.0) * 1.5, np.array([3, 1, 4, 1, 5, 7, 2, 6]), 4)
+same(varsize, pooled, 50)
+same(keeps, pooled, 20)
 same(mixed, True, 2.0)
 same(mixed, False, 2)

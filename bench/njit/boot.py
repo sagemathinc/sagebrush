@@ -12,7 +12,8 @@ stores their difference into a float64 array.  The variants (all with the same s
 
 It prints the variant, the microseconds per iteration (best of the inner runs) and a checksum of the result, which must
 be the same under every runtime and with or without the JIT.  `from numba import njit` falls back to a no-op shim, as
-the course helper does, when there is no numba (CPython without it); SAGEBRUSH_NJIT=0 turns Sagebrush's JIT off.
+the course helper does, when there is no numba (CPython without it, a Sagebrush CLI run without a package set holding
+optional/numba: --pkgset); SAGEBRUSH_NJIT=0 turns Sagebrush's compiler off.
 """
 
 import sys

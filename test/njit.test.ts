@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-// @njit (src/njit.ts, lib/numba, #4191): the compiled code against the same functions run as plain Python, and the
+// @njit (src/njit.ts, behind optional/numba's decorators, #4191): the compiled code against the same functions run as plain Python, and the
 // cases it hands back to Python (deopts): their results, errors and np.random's state are the plain run's.
 // numpy-tests/test_njit.py compares the values with NumPy's own as well.
 const CLI = join(__dirname, "..", "src", "cli.js");
@@ -11,7 +11,9 @@ const py = (code: string, env: NodeJS.ProcessEnv = {}) => execFileSync(process.e
 
 const BOOT = `
 import numpy as np, _njit
-from numba import njit
+def njit(*args, **kwargs):
+    # (numba's njit as the numba package makes it: the CLI here runs without a package set)
+    return _njit.dispatcher(args[0]) if len(args) == 1 and callable(args[0]) and not kwargs else _njit.dispatcher
 
 @njit
 def median_sort(x):
@@ -99,7 +101,9 @@ test("SAGEBRUSH_NJIT=0 runs every call as plain Python, with the same values", (
 
 const DEOPT = `
 import numpy as np, _njit
-from numba import njit
+def njit(*args, **kwargs):
+    # (numba's njit as the numba package makes it: the CLI here runs without a package set)
+    return _njit.dispatcher(args[0]) if len(args) == 1 and callable(args[0]) and not kwargs else _njit.dispatcher
 
 def show(label, f, *args):
     try:
@@ -149,6 +153,19 @@ a = np.zeros(4)
 np.random.seed(5)
 overflow_late.py_func(a, 2**20)
 print("plain", a.tolist(), np.random.randint(0, 1000))
+
+@njit
+def bump_then_overflow(a, n):
+    for i in range(len(a)):
+        a[i] = a[i] + 1.0
+    s = 1
+    for i in range(n):
+        s = s * 3
+    return s
+for size in (10, 100000):
+    a = np.zeros(size)
+    show("bump", bump_then_overflow, a, 40)
+    print("bumped once", a.min(), a.max())
 
 @njit
 def div(a, b):
@@ -215,6 +232,11 @@ test("deopts: an int past 2**53, exceptions, stores and draws undone, other type
     "late 1208925819614629174706176 (0, 1, 1)",
     "after [99.0, 78.0, 61.0, 16.0] 73",
     "plain [99.0, 78.0, 61.0, 16.0] 73",
+    // (each element bumped once: the compiled pass's stores undone, logged (10) or copied past the log's bound (100000))
+    "bump 12157665459056928801 (0, 1, 1)",
+    "bumped once 1.0 1.0",
+    "bump 12157665459056928801 (0, 2, 2)",
+    "bumped once 1.0 1.0",
     "div ZeroDivisionError: division by zero (0, 1, 1)",
     "idiv ZeroDivisionError: division by zero (0, 2, 2)",
     "raise ValueError: positive (0, 1, 1)",
@@ -236,7 +258,7 @@ test("deopts: an int past 2**53, exceptions, stores and draws undone, other type
 });
 
 test("Stop: a compiled loop polls the interrupt flag, and the KeyboardInterrupt is not handed back to Python", () => {
-  // (the dispatcher made directly, as lib/numba's njit makes it: this runs on the bare runtime, without the CLI's library path)
+  // (the dispatcher made directly, as the numba package's njit makes it)
   const code = [
     "import _njit",
     "def spin(n):",

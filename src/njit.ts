@@ -1,6 +1,6 @@
 // @njit, a prototype (#4191): numba's decorator for Sagebrush, a specialising compiler for a typed subset of Python.
 //
-// lib/numba's njit/jit wrap a function in a dispatcher made here (`_njit.dispatcher`). On a call, the dispatcher reads
+// The numba package's njit/jit (optional/numba) wrap a function in a dispatcher made here (`_njit.dispatcher`). On a call, the dispatcher reads
 // the arguments' types (int, float, bool, NumPy's float64/int64/bool_ scalars, 1-D and 2-D float64/int64/bool arrays);
 // for a new signature it finds the function's own source (the script the runtime ran, R.scripts), parses it, infers a
 // static type for every local over the supported subset, and emits JavaScript working on the arrays' typed storage,
@@ -27,14 +27,14 @@ import { parse } from "./parse";
 import { R, scripts } from "./runtime/index";
 import * as Obj from "./runtime/object";
 import * as O from "./runtime/ops";
-import { newBuiltinModule, importModule } from "./runtime/modules";
+import { newBuiltinModule, sysModules } from "./runtime/modules";
 import { NDArray, empty, copy as ndCopy, njitSupport as NS } from "./runtime/numpy";
 import { MT19937, maskedBounded } from "./runtime/numpy_random";
 import { INTR } from "./runtime/interrupt";
 
 const { T, raise } = Obj;
 const D = NS.D;
-const MAXI = 9007199254740991;
+const SAFE_INT = 9007199254740991;
 
 // ------------------------------------------------------------------ types
 // A type is a short string: "i" int, "f" float, "b" bool, "I" np.int64, "F" np.float64, "B" np.bool_, "N" None,
@@ -100,13 +100,15 @@ function bail(why: string): never {
 
 interface Ctx {
   log: any[] | null; // (data, index, old value) triples of stores into arrays the call didn't make
+  snaps: Map<any, any> | null; // (past the log's bound: each such array's data as it was then)
   rng: { g: MT19937; key: Uint32Array; pos: number; hasGauss: boolean; gauss: number } | null;
   g: MT19937 | null;
   intr: boolean;
   rk: Ty; // (the type of a union-typed return value)
 }
-const newCtx = (): Ctx => ({ log: null, rng: null, g: null, intr: false, rk: "" });
+const newCtx = (): Ctx => ({ log: null, snaps: null, rng: null, g: null, intr: false, rk: "" });
 function rollback(c: Ctx): void {
+  if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
   const log = c.log;
   if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) log[k][log[k + 1]] = log[k + 2];
   const s = c.rng;
@@ -208,7 +210,8 @@ function expect(t: Ty, x: any): any {
 }
 
 // ------------------------------------------------------------------ helpers the generated code calls
-const scratch: Float64Array[] = [];
+// (the median's working copy, its first n elements used: kept between calls up to 2**16 elements)
+let medBuf = new Float64Array(64);
 const H = {
   bail,
   // (the type tag of the last union-typed result)
@@ -236,7 +239,7 @@ const H = {
         r = rt === "i" && op === "//" ? H.ifd(x, y) : rt === "i" && op === "%" ? H.imod(x, y) : H.op2(BIN[op], ka, a, kb, b, rt);
     }
     if (rt === "i" || rt === "I") {
-      if (r > MAXI || r < -MAXI) bail("int past 2**53");
+      if (r > SAFE_INT || r < -SAFE_INT) bail("int past 2**53");
       r += 0;
     } else if (rt === "F" && !(r - r === 0)) bail("np.float64 result not finite");
     H.k = rt;
@@ -262,15 +265,15 @@ const H = {
   // Python int arithmetic, exact in the safe range; past it the Python run answers (a BigInt)
   ia(a: number, b: number): number {
     const r = a + b;
-    return r > MAXI || r < -MAXI ? bail("int past 2**53") : r;
+    return r > SAFE_INT || r < -SAFE_INT ? bail("int past 2**53") : r;
   },
   is(a: number, b: number): number {
     const r = a - b;
-    return r > MAXI || r < -MAXI ? bail("int past 2**53") : r;
+    return r > SAFE_INT || r < -SAFE_INT ? bail("int past 2**53") : r;
   },
   im(a: number, b: number): number {
     const r = a * b;
-    return r > MAXI || r < -MAXI ? bail("int past 2**53") : r + 0;
+    return r > SAFE_INT || r < -SAFE_INT ? bail("int past 2**53") : r + 0;
   },
   ifd(a: number, b: number): number {
     if (b === 0) bail("integer division by zero");
@@ -296,12 +299,12 @@ const H = {
     return r - r === 0 ? r : bail("np.float64 result not finite");
   },
   safe(r: number): number {
-    return r > MAXI || r < -MAXI ? bail("int64 value past 2**53") : r + 0;
+    return r > SAFE_INT || r < -SAFE_INT ? bail("int64 value past 2**53") : r + 0;
   },
   trunc(x: number): number {
     if (!(x - x === 0)) bail("int() of a non-finite float");
     const r = Math.trunc(x);
-    return r > MAXI || r < -MAXI ? bail("int past 2**53") : r + 0;
+    return r > SAFE_INT || r < -SAFE_INT ? bail("int past 2**53") : r + 0;
   },
   ix(i: number, n: number): number {
     const j = i < 0 ? i + n : i;
@@ -309,8 +312,21 @@ const H = {
   },
   // a store into an array the call didn't make: logged, so a deopt puts it back
   st(c: Ctx, d: any, k: number, v: number): void {
-    (c.log ??= []).push(d, k, d[k]);
+    const snaps = c.snaps;
+    if (snaps !== null) {
+      if (!snaps.has(d)) snaps.set(d, d.slice());
+      d[k] = v;
+      return;
+    }
+    const log = (c.log ??= []);
+    log.push(d, k, d[k]);
     d[k] = v;
+    // (a long log: each array it names copied as it is now, and no more entries; a deopt puts the copies back, then
+    // the log's older values)
+    if (log.length >= 3 * 65536) {
+      c.snaps = new Map();
+      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) c.snaps.set(log[i], log[i].slice());
+    }
   },
   sqrt(x: number): number {
     return x >= 0 ? Math.sqrt(x) : bail("sqrt of a negative number or NaN");
@@ -355,12 +371,14 @@ const H = {
     return lo + maskedBounded(H.gen(c, rs), hi - 1 - lo);
   },
   // a[randint(lo, hi, n)] at once: the same draws, each index used as it is drawn
-  gatherRand(c: Ctx, rs: any, a: NDArray, lo: number, hi: number, n: number): NDArray {
+  // (`reuse`: this site's previous result, when nothing else can hold it (FnCompiler.scratchVars): filled again when
+  // it has the length)
+  gatherRand(c: Ctx, rs: any, a: NDArray, lo: number, hi: number, n: number, reuse: NDArray | null = null): NDArray {
     if (hi <= lo) bail("randint: low >= high");
     if (n < 0) bail("negative dimensions");
     const g = H.gen(c, rs), rng = hi - 1 - lo;
     const len = a.shape[0], ad = a.data, ao = a.offset, as = a.strides[0];
-    const out = empty([n], a.dt), od = out.data;
+    const out = reuse && reuse !== a && reuse.shape[0] === n ? reuse : empty([n], a.dt), od = out.data;
     for (let k = 0; k < n; k++) {
       const raw = lo + maskedBounded(g, rng);
       const v = raw < 0 ? raw + len : raw;
@@ -379,10 +397,10 @@ const H = {
     for (let k = 0; k < n; k++) d[k] = g.nextDouble();
     return a;
   },
-  gather(a: NDArray, idx: NDArray): NDArray {
+  gather(a: NDArray, idx: NDArray, reuse: NDArray | null = null): NDArray {
     const n = idx.shape[0], len = a.shape[0], ad = a.data, ao = a.offset, as = a.strides[0];
     const kd = idx.data, ko = idx.offset, ks = idx.strides[0];
-    const out = empty([n], a.dt), od = out.data;
+    const out = reuse && reuse !== a && reuse !== idx && reuse.shape[0] === n ? reuse : empty([n], a.dt), od = out.data;
     for (let k = 0; k < n; k++) {
       const raw = kd[ko + k * ks];
       const v = raw < 0 ? raw + len : raw;
@@ -396,10 +414,10 @@ const H = {
   median(a: NDArray): number {
     const n = a.size;
     if (n === 0) bail("median of an empty array");
-    let buf = n <= 4096 ? scratch[n] : undefined;
-    if (buf === undefined) {
-      buf = new Float64Array(n);
-      if (n <= 4096) scratch[n] = buf;
+    let buf = medBuf;
+    if (n > buf.length) {
+      buf = new Float64Array(Math.max(n, 2 * buf.length));
+      if (buf.length <= 65536) medBuf = buf;
     }
     const d = a.data;
     if (a.shape.length === 1) {
@@ -444,7 +462,7 @@ const H = {
     let r = 0;
     for (let k = 0; k < n; k++) {
       r += d[o + k * s];
-      if (r > MAXI || r < -MAXI) bail("int64 sum past 2**53");
+      if (r > SAFE_INT || r < -SAFE_INT) bail("int64 sum past 2**53");
     }
     return r + 0;
   },
@@ -506,14 +524,24 @@ interface Known {
   value: any;
 }
 let knownTable: Map<any, string> | null = null;
+let knownOf = "";
+const rangeLikes = new Set<any>();
 let npRandomState: any = null;
+// (a module the program has imported, or null: compiling never imports one)
+function loaded(name: string): any {
+  const m = Obj.dictGet(sysModules, name);
+  return m === undefined || m === null ? null : m;
+}
 function known(): Map<any, string> {
-  if (knownTable !== null) return knownTable;
+  const np = loaded("numpy"), math = loaded("math");
+  const of = `${np !== null}|${math !== null}`;
+  if (knownTable !== null && knownOf === of) return knownTable;
   const m = new Map<any, string>();
   const B = R.builtins;
   for (const n of ["range", "len", "abs", "min", "max", "int", "float", "bool"]) m.set(B[n], n);
-  try {
-    const np = importModule("numpy");
+  // (numba's prange, whose call is range's: registered by the numba package)
+  for (const r of rangeLikes) m.set(r, "range");
+  if (np !== null) try {
     m.set(np, "module:numpy");
     const put = (v: any, k: string) => v !== undefined && m.set(v, k);
     for (const n of ["empty", "zeros", "ones", "median", "mean", "sum", "sqrt", "sort", "copy", "abs", "exp", "log", "sin", "cos", "floor", "ceil", "isnan", "isinf", "isfinite"]) put(readAttr(np, n), "np." + n);
@@ -527,22 +555,25 @@ function known(): Map<any, string> {
       if (f?.$self === npRandomState) m.set(f, "np.random." + n);
     }
   } catch {
-    // (no numpy: none of its names is known)
+    // (a numpy without them: none of its names is known)
   }
-  const math = importModule("math");
-  m.set(math, "module:math");
-  for (const n of ["sqrt", "fabs", "exp", "log", "log2", "log10", "sin", "cos", "tan", "atan", "atan2", "floor", "ceil", "isnan", "isinf", "isfinite", "pow", "hypot", "erf", "lgamma", "gamma"]) {
-    const v = readAttr(math, n);
-    if (v !== undefined) m.set(v, "math." + n);
+  if (math !== null) {
+    m.set(math, "module:math");
+    for (const n of ["sqrt", "fabs", "exp", "log", "log2", "log10", "sin", "cos", "tan", "atan", "atan2", "floor", "ceil", "isnan", "isinf", "isfinite", "pow", "hypot", "erf", "lgamma", "gamma"]) {
+      const v = readAttr(math, n);
+      if (v !== undefined) m.set(v, "math." + n);
+    }
   }
   knownTable = m;
+  knownOf = of;
   return m;
 }
 // (dtype arguments: builtins float/int/bool name both a function and a dtype)
 const DTYPE_OF: Record<string, string> = { "dtype:float64": "f", "dtype:int64": "i", "dtype:bool_": "b", float: "f", int: "i", bool: "b" };
 
 // A guard: obj[key] is still `value` (by Object.is), checked before each call of the specialised code
-type Guard = [any, string, any];
+// (obj, key, value, whether obj is a function's globals: then a name it lacks is the builtin's)
+type Guard = [any, string, any, boolean];
 const readAttr = (o: any, k: string): any => {
   try {
     return Obj.getattr(o, k);
@@ -557,11 +588,10 @@ function readGlobal(g: any, name: string): any {
 }
 function guardsHold(gs: Guard[]): boolean {
   for (let k = 0; k < gs.length; k++) {
-    const g = gs[k];
-    if (g[1].charCodeAt(0) === 36 /* $ */) {
-      // ($global:name: a global or, when it is not one, the builtin)
-      if (!Object.is(readGlobal(g[0], g[1].slice(8)), g[2])) return false;
-    } else if (!Object.is(readAttr(g[0], g[1]), g[2])) return false;
+    const g = gs[k], o = g[0], key = g[1], v = g[2];
+    // (the same object where it was: a module's attribute, a global; else by the lookup itself)
+    if (o[key] === v) continue;
+    if (!Object.is(g[3] ? readGlobal(o, key) : readAttr(o, key), v)) return false;
   }
   return true;
 }
@@ -570,6 +600,7 @@ function guardsHold(gs: Guard[]): boolean {
 const parsedScripts = new WeakMap<object, A.Module | null>();
 function functionDef(fn: any): A.Stmt & { k: "FunctionDef" } {
   const g = fn.$globals, line = fn.$line, name = fn.__name__;
+  if (name === "<lambda>") unsup("a lambda");
   if (g === undefined || typeof line !== "number") unsup("not a compiled Python function");
   let found: any = null;
   for (const info of scripts.values()) {
@@ -654,6 +685,8 @@ class FnCompiler {
   assigned = new Set<string>(); // (definitely assigned at the statement being emitted)
   globalLoads = new Map<string, string>();
   retT: Ty = "N";
+  scratchVars = new Set<string>();
+  scratchSite: string | null = null; // (the reusable buffer's variable for the gather being assigned)
 
   constructor(public disp: Disp, public def: A.Stmt & { k: "FunctionDef" }, public argTypes: Ty[]) {
     const a = def.args;
@@ -667,6 +700,7 @@ class FnCompiler {
       this.fresh.set(p, false);
     });
     this.collectLocals(def.body);
+    this.scratchVars = noEscape(def.body, this.locals, new Set(this.params));
   }
 
   collectLocals(body: A.Stmt[]): void {
@@ -736,11 +770,11 @@ class FnCompiler {
     if (k < 0) k = this.consts.push(v) - 1;
     return `K[${k}]`;
   }
-  guard(obj: any, key: string, value: any): void {
+  guard(obj: any, key: string, value: any, global = false): void {
     const id = `${this.constant(obj)}|${key}`;
     if (this.guardKeys.has(id)) return;
     this.guardKeys.add(id);
-    this.guards.push([obj, key, value]);
+    this.guards.push([obj, key, value, global]);
   }
 
   // ---- what a non-local name or attribute chain refers to (resolved now, guarded at each call)
@@ -752,7 +786,7 @@ class FnCompiler {
       if (v === undefined) unsup(`the name ${e.id} is not defined`);
       const k = this.classify(v);
       // (a global number is read at each call, its type checked then: H.unboxGlobal)
-      if (k.kind !== "const") this.guard(g, "$global:" + e.id, v);
+      if (k.kind !== "const") this.guard(g, e.id, v, true);
       return k;
     }
     if (e.k === "Attribute") {
@@ -798,7 +832,7 @@ class FnCompiler {
       case "Const": {
         const v = e.value;
         if (v.t === "int") {
-          if (v.v > BigInt(MAXI) || v.v < -BigInt(MAXI)) unsup("an int constant past 2**53");
+          if (v.v > BigInt(SAFE_INT) || v.v < -BigInt(SAFE_INT)) unsup("an int constant past 2**53");
           return { c: `${Number(v.v)}`, t: "i" };
         }
         if (v.t === "float") return { c: numLit(v.v), t: "f" };
@@ -1064,11 +1098,14 @@ class FnCompiler {
     // a[idx] with an int array: a gather; a[np.random.randint(lo, hi, n)] draws and gathers at once
     if (a.t[2] === "1" && e.index.k !== "Tuple" && e.index.k !== "Slice") {
       const fused = this.randintCall(e.index);
-      if (fused !== null) return { c: `H.gatherRand($c, ${fused.rs}, ${a.v}$, ${fused.lo}, ${fused.hi}, ${fused.n})`, t: a.t };
+      const site = this.scratchSite;
+      this.scratchSite = null;
+      const reuse = site === null ? "" : `, ${site}`;
+      if (fused !== null) return { c: `H.gatherRand($c, ${fused.rs}, ${a.v}$, ${fused.lo}, ${fused.hi}, ${fused.n}${reuse})`, t: a.t };
       const i = this.expr(e.index);
       if (isArr(i.t)) {
         if (i.t !== "Ai1") unsup(`indexing with ${tyName(i.t)}`);
-        return { c: `H.gather(${a.v}$, ${i.c})`, t: a.t };
+        return { c: `H.gather(${a.v}$, ${i.c}${reuse})`, t: a.t };
       }
       if (i.t !== "i" && i.t !== "I") unsup(`an index of type ${tyName(i.t)}`);
       return this.load(a, `${a.v}$o + H.ix(${i.c}, ${a.v}$n0) * ${a.v}$s0`);
@@ -1135,6 +1172,7 @@ class FnCompiler {
     const r = this.resolve(e.func);
     if (r === null) return unsup("calling an expression");
     const nokw = () => e.keywords.length === 0 || unsup(`keyword arguments to ${r.kind}`);
+    if (!["len", "np.median", "np.mean", "np.sum"].includes(r.kind) && e.args.some((x) => x.k === "Name" && this.scratchVars.has(x.id))) unsup("internal: a reused array passed on");
     const args = () => e.args.map((x) => this.expr(x));
     if (r.kind === "njit") {
       nokw();
@@ -1292,16 +1330,18 @@ class FnCompiler {
       case "median":
         if (dt === "b") unsup("the median of a bool array");
         return { c: `H.median(${x.c})`, t: "F" };
+      // (a 1-d float64 array's at once, in numpy.ts's pairwise order; any other the runtime's own np.sum or np.mean,
+      // its result's type checked)
       case "sum":
-        if (nd !== "1") unsup("the sum of a 2-d array");
-        if (dt === "f") return { c: `H.sumF(${x.c})`, t: "F" };
-        return { c: `H.sumI(${x.c})`, t: "I" };
+        if (nd === "1" && dt === "f") return { c: `H.sumF(${x.c})`, t: "F" };
+        if (nd === "1") return { c: `H.sumI(${x.c})`, t: "I" };
+        return this.callGeneric(readAttr(loaded("numpy"), "sum"), [x], dt === "f" ? "F" : "I");
       case "mean":
-        if (nd !== "1" || dt !== "f") unsup("the mean of anything but a 1-d float64 array");
-        return { c: `H.meanF(${x.c})`, t: "F" };
+        if (nd === "1" && dt === "f") return { c: `H.meanF(${x.c})`, t: "F" };
+        return this.callGeneric(readAttr(loaded("numpy"), "mean"), [x], "F");
       case "sort":
         if (nd !== "1") unsup("np.sort of a 2-d array");
-        return this.callGeneric(readAttr(importModule("numpy"), "sort"), [x], x.t);
+        return this.callGeneric(readAttr(loaded("numpy"), "sort"), [x], x.t);
     }
     return unsup(`the array method ${name}`);
   }
@@ -1373,7 +1413,16 @@ class FnCompiler {
         if (st.targets.length !== 1) unsup("chained assignment");
         const tgt = st.targets[0];
         if (tgt.k === "Name") {
+          // (a gather into a variable nothing else can hold: its buffer filled again at the next pass)
+          const site = !this.infer && this.scratchVars.has(tgt.id) && st.value.k === "Subscript" ? this.t() : null;
+          this.scratchSite = site;
           const x = this.expr(st.value);
+          this.scratchSite = null;
+          if (site !== null && isArr(x.t)) {
+            this.assignName(tgt.id, x, out);
+            out.push(`${site} = ${tgt.id}$;`);
+            return;
+          }
           if (x.t === "N") unsup("assigning None");
           if (this.infer && isArr(x.t)) this.fresh.set(tgt.id, (this.fresh.get(tgt.id) ?? true) && this.isFresh(st.value));
           this.assignName(tgt.id, x, out);
@@ -1576,13 +1625,71 @@ class FnCompiler {
     const fname = `${this.disp.name.replace(/[^A-Za-z0-9_]/g, "_")}$njit`;
     const src = `"use strict";\nreturn function ${fname}($c${this.params.map((p) => `, ${p}$`).join("")}) {\n${decl.length ? `let ${decl.join(", ")};\n` : ""}${gl.join("\n")}${gl.length ? "\n" : ""}${pre.join("\n")}${pre.length ? "\n" : ""}${out.join("\n")}\n};`;
     const run = new Function("H", "INTR", "C", "K", "G", src)(H, INTR, this.callees, this.consts, this.disp.py.$globals);
-    if (typeof process !== "undefined" && process.env?.SAGEBRUSH_NJIT_DUMP) process.stderr.write(`// ${this.disp.name}(${this.argTypes.map(tyName).join(", ")}) -> ${tyName(ret)}\n${src}\n`);
+    if (typeof process !== "undefined" && process.env?.SAGEBRUSH_NJIT_DUMP) console.error(`// ${this.disp.name}(${this.argTypes.map(tyName).join(", ")}) -> ${tyName(ret)}\n${src}`);
     return { ok: true, reason: "", types: this.argTypes, ret, run, guards: this.guards, deps: this.deps };
   }
 }
 
 const jsCmp = (op: string) => (op === "==" ? "===" : op === "!=" ? "!==" : op);
 const numLit = (v: number) => (Number.isNaN(v) ? "NaN" : v === Infinity ? "Infinity" : v === -Infinity ? "-Infinity" : Object.is(v, -0) ? "-0" : String(v));
+
+// The locals whose arrays nothing else can hold: assigned only gathers (a[idx], which copy), and read only where
+// the value is used up at once (an element, len, .shape/.size/.ndim, np.median/mean/sum, .sum()/.mean()/.copy(), a
+// gather from it). A gather into one may fill the array it made at its last pass instead of a new one: no one can
+// see the difference. Syntactic and conservative; FnCompiler.call refuses a scratch variable passed anywhere else.
+const SCRATCH_FNS = new Set(["median", "mean", "sum"]);
+function noEscape(body: A.Stmt[], locals: Set<string>, params: Set<string>): Set<string> {
+  const cand = new Set<string>();
+  const bad = new Set<string>(params);
+  const assigns = (sts: A.Stmt[]) => {
+    for (const st of sts) {
+      if (st.k === "Assign") {
+        for (const t of st.targets) {
+          if (t.k === "Name") (st.targets.length === 1 && st.value.k === "Subscript" && st.value.index.k !== "Tuple" && st.value.index.k !== "Slice" && st.value.index.k !== "Const" ? cand : bad).add(t.id);
+          else if (t.k === "Tuple") for (const x of t.elts) if (x.k === "Name") bad.add(x.id);
+        }
+      } else if (st.k === "AugAssign" || st.k === "AnnAssign") {
+        if (st.target.k === "Name") bad.add(st.target.id);
+      } else if (st.k === "For") {
+        if (st.target.k === "Name") bad.add(st.target.id);
+      }
+      for (const key of ["body", "orelse"]) if (Array.isArray((st as any)[key])) assigns((st as any)[key]);
+    }
+  };
+  assigns(body);
+  const visit = (e: any, parent: any, key: string, grand: any): void => {
+    if (e === null || typeof e !== "object") return;
+    if (Array.isArray(e)) {
+      for (const x of e) visit(x, parent, key, grand);
+      return;
+    }
+    if (e.k === "Name") {
+      if (!cand.has(e.id)) return;
+      const ok =
+        (parent?.k === "Subscript" && key === "value") ||
+        (parent?.k === "Attribute" && key === "value" && (["shape", "size", "ndim"].includes(parent.attr) || (grand?.k === "Call" && grand.func === parent && grand.args.length === 0 && ["sum", "mean", "copy"].includes(parent.attr)))) ||
+        (parent?.k === "Call" && key === "args" && parent.args.length === 1 && parent.keywords.length === 0 &&
+          ((parent.func.k === "Name" && parent.func.id === "len" && !locals.has("len")) ||
+            (parent.func.k === "Attribute" && SCRATCH_FNS.has(parent.func.attr) && parent.func.value.k === "Name" && !locals.has(parent.func.value.id))));
+      if (!ok) bad.add(e.id);
+      return;
+    }
+    if (typeof e.k !== "string") return;
+    for (const [k, v] of Object.entries(e)) {
+      if (k === "k" || k === "line") continue;
+      // (an assignment's own target is not a use)
+      if (e.k === "Assign" && k === "targets") {
+        for (const t of v as any[]) if (t.k !== "Name") visit(t, e, k, parent);
+        continue;
+      }
+      if ((e.k === "AugAssign" || e.k === "For") && k === "target") continue;
+      visit(v, e, k, parent);
+    }
+  };
+  visit(body, null, "", null);
+  for (const n of bad) cand.delete(n);
+  return cand;
+}
 
 function alwaysReturns(body: A.Stmt[]): boolean {
   for (const st of body) {
@@ -1726,6 +1833,11 @@ function report(): string {
 newBuiltinModule("_njit", (m) => {
   m.dispatcher = Obj.builtin((f: any) => makeDispatcher(f), "dispatcher");
   m.report = Obj.builtin(() => report(), "report");
+  m.register_range = Obj.builtin((r: any) => {
+    rangeLikes.add(r);
+    knownTable = null;
+    return null;
+  }, "register_range");
   m.enable = Obj.builtin((on: any) => {
     const was = enabled;
     enabled = O.truth(on);

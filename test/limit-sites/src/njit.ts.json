@@ -1,0 +1,52 @@
+{
+ "src/njit.ts :: args :: case \"max\": { #0": {
+  "class": "none",
+  "owner": "njit prototype",
+  "reason": "matched text that refuses nothing: the builtin max, which @njit compiles"
+ },
+ "src/njit.ts :: callJit :: if (!spec.ok) unsup(`it calls ${d.name}, unsupported for (${xs.map((x) => tyName(x.t)).join(\", \")}): ${spec.reason}`); #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ },
+ "src/njit.ts :: compile :: if (s === undefined || s.size === 0) unsup(`the type of ${n} is never known (assigned from an unsupported or unreachable expression)`); #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ },
+ "src/njit.ts :: known :: for (const n of [\"range\", \"len\", \"abs\", \"min\", \"max\", \"int\", \"float\", \"bool\"]) m.set(B[n], n); #0": {
+  "class": "none",
+  "owner": "njit prototype",
+  "reason": "matched text that refuses nothing: the builtin max, which @njit compiles"
+ },
+ "src/njit.ts :: report :: if (d.defErr !== null) lines.push(`  unsupported: ${d.defErr}`); #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ },
+ "src/njit.ts :: report :: lines.push(s.ok ? `  ${sig} -> ${tyName(s.ret)}: compiled` : `  ${sig}: unsupported: ${s.reason}`); #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ },
+ "src/njit.ts :: resultType :: class Unsupported extends Error {} #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ },
+ "src/njit.ts :: specFor :: const reason = e instanceof Unsupported ? e.message : `internal: ${e instanceof Error ? e.message : Obj.isinstance?.(e, T.BaseException) ? \"a Python exception while compiling\" : String(e)}`; #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ },
+ "src/njit.ts :: specFor :: d.defErr = e instanceof Unsupported ? e.message : `internal: ${(e as Error)?.message ?? e}`; #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ },
+ "src/njit.ts :: unsup :: throw new Unsupported(why); #0": {
+  "class": "coverage",
+  "owner": "njit prototype",
+  "reason": "a construct @njit doesn't compile yet: the function runs as plain Python (its results the same), the reason kept for numba._sagebrush_report()"
+ }
+}
