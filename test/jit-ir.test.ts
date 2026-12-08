@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Builder, arr, print, tuple, tyKey, verify } from "../src/jit/ir";
+import { Builder, arr, print, scalar, tuple, tyKey, union, verify } from "../src/jit/ir";
 import { MAX_TUPLE_DEPTH, Refusal, infer, widen } from "../src/jit/infer";
 import { NP_BOOL, NP_FLOAT, NP_INT, PYTHON, PY_BOOL, PY_FLOAT, PY_INT } from "../src/jit/contract-python";
 
@@ -97,7 +97,7 @@ test("the verifier finds use before definition, a branch's wrong arity, a missin
 test("the Python contract's promotion: Python scalars weak, NumPy's strong, / always float, np with bool refused", () => {
   const typeOf = (op: string, a: typeof PY_INT, c: typeof PY_INT) => {
     const b = new Builder("f", "python", [{ name: "a", ty: a }, { name: "c", ty: c }]);
-    const r = b.emit(op as any, b.fn.params, { flavor: "py" });
+    const r = b.emit(op as any, b.fn.params, { flavor: "py", deopt: "raises" });
     b.ret(r);
     infer(b.fn, PYTHON);
     return tyKey(r.ty!);
@@ -143,11 +143,10 @@ test("widening: a tuple grown in a loop becomes opaque, so inference settles (de
   b.br(head, [t2]);
   b.at(exit);
   b.ret(head.params[0]);
-  // (the tuple types differ each round until widened; joinStructural refuses unequal tuples rather than
-  //  growing them, so this is refused or widened: either way inference ends)
-  let settled = true;
-  try { infer(b.fn, PYTHON); } catch (e) { settled = e instanceof Refusal; }
-  assert.ok(settled);
+  // (the tuple types differ each round: tuples of different widths meet as opaque, so inference settles, not
+  //  refuses: Codex review of #6544)
+  infer(b.fn, PYTHON);
+  assert.equal(tyKey(b.fn.ret!), "opaque");
   let t: any = PY_INT;
   for (let k = 0; k <= MAX_TUPLE_DEPTH + 1; k++) t = tuple([t]);
   // (nesting past the depth bound is cut to opaque: the widened type has bounded depth)
@@ -196,7 +195,7 @@ test("pow keeps the prototype's refusals: int ** int only with a constant non-ne
   const powOf = (a: any, e: any, constExp?: number) => {
     const b = new Builder("f", "python", constExp === undefined ? [{ name: "a", ty: a }, { name: "e", ty: e }] : [{ name: "a", ty: a }]);
     const ex = constExp === undefined ? b.fn.params[1] : b.const(constExp, PY_INT);
-    const r = b.emit("pow", [b.fn.params[0], ex], { flavor: "py" });
+    const r = b.emit("pow", [b.fn.params[0], ex], { flavor: "py", deopt: "complex or raises" });
     b.ret(r);
     infer(b.fn, PYTHON);
     return tyKey(r.ty!);
@@ -262,4 +261,109 @@ test("a checked op's own result is not available in its overflow block, nor afte
   b.ret(r);
   b.at(ov); b.ret(r);
   assert.ok(verify(b.fn).some((m) => /not available here/.test(m)), verify(b.fn).join("; "));
+});
+
+// ---- Codex review of #6544, round 1
+
+test("verify: a branch into another function's block, an unreachable unterminated block, a value that is not its definition", () => {
+  const other = new Builder("g", "python", []);
+  const foreign = other.newBlock();
+  const b = new Builder("f", "python", []);
+  b.br(foreign);
+  assert.ok(verify(b.fn).some((m) => /not a block of this function/.test(m)), verify(b.fn).join("; "));
+  const c = new Builder("f", "python", []);
+  const k = c.const(1, PY_INT);
+  c.ret(k);
+  c.newBlock();
+  assert.ok(verify(c.fn).some((m) => /not terminated/.test(m)), verify(c.fn).join("; "));
+  const d = new Builder("f", "python", []);
+  const k2 = d.const(1, PY_INT);
+  d.ret({ id: k2.id, ty: null });
+  assert.ok(verify(d.fn).some((m) => /not the value defined/.test(m)), verify(d.fn).join("; "));
+});
+
+test("verify: load and store without operands; inference: a tuple item at 0.5, an unknown intrinsic, a bool index are refused", () => {
+  for (const op of ["load", "store"] as const) {
+    const b = new Builder("f", "python", []);
+    b.ret(b.emit(op, []));
+    assert.ok(verify(b.fn).some((m) => /at least/.test(m)), verify(b.fn).join("; "));
+  }
+  const one = (build: (b: Builder) => any) => {
+    const b = new Builder("f", "python", [{ name: "a", ty: A1F }, { name: "x", ty: PY_FLOAT }]);
+    b.ret(build(b));
+    return () => infer(b.fn, PYTHON);
+  };
+  assert.throws(one((b) => b.emit("item", [b.emit("tuple", [b.fn.params[1]])], { imm: 0.5 })), Refusal);
+  assert.throws(one((b) => b.emit("math", [b.fn.params[1]], { flavor: "py", imm: "gamma", deopt: "raises" })), Refusal);
+  assert.throws(one((b) => b.emit("load", [b.fn.params[0], b.const(true, PY_BOOL)])), Refusal);
+});
+
+test("a nine-member union widens to opaque and stays there", () => {
+  const tys = [PY_INT, PY_FLOAT, NP_INT, NP_FLOAT, scalar("i32", "np"), scalar("u8", "np"), scalar("i16", "np"), scalar("f32", "np"), scalar("u16", "np")];
+  const b = new Builder("f", "python", [{ name: "c", ty: PY_BOOL }, ...tys.map((ty, i) => ({ name: `x${i}`, ty }))]);
+  const [c, ...xs] = b.fn.params;
+  const join = b.newBlock(["v"]);
+  let cur = b.block;
+  xs.forEach((x, i) => {
+    const next = i < xs.length - 1 ? b.newBlock() : null;
+    b.at(cur);
+    if (next) b.cbr(c, join, next, [x], []); else b.br(join, [x]);
+    if (next) cur = next;
+  });
+  b.at(join); b.ret(join.params[0]);
+  assert.deepEqual(verify(b.fn), []);
+  infer(b.fn, PYTHON);
+  assert.equal(tyKey(b.fn.ret!), "opaque");
+});
+
+test("Python contract: guards for what can raise or warn; NumPy's floor of an int; scalars not modelled refused; np.add of Python ints", () => {
+  const ty = (op: string, args: any[], extra: any = {}) => {
+    const b = new Builder("f", "python", args.map((t, i) => ({ name: `a${i}`, ty: t })));
+    const r = b.emit(op as any, b.fn.params, extra);
+    b.ret(r);
+    infer(b.fn, PYTHON);
+    return tyKey(r.ty!);
+  };
+  // ((-1.0) ** 0.5 is complex, 0.0 ** -1 raises: a float ** needs its guard)
+  assert.throws(() => ty("pow", [PY_FLOAT, PY_FLOAT], { flavor: "py" }), /deopt guard/);
+  assert.equal(ty("pow", [PY_FLOAT, PY_FLOAT], { flavor: "py", deopt: "complex" }), "f64:py");
+  assert.throws(() => ty("div", [PY_INT, PY_INT], { flavor: "py" }), /deopt guard/);
+  assert.throws(() => ty("math", [PY_FLOAT], { flavor: "py", imm: "sqrt" }), /deopt guard/);
+  assert.equal(ty("math", [PY_FLOAT], { flavor: "py", imm: "isnan" }), "bool:py");
+  // (np.floor(3), np.ceil(np.int64(3)), np.trunc(np.int64(3)) are np.int64 in NumPy 2.5)
+  assert.equal(ty("math", [PY_INT], { flavor: "np", imm: "floor" }), "i64:np");
+  assert.equal(ty("math", [NP_INT], { flavor: "np", imm: "ceil" }), "i64:np");
+  assert.equal(ty("math", [NP_INT], { flavor: "np", imm: "trunc" }), "i64:np");
+  assert.equal(ty("math", [NP_FLOAT], { flavor: "np", imm: "floor" }), "f64:np");
+  assert.equal(ty("math", [PY_FLOAT], { flavor: "py", imm: "floor", deopt: "inf or nan" }), "int:py");
+  // (np.float32(3) + 1.0 is np.float32, np.int64(3) + np.uint64(1) is np.float64: not modelled, refused)
+  assert.throws(() => ty("add", [scalar("f32", "np"), PY_FLOAT], { flavor: "py" }), Refusal);
+  assert.throws(() => ty("add", [NP_INT, scalar("u64", "np")], { flavor: "py" }), Refusal);
+  // (np.add(1, 2) is np.int64)
+  assert.equal(ty("add", [PY_INT, PY_INT], { flavor: "np" }), "i64:np");
+  assert.equal(ty("add", [PY_INT, PY_FLOAT], { flavor: "np" }), "f64:np");
+  // (neg and abs keep each member's class)
+  const u = union([PY_INT, NP_FLOAT]);
+  assert.equal(ty("neg", [u]), "U<f64:np|int:py>");
+  assert.equal(ty("abs", [u]), "U<f64:np|int:py>");
+  // (Python's bools are ints: True & False is a bool, 3 & True an int)
+  assert.equal(ty("band", [PY_BOOL, PY_BOOL], { flavor: "py" }), "bool:py");
+  assert.equal(ty("band", [PY_INT, PY_BOOL], { flavor: "py" }), "int:py");
+  assert.equal(ty("shl", [PY_BOOL, PY_BOOL], { flavor: "py" }), "int:py");
+  // (shape and bshape: tuples of ints)
+  assert.equal(ty("shape", [arr(NP_FLOAT, 2)]), "(int:py,int:py)");
+  assert.equal(ty("bshape", [arr(NP_FLOAT, 2), NP_FLOAT]), "(int:py,int:py)");
+});
+
+test("types: a box is an identifier, so distinct scalar types have distinct keys", () => {
+  assert.throws(() => scalar("i32", "r?"));
+  assert.notEqual(tyKey(scalar("i32", "r")), tyKey(scalar("i32", "r", true)));
+});
+
+test("the dump tells NaN, the infinities and -0 apart", () => {
+  const b = new Builder("f", "python", []);
+  const vals = [NaN, Infinity, -Infinity, -0, 0].map((v) => b.const(v, PY_FLOAT));
+  b.ret(b.emit("tuple", vals));
+  const out = print(b.fn);
+  for (const s of ["const NaN", "const Infinity", "const -Infinity", "const -0(", "const 0("]) assert.ok(out.includes(s), out);
 });
