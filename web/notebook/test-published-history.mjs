@@ -8,7 +8,7 @@
 //     files is refused before anything of it is used; a well-formed one replays.
 //   bun web/notebook/test-published-history.mjs
 import { MemoryPatchStore } from "patchflow";
-import { NO_VERSIONS, NotebookHistory, publishedHistory, replayHistory, readBundle, checkPublishedHistory, PUBLISHED_HISTORY_LIMITS } from "./history.js";
+import { NO_VERSIONS, NotebookHistory, publishedHistory, publishedBundle, replayHistory, readBundle, checkPublishedHistory, PUBLISHED_HISTORY_LIMITS } from "./history.js";
 import { BUNDLE } from "./bundle.js";
 
 let checks = 0;
@@ -169,11 +169,23 @@ malformed([{ ...pub.envs[0], meta: { journal: true } }], /a journal change/, "a 
     const p = await publishedHistory(o);
     const r = replayHistory(checkPublishedHistory(p.envs));
     await r.init();
-    return { o: o.versions().filter((v) => v.time), r, rv: r.versions().filter((v) => v.time), p };
+    return { o: o.versions().filter((v) => v.time), r, rv: r.versions().filter((v) => v.time), p, envsOrig: [...all.values()] };
   };
   const tie = await twoWriters(1, 5000, 5000, 5001);
   const at = (x, code) => x.rv.filter((v) => x.r.docAt(v.time).cells[0].code === code).map((v) => v.ms);
   check(J(tie.o.map((v) => v.ms)) === "[1000,5000,5000,5001]" && J(tie.rv.map((v) => v.ms)) === "[1000,5000,5001]" && J(at(tie, "x = after")) === "[5001]", `the same edit twice in one millisecond: published once, the next edit at its own time (${J(tie.rv.map((v) => v.ms))}, original ${J(tie.o.map((v) => v.ms))})`);
+  // (and none when keeping it would take the bundle past the share page's unpacked bound: here a bound between the
+  // bundle's size with it and without it)
+  const pair = await twoWriters(1, 5000, 6000);
+  const nbk = { name: "n", mode: "python", cells: [{ id: "c1", code: "x = done" }] };
+  const orig = memHistory(pair.envsOrig);
+  await orig.init();
+  const big = await publishedBundle(orig, nbk), small = await publishedHistory(orig, { empties: false });
+  const smallBytes = new TextEncoder().encode(JSON.stringify({ format: BUNDLE, version: 1, notebook: nbk, history: small.envs, blobs: {} })).length;
+  const bigBytes = new TextEncoder().encode(big.json).length;
+  const capped = await publishedBundle(orig, nbk, smallBytes);
+  const back = await readBundle(await gzip(capped.json), { ...PUBLISHED_HISTORY_LIMITS, unpacked: smallBytes }).catch((e) => ({ history: [], refused: String(e?.message ?? e) }));
+  check(big.versions === 3 && bigBytes > smallBytes && capped.versions === 2 && capped.json.length === smallBytes && back.history.length === 2, `past the bundle's bound, a version that changed nothing is left out: ${big.versions} versions in ${bigBytes} B, ${capped.versions} within ${smallBytes} B${back.refused ? `, refused: ${back.refused}` : ""}`);
   const full = await twoWriters(PUBLISHED_HISTORY_LIMITS.history - 1, 9000, 9500);
   check(full.o.length === PUBLISHED_HISTORY_LIMITS.history + 1 && full.p.versions === PUBLISHED_HISTORY_LIMITS.history && full.rv.length === PUBLISHED_HISTORY_LIMITS.history, `at the share page's limit, a version that changed nothing is left out: ${full.p.versions} published of ${full.o.length}`);
 }

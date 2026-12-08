@@ -34,6 +34,7 @@
 import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId } from "./patch-history.js";
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
 import { diffMain, mergeStrings3, MemoryPatchStore } from "patchflow";
+import { BUNDLE } from "./bundle.js";
 export { NO_VERSIONS, decodePatchId };
 // (this module is the sagebrush-history.js bundle: boards load the shared history from it)
 export { PatchHistory, createImmerDbCodec };
@@ -292,7 +293,7 @@ class PublishedHistory extends NotebookHistory {
  * again one after another, each at its own time, by one anonymous writer.  So nothing of any device's or tab's id is
  * in it, nor the execution journal (whose runs name versions by id); each version's notebook is exactly docAt's.
  * -> {envs (the history's patches), versions (how many)} */
-export async function publishedHistory(h) {
+export async function publishedHistory(h, { empties = true } = {}) {
   const store = new MemoryPatchStore();
   store.clear = async () => {};
   const out = new PublishedHistory(store);
@@ -303,18 +304,28 @@ export async function publishedHistory(h) {
   // (a version that changed nothing from the one before (two writers' same edit) is kept, as a change of nothing, as
   // TimeTravel shows it, only where that costs nothing: the history stays within what the share page reads, and its
   // millisecond is free (after the last version recorded, before the next), so no other version moves for it)
-  const keepEmpty = vs.length <= PUBLISHED_HISTORY_LIMITS.history;
-  let prev = NO_VERSIONS, lastMs = -Infinity;
+  const keepEmpty = empties && vs.length <= PUBLISHED_HISTORY_LIMITS.history;
+  let prev = NO_VERSIONS, lastMs = -Infinity, kept = 0;
   vs.forEach((v, i) => {
     out.at = v.ms;
     const doc = h.docAt(v.time);
     let env = out.record(doc, prev);
-    if (env === null && keepEmpty && v.ms > lastMs && v.ms < (vs[i + 1]?.ms ?? Infinity)) env = out.session.commit(out.committed());
+    if (env === null && keepEmpty && v.ms > lastMs && v.ms < (vs[i + 1]?.ms ?? Infinity)) { env = out.session.commit(out.committed()); kept++; }
     if (env?.time) lastMs = decodePatchId(env.time).timeMs;
     prev = doc;
   });
   // (no provenance: the session's own user field and source, whatever they hold, left out)
   const envs = (await store.loadInitial()).patches.map(({ userId: _u, source: _s, ...e }) => e);
   out.close();
-  return { envs, versions: envs.length };
+  return { envs, versions: envs.length, empties: kept };
+}
+/** The .sbreplay (notebook/bundle.js's format, not yet gzipped) of `h` published with `notebook` ({name, mode,
+ * cells}), no files of its own: versions that changed nothing kept only while it stays within `limit` bytes unpacked
+ * (the share page's), else left out, so keeping them never makes the share page refuse it.  -> {json, versions} */
+export async function publishedBundle(h, notebook, limit = PUBLISHED_HISTORY_LIMITS.unpacked) {
+  const pack = (a) => JSON.stringify({ format: BUNDLE, version: 1, notebook, history: a.envs, blobs: {} });
+  let a = await publishedHistory(h);
+  let json = pack(a);
+  if (a.empties && new TextEncoder().encode(json).length > limit) json = pack((a = await publishedHistory(h, { empties: false })));
+  return { json, versions: a.versions };
 }
