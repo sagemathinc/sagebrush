@@ -40,3 +40,11 @@ show('iii->i', np.zeros((2, 2, 3))); show('ijji->ij', np.zeros((2, 3, 4, 5))); s
 show('jii->ji', np.empty((0, 5, 5), dtype=np.uint8)); show('i,i->i', np.arange(2), np.arange(3)); show('ij,ij->ij', np.ones((2, 3)), np.ones((3, 2)))
 show('ij->', np.array([[100, 100]], dtype=np.int8)); show('i,i->', np.array([True, True]), np.array([True, False]))
 show('ij,jk->ik', np.ones((2, 2), dtype=np.int8) * 100, np.ones((2, 2), dtype=np.int8)); show('i,i->', np.ones(1), np.ones(3))
+# (a lone operand's identity or transpose is a view of it; strings pass through; an empty operand gives an empty or
+# zero result at its size)
+a = np.arange(6).reshape(2, 3); b = np.einsum('ij->ji', a); b[0, 1] = 42; print(a[1, 0])
+c = np.arange(3.); d = np.einsum('i->i', c); d[0] = 9; print(c[0])
+show('i->i', np.array(['ab', 'c']))
+show('i,j->ij', np.broadcast_to(np.uint8(1), (2**20 + 1,)), np.empty(0))
+show('i,i->', np.ones(0), np.ones(0))
+show('ij,j->i', np.ones((2, 0)), np.ones(0))

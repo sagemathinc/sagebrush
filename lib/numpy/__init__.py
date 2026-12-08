@@ -4721,17 +4721,26 @@ def einsum(subscripts, *operands, optimize=False):
                 raise ValueError("operands could not be broadcast together with remapped shapes "
                                  "[original->remapped]: %s " % shapes)
     letters = sorted(dims)
-    # (the products and sums in the operands' common dtype, as NumPy's: a bool or narrow integer is not widened)
-    common = result_type(*ops)
+    # (the products and sums in the operands' common dtype, as NumPy's: a bool or narrow integer is not widened; an
+    # operand already of it is used as it is, so a lone operand's result stays a view of it; strings are not numbers)
+    numeric = _builtins.all(op.dtype.kind in "biufc" for op in ops)
+    common = result_type(*ops) if numeric else None
+    # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
+    # size; nothing is cast or multiplied)
+    if numeric and _builtins.any(op.size == 0 for op in ops):
+        r = zeros(tuple(dims[c] for c in out), dtype=common)
+        return r if r.ndim else r[()]
     acc = None
     for spec, op in zip(ins, ops):
-        o = transpose(op.astype(common, copy=False), [spec.index(c) for c in letters if c in spec])
+        if numeric and op.dtype != common:
+            op = op.astype(common)
+        o = transpose(op, [spec.index(c) for c in letters if c in spec])
         o = o.reshape([o.shape[[c for c in letters if c in spec].index(c)] if c in spec else 1 for c in letters])
         acc = o if acc is None else acc * o
     summed = tuple(i for i, c in enumerate(letters) if c not in out)
     if summed:
         acc = broadcast_to(acc, tuple(dims[c] for c in letters))
-    r = asarray(sum(acc, axis=summed, dtype=common) if summed else acc)
+    r = asarray((sum(acc, axis=summed, dtype=common) if common is not None else sum(acc, axis=summed)) if summed else acc)
     remaining = [c for c in letters if c in out]
     if remaining:
         r = transpose(r, [remaining.index(c) for c in out])
