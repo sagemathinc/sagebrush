@@ -19,6 +19,15 @@ import { answerOnly } from "./answer-only";
 
 interface Found { node: DocNode; parent: DocGroup | null; siblings: DocNode[] }
 
+/** Whether a key is a menu's, not the board's: the focus in an open menu (the account's, File, More), whose keys run
+ * and move among its items; or Enter or Space on a button opening a menu or a dialog, which it presses. A closed
+ * menu's button keeping the focus leaves the other keys the board's: a note clicked then takes its arrows. */
+export function menuKey(e: Event): boolean {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t) return false;
+  if (t.closest('[role="menu"]:not([hidden]), .menu:not([hidden])')) return true;
+  return e instanceof KeyboardEvent && (e.key === "Enter" || e.key === " ") && !!t.closest("[aria-haspopup]");
+}
 export function find(doc: BoardDoc | BoardPage, id: string): Found | null {
   const walk = (list: DocNode[], parent: DocGroup | null): Found | null => {
     for (const n of list) {
@@ -173,7 +182,7 @@ export class Editor {
       if (this.erasing.value) { this.connecting.value = false; this.selecting.value = false; this.drawing.value = false; this.select(null); this.close(); }
     }), effect(() => { if (!this.editing.value) { this.selecting.value = false; this.drawing.value = false; this.erasing.value = false; } }));
     // (Space held: a drag pans, whatever the tool)
-    this.listen(window, "keydown", (e) => { if (e.key === " " && !this.typing() && this.isActive()) this.space = true; });
+    this.listen(window, "keydown", (e) => { if (e.key === " " && !this.typing() && this.isActive() && !menuKey(e)) this.space = true; });
     this.listen(window, "keyup", (e) => { if (e.key === " ") this.space = false; });
   }
   // (the page's events it listens to, and its effects, until destroy())
@@ -758,7 +767,7 @@ export class Editor {
     return JSON.stringify({ "sagebrush-board": 1, nodes, edges, at, ...(pics.size ? { images } : {}) });
   }
   private clip(e: ClipboardEvent, cut: boolean) {
-    if (!this.isActive() || this.inDrawer()) return;
+    if (!this.isActive() || this.inDrawer() || menuKey(e)) return;
     if (!this.on || this.panel || this.typing()) return;
     const text = this.copied();
     if (!text) return;
@@ -767,8 +776,8 @@ export class Editor {
     if (cut) this.deleteSelected();
   }
   private paste(e: ClipboardEvent) {
-    // (as copy and cut: not with the focus, or the text selected, in the drawer)
-    if (!this.isActive() || this.inDrawer()) return;
+    // (as copy and cut: not with the focus, or the text selected, in the drawer, nor in an open menu)
+    if (!this.isActive() || this.inDrawer() || menuKey(e)) return;
     if (!this.on || this.panel || this.typing()) return;
     // a picture (a screenshot, say): a note that is it, in the middle of the view
     const pics = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
@@ -1322,8 +1331,9 @@ export class Editor {
     if (mod && e.key.toLowerCase() === "z") { e.shiftKey ? this.redo() : this.undo(); }
     else if (mod && e.key.toLowerCase() === "y") this.redo();
     // (the rest are the selection's: not with the focus, or the text selected, in the drawer, whose keys they aren't;
-    // undo and redo, above, are the board's wherever the focus is)
-    else if (!this.on || this.inDrawer()) return;
+    // nor a menu's (menuKey: the focus in an open menu, or Enter on its button); undo and redo, above, are the
+    // board's wherever the focus is)
+    else if (!this.on || this.inDrawer() || menuKey(e)) return;
     else if ((e.key === "Delete" || e.key === "Backspace") && this.edgeSel !== null) this.deleteEdge(this.edgeSel);
     else if (e.key === "Enter" && this.edgeSel !== null) this.openEdge(this.edgeSel);
     else if (e.key === "Escape" && this.edgeSel !== null) this.selectEdge(null);

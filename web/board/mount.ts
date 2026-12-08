@@ -52,7 +52,7 @@ import { loadRemotePicture } from "../safe-html";
 import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
-import { Editor, tidy } from "./edit";
+import { Editor, menuKey, tidy } from "./edit";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
 import { boardFromText, toMermaid, toMermaidMarkdown } from "./mermaid";
@@ -1387,8 +1387,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   board.onTitleClick = (id) => { if (!editor.on) board.reveal(id && id !== board.revealedId ? id : null); else if (board.revealedId) board.reveal(null); };
   on(window, "keydown", (e: KeyboardEvent) => {
     if (!mine() || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey || e.altKey) return;
-    // (the drawer's keys are its own: drawer.ts stops them; and with the focus in it, never the tour's, say)
-    if (inDrawer()) return;
+    // (the drawer's keys are its own: drawer.ts stops them; and with the focus in it, never the tour's, say; nor a
+    //  menu's: PageDown or an arrow in the account's menu doesn't turn the page or step the tour)
+    if (inDrawer() || menuKey(e)) return;
     // (items selected in Edit: the arrow keys move them; in Edit, Space held pans)
     if (editor.hasSelection && e.key.startsWith("Arrow")) return;
     if (editor.on && e.key === " ") return;
