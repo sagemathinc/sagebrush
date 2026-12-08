@@ -2108,11 +2108,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (Rename…: the title, renamed where it is, in Edit)
   $("rename").onclick = () => { if (!editor.on) editBtn.click(); $("title").click(); };
   // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys, as on the notebook page; idle while a dialog
-  //  is open over the board, Help or another, whose menu the File menu isn't: the browser's own Open not run either)
+  //  or a panel is open over the board (Help, Account, Open…, Sync and storage…), whose menu the File menu isn't:
+  //  the browser's own Open not run either, blocked as the key comes in, before the dialog's own keys see it)
+  const overBoard = () => !!document.querySelector("dialog[open], .sbfopen, .sbfprev");
+  on(window, "keydown", (e: KeyboardEvent) => { if (fileMenuKey(e) && overBoard()) e.preventDefault(); }, true);
   on(window, "keydown", (e: KeyboardEvent) => {
     const it = fileMenuKey(e);
-    if (!it) return;
-    if (document.querySelector("dialog:modal")) { e.preventDefault(); return; }
+    if (!it || overBoard()) return;
     const b = $("filemenu").querySelector<HTMLButtonElement>(`[data-item="${it}"]`);
     if (!b || b.disabled) return;
     e.preventDefault();
