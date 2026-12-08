@@ -3597,9 +3597,9 @@ const shareDialog = createShareDialog({
     saveNow();
     if (!nbHistory) return null;
     const mod = await loadHistory();
-    const a = await mod.publishedHistory(nbHistory);
     const { cells, mode } = nb.snapshot();
-    const json = JSON.stringify({ format: BUNDLE, version: 1, notebook: { name: docName(), mode, cells }, history: a.envs, blobs: {} });
+    const a = await mod.publishedBundle(nbHistory, { name: docName(), mode, cells });
+    const json = a.json;
     const data = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
     return { path: fileBase() + ".sbreplay", data, versions: a.versions };
   },
