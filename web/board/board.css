@@ -487,6 +487,13 @@
   :where(.sbb, .sbb-layer) .menu .sbb-narrow { display: flex; align-items: center; gap: 16px; }
   .menu .sbb-narrow kbd { margin-left: auto; font: inherit; font-size: 11px; opacity: .7; }
 }
+/* (below 340 px, the narrowest phones, the bar's buttons, Sign in and the gap between them a little closer still: the
+   bar paused and signed out, its widest, fits with some pixels to spare whatever the system's font measures) */
+@media (max-width: 339.98px) {
+  [data-sbb=top] { gap: 2px; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 5px; padding-right: 5px; }
+  [data-sbb=top] .sbacct-in { padding-left: 6px; padding-right: 6px; }
+}
 /* The drawer (drawer.ts): a note's whole content beside the board, its card keeping its size; its left edge resizes
    it.  On a board under 600 px wide, a sheet at the bottom, its top edge resizing it.  The tour's caption and the Edit
    toolbar are centered in the board's clear part beside it, or above the sheet. */
