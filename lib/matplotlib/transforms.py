@@ -89,16 +89,65 @@ class IdentityTransform:
 
 
 class CompositeGenericTransform:
-    """An Axes' transData, data coordinates to the display's: only
-    transData - transData (the IdentityTransform) is in Sagebrush."""
+    """An Axes' transData, data coordinates to the display's (pixels from the figure's lower left corner at the
+    figure's dpi), as matplotlib's for linear axes: the Axes' box (get_position) and its limits as they are now;
+    transData - transData is the IdentityTransform."""
+
+    def __init__(self, ax=None, inverse=False):
+        self._ax, self._inverse = ax, inverse
 
     def __sub__(self, other):
         if other is self:
             return IdentityTransform()
         raise NotImplementedError("subtracting another transform from transData is not in Sagebrush yet")
 
+    def _affine(self):
+        """(sx, tx, sy, ty): display = s * data + t on each axis"""
+        ax = self._ax
+        if ax is None:
+            raise NotImplementedError("transData.transform (display coordinates) is not in Sagebrush yet")
+        if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
+            raise NotImplementedError("transData.transform on a %s axis is not in Sagebrush yet"
+                                      % ("log" if "log" in (ax.get_xscale(), ax.get_yscale()) else "nonlinear"))
+        fig = ax.figure
+        w, h = fig.get_size_inches()
+        w, h = w * fig.dpi, h * fig.dpi
+        (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+        drawn = ax.__dict__.get("_drawn_box")
+        if drawn is not None:
+            # (while the figure is drawn: the box Sagebrush drew the Axes in (SVG units, 100 an inch, y down), so a
+            # text placed in display coordinates lands where the Axes' data is drawn)
+            k = fig.dpi / 100.0
+            bx0, by1 = drawn[0] * k, h - drawn[1] * k
+            bw, bh = drawn[2] * k, drawn[3] * k
+        else:
+            b = ax.get_position()
+            bx0, bw, bh = b.x0 * w, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h
+            by1 = b.y1 * h
+        sx, sy = bw / (x1 - x0), bh / (y1 - y0)
+        return sx, bx0 - sx * x0, sy, (by1 - bh) - sy * y0
+
     def transform(self, values):
-        raise NotImplementedError("transData.transform (display coordinates) is not in Sagebrush yet")
+        import numpy as np
+        a = np.asarray(values, dtype=float)
+        pts = a.reshape(-1, 2)
+        sx, tx, sy, ty = self._affine()
+        if self._inverse:
+            out = np.column_stack(((pts[:, 0] - tx) / sx, (pts[:, 1] - ty) / sy))
+        else:
+            out = np.column_stack((sx * pts[:, 0] + tx, sy * pts[:, 1] + ty))
+        return out.reshape(a.shape)
+
+    def transform_point(self, point):
+        return self.transform(point)
+
+    def transform_path(self, path):
+        from matplotlib.path import Path
+        return Path(self.transform(path.vertices), path.codes)
+
+    def inverted(self):
+        """Display coordinates back to data coordinates."""
+        return CompositeGenericTransform(self._ax, not self._inverse)
 
 
 try:
