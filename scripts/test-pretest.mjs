@@ -6,7 +6,7 @@
 // tested without GCP or SSH.
 //   node scripts/test-pretest.mjs
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,7 +116,8 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
     // (the detail: the last line only, controls and escapes stripped, credential-shaped text redacted, at most 2 KB)
     const tok = "ghp_" + "A".repeat(36), hex = "f".repeat(40);
     const d = W.redact(`first line\n\x1b[31mfatal:\x07 unable to access 'https://user:pw@github.com/x/' token=abc Authorization: Bearer xyz ${tok} ${hex}\x85end\n\n`);
-    ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted] [redacted] [redacted] end",
+    // (an Authorization header's whole value goes, to the line's end, whatever its scheme: Codex on #6334)
+    ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted]",
       `the detail is the last line, stripped and redacted (${d})`);
     // (a compound name hides nothing: api_key=, client_secret=, x_token=, PASSWORD= with a short value (sec2, sync-client))
     const cd = W.redact("fatal: api_key=sk-short1 client_secret=abc x_token=t1 DB_PASSWORD=pw");
@@ -334,7 +335,8 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   t = 0;
   const vm3 = fakeVm({ check: () => { t = 121 * 60_000; return false; } });
   const r3 = await C.runShard(vm3, { ...base, deadline: 120 * 60_000 }, now);
-  ok(r3.attempts.length === 2 && r3.attempts[1].why === "run_budget" && r3.attempts[1].vm_seconds === 0 && vm3.calls.filter((c) => c[0] === "create").length === 1,
+  // (the rules check that answers only past the budget is the budget's now: the attempt ends run_budget, none follows)
+  ok(r3.final.why === "run_budget" && vm3.calls.filter((c) => c[0] === "create").length === 1,
     "an attempt that failed past the budget isn't retried: no second VM");
   // (capacity's backoff stops at the budget)
   t = 0;
@@ -398,6 +400,199 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   ok(v6.calls.find((c) => c[0] === "exec")[3].timeoutMs === 120 * 60_000, "a start in the future isn't believed: the budget counts from the shards' start");
   ok(/started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8")) && /started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")),
     "both a PR's and a train's measurement pass the run's start to the budget");
+}
+
+// ---- #6070's fix-forward (@sagebrush's ruling on its final Codex round): cleanup at the deadline, no insert past it,
+// a budget on a clock that doesn't step, and a listing that can't be read is never "no VMs"
+{
+  let t = 0;
+  const now = () => t;
+  const D = 120 * 60_000;
+  const never = new Promise(() => {});
+  // (a VM that never gets ready: the wait ends at the budget, and the VM is cleaned up then)
+  const slept = [];
+  const v1 = fakeVm({});
+  v1.create = async ({ run, shard }) => { v1.calls.push(["create", run, shard]); v1.live.add(`pretest-w-${run}-${shard}`); return { name: `pretest-w-${run}-${shard}`, ready: never }; };
+  t = D - 1000;
+  const r1 = await Promise.race([C.runShard(v1, { ...base, deadline: D }, now, async (ms) => { slept.push(ms); t += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+  ok(r1.final.why === "run_budget" && slept[0] === 1000 && !v1.calls.some((c) => c[0] === "check") && v1.live.size === 0, `a readiness still pending at the budget's end: waited 1000 ms (the budget left), then infra run_budget and the VM destroyed (${slept})`);
+  // (a fetch that never answers: the same)
+  t = 0;
+  // (the test's sleep moves the clock only once the fetch is under way, so the earlier readiness wait stays at its time)
+  let fetching = false;
+  const v2 = fakeVm({ exec: () => { t = D - 500; return { code: 0 }; }, fetch: () => { fetching = true; return never; } });
+  const r2 = await Promise.race([C.runShard(v2, { ...base, deadline: D }, now, async (ms) => { if (fetching) t += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+  ok(r2.final.why === "run_budget" && v2.live.size === 0, "a fetch still pending at the budget's end: infra run_budget, the VM destroyed then");
+  // (untilDeadline on the real timer: p's value when it's first, and the timer cleared)
+  ok((await C.untilDeadline(Promise.resolve(7), Date.now() + 60_000, Date.now)) === 7, "untilDeadline: a value that comes first is returned");
+  ok((await C.untilDeadline(never, Date.now() + 30, Date.now)) === C.LATE, "untilDeadline: past the deadline, LATE");
+  ok((await C.untilDeadline(never, Date.now() - 1, Date.now)) === C.LATE, "untilDeadline: a deadline already past is LATE at once");
+  ok((await C.untilDeadline(Promise.resolve(3), Infinity, Date.now)) === 3, "untilDeadline: no deadline, no wait");
+  // (the steady clock: a wall clock stepped back 10 minutes doesn't move it)
+  let wall = 1_000_000, mono = 0;
+  const st = C.steadyClock(() => wall, () => mono);
+  mono += 60 * 60_000; wall += 60 * 60_000 - 10 * 60_000;
+  ok(st() === 1_000_000 + 60 * 60_000, `the budget's clock follows the monotonic clock, not a wall clock stepped back (${st() - 1_000_000})`);
+  ok(/C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service measures on the steady clock");
+  let seenNow = 1;
+  C.makeVm({ pretestVm: (o) => { seenNow = o.now; return {}; } }, { ledger: "/x/l.jsonl" });
+  ok(seenNow === undefined, "the VM layer keeps the wall clock (the ledger's day and spend); its deadline check is the caller's expired(), on the budget's clock (Codex on #6305)");
+  {
+    // (Codex on #6305: a fractional time left is passed to the worker as whole milliseconds)
+    let tf = 0;
+    const vF = fakeVm({ check: () => { tf = 120 * 60_000 - 700.25; return true; }, fetch: () => greenResult });
+    await C.runShard(vF, { ...base, shard: { ...shard, minutes: 200 }, deadline: 120 * 60_000 }, () => tf);
+    const exF = vF.calls.find((c) => c[0] === "exec");
+    ok(exF && Number.isInteger(exF[3].timeoutMs) && exF[3].timeoutMs === 700, `a fractional budget left is passed as whole milliseconds (${exF?.[3]?.timeoutMs})`);
+    // (Codex backlog on #6305: a rules check still pending at the budget's end: cleanup then)
+    let tc = 120 * 60_000 - 1000;
+    // (the test's sleep moves the clock only once the check is under way, so the readiness wait before it isn't what ends it)
+    let checking = false;
+    const vC = fakeVm({ check: () => { checking = true; return new Promise(() => {}); } });
+    const rC = await Promise.race([C.runShard(vC, { ...base, deadline: 120 * 60_000 }, () => tc, async (ms) => { if (checking) tc += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+    ok(rC.attempts?.[0]?.why === "run_budget" && rC.final.why === "run_budget" && vC.live.size === 0, `a rules check still pending at the budget's end: that attempt is infra run_budget (not check_rules), the VM destroyed then (${rC.attempts?.[0]?.why})`);
+  }
+  ok(/budgetNow: a\.budgetNow/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "a train's budget runs on the budget clock too");
+  ok(Number.isInteger(C.steadyNow()) && Number.isInteger(C.steadyClock(() => 1000, () => 0.75)()), "the budget's clock is whole milliseconds (Codex on #6305: fractional times broke run ids and timeouts)");
+  // (Codex on #6305: the budget on budgetNow, run ids and times on the wall clock: a wall clock stepped forward before the
+  //  run neither shortens the budget nor changes the run id's form)
+  {
+    let wall = 1_796_700_000_000, steady = 5_000_000;
+    const vS = fakeVm({ fetch: () => greenResult });
+    const bigS = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+    await C.measurePr(vS, { pr: 7, master: M, head: H, tree: T, shards: [bigS], repo: C.REPO, long: false, run: "7-r", started: wall - 4 * 60_000, budgetNow: () => steady }, () => wall);
+    ok(vS.calls.find((c) => c[0] === "exec")[3].timeoutMs === 116 * 60_000, "the budget's origin carries over to the budget clock: 4 wall minutes spent leave 116");
+    // (Codex on #6305, final round: 12 minutes of preflight, the wall clock stepped back 10 minutes before the shards:
+    //  with the start read on the budget's clock, the worker gets 108 minutes, as the deadline is 120 from the start)
+    {
+      const vB = fakeVm({ fetch: () => greenResult });
+      const w0 = 1_796_700_000_000;
+      await C.measurePr(vB, { pr: 7, master: M, head: H, tree: T, shards: [bigS], repo: C.REPO, long: false, run: "7-s", started: w0, budgetNow: () => 5_000_000 + 12 * 60_000, budgetStart: 5_000_000 }, () => w0 + 2 * 60_000);
+      ok(vB.calls.find((c) => c[0] === "exec")[3].timeoutMs === 108 * 60_000, `a wall-clock step during preflight doesn't move the deadline: 108 minutes left after 12 (${vB.calls.find((c) => c[0] === "exec")[3].timeoutMs / 60_000})`);
+      ok(/budgetStart: a\.budgetStart/.test(readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8")) && /budgetStart: a\.budgetStart/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "... the start on the budget's clock passed on by main and the train path");
+    }
+    ok(/budgetNow: C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")) && /console\.log, Date\.now,/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service: wall clock for main (run ids, busy-since), steady clock only for the budget");
+  }
+}
+
+// ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  ok(C.EXCLUDE.includes("nightly-red"), "nightly-red is never planned (GitHub runs it only on the schedule after ci failed)");
+  // (T4: every line of a tail is redacted, not only the last)
+  const raw = ["--- web-sync {'part': 1}: test", "fetch https://user:pass@h.example/x", "TOKEN=abc123 api_key=zzz", "Authorization: Bearer abc.def",
+    "blob " + "A".repeat(48), "the last line"];
+  const t = W.boundTail(raw);
+  const joined = t.join("\n");
+  ok(!/user:pass|abc123|zzz|Bearer abc|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/.test(joined) && /\[redacted\]@/.test(joined) && t.at(-1) === "the last line", `every line of a tail is redacted (${JSON.stringify(t).slice(0, 160)})`);
+  ok(W.redact("first TOKEN=x\nlast token=y") === "last token=[redacted]", "redact keeps its one-line form (the last line), on the shared rules");
+  // (T1 bounds: 40 lines, 2 KB per job (oldest dropped), 8 jobs, 16 KB in all)
+  const many = Array.from({ length: 100 }, (_, i) => `line ${i} ` + "x ".repeat(45));
+  const b = W.boundTail(many);
+  ok(b.length <= 40 && Buffer.byteLength(b.join("\n")) <= 2048 && b.at(-1).startsWith("line 99"), `a tail keeps its newest lines within 40 and 2 KB (${b.length} lines)`);
+  // (the kept runs, as TAILER writes them, under their units: at most 8, each its own)
+  const kept = Array.from({ length: 12 }, (_, k) => ({ name: `j${k}`, index: 0, lines: [`out ${k}`, `error ${k}`] }));
+  const acc = W.addTails({}, kept, Array.from({ length: 12 }, (_, k) => `j${k}`));
+  ok(Object.keys(acc).length === 8 && acc.j0.at(-1) === "error 0" && acc.j7.at(-1) === "error 7", `tails for at most 8 failing jobs, each its own (${Object.keys(acc).length})`);
+  const acc2 = W.addTails({}, [{ name: "b", index: 0, lines: ["bad b"] }, { name: "b", index: 2, lines: ["bad b2"] }], ["a", "b.0", "b.1+"]);
+  ok(acc2["b.0"].at(-1) === "bad b" && acc2["b.1+"].at(-1) === "bad b2" && !("a" in acc2), "each combination's tail goes to its own unit (i, or the i+ it falls under)");
+  // (Codex #8: Digest, JSON-quoted keys and authorization values are redacted)
+  for (const [what, l, leak] of [["a Digest header", 'Authorization: Digest username="u", response="0123456789abcdef0123456789abcdef"', "0123456789abcdef"],
+    ["a JSON api key", '{"api_key": "sk-live-123", "x": 1}', "sk-live-123"], ["a JSON authorization", '{"authorization": "Basic dXNlcjpwYXNz"}', "dXNlcjpwYXNz"],
+    ["a single-quoted secret", "{'client_secret': 'shh-123'}", "shh-123"],
+    ["an escaped quote in a JSON value (Codex r2)", '{"api_key": "abc\\"SUFFIX-LEAK", "x": 1}', "SUFFIX-LEAK"],
+    ["an unterminated JSON value", '{"api_key": "abc SUFFIX-LEAK', "SUFFIX-LEAK"]]) {
+    const r = W.redactLine(l);
+    ok(!r.includes(leak), `${what} is redacted (${r})`);
+  }
+  // (Codex #3/#4: TAILER, for real: each failing job's own lines by the markers, a skipped job's nothing, the summary not)
+  {
+    const dT = mkdtempSync(join(tmpdir(), "pretest-tailer-"));
+    try {
+      const script = join(dT, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start a 0'); print('A_SKIPPED'); print('::ci-local-job:: end a 0 ok')",
+        "print('::ci-local-job:: start b 0'); print('BAD_MARKER'); print('::ci-local-job:: end b 0 fail')",
+        "print('::ci-local-job:: start c 0'); print('PASS_MARKER'); print('::ci-local-job:: end c 0 ok')",
+        "print('::ci-local-job:: start d 1'); [print('noise', i) for i in range(100)]; print('FAILURE_MARKER'); print('::ci-local-job:: end d 1 fail')",
+        "print('SUMMARY 1'); print('SUMMARY 2')", "import sys; sys.exit(3)", ""].join("\n"));
+      const out = join(dT, "tails.json");
+      const r = spawnSync("python3", ["-I", "-c", W.TAILER, out, "40", "8", "python3", script], { encoding: "utf8" });
+      const k = JSON.parse(readFileSync(out, "utf8"));
+      ok(r.status === 3 && r.stdout.includes("BAD_MARKER") && r.stdout.includes("SUMMARY 2"), "TAILER passes the output straight through and keeps the command's exit code (oneshot's lanes still see it)");
+      ok(k.length === 2 && k[0].name === "b" && JSON.stringify(k[0].lines) === '["BAD_MARKER"]' && k[1].name === "d" && k[1].index === 1 && k[1].lines.length === 40 && k[1].lines.at(-1) === "FAILURE_MARKER" && !JSON.stringify(k).includes("SUMMARY") && !JSON.stringify(k).includes("PASS_MARKER"),
+        `TAILER keeps only failing runs' own lines, the last 40, never another job's or the summary (${JSON.stringify(k).slice(0, 140)})`);
+    // (Codex r2: output with no newline before the end marker stays the job's; a huge line streams in pieces within a memory cap)
+    {
+      const s2 = join(dT, "nonl.py");
+      writeFileSync(s2, ["import sys", "print('::ci-local-job:: start b 0')", "sys.stdout.write('FAILURE_MARKER'); sys.stdout.flush()", "print('::ci-local-job:: end b 0 fail')", ""].join("\n"));
+      const o2 = join(dT, "t2.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, o2, "40", "8", "python3", s2], { encoding: "utf8" });
+      const k2 = JSON.parse(readFileSync(o2, "utf8"));
+      ok(k2.length === 1 && JSON.stringify(k2[0].lines) === '["FAILURE_MARKER"]', `output with no newline before the end marker is kept as the job's (${JSON.stringify(k2)})`);
+      ok((statSync(o2).mode & 0o777) === 0o600, "the tailer's file is 0600 (its lines aren't redacted yet)");
+      const s3 = join(dT, "huge.py");
+      writeFileSync(s3, ["import sys", "print('::ci-local-job:: start c 0')", "chunk = 'x' * (1 << 20)", "for _ in range(256): sys.stdout.write(chunk)", "sys.stdout.write('\\n'); print('::ci-local-job:: end c 0 ok')", ""].join("\n"));
+      const o3 = join(dT, "t3.json");
+      const r3 = spawnSync("bash", ["-c", `ulimit -v 200000; exec python3 -I -c "$1" "${o3}" 40 8 python3 "${s3}" > /dev/null`, "x", W.TAILER], { encoding: "utf8" });
+      ok(r3.status === 0 && existsSync(o3), `a 256 MB line passes through under a 200 MB address-space cap, the command's exit kept (${r3.status} ${String(r3.stderr).slice(-120)})`);
+    }
+    } finally { rmSync(dT, { recursive: true, force: true }); }
+  }
+  // (T2: the controller believes tails only in shape, re-redacts, drops all on anything off)
+  const sh = { jobs: ["a", "b.0"], runs: { a: 1, "b.0": 1 } };
+  ok(JSON.stringify(C.readTails({ a: ["x token=1"] }, sh)) === JSON.stringify({ a: ["x token=[redacted]"] }), "the controller re-redacts each tail line");
+  ok(C.readTails({ a: ["Z".repeat(3000)] }, sh) === null, "a tail over 2 KB as sent is dropped, even if redaction would shrink it");
+  ok(C.readTails({ a: ["x"] }, sh, new Set(["b.0"])) === null, "a tail for a unit that passed is dropped");
+  for (const [what, v] of [["a foreign unit", { zz: ["x"] }], ["a non-array", { a: "x" }], ["a non-string line", { a: [1] }], ["too many lines", { a: Array(41).fill("x") }], ["an array", [["x"]]], ["over 2 KB", { a: ["y ".repeat(1500)] }]]) {
+    ok(C.readTails(v, sh) === null, `tails with ${what} are dropped whole`);
+  }
+  // (heartbeat: integers only, at most 10 samples)
+  const hb = (o) => Buffer.from(JSON.stringify(o));
+  const good = { v: 1, min_avail_kb: 100, samples: [{ t: 1, avail_kb: 100, total_kb: 16000000, load100: 350, up_s: 60 }] };
+  ok(JSON.stringify(C.readHeartbeat(hb(good))) === JSON.stringify({ min_avail_kb: 100, samples: good.samples }), "a heartbeat in its closed form is read");
+  for (const [what, v] of [["a float", { ...good, min_avail_kb: 1.5 }], ["a string field", { ...good, samples: [{ ...good.samples[0], t: "1" }] }], ["11 samples", { ...good, samples: Array(11).fill(good.samples[0]) }], ["no version", { ...good, v: 2 }]]) {
+    ok(C.readHeartbeat(hb(v)) === null, `a heartbeat with ${what} is dropped`);
+  }
+  ok(C.readHeartbeat(Buffer.from("not json")) === null && C.readHeartbeat(null) === null, "an unreadable heartbeat is none");
+  ok(JSON.stringify(Object.keys(C.readHeartbeat(hb({ ...good, samples: [{ ...good.samples[0], extra: "x" }] })).samples[0])) === JSON.stringify(["t", "avail_kb", "total_kb", "load100", "up_s"]), "a sample's other fields are dropped");
+  // (an exec that dies: the heartbeat fetched once, bounded, the type kept; the VM destroyed after; both in runs.jsonl only)
+  let t2 = 0;
+  const fetched = [];
+  const vH = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: (name, file) => { fetched.push(file); return file === "heartbeat.json" ? hb(good) : null; } });
+  const lineH = await C.measurePr(vH, { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => t2);
+  const rec = C.recorded(lineH);
+  ok(fetched.filter((f) => f === "heartbeat.json").length === 2 && rec.worker_diag?.[0]?.heartbeat?.min_avail_kb === 100 && vH.live.size === 0, `an exec death fetches the heartbeat (each attempt), records it, and the VM is destroyed (${JSON.stringify(rec.worker_diag?.[0]).slice(0, 120)})`);
+  ok(!("worker_diag" in lineH) && !JSON.stringify(lineH).includes("min_avail_kb"), "the line itself (what a check may post) carries no diagnostics");
+  // (a heartbeat fetch that never answers ends within its bound, the VM destroyed)
+  let t3 = 0;
+  // (the test's clock moves only while the heartbeat is being fetched, by what each wait asks for)
+  let fetchingHb = false;
+  const waits = [];
+  const vN = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: () => { fetchingHb = true; return new Promise(() => {}); } });
+  const rN = await Promise.race([C.runShard(vN, { ...base, deadline: 10 * 3600_000 }, () => t3, async (ms) => { if (fetchingHb) { waits.push(ms); t3 += Math.min(ms, C.HEARTBEAT_FETCH_MS); } }), new Promise((r) => setTimeout(() => r(null), 5000))]);
+  ok(rN && rN.final.why === "exec" && vN.live.size === 0 && waits.includes(C.HEARTBEAT_FETCH_MS), `a heartbeat fetch that never answers is given up after its 20 s bound; the VM is destroyed (${rN?.final?.why}, waits ${waits.slice(0, 3)})`);
+  // (Codex on #6334 #5: a worker killed (no result) has its heartbeat read too; #6: none is fetched past the budget)
+  {
+    const fetchedK = [];
+    const vK = fakeVm({ exec: () => ({ code: 137 }), fetch: (name, file) => { fetchedK.push(file); return file === "heartbeat.json" ? hb(good) : null; } });
+    const lK = await C.measurePr(vK, { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => 0);
+    ok(fetchedK.includes("heartbeat.json") && JSON.stringify(C.recorded(lK).worker_diag ?? []).includes("min_avail_kb"), "a worker killed without a result: its heartbeat is read and recorded");
+    let tD = 0;
+    const fetchedD = [];
+    const vD = fakeVm({ exec: () => { tD = 101; return { code: null, timedOut: false }; }, fetch: (name, file) => { fetchedD.push(file); return null; } });
+    await C.runShard(vD, { ...base, deadline: 100 }, () => tD);
+    ok(!fetchedD.includes("heartbeat.json") && vD.live.size === 0, `no heartbeat fetch is started past the budget; the VM is destroyed (${fetchedD})`);
+  }
+  // (the sampler: closed form, written as it runs, gone with its parent)
+  const dH = mkdtempSync(join(tmpdir(), "pretest-hb-"));
+  try {
+    const path = join(dH, "heartbeat.json");
+    const h = W.startHeartbeat(path, { every: 100, keep: 3 });
+    await new Promise((r) => setTimeout(r, 700));
+    h.stop();
+    const got = C.readHeartbeat(readFileSync(path));
+    ok(got && got.samples.length >= 1 && got.samples.length <= 3 && got.min_avail_kb > 0, `the sampler writes closed-form heartbeats, at most keep of them (${got?.samples.length})`);
+  } finally { rmSync(dH, { recursive: true, force: true }); }
 }
 
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
@@ -782,7 +977,7 @@ try {
   for (const bad of ["projects/debian-cloud/global/images/family/debian-12", "global/images/family/pretest-img", "global/images/pretest-base-20261204", "projects/sagebrush-pretest/global/images/pretest-img-x", "global/images/pretest-img-x/../../debian", "global/images/pretest-img-", "global/images/pretest-img-X", "https://compute.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12", undefined, ""])
     ok(!ownImage(bad), `refused: ${bad}`);
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/vm.mjs"), "utf8");
-  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body)');
+  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body');
   ok(at > 0 && post > at, "create checks the very sourceImage it sends, before the insert");
 }
 
@@ -822,7 +1017,7 @@ try {
     const logs = [];
     const api = async (method, path) => {
       if (method === "GET" && path.startsWith("/global/images")) return images ?? { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
-      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: [] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: {} } };
       if (method === "POST" && path.endsWith("/instances")) return insert();
       if (method === "DELETE") return { status: 404, json: {} };
       return { status: 404, json: {} };
@@ -848,6 +1043,81 @@ try {
     ok(rights === "rights: insert pretest-w-7-x-0: 403: forbidden; compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 403 (rights) names the permission and the resource (${rights})`);
     for (const out of [img, exists, cap, rights]) ok(!out.includes("LEAK") && !out.includes("ya29"), `(no part of the message's credential: ${out.slice(0, 40)})`);
   } finally { rmSync(d5, { recursive: true, force: true }); }
+}
+
+// ---- vm.mjs: a listing whose 200 body couldn't be read is an error; no insert at or past the run's budget end
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-vmb-"));
+  try {
+    const bodyless = pretestVm({ api: async () => ({ status: 200, json: null }), spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d7, "k"), ledger: join(d7, "l.jsonl") });
+    let threw = "";
+    try { await bodyless.live(); } catch (e) { threw = e.message; }
+    ok(/unreadable body/.test(threw), `a list 200 whose body couldn't be read throws, never "no VMs" (${threw})`);
+    let t = 0;
+    const inserts = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: {} } };
+      if (method === "POST" && path.endsWith("/instances")) { inserts.push(path); t = 7205_000; return { status: 503, json: { error: { code: 503, errors: [{ reason: "resourceNotReady" }] } } }; }
+      return { status: 404, json: {} };
+    };
+    const keygen2 = (cmd, args) => { const f = args[args.indexOf("-f") + 1]; writeFileSync(f, "k"); writeFileSync(f + ".pub", "ssh-ed25519 AAAA test"); const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); setImmediate(() => c.emit("close", 0)); return c; };
+    const vm = pretestVm({ api, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k2"), ledger: join(d7, "l2.jsonl"), zones: ["us-central1-a", "us-central1-b"], types: ["n2d-standard-4"] });
+    t = 7199_000;
+    let code = "";
+    try { await vm.create({ run: "7-x", shard: "0", expired: () => t >= 7200_000 }); } catch (e) { code = e.code; }
+    ok(inserts.length === 1 && code === "run_budget", `an insert refused past the budget's end gets no second insert in another zone (${inserts.length} inserts, ${code})`);
+    // (Codex on #6305: a token refresh that ends past the deadline sends no insert: the check comes after the API is warm)
+    const ins2 = [];
+    const api2 = async (method, path) => { if (method === "POST") ins2.push(path); return api(method, path); };
+    api2.warm = async () => { t = 7200_003; };
+    const vm2 = pretestVm({ api: api2, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k3"), ledger: join(d7, "l3.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    t = 7199_000;
+    let code2 = "";
+    try { await vm2.create({ run: "7-y", shard: "0", expired: () => t >= 7200_000 }); } catch (e) { code2 = e.code; }
+    ok(ins2.length === 0 && code2 === "run_budget", `a credentials refresh that ends past the budget: no insert (${ins2.length}, ${code2})`);
+    // (Codex on #6305, final round: the token fresh at warm(), due again at the insert's own call, its refresh ending
+    //  past the deadline: no POST, run_budget. Through the real computeApi, over a fake fetch)
+    {
+      const { computeApi } = await import("../ci/pretest/vm.mjs");
+      let tokT = 0, tokens = 0, posts = 0;
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        const path = new URL(url).pathname + new URL(url).search;
+        if (init.method === "POST") { posts++; return new Response(JSON.stringify({ error: { code: 503, errors: [{ reason: "resourceNotReady" }] } }), { status: 503 }); }
+        if (path.includes("/global/images")) return new Response(JSON.stringify({ items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] }), { status: 200 });
+        if (path.includes("/aggregated/instances")) return new Response(JSON.stringify({ items: {} }), { status: 200 });
+        return new Response("{}", { status: 404 });
+      };
+      try {
+        // (the first token at the start; the second, fetched at the insert's call, finishes past the deadline)
+        const capi = computeApi({ project: "p", now: () => tokT, token: async () => { if (tokens++ === 1) t = 7200_001; return "x"; } });
+        const vm3 = pretestVm({ api: capi, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k5"), ledger: join(d7, "l5.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+        t = 7199_000;
+        let code3 = "";
+        // (expired is asked after warm(); the token's age passes 30 minutes right then, before the POST's own check)
+        try { await vm3.create({ run: "7-z", shard: "0", expired: () => { tokT += 31 * 60_000; return t >= 7200_000; } }); } catch (e) { code3 = e.code; }
+        ok(posts === 0 && code3 === "run_budget", `a token due again at the insert's own call, its refresh ending past the budget: no POST (${posts}, ${code3})`);
+      } finally { globalThis.fetch = realFetch; }
+    }
+    // (Codex on #6305, final round: a token refresh that never settles is under the API's watchdog: an "api" error)
+    {
+      const hung = async (method, path) => api(method, path);
+      hung.warm = () => new Promise(() => {});
+      const vm4 = pretestVm({ api: hung, apiMs: 40, spawn: keygen2, now: () => 0, sleep: async () => {}, tmp: join(d7, "k6"), ledger: join(d7, "l6.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+      const t4 = Date.now();
+      let code4 = "";
+      const r4 = await Promise.race([vm4.create({ run: "7-w", shard: "0" }).then(() => "created", (e) => { code4 = e.code; return "threw"; }), new Promise((r) => setTimeout(() => r("pending"), 2000))]);
+      ok(r4 === "threw" && code4 === "api" && Date.now() - t4 < 1000, `a token refresh that hangs is an api error within the watchdog (${r4}, ${code4}, ${Date.now() - t4} ms)`);
+    }
+    // (Codex on #6305: listings that don't prove a VM gone: an array body, zones unreachable, items not a map)
+    for (const [what, json] of [["an array body", []], ["unreachable zones", { items: {}, unreachables: ["zones/us-central1-a"] }], ["items as an array", { items: [] }]]) {
+      const v = pretestVm({ api: async () => ({ status: 200, json }), spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d7, "k4"), ledger: join(d7, "l4.jsonl") });
+      let e4 = "";
+      try { await v.live(); } catch (e) { e4 = e.message; }
+      ok(/^api: list 200/.test(e4), `a listing with ${what} throws, never "no VMs" (${e4})`);
+    }
+  } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 
 // ---- live(): every pretest-w-* instance with its labels and creation time (the service's reap reads both)
@@ -1195,7 +1465,12 @@ try {
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
+    // (a failing job's tail comes back with the result, its lines redacted)
+    const { r: tl } = go({ PRETEST_BUILD_FAIL: "1" }, "other", []);
+    ok(tl.job_tails === undefined, "a passing job has no tail");
     const { r: n9 } = go({}, "node-tests.0", []);
+    ok(!readdirSync(d9).some((f) => f.endsWith(".ci-local-tails.json")), "the tailer's unredacted file is removed as soon as worker-run reads it");
+    ok(n9.job_tails && Array.isArray(n9.job_tails["node-tests.0"]) && n9.job_tails["node-tests.0"].some((l) => l.startsWith("--- node-tests")), `a failing job's tail comes back under its unit, from its own section (${JSON.stringify(n9.job_tails).slice(0, 120)})`);
     ok(!("engine" in n9) && n9.jobs.length === 1 && n9.jobs[0].ok === false, "without --engine-build, no build: the pinned engine (its test fails here)");
   } finally {
     rmSync(d9, { recursive: true, force: true });
