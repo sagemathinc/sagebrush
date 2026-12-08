@@ -39,7 +39,9 @@ export function menuKey(e: Event): boolean {
 export function controlKey(e: KeyboardEvent): boolean {
   const t = e.target instanceof Element ? e.target : null;
   if (!t || (e.key !== "Enter" && e.key !== " ") || e.altKey || e.ctrlKey || e.metaKey) return false;
-  return !!t.closest('button, a[href], select, summary, [role="button"], [role="menuitem"]') && !!t.closest('[role="dialog"], dialog, [role="menu"], .menu');
+  // (Space presses buttons and the like, never a link)
+  const pressed = e.key === " " ? 'button, select, summary, [role="button"], [role="menuitem"]' : 'button, a[href], select, summary, [role="button"], [role="menuitem"]';
+  return !!t.closest(pressed) && !!t.closest('[role="dialog"], dialog, [role="menu"], .menu');
 }
 export function find(doc: BoardDoc | BoardPage, id: string): Found | null {
   const walk = (list: DocNode[], parent: DocGroup | null): Found | null => {

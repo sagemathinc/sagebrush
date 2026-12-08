@@ -291,6 +291,26 @@ try {
   await ev(`(document.querySelector('#board [data-sbb="findq"]').focus(), 1)`);
   await press("Escape", "Escape", 27);
   await until(`document.querySelector('#board [data-sbb="find"]').hidden`, 2000);
+  // (File opened first, then Find: Escape in Find closes Find, File stays open, as before)
+  await ev(`document.querySelector('#board [data-sbb="filebtn"]').focus()`);
+  await enter();
+  await until(`!document.querySelector('#board [data-sbb="filemenu"]').hidden`, 2000);
+  await key("f", "KeyF", 70, 2);
+  await until(`!document.querySelector('#board [data-sbb="find"]').hidden`, 2000);
+  await ev(`(document.querySelector('#board [data-sbb="findq"]').focus(), 1)`);
+  await press("Escape", "Escape", 27);
+  check(await until(`document.querySelector('#board [data-sbb="find"]').hidden`, 2000) && await ev(`!document.querySelector('#board [data-sbb="filemenu"]').hidden`), "…File open first, then Find: Escape in Find closes Find, File stays open", await ev(`[document.querySelector('#board [data-sbb="find"]').hidden, document.querySelector('#board [data-sbb="filemenu"]').hidden]`));
+  await ev(`(document.querySelector('#board [data-sbb="filemenu"]').hidden = true, 1)`);
+  // (Account opened first, then Find: Escape in Find closes Find, the focus not taken to Account's button)
+  await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+  await until(`document.activeElement?.textContent === "Account…"`, 2000);
+  await ev(`(document.querySelector('#board [data-sbb="filebtn"]').focus(), 1)`);
+  await key("f", "KeyF", 70, 2);
+  await until(`!document.querySelector('#board [data-sbb="find"]').hidden`, 2000);
+  await ev(`(document.querySelector('#board [data-sbb="findq"]').focus(), 1)`);
+  await press("Escape", "Escape", 27);
+  check(await until(`document.querySelector('#board [data-sbb="find"]').hidden`, 2000) && await ev(`!document.activeElement?.classList.contains("sbacct-btn")`), "…Account open first, then Find: Escape in Find closes Find", await ev(`[document.querySelector('#board [data-sbb="find"]').hidden, document.activeElement?.className]`));
+  await ev(`(document.querySelector(${J(B + " .sbacct-menu")}) && (document.querySelector(${J(B + " .sbacct-menu")}).hidden = true), 1)`);
   // (a note's drawer open: Escape in the account's menu closes the menu, the drawer stays)
   await clickK1();
   await ev(`(document.querySelector('#board [data-sbb="filebtn"]').focus(), 1)`);
@@ -311,6 +331,12 @@ try {
   await key(" ", "Space", 32, 0, " ");
   check(await until(`!!document.querySelector("#board [data-sbb=helpdlg]")?.open`, 3000) && await ev(`window.sagebrush.board.snapshot().page === ${p0}`), "…View: Space on the focused ? opens Help, the page stays", await ev(`[window.sagebrush.board.snapshot().page, !!document.querySelector("#board [data-sbb=helpdlg]")?.open]`));
   await press("Escape", "Escape", 27);
+  await sleep(200);
+  // (View, page 1 of 2: Space on the focused home link turns the page, as before: Space doesn't press a link)
+  const p1 = await ev(`window.sagebrush.board.snapshot().page`);
+  await ev(`document.querySelector('#board [data-sbb="home"]').addEventListener("click", (e) => { window.__homeClicks = (window.__homeClicks || 0) + 1; e.preventDefault(); }), document.querySelector('#board [data-sbb="home"]').focus()`);
+  await key(" ", "Space", 32, 0, " ");
+  check(await until(`window.sagebrush.board.snapshot().page !== ${J(p1)}`, 3000) && await ev(`!window.__homeClicks`), "…View: Space on the focused home link turns the page, the link not followed", await ev(`[window.sagebrush.board.snapshot().page, window.__homeClicks]`));
   mode = "none";
   check(await load(base + "board/"), "the board page, a 404: loaded");
   check(await ev(`!(${shown(B)})`), "the board page, a 404: nothing");

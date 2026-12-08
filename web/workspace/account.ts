@@ -220,7 +220,8 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       //  further (a board's selection stays); the arrows, Home and End move among its items)
       const key = (e: KeyboardEvent) => {
         const here = slot.contains(document.activeElement);
-        if (e.key === "Escape") { close(); btn.focus(); if (here) { e.preventDefault(); e.stopPropagation(); } return; }
+        // (with the focus elsewhere, in Find say, Escape closes the menu and goes on to whatever has the focus)
+        if (e.key === "Escape") { close(); if (here) { btn.focus(); e.preventDefault(); e.stopPropagation(); } return; }
         const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
         const to = e.key === "ArrowDown" ? (at + 1) % items.length : e.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
         if (to < 0 || !items.length || !here || e.altKey || e.ctrlKey || e.metaKey) return;
