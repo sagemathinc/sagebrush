@@ -2074,11 +2074,18 @@ class Axes:
         # (matplotlib's set_UVC: U, V and C flattened, each not finite value masking its arrow; each as many as the
         # arrows or one)
         vals, bad = {}, {}
+        cplx = any(a is not None and a.dtype.kind == "c" for a in (U, V))
         for name, a in (("U", U), ("V", V), ("C", C)):
             if a is None:
                 continue
             if a.dtype.kind == "c":
-                raise NotImplementedError("quiver: complex %s is not supported by Sagebrush's matplotlib" % name)
+                if name == "C":
+                    raise NotImplementedError("quiver: complex %s is not supported by Sagebrush's matplotlib" % name)
+                # (complex U or V: kept as complex here, an arrow not finite in either part masked, as matplotlib's
+                # masked_invalid; combined into the arrows below)
+                vals[name] = [complex(v) for v in a.ravel().tolist()]
+                bad[name] = [not (math.isfinite(v.real) and math.isfinite(v.imag)) for v in vals[name]]
+                continue
             if a.dtype.kind not in "biuf":
                 raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
                                 "coerced to any supported types according to the casting rule ''safe''")
@@ -2096,6 +2103,25 @@ class Axes:
         Uf = [1.0 if b else v for v, b in zip(vals["U"], bad["U"])]
         Vf = [1.0 if b else v for v, b in zip(vals["V"], bad["V"])]
         k = 0 if 0 in (len(Uf), len(Vf)) else max(len(Uf), len(Vf))  # (the vectors: U's and V's broadcast)
+        if cplx:
+            # (complex U or V, as matplotlib 3.11.1 draws them: its arrows are U + V*1j, so (Re U - Im V, Im U + Re V);
+            # with angles or scale_units 'xy' it casts them to real (ComplexWarning) and, with both, draws the real
+            # parts. With one of the two 'xy' it mixes the two, which isn't modelled: refused, for a nonzero imaginary
+            # part only (with none, every way is the real parts))
+            xy = (angles == "xy", scale_units == "xy")
+            imag = any(isinstance(v, complex) and v.imag != 0 for v in Uf + Vf)
+            if any(xy):
+                import warnings as _warnings
+                _warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
+                               stacklevel=2)
+            if any(xy) and not all(xy) and imag:
+                raise NotImplementedError("quiver: complex U or V with a nonzero imaginary part and only one of angles "
+                                          "and scale_units 'xy' is not supported by Sagebrush's matplotlib")
+            if all(xy) or not imag:
+                Uf, Vf = [complex(v).real for v in Uf], [complex(v).real for v in Vf]
+            else:
+                uv = [complex(Uf[i % len(Uf)]) + complex(Vf[i % len(Vf)]) * 1j for i in range(k)]
+                Uf, Vf = [w.real for w in uv], [w.imag for w in uv]
         if thetas is not None and not (len(thetas) in (1, k) or k == 1):
             raise ValueError("operands could not be broadcast together with shapes (%d,8) (%d,1) " % (k, len(thetas)))
         mags = [math.hypot(Uf[i % len(Uf)], Vf[i % len(Vf)]) for i in range(k)]

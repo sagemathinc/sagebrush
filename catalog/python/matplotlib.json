@@ -493,7 +493,7 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex C, complex U or V with a nonzero imaginary part and only one of angles and scale_units 'xy', data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
       "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
     ],
     "status": "partial",
@@ -512,7 +512,7 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex C, complex U or V with a nonzero imaginary part and only one of angles and scale_units 'xy', data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
       "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
     ],
     "status": "partial",
