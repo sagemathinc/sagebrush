@@ -80,13 +80,14 @@ export function gate(note, extra = []) {
   return [...new Set(found)];
 }
 
-/** The note when nothing better passes: an internal change, said as such (the first wording the gate lets through). */
+/** The note when nothing better passes: an internal change, said as such (the first wording the gate lets through);
+ * null when the gate lets none through, so that no note is written. */
 export function fallback(extra = []) {
-  for (const headline of ["Internal change", "Internal update", "Maintenance"]) {
+  for (const headline of ["Internal change", "Internal update", "Maintenance", "Update"]) {
     const note = { headline, summary: "", tags: ["internal"], audience: "internal" };
     if (!gate(note, extra).length) return note;
   }
-  return { headline: "Update", summary: "", tags: ["internal"], audience: "internal" };
+  return null;
 }
 
 /** An author's own note: the body's "## For users" section (a level-2 heading, closing hashes allowed, never one inside
@@ -188,19 +189,20 @@ export async function makeNote(pr, ask, extra = []) {
     var ownRefused = [`for-users: ${problems.join("; ")}`];
   }
   const refused = ownRefused ?? [];
-  let feedback = null;
+  let feedback = null, runFailed = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     let answer = null, failed = null;
-    try { answer = parseAnswer(await ask(prompt(pr, feedback))); } catch (e) { failed = "the model run failed"; }
+    try { answer = parseAnswer(await ask(prompt(pr, feedback))); } catch (e) { failed = "the model run failed"; runFailed = true; }
     // (fields taken as they are: a number or a list where a string belongs is refused, never turned into text)
     const note = answer && { headline: typeof answer.headline === "string" ? answer.headline.trim() : answer.headline, summary: typeof answer.summary === "string" ? answer.summary.trim() : answer.summary, tags: answer.tags, audience: answer.audience };
     const shape = note ? validate(note) : [failed ?? "no JSON object in the answer"];
     const problems = shape.length ? shape : gate(note, extra);
-    if (!problems.length) return { note, source: "model", refused };
+    if (!problems.length) return { note, source: "model", refused, runFailed };
     refused.push(`model: ${problems.join("; ")}`);
     feedback = problems.join("; ");
   }
-  return { note: fallback(extra), source: "fallback", refused };
+  const fb = fallback(extra);
+  return fb ? { note: fb, source: "fallback", refused, runFailed } : { note: null, source: "none", refused: [...refused, "fallback: every wording refused by the gate"], runFailed };
 }
 
 /** The newest n merged pull requests' numbers, newest merge first.  `page(k)` gives page k (from 1) of the repository's

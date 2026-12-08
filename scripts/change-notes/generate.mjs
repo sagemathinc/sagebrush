@@ -101,7 +101,9 @@ for (const item of prs) {
   if (!pr.merged_at) { console.error(`#${n}: not merged, skipped`); continue; }
   const usage = {};
   const t0 = Date.now();
-  const { note, source, refused } = await makeNote(pr, askWith(usage), extra);
+  const { note, source, refused, runFailed } = await makeNote(pr, askWith(usage), extra);
+  if (runFailed) process.exitCode = 1;
+  if (!note) { console.error(`#${n}: no note the gate allows, none written`); process.exitCode = 1; continue; }
   const row = { pr: n, merged_at: pr.merged_at, merge_sha: pr.merge_sha, ...note, source, generator: source === "model" ? `${runner}${model ? ":" + model : ""}` : source, usage, seconds: Math.round((Date.now() - t0) / 1000), refused };
   const line = JSON.stringify(row);
   if (out) appendFileSync(out, line + "\n");

@@ -48,6 +48,10 @@ ok(gate({ headline: "Fix for Acme University's course", summary: "" }, ["Acme Un
 ok(gate({ headline: "Lists display carrying their names", summary: "The clear button is back." }).length === 0, "ordinary words that contain a banned one (carrying, clear) pass");
 ok(gate({ headline: "Carry units through matrix products", summary: "Units carry over to the result, and 1/2 stays exact." }).length === 0, "carry in its ordinary sense, and a fraction, pass");
 ok(fallback(["Internal change"]).headline !== "Internal change" && gate(fallback(["Internal change"]), ["Internal change"]).length === 0, "the fallback itself passes the gate, even when a private name matches its first wording");
+const blocked = ["Internal change", "Internal update", "Maintenance", "Update"];
+ok(fallback(blocked) === null, "no fallback wording the gate allows: none");
+const none = await makeNote({ number: 2, title: "t", body: "", files: [] }, async () => "nonsense", blocked);
+ok(none.note === null && none.source === "none" && /every wording refused/.test(none.refused.at(-1)), "two unusable answers, every fallback refused: no note");
 
 // the author's own note
 const body = "Some text.\n\n## For users\nPreview a PDF in the Files panel\nClick a .pdf to see its pages; zoom with + and -.\nTags: files, new\n\n## Checked\nstuff";
@@ -86,7 +90,7 @@ const many = { ...pr, body: "z".repeat(7000), files: Array.from({ length: 70 }, 
 ok(/and 10 more files/.test(prompt(many)) && /goes on for 1000 more characters/.test(prompt(many)), "what was cut from the prompt is said");
 ask = async () => { throw new Error("boom"); };
 r = await makeNote(pr, ask);
-ok(r.source === "fallback" && r.refused.every((x) => /model run failed/.test(x)), "a model run that throws: the fallback, the batch goes on");
+ok(r.source === "fallback" && r.runFailed && r.refused.every((x) => /model run failed/.test(x)), "a model run that throws: the fallback, marked as failed (the run's exit is 1), the batch goes on");
 ok(/web\/x\.ts \(\+3 -1\)/.test(prompt(pr)) && !/diff --git/.test(prompt(pr)), "the prompt has the changed files' names and counts, no diff");
 ok(/a board is Sagebrush's notebook-style page/.test(prompt(pr)) && /"paused"/.test(prompt(pr)), "the prompt's glossary: boards, a board's paused code, the internal words");
 
