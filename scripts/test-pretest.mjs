@@ -311,6 +311,95 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     "a PR's line: the shards' jobs together, red if any is, with its wall time, VM-minutes and the controller's own shas");
 }
 
+// ---- the run's budget (RUN_BUDGET_MIN): the service's limit, not the PR's: infra, never red, and the VM destroyed
+{
+  ok(C.RUN_BUDGET_MIN === 120, "the run's budget is 120 minutes");
+  let t = 0;
+  const now = () => t;
+  // (a shard whose own limit (its job timeouts + 20) is past the run's budget: the exec gets what's left, and its timeout is the budget's)
+  const big = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+  const vm = fakeVm({ exec: () => { t += 90 * 60_000; return { code: null, timedOut: true }; } });
+  t = 30 * 60_000;
+  const r = await C.runShard(vm, { ...base, shard: big, deadline: 120 * 60_000 }, now);
+  const ex = vm.calls.filter((c) => c[0] === "exec");
+  ok(ex.length === 1 && ex[0][3].timeoutMs === 90 * 60_000, `the exec's limit is what's left of the run's budget when that's sooner (${ex[0]?.[3]?.timeoutMs})`);
+  ok(r.final.outcome === "infra" && r.final.why === "run_budget" && r.attempts.length === 1 && vm.live.size === 0 && vm.calls.filter((c) => c[0] === "create").length === 1,
+    "... a timeout then is infra (run_budget), never red, not retried on a second VM, and its VM destroyed");
+  // (the shard's own limit sooner than the budget: its timeout is still the PR's, red)
+  t = 0;
+  const vm2 = fakeVm({ exec: () => ({ code: null, timedOut: true }) });
+  const r2 = await C.runShard(vm2, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r2.final.outcome === "red" && r2.final.why === "timeout" && vm2.calls.find((c) => c[0] === "exec")[3].timeoutMs === 50 * 60_000, "a shard's own limit inside the budget: its timeout is red, as before");
+  // (an infra failure at the budget's end isn't retried; nothing starts past it)
+  t = 0;
+  const vm3 = fakeVm({ check: () => { t = 121 * 60_000; return false; } });
+  const r3 = await C.runShard(vm3, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r3.attempts.length === 2 && r3.attempts[1].why === "run_budget" && r3.attempts[1].vm_seconds === 0 && vm3.calls.filter((c) => c[0] === "create").length === 1,
+    "an attempt that failed past the budget isn't retried: no second VM");
+  // (capacity's backoff stops at the budget)
+  t = 0;
+  const slept = [];
+  const never = fakeVm({ create: () => { throw vmError("capacity"); } });
+  const r4 = await C.runShard(never, { ...base, deadline: 10 * 60_000 }, now, async (ms) => { slept.push(ms / 60_000); t += ms; });
+  ok(slept.join() === "1,2,4,3" && r4.final.why === "run_budget" && never.calls.filter((c) => c[0] === "create").length === 4, `waiting out capacity stops at the budget (${slept.join()})`);
+  // (left nothing by the time the VM is ready: no exec)
+  t = 0;
+  const vm5 = fakeVm({ check: () => { t = 120 * 60_000; return true; } });
+  const r5 = await C.runShard(vm5, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r5.final.why === "run_budget" && !vm5.calls.some((c) => c[0] === "exec") && vm5.live.size === 0, "no time left when the VM is ready: nothing runs, the VM destroyed");
+  // (the PR's line: infra, saying so, with the budget)
+  t = 0;
+  const vm6 = fakeVm({ exec: (name) => { if (name.endsWith("-1")) { t += 125 * 60_000; return { code: null, timedOut: true }; } return { code: 0 }; }, fetch: () => greenResult });
+  const line = await C.measurePr(vm6, { pr: 7, master: M, head: H, tree: T, shards: [shard, big], repo: C.REPO, long: false, run: "7-r" }, now);
+  ok(line.outcome === "infra" && line.why === "run_budget" && line.budget_minutes === 120 && line.shards[1].attempts[0].why === "run_budget" && vm6.live.size === 0,
+    "a run its budget stopped is infra on its line, with why run_budget and the budget, every VM destroyed");
+  const ok7 = await C.measurePr(fakeVm({ fetch: () => greenResult }), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => 0);
+  ok(ok7.outcome === "green" && !("why" in ok7) && !("budget_minutes" in ok7), "... and a run within it says nothing of the budget");
+}
+
+// ---- Codex round 1 on #6070: every phase stops at the run's budget, which counts from the run's start
+{
+  let t = 0;
+  const now = () => t;
+  const D = 120 * 60_000;
+  // (#3: a VM ready only past the budget runs nothing, not even its check; it's destroyed)
+  const v1 = fakeVm({ create: () => { t = D + 120_000; } });
+  t = 0;
+  const r1 = await C.runShard(v1, { ...base, deadline: D }, now);
+  ok(r1.final.why === "run_budget" && !v1.calls.some((c) => c[0] === "check") && v1.live.size === 0, "a VM ready only past the budget: no check, no run, infra run_budget, destroyed");
+  // (#3: a result whose fetch finishes past the budget isn't believed)
+  t = 0;
+  const v2 = fakeVm({ exec: () => { t = D - 1000; return { code: 0 }; }, fetch: () => { t = D + 59_000; return greenResult; } });
+  const r2 = await C.runShard(v2, { ...base, deadline: D }, now);
+  ok(r2.final.outcome === "infra" && r2.final.why === "run_budget", `a result fetched only past the budget isn't believed: infra run_budget, never green (${r2.final.outcome})`);
+  // (#3: no VM is asked for past the budget: a refusal that came back late gets no second insert)
+  t = 0;
+  let creates = 0;
+  const v3 = fakeVm({ create: () => { creates++; t = D + 5000; throw vmError("mismatch"); } });
+  const r3 = await C.runShard(v3, { ...base, deadline: D }, now);
+  ok(creates === 1 && r3.final.why === "run_budget", `an insert refused past the budget isn't followed by another (${creates} inserts)`);
+  // (#4: a shard limit that falls exactly at the budget's end is the budget's: infra, with the budget on the line)
+  t = 20 * 60_000;
+  const s80 = { ...shard, minutes: 80 };
+  const v4 = fakeVm({ exec: (n, a, o) => { t += o.timeoutMs; return { code: null, timedOut: true }; } });
+  const r4 = await C.runShard(v4, { ...base, shard: s80, deadline: D }, now);
+  ok(r4.final.outcome === "infra" && r4.final.why === "run_budget", `a timeout exactly at the budget's end is infra run_budget, not red (${r4.final.outcome} ${r4.final.why})`);
+  // (#1: the budget counts from the run's start (the service's busy-since), not the shards': 4 minutes of preflight and plan
+  //  come out of the same 120)
+  t = 4 * 60_000;
+  const v5 = fakeVm({ exec: (n, a, o) => ({ code: 0, seen: o.timeoutMs }), fetch: () => greenResult });
+  const big5 = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+  await C.measurePr(v5, { pr: 7, master: M, head: H, tree: T, shards: [big5], repo: C.REPO, long: false, run: "7-r", started: 0 }, now);
+  const ex5 = v5.calls.find((c) => c[0] === "exec");
+  ok(ex5[3].timeoutMs === 116 * 60_000, `with the run started 4 minutes before its shards, the exec gets 116 minutes, so the budget ends where the deploy counts from (${ex5[3].timeoutMs / 60_000})`);
+  t = 4 * 60_000;
+  const v6 = fakeVm({ fetch: () => greenResult });
+  await C.measurePr(v6, { pr: 7, master: M, head: H, tree: T, shards: [big5], repo: C.REPO, long: false, run: "7-r", started: 10 * 60_000 }, now);
+  ok(v6.calls.find((c) => c[0] === "exec")[3].timeoutMs === 120 * 60_000, "a start in the future isn't believed: the budget counts from the shards' start");
+  ok(/started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8")) && /started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")),
+    "both a PR's and a train's measurement pass the run's start to the budget");
+}
+
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
 const dir = mkdtempSync(join(tmpdir(), "pretest-"));
 try {

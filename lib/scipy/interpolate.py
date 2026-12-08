@@ -389,6 +389,14 @@ class interp1d(_Interpolator1D):
             # (_call_linear's interval, clipped to the inner ones, and its two weights, in its order)
             if dtype != _F64:
                 return None, False
+            # (the loop below in one runtime call, exactly; None where the loop would return None or not run)
+            if self._extrapolate:
+                y = _numpy.interp1d_linear_rows(vs, x, _y, True, None, None, None)
+            else:
+                y = _numpy.interp1d_linear_rows(vs, x, _y, False, self.bounds_error, self._fill_value_below,
+                                                self._fill_value_above)
+            if y is not None:
+                return y, False
             for v in vs:
                 hi = min(max(_bisect_left(x, v), 1), n - 1)
                 lo = hi - 1
