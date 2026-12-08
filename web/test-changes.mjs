@@ -4,7 +4,7 @@
 //   bun web/test-changes.mjs
 import { createHash } from "node:crypto";
 import { deployFor, deployedText, lastDeploy, onSite, parseDeploys } from "./deploys.ts";
-import { changesPage, handleChanges } from "./changes.ts";
+import { changesJson, changesPage, handleChanges, viewOf } from "./changes.ts";
 import { linkDeploy } from "./version.ts";
 
 let checks = 0;
@@ -18,20 +18,27 @@ const ok = (cond, what) => {
 };
 
 const A = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d", B = "ffeeddccbbaa99887766554433221100ffeeddcc";
-const pr = (n, title, at = "2026-12-08T11:00:00.000Z") => ({ number: n, title, url: `https://github.com/sagemathinc/sagebrush/pull/${n}`, merged_at: at });
+// (a change as the file has it: its note's fields, or none while the note is being written)
+const pr = (n, headline, at = "2026-12-08T11:00:00.000Z", note = {}) => ({ number: n, url: `https://github.com/sagemathinc/sagebrush/pull/${n}`, merged_at: at,
+  ...(headline === null ? { headline: null, summary: null, tags: null, audience: null } : { headline, summary: "A summary.", tags: ["files", "new"], audience: "user", ...note }) });
 const deploy = (at, core, n, prs, extra = {}) => ({ at, env: "prod", core, previous_core: null, n, run: "https://github.com/sagemathinc/sagebrush/actions/runs/123", prs, ...extra });
 const file = (deploys) => ({ format: "sagebrush-deploys-1", deploys });
 
 // ---- the file's checks
 const good = file([deploy("2026-12-08T12:08:31.000Z", A, 18, [pr(6339, "Files panel: preview a PDF")], { previous_core: B }), deploy("2026-12-07T20:00:00.000Z", B, 17, [])]);
 const d = parseDeploys(good);
-ok(d?.length === 2 && d[0].n === 18 && d[0].prs[0].title === "Files panel: preview a PDF", "a good file: its deploys, newest first");
+ok(d?.length === 2 && d[0].n === 18 && d[0].prs[0].note?.headline === "Files panel: preview a PDF", "a good file: its deploys, newest first");
+// (a note: checked; one that isn't right, or none yet, is the change's note to come; a title is never read)
+const notes = parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 5, [pr(1, null), { ...pr(2, null), title: "Internal title" }, pr(3, "Bad audience", undefined, { audience: "all" }),
+  pr(4, "Too many tags", undefined, { tags: ["a", "b", "c", "d", "e"] }), pr(5, "A tag that isn't a word", undefined, { tags: ["<b>"] }), pr(6, "Fine", undefined, { tags: ["files", "files"] })])]))[0].prs;
+ok(notes.map((p) => p.note === null).join() === "true,true,true,true,true,false" && notes[5].note.tags.join() === "files", "no note, or one not right: none (its note to come); a repeated tag once: " + JSON.stringify(notes.map((p) => p.note)));
+ok(!JSON.stringify(notes).includes("Internal title"), "a pull request's title, if the file has one, is never kept");
 ok(parseDeploys({ ...good, format: "other" }) === null && parseDeploys(null) === null && parseDeploys([]) === null && parseDeploys({ format: "sagebrush-deploys-1" }) === null, "another format, or none, is no list");
 ok(parseDeploys({ ...good, extra: 1, deploys: [{ ...good.deploys[0], unknown: "x" }] })?.length === 1, "keys it doesn't know are ignored");
 const bad = parseDeploys(file([deploy("yesterday", A, 1, []), deploy("2026-12-08T12:00:00.000Z", "abc", 1, []), deploy("2026-12-08T12:00:00.000Z", A, 0, []),
   { ...deploy("2026-12-08T12:00:00.000Z", A, 2, []), env: "staging" }, deploy("2026-12-08T12:00:00.000Z", A, 3, [])]));
 ok(bad?.length === 1 && bad[0].n === 3, "an entry that isn't right is left out, the rest kept: " + JSON.stringify(bad?.map((x) => x.n)));
-const odd = parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 4, [{ ...pr(7, "t"), url: "javascript:alert(1)" }, { number: "8", title: "x", merged_at: "2026-12-08T11:00:00.000Z" }], { run: "https://evil.example/x" })]));
+const odd = parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 4, [{ ...pr(7, "t"), url: "javascript:alert(1)" }, { number: "8", headline: "x", merged_at: "2026-12-08T11:00:00.000Z" }], { run: "https://evil.example/x" })]));
 ok(odd?.[0].prs.length === 1 && odd[0].prs[0].url === "https://github.com/sagemathinc/sagebrush/pull/7" && odd[0].run === null, "a pull request links to this repository's, whatever the file says; another run link is dropped");
 const hourly = Array.from({ length: 150 }, (_, i) => deploy(new Date(Date.UTC(2026, 0, 1) + i * 3600e3).toISOString(), A, i + 1, []));
 const capped = parseDeploys(file(hourly));
@@ -62,13 +69,39 @@ ok(ny === "deployed Dec 31, 2025, 5:00 PM", "and so is the year: " + ny);
 
 // ---- the page
 const page = changesPage(parseDeploys(file([deploy("2026-12-08T12:08:31.000Z", A, 18, [pr(9, "<script>alert(1)</script> & co")], { previous_core: B }), deploy("2026-12-07T20:00:00.000Z", B, 17, [], { previous_core: A })])));
-ok(page.includes('<a href="https://github.com/sagemathinc/sagebrush/pull/9">&lt;script&gt;alert(1)&lt;/script&gt; &amp; co</a> <span class=num>#9</span>'), "a pull request: its title, escaped, linked to it, its number");
-ok(!/<script>alert/.test(page), "no title is markup");
+ok(page.includes('<strong>&lt;script&gt;alert(1)&lt;/script&gt; &amp; co</strong> <span class=sum>A summary.</span>') && page.includes('<a class=num href="https://github.com/sagemathinc/sagebrush/pull/9">#9</a>'), "a change: its headline, escaped, its summary, its number linked to it");
+ok(!/<script>alert/.test(page), "no headline is markup");
 ok(page.includes('<time datetime="2026-12-08T12:08:31.000Z">2026-12-08 12:08 UTC</time>') && page.includes("<span class=chip>n18</span>") && page.includes("<span class=chip>prod</span>"), "each deploy: its time (UTC until the script shows it locally), where it went, its release n");
-ok(page.includes("No pull requests merged since the deploy before."), "a deploy with none says so");
+ok(page.includes("No changes since the deploy before."), "a deploy with none says so");
 ok(page.includes('<meta name=viewport content="width=device-width, initial-scale=1">'), "laid out for a phone");
 ok(page.indexOf("n18") < page.indexOf("n17"), "newest first");
 ok(changesPage(null).includes("isn't available right now") && changesPage([]).includes("No deploys recorded yet."), "no file, or no deploys, said");
+
+// ---- notes on the page: tags as filters, internal changes folded, notes to come
+const mixed = file([deploy("2026-12-08T12:00:00.000Z", A, 20, [pr(11, "Plot a surface", undefined, { tags: ["sage", "plotting"] }), pr(12, "Faster numpy sums", undefined, { tags: ["numpy", "faster"] }),
+  pr(13, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" }), pr(14, "Build tidy-up", undefined, { summary: "The build is shorter.", tags: ["internal"], audience: "internal" }), pr(15, null)], { previous_core: B }),
+  deploy("2026-12-07T12:00:00.000Z", B, 19, [pr(16, "Sage plots in 3-D", undefined, { tags: ["sage", "new"] }), pr(17, "Internal change", undefined, { summary: "", tags: ["internal"], audience: "internal" })], { previous_core: A })]);
+const md = parseDeploys(mixed);
+const all = changesPage(md);
+ok(all.includes("<strong>Plot a surface</strong>") && all.includes("<strong>Faster numpy sums</strong>") && !all.includes("Build tidy-up"), "the notes for users listed; internal ones not");
+ok(all.includes('<p class=more>and <a href="/changes?internal=1">2 internal changes</a></p>') && all.includes('<p class=more><a href="/changes?internal=1">1 internal change</a></p>') === false && all.includes('and <a href="/changes?internal=1">1 internal change</a>'), "…folded as \"and N internal changes\", a link that lists them");
+ok(all.includes('<li class=pending><span class=coming>Description coming</span> <a class=num href="https://github.com/sagemathinc/sagebrush/pull/15">#15</a></li>'), "a change whose note isn't written yet: \"Description coming\", its number");
+const withInt = changesPage(md, { tags: [], internal: true });
+ok(withInt.includes("<li class=internal><strong>Build tidy-up</strong>") && !withInt.includes("class=more") && withInt.includes('href="/changes">Hide internal changes'), "?internal=1: the internal changes listed, the toggle back");
+ok(all.includes('<a class="chip tag" href="/changes?tag=sage" title="Only changes tagged sage">sage</a>') && all.indexOf(">sage</a>") < all.indexOf(">numpy</a>"), "the tags in use as filter chips, the most used first");
+const sage = changesPage(md, viewOf(new URL("https://x/changes?tag=sage")));
+ok(sage.includes("Plot a surface") && sage.includes("Sage plots in 3-D") && !sage.includes("Faster numpy sums") && !sage.includes("Description coming") && !sage.includes("class=more"), "?tag=sage: only the changes tagged sage");
+ok(sage.includes('<a class="chip tag on" href="/changes" aria-pressed=true') && sage.includes('<a class=clear href="/changes">Show all</a>'), "…its chip on, a click removes it; Show all");
+const both = changesPage(md, viewOf(new URL("https://x/changes?tag=sage&tag=new")));
+ok(both.includes("Sage plots in 3-D") && !both.includes("Plot a surface") && !both.includes("n20"), "two tags: only the changes with both, and deploys with none left out");
+ok(viewOf(new URL("https://x/changes?tag=Sage,new&tag=%3Cb%3E")).tags.join() === "sage,new", "tags: comma separated or repeated, lowercased; one that isn't a tag's shape dropped");
+ok(changesPage(md, { tags: ["nothing"], internal: false }).includes("No changes have that tag yet."), "a tag nothing has: said");
+ok(changesPage(md, { tags: ["internal"], internal: false }).includes("<strong>Build tidy-up</strong>"), "?tag=internal: the internal changes");
+ok(all.includes('<a href="/changes.json">This list as JSON</a>') && sage.includes('<a href="/changes.json?tag=sage">This list as JSON</a>') && all.includes('<link rel=alternate type="application/json" href="/changes.json"'), "the JSON linked, under the same view");
+const j = changesJson(md, viewOf(new URL("https://x/changes.json?tag=sage")));
+ok(j.format === "sagebrush-changes-1" && j.deploys.length === 2 && j.deploys[0].changes.map((c) => c.number).join() === "11" && j.deploys[0].changes[0].headline === "Plot a surface" && j.deploys[0].changes[0].status === "done", "changesJson: the changes under the tags, each its note");
+const jall = changesJson(md);
+ok(jall.deploys[0].changes.length === 5 && jall.deploys[0].changes.find((c) => c.number === 15)?.status === "pending" && !("headline" in jall.deploys[0].changes.find((c) => c.number === 15)) && jall.deploys[0].changes.find((c) => c.number === 14)?.audience === "internal", "…every change, internal ones with their audience, a pending one with no note");
 
 // ---- GET /changes from the Worker
 const req = (path, method = "GET") => new Request("https://sagebrush.space" + path, { method });
@@ -80,6 +113,11 @@ const sha = (s) => createHash("sha256").update(s).digest("base64");
 const style = html.match(/<style>([\s\S]*?)<\/style>/)[1], script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const csp = r.headers.get("content-security-policy");
 ok(csp.includes(`style-src 'sha256-${sha(style)}'`) && csp.includes(`script-src 'sha256-${sha(script)}'`) && csp.startsWith("default-src 'none'"), "its policy allows exactly its own style and script: " + csp);
+const rj = await handleChanges(req("/changes.json?tag=sage"), load(mixed));
+ok(rj.status === 200 && rj.headers.get("content-type") === "application/json; charset=utf-8" && rj.headers.get("cache-control") === "no-store" && rj.headers.get("access-control-allow-origin") === "*" && (await rj.json()).deploys[0].changes[0].number === 11, "GET /changes.json: the list as JSON, under ?tag=, never cached, readable from anywhere");
+const rj503 = await handleChanges(req("/changes.json"), load("nope", 404));
+ok(rj503.status === 503 && /isn't available/.test((await rj503.json()).error), "…no file: 503 with what is wrong");
+ok((await (await handleChanges(req("/changes?tag=numpy"), load(mixed))).text()).includes("Faster numpy sums"), "GET /changes?tag=: filtered");
 ok((await handleChanges(req("/changes/"), load(good))) !== null && (await handleChanges(req("/changesx"), load(good))) === null && (await handleChanges(req("/changes", "POST"), load(good))) === null, "only GET or HEAD of /changes or /changes/");
 ok((await (await handleChanges(req("/changes", "HEAD"), load(good))).text()) === "", "HEAD: no body");
 for (const [why, l] of [["a 404", load("nope", 404)], ["not JSON", load("{")], ["another format", load({ format: "x" })], ["a failing fetch", async () => { throw new Error("down"); }], ["no file", async () => null]]) {

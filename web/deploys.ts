@@ -7,11 +7,22 @@
 //   deployedText(at, now)  -> "deployed 4:08 AM" (today, in the reader's time zone), else "deployed Dec 7, 4:08 AM"
 //   lastDeploy(fetch)      -> this site's newest deploy, from /deploys.json, or null (no file, or none in it)
 
+/** A change's note for readers (scripts/change-notes): its headline, a summary of 1-3 sentences, its tags, and
+ * whether it is for users or an internal change. */
+export interface ChangeNote {
+  headline: string;
+  summary: string;
+  tags: string[];
+  audience: "user" | "internal";
+}
+
+/** A pull request a deploy brought: its note, or null while the note is still being written (shown as "Description
+ * coming": a pull request's own title is written for the people building Sagebrush, and is never shown). */
 export interface DeployPr {
   number: number;
-  title: string;
   url: string;
   merged_at: string;
+  note: ChangeNote | null;
 }
 
 export interface Deploy {
@@ -33,12 +44,25 @@ const MAX = 100;
 const isIso = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 19) === s.slice(0, 19);
 const isN = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 1;
 
+// (a tag as the notes' fixed list has them: a lowercase word)
+const TAG = /^[a-z][a-z0-9-]{0,23}$/;
+
+/** A note, or null when there is none yet or it isn't right (then the pull request is shown as its note to come). */
+function parseNote(o: Record<string, unknown>): ChangeNote | null {
+  const { headline, summary, tags, audience } = o;
+  if (typeof headline !== "string" || !headline.trim() || typeof summary !== "string") return null;
+  if (audience !== "user" && audience !== "internal") return null;
+  if (!Array.isArray(tags) || !tags.length || tags.length > 4 || !tags.every((t) => typeof t === "string" && TAG.test(t))) return null;
+  return { headline: headline.trim().slice(0, 200), summary: summary.trim().slice(0, 600), tags: [...new Set(tags as string[])], audience };
+}
+
 function parsePr(x: unknown): DeployPr | null {
   if (x === null || typeof x !== "object" || Array.isArray(x)) return null;
   const o = x as Record<string, unknown>;
-  if (!isN(o.number) || typeof o.title !== "string" || !isIso(o.merged_at)) return null;
-  // (a link only to this repository's pull request of that number, whatever the file says)
-  return { number: o.number, title: o.title.slice(0, 300), url: REPO_PULL + o.number, merged_at: o.merged_at };
+  if (!isN(o.number) || !isIso(o.merged_at)) return null;
+  // (a link only to this repository's pull request of that number, whatever the file says; a title, if the file has
+  //  one, is never read)
+  return { number: o.number, url: REPO_PULL + o.number, merged_at: o.merged_at, note: parseNote(o) };
 }
 
 function parseDeploy(x: unknown): Deploy | null {
