@@ -556,6 +556,14 @@ test("Sage var() with a string the text scan cannot read (raw, escaped, triple-q
     assert.equal(renameRedefinitions(cellsOf(codes), "x", new Set([...taken, "n", "str", "name"]), "sage", "\u02b9"), null, arg);
   }
   assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('y', 'z'), var(['w']), x)"]), "x", new Set([...taken, "y", "z", "w"]), "sage", "\u02b9"), null);
+  // (Codex round 1 on #6380: a partial text match does not balance a missed call; a concatenation the scan reads
+  // only in part refuses rather than binding a tuple; a line magic does not hide a call; a function's own var is not
+  // Sage's)
+  const t2 = new Set([...taken, "y", "show", "str", "time"]);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "var('x' 'y')\nx=2\nprint(var(r'x'), x)", "print(x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2\nvar('x ' 'y')", "print(x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "%time 1+1\nprint(var(r'x'), x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "def show(var):\n    return var(r'x')\nprint(show(str), x)"]), "x", t2, "sage", "\u02b9")?.get("c2"), "def show(var):\n    return var(r'x')\nprint(show(str), x\u02b92)");
   // (a plain var('x') in a reading cell refuses, as before; var() of another name, in any spelling, does not)
   assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('x'), x)"]), "x", taken, "sage", "ʹ"), null);
   assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var(r'y'), x)"]), "x", new Set([...taken, "y"]), "sage", "ʹ"), null);
