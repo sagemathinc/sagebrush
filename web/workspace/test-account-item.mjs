@@ -214,13 +214,15 @@ try {
   await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
   await press("ArrowDown", "ArrowDown", 40);
   check(await ev(`JSON.stringify(window.board.item("k1"))`) === at0, "…the account's menu open: ArrowDown leaves the selected note where it was");
+  // (Enter as a keyboard types it, its text "\r" with it: a focused button's Enter clicks it)
+  const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) }); };
   await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").focus()`);
-  await press("Enter", "Enter", 13);
+  await enter();
   check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000) && await ev(`!window.board.editing`), "…Enter on its focused item (Account…) runs it, and the note's editor doesn't open", await ev(`window.board.editing`));
   await press("Escape", "Escape", 27);
   await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000);
   await ev(`document.querySelector('#board [data-sbb="filebtn"]').focus()`);
-  await press("Enter", "Enter", 13);
+  await enter();
   check(await until(`!document.querySelector('#board [data-sbb="filemenu"]').hidden`, 3000) && await ev(`!window.board.editing`), "…Enter on the File button opens its menu, not the note's editor", await ev(`window.board.editing`));
   await press("Escape", "Escape", 27);
   mode = "none";
