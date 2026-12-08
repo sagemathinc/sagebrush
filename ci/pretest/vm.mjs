@@ -23,8 +23,10 @@ export const DEFAULTS = Object.freeze({
   project: "sagebrush-pretest",
   region: "us-central1",
   zones: Object.freeze(["us-central1-a", "us-central1-b", "us-central1-c", "us-central1-f"]),
-  // (4-vCPU spot shapes, in order of preference; CI's own runners are these sizes, so per-job timings compare)
-  types: Object.freeze(["n2d-standard-4", "c3d-standard-4", "c2d-standard-4"]),
+  // (4-vCPU spot shapes, in order of preference; CI's own runners are these sizes, so per-job timings compare. c2d first:
+  //  the first Chrome-image run (6477-mxf2h0ju) had n2d-standard-4 at least ~23% slower than GitHub (engine-modes ended at
+  //  its 18-min limit against a 14.6-min median), with timing-class failures; c2d's cores are faster at the same 4 vCPU)
+  types: Object.freeze(["c2d-standard-4", "n2d-standard-4", "c3d-standard-4"]),
   network: "pretest-net",
   subnet: "pretest-workers",
   imageFamily: "pretest-img",
