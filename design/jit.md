@@ -1,6 +1,6 @@
 # A cross-language JIT: one typed IR for every mode
 
-*Status: draft for review, no code yet. Dec 8 2026. It goes to William before any implementation starts; no code lands before the design is cleared.*
+*Status: approved by William, Dec 8 2026, 2:00 PM PST ("Yes, let's definitely do it this way up front."). The defaults in §7 are recommendations he can override. Implementation starts with phase 1 (§6); the review lanes are ENGINE and Codex.*
 
 ## In plain words
 
@@ -22,6 +22,10 @@ The files involved today (none of them change until this design is cleared):
 - **`src/magma.ts`**: a recursive-descent translator that writes Python text directly. It has no AST.
 - **`lib/_rill/parse.py`, `eval.py`, `values.py`**: R's parser, its tree-walking evaluator and its value model.
 - **`src/runtime/interrupt.ts`**: the shared interrupt word `INTR` that compiled loops poll.
+
+## William's decision (Dec 8 2026, 2:00 PM PST, relayed by @sagebrush)
+
+"Yes, let's definitely do it this way up front." His reasoning: running on JS gives no automatic speedup. With an explicit decorator, or explicit assumptions from the user, we can compile to JIT-friendly JS and get potentially massive speedups, without a long compile pause (unlike Julia). On code generation: "js beats wasm for certain types of work, e.g., machine loops with machine ints. But maybe some of the more magma-style symbolic work can really benefit from JIT wasm." That is now the backend question of §3.3: chosen per kernel class, and measured before any wasm backend is built.
 
 ## 1. Where we start from
 
@@ -146,7 +150,15 @@ A function marked non-rollbackable may still be compiled. It then runs compiled 
 - integer ops on `i53` compile to plain JS arithmetic plus the overflow check;
 - `f32` gets `Math.fround` after every operation.
 
-**Wasm later.** The same IR lowers to WebAssembly for arrays of `f64`/`i64`/`i32` and loops without `opaque`. That is where SIMD and true `i64` arithmetic pay off. It waits until the JS backend is stable and the differential harness is green, because a second backend doubles what must agree. The IR gives each backend the same contract: same results, same deopt points.
+**Wasm later, chosen per kernel class, and only after a measurement.** The IR can lower to WebAssembly too, with the same contract: same results, same deopt points. Which backend wins depends on the kind of work, not on the language. As William put it: "js beats wasm for certain types of work, e.g., machine loops with machine ints. But maybe some of the more magma-style symbolic work can really benefit from JIT wasm." So the choice is made per **kernel class**:
+
+| kernel class | expected backend | why |
+|---|---|---|
+| machine-int and float loops, indexing, small arrays | JS | V8's optimising tier already gives machine code; JS has no call boundary to the runtime |
+| dense f64/i64 array kernels (elementwise, reductions over long arrays) | open: JS or wasm with SIMD | SIMD and true `i64` may win, against the copy-in/copy-out cost |
+| bigint- and symbolic-heavy loops (Magma/Sage style: polynomial arithmetic, gcds, modular arithmetic over many words) | open: likely wasm | these already run in the Rust engines; a wasm JIT could fuse loop and kernel without crossing back to JS per operation |
+
+No wasm backend is built until a benchmark settles it. For each open class we write a set of representative kernels (from the Magma, Sage and NumPy corpora), compile them by hand both ways, and measure median time and compile time in node and in Chrome. Wasm goes ahead for a class only where it wins clearly (at least 1.5× including the boundary). The IR stays backend-neutral, so the choice is per kernel class, never per language.
 
 ### 3.4 Interrupts and limits
 
@@ -179,7 +191,7 @@ The prototype's rules:
 - **Default class double.** A number is `f64`. Integer classes (`int8`…`uint64`) are fixed-width with MATLAB's rules: round half away from zero, saturate, NaN converts to 0 (`lib/_matlab.py:473`). Every integer op is compiled with saturation, and nothing deopts on overflow, because MATLAB does not raise there.
 - **1-based, column-major.** The runtime stores an m×n MATLAB array as a NumPy array of shape (n, m) in C order (`_matlab.py:1-22`), so element (i, j) is `buf[(j−1)·m + (i−1)]`. The lowering does that arithmetic.
 - **Implicit expansion** is `broadcast`, which NumPy already implements for the reversed axes.
-- **Growth on assignment** (`a(end+1) = x`) is a `callRuntime` in phase 2, and later an amortised `store` with capacity.
+- **Growth on assignment** (`a(end+1) = x`) is an amortised `store` with capacity, doubled on overflow and trimmed at function exit (the §7.3 default).
 - **Copy on assignment.** Assignment copies (`cp`, `_matlab.py:1770`). The lowering inserts `copy` and escape analysis removes the copies it can prove unshared.
 - **Logical indexing** `a(a > 0)` is `gather` with a mask.
 
@@ -232,21 +244,23 @@ Estimates are in agent-days of focused work, review rounds included. They assume
 | phase | scope | estimate | exit criterion |
 |---|---|---|---|
 | **1. IR and Python** | The IR, inference, rollback and JS backend, then the prototype re-hosted on them. Behaviour as in the prototype, plus the BigInt slow path and slices. | 8-12 | The prototype's tests and benchmark unchanged (3.8 µs/iter or better). Harness adapter for Python green over 10 000 generated programs. |
-| **2. MATLAB, automatic** | Lowering from the MATLAB AST, the MATLAB contract (double, integer classes, 1-based, implicit expansion, copy on assignment), automatic compilation of function files. `mtimes` and growth via `callRuntime`. | 10-15 | A set of MATLAB loop benchmarks (to be chosen from the numbl corpus) at least 5× faster. Every numbl corpus function unchanged with the JIT forced on. |
+| **2. MATLAB, automatic** | Lowering from the MATLAB AST, the MATLAB contract (double, integer classes, 1-based, implicit expansion, copy on assignment), automatic compilation of function files, amortised growth (§7.3). `mtimes` via `callRuntime`. | 10-15 | A set of MATLAB loop benchmarks (to be chosen from the numbl corpus) at least 5× faster. Every numbl corpus function unchanged with the JIT forced on. |
 | **3. R** | Lowering from Rill's language objects, the NA and recycling contract, copy-on-modify through Rill's named bits, automatic compilation of guarded closures. | 12-18 | R loop benchmarks at least 5× faster. Rill's oracle suite unchanged with the JIT on. |
 | **4. Sage and Magma integers** | Checked `i53` with the BigInt block, Sage's `sagediv`/`sagepow`, Magma lowered from its emitted Python. | 6-9 | Integer loop benchmarks (e.g. a sum of `gcd`, a Collatz count) at least 5× faster below 2^53 and no slower above. Sage and Magma doctests unchanged with the JIT on. |
-| **5. Wasm backend** | Later, separately approved. | — | — |
+| **5. Wasm backend** | Per kernel class, only where the §3.3 measurement shows it wins. | — | the measurement first |
 
 That is about 36-54 agent-days for phases 1-4. Each phase lands as small PRs (IR, inference, codegen, rollback, then each lowering), each through the normal lanes, so the work can be paused after any phase with something useful merged.
 
-## 7. Risks and open questions
+## 7. Open questions, with recommended defaults
 
-1. **Bit-for-bit floats.** JS and NumPy agree on IEEE operations, but `exp`, `log` and the trigonometric functions must call the runtime's own kernels (`crmath.ts`), never `Math.*`. Using `Math.*` would give a "close enough" answer. The contract forbids it, and the harness compares bits.
-2. **Rollback for R environments.** R closures can modify enclosing environments (`<<-`). This design refuses them. If that proves too limiting, environment writes need their own undo log.
-3. **MATLAB growth in loops** (`a(end+1)`) is very common in student code. Phase 2 leaves it to `callRuntime`, which may limit the speed-up on exactly the code we most want to make faster. Should amortised growth move into phase 2?
-4. **Compile cost in the browser.** `new Function` per specialisation is fast, but automatic compilation in MATLAB and R means many compilations. Should there be a per-session budget, and a way to see what was compiled (`_njit.report()` exists)?
-5. **Magma without an AST.** Lowering from emitted Python ties the JIT to the translator's output text. A later translator change can silently refuse more code (it can never miscompile, because of the harness). Is that acceptable until the AST refactor?
-6. **Where the R lowering runs.** Rill's parser is Python. Building the IR there and handing it to TS keeps the parse in one place, at the cost of a Python-side IR builder. The alternative is a TS walk over Rill's objects through the runtime's object model.
+Each question has a recommended default, which applies unless William overrides it.
+
+1. **Bit-for-bit floats.** `exp`, `log` and the trigonometric functions must call the runtime's own kernels (`crmath.ts`), never `Math.*`, which would give "close enough" answers. *Default (recommended): always the runtime's kernels; the harness compares bits.*
+2. **Rollback for R environments.** R closures can modify enclosing environments (`<<-`). *Default (recommended): refuse closures that write an enclosing environment (or call `assign`) in phase 3; add an environment undo log only if the refusal rate on real R code shows it is needed.*
+3. **MATLAB growth in loops** (`a(end+1) = x`) is very common in student code. *Default (recommended): include amortised growth (a capacity, doubled on overflow, trimmed at function exit) in phase 2, since without it the speed-up misses the code we most want to make faster.*
+4. **Compile cost in the browser** under automatic compilation (MATLAB, R, Magma). *Default (recommended): a per-session budget of compile time (100 ms by default, configurable), with no automatic compiles past it; `_njit.report()` and a status-line count show what was compiled and refused.*
+5. **Magma without an AST.** Lowering from the emitted Python ties the JIT to the translator's text. A translator change can refuse more code, but never miscompile, because of the harness. *Default (recommended): accept that for phase 4; the AST refactor stays a separate, later piece of work.*
+6. **Where the R lowering runs.** *Default (recommended): build the IR in Python, next to Rill's parser, and hand it to the TS compiler as plain data. It keeps R's parse and its guards in one place.*
 
 ## 8. Not in scope
 
