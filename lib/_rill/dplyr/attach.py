@@ -13,7 +13,7 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 
 import math
 
-from ..eval import LazyArg, NotSupported, RError, RlangError
+from ..eval import Callback, LazyArg, NotSupported, RError, RlangError
 from ..factors import is_factor
 from ..fmt import deparse
 from ..frames import is_df, nrow_of
@@ -29,15 +29,29 @@ def _unevaluated(f):
     return f
 
 
+def _trampolined(steps, preserve_visibility=False):
+    """A verb whose generator `steps` yields the expressions the evaluator evaluates for it (.data, a pipe's sides):
+    the evaluator's own loop runs them, so a verb inside a recursive function doesn't nest the host's stack."""
+    def verb(sess, call, args):
+        return Callback(steps(sess, call, args), preserve_visibility=preserve_visibility)
+    verb.unevaluated = True
+    verb.__name__ = steps.__name__
+    return verb
+
+
 def _data_and_dots(sess, call, args, verb):
-    """The first argument evaluated (.data), the others as [(name, expression)]."""
-    if not args:
+    """.data (by its name, else the first unnamed argument) evaluated by the evaluator, the others as
+    [(name, expression)]."""
+    k = next((i for i, (n, _) in enumerate(args) if n == ".data"), None)
+    if k is None:
+        k = next((i for i, (n, _) in enumerate(args) if n is None), None)
+    if k is None:
         raise RError('argument ".data" is missing, with no default', call)
-    _, first = args[0]
-    data = sess.evaluate(first.expr) if isinstance(first, LazyArg) else first
+    first = args[k][1]
+    data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
-    dots = [(n, a.expr if isinstance(a, LazyArg) else a) for n, a in args[1:]]
+    dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
     return data, dots
 
 
@@ -58,9 +72,9 @@ def _recycled(v, n):
 
 # ---------------------------------------------------------------- filter()
 
-@_unevaluated
+@_trampolined
 def filter_(sess, call, args):
-    data, dots = _data_and_dots(sess, call, args, "filter")
+    data, dots = yield from _data_and_dots(sess, call, args, "filter")
     n = nrow_of(data)
     keep = [True] * n
     mask = Mask(columns(data))
@@ -78,9 +92,9 @@ def filter_(sess, call, args):
 
 # ---------------------------------------------------------------- select()
 
-@_unevaluated
+@_trampolined
 def select_(sess, call, args):
-    data, dots = _data_and_dots(sess, call, args, "select")
+    data, dots = yield from _data_and_dots(sess, call, args, "select")
     cols = columns(data)
     names = [k for k, _ in cols]
     try:
@@ -92,9 +106,9 @@ def select_(sess, call, args):
 
 # ---------------------------------------------------------------- mutate()
 
-@_unevaluated
+@_trampolined
 def mutate_(sess, call, args):
-    data, dots = _data_and_dots(sess, call, args, "mutate")
+    data, dots = yield from _data_and_dots(sess, call, args, "mutate")
     n = nrow_of(data)
     mask = Mask(columns(data))
     for name, e in dots:
@@ -128,9 +142,9 @@ def _key(col):
     raise NotSupported("arrange() by a column of type " + col.type)
 
 
-@_unevaluated
+@_trampolined
 def arrange_(sess, call, args):
-    data, dots = _data_and_dots(sess, call, args, "arrange")
+    data, dots = yield from _data_and_dots(sess, call, args, "arrange")
     n = nrow_of(data)
     mask = Mask(columns(data))
     keys = []
@@ -166,49 +180,102 @@ def desc_(sess, call, args):
 
 # ---------------------------------------------------------------- %>%
 
-@_unevaluated
-def pipe(sess, call, args):
-    """lhs %>% rhs: rhs called with lhs as its first argument, or in place of each `.` among its arguments."""
+def _has_dot(e):
+    if isinstance(e, Sym):
+        return e.name == "."
+    return isinstance(e, Lang) and (_has_dot(e.fn) or any(_has_dot(a) for _, a in e.args))
+
+
+def _pipe(sess, call, args):
+    """lhs %>% rhs: rhs called with lhs as its first argument, or in place of each `.` among its arguments.  lhs is
+    passed as its expression, so it is evaluated only if and when the call needs it, as magrittr's promise is; a `.`
+    inside an argument's own call (magrittr binds it too) is refused."""
     if len(args) != 2:
         raise NotSupported("%>% with these arguments")
-    lhs = sess.evaluate(args[0][1].expr)
+    lhs = args[0][1].expr
     rhs = args[1][1].expr
     if isinstance(rhs, Sym):
-        return sess.evaluate(Lang(rhs, [(None, lhs)]))
+        return (yield Lang(rhs, [(None, lhs)]))
     if not isinstance(rhs, Lang) or (isinstance(rhs.fn, Sym) and rhs.fn.name in ("(", "{", "function")):
         raise NotSupported("this right-hand side of %>%")
     dots = [i for i, (_, a) in enumerate(rhs.args) if isinstance(a, Sym) and a.name == "."]
+    nested = _has_dot(rhs.fn) or any(_has_dot(a) for i, (_, a) in enumerate(rhs.args) if i not in dots)
+    if nested or len(dots) > 1:
+        # (`.` is one promise in magrittr, evaluated once however often it's used; one inside an argument's own
+        # call is lhs too: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2))
+        value = yield lhs
+        args = [(n, _dot_replaced(a, value)) for n, a in rhs.args]
+        return (yield Lang(_dot_replaced(rhs.fn, value), args if dots else [(None, value)] + args))
     if dots:
         new = [(n, lhs if i in dots else a) for i, (n, a) in enumerate(rhs.args)]
     else:
         new = [(None, lhs)] + list(rhs.args)
-    return sess.evaluate(Lang(rhs.fn, new))
+    return (yield Lang(rhs.fn, new))
+
+
+# (visible as its call's value is: x %>% print() prints once)
+pipe = _trampolined(_pipe, preserve_visibility=True)
+
+
+def _dot_replaced(e, value):
+    """e with each `.` as value (not inside a function's definition or a formula, which bind their own)."""
+    if isinstance(e, Sym):
+        return value if e.name == "." else e
+    if isinstance(e, Lang) and not (isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote")):
+        return Lang(_dot_replaced(e.fn, value), [(n, _dot_replaced(a, value)) for n, a in e.args])
+    return e
 
 
 # ---------------------------------------------------------------- tibble(), as_tibble()
 
+def _duplicated(names):
+    """tibble's error for a column name given twice (the first such name, at its first two places)."""
+    for i, k in enumerate(names):
+        if k in names[:i]:
+            j = names.index(k)
+            if names.count(k) > 2 or len({m for m in names if names.count(m) > 1}) > 1:
+                raise NotSupported("tibble() with several duplicated column names")
+            return ("Column name `%s` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in "
+                    "`repaired_names()`:\n! Names must be unique.\n\u2716 These names are duplicated:\n  * \"%s\" at "
+                    "locations %d and %d." % (k, k, j + 1, i + 1))
+    return None
+
+
 @_unevaluated
 def tibble_(sess, call, args):
-    """tibble(...): columns made in order, each seeing the ones before it; length-one values recycled."""
-    mask = Mask([])
-    made = []
+    """tibble(...): columns made in order, each seeing the ones before it; a length-one value is recycled to the
+    common size as soon as one is known, so later columns see the recycled values."""
+    names = []
     for name, a in args:
-        e = a.expr if isinstance(a, LazyArg) else a
         if name in (".rows", ".name_repair"):
             raise NotSupported("tibble(%s =)" % name)
+        names.append(name if name is not None else deparse(a.expr if isinstance(a, LazyArg) else a))
+    dup = _duplicated(names)
+    if dup is not None:
+        raise RlangError(dup, call, "tibble")
+    mask = Mask([])
+    size = None
+    for col, (name, a) in zip(names, args):
+        e = a.expr if isinstance(a, LazyArg) else a
         v = evaluate(sess, mask, e)
         if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
             raise NotSupported("a tibble() column that isn't a vector")
         if v.attrs and set(v.attrs) == {"names"}:
             v = RVector(v.type, v.data)
-        col = name if name is not None else deparse(e)
+        n = len(v.data)
+        if size is None or n == size:
+            size = n
+        elif n == 1:
+            v = _recycled(v, size)
+        elif size == 1:
+            for k in mask.order:
+                mask.set(k, _recycled(mask.cols[k], n))
+            size = n
+        else:
+            raise RlangError("Tibble columns must have compatible sizes.\n\u2022 Size %d: Existing data.\n\u2022 Size %d: "
+                             "Column `%s`.\n\u2139 Only values of size one are recycled." % (size, n, col), call, "tibble")
         mask.set(col, v)
-        made.append(col)
-    lengths = {len(mask.cols[k].data) for k in mask.order}
-    n = max(lengths) if lengths else 0
-    if lengths - {1, n}:
-        raise NotSupported("tibble() columns of different lengths")
-    return tibble_of([(k, _recycled(mask.cols[k], n)) for k in mask.order], n)
+    return tibble_of([(k, mask.cols[k]) for k in mask.order], size or 0)
 
 
 def as_tibble_(sess, call, args):

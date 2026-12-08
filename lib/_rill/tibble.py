@@ -59,6 +59,9 @@ def _within_tolerance(x, y):
         return False
     if x == y:
         return True
+    if -l2x > 1023:
+        # (R's 2^-l2x is Inf for a subnormal x, so a nonzero difference is Inf, never within)
+        return False
     return abs((x - y) * 2.0 ** -l2x) <= EPS_2
 
 
@@ -80,6 +83,9 @@ def _rhs_digits(xs, sigfig, offsets=None, is_int=False):
     off = offsets or [0.0] * len(xs)
     for i, x in enumerate(xs):
         while out[i] > 0:
+            # (R's 10^k is Inf past the doubles, which ends the search as a non-finite value does: 1e-320's)
+            if out[i] - 1 > 308:
+                break
             val = (x + off[i]) * 10.0 ** (out[i] - 1)
             if _finite(val) and _within_tolerance(val, float(round_digits(val, 0))):
                 out[i] -= 1
@@ -175,7 +181,8 @@ class Split:
                     r = ""
                 r = "0" * max(0, d - len(r)) + r
                 s += r.ljust(rhs_w)
-            elif any_dec:
+            else:
+                # (the digits' place kept blank even when no value has a point: 1e-320's "1   e-320")
                 s += " " * rhs_w
             out.append(s)
         if self.sci:
@@ -353,10 +360,12 @@ def colonnade(pillars, width, rowid_width):
 
 def wrap_footer(first, items, width):
     """The footer's list wrapped at width: the first line starts "# ℹ ...", the others "#   "."""
-    lines, cur = [], first
-    for k, item in enumerate(items):
-        piece = item + ("," if k < len(items) - 1 else "")
-        if _extent(cur) + 1 + _extent(piece) > width and cur not in (first,):
+    # (word by word, the heading's words too, each item ("name <type>,") one unit: at width 20,
+    # "# ℹ 2 more" / "#   variables:" / "#   klmnopqrst <int>,")
+    words = first[2:].split(" ") + [item + ("," if k < len(items) - 1 else "") for k, item in enumerate(items)]
+    lines, cur = [], "# " + words[0]
+    for piece in words[1:]:
+        if _extent(cur) + 1 + _extent(piece) > width:
             lines.append(cur)
             cur = "#   " + piece
         else:
@@ -464,19 +473,33 @@ def pillar_for(name, col, rows):
     raise NotSupported("printing a tibble column of type " + t)
 
 
-def tbl_lines(sess, df, header=None):
+def tbl_lines(sess, df, header=None, width=None):
     from .frames import nrow_of
     n = nrow_of(df)
     names = df.attrs["names"].data
     rows = n if n <= PRINT_MAX else PRINT_MIN
     pillars = [pillar_for(nm, col, rows) for nm, col in zip(names, df.data)]
-    return format_table(pillars, n, sess.options["width"], header)
+    return format_table(pillars, n, sess.options["width"] if width is None else width, header)
 
 
 def print_tbl_df(sess, call, args):
-    """print.tbl_df: the table, invisibly its argument."""
-    df = args[0][1]
-    for line in tbl_lines(sess, df):
+    """print.tbl_df(x, width = NULL, ...): the table, invisibly x; width, a whole number, in place of
+    getOption("width")."""
+    from .eval import NotSupported
+    from .values import NULL, RVector
+    df, width = args[0][1], None
+    for name, a in args:
+        if name in (None, "x") and a is df:
+            continue
+        if name != "width":
+            raise NotSupported("print() of a tibble with arguments other than width")
+        if a is NULL:
+            continue
+        if not (isinstance(a, RVector) and a.type in ("double", "integer") and len(a.data) == 1 and a.data[0] is not None
+                and 1 <= a.data[0] <= 10000 and a.data[0] == math.trunc(a.data[0])):
+            raise NotSupported("print(width =) of a tibble other than one whole number")
+        width = int(a.data[0])
+    for line in tbl_lines(sess, df, width=width):
         sess.write_out(line + "\n")
     sess.visible = False
     return df

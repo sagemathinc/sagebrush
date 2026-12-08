@@ -4,7 +4,9 @@ help: union is unique(c(x, y)), intersect unique(y[match(x, y, 0)]), setdiff uni
 frames and factors are refused.
 """
 
-from ..eval import NotSupported, RError
+import math
+
+from ..eval import NotSupported, RError, RlangError
 from ..values import RVector, lgl
 
 
@@ -89,9 +91,17 @@ def lag_(sess, call, args):
         if name in (None, "x") and x is None:
             x = v
         elif name in (None, "n"):
-            if not (isinstance(v, RVector) and len(v.data) == 1 and v.data[0] is not None and v.data[0] >= 0):
-                raise NotSupported("lag(n =) other than one whole number")
-            n = int(v.data[0])
+            k = v.data[0] if isinstance(v, RVector) and v.type in ("double", "integer") and len(v.data) == 1 else None
+            if k is None:
+                raise NotSupported("lag(n =) other than one number")
+            if k == math.inf:
+                raise RlangError("`n` must be a whole number, not `Inf`.", call, "lag")
+            if not math.isfinite(k) or k != math.trunc(k):
+                # (R's message shows the number as rlang formats it: refused rather than guessed)
+                raise NotSupported("lag(n =) other than a whole number")
+            if k < 0:
+                raise RlangError("`n` must be positive.", call, "lag")
+            n = int(k)
         else:
             raise NotSupported("lag(%s =)" % name)
     if x is None:
