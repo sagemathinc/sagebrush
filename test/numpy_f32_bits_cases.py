@@ -27,3 +27,10 @@ a = np.zeros(4, np.float32); a[::2] = s0; a[1] = s1; hx(a)
 a = np.zeros(4, np.float32); a[:] = s1; hx(a)
 hx(np.where(True, s0, b)); hx(np.where(np.array([True, False]), s0, s1))
 hx(np.array(s0)); hx(np.array([s0, s1])); hx(np.full(2, s0)); hx(np.float32(s0)); hx(s0.astype(np.float32))
+# a float32 subclass made from a NaN keeps its class, and one whose comparison raises converts without it
+class F(np.float32):
+    pass
+class G(np.float32):
+    def __ne__(self, other):
+        raise RuntimeError("comparison disabled")
+print(type(F(np.float32(float("nan")))).__name__, type(F(s0)).__name__, float(np.float32(G(2))), type(np.float32(G(2))).__name__)
