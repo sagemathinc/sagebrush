@@ -435,6 +435,11 @@ function sizeString(bytes: bigint): string {
 
 export function empty(shape: number[], dt: DType): NDArray {
   admitArray(shape, dt);
+  // (a 1-D array, the common small one: its strides made directly)
+  if (shape.length === 1) {
+    const n = shape[0];
+    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [1]);
+  }
   const n = prod(shape);
   return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), cStrides(shape));
 }
