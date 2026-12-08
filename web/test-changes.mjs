@@ -36,6 +36,8 @@ ok(odd?.[0].prs.length === 1 && odd[0].prs[0].url === "https://github.com/sagema
 const hourly = Array.from({ length: 150 }, (_, i) => deploy(new Date(Date.UTC(2026, 0, 1) + i * 3600e3).toISOString(), A, i + 1, []));
 const capped = parseDeploys(file(hourly));
 ok(capped?.length === 100 && capped[0].n === 150 && capped[99].n === 51, "the newest 100, whatever the file's order (oldest first here): " + JSON.stringify([capped?.[0]?.n, capped?.[99]?.n]));
+const many = parseDeploys(file(Array.from({ length: 1001 }, (_, i) => deploy(new Date(Date.UTC(2026, 0, 1) + i * 3600e3).toISOString(), A, i + 1, []))));
+ok(many?.length === 100 && many[0].n === 1001 && many[99].n === 902, "1,001 deploys, oldest first: the newest 100 (no entry dropped before the sort): " + JSON.stringify([many?.[0]?.n, many?.[99]?.n]));
 const junkFirst = parseDeploys(file([...Array.from({ length: 100 }, () => ({ at: "x" })), deploy("2026-12-08T12:00:00.000Z", A, 101, [])]));
 ok(junkFirst?.length === 1 && junkFirst[0].n === 101, "entries left out don't count toward the 100");
 ok(parseDeploys(file([deploy("2026-02-30T10:00:00.000Z", A, 1, []), deploy("2026-02-28T10:00:00Z", A, 2, [])]))?.map((x) => x.n).join() === "2", "an impossible date (Feb 30) is left out; a real one without milliseconds kept");

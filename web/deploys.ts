@@ -64,8 +64,9 @@ export function parseDeploys(x: unknown): Deploy[] | null {
   const o = x as Record<string, unknown>;
   if (o.format !== "sagebrush-deploys-1" || !Array.isArray(o.deploys)) return null;
   const out: Deploy[] = [];
-  // (a bound on the work, far past what the writer keeps)
-  for (const d of o.deploys.slice(0, 10 * MAX)) {
+  // (every entry checked, then the newest 100 kept: a file in any order, however long, keeps its newest; the file is
+  //  the site's own, and its writer keeps at most 100)
+  for (const d of o.deploys) {
     const e = parseDeploy(d);
     if (e) out.push(e);
   }

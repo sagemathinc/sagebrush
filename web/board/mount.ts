@@ -1714,15 +1714,17 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const versionOf = () => (host.version ? host.version().catch(() => null) : Promise.resolve(null));
   let deployAsked = 0;
   function showVersion() {
+    // (each Help numbered as it opens: only the latest one's answers are applied, whichever arrives first, and an
+    //  earlier one failing never undoes a later one)
+    const mine = ++deployAsked;
     versionOf().then((v) => {
+      if (mine !== deployAsked) return;
       const el = $("ver"), parts = v ? [v.version && `Sagebrush ${v.version}`, v.build && `build ${v.build}`, v.engine && `engine ${v.engine.slice(0, 12)}`].filter(Boolean) : [];
       el.textContent = parts.join(" · ");
       el.title = v ? "Which Sagebrush runs this board's code (compare `sagebrush --version`)" + (v.engine ? `: engine ${v.engine}` : "") : "";
       el.hidden = !parts.length;
       // (and when this site was last deployed, in the reader's time, linked to what changed in each deploy (/changes,
       //  web/changes.ts), once the site's /deploys.json says; without it, the line stays as it is)
-      // (only the latest Help's answer: an earlier one coming back after it is dropped)
-      const mine = ++deployAsked;
       if (parts.length) void lastDeploy().then((d) => {
         if (!d || mine !== deployAsked || el.textContent !== parts.join(" · ")) return;
         const a = document.createElement("a");
