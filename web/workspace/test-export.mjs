@@ -129,6 +129,11 @@ const ATTRIBUTE = `(() => { const iv = [], open = {}; for (const [w, e, t] of wi
 // show the export's reads at or under the plain read.  So a measurement that fails either is taken once more, plain
 // reads and export both, and only the second decides: an export that adds work (an extra copy in a read: 252 ms against
 // 158) fails both times)
+// (the measurement again is cold: each fixture removed and made again from its own content, a new record and revision,
+// so whatever an export does once per revision runs again; a warm one would hide a first export's stall (Codex #6212
+// r1, 1). And an export measured again that stops proves nothing: it fails, naming the stop (Codex #6212 r1, 2))
+const renew = (paths) => ev(`(async () => { for (const p of ${JSON.stringify(paths)}) { const r = await ${W}.read(p); await ${W}.remove(p); await ${W}.create(p, { content: r.content }); } return 1; })()`);
+const stoppedAgain = (x) => ["(the export measured again stopped: " + String(x.stopped).slice(0, 200) + ")"];
 async function measuredTwice(label, first, again) {
   if (first.outside.length === 0 && first.inside.every((d) => d <= readBound(first.plain))) return first;
   console.log("(" + label + ": over a timing bound once, " + JSON.stringify(first.inside) + " inside the reads against " + readBound(first.plain) + " ms, " + JSON.stringify(first.outside) + " elsewhere: measured again)");
@@ -1597,12 +1602,14 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(!nc.stopped, "near-cap documents export: " + (nc.stopped ?? nc.name));
     if (!nc.stopped) { const z = inspect(join(out, "nc.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
     const nb = await measuredTwice("near-cap", { inside: att.inside, outside: att.outside, plain: plainNear, wn }, async () => {
+      await renew(["/Near.ipynb", "/Near.board.json"]);
       const plain = await plainOfNear();
       await ev(watch);
       await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
       await ev(`(() => { window.__probe = []; return 1; })()`);
-      await exportOnce(join(out, "nc-again.zip"));
+      const x = await exportOnce(join(out, "nc-again.zip"));
       const wn2 = await ev(readWatch);
+      if (x.stopped) return { inside: [], outside: stoppedAgain(x), plain, wn: wn2 };
       const a2 = await ev(ATTRIBUTE);
       console.log("(the near-cap export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
       return { inside: a2.inside, outside: a2.outside, plain, wn: wn2 };
@@ -1680,11 +1687,13 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     const att = await ev(ATTRIBUTE);
     console.log("(long tasks over 50 ms during the export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
     const wb = await measuredTwice("wide", { inside: att.inside, outside: att.outside, plain: plainWide }, async () => {
+      await renew(["/Wide.board.json", "/Many.ipynb"]);
       const plain = await plainOfWide();
       await ev(watch);
       await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
       await ev(`(() => { window.__probe = []; return 1; })()`);
-      await exportOnce(join(out, "nc2-again.zip"));
+      const x = await exportOnce(join(out, "nc2-again.zip"));
+      if (x.stopped) return { inside: [], outside: stoppedAgain(x), plain };
       const a2 = await ev(ATTRIBUTE);
       console.log("(the export again: inside a record read " + JSON.stringify(a2.inside) + ", elsewhere " + JSON.stringify(a2.outside) + ")");
       return { inside: a2.inside, outside: a2.outside, plain };
