@@ -2262,23 +2262,25 @@ export function createNotebook(root, opts = {}) {
       //  size not to be counted on (a PNG cut after its header shows at 0 x 0; one cut in its data at its full size,
       //  part blank); bytes after the end, as a phone's motion photo's video, change nothing)
       const size = type && whole(type, bytes) ? imageSizeOf(type, bytes) : null;
-      // (a JPEG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored height)
-      const w = size && type === "image/jpeg" && jpegTurned(bytes) ? size.h : size?.w;
+      // (a JPEG or PNG turned by its EXIF orientation, 5 to 8, is shown a quarter turn round: its width is the stored
+      //  height)
+      const w = size && ((type === "image/jpeg" && jpegTurned(bytes)) || (type === "image/png" && pngTurned(bytes))) ? size.h : size?.w;
       if (w > 0) return `<img src="attachment:${name}" alt="image" width="${Math.max(1, Math.round(w / scale))}">`;
     }
     return `![image](attachment:${name})`;
   }
   // The screen scale a PNG's density (its pHYs chunk, before its image data) says it was captured at: 2, 3 or 4 for
-  // exactly 144, 216 or 288 dots per inch (72 a scale, as macOS writes a Retina screenshot's), its unit meters, the
-  // same both ways; else 1 (none, 72 dpi, Windows' 96, a density not of a screen).
+  // 144, 216 or 288 dots per inch (72 a scale, as macOS writes a Retina screenshot's), its pixels a meter that
+  // density's to the nearest one (5669 or 5670 for 144), its unit meters, the same both ways; else 1 (none, 72 dpi,
+  // Windows' 96, any other density).
   function pngScale(b) {
     const u32 = (i) => b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
     for (let i = 8; i + 8 <= b.length; ) {
       const len = u32(i), t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
       if (t === "IDAT" || t === "IEND") break;
       if (t === "pHYs" && len === 9 && i + 17 <= b.length) {
-        const x = u32(i + 8), dpi = Math.round(x * 0.0254);
-        return x === u32(i + 12) && b[i + 16] === 1 && [144, 216, 288].includes(dpi) ? dpi / 72 : 1;
+        const x = u32(i + 8), k = [2, 3, 4].find((k) => Math.abs(x - (72 * k) / 0.0254) < 1);
+        return x === u32(i + 12) && b[i + 16] === 1 && k ? k : 1;
       }
       i += 12 + len;
     }
@@ -2338,20 +2340,32 @@ export function createNotebook(root, opts = {}) {
       const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
       if (m === 0xff) { i++; continue; } // (a fill byte before a marker, as JPEG allows)
       if (m === 0xda || m === 0xd9) return false;
-      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") {
-        const t = i + 10, le = b[t] === 0x49;
-        const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
-        const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
-        const ifd = u32(4);
-        if (t + ifd + 2 > b.length) return false;
-        for (let k = 0, n = u16(ifd); k < n; k++) {
-          const e = ifd + 2 + k * 12;
-          if (t + e + 10 > b.length) return false;
-          if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 5 && v <= 8; }
-        }
-        return false;
-      }
+      if (m === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === "Exif") return exifTurned(b, i + 10);
       i += 2 + len;
+    }
+    return false;
+  }
+  // (a PNG's EXIF orientation, its eXIf chunk before its image data, as browsers read it: 5 to 8, a quarter turn)
+  function pngTurned(b) {
+    for (let i = 8; i + 8 <= b.length; ) {
+      const len = b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]), t = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      if (t === "IDAT" || t === "IEND") return false;
+      if (t === "eXIf") return exifTurned(b, i + 8);
+      i += 12 + len;
+    }
+    return false;
+  }
+  // (whether the EXIF (TIFF) data at t says a quarter turn: its orientation, 5 to 8)
+  function exifTurned(b, t) {
+    const le = b[t] === 0x49;
+    const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+    const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
+    const ifd = u32(4);
+    if (t + ifd + 2 > b.length) return false;
+    for (let k = 0, n = u16(ifd); k < n; k++) {
+      const e = ifd + 2 + k * 12;
+      if (t + e + 10 > b.length) return false;
+      if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 5 && v <= 8; }
     }
     return false;
   }
