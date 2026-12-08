@@ -240,6 +240,10 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   await deleteLocalHistory(idb(false), LOCAL_HISTORY_DBS, 50);
   ok(asked.join(",") === "sagebrush-history,sagebrush-board-history", "deleteLocalHistory deletes the history databases, and only them");
   ok(await deleteLocalHistory(idb(true), LOCAL_HISTORY_DBS, 30).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY", "…and a database still held open past the wait is LOCAL_HISTORY_BUSY");
+  // (#6461: a tab the browser froze holds its connection and the browser never says "blocked": the wait still ends)
+  const silent = { deleteDatabase() { return {}; } };
+  const t0 = Date.now();
+  ok(await deleteLocalHistory(silent, LOCAL_HISTORY_DBS, 40).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY" && Date.now() - t0 < 1000, "…and a deletion the browser never answers (a frozen tab holding it, no \"blocked\"): LOCAL_HISTORY_BUSY after the wait, never a hang");
 }
 {
   // (5) an archived project as the service names it; an unknown or inherited name is an ended sign-in
