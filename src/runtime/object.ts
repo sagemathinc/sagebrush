@@ -1208,7 +1208,7 @@ export function delattr(o: any, name: string): void {
 
 export function genericDelattr(o: any, name: string, t: PyType): void {
   if (reservedName(name)) reservedAttr(o, name);
-  if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__")) {
+  if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
     for (const k of attrNames(o)) delete o[k];
     return;
   }

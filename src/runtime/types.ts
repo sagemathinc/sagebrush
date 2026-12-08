@@ -637,6 +637,21 @@ const cellType = builtinType("cell", [object], (...a: any[]) => {
 bindClass(PyCell, cellType);
 getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.ValueError, "Cell is empty") : c.v), (c: PyCell, v: any) => void (c.v = v), (c: PyCell) => void (c.v = undefined));
 export const newCell = (v?: any) => new PyCell(v);
+// (the compiled __annotate__ that sys._sagebrush_annotate is calling, which then gives FORWARDREF and STRING itself;
+// called any other way, one refuses them, as CPython's: src/runtime/index.ts annotateFormat)
+export const annotateState: { extended: any; served: boolean } = { extended: null, served: false };
+// (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
+// read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
+export function varCell(get: () => any, set: (v: any) => void): PyCell {
+  const c = new PyCell();
+  Object.defineProperty(c, "v", { get, set, enumerable: true, configurable: true });
+  return c;
+}
+// (a lambda's class cell, recorded as a def's is: the lambda)
+export function withClassCell(f: any, cell: PyCell): any {
+  f.$classCell = cell;
+  return f;
+}
 // A function's free __class__, from its class's cell
 export function classCellGet(c: PyCell): any {
   if (c.v === undefined) raiseNameError("__class__", "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
@@ -4184,11 +4199,14 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c) || c.$ctor === null || !hasInstanceDict(o) || c.$jsBase !== null || o.$cls.$jsBase !== null) raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   Object.setPrototypeOf(o, c.$ctor!.prototype);
 });
+// (an instance whose class, or a base along its MRO, had its __dict__ descriptor taken out by
+// sys._clear_type_descriptors has none to read or set, as CPython's: its attributes are still its own)
+const dictCleared = (o: any): boolean => typeOf(o).$mro.some((c: any) => c.$dictDescrCleared === true);
 getset(object, "__dict__", (o) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   return instanceDict(o);
 }, (o, v) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
   // (the dict it had keeps what it had, as CPython's: whoever holds it, and

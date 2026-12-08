@@ -68,6 +68,9 @@ interface Line {
 
 // One compiled JS function: module body, def, lambda, class body, comprehension.
 class Fn {
+  // (whether it, or a function inside it, reads or writes __class__: its class cell or a free __class__, as by
+  // super(); CPython's free __class__, which sys._sagebrush_class_cell gives)
+  usesClass = false;
   temps: string[] = []; // every temporary declared in this JS function
   free: string[] = []; // temporaries available for reuse
   inUse: string[] = [];
@@ -158,6 +161,7 @@ export class Emitter {
     // CPython, whatever the name is used for)
     if (id === "super" && this.fn.scope.kind !== "class" && this.fn.scope.kind !== "module") {
       const r = resolve(this.fn.scope, "__class__");
+      if (r.kind === "classcell" || r.kind === "free") this.useClass();
       if (r.kind === "classcell") this.cellOf(r.scope);
     }
     return this.loadRes(resolve(this.fn.scope, id), id);
@@ -224,17 +228,22 @@ export class Emitter {
   loadRes(r: Resolution, id: string, nameLoad = false): string {
     switch (r.kind) {
       case "local":
+        if (this.fwdMode && !(this.fn.assigned.has(id) && !this.innerNonlocals(this.fn.scope).has(id))) return `(${js(id)} !== undefined ? ${js(id)} : R.fwdName(() => unboundLocal(${q(id)}), ${q(id)}))`;
         return this.fn.assigned.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : unboundLocal(${q(id)}))`;
       case "free":
+        if (id === "__class__") this.useClass();
+        if (this.fwdMode) return `(${js(id)} !== undefined ? ${js(id)} : R.fwdName(() => unboundFree(${q(id)}), ${q(id)}))`;
         return `(${js(id)} !== undefined ? ${js(id)} : unboundFree(${q(id)}))`;
       case "global": {
         const t = this.temp();
         // (the globals' loads, $GL, where they are $G: LOAD_GLOBAL's; then
         // the code's builtins, $B)
         const ns = this.gns(id) === "$G" ? (nameLoad ? "$G" : "$GL") : "$g";
-        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : R.unboundName(${q(id)}))`;
+        // (an annotation's FORWARDREF: a name not found is a ForwardRef of it, annotationlib's)
+        const miss = (m: string) => (this.fwdMode ? `R.fwdName(() => ${m}, ${q(id)})` : m);
+        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${miss(`R.unboundName(${q(id)})`)})`;
         // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
-        return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : $N(${q(id)}))`;
+        return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`;
       }
       case "class": {
         if (id[0] === "$") return this.classTemp(id);
@@ -243,6 +252,7 @@ export class Emitter {
         return `((${t} = $ns.get(${q(id)})) !== undefined ? ${t} : ${this.loadRes(r.outer, id, true)})`;
       }
       case "classcell":
+        this.useClass();
         return `classCellGet(${this.cellOf(r.scope)})`;
     }
   }
@@ -273,6 +283,7 @@ export class Emitter {
         this.fn.assigned.add(id);
         return `${js(id)} = ${value};`;
       case "free":
+        if (id === "__class__") this.useClass();
         return `${js(id)} = ${value};`;
       case "global":
         return `${this.gns(id)}${prop(id)} = ${value};`;
@@ -281,6 +292,7 @@ export class Emitter {
         return `$ns.set(${q(id)}, ${value});`;
       case "classcell":
         // (nonlocal __class__)
+        this.useClass();
         return `${this.cellOf(r.scope)}.v = ${value};`;
     }
   }
@@ -293,6 +305,8 @@ export class Emitter {
   // (an annotated statement executed). Returns the temp holding it.
   // (a function's is named for it: f.__annotate__, as CPython 3.14.8's; a
   // class body's or module's for the scope)
+  // (compiling an annotation for its FORWARDREF format: loadRes's misses are ForwardRefs)
+  fwdMode = false;
   annotateFn(as: Scope, entries: { key: string; expr: A.Expr; gate: string | null }[], owner: string | null = null): string {
     const s = this.fn.scope;
     const qual = owner !== null ? `${owner}.__annotate__` : (s.kind === "module" ? "" : s.kind === "function" ? `${s.qualname}.<locals>.` : `${s.qualname}.`) + "__annotate__";
@@ -301,9 +315,44 @@ export class Emitter {
     // (a class's: its __classdict__, the class body's one cell's dict)
     const cd = implicitClassDict(as) ? (as.parent!.classDictName ??= `$cd${this.cells++}`) : null;
     const { lines, decls } = this.nested(as, "__annotate__$", null, [], () => {
-      this.w(`R.annotateFormat(${fmt});`);
+      // (VALUE, as CPython's; and, ours, STRING and FORWARDREF, which CPython's annotationlib makes by running the
+      // function again with fake globals: each annotation's source text, or its value with ForwardRefs for the
+      // names not found, and for anything else that fails, of its whole text)
+      this.w(`const $fmt = R.annotateFormat(${fmt}, __annotate__$);`);
       if (cd !== null) this.w(`const ${js("__classdict__")} = R.classDict(${cd});`);
       this.w("const $d = newDict();");
+      const text = (e: A.Expr): string | null => (e.k === "Const" && e.value.t === "str" ? e.value.v : (e as any).annotText ?? null);
+      // (an annotation without names is evaluated, as in CPython's fake-globals run, then a str is itself and
+      // anything else its repr: 1 + 2 is '3')
+      const named = (n: any): boolean => n !== null && typeof n === "object" && (n.k === "Name" || Object.values(n).some((v: any) => (Array.isArray(v) ? v.some(named) : named(v))));
+      this.w("if ($fmt === 4) {");
+      this.indent++;
+      for (const e of entries) {
+        const t = text(e.expr);
+        const v = !named(e.expr) && !(e.expr.k === "Const" && e.expr.value.t === "str") ? `R.annotConstString(${this.ex(e.expr)})` : t === null ? "R.annotateNoString()" : q(t);
+        const set = `dictSet($d, ${q(e.key)}, ${v});`;
+        this.w(e.gate === null ? set : `if (${e.gate}) ${set}`);
+      }
+      this.w("return $d;");
+      this.indent--;
+      this.w("}");
+      this.w("if ($fmt === 3) {");
+      this.indent++;
+      this.fwdMode = true;
+      try {
+        for (const e of entries) {
+          this.line = e.expr.line;
+          const t = text(e.expr);
+          const v = this.ex(e.expr);
+          const set = `dictSet($d, ${q(e.key)}, ${t === null ? v : `R.fwdEval(() => ${v}, ${q(t)})`});`;
+          this.w(e.gate === null ? set : `if (${e.gate}) ${set}`);
+        }
+      } finally {
+        this.fwdMode = false;
+      }
+      this.w("return $d;");
+      this.indent--;
+      this.w("}");
       for (const e of entries) {
         this.line = e.expr.line;
         const set = `dictSet($d, ${q(e.key)}, ${this.ex(e.expr)});`;
@@ -735,6 +784,7 @@ export class Emitter {
     if (this.fn.scope.kind === "class" || this.fn.scope.kind === "module") return "superNoArgs()";
     // (naming super gives the class its cell even where the call then fails)
     const r = resolve(this.fn.scope, "__class__");
+    if (r.kind === "classcell" || r.kind === "free") this.useClass();
     if (r.kind === "classcell") this.cellOf(r.scope);
     const fp = this.fn.firstParam;
     if (fp === null) return "superNoArgs()";
@@ -880,7 +930,14 @@ export class Emitter {
     const locals = [...scope.bound].filter((n) => !this.isParam(e.args, n) && resolve(scope, n).kind === "local").map(js);
     const decls = [...locals, ...this.fn.temps];
     const star = scope.isGenerator ? "*" : "";
+    const usesClass = this.fn.usesClass;
     this.fn = saved;
+    // (its class cell, as a def's: sys._sagebrush_class_cell)
+    const cell = usesClass ? this.classCellOf(scope) : null;
+    if (cell !== null) return `withClassCell(${this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig)}, ${cell})`;
+    return this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+  }
+  lambdaCode(star: string, self: string, ps: string, pro: string[], decls: string[], live: boolean, body: string, scope: Scope, defaults: string, kwdefaults: string, sig: string): string {
     return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : `return ${body};`} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
   }
 
@@ -1106,7 +1163,10 @@ export class Emitter {
           return this.w(`R.delName(${ns}, ${q(t.id)});`);
         }
         if (r.kind === "class") return this.w(`if (!$ns.delete(${q(t.id)})) R.unboundName(${q(t.id)});`);
-        if (r.kind === "classcell") return this.w(`classCellGet(${this.cellOf(r.scope)}); ${this.cellOf(r.scope)}.v = undefined;`);
+        if (r.kind === "classcell") {
+          this.useClass();
+          return this.w(`classCellGet(${this.cellOf(r.scope)}); ${this.cellOf(r.scope)}.v = undefined;`);
+        }
         this.w(`${this.load(t.id)}; ${js(t.id)} = undefined;`);
         this.fn.assigned.delete(t.id);
         return;
@@ -1162,7 +1222,7 @@ export class Emitter {
 
   // Run `body` with a fresh Fn for a nested scope; returns its lines and
   // declarations.
-  nested(scope: Scope, selfName: string, firstParam: string | null, assigned: string[], body: () => void): { lines: Line[]; decls: string[] } {
+  nested(scope: Scope, selfName: string, firstParam: string | null, assigned: string[], body: () => void): { lines: Line[]; decls: string[]; usesClass: boolean } {
     const saved = this.fn, savedIndent = this.indent;
     this.fn = new Fn(scope, saved, selfName, firstParam);
     for (const a of assigned) this.fn.assigned.add(a);
@@ -1170,9 +1230,23 @@ export class Emitter {
     body();
     const lines = this.fn.buf;
     const decls = this.fn.temps;
+    const usesClass = this.fn.usesClass;
     this.fn = saved;
     this.indent = savedIndent;
-    return { lines, decls };
+    return { lines, decls, usesClass };
+  }
+  // (a read or write of __class__, or super(), in the function being compiled: it and the functions around it, up to
+  // the class or module, use __class__)
+  useClass() {
+    for (let f: Fn | null = this.fn; f !== null && f.scope.kind !== "class" && f.scope.kind !== "module"; f = f.parent) f.usesClass = true;
+  }
+  // (the class cell a function made here reads, recorded on it: its class's, or for a __class__ an enclosing function
+  // binds, a cell over that variable)
+  classCellOf(scope: Scope): string | null {
+    const cc = resolve(scope, "__class__");
+    if (cc.kind === "classcell") return this.cellOf(cc.scope);
+    if (cc.kind === "free") return `varCell(() => ${js("__class__")}, (v) => (${js("__class__")} = v))`;
+    return null;
   }
 
   // Splice compiled lines of a nested function into the current buffer.
@@ -1209,7 +1283,7 @@ export class Emitter {
     let doc = "null";
     let body = st.body;
     if (body[0]?.k === "Expr" && body[0].value.k === "Const" && body[0].value.value.t === "str") doc = q(cleanDoc(body[0].value.value.v));
-    const { lines, decls } = this.nested(scope, self, p.args.length ? p.args[0].name : null, params, () => {
+    const { lines, decls, usesClass } = this.nested(scope, self, p.args.length ? p.args[0].name : null, params, () => {
       for (const s of body) this.stmt(s);
       this.w("return null;");
     });
@@ -1230,8 +1304,8 @@ export class Emitter {
     this.w(`${f}.$line = ${st.line};`);
     // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
     // dataclasses' slots=True points at the class it makes again; sys._sagebrush_class_cell)
-    const cc = resolve(scope, "__class__");
-    if (cc.kind === "classcell" && cc.scope.cellName !== null && lines.some((l) => new RegExp(`\\${cc.scope.cellName}\\b`).test(l.text))) this.w(`${f}.$classCell = ${cc.scope.cellName};`);
+    const cell = usesClass ? this.classCellOf(scope) : null;
+    if (cell !== null) this.w(`${f}.$classCell = ${cell};`);
     if (st.annotations?.length) this.w(`${f}.$annotate = ${this.annotateFn(this.fn.scope.child(st.annotations), st.annotations.map(([key, expr]) => ({ key, expr, gate: null })), scope.qualname)};`);
     this.w(this.storeName(st.name, decs.reduceRight((acc, d) => `callObj(${d}, [${acc}])`, f)));
   }
@@ -1515,7 +1589,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",

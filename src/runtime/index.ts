@@ -1758,8 +1758,39 @@ export const R: any = {
   $i: B.intrinsics,
   // a compiled __annotate__'s format check, as CPython's (`format > 2`:
   // only VALUE and VALUE_WITH_FAKE_GLOBALS; a non-number a TypeError)
-  annotateFormat: (f: any) => {
-    if (O.truth(O.gt(f, 2))) raise(T.NotImplementedError);
+  // (a compiled __annotate__'s format: 1 for VALUE and VALUE_WITH_FAKE_GLOBALS, 3 FORWARDREF, 4 STRING (ours: src/emit.ts
+  // annotateFn); any other, NotImplementedError, as CPython's)
+  annotateFormat: (f: any, self: any): number => {
+    // (CPython's test first, format > 2, a TypeError for a format that isn't a number)
+    if (!O.truth(O.gt(f, 2))) return 1;
+    if (Ty.annotateState.extended === self) {
+      if (O.truth(O.eq(f, 3))) return (Ty.annotateState.served = true), 3;
+      if (O.truth(O.eq(f, 4))) return (Ty.annotateState.served = true), 4;
+    }
+    return raise(T.NotImplementedError);
+  },
+  // (STRING for an annotation without names: its value, a str as itself, anything else by repr, as CPython's
+  // _stringify_single)
+  annotConstString: (v: any): any => (typeof v === "string" ? v : Obj.callObj(B.builtins.repr, [v])),
+  // (STRING for an annotation whose source text couldn't be written: annotationlib's fallback)
+  annotateNoString: (): never => raise(T.NotImplementedError),
+  // (FORWARDREF: a name not found, an annotationlib.ForwardRef of it; any other error goes on)
+  fwdName: (miss: () => any, name: string): any => {
+    try {
+      return miss();
+    } catch (e: any) {
+      if (!Obj.isinstance(Obj.toPyExc(e), T.NameError)) throw e;
+      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "ForwardRef"), [name]);
+    }
+  },
+  // (FORWARDREF: an annotation whose evaluation fails otherwise, a ForwardRef of its whole text)
+  fwdEval: (f: () => any, text: string): any => {
+    try {
+      return f();
+    } catch (e: any) {
+      if (!Obj.isinstance(Obj.toPyExc(e), T.Exception)) throw e;
+      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "ForwardRef"), [text]);
+    }
   },
   annotateSig: Obj.sig(["format"], { posonly: 1 }),
   // whether a module's annotated statement i has run
@@ -1812,6 +1843,8 @@ export const R: any = {
   superNoArgs: Ty.superNoArgs,
   superAttr: Ty.superAttr,
   newCell: Ty.newCell,
+  varCell: Ty.varCell,
+  withClassCell: Ty.withClassCell,
   classCellGet: Ty.classCellGet,
   makeRange: Ty.makeRange,
   PyRange: Ty.PyRange,

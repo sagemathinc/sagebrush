@@ -1,12 +1,17 @@
 {
+ "lib/annotationlib.py :: ForwardRef.evaluate :: raise NotImplementedError(format) #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "Python's annotate protocol (PEP 649/749): an __annotate__ or ForwardRef.evaluate refuses a format it doesn't give (NotImplementedError); CPython's ValueError for an unknown format; no annotation text where unparse can't write one (STRING falls back). Refuses nothing of Sagebrush's"
+ },
  "lib/annotationlib.py :: call_annotate_function :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Python standard library",
   "reason": "Python's annotate-function protocol (PEP 649/749): an __annotate__ raises NotImplementedError for a format it does not give, and its caller falls back to another; CPython's own (dataclasses.py is CPython 3.14.10's), refuses nothing of Sagebrush's"
  },
- "lib/annotationlib.py :: get_annotations :: except NotImplementedError: #0": {
+ "lib/annotationlib.py :: get_annotations :: raise ValueError(f\"Unsupported format {format!r}\") #0": {
   "class": "none",
   "owner": "Python standard library",
-  "reason": "Python's annotate-function protocol (PEP 649/749): an __annotate__ raises NotImplementedError for a format it does not give, and its caller falls back to another; CPython's own (dataclasses.py is CPython 3.14.10's), refuses nothing of Sagebrush's"
+  "reason": "Python's annotate protocol (PEP 649/749): an __annotate__ or ForwardRef.evaluate refuses a format it doesn't give (NotImplementedError); CPython's ValueError for an unknown format; no annotation text where unparse can't write one (STRING falls back). Refuses nothing of Sagebrush's"
  }
 }

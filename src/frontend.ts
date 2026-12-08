@@ -198,7 +198,16 @@ class Convert {
   // its source, as CPython's ast_unparse writes it, never evaluated
   futureAnnotations = false;
   annot(n: any): A.Expr {
-    if (!this.futureAnnotations) return this.expr(n);
+    if (!this.futureAnnotations) {
+      // (its source as ast.unparse writes it: the STRING format of its __annotate__, and a ForwardRef's text)
+      const e = this.expr(n);
+      try {
+        (e as any).annotText = unparse(n);
+      } catch (er) {
+        if (!(er instanceof UnparseUnsupported)) throw er;
+      }
+      return e;
+    }
     this.checkStringized(n, strScope("annot", null));
     let v: string;
     try {
