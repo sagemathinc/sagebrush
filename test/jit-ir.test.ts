@@ -227,3 +227,29 @@ test("math on an array is refused (no array ufuncs yet); sum and prod of a bool 
   assert.equal(red(NP_FLOAT, "mean"), "f64:np");
   assert.equal(red(NP_BOOL, "max"), "bool:np");
 });
+
+test("an overflow path that rejoins: a value defined after the checked op is not available after the join (engine review of #6544, round 2)", () => {
+  const b = new Builder("f", "python", [{ name: "x", ty: PY_INT }]);
+  const x = b.fn.params[0];
+  const ov = b.newBlock(), join = b.newBlock();
+  const r = b.emit("addc", [x, x], { overflow: ov });
+  const later = b.emit("mul", [r, x], { flavor: "py" });
+  b.br(join);
+  b.at(ov);
+  b.br(join);
+  b.at(join);
+  b.ret(later);
+  assert.ok(verify(b.fn).some((m) => /not available here/.test(m)), verify(b.fn).join("; "));
+  // (a value defined before the checked op is available after the join)
+  const c = new Builder("g", "python", [{ name: "x", ty: PY_INT }]);
+  const cx = c.fn.params[0];
+  const ov2 = c.newBlock(), join2 = c.newBlock();
+  const before = c.emit("mul", [cx, cx], { flavor: "py" });
+  c.emit("addc", [cx, cx], { overflow: ov2 });
+  c.br(join2);
+  c.at(ov2);
+  c.br(join2);
+  c.at(join2);
+  c.ret(before);
+  assert.deepEqual(verify(c.fn), []);
+});
