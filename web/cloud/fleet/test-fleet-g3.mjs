@@ -45,7 +45,8 @@ function why(w) {
   if (w.verb === "DELETE") return "narrowing (a delete)";
   if (w.verb === "UPDATE" && /SET revoked = 1\b/.test(w.text)) return "narrowing (a revocation)";
   if (w.verb === "UPDATE" && w.table === "lease_pending" && /SET acked = 1\b/.test(w.text)) return "narrowing (an ack)";
-  if (w.file === "web/cloud/fleet/writers.ts" && (w.table === "fleet_hosts" || w.table === "fleet_host_certs") && w.verb === "INSERT")
+  // (only a plain INSERT INTO with no ON CONFLICT: an INSERT OR REPLACE, or an upsert, would rebind an existing id)
+  if (w.file === "web/cloud/fleet/writers.ts" && (w.table === "fleet_hosts" || w.table === "fleet_host_certs") && w.text.startsWith("INSERT INTO ") && !/\bON CONFLICT\b/i.test(w.text))
     return "pairing a NEW host id (an id is never rebound, so it carries no marker)";
   if (w.file === "web/cloud/fleet/writers.ts" && /\$\{OK\}/.test(w.text)) return "decided by the grant batch (its chain holds the guard)";
   if (w.file === "web/cloud/fleet/store.ts" && w.table === "lease_clock" && /decided = 'ok'/.test(w.text)) return "decided by the lease decision (it holds the guard)";
