@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { AGENT, CLAUDE_PLATFORMS, agentFixture, checkOptional, listFiles, manifestBytes, normalizeModes } from "../app/engine/agent-bundle.mjs";
+import { AGENT, CLAUDE_PLATFORMS, agentFixture, agentUrl, checkOptional, listFiles, manifestBytes, normalizeModes } from "../app/engine/agent-bundle.mjs";
 
 let fails = 0, n = 0;
 const ok = (cond, what) => { n++; if (!cond) { fails++; console.log(`FAIL: ${what}`); } };
@@ -78,16 +78,22 @@ const withManifest = tree("manifest", false);
 writeFileSync(join(withManifest, "MANIFEST.json"), "{}");
 throws(() => manifestBytes({ agent: AGENT, node: NODE, root: withManifest }), /already has a MANIFEST/, "a tree that already has a manifest");
 
-// (the pinned release is a reviewed one: the sha256 the agents site's own test has for that version)
-const site = readFileSync(join(here, "agents", "test-agents-site.mjs"), "utf8");
-const reviewed = new RegExp(`^  "${AGENT.version.replaceAll(".", "\\.")}": "([0-9a-f]{64})",?$`, "m").exec(site)?.[1];
+// (the pinned release is a reviewed one: the sha256 web/agents/release-sha256.json has for that version, the list the
+//  agents site's own test checks the pages against)
+const reviewed = JSON.parse(readFileSync(join(here, "agents", "release-sha256.json"), "utf8"))[AGENT.version];
 ok(reviewed === AGENT.sha256, `the pinned agent ${AGENT.version} is a reviewed release (${reviewed})`);
 // (and its tarball is committed, with those bytes: the app's build takes it from there, never needing the agents host,
 //  whose copies expired on Dec 7 2026)
 const fixture = agentFixture(AGENT.version);
 ok(existsSync(fixture) && createHash("sha256").update(readFileSync(fixture)).digest("hex") === AGENT.sha256, `the pinned agent's tarball is committed with its reviewed bytes (${fixture})`);
 const bundler = readFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs"), "utf8");
-ok(/const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
+// (a download, when the committed tarball is missing, comes from sagebrush-releases, kept with no expiry by
+//  scripts/agent-releases.mjs, at the key that script publishes)
+ok(agentUrl("0.8.18") === "https://get.sagebrush.space/agent/sagebrush-agent-0.8.18.tgz", `the download is from sagebrush-releases: ${agentUrl("0.8.18")}`);
+const publisher = readFileSync(join(here, "..", "scripts", "agent-releases.mjs"), "utf8");
+ok(publisher.includes('export const key = (v) => `agent/${file(v)}`;') && publisher.includes('export const file = (v) => `sagebrush-agent-${v}.tgz`;'), "…the key scripts/agent-releases.mjs publishes");
+ok(/const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    \/\/ [^\n]*\n    else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
+ok(bundler.includes('execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)]'), "the download stays on https, redirects too");
 
 rmSync(temp, { recursive: true, force: true });
 console.log(`${n - fails}/${n} passed`);

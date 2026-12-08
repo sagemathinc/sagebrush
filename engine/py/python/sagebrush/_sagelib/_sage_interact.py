@@ -5,7 +5,7 @@ are lib/_interact.py's (ipywidgets' rules); this module is loaded at the
 first Sage interact or control, so the start doesn't carry it.
 """
 
-from _interact import (Control, _Slider, _RangeSlider, _InputBox, checkbox, fixed, _label,
+from _interact import (Control, _Slider, _RangeSlider, _num, _InputBox, checkbox, fixed, _label,
                        slider, selector, input_box)
 
 
@@ -195,7 +195,7 @@ class _slider:
         """
         if self.values is None and self._field is not None:
             return self._field(float(v))
-        if self.values is None and self.ints and float(v) == float(self.default):
+        if self.values is None and self.ints and _num(v) == _num(self.default):
             return self.default
         return _Slider.convert(self, v)
 
@@ -260,7 +260,7 @@ class _range_slider:
             return (self._field(float(v[0])), self._field(float(v[1])))
         if self.ints:
             # (an unchanged end is its exact default)
-            return tuple(d if float(x) == float(d) else int(round(float(x))) for x, d in zip(v, self.default))
+            return tuple(d if _num(x) == _num(d) else int(round(float(x))) for x, d in zip(v, self.default))
         return _RangeSlider.convert(self, v)
 
 

@@ -24,7 +24,8 @@ const get = async (url) => { const r = await fetch(url); await r.arrayBuffer(); 
 let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
 let at = "building the entry";
-setTimeout(() => { console.log(`FAIL the test did not end within 240 s; it was at: ${at}`); process.exit(1); }, 240_000).unref();
+// (a cold engine on a shared runner can take minutes to start: the budget covers the waits below, 120 s + 240 s, and the rest)
+setTimeout(() => { console.log(`FAIL the test did not end within 480 s; it was at: ${at}`); process.exit(1); }, 480_000).unref();
 
 const out = mkdtempSync(join(tmpdir(), "sb-entry-page-"));
 execFileSync(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out], { stdio: "inherit" });
@@ -60,7 +61,13 @@ try {
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
-  const until = async (expr, ms = 90000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
+  // (on a timeout, `state` is evaluated in the page and its value printed, so a red run says what the page was doing)
+  const until = async (expr, ms = 90000, state) => {
+    const t = Date.now();
+    while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); }
+    const seen = state ? await ev(state).catch((e) => `(unreadable: ${e?.message ?? e})`) : undefined;
+    throw new Error(`timeout after ${ms / 1000} s: ${expr}${seen === undefined ? "" : `; the page: ${JSON.stringify(seen).slice(0, 600)}`}`);
+  };
 
   at = "loading the page";
   await send("Page.navigate", { url: base });
@@ -71,10 +78,13 @@ try {
   at = "running Python";
   const k = await ev("sagebrush.kernel.uid");
   await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
-  await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 15000);
+  const kernelState = "({ uid: sagebrush.kernel?.uid, ready: sagebrush.kernel?.ready, cells: sagebrush.notebook?.cells().length })";
+  // (the new notebook's kernel, ready before anything runs: a cold engine start on the runner is what takes the time)
+  await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 120000, kernelState);
   await ev(`(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[0], "print(6 * 7)"); return true; })()`);
   await ev(`(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()`);
-  await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 90000);
+  await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 240000,
+    `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
   ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42", "Python runs under the entry's headers");
 
   at = "the service worker's copy";

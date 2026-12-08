@@ -616,6 +616,9 @@ export class Reactive {
         continue;
       }
       const a = await this.host.analyze(code);
+      // (a cell whose code changed, on a run or a load: whether it shows a value is unknown again until it runs, and the
+      // output names' order waits for it, #5587)
+      if (prev && prev.code !== code) this.graph.forgetRan(id);
       this.registered.set(id, Object.freeze("error" in a ? { source, code, version, error: frozenError(a.error) } : { source, code, version, analysis: analysisView(a) }));
     }
     this.graph.set(cells.filter((c) => this.registered.has(c.id)).map((c) => this.graphCell(c.id)));
@@ -868,13 +871,15 @@ export class Reactive {
     // (a later follow-up (after the action's first one, as followUps has it: a reader that ran before a writer reruns in
     // the first): the families it brings in run no cell already run in the action either; those are left stale, with
     // what depends on them and doesn't run now)
+    // (the cells it leaves stale: in this round's report too)
+    const dropped: string[] = [];
     const later = followAgain && this.laterRound;
     if (later) {
       const again = optional.filter((id) => this.actionRan.has(id));
       if (again.length) {
         optional = optional.filter((id) => !this.actionRan.has(id));
         const run = new Set([...required, ...optional]);
-        for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) this.markStale(id, "ancestor");
+        for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) { this.markStale(id, "ancestor"); dropped.push(id); }
       }
     }
     const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
@@ -890,7 +895,7 @@ export class Reactive {
     const auto = optional.filter((id) => !held.has(id));
     const order = this.graph.order([...required, ...auto]);
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
-    const stale = new Set<string>();
+    const stale = new Set<string>(dropped);
     for (const id of held) {
       stale.add(id);
       this.markStale(id, manual.has(id) ? "manual" : "ancestor");

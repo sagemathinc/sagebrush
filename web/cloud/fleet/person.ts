@@ -4,7 +4,7 @@
 //   GET  /api/fleet/v1/fleet                         { fleet, aud }, or 404 no_fleet
 //   GET  /api/fleet/v1/chain[?after=<seq>]           the host route's page, from the core's one encoder
 //   POST /api/fleet/v1/chain                         append one device-chain entry; a genesis binds the fleet
-//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack, revoked, self_revocation }] }
+//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack, revoked, self_revocation, expired_ms }] }
 //   GET  /api/fleet/v1/hosts/<id>/grants[?before=<gen> | ?after=<gen>]   { grants, head }: the accepted lineage
 //   GET  /api/fleet/v1/hosts/<id>/candidates         { list }: the host's newest signed candidate list (sb.host-candidates.v1)
 //                                                    as stored, or 404 not_found (none, run out, or not this fleet's host)
@@ -25,7 +25,12 @@ import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
 
 /** `reauthMs`: when this session's person last re-authenticated (sessions.reauth_ms, D1 ms), or null for never. */
-export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
+/**
+ * The request's session. `identity`, when given, reads the sign-in this session was made from: the issuer and subject of
+ * its identity row (share migration 0012), the person's WorkOS user id under this environment's issuer, or null (a
+ * session with no identity, or an identity no longer the account's). Read only when asked (pairing.ts's attested approve).
+ */
+export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null; identity?: () => Promise<{ issuer: string; subject: string } | null> } | { kind: "none" } | { kind: "unavailable" };
 /**
  * What the mounting Worker supplies: the request's account session, read now from the primary (never a cache), and
  * `signedWrites`, true only for the deps shareSession makes under SignerGate's context (its session() then reads only a
@@ -48,7 +53,12 @@ export function shareSession(env: ShareEnv, ctx?: Ctx, given?: SignerContext): P
     async session(req) {
       if (!env.SHARE_DB) return { kind: "unavailable" };
       const r = await sessionResult(req, env, ctx, signer);
-      return r.kind === "ok" ? { kind: "ok", account: r.id, reauthMs: r.reauthMs } : r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      if (r.kind !== "ok") return r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      const db = env.SHARE_DB, hash = r.session, account = r.id;
+      // (this session's own sign-in: its row's identity, still the account's; never another identity of the account)
+      const identity = () => db.prepare("SELECT i.issuer AS issuer, i.subject AS subject FROM sessions s JOIN identities i ON i.identity_id = s.identity_id" +
+        " WHERE s.token_hash = ?1 AND s.account_id = ?2 AND i.account_id = ?2").bind(hash, account).first<{ issuer: string; subject: string }>();
+      return { kind: "ok", account, reauthMs: r.reauthMs, identity };
     },
   };
 }
@@ -195,18 +205,20 @@ export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: n
 /**
  * GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. Also the
  * service's own view, unsigned: `revoked` (the pairing is revoked, by whatever path: the person's signed revocation,
- * the host's own stop) and `self_revocation`, the receipt of the host's own stop (migration 0018: { gen, at_ms }) or null.
+ * the host's own stop) and `self_revocation`, the receipt of the host's own stop (migration 0018: { gen, at_ms }) or null,
+ * and `expired_ms`, when the gpu-course liveness expiry revoked it (migration 0019), or null.
  */
 async function hosts(db: D1, fleet: string): Promise<Response> {
   const rows = (await db.prepare("SELECT h.host AS host, c.bytes AS cert, h.revoked AS revoked," +
     " (SELECT r.bytes FROM fleet_revocations r WHERE r.fleet = h.fleet AND r.kind = 'host' AND r.id = h.host) AS revocation," +
     " (SELECT MAX(g.gen) FROM fleet_grants g WHERE g.fleet = h.fleet AND g.host = h.host) AS grant_gen," +
-    " s.gen AS self_gen, s.at_ms AS self_at_ms" +
+    " s.gen AS self_gen, s.at_ms AS self_at_ms, l.expired_ms AS expired_ms" +
     " FROM fleet_hosts h LEFT JOIN fleet_host_certs c ON c.fleet = h.fleet AND c.host = h.host" +
-    " LEFT JOIN fleet_host_self_revocations s ON s.fleet = h.fleet AND s.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
-    .bind(fleet).all<{ host: string; cert: string | null; revoked: number; revocation: string | null; grant_gen: number | null; self_gen: number | null; self_at_ms: number | null }>()).results;
+    " LEFT JOIN fleet_host_self_revocations s ON s.fleet = h.fleet AND s.host = h.host" +
+    " LEFT JOIN fleet_host_liveness l ON l.fleet = h.fleet AND l.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
+    .bind(fleet).all<{ host: string; cert: string | null; revoked: number; revocation: string | null; grant_gen: number | null; self_gen: number | null; self_at_ms: number | null; expired_ms: number | null }>()).results;
   const out = JSON.stringify({ hosts: rows.map((r) => ({ host: r.host, cert: r.cert, revocation: r.revocation, grant_gen: r.grant_gen, ack: null,
-    revoked: r.revoked === 1, self_revocation: r.self_gen === null ? null : { gen: r.self_gen, at_ms: r.self_at_ms } })) });
+    revoked: r.revoked === 1, self_revocation: r.self_gen === null ? null : { gen: r.self_gen, at_ms: r.self_at_ms }, expired_ms: r.expired_ms ?? null })) });
   // (measured on the built body, before anything is sent: over the cap is a store fault)
   if (utf8(out) > FLEET_HOSTS_BYTES) return bare(500);
   return new Response(out, { status: 200, headers: HEADERS });

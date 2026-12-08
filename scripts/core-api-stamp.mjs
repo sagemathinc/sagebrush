@@ -29,6 +29,7 @@
 // and auto-merge turned on with expectedHeadOid = this commit.  Any other failure fails the job; the next push to
 // master stamps again (a stamp is everything still unrecorded, so a later one includes an earlier one's).
 import { execFileSync } from "node:child_process";
+import { leasedPush, masterHead, remoteHead } from "./master-newest.mjs";
 import { copyFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,13 +73,18 @@ export function prProblems(git) {
 }
 
 // Returns { action: "current" | "queued", lines }; throws on any refusal.  (`git`, `gh`, `stamp`: a test's stand-ins)
-export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, stamp }) {
+export function stampCommit({ root = ROOT, env = process.env, git = realGit(root), gh = realGh, master = gh === realGh ? masterHead : () => null, stamp }) {
   if (env.GITHUB_EVENT_NAME !== "push" || env.GITHUB_REF !== "refs/heads/master") throw new Error(`core-api-stamp: only on a push to master (this run: ${env.GITHUB_EVENT_NAME ?? "?"} ${env.GITHUB_REF ?? "?"})`);
   const sha = env.GITHUB_SHA ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha) || git(["rev-parse", "HEAD"]) !== sha) throw new Error(`core-api-stamp: the checkout isn't this run's commit ${sha}`);
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`core-api-stamp: GITHUB_REPOSITORY isn't owner/name (${repo})`);
   if (git(["status", "--porcelain", "--untracked-files=no"])) throw new Error("core-api-stamp: the checkout has uncommitted changes");
+  // (still master's head? An older run, its commit no longer the head, touches nothing: the newer run's job does it.
+  // The branch head read now is the lease its push holds (scripts/master-newest.mjs, #5763))
+  const stillHead = () => { const h = master(repo); return h === null ? null : h === sha; };
+  if (stillHead() === false) return { action: "superseded", lines: [`${sha.slice(0, 12)} is no longer master's head: the newer push's run writes ${STAMP_BRANCH}, superseded`] };
+  const lease = remoteHead(git, STAMP_BRANCH);
   const out = stamp();
   const changed = git(["diff", "--name-only"]);
   if (!changed) return { action: "current", lines: [`core-api-surface.json already records this commit's surface: nothing to stamp (${out.trim().split("\n").pop()})`] };
@@ -124,6 +130,7 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
       enqueue(pr, head);
       return { action: "queued", lines: [`pull request #${pr.number} had this stamp (${head.slice(0, 12)}) but wasn't queued: queued now`] };
     }
+    if (stillHead() === false) return { action: "superseded", lines: [...lines, `${sha.slice(0, 12)} is no longer master's head: the newer push's run replaces the pull request, superseded`] };
     try {
       gh(["api", "graphql", "-f", "query=mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }", "-f", `id=${pr.node_id}`]);
       lines.push(`dequeued #${pr.number}'s older stamp`);
@@ -136,7 +143,7 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
       // (not enabled: nothing to turn off)
     }
   }
-  git(["push", "-q", "--force", "origin", `${commit}:refs/heads/${STAMP_BRANCH}`]);
+  if (leasedPush({ git, branch: STAMP_BRANCH, commit: commit, lease, stillHead }) === "superseded") return { action: "superseded", lines: [...lines, `${STAMP_BRANCH} moved and ${sha.slice(0, 12)} is no longer master's head: the newer run's write stays, superseded`] };
   const remote = git(["ls-remote", "origin", `refs/heads/${STAMP_BRANCH}`]).split(/\s/)[0];
   if (remote !== commit) throw new Error(`core-api-stamp: ${STAMP_BRANCH} reads ${remote || "nothing"} after the push, not the stamp commit ${commit}`);
   const body = `${title}\n\nThe core-api-stamp job's stamp: exactly core-api-surface.json and CORE_API_LEVEL in src/pkgset.ts, recording the Core API additions and widenings merged up to ${sha} at level ${level} (scripts/core-api-surface.mjs --stamp).`;

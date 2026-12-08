@@ -107,7 +107,7 @@ ok(PAGE.includes('"[bibliography from refs.bib: BibTeX is not run]"'), "the page
 writeFileSync(join(dir, "refs.bib"), "@article{knuth84, author = {D. Knuth}, title = {Literate Programming}, year = {1984}}\n");
 latex("render", "bib.tex", "-o", "bib1.html");
 const html1 = existsSync(join(dir, "bib1.html")) ? readFileSync(join(dir, "bib1.html"), "utf8") : "";
-ok(!html1.includes("BibTeX is not run") && /\[\s*1\s*\]/.test(html1.replace(/<[^>]+>/g, "")) && /D\. Knuth\.\s*Literate programming\./.test(html1.replace(/<[^>]+>/g, "")), "a .bib and no .bbl: its entries in plain's style, \\cite numbered, as the page says", html1.length);
+ok(!html1.includes("BibTeX is not run") && /\[\s*1\s*\]/.test(html1.replace(/<[^>]+>/g, "")) && /D\.(?:\s|&nbsp;|\u00a0)Knuth\.\s*Literate programming\./.test(html1.replace(/<[^>]+>/g, "")), "a .bib and no .bbl: its entries in plain's style, \\cite numbered, as the page says", html1.length);
 ok(/the \.bib files it names, in BibTeX's plain style/.test(PAGE) && /plain style \(sorted by author, numbered\)/.test(PAGE), "the page says the .bib is read, in plain's style");
 // (and the .bbl BibTeX made beside the .tex: read by \bibliography, as the page says)
 writeFileSync(join(dir, "bib.bbl"), "\\begin{thebibliography}{1}\n\\bibitem{knuth84}\nD.~Knuth.\n\\newblock Literate programming, 1984.\n\\end{thebibliography}\n");
