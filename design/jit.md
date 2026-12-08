@@ -1,6 +1,6 @@
 # A cross-language JIT: one typed IR for every mode
 
-*Status: approved by William, Dec 8 2026, 2:00 PM PST ("Yes, let's definitely do it this way up front."). The defaults in §7 are recommendations he can override. Implementation starts with phase 1 (§6); the review lanes are ENGINE and Codex.*
+*Status: approved by William, Dec 8 2026, 2:00 PM PST ("Yes, let's definitely do it this way up front."), with his answers to the open questions at 2:14 PM PST (§7). Implementation starts with phase 1 (§6); the review lanes are ENGINE and Codex.*
 
 ## In plain words
 
@@ -11,7 +11,7 @@ The `njit-prototype` branch shows that a numba-style compiler pays off in Sagebr
 - What differs between languages lives in two places: the lowering, and a per-language **semantic contract** that says exactly which source behaviour each IR operation stands for. The contract also says when the compiled code must give up and let the interpreter run.
 - Correctness rule: compiled code either gives the interpreter's result, bit for bit, or deopts and lets the interpreter run from the call's start. It is never "close enough". Each language has a **differential harness**, and a missing contract case is a deopt, never a guess.
 
-The order: the IR and Python first, re-hosting the prototype. MATLAB second, compiled automatically without a decorator. R third. The Sage and Magma integer paths fourth.
+Compiling is always explicit: the user asks for it (a decorator in Python and Sage, a marker in MATLAB and R, §3.5). The order: the IR and Python first, re-hosting the prototype. MATLAB second. R third. Sage's integer paths fourth. Magma follows once it has its own syntax tree; the front-end interface is open so it slots in then (§2.2).
 
 The files involved today (none of them change until this design is cleared):
 
@@ -114,11 +114,15 @@ Every frontend produces the same IR. Each one also produces a **refusal** with a
 
   Name resolution is static inside function files (`matlab.ts` header), so a function body can be lowered; top-level scripts, whose names resolve dynamically, are not compiled.
 - **R.** From Rill's language objects (`Lang`, `Sym`, constant `RVector`s), which `lib/_rill/parse.py` produces. The lowering runs in Python and passes the IR to the TS compiler as plain data (JSON-shaped, built on the JS side so no copy is needed). `for`, `while`, `if`, `{` and `<-` are calls in R's model, and are recognised only while `for`, `if`, `<-` and the rest are bound to the base functions (a guard, as for Python's globals). R can rebind `if`; Rill must deopt if anyone has.
-- **Magma.** There is no Magma AST: `src/magma.ts` writes Python text straight from the parser. Two options:
-  1. Give the translator an AST, a refactor of about 900 lines.
-  2. Lower from the Python it emits, treating `_m._to`, `_m._iter`, `_m._bool` and the sequence operations as known intrinsics.
+- **Magma: later, after it has its own syntax tree.** `src/magma.ts` writes Python text straight from the parser and has no AST. William's ruling (Dec 8): no Magma JIT from the translated Python; Magma gets a JIT only once it has its own syntax tree and parser. So nothing in phases 1-4 lowers Magma. The design stays open for it ("design with the ability to grow"): a front end is any module that turns its language's syntax tree into IR through the `Builder`, names its contract, and lists its pure `callRuntime` targets and its explicit-compile marker. Nothing in the IR, inference, rollback or code generation is specific to the four languages lowered first, so a Magma front end needs only its lowering and its contract (§4.4).
 
-  Option 2 is cheaper and enough for Magma's hot loops (integer `for i := a to b`, sequence indexing, `&+` reductions). This design takes it and leaves option 1 for later.
+**The front-end interface.** Each language provides:
+- a lowering, from its syntax tree to `Fn`;
+- a `Contract`: each op's result type, joins, pure `callRuntime` targets, box rules;
+- its explicit-compile marker (§3.5);
+- a harness adapter (§5).
+
+That is the whole surface. A new language, or a new syntax tree for an existing one, plugs in there without touching the shared middle.
 
 ## 3. The shared middle
 
@@ -172,12 +176,17 @@ No wasm backend is built until a benchmark settles it. For each open class we wr
 
 ### 3.5 When to compile
 
-- **Python and Sage:** only functions with `@njit`/`@jit` (the decorator exists), as with numba.
-- **MATLAB:** automatic. Every function in a function file is tried once it has been called N times (start at 2) with the same argument classes and ranks (not sizes, which would recompile per size). MATLAB users do not write decorators, and MATLAB's own engine JIT-compiles everything, so automatic is what they expect. The cost: a compile attempt per hot function, and refusals cached per signature so they cost nothing the second time.
-- **R:** automatic, like MATLAB, but only for closures whose body passes the guard check (§2.2).
-- **Magma:** automatic for `function`/`procedure` definitions.
+**Only when asked, in every language.** William's ruling (Dec 8): "I'm not at all sure we should automatically compile anything... we aren't trying to build julia. It seems like the answer DEPENDS on the cost." So nothing compiles automatically. The user marks what to compile:
 
-A cheap static cost model declines functions with no loop, or whose loops are mostly `callRuntime`.
+- **Python and Sage:** `@njit` / `@jit` (numba's decorators, which `optional/numba` already provides). numba stays the primary compatibility target: its decorator, its flags (`fastmath`, §4.1) and its refusal behaviour.
+- **MATLAB:** a pragma comment on the function's first line, `%#jit`, in the spirit of MATLAB Coder's `%#codegen`. MATLAB ignores it, so the file still runs unchanged in MATLAB. Specialisation is per argument classes and ranks, not sizes, which would recompile per size.
+- **R:** a wrapper, `f <- jit(function(x) ...)`, in the spirit of R's own `compiler::cmpfun`. Only closures whose body passes the guard check (§2.2) compile; others run as written, with the reason in the report.
+
+Each specialisation is compiled on its first call with a new signature. A refusal is cached per signature, so it costs nothing the second time. The compile report (`_njit.report()` and its counterparts) lists what was compiled and what was refused, and why.
+
+**Automatic compilation is a later, measured question.** It is gated on measured compile cost and hit rate on real course code, and is not part of phases 1-4.
+
+A cheap static cost model still declines a marked function with no loop, or whose loops are mostly `callRuntime`, and says so in the report.
 
 ## 4. Per-language semantic contracts
 
@@ -189,6 +198,8 @@ The prototype's rules:
 - `int` overflow past 2^53 takes the BigInt slow path. That is new: today it deopts. It switches to a BigInt version of the same block, so a long-running integer loop does not lose its compiled speed.
 - `//` and `%` follow Python, and division by zero deopts so the interpreter raises.
 - `float64` results that are not finite deopt so NumPy's warnings appear. A Python `float` gives inf without a warning, and that path is compiled.
+- **Floats are bit-identical by default.** `exp`, `log`, the trigonometric functions and the rest call the runtime's own kernels (`crmath.ts`), and arithmetic is evaluated in source order.
+- **Opt-in flexible floats: `@njit(fastmath=True)`**, numba's flag and default off. With it the code may call the browser's `Math.*` and reassociate sums and products (for instance a reduction in a different order). **Results may then differ in the last bits** from the interpreter's and from run to run across browsers. The documentation and the compile report say so. The differential harness checks fastmath code against a declared tolerance instead of bits, and only fastmath code. MATLAB and R get the same option through their markers (`%#jit fastmath`, `jit(f, fastmath = TRUE)`).
 
 ### 4.2 MATLAB
 
@@ -208,9 +219,9 @@ The prototype's rules:
 - **1-based, `x[0]` is empty, `x[-i]` excludes.** `x[0]` and negative indices are refusals in phase 3. Plain positive scalar indices are compiled.
 - **Attributes** (`names`, `dim`, `class`). A function whose arguments carry a `class` attribute is not compiled; S3 dispatch is interpretive. `dim` is read into the array's shape.
 
-### 4.4 Sage and Magma integers
+### 4.4 Sage integers (and Magma's, once it has a front end)
 
-Both use Python ints (number or BigInt).
+Sage's integers are Python ints (number or BigInt), and so are Magma's in its runtime. The rules below are written for both, so that a Magma front end (§2.2) can reuse them unchanged when it comes.
 
 **The fast path.** `int` ops compile as `i53` with checked `addc/subc/mulc`. The check is on the double result: `Math.abs(r) <= 2^53−1` is sound for `+`, `−` and `*` of `i53` values, because IEEE rounding is monotone (a true result past the bound cannot round back inside it); no wrapped-integer check is used. On overflow they jump to the same block compiled for BigInt. That is a second copy of the loop, entered with the current values. It is not a deopt, because the result is exact either way, and it is what keeps integer-heavy number theory loops fast until the numbers get big.
 
@@ -233,7 +244,7 @@ One harness, five language adapters. For each case:
 Inputs come from three sources:
 - **The contract table.** Each row has its edge values: overflow boundaries, NaN, −0.0, NA, empty arrays, 0-length ranges.
 - **A seeded random program generator per language** over the compilable subset (loops, indexing, arithmetic). It runs thousands of programs in CI's long tier and a few hundred in the PR tier.
-- **The language's existing corpus:** MATLAB examples and the numbl tests, Rill's oracle cases, the Magma and Sage doctests. Each function in a corpus file is run with the JIT forced on.
+- **The language's existing corpus:** MATLAB examples and the numbl tests, Rill's oracle cases, the Sage doctests (and Magma's, once it has a front end). For the harness every function in a corpus file is marked for compiling. The harness forces what users would mark.
 
 **Deopt coverage.** For every `deopt(reason)` site, the harness has a case that reaches it, and checks that the result equals the interpreter's after rollback (arrays and RNG restored).
 
@@ -248,25 +259,32 @@ Estimates are in agent-days of focused work, review rounds included. They assume
 | phase | scope | estimate | exit criterion |
 |---|---|---|---|
 | **1. IR and Python** | The IR, inference, rollback and JS backend, then the prototype re-hosted on them. Behaviour as in the prototype, plus the BigInt slow path and slices. | 8-12 | On the prototype's tests, results bit-identical to the interpreter's (values, types and representations). The benchmark at least as fast as the prototype in paired runs on the same host (median of 7, as `bench/njit/README.md`, which records the machine). Harness adapter for Python green over 10 000 generated programs. |
-| **2. MATLAB, automatic** | Lowering from the MATLAB AST, the MATLAB contract (double, integer classes, 1-based, implicit expansion, copy on assignment), automatic compilation of function files, amortised growth (§7.3). `mtimes` via `callRuntime`. | 10-15 | A set of MATLAB loop benchmarks (to be chosen from the numbl corpus) at least 5× faster. Every numbl corpus function unchanged with the JIT forced on. |
-| **3. R** | Lowering from Rill's language objects, the NA and recycling contract, copy-on-modify through Rill's named bits, automatic compilation of guarded closures. | 12-18 | R loop benchmarks at least 5× faster. Rill's oracle suite unchanged with the JIT on. |
-| **4. Sage and Magma integers** | Checked `i53` with the BigInt block, Sage's `sagediv`/`sagepow`, Magma lowered from its emitted Python. | 6-9 | Integer loop benchmarks (e.g. a sum of `gcd`, a Collatz count) at least 5× faster below 2^53 and no slower above. Sage and Magma doctests unchanged with the JIT on. |
+| **2. MATLAB** | Lowering from the MATLAB AST, the MATLAB contract (double, integer classes, 1-based, implicit expansion, copy on assignment), the `%#jit` marker, amortised growth (§7.3). `mtimes` via `callRuntime`. | 10-15 | A set of MATLAB loop benchmarks (to be chosen from the numbl corpus) at least 5× faster. Every numbl corpus function unchanged with the JIT forced on. |
+| **3. R** | Lowering from Rill's language objects, the NA and recycling contract, copy-on-modify through Rill's named bits, the `jit()` wrapper for guarded closures. | 12-18 | R loop benchmarks at least 5× faster. Rill's oracle suite unchanged with the JIT on. |
+| **4. Sage integers** | Checked `i53` with the BigInt block, Sage's `sagediv`/`sagepow`. | 5-8 | Integer loop benchmarks (e.g. a sum of `gcd`, a Collatz count) at least 5× faster below 2^53 and no slower above. Sage doctests unchanged with the JIT on. |
+| **Magma** | After Magma has its own syntax tree and parser (separate work): its lowering and contract through the front-end interface (§2.2), reusing §4.4. | — | — |
 | **5. Wasm backend** | Per kernel class, only where the §3.3 measurement shows it wins. | — | the measurement first |
 
-That is about 36-54 agent-days for phases 1-4. Each phase lands as small PRs (IR, inference, codegen, rollback, then each lowering), each through the normal lanes, so the work can be paused after any phase with something useful merged.
+That is about 35-53 agent-days for phases 1-4. Each phase lands as small PRs (IR, inference, codegen, rollback, then each lowering), each through the normal lanes, so the work can be paused after any phase with something useful merged.
 
-## 7. Open questions, with recommended defaults
+## 7. William's answers to the open questions (Dec 8 2026, 2:14 PM PST, relayed by @sagebrush)
 
-Each question has a recommended default, which applies unless William overrides it.
+1. **Floats.** Bit-identical by default: the runtime's own kernels, never `Math.*`. A default-off opt-in for flexible floats, `@njit(fastmath=True)` as in numba, may use the browser's `Math.*` and reassociation, and is documented to differ in the last bits (§4.1).
+2. **R's `<<-` and `assign`.** Refused: such a closure runs in the interpreter (phase 3). An environment undo log is added only if real R code shows the refusals matter.
+3. **MATLAB `a(end+1) = x`.** "Probably yes": amortised growth (a capacity, doubled on overflow, trimmed at function exit) is in phase 2.
+4. **Compile cost and automatic compilation.** No automatic compiling in any language: compiling is explicit, with a decorator, pragma or wrapper (§3.5). Automatic compilation is a later question, decided on measured compile cost and hit rate from real course code. The compile report stays, for explicit compiles.
+5. **Magma.** No JIT from the translated Python. Magma gets a JIT after it has its own syntax tree and parser, and the front-end interface (§2.2) is designed so it slots in then.
+6. **Where the R lowering runs** (an engineering call). In Python, next to Rill's parser, because that keeps R's parse and the guards on rebound `if`/`for`/`<-` in one place, with no second R object model in TS.
 
-1. **Bit-for-bit floats.** `exp`, `log` and the trigonometric functions must call the runtime's own kernels (`crmath.ts`), never `Math.*`, which would give "close enough" answers. *Default (recommended): always the runtime's kernels; the harness compares bits.*
-2. **Rollback for R environments.** R closures can modify enclosing environments (`<<-`). *Default (recommended): refuse closures that write an enclosing environment (or call `assign`) in phase 3; add an environment undo log only if the refusal rate on real R code shows it is needed.*
-3. **MATLAB growth in loops** (`a(end+1) = x`) is very common in student code. *Default (recommended): include amortised growth (a capacity, doubled on overflow, trimmed at function exit) in phase 2, since without it the speed-up misses the code we most want to make faster.*
-4. **Compile cost in the browser** under automatic compilation (MATLAB, R, Magma). *Default (recommended): a per-session budget of compile time (100 ms by default, configurable), with no automatic compiles past it; `_njit.report()` and a status-line count show what was compiled and refused.*
-5. **Magma without an AST.** Lowering from the emitted Python ties the JIT to the translator's text. A translator change can refuse more code, but never miscompile, because of the harness. *Default (recommended): accept that for phase 4; the AST refactor stays a separate, later piece of work.*
-6. **Where the R lowering runs.** *Default (recommended): build the IR in Python, next to Rill's parser, and hand it to the TS compiler as plain data. It keeps R's parse and its guards in one place.*
+## 8. Related work
 
-## 8. Not in scope
+- **numba** is the primary compatibility target: its decorators, flags and refusal behaviour. The prototype already sits behind `optional/numba`'s `@njit`. Python users who know numba should find the same code compiling here, with the same `fastmath` meaning.
+- **Mojo** (Modular), open source with its compiler since August 2026 at https://github.com/modular/modular, under the Apache License v2.0 with LLVM Exceptions (Mojo and its compiler; part of MAX has a separate licence). It is a language with Python-like syntax plus typed `fn` functions and `struct` types, compiled ahead of time for CPUs and GPUs.
+  - **What we might borrow:** the idea of explicitly typed functions as the unit of compilation (our explicit markers, with optional argument annotations as "explicit user assumptions", in William's words), and a GPU path later, through the same IR.
+  - Any idea taken is credited here. Any code read is read under its licence and credited in the file, as with other permissive sources. Its language docs (mojolang.org) are the reference, not its compiler source, unless a specific need arises.
+- **Julia** is the counter-example William named: automatic whole-program compilation, with compile pauses. We compile only what is marked, so there are no pauses the user did not ask for.
+
+## 9. Not in scope
 
 - Parallel `prange` (still runs on one thread)
 - GPU targets
