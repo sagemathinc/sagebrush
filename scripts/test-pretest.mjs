@@ -6,7 +6,7 @@
 // tested without GCP or SSH.
 //   node scripts/test-pretest.mjs
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,7 +116,8 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
     // (the detail: the last line only, controls and escapes stripped, credential-shaped text redacted, at most 2 KB)
     const tok = "ghp_" + "A".repeat(36), hex = "f".repeat(40);
     const d = W.redact(`first line\n\x1b[31mfatal:\x07 unable to access 'https://user:pw@github.com/x/' token=abc Authorization: Bearer xyz ${tok} ${hex}\x85end\n\n`);
-    ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted] [redacted] [redacted] end",
+    // (an Authorization header's whole value goes, to the line's end, whatever its scheme: Codex on #6334)
+    ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted]",
       `the detail is the last line, stripped and redacted (${d})`);
     // (a compound name hides nothing: api_key=, client_secret=, x_token=, PASSWORD= with a short value (sec2, sync-client))
     const cd = W.redact("fatal: api_key=sk-short1 client_secret=abc x_token=t1 DB_PASSWORD=pw");
@@ -463,6 +464,126 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     ok(vS.calls.find((c) => c[0] === "exec")[3].timeoutMs === 116 * 60_000, "the budget's origin carries over to the budget clock: 4 wall minutes spent leave 116");
     ok(/budgetNow: C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")) && /console\.log, Date\.now,/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service: wall clock for main (run ids, busy-since), steady clock only for the budget");
   }
+}
+
+// ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  ok(C.EXCLUDE.includes("nightly-red"), "nightly-red is never planned (GitHub runs it only on the schedule after ci failed)");
+  // (T4: every line of a tail is redacted, not only the last)
+  const raw = ["--- web-sync {'part': 1}: test", "fetch https://user:pass@h.example/x", "TOKEN=abc123 api_key=zzz", "Authorization: Bearer abc.def",
+    "blob " + "A".repeat(48), "the last line"];
+  const t = W.boundTail(raw);
+  const joined = t.join("\n");
+  ok(!/user:pass|abc123|zzz|Bearer abc|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/.test(joined) && /\[redacted\]@/.test(joined) && t.at(-1) === "the last line", `every line of a tail is redacted (${JSON.stringify(t).slice(0, 160)})`);
+  ok(W.redact("first TOKEN=x\nlast token=y") === "last token=[redacted]", "redact keeps its one-line form (the last line), on the shared rules");
+  // (T1 bounds: 40 lines, 2 KB per job (oldest dropped), 8 jobs, 16 KB in all)
+  const many = Array.from({ length: 100 }, (_, i) => `line ${i} ` + "x ".repeat(45));
+  const b = W.boundTail(many);
+  ok(b.length <= 40 && Buffer.byteLength(b.join("\n")) <= 2048 && b.at(-1).startsWith("line 99"), `a tail keeps its newest lines within 40 and 2 KB (${b.length} lines)`);
+  // (the kept runs, as TAILER writes them, under their units: at most 8, each its own)
+  const kept = Array.from({ length: 12 }, (_, k) => ({ name: `j${k}`, index: 0, lines: [`out ${k}`, `error ${k}`] }));
+  const acc = W.addTails({}, kept, Array.from({ length: 12 }, (_, k) => `j${k}`));
+  ok(Object.keys(acc).length === 8 && acc.j0.at(-1) === "error 0" && acc.j7.at(-1) === "error 7", `tails for at most 8 failing jobs, each its own (${Object.keys(acc).length})`);
+  const acc2 = W.addTails({}, [{ name: "b", index: 0, lines: ["bad b"] }, { name: "b", index: 2, lines: ["bad b2"] }], ["a", "b.0", "b.1+"]);
+  ok(acc2["b.0"].at(-1) === "bad b" && acc2["b.1+"].at(-1) === "bad b2" && !("a" in acc2), "each combination's tail goes to its own unit (i, or the i+ it falls under)");
+  // (Codex #8: Digest, JSON-quoted keys and authorization values are redacted)
+  for (const [what, l, leak] of [["a Digest header", 'Authorization: Digest username="u", response="0123456789abcdef0123456789abcdef"', "0123456789abcdef"],
+    ["a JSON api key", '{"api_key": "sk-live-123", "x": 1}', "sk-live-123"], ["a JSON authorization", '{"authorization": "Basic dXNlcjpwYXNz"}', "dXNlcjpwYXNz"],
+    ["a single-quoted secret", "{'client_secret': 'shh-123'}", "shh-123"],
+    ["an escaped quote in a JSON value (Codex r2)", '{"api_key": "abc\\"SUFFIX-LEAK", "x": 1}', "SUFFIX-LEAK"],
+    ["an unterminated JSON value", '{"api_key": "abc SUFFIX-LEAK', "SUFFIX-LEAK"]]) {
+    const r = W.redactLine(l);
+    ok(!r.includes(leak), `${what} is redacted (${r})`);
+  }
+  // (Codex #3/#4: TAILER, for real: each failing job's own lines by the markers, a skipped job's nothing, the summary not)
+  {
+    const dT = mkdtempSync(join(tmpdir(), "pretest-tailer-"));
+    try {
+      const script = join(dT, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start a 0'); print('A_SKIPPED'); print('::ci-local-job:: end a 0 ok')",
+        "print('::ci-local-job:: start b 0'); print('BAD_MARKER'); print('::ci-local-job:: end b 0 fail')",
+        "print('::ci-local-job:: start c 0'); print('PASS_MARKER'); print('::ci-local-job:: end c 0 ok')",
+        "print('::ci-local-job:: start d 1'); [print('noise', i) for i in range(100)]; print('FAILURE_MARKER'); print('::ci-local-job:: end d 1 fail')",
+        "print('SUMMARY 1'); print('SUMMARY 2')", "import sys; sys.exit(3)", ""].join("\n"));
+      const out = join(dT, "tails.json");
+      const r = spawnSync("python3", ["-I", "-c", W.TAILER, out, "40", "8", "python3", script], { encoding: "utf8" });
+      const k = JSON.parse(readFileSync(out, "utf8"));
+      ok(r.status === 3 && r.stdout.includes("BAD_MARKER") && r.stdout.includes("SUMMARY 2"), "TAILER passes the output straight through and keeps the command's exit code (oneshot's lanes still see it)");
+      ok(k.length === 2 && k[0].name === "b" && JSON.stringify(k[0].lines) === '["BAD_MARKER"]' && k[1].name === "d" && k[1].index === 1 && k[1].lines.length === 40 && k[1].lines.at(-1) === "FAILURE_MARKER" && !JSON.stringify(k).includes("SUMMARY") && !JSON.stringify(k).includes("PASS_MARKER"),
+        `TAILER keeps only failing runs' own lines, the last 40, never another job's or the summary (${JSON.stringify(k).slice(0, 140)})`);
+    // (Codex r2: output with no newline before the end marker stays the job's; a huge line streams in pieces within a memory cap)
+    {
+      const s2 = join(dT, "nonl.py");
+      writeFileSync(s2, ["import sys", "print('::ci-local-job:: start b 0')", "sys.stdout.write('FAILURE_MARKER'); sys.stdout.flush()", "print('::ci-local-job:: end b 0 fail')", ""].join("\n"));
+      const o2 = join(dT, "t2.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, o2, "40", "8", "python3", s2], { encoding: "utf8" });
+      const k2 = JSON.parse(readFileSync(o2, "utf8"));
+      ok(k2.length === 1 && JSON.stringify(k2[0].lines) === '["FAILURE_MARKER"]', `output with no newline before the end marker is kept as the job's (${JSON.stringify(k2)})`);
+      ok((statSync(o2).mode & 0o777) === 0o600, "the tailer's file is 0600 (its lines aren't redacted yet)");
+      const s3 = join(dT, "huge.py");
+      writeFileSync(s3, ["import sys", "print('::ci-local-job:: start c 0')", "chunk = 'x' * (1 << 20)", "for _ in range(256): sys.stdout.write(chunk)", "sys.stdout.write('\\n'); print('::ci-local-job:: end c 0 ok')", ""].join("\n"));
+      const o3 = join(dT, "t3.json");
+      const r3 = spawnSync("bash", ["-c", `ulimit -v 200000; exec python3 -I -c "$1" "${o3}" 40 8 python3 "${s3}" > /dev/null`, "x", W.TAILER], { encoding: "utf8" });
+      ok(r3.status === 0 && existsSync(o3), `a 256 MB line passes through under a 200 MB address-space cap, the command's exit kept (${r3.status} ${String(r3.stderr).slice(-120)})`);
+    }
+    } finally { rmSync(dT, { recursive: true, force: true }); }
+  }
+  // (T2: the controller believes tails only in shape, re-redacts, drops all on anything off)
+  const sh = { jobs: ["a", "b.0"], runs: { a: 1, "b.0": 1 } };
+  ok(JSON.stringify(C.readTails({ a: ["x token=1"] }, sh)) === JSON.stringify({ a: ["x token=[redacted]"] }), "the controller re-redacts each tail line");
+  ok(C.readTails({ a: ["Z".repeat(3000)] }, sh) === null, "a tail over 2 KB as sent is dropped, even if redaction would shrink it");
+  ok(C.readTails({ a: ["x"] }, sh, new Set(["b.0"])) === null, "a tail for a unit that passed is dropped");
+  for (const [what, v] of [["a foreign unit", { zz: ["x"] }], ["a non-array", { a: "x" }], ["a non-string line", { a: [1] }], ["too many lines", { a: Array(41).fill("x") }], ["an array", [["x"]]], ["over 2 KB", { a: ["y ".repeat(1500)] }]]) {
+    ok(C.readTails(v, sh) === null, `tails with ${what} are dropped whole`);
+  }
+  // (heartbeat: integers only, at most 10 samples)
+  const hb = (o) => Buffer.from(JSON.stringify(o));
+  const good = { v: 1, min_avail_kb: 100, samples: [{ t: 1, avail_kb: 100, total_kb: 16000000, load100: 350, up_s: 60 }] };
+  ok(JSON.stringify(C.readHeartbeat(hb(good))) === JSON.stringify({ min_avail_kb: 100, samples: good.samples }), "a heartbeat in its closed form is read");
+  for (const [what, v] of [["a float", { ...good, min_avail_kb: 1.5 }], ["a string field", { ...good, samples: [{ ...good.samples[0], t: "1" }] }], ["11 samples", { ...good, samples: Array(11).fill(good.samples[0]) }], ["no version", { ...good, v: 2 }]]) {
+    ok(C.readHeartbeat(hb(v)) === null, `a heartbeat with ${what} is dropped`);
+  }
+  ok(C.readHeartbeat(Buffer.from("not json")) === null && C.readHeartbeat(null) === null, "an unreadable heartbeat is none");
+  ok(JSON.stringify(Object.keys(C.readHeartbeat(hb({ ...good, samples: [{ ...good.samples[0], extra: "x" }] })).samples[0])) === JSON.stringify(["t", "avail_kb", "total_kb", "load100", "up_s"]), "a sample's other fields are dropped");
+  // (an exec that dies: the heartbeat fetched once, bounded, the type kept; the VM destroyed after; both in runs.jsonl only)
+  let t2 = 0;
+  const fetched = [];
+  const vH = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: (name, file) => { fetched.push(file); return file === "heartbeat.json" ? hb(good) : null; } });
+  const lineH = await C.measurePr(vH, { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => t2);
+  const rec = C.recorded(lineH);
+  ok(fetched.filter((f) => f === "heartbeat.json").length === 2 && rec.worker_diag?.[0]?.heartbeat?.min_avail_kb === 100 && vH.live.size === 0, `an exec death fetches the heartbeat (each attempt), records it, and the VM is destroyed (${JSON.stringify(rec.worker_diag?.[0]).slice(0, 120)})`);
+  ok(!("worker_diag" in lineH) && !JSON.stringify(lineH).includes("min_avail_kb"), "the line itself (what a check may post) carries no diagnostics");
+  // (a heartbeat fetch that never answers ends within its bound, the VM destroyed)
+  let t3 = 0;
+  // (the test's clock moves only while the heartbeat is being fetched, by what each wait asks for)
+  let fetchingHb = false;
+  const waits = [];
+  const vN = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: () => { fetchingHb = true; return new Promise(() => {}); } });
+  const rN = await Promise.race([C.runShard(vN, { ...base, deadline: 10 * 3600_000 }, () => t3, async (ms) => { if (fetchingHb) { waits.push(ms); t3 += Math.min(ms, C.HEARTBEAT_FETCH_MS); } }), new Promise((r) => setTimeout(() => r(null), 5000))]);
+  ok(rN && rN.final.why === "exec" && vN.live.size === 0 && waits.includes(C.HEARTBEAT_FETCH_MS), `a heartbeat fetch that never answers is given up after its 20 s bound; the VM is destroyed (${rN?.final?.why}, waits ${waits.slice(0, 3)})`);
+  // (Codex on #6334 #5: a worker killed (no result) has its heartbeat read too; #6: none is fetched past the budget)
+  {
+    const fetchedK = [];
+    const vK = fakeVm({ exec: () => ({ code: 137 }), fetch: (name, file) => { fetchedK.push(file); return file === "heartbeat.json" ? hb(good) : null; } });
+    const lK = await C.measurePr(vK, { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => 0);
+    ok(fetchedK.includes("heartbeat.json") && JSON.stringify(C.recorded(lK).worker_diag ?? []).includes("min_avail_kb"), "a worker killed without a result: its heartbeat is read and recorded");
+    let tD = 0;
+    const fetchedD = [];
+    const vD = fakeVm({ exec: () => { tD = 101; return { code: null, timedOut: false }; }, fetch: (name, file) => { fetchedD.push(file); return null; } });
+    await C.runShard(vD, { ...base, deadline: 100 }, () => tD);
+    ok(!fetchedD.includes("heartbeat.json") && vD.live.size === 0, `no heartbeat fetch is started past the budget; the VM is destroyed (${fetchedD})`);
+  }
+  // (the sampler: closed form, written as it runs, gone with its parent)
+  const dH = mkdtempSync(join(tmpdir(), "pretest-hb-"));
+  try {
+    const path = join(dH, "heartbeat.json");
+    const h = W.startHeartbeat(path, { every: 100, keep: 3 });
+    await new Promise((r) => setTimeout(r, 700));
+    h.stop();
+    const got = C.readHeartbeat(readFileSync(path));
+    ok(got && got.samples.length >= 1 && got.samples.length <= 3 && got.min_avail_kb > 0, `the sampler writes closed-form heartbeats, at most keep of them (${got?.samples.length})`);
+  } finally { rmSync(dH, { recursive: true, force: true }); }
 }
 
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
@@ -1301,7 +1422,12 @@ try {
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
+    // (a failing job's tail comes back with the result, its lines redacted)
+    const { r: tl } = go({ PRETEST_BUILD_FAIL: "1" }, "other", []);
+    ok(tl.job_tails === undefined, "a passing job has no tail");
     const { r: n9 } = go({}, "node-tests.0", []);
+    ok(!readdirSync(d9).some((f) => f.endsWith(".ci-local-tails.json")), "the tailer's unredacted file is removed as soon as worker-run reads it");
+    ok(n9.job_tails && Array.isArray(n9.job_tails["node-tests.0"]) && n9.job_tails["node-tests.0"].some((l) => l.startsWith("--- node-tests")), `a failing job's tail comes back under its unit, from its own section (${JSON.stringify(n9.job_tails).slice(0, 120)})`);
     ok(!("engine" in n9) && n9.jobs.length === 1 && n9.jobs[0].ok === false, "without --engine-build, no build: the pinned engine (its test fails here)");
   } finally {
     rmSync(d9, { recursive: true, force: true });

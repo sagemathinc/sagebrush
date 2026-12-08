@@ -25,7 +25,7 @@ import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, re
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { clean } from "./vm.mjs";
-import { ENGINE_USERS, redact } from "./worker-run.mjs";
+import { ENGINE_USERS, redact, redactLine, TAIL_LINES, TAIL_JOB_MAX, TAIL_JOBS, TAIL_ALL_MAX } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -40,7 +40,8 @@ export const WORKER_ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
 // (jobs never run by a pretest: master's own writes, which commit, push, open PRs or hold publishing secrets)
-export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp"];
+// (nightly-red: GitHub runs it only on the schedule, after ci itself failed; run here it fails every time)
+export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp", "nightly-red"];
 // (a job's weight in the packing: its runs times GitHub's own median minutes per run (durations.json, from
 //  scripts/pretest-durations.mjs, never edited by hand); a job without one weighs its timeout, capped, since a timeout
 //  is a bound and not a duration)
@@ -218,7 +219,43 @@ export function readResult(buf, { tree, shard }) {
     seconds[n] = Math.round(seconds[n] ?? 0);
   }
   // (the run itself failed, its cleanup or the restore of the engine, with no job failed: not a pass)
-  return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}) };
+  const jobTails = readTails(r.job_tails, shard, new Set(Object.keys(jobs).filter((n) => jobs[n] === "fail")));
+  return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
+}
+
+// The worker's failing jobs' tails (sec2's T2): believed only as an object of this shard's own units to arrays of strings,
+// within the bounds; each line redacted again; anything off-shape drops them all.  For runs.jsonl only, never posted
+export function readTails(t, shard, failed = null) {
+  if (t == null) return null;
+  if (typeof t !== "object" || Array.isArray(t)) return null;
+  const units = Object.keys(t);
+  if (units.length > TAIL_JOBS || !units.every((u) => Object.hasOwn(shard.runs, u))) return null;
+  const out = {};
+  let all = 0;
+  for (const u of units) {
+    const lines = t[u];
+    if (!Array.isArray(lines) || lines.length > TAIL_LINES || !lines.every((l) => typeof l === "string")) return null;
+    // (the bounds hold for what the worker sent, before redaction shrinks it; and a tail is for a failing unit only)
+    if (Buffer.byteLength(lines.join("\n")) > TAIL_JOB_MAX) return null;
+    if (failed && !failed.has(u)) return null;
+    const red = lines.map(redactLine);
+    const n = Buffer.byteLength(red.join("\n"));
+    if (n > TAIL_JOB_MAX) return null;
+    all += n;
+    out[u] = red;
+  }
+  return all > TAIL_ALL_MAX ? null : out;
+}
+// The worker's heartbeat (sec2's closed form): integers only, at most 10 samples; anything else drops it
+export const HEARTBEAT_NAME = "heartbeat.json", HEARTBEAT_MAX = 8192, HEARTBEAT_FETCH_MS = 20_000;
+export function readHeartbeat(buf) {
+  let h;
+  try { h = JSON.parse(Buffer.from(buf ?? "").toString("utf8")); } catch { return null; }
+  const int = (v) => Number.isSafeInteger(v) && v >= 0;
+  if (!h || h.v !== 1 || !int(h.min_avail_kb) || !Array.isArray(h.samples) || h.samples.length > 10) return null;
+  const keys = ["t", "avail_kb", "total_kb", "load100", "up_s"];
+  const samples = h.samples.map((x) => (x && typeof x === "object" && keys.every((k) => int(x[k])) ? Object.fromEntries(keys.map((k) => [k, x[k]])) : null));
+  return samples.every(Boolean) ? { min_avail_kb: h.min_avail_kb, samples } : null;
 }
 
 // The worker's arguments (vm.exec's forced command adds the sudo to the PR uid and worker-run itself)
@@ -328,18 +365,32 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     if (x.preempted) return out("infra", { why: "preempted" });
     if (x.timedOut && byBudget) return out("infra", { why: "run_budget" });
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
-    if (x.code == null) return out("infra", { why: "exec" });
+    // (the worker's heartbeat, when its run ended without a usable result (an exec that died, a worker killed, a result
+    //  that's missing): fetched only before the budget's end, within HEARTBEAT_FETCH_MS and the budget; the VM is
+    //  destroyed after, whatever the fetch did)
+    const diag = async () => {
+      let heartbeat = null;
+      if (now() < deadline) {
+        try {
+          const hb = await untilDeadline(untilDeadline(vm.fetch(name, HEARTBEAT_NAME, HEARTBEAT_MAX), now() + HEARTBEAT_FETCH_MS, now, sleep), deadline, now, sleep);
+          if (hb !== LATE) heartbeat = readHeartbeat(hb);
+        } catch { /* (no heartbeat) */ }
+      }
+      return { ...(heartbeat ? { heartbeat } : {}), ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) };
+    };
+    if (x.code == null) return out("infra", { why: "exec", ...(await diag()) });
     if (now() >= deadline) return out("infra", { why: "run_budget" });
     const got = await untilDeadline(vm.fetch(name, RESULT_NAME, MAX_RESULT), deadline, now, sleep);
     if (got === LATE) return out("infra", { why: "run_budget" });
     // (a result that came in only past the budget isn't believed: the run had ended)
     if (now() > deadline) return out("infra", { why: "run_budget" });
     const res = readResult(got, { tree, shard: jobs });
-    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}) });
+    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}), ...(res.why === "no_result" ? await diag() : {}) });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
     const eng = res.engine ? { engine: res.engine } : {};
-    if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng });
-    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng });
+    const tails = res.jobTails ? { jobTails: res.jobTails, ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) } : {};
+    if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
+    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
   } catch (e) {
     return out("infra", { why: "error", detail: detailOf(e) });
   }
@@ -402,6 +453,9 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
   //  the log; only in the runs.jsonl copy, through recorded())
   const wd = results.flatMap((r, shard) => r.attempts.map((a, attempt) => (a.workerDetail ? { shard, attempt, why: a.why, detail: a.workerDetail } : null))).filter(Boolean).slice(0, 8);
   if (wd.length) Object.defineProperty(line, WORKER_DETAILS, { value: wd, enumerable: false });
+  // (the failing jobs' tails and the heartbeats of execs that died, with the machine type: runs.jsonl only, as the details)
+  const diag = results.flatMap((r, shard) => r.attempts.map((a, attempt) => (a.jobTails || a.heartbeat ? { shard, attempt, why: a.why ?? null, ...(a.type ? { type: a.type } : {}), ...(a.jobTails ? { job_tails: a.jobTails } : {}), ...(a.heartbeat ? { heartbeat: a.heartbeat } : {}) } : null))).filter(Boolean);
+  if (diag.length) Object.defineProperty(line, WORKER_DIAG, { value: diag, enumerable: false });
   return line;
 }
 // (an error's words for the log: a VmError's (code set), which are the controller's own and gcpWhy's allowlist; of any
@@ -412,7 +466,8 @@ const DETAILS = Symbol("details");
 export const detailsOf = (line) => line?.[DETAILS] ?? [];
 // (the line as runs.jsonl keeps it: with the workers' redacted details, which nothing posted ever carries)
 const WORKER_DETAILS = Symbol("worker details");
-export const recorded = (line) => (line?.[WORKER_DETAILS] ? { ...line, worker_details: line[WORKER_DETAILS] } : line);
+const WORKER_DIAG = Symbol("worker diagnostics");
+export const recorded = (line) => ({ ...line, ...(line?.[WORKER_DETAILS] ? { worker_details: line[WORKER_DETAILS] } : {}), ...(line?.[WORKER_DIAG] ? { worker_diag: line[WORKER_DIAG] } : {}) });
 
 // (8 shards (@sagebrush, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
 //  32 (the 128 spot-vCPU quota / 4): a run uses 8, two at once 16, leaving 16 for retries and a deploy's overlap)

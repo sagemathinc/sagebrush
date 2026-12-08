@@ -122,7 +122,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   // (the VMs' run id: lowercase, at most 31 characters, so the train's own id is hashed into it)
   const run = `t${createHash("sha256").update(id).digest("hex").slice(0, 10)}-${now().toString(36)}`;
-  let line, got = {}, runId = null;
+  let line, got = {}, runId = null, measured = null;
   const infra = (why) => ({ v: 1, run, train: id, pr: null, master: got.base ?? null, head: got.head, tree: null, outcome: "infra", why });
   try {
     got = fetchTrain(a.bare, a.repo, id);
@@ -152,7 +152,8 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
             let chain = Promise.resolve();
             const progress = (done, of) => { if (check && runId != null) chain = chain.then(() => check(runId, { output: text(id, null, { done, of }) })); };
             // (a Train-Jobs run is partial, its jobs named: its green covers only them, never the whole plan)
-            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress, alarm: C.shardAlarm(log, `train ${id}`), started: a.runStarted, budgetNow: a.budgetNow }, now)), train: id,
+            measured = await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress, alarm: C.shardAlarm(log, `train ${id}`), started: a.runStarted, budgetNow: a.budgetNow }, now);
+            line = { ...measured, train: id,
               partial: !!t.jobs, ...(t.jobs ? { requested: t.jobs } : {}) };
             await chain;
           }
@@ -176,7 +177,9 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
     }
     if (!ok) line.posted = false;
   }
-  appendFileSync(a.out, JSON.stringify(line) + "\n");
+  // (with the workers' details and diagnostics, which only runs.jsonl keeps: never in the line a check posts)
+  const rec = measured ? C.recorded(measured) : {};
+  appendFileSync(a.out, JSON.stringify({ ...line, ...(rec.worker_details ? { worker_details: rec.worker_details } : {}), ...(rec.worker_diag ? { worker_diag: rec.worker_diag } : {}) }) + "\n");
   log(`train ${id}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
   if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (train ${id}): stopped`);
   return line;

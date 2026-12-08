@@ -344,7 +344,7 @@ export function pretestVm(opts = {}) {
             try { await destroy(name); } catch (d) { log({ vm: "destroy_failed", name, why: String(d?.message ?? d).slice(0, 120) }); }
             throw e;
           }
-          return { name, ready: ready(name) };
+          return { name, type, zone, ready: ready(name) };
         }
       }
       throw new VmError("capacity", `no zone had spot capacity for any type${lastRefusal ? ` (last: ${lastRefusal})` : ""}`);
