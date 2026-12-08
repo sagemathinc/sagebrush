@@ -32,7 +32,6 @@
 // (YYYY-MM-DD), expires at most 7 days after since; evidence is the failed runs' ids.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import { normalize } from "node:path/posix";
 import { fileURLToPath } from "node:url";
 
@@ -108,6 +107,8 @@ const posix = (f) => normalize(f.replaceAll("\\", "/"));
 // (node sorts them, whatever order they're given in), each started in the first of `slots` (its --test-concurrency)
 // to come free, so a heavy file late in path order is a long tail; with one slot, that's the least-loaded shard.
 // Every file lands in exactly one shard, and the files keep their given order within it.
+// (the node --test slots every shard is planned for, whatever the runner: CI's spot runners have 4 vCPUs, #6572)
+export const SHARD_PLAN_SLOTS = 4;
 export function shardFiles(files, [k, n], weights = null, slots = 1) {
   if (!weights) return files.filter((_, i) => i % n === k - 1);
   const known = Object.values(weights).filter((v) => Number.isFinite(v) && v >= 0).sort((a, b) => a - b);
@@ -216,10 +217,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         console.error(`quarantine: no shard weights (${err.code ?? err.message}): every ${shard[1]}th file`);
       }
     }
-    // (the slots node --test runs a shard's files in: the command's --test-concurrency=N, else node's default)
-    const conc = command.map((a) => /^--test-concurrency=([1-9]\d*)$/.exec(a)).find(Boolean);
-    const slots = conc ? +conc[1] : Math.max(1, availableParallelism() - 1);
-    const runs = plan(off ? [] : list, files, shard, weights, slots);
+    // (the slots the shards are planned for: SHARD_PLAN_SLOTS, the same in every shard, never this runner's own
+    //  --test-concurrency.  Each shard computes the whole plan and keeps its part, so a plan that depends on the runner
+    //  gives shards on runners of different sizes different plans: files run by no shard and files run twice (#6572;
+    //  [4,2,4,4,4] CPUs dropped 74 files and ran 75 twice).  The run itself still uses this runner's concurrency)
+    const runs = plan(off ? [] : list, files, shard, weights, SHARD_PLAN_SLOTS);
     for (const r of runs) for (const sk of r.skips) console.error(`quarantine: skipped in ${r.files[0]} (it runs nightly): ${sk.slice("--test-skip-pattern=".length)}`);
     if (off) console.error("quarantine: the long tier, so every quarantined node test runs");
     let failed = 0;

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
-import { LIST, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
+import { LIST, SHARD_PLAN_SLOTS, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
@@ -129,6 +129,30 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw)), [[f("d"), f("e"), f("z")], [f("a"), f("b"), f("c")]], "one slot: by load");
   assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw, 2)), [[f("e"), f("z")], [f("a"), f("b"), f("c"), f("d")]], "two slots: by finish");
   assert.deepEqual([1, 2].map((k) => shardFiles([...tail].reverse(), [k, 2], tw, 2)), [[f("z"), f("e")], [f("d"), f("c"), f("b"), f("a")]], "two slots: path order, not the given order, and the given order kept");
+  // (#6572: every shard plans for SHARD_PLAN_SLOTS, never its runner's own --test-concurrency.  Five shards on runners of
+  //  [4, 2, 4, 4, 4] CPUs, run through the real CLI with echo as the command: every file once.  Planned with each
+  //  runner's own count, as before, files go to no shard and others to two)
+  {
+    const d = mkdtempSync(join(tmpdir(), "shard-plan-"));
+    const many = Array.from({ length: 60 }, (_, i) => `dist/test/t${String(i).padStart(2, "0")}.test.js`);
+    const mw = Object.fromEntries(many.map((x, i) => [x, ((i * 37) % 23) + 1 + (i % 7) * 11]));
+    writeFileSync(join(d, "w.json"), JSON.stringify(mw));
+    const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
+    const cpus = [4, 2, 4, 4, 4], seen = new Map();
+    cpus.forEach((c, i) => {
+      const r = spawnSync(process.execPath, [script, "run", "--shard", `${i + 1}/5`, "--", "echo", `--test-concurrency=${c}`, "--files", ...many],
+        { encoding: "utf8", env: { ...process.env, SB_TEST_WEIGHTS: join(d, "w.json"), SB_QUARANTINE: "on" } });
+      assert.equal(r.status, 0, r.stderr);
+      for (const x of r.stdout.split(/\s+/).filter((t) => t.endsWith(".test.js"))) seen.set(x, (seen.get(x) ?? 0) + 1);
+    });
+    assert.deepEqual(many.filter((x) => seen.get(x) !== 1), [], "mixed runner sizes: every file in exactly one shard");
+    // (and the old way does lose files here, so the case above is one that matters)
+    const old = new Map();
+    cpus.forEach((c, i) => { for (const x of shardFiles(many, [i + 1, 5], mw, c)) old.set(x, (old.get(x) ?? 0) + 1); });
+    assert.ok(many.some((x) => old.get(x) !== 1), "planned with each runner's own slots, some file isn't in exactly one shard");
+    assert.equal(SHARD_PLAN_SLOTS, 4);
+    rmSync(d, { recursive: true, force: true });
+  }
   for (const slots of [2, 3, 4])
     for (const n of [1, 2, 3, 4, 7]) {
       const seen = [];
