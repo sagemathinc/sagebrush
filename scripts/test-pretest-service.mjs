@@ -699,6 +699,77 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       await p3;
       ok(trained === 0 && guards >= 2, `a train whose guard was removed while the lanes drained isn't run (${trained} runs, ${guards} guard reads)`);
     }
+    // (tests6 on #6537: the guard true at the first ask, a throw at the re-ask after the drain: the train doesn't run)
+    {
+      S.resetRulesState();
+      const ps = [pr(175), pr(176)];
+      let release, guards = 0, trained = 0, looks = 0;
+      const p4 = S.pass({ out: join(dS, "d.jsonl"), max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (k) => ps.find((x) => x.number === k),
+        measure: () => new Promise((r) => { if (!release) release = () => r(true); else r(true); }),
+        trains: async () => (looks++ === 1 ? [{ id: "8", head: "e".repeat(40) }] : []),
+        guard: async () => { if (guards++ === 0) return true; throw new Error("rules API 502"); },
+        measureTrain: async () => { trained++; },
+        log: () => {},
+      });
+      for (let k = 0; k < 40; k++) await tick();
+      release?.();
+      await p4;
+      ok(trained === 0 && guards === 2, `a guard re-ask that throws after the drain: the train isn't run (${trained} runs, ${guards} guard reads)`);
+    }
+    // (Codex's final round on #6537: ten guarded trains and no run in flight: one rules request each, as on base, and all ten run)
+    {
+      S.resetRulesState();
+      const ts = Array.from({ length: 10 }, (_, k) => ({ id: String(300 + k), head: String(k).repeat(40) }));
+      let guards = 0; const trained = [];
+      await S.pass({ out: join(dS, "e.jsonl"), max: 10, lanes: 2 }, {
+        list: async () => [], get: async () => null, measure: async () => true,
+        trains: async () => ts, guard: async () => { guards++; return true; },
+        measureTrain: async (t) => { trained.push(t.id); }, log: () => {},
+      });
+      ok(guards === 10 && trained.length === 10, `ten guarded trains, no run in flight: ${guards} rules requests (10 expected), ${trained.length} run`);
+    }
+    // (and the re-ask after a real drain counts against the same hourly budget: over it, the train waits for a later look)
+    {
+      S.resetRulesState();
+      let t0 = 1_000_000; const clock = () => t0;
+      const logs = [];
+      // (nine unguarded branches spend nine asks)
+      await S.passTrains(new Map(), { trains: async () => Array.from({ length: 9 }, (_, k) => ({ id: String(400 + k), head: "f".repeat(40) })), guard: async () => false, measureTrain: async () => {}, log: () => {}, now: clock });
+      let guards = 0, trained = 0;
+      await S.passTrains(new Map(), {
+        trains: async () => [{ id: "500", head: "a".repeat(40) }], guard: async () => { guards++; return true; },
+        measureTrain: async () => { trained++; }, log: (l) => logs.push(l), now: clock, beforeTrain: async () => true,
+      });
+      ok(guards === 1 && trained === 0 && logs.some((l) => /train 500: the rules API's hourly budget is spent/.test(l)), `a re-ask over the hourly budget: not asked (${guards} asks), not run (${trained}), looked at later`);
+      // (not marked unguarded: an hour on, it's asked again (twice: the first ask and the re-ask) and runs)
+      t0 += 60 * 60_000;
+      await S.passTrains(new Map(), {
+        trains: async () => [{ id: "500", head: "a".repeat(40) }], guard: async () => { guards++; return true; },
+        measureTrain: async () => { trained++; }, log: () => {}, now: clock, beforeTrain: async () => true,
+      });
+      ok(guards === 3 && trained === 1, `an hour later the train is asked again and runs (${guards} asks, ${trained} runs)`);
+      S.resetRulesState();
+    }
+    // (Codex's final round on #6537, backlog: room at the pre-refresh budget read, a lane fails during the post-refresh
+    //  read, which then says $10 too: only the first PR starts)
+    {
+      const ps = [pr(180), pr(181)], started = [];
+      let failFirst, answer = null, reads = 0;
+      const p5 = S.pass({ out: join(dS, "f.jsonl"), max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (k) => ps.find((x) => x.number === k),
+        budget: () => (reads++ === 0 ? Promise.resolve(10) : new Promise((r) => { answer = () => r(10); })),
+        // (a second PR that did start ends at once, so the row fails rather than hangs)
+        measure: (k) => { started.push(k); return started.length > 1 ? Promise.resolve(true) : new Promise((_, rej) => { failFirst = () => rej(new Error("boom")); }); },
+        log: () => {},
+      });
+      for (let k = 0; k < 40 && !answer; k++) await tick();
+      const atSecond = reads === 2;
+      failFirst?.(); for (let k = 0; k < 10; k++) await tick();
+      answer?.();
+      let e5 = null; await p5.catch((e) => { e5 = e; });
+      ok(atSecond && started.length === 1 && /boom/.test(String(e5?.message)), `a lane failing during the post-refresh budget read: no new PR starts (${started.length} started, at the second read ${atSecond})`);
+    }
   } finally { rmSync(dS, { recursive: true, force: true }); }
 }
 // (Codex's final round on #6430: the last run in flight ends while the next lane's budget is read: no hang, it starts)
