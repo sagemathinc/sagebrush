@@ -93,10 +93,15 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   root.append(el);
 
   // (each button its own flag: a sign-out waiting on a save never keeps Reconnect from working)
-  let signingOut = false, reconnecting = false, gone = false, lapsed = false;
+  let signingOut = false, reconnecting = false, gone = false, lapsed = false, signedOut = false;
+  // (a lapse during a sign-out ends that attempt at once: a save the lapse stopped never settles otherwise)
+  let lapseDuringSignOut = null;
+  // (each lapse shown has its own number: a Reconnect that started before a newer lapse never hides that one)
+  let lapseGen = 0;
   const showLapse = (reason) => {
     const l = lapseFor(reason);
     lapsed = true;
+    lapseGen++;
     lapse.textContent = l.text;
     lapse.hidden = false;
     reconnect.hidden = !l.reconnect;
@@ -105,18 +110,20 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   // (a page opened with a dead session starts lapsed: read once now, as well as listening)
   if (session.lapsed) showLapse(session.lapseReason); else hideLapse();
   const offs = [
-    session.on("authLapse", (e) => { if (!gone) showLapse(e?.reason); }),
-    session.on("reconnected", () => { if (!gone) { hideLapse(); status.textContent = ""; } }),
+    // (after a done sign-out the session's events change nothing: the bar stays signed out)
+    session.on("authLapse", (e) => { if (!gone && !signedOut) { showLapse(e?.reason); lapseDuringSignOut?.(e?.reason); } }),
+    session.on("reconnected", () => { if (!gone && !signedOut) { hideLapse(); status.textContent = ""; } }),
   ];
 
   reconnect.onclick = () => {
-    if (reconnecting || gone) return undefined;
+    if (reconnecting || gone || signedOut) return undefined;
     reconnecting = true;
+    const gen = lapseGen;
     // (at once, inside the click: reauth opens a popup, which a later call would have blocked)
     const p = session.reauth();
     status.textContent = "Reconnecting in a CoCalc window…";
     return Promise.resolve(p).then(
-      () => { if (!gone) { hideLapse(); status.textContent = ""; } },
+      () => { if (!gone && !signedOut && gen === lapseGen) { hideLapse(); status.textContent = ""; } },
       () => { if (!gone) status.textContent = "Not reconnected: the CoCalc window was closed or didn't sign you in."; },
     ).finally(() => { reconnecting = false; });
   };
@@ -133,27 +140,36 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     const placement = () => store?.placement?.() ?? session.placementRevision?.();
     const unconfirmed = () => fault("UNCONFIRMED_RECOVERY", "a copy kept on this computer isn't confirmed in CoCalc yet");
     const unsaved = () => fault("UNSYNCED", "not everything is saved to CoCalc yet");
+    // (every step before the session goes is raced with a lapse: the attempt is refused, never left waiting)
+    const lapsedNow = new Promise((_, reject) => {
+      lapseDuringSignOut = () => reject(fault("AUTH_LAPSED", "your CoCalc sign-in lapsed while saving"));
+    });
+    lapsedNow.catch(() => {});
+    const step = (p) => Promise.race([p, lapsedNow]);
     try {
       let d = store?.drafts ?? null;
       if (store) {
-        await store.push();
+        await step(store.push());
         stage = "clear";
-        await store.clearOrigin();
+        await step(store.clearOrigin());
       } else {
         // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
         d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
         stage = "check";
-        if (await d.unconfirmed(placement())) throw unconfirmed();
+        if (await step(d.unconfirmed(placement()))) throw unconfirmed();
         stage = "clear";
-        if ((await d.clearAll(placement())) > 0) throw unconfirmed();
+        if ((await step(d.clearAll(placement()))) > 0) throw unconfirmed();
       }
       stage = "cleared";
       // (checked again after the clearing: an edit typed meanwhile, or a draft another tab kept since the keys were
       //  read, refuses sign-out; the edit stays in the page and saves as usual)
       if (store?.unsynced()) throw unsaved();
-      if (d && (await d.unconfirmed(placement()))) throw unconfirmed();
-      await clearLocal();
+      if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
+      await step(clearLocal());
+      // (and once more after the history went, the last check before the session: a draft another tab kept while it
+      //  waited, or an edit, refuses sign-out with both kept)
       if (store?.unsynced()) throw unsaved();
+      if (d && (await step(d.unconfirmed(placement())))) throw unconfirmed();
       await session.signOut();
     } catch (e) {
       if (!gone) {
@@ -168,8 +184,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       return;
     } finally {
       signingOut = false;
+      lapseDuringSignOut = null;
     }
     if (gone) return;
+    signedOut = true;
     status.textContent = "Signed out of Sagebrush on this computer. Your files stay in CoCalc.";
     signOut.hidden = true;
     reconnect.hidden = true;

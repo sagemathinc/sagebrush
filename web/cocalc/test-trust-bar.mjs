@@ -262,6 +262,54 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   ok(calls.at(-1) === "signOut" && /^Signed out of Sagebrush/.test(all(root).find((e) => e.className === "sb-trust-status").textContent), "onSignedOut throwing: the bar still says signed out");
 }
 
+// the final review's findings (Codex at a2be02df)
+{
+  // (1) a second tab keeps a draft while the local history is being deleted: refused, the draft and session kept
+  for (const withStore of [false, true]) {
+    const f = fakeSession({ files: { "a.ipynb": "{}" } });
+    const kv = memKv();
+    const d = originDrafts(kv);
+    const calls = [];
+    const st = withStore ? { ...store(calls), drafts: d, placement: () => "p1" } : null;
+    const clearLocal = async () => { await kv.put(draftKey("p", "hw/late.ipynb", "tab3"), { kind: "draft", doc: { cells: [] }, baseSha: "z", editGen: 1, time: NOW }); };
+    const doc = fakeDoc(), root = doc.createElement("div");
+    trustBar({ session: f.session, store: st, drafts: withStore ? null : d, clearLocal, root, doc });
+    await byText(root, "Sign out of Sagebrush").onclick();
+    ok(!f.signedOut && kv.m.size === 1 && /Copies not yet confirmed in CoCalc were kept/.test(all(root).find((e) => e.className === "sb-trust-status").textContent), `a draft another tab kept during the history's deletion (${withStore ? "a notebook open" : "none open"}): refused, the draft and session kept`);
+  }
+}
+{
+  // (2) access revoked while a save is in flight: the attempt ends at once, refused, Sign out usable again
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  const stuck = { unsynced: () => true, push: () => new Promise(() => {}), clearOrigin: async () => {} };
+  const bar = trustBar({ session: h.s, store: stuck, root, doc });
+  const p = byText(bar.el, "Sign out of Sagebrush").onclick();
+  await settle();
+  h.emit("authLapse", { reason: "NOT_COLLABORATOR" });
+  const done = await Promise.race([p.then(() => "done"), new Promise((r) => setTimeout(() => r("pending"), 200))]);
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(done === "done" && /lapsed while saving\. Nothing was cleared\./.test(st) && !byText(bar.el, "Sign out of Sagebrush").disabled && byText(bar.el, "Reconnect").hidden && !h.calls.includes("signOut"), `a lapse while the save waits: the sign-out ends, refused (${done}; ${st.slice(0, 80)})`);
+}
+{
+  // (backlog) a lapse after a done sign-out changes nothing; an older Reconnect never hides a newer lapse
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  const bar = trustBar({ session: h.s, store: store(h.calls), clearLocal: async () => {}, root, doc });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  ok(byText(bar.el, "Reconnect").hidden && /^Signed out of Sagebrush/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "after sign-out, a late lapse shows no Reconnect, and the bar stays signed out");
+  const doc2 = fakeDoc(), root2 = doc2.createElement("div"), h2 = session();
+  let resolve;
+  h2.s.reauth = () => { h2.calls.push("reauth"); return new Promise((r) => { resolve = r; }); };
+  const bar2 = trustBar({ session: h2.s, root: root2, doc: doc2 });
+  h2.emit("authLapse", { reason: "SID_DEAD" });
+  const rp = byText(bar2.el, "Reconnect").onclick();
+  h2.emit("reconnected");
+  h2.emit("authLapse", { reason: "PROJECT_ARCHIVED" });
+  resolve();
+  await rp;
+  ok(/Restore the project in CoCalc/.test(all(bar2.el).find((e) => e.className === "sb-trust-lapse").textContent), "an older Reconnect resolving never hides a newer archive warning");
+}
+
 await settle();
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
 process.exit(fails.length ? 1 : 0);
