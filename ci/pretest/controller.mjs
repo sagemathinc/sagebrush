@@ -454,7 +454,8 @@ export function parseArgs(argv) {
 export const LEDGER = "/var/lib/pretest-ctl/ledger.jsonl";
 export function makeVm(vmModule, a) {
   if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
-  return vmModule.pretestVm({ ledger: a.ledger });
+  // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: sec2)
+  return vmModule.pretestVm({ ledger: a.ledger, now: steadyNow });
 }
 
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0

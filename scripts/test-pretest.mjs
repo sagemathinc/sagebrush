@@ -432,6 +432,9 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   mono += 60 * 60_000; wall += 60 * 60_000 - 10 * 60_000;
   ok(st() === 1_000_000 + 60 * 60_000, `the budget's clock follows the monotonic clock, not a wall clock stepped back (${st() - 1_000_000})`);
   ok(/C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service measures on the steady clock");
+  let seenNow = null;
+  C.makeVm({ pretestVm: (o) => { seenNow = o.now; return {}; } }, { ledger: "/x/l.jsonl" });
+  ok(seenNow === C.steadyNow, "the VMs' deadline check runs on the same steady clock as the budget (sec2's nit)");
 }
 
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
