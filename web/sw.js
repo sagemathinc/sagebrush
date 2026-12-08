@@ -35,7 +35,8 @@ const READ_STALL_MS = STALL_LIMIT_MS / 2;
 self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL);
+    // (revalidated: a name kept across builds may be in the HTTP cache with the last build's bytes)
+    await cache.addAll(SHELL.map((p) => new Request(p, { cache: "no-cache" })));
     await self.skipWaiting();
   })());
 });

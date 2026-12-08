@@ -1,0 +1,91 @@
+// ci: web-sync.2 order=55 chrome solo
+// A new build's service worker keeps the shell's new bytes, whatever the browser's own cache holds (web/sw.js install):
+// a shell file whose name stays the same across builds (sagebrush-gradescope.js here) is asked of the server again as
+// the worker installs, never taken from the HTTP cache as it is.  Build A installs with that file in the HTTP cache,
+// fresh by its age (its modification time set a day back, so the cache may reuse it for hours); build B is the same
+// worker with another VERSION and the file's new digest, the server giving the file's new bytes.  B's kept copy must be
+// the new bytes: first use offline would otherwise find a copy that fails B's own digest check.
+//
+//   bun web/build.ts && node web/test-sw-shell-update.mjs      (CHROME=... for the browser)
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devtoolsPort, freePort } from "./test-port.mjs";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const ok = (cond, name) => { console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) failures++; return cond; };
+const here = new URL(".", import.meta.url).pathname;
+const tmp = mkdtempSync(join(tmpdir(), "sb-sw-update-"));
+const FILE = "sagebrush-gradescope.js", distFile = join(here, "dist", FILE);
+const SW = readFileSync(join(here, "dist", "sw.js"), "utf8");
+const A = /^const VERSION = "([0-9a-f]{16})";$/m.exec(SW)[1];
+const DIGESTS = JSON.parse(/^const DIGESTS = (.*);$/m.exec(SW)[1]);
+if (!JSON.parse(/^const SHELL = (.*);$/m.exec(SW)[1]).includes(FILE) || !DIGESTS[FILE]) throw new Error(`web/dist/sw.js: ${FILE} is not in SHELL and DIGESTS`);
+// (build B: the file with one more line, and the worker with another VERSION and that file's digest)
+const newBytes = Buffer.concat([readFileSync(distFile), Buffer.from("\n// another build\n")]);
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const B = sha(Buffer.from("build B " + A)).slice(0, 16);
+const swB = SW.replace(`const VERSION = "${A}";`, `const VERSION = "${B}";`)
+  .replace(/^const DIGESTS = .*;$/m, () => `const DIGESTS = ${JSON.stringify({ ...DIGESTS, [FILE]: { ...DIGESTS[FILE], size: newBytes.length, sha256: sha(newBytes) } })};`);
+if (swB === SW || !swB.includes(B)) throw new Error("build B's worker was not made");
+const newFile = join(tmp, FILE), swBFile = join(tmp, "sw.js");
+writeFileSync(newFile, newBytes);
+writeFileSync(swBFile, swB);
+
+// (the file's modification time a day back, restored after: the HTTP cache's heuristic keeps A's copy fresh for hours)
+const { atime, mtime } = statSync(distFile);
+const dayAgo = new Date(Date.now() - 86400_000);
+utimesSync(distFile, dayAgo, dayAgo);
+const overridesFile = join(tmp, "overrides.json"), logFile = join(tmp, "requests.log");
+writeFileSync(overridesFile, "{}");
+writeFileSync(logFile, "");
+const requested = () => readFileSync(logFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).path).filter((p) => p.split("?")[0] === "/" + FILE).length;
+const port = await freePort();
+const server = spawn("python3", [join(here, "serve.py"), String(port)], { stdio: "ignore", env: { ...process.env, SB_SERVE_OVERRIDES: overridesFile, SB_SERVE_LOG: logFile } });
+await sleep(800);
+const profile = mkdtempSync(join(tmpdir(), "sb-sw-update-p-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const cleanup = () => { chrome.kill(); server.kill(); utimesSync(distFile, atime, mtime); };
+let at = "starting";
+setTimeout(() => { console.log(`FAIL the run did not finish in 120 s; it was at: ${at}`); cleanup(); process.exit(1); }, 120_000).unref();
+
+try {
+  const cdpPort = await devtoolsPort(profile);
+  let targets;
+  for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json(); break; } catch { await sleep(100); } }
+  const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+  const until = async (f, ms) => { for (let i = 0; i < ms / 100; i++) { if (await f()) return true; await sleep(100); } return false; };
+  const J = JSON.stringify;
+  // (the kept copy of the file in build v's cache: its SHA-256, or null)
+  const keptSha = (v) => ev(`caches.open(${J("sagebrush-" + v)}).then((c) => c.match(${J(FILE)})).then(async (r) => r ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer()))].map((x) => x.toString(16).padStart(2, "0")).join("") : null)`);
+
+  at = "build A installed";
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
+  let controlled = await until(async () => (await ev("!!navigator.serviceWorker?.controller")) === true, 15000);
+  if (!controlled) { await send("Page.reload"); controlled = await until(async () => (await ev("!!navigator.serviceWorker?.controller")) === true, 30000); }
+  ok(controlled && (await keptSha(A)) === DIGESTS[FILE].sha256, `build A controls the page and keeps ${FILE} as built`);
+
+  at = "build B installed";
+  writeFileSync(overridesFile, J({ "/sw.js": { file: swBFile }, ["/" + FILE]: { file: newFile } }));
+  const mark = requested();
+  await ev(`navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => true, () => false)`);
+  const installed = await until(async () => (await ev(`caches.keys().then((k) => k.includes(${J("sagebrush-" + B)}))`)) && (await keptSha(B)) !== null, 30000);
+  const got = installed ? await keptSha(B) : null;
+  ok(installed && got === sha(newBytes), `build B keeps ${FILE}'s new bytes, not the copy the HTTP cache held (${got === sha(newBytes) ? "new" : got === DIGESTS[FILE].sha256 ? "the old build's" : got})`);
+  ok(requested() > mark, `...asked of the server as B installs (${requested() - mark} request(s))`);
+} catch (e) {
+  ok(false, `${at}: ${e?.stack ?? e}`);
+} finally {
+  cleanup();
+}
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);
