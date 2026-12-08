@@ -41,7 +41,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer", "%o%", "list"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -49,7 +49,7 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require"}
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages"}
 # (the Ops group's operators: a package's method for them is looked up first, dispatch.py)
 _OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
 UNFORCED = object()
@@ -113,12 +113,17 @@ class _ErrorCondition:
 
 
 class Callback:
-    """A builtin's suspended work, yielding calls to the evaluator's trampoline."""
-    __slots__ = ("steps", "preserve_visibility")
+    """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
+    closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
+    a call-less warning in them names it; frame_names, its frames on an error's "Calls:" line (frame_call's own
+    function's name by default)."""
+    __slots__ = ("steps", "preserve_visibility", "frame_call", "frame_names")
 
-    def __init__(self, steps, preserve_visibility=False):
+    def __init__(self, steps, preserve_visibility=False, frame_call=None, frame_names=None):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
+        self.frame_call = frame_call
+        self.frame_names = frame_names
 
     @staticmethod
     def call(target, args):
@@ -219,6 +224,7 @@ class Session:
         self.attached = []
         self.namespaces = {}
         self.s3_methods = {}
+        self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
@@ -240,6 +246,8 @@ class Session:
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
+        if call is None:
+            call = self._callback_call()
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -601,6 +609,10 @@ class Session:
                 return "eval", candidate, None
             if candidate is MISSING:
                 raise _missing_error(name)
+        # (an attached package's function comes before base's, and before base's special forms: packages.py)
+        target = self.attached_function(name)
+        if target is not None:
+            return self._invoke(target, call, konts)
         if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
             return self._closure_special(name, call, konts)
         return self._enter_builtin(name, call, konts)
@@ -845,6 +857,8 @@ class Session:
                 if frame.via_recall:
                     frames.append("Recall")
                 frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
+            elif k[0] == "callback" and k[1].frame_call is not None:
+                frames.extend(k[1].frame_names or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -882,6 +896,9 @@ class Session:
                 if owner is None:
                     break
                 frame = owner.parent
+            target = self.attached_function(name)
+            if target is not None:
+                return target
             self.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
             return RBuiltin(name)
         raise NotSupported("a callback specified by this kind of value")
@@ -899,7 +916,25 @@ class Session:
         return None
 
     def stop_call(self):
-        return self.frame.call if self.frame is not None else None
+        return self._callback_call() or (self.frame.call if self.frame is not None else None)
+
+    def _callback_call(self):
+        """The frame call of a closure-in-R builtin's callback running innermost, above any closure: or None."""
+        for k in reversed(self.stacks[-1] if self.stacks else ()):
+            if k[0] in ("closure", "closure_exit"):
+                return None
+            if k[0] == "callback" and k[1].frame_call is not None:
+                return k[1].frame_call
+        return None
+
+    def attached_function(self, name):
+        """The newest attached package's function `name` (packages.py), or None."""
+        if self.attached:
+            for m in self.values.maps[:-1]:
+                v = m.get(name)
+                if isinstance(v, (RClosure, RBuiltin)):
+                    return v
+        return None
 
     # ---------------------------------------------------------------- replacement
 
@@ -1106,6 +1141,7 @@ class Session:
         # do.call must not bypass the guard, nor local functions named with hit it.
         if name == "with" and self.frame is not None:
             raise NotSupported("with() called inside a user closure")
+        written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
             e = Lang(e.fn, args)
@@ -1142,7 +1178,8 @@ class Session:
             return self._apply_now(f, e, [], konts)
         # (a package builtin marked unevaluated reads its arguments the same way: dplyr's verbs mask them)
         if name in UNEVALUATED or getattr(f, "unevaluated", False):
-            return self._apply_now(f, e, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
+            # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
+            return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
         if name in CALLBACK_DOTS or name == "mapply":
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
