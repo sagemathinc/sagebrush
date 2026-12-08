@@ -35,8 +35,24 @@ const READ_STALL_MS = STALL_LIMIT_MS / 2;
 self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    // (revalidated: a name kept across builds may be in the HTTP cache with the last build's bytes)
-    await cache.addAll(SHELL.map((p) => new Request(p, { cache: "no-cache" })));
+    // (each as the HTTP cache has it; one whose bytes aren't this build's (a name kept across builds, held there with
+    // the last build's) asked of the server again, kept as it was if the server doesn't answer)
+    try {
+      await Promise.all(SHELL.map(async (p) => {
+        const r = await fetch(p);
+        if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
+        const want = wanted.get(new URL(p, scope).pathname)?.sha256;
+        let keep = r;
+        if (want && hex(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer())) !== want) {
+          const again = await fetch(new Request(p, { cache: "no-cache" })).catch(() => null);
+          if (again?.ok) keep = again;
+        }
+        await cache.put(p, keep);
+      }));
+    } catch (e) {
+      await caches.delete(CACHE);
+      throw e;
+    }
     await self.skipWaiting();
   })());
 });
