@@ -323,14 +323,16 @@ pub fn sqr_ibig(a: &IBig) -> IBig {
     if a.bit_len() <= (NTT_MUL_WORDS32 - 1) * 32 {
         return IBig::from(a.sqr());
     }
+    // (the NTT straight from the magnitude's words, no copy of them; a size it doesn't take is the kernel's)
     let (_, w) = a.as_sign_words();
     #[cfg(target_pointer_width = "64")]
     if w.len() >= NTT_MUL_WORDS {
-        return IBig::from(sqr_ubig(&UBig::from_words(w)));
+        let w: &[u64] = w;
+        return IBig::from(UBig::from_words(&crate::ntt::mul_words(w, w)));
     }
     #[cfg(target_pointer_width = "32")]
-    if w.len() >= NTT_MUL_WORDS32 {
-        return IBig::from(sqr_ubig(&UBig::from_words(w)));
+    if w.len() >= NTT_MUL_WORDS32 && crate::ntt32::supports_words(w.len(), w.len()) {
+        return IBig::from(UBig::from_words(&crate::ntt32::mul_words(w, w)));
     }
     let _ = w;
     IBig::from(a.sqr())
