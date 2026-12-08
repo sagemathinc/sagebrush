@@ -210,7 +210,7 @@ test("reportedVersion: cf's real boxed output (run 45000733922: \"│  Current V
     assert.equal(reportedVersion(`\u2502  Uploaded x\n${line}\n`), null, JSON.stringify(line));
 });
 
-test("verify (T1): the live version is ours; the artifact's n; exactly its stamp, core, n and built; the nine secret names", async () => {
+test("verify (T1): the live version is ours; the artifact's n; exactly its stamp, core, n and built; the declared secret names", async () => {
   const w = fakeCf();
   w.deploy(V1, MSG);
   const fetchImpl = fakeSite(SITES, w.state);
@@ -230,7 +230,7 @@ test("verify (T1): the live version is ours; the artifact's n; exactly its stamp
   for (const names of [DEV_SECRETS.slice(1), [...DEV_SECRETS, "UNREVIEWED_SECRET"]]) {
     const v = fakeCf({ names });
     v.deploy(V1, MSG);
-    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: v.cf, fetchImpl: fakeSite(SITES, v.state) }), /secret names aren't exactly the nine/);
+    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: v.cf, fetchImpl: fakeSite(SITES, v.state) }), /secret names aren't exactly the \d+ declared/);
   }
 });
 
@@ -485,4 +485,11 @@ test("gh transport, records mode: only POST to a repository's /deployments and /
   await assert.rejects(ghCliFetch()("https://api.github.com/repos/o/cloud/deployments", { method: "POST", body: "{}" }), /reads only/, "the default stays read-only");
   const failed = ghCliFetch({ records: true, run: () => ({ status: 1, stdout: "{}", stderr: "gh: Resource not accessible by integration (HTTP 403)" }) });
   assert.equal((await failed("https://api.github.com/repos/o/cloud/deployments", { method: "POST", body: "{}" })).status, 403);
+});
+
+test("DEV_SECRETS is exactly the reviewed DEV control data's secret bindings (dev-output.expected.json), sorted", async () => {
+  const { readFileSync } = await import("node:fs");
+  const expected = JSON.parse(readFileSync(new URL("./dev-output.expected.json", import.meta.url), "utf8"));
+  const declared = Object.entries(expected.worker.env).filter(([, b]) => b.type === "secret").map(([k]) => k).sort();
+  assert.deepEqual(DEV_SECRETS, declared);
 });
