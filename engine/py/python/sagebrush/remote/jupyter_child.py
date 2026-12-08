@@ -14,7 +14,8 @@ os._exit, a crash) is started again at the next run, which says so.
 What it maps (Jupyter's iopub, for the run's own request only):
     stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
-    execute_result                          -> {id, display: bundle, result: true}   (each at most child.DISPLAY_MAX)
+    execute_result                          -> {id, display: bundle, metadata?, result: true}   (each, bundle and
+                                               metadata together, at most child.DISPLAY_MAX)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
                                                evalue}, mark} (child.py's tag: the ename and evalue in the first
                                                piece, "" in the rest; the pieces as untagged ones), then
@@ -64,18 +65,25 @@ def _out(proto, lock):
     return send
 
 
-def _cap(bundle):
-    """A display's bundle as the page takes it: strings and JSON values, at most DISPLAY_MAX as JSON."""
-    b = {k: v for k, v in bundle.items() if isinstance(k, str)}
+def _cap(bundle, metadata=None):
+    """A display's bundle and its metadata as the page takes them: (bundle, metadata or None), strings and JSON
+    values, at most DISPLAY_MAX as JSON together; metadata that isn't a JSON object is left out, and so is any with a
+    bundle replaced by its note."""
+    b = {k: v for k, v in bundle.items() if isinstance(k, str)} if isinstance(bundle, dict) else {}
+    md = {k: v for k, v in metadata.items() if isinstance(k, str)} if isinstance(metadata, dict) and metadata else None
     try:
         text = json.dumps(b)
     except (TypeError, ValueError):
-        return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}
-    if len(text) > DISPLAY_MAX:
+        return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}, None
+    try:
+        extra = len(json.dumps(md)) if md else 0
+    except (TypeError, ValueError):
+        md, extra = None, 0
+    if len(text) + extra > DISPLAY_MAX:
         plain = b.get("text/plain")
-        note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text), DISPLAY_MAX)
-        return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}
-    return b
+        note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text) + extra, DISPLAY_MAX)
+        return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}, None
+    return b, md
 
 
 class JupyterKernel:
@@ -306,7 +314,11 @@ class JupyterKernel:
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
-                msg = {"id": rid, "display": _cap(c.get("data", {}))}
+                # (with its metadata, as Jupyter's own outputs keep it: {"text/html": {"isolated": true}}, an image's size)
+                bundle, md = _cap(c.get("data", {}), c.get("metadata"))
+                msg = {"id": rid, "display": bundle}
+                if md:
+                    msg["metadata"] = md
                 if t == "execute_result":
                     msg["result"] = True
                 self.send(msg)

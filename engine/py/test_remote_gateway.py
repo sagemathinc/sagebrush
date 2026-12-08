@@ -1371,6 +1371,10 @@ async def test_output_kind_carried():
     h({"id": 1, "out": "d" * 6000 + "\n", "stream": "stderr", "exception": {"ename": "E" * 100, "evalue": "v" * 5000}, "mark": 0})  # (a traceback holds its evalue)
     h({"id": 1, "display": {"text/plain": "M"}, "result": True})
     h({"id": 1, "display": {"text/plain": "D"}})
+    # (a display's metadata passed on as it came (a JSON object); anything else, or an empty one, left out)
+    h({"id": 1, "display": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True})
+    h({"id": 1, "display": {"text/plain": "N"}, "metadata": ["not", "an", "object"]})
+    h({"id": 1, "display": {"text/plain": "E"}, "metadata": {}})
     h({"id": 1, "done": True, "ms": 2})
     await settle()
     ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display")]
@@ -1384,6 +1388,9 @@ async def test_output_kind_carried():
         {"type": "stream", "name": "stderr", "text": "d" * 6000 + "\n", "exception": {"ename": "E" * 64, "evalue": "v" * G.EVALUE_MAX}},
         {"type": "display", "data": {"text/plain": "M"}, "result": True},
         {"type": "display", "data": {"text/plain": "D"}},
+        {"type": "display", "data": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True},
+        {"type": "display", "data": {"text/plain": "N"}},
+        {"type": "display", "data": {"text/plain": "E"}},
     ], ev
 
 

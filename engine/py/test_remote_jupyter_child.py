@@ -149,6 +149,29 @@ def test_error_and_value_marked():
     assert len({m["mark"] for m in ms}) == 1
 
 
+def test_display_metadata_kept():
+    # (a display's metadata as Jupyter's own outputs keep it: {"text/html": {"isolated": True}}; none when it has none;
+    #  a bundle over the limit, its metadata with it, replaced by its note)
+    k = kernel()
+
+    def displays(rid):
+        with k.cv:
+            return [m for m in k.msgs if m.get("id") == rid and "display" in m]
+
+    k.run("class R:\n    def _repr_mimebundle_(self, **kw):\n        return ({'text/plain': 'rich', 'text/html': '<b>rich</b>'}, {'text/html': {'isolated': True}})\nR()")
+    ms = displays("r%d" % k.n)
+    assert ms and ms[-1]["display"] == {"text/plain": "rich", "text/html": "<b>rich</b>"} and ms[-1]["metadata"] == {"text/html": {"isolated": True}} and ms[-1].get("result") is True, ms
+    k.run("40 + 2")
+    ms = displays("r%d" % k.n)
+    assert ms and "metadata" not in ms[-1], ms
+    from sagebrush.remote import jupyter_child as J
+    big = {"text/plain": "x" * (J.DISPLAY_MAX - 100)}
+    b, md = J._cap(big, {"text/plain": {"note": "y" * 200}})
+    assert md is None and "over this remote's limit" in b["text/plain"], (len(b["text/plain"]), md)
+    assert J._cap({"text/plain": "a"}, ["not", "a", "dict"]) == ({"text/plain": "a"}, None)
+    assert J._cap({"text/plain": "a"}, {"k": object()}) == ({"text/plain": "a"}, None)
+
+
 def test_ipython_syntax():
     k = kernel()
     out, err, _, done = k.run("x = %time 6 * 7\n!echo from-the-shell\nprint(x)")

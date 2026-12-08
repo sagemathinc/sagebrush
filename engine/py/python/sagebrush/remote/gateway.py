@@ -880,7 +880,9 @@ class Gateway:
                 return on_event({"type": "stream", "name": "stderr" if m["stream"] == "stderr" else "stdout", "text": str(m.get("out", "")),
                                  **_output_kind(m)})
             if "display" in m:
-                return on_event({"type": "display", "data": m["display"], **({"result": True} if m.get("result") is True else {})})
+                return on_event({"type": "display", "data": m["display"],
+                                 **({"metadata": m["metadata"]} if isinstance(m.get("metadata"), dict) and m["metadata"] else {}),
+                                 **({"result": True} if m.get("result") is True else {})})
             if m.get("done"):
                 self.worker_runs.pop(wid, None)  # (resolved just below: not dropped)
                 ms = m.get("ms") if isinstance(m.get("ms"), (int, float)) and not isinstance(m.get("ms"), bool) else 0
