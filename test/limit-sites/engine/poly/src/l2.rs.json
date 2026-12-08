@@ -14,27 +14,42 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: Err(L2Err::Refused(e)) => assert!(!admits && e.what == \"l2 work\", \"limit {limit}: {e}\"), #0": {
-  "class": "none",
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
- },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: Ok(v) => assert!(admits && v == direct, \"limit {limit}\"), #0": {
-  "class": "none",
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
- },
  "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(!rep.feed.is_empty(), \"no limit: fed\"); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(rep.feed.is_empty(), \"a limit: not fed\"); #0": {
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(budgeted(hi - 1).is_none(), \"one unit below the threshold {hi} refuses\"); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(rep.feed.is_empty(), \"limit {limit}: not fed\"); #0": {
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(budgeted(hi).is_some()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(rep.feed.is_empty(), \"limit {limit}: fed\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(unfed(hi - 1).is_none(), \"the unfed reduction's threshold is the same, {hi}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert_eq!(b.live(), 0, \"limit {limit}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert_eq!(budgeted(hi), unfed(hi), \"at the threshold {hi}: the unfed reduction's rows\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert_eq!(e.what, \"l2 work\", \"limit {limit}: {e}\"); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
@@ -44,12 +59,7 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: for (limit, admits) in [(need, true), (need - 1, false)] { #0": {
-  "class": "none",
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
- },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let b = Budget::new(Limits { work: big, ..Limits::UNLIMITED }); #0": {
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: if budgeted(mid).is_some() { #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
@@ -59,12 +69,7 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let b = Budget::unlimited(); #0": {
-  "class": "none",
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
- },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let big = u64::MAX - 1; #0": {
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let budgeted = |limit: u64| -> Option<Vec<Vec<BigInt>>> { #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
@@ -74,17 +79,12 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let direct = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap(); #0": {
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let mut mt = Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: false }; #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let mut unfed = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: false }; #0": {
-  "class": "none",
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
- },
- "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let out = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap(); #0": {
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let out = l2_budgeted_with(&Budget::unlimited(), m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"

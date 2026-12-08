@@ -2972,44 +2972,62 @@ mod tests {
         }
     }
 
-    /// With a work limit set, feeding does not run, so the work is the direct
-    /// reduction's: [I_6 | (2^256, ..., 2^256)] (rows feeding would take,
-    /// and does with no limit) succeeds at exactly that work and is refused
-    /// one unit below, unfed both times, with nothing left reserved.
+    /// With a work limit set, feeding does not run, so a limit admits exactly
+    /// what the reduction without feeding admits: on [I_6 | (2^256, ...,
+    /// 2^256)] (rows feeding would take, and does with no limit) the smallest
+    /// admitted limit is the same as an unfed meter's, with the same rows,
+    /// and one unit less is a work refusal; unfed and nothing left reserved.
     #[test]
     fn a_work_limit_takes_the_direct_reduction() {
         use crate::budget::{Budget, Limits};
         let d = 6;
         let m: Vec<Vec<BigInt>> = (0..d).map(|i| (0..d).map(|j| BigInt::from((i == j) as u8)).chain(std::iter::once(BigInt::from(1u8) << 256usize)).collect()).collect();
         let cap = 256 + 64;
-        // unlimited: fed
+        // no limit: fed
         let mut rep = Report::default();
-        let b = Budget::unlimited();
-        let out = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap();
+        let out = l2_budgeted_with(&Budget::unlimited(), m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap();
         assert!(!rep.feed.is_empty(), "no limit: fed");
         assert_eq!(certify(&m, &out, (51, 100), (99, 100)), Ok(()));
-        // a finite limit far above the need: the direct reduction's work
-        let big = u64::MAX - 1;
-        let b = Budget::new(Limits { work: big, ..Limits::UNLIMITED });
-        let mut rep = Report::default();
-        let direct = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap();
-        assert!(rep.feed.is_empty(), "a limit: not fed");
-        let need = big - b.work_left();
-        // the rows the reduction gives without feeding, unbudgeted
-        let mut unfed = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: false };
-        assert_eq!(l2_run_metered(m.clone(), false, &mut Report::default(), &mut unfed).map_err(|e| e.0).unwrap(), direct);
-        for (limit, admits) in [(need, true), (need - 1, false)] {
+        // with a limit: Ok(rows) or a work refusal, never fed
+        let budgeted = |limit: u64| -> Option<Vec<Vec<BigInt>>> {
             let b = Budget::new(Limits { work: limit, ..Limits::UNLIMITED });
             let mut rep = Report::default();
             let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Default, &mut rep);
-            assert!(rep.feed.is_empty(), "limit {limit}: not fed");
-            assert_eq!(b.live(), 0);
+            assert!(rep.feed.is_empty(), "limit {limit}: fed");
+            assert_eq!(b.live(), 0, "limit {limit}");
             match r {
-                Ok(v) => assert!(admits && v == direct, "limit {limit}"),
-                Err(L2Err::Refused(e)) => assert!(!admits && e.what == "l2 work", "limit {limit}: {e}"),
+                Ok(v) => Some(v),
+                Err(L2Err::Refused(e)) => {
+                    assert_eq!(e.what, "l2 work", "limit {limit}: {e}");
+                    None
+                }
                 Err(L2Err::Fallback(s)) => panic!("limit {limit}: fallback {s:?}"),
             }
+        };
+        // the same work, unfed, on the meter alone (the reduction as before
+        // feeding)
+        let unfed = |left: u64| -> Option<Vec<Vec<BigInt>>> {
+            let mut mt = Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: false };
+            match l2_run_metered(m.clone(), false, &mut Report::default(), &mut mt) {
+                Ok(v) => Some(v),
+                Err((Stop::Work, _)) => None,
+                Err((s, _)) => panic!("left {left}: {s:?}"),
+            }
+        };
+        // the smallest admitted limit, by bisection
+        let (mut lo, mut hi) = (0u64, 1u64 << 40);
+        assert!(budgeted(hi).is_some());
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if budgeted(mid).is_some() {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
         }
+        assert!(budgeted(hi - 1).is_none(), "one unit below the threshold {hi} refuses");
+        assert_eq!(budgeted(hi), unfed(hi), "at the threshold {hi}: the unfed reduction's rows");
+        assert!(unfed(hi - 1).is_none(), "the unfed reduction's threshold is the same, {hi}");
     }
 
     /// A step wider than the column, the largest a benchmark can set
