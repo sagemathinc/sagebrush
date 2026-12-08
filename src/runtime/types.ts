@@ -5189,9 +5189,42 @@ export class PyUnion {
   // CPython's union keeps), the others in order; params: the computed __parameters__, kept once computed)
   hashable: any[] = [];
   lanes: bigint[] = [];
+  // (the hashable members' frozenset table as CPython lays it out: each slot a member's index or -1, which sets the
+  // order equality compares in; hashed: whether its hash was taken, which CPython's frozenset then keeps and
+  // equality compares first)
+  table: number[] = [];
+  hashed = false;
   unhashable: any[] | null = null;
   params: any[] | undefined = undefined;
   constructor(public args: any[]) {}
+}
+// CPython's set probe (setobject.c, LINEAR_PROBES 9, PERTURB_SHIFT 5) over a table of member indices (-1 empty): the
+// member found for x, each one of an equal hash on the way compared by identity, then by ==, the table's member
+// first; else -1 and the empty slot where x would go. cmp false: set_insert_clean's, the first empty slot
+function setProbe(t: number[], lanes: bigint[], keys: any[], x: any, lane: bigint, cmp: boolean): [number, number] {
+  const mask = BigInt(t.length - 1), h = BigInt.asUintN(64, lane);
+  let perturb = h, i = Number(h & mask);
+  for (;;) {
+    const probes = i + 9 <= t.length - 1 ? 9 : 0;
+    for (let j = i; j <= i + probes; j++) {
+      const k = t[j];
+      if (k < 0) return [-1, j];
+      if (cmp && lanes[k] === lane && (keys[k] === x || O.truth(O.eq(keys[k], x)))) return [k, j];
+    }
+    perturb >>= 5n;
+    i = Number((BigInt(i) * 5n + 1n + perturb) & mask);
+  }
+}
+const tableSize = (minused: number): number => {
+  let size = 8;
+  while (size <= minused) size *= 2;
+  return size;
+};
+// (set_table_resize: the smallest power of 2 from 8 over minused, the members reinserted in slot order)
+function setResize(t: number[], lanes: bigint[], minused: number): number[] {
+  const n: number[] = new Array(tableSize(minused)).fill(-1);
+  for (const k of t) if (k >= 0) n[setProbe(n, lanes, [], null, lanes[k], false)[1]] = k;
+  return n;
 }
 export const unionType = builtinTypeFor("Union", PyUnion, "typing", () => raise(T.TypeError, "cannot create 'typing.Union' instances"));
 // (X | Y: the union, or NotImplemented; GenericAlias's | too)
@@ -5211,6 +5244,7 @@ let unionOf: (a: any, b: any) => any;
     // an equal hash and identity or equality; the unhashable ones in a list, by equality)
     const hashable: any[] = [];
     const lanes: bigint[] = [];
+    let table: number[] = new Array(8).fill(-1);
     let unhashable: any[] | null = null;
     const add = (x: any) => {
       if (x === null) x = T.NoneType;
@@ -5229,17 +5263,18 @@ let unionOf: (a: any, b: any) => any;
         if (unhashable !== null && O.truth(O.contains(unhashable, x))) return;
         (unhashable ??= []).push(x);
       } else {
-        // (hash calls as CPython's: a member already there is hashed once more, by the set's add; a new one twice more,
-        // by the add and by the frozenset made of the set)
-        for (let i = 0; i < lanes.length; i++)
-          if (lanes[i] === lane && (hashable[i] === x || O.truth(O.eq(hashable[i], x)))) {
-            O.memberLane(x);
-            return;
-          }
-        O.memberLane(x);
-        O.memberLane(x);
-        hashable.push(x);
-        lanes.push(lane);
+        // (as CPython's unionbuilder: PySet_Contains, then PySet_Add, each hashing x again and probing the set's
+        // table, comparing each member of an equal hash on the way; the add's slot is the one the probe ends at,
+        // and the table grows as a set's does)
+        if (setProbe(table, lanes, hashable, x, O.memberLane(x), true)[0] >= 0) return;
+        const added = O.memberLane(x);
+        const [found, slot] = setProbe(table, lanes, hashable, x, added, true);
+        if (found < 0) {
+          table[slot] = hashable.length;
+          hashable.push(x);
+          lanes.push(added);
+          if (hashable.length * 5 >= (table.length - 1) * 3) table = setResize(table, lanes, hashable.length * 4);
+        }
       }
       args.push(x);
     };
@@ -5249,6 +5284,9 @@ let unionOf: (a: any, b: any) => any;
     const u = new PyUnion(args);
     u.hashable = hashable;
     u.lanes = lanes;
+    // (the frozenset made of the set: its table, the set's as it is when that is the size set_merge picks, else
+    // rebuilt in the set's slot order)
+    u.table = hashable.length * 5 >= 21 && table.length !== tableSize(hashable.length * 2) ? setResize(table, lanes, hashable.length * 2) : table;
     u.unhashable = unhashable;
     return u;
   };
@@ -5266,11 +5304,14 @@ let unionOf: (a: any, b: any) => any;
   method(unionType, "__repr__", (u: PyUnion) => u.args.map(typingTypeRepr).join(" | "));
   method(unionType, "__eq__", (u: PyUnion, o: any) => {
     if (!(o instanceof PyUnion)) return NotImplemented;
-    // (the hashable members as frozensets compare: the same number, each found in the other by its kept hash and
-    // identity or equality, so no member is hashed again)
-    if (u.hashable.length !== o.hashable.length) return false;
-    const has = (w: PyUnion, x: any, lane: bigint) => w.lanes.some((l, i) => l === lane && (w.hashable[i] === x || O.truth(O.eq(w.hashable[i], x))));
-    if (!u.hashable.every((x, i) => has(o, x, u.lanes[i]))) return false;
+    // (the hashable members as CPython's frozensets compare, by PyObject_RichCompareBool: the same frozenset, equal
+    // at once; else the same number, their hashes if both were taken, then each of u's members in its table's order
+    // looked up in o's table by its kept hash, so no member is hashed again)
+    if (u !== o) {
+      if (u.hashable.length !== o.hashable.length) return false;
+      if (u.hashed && o.hashed && O.hashOfLanes(u.lanes) !== O.hashOfLanes(o.lanes)) return false;
+      for (const k of u.table) if (k >= 0 && setProbe(o.table, o.lanes, o.hashable, u.hashable[k], u.lanes[k], true)[0] < 0) return false;
+    }
     if (u.unhashable === null || o.unhashable === null) return u.unhashable === o.unhashable;
     if (u.unhashable.length !== o.unhashable.length) return false;
     return u.unhashable.every((x) => O.truth(O.contains(o.unhashable!, x))) && o.unhashable.every((x) => O.truth(O.contains(u.unhashable!, x)));
@@ -5281,6 +5322,7 @@ let unionOf: (a: any, b: any) => any;
       for (const x of u.unhashable) O.hashAny(x);
       raise(T.TypeError, `union contains ${u.unhashable.length} unhashable elements`);
     }
+    u.hashed = true;
     return O.normBig(O.hashOfLanes(u.lanes));
   });
   // (dir() without __module__, which CPython's union answers without listing it)

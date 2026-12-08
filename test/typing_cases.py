@@ -370,3 +370,28 @@ def union_hash_calls():
 
 union_hashes()
 union_hash_calls()
+
+
+# (equality and construction compare members as CPython's set tables do: in table order, by probe, each member of an
+# equal hash on the way, the same union at once, and two hashed unions of different hashes without a comparison)
+def union_eq_calls():
+    calls = []
+    class M(type):
+        def __hash__(cls): return cls.h
+        def __eq__(cls, o):
+            calls.append((cls.__name__, o.__name__)); return cls is o
+    A, B, C, D, E = (M(n, (), {"h": h}) for n, h in zip("ABCDE", (7, 7, 13, 19, 7)))
+    calls.clear(); u = A | B; print(calls)
+    v, w = A | C, B | D
+    for left, right in ((u, u), (v, w), (u, B | A), (A | B | E, E | B | A)):
+        calls.clear(); r = left == right; print(r, calls)
+    ms = [M("X%d" % i, (), {"h": 7 if i % 3 else 13 + i}) for i in range(12)]
+    calls.clear(); big = typing.Union[tuple(ms)]; print(len(calls))
+    calls.clear(); big2 = typing.Union[tuple(reversed(ms))]; print(len(calls))
+    calls.clear(); print(big == big2, len(calls), calls[:4])
+    hash(big); hash(big2); calls.clear(); print(big == big2, len(calls))
+    u1, u2 = A | B, B | A; hash(u1); hash(u2); calls.clear(); print(u1 == u2, calls)
+    hash(v); w2 = A | D; hash(w2); calls.clear(); print(v == w2, calls)
+
+
+union_eq_calls()
