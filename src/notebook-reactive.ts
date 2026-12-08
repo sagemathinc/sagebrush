@@ -211,7 +211,8 @@ export function renameTaken(cells: { code: string; analysis?: CellAnalysis }[]):
   const taken = new Set<string>();
   for (const { code, analysis: a } of cells) {
     if (a) for (const n of [...a.defs, ...(a.unbinds ?? []), ...a.refs]) taken.add(n);
-    for (const m of code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)) taken.add(m[0]);
+    // (as written and as Python reads it, NFKC: a fullwidth ｘ_3 is the name x_3, Codex round 2 of #6394)
+    for (const m of code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)) { taken.add(m[0]); taken.add(m[0].normalize("NFKC")); }
   }
   return taken;
 }
