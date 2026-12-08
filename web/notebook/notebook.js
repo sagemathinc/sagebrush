@@ -30,7 +30,7 @@ import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
-import { Reactive, SCOPE_SEP, renameFlags } from "../../src/notebook-reactive.ts";
+import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
 
 // A remote kernel's rich output (HTML, Markdown, SVG), isolated (OUT-ISO phase 2 for host kernels, issue #3539): the
 // page's origin holds the device's signing key, and same-origin script could use it, so markup a host sent is never
@@ -1644,14 +1644,15 @@ export function createNotebook(root, opts = {}) {
     if (!reactive() || !opts.analyzer?.rename) return null;
     const r = engine();
     const code = cells().filter((c) => c.type === "code");
-    const taken = new Set();
+    const analyses = [];
     const info = await Promise.all(code.map(async (c) => {
       const a = await r.host.analyze(c.ta.value);
-      if (!a.error) for (const n of [...a.defs, ...a.refs]) taken.add(n);
+      analyses.push({ code: c.ta.value, ...(a.error ? {} : { analysis: a }) });
       // (the scheduler's rule for what the renamer is told: src/notebook-reactive.ts, renameFlags)
       return { id: c.id, code: c.ta.value, ...(a.error ? { defines: false, soft: false, reads: false } : renameFlags(a, name)) };
     }));
-    const sources = await opts.analyzer.rename({ name, cells: info, taken: [...taken], mode });
+    // (the scheduler's rule for the names it must not make: renameTaken, with every name the cells write)
+    const sources = await opts.analyzer.rename({ name, cells: info, taken: [...renameTaken(analyses)], mode });
     if (!sources) return null;
     return (await applyEdits({ set: sources.map(([id, c]) => ({ id, code: c })) })).report ?? {};
   }
