@@ -14,8 +14,8 @@ os._exit, a crash) is started again at the next run, which says so.
 What it maps (Jupyter's iopub, for the run's own request only):
     stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
-    execute_result                          -> {id, display: bundle, metadata?, result: true}   (each, bundle and
-                                               metadata together, at most child.DISPLAY_MAX)
+    execute_result                          -> {id, display: bundle, metadata?, result: true}   (the bundle at most
+                                               child.DISPLAY_MAX; its metadata, if small, METADATA_MAX)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
                                                evalue}, mark} (child.py's tag: the ename and evalue in the first
                                                piece, "" in the rest; the pieces as untagged ones), then
@@ -65,24 +65,34 @@ def _out(proto, lock):
     return send
 
 
+# (a display's metadata, as the relay carries it (encoded twice, the event's JSON inside the frame's), at most this:
+# what Jupyter's outputs carry there is a few dozen bytes (an image's size, "isolated"); more is left out, so metadata
+# never takes a frame, an output or a run's replay past what it was without it)
+METADATA_MAX = 2048
+
+
 def _cap(bundle, metadata=None):
-    """A display's bundle and its metadata as the page takes them: (bundle, metadata or None), strings and JSON
-    values, at most DISPLAY_MAX as JSON together; metadata that isn't a JSON object is left out, and so is any with a
-    bundle replaced by its note."""
+    """A display's bundle and its metadata as the page takes them: (bundle, metadata or None).  The bundle as before:
+    strings and JSON values, at most DISPLAY_MAX as JSON, else its note.  The metadata only when it is a JSON object
+    of at most METADATA_MAX as the relay carries it and the two together stay within DISPLAY_MAX; else left out, the
+    bundle kept whole."""
     b = {k: v for k, v in bundle.items() if isinstance(k, str)} if isinstance(bundle, dict) else {}
-    md = {k: v for k, v in metadata.items() if isinstance(k, str)} if isinstance(metadata, dict) and metadata else None
     try:
         text = json.dumps(b)
     except (TypeError, ValueError):
         return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}, None
-    try:
-        extra = len(json.dumps(md)) if md else 0
-    except (TypeError, ValueError):
-        md, extra = None, 0
-    if len(text) + extra > DISPLAY_MAX:
+    if len(text) > DISPLAY_MAX:
         plain = b.get("text/plain")
-        note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text) + extra, DISPLAY_MAX)
+        note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text), DISPLAY_MAX)
         return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}, None
+    md = {k: v for k, v in metadata.items() if isinstance(k, str)} if isinstance(metadata, dict) and metadata else None
+    if md is not None:
+        try:
+            carried = len(json.dumps(json.dumps(md)))
+        except (TypeError, ValueError):
+            carried = None
+        if carried is None or carried > METADATA_MAX or len(text) + carried > DISPLAY_MAX:
+            md = None
     return b, md
 
 

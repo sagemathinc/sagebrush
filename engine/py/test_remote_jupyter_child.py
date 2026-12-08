@@ -165,11 +165,31 @@ def test_display_metadata_kept():
     ms = displays("r%d" % k.n)
     assert ms and "metadata" not in ms[-1], ms
     from sagebrush.remote import jupyter_child as J
+    # (metadata never costs a bundle anything: a bundle that fits is sent whole, its metadata left out when the two
+    #  together wouldn't fit, or when the metadata is more than METADATA_MAX as the relay carries it)
+    html = {"text/plain": "tiny", "text/html": "<pre>" + "x" * 786370 + "</pre>"}
+    b, md = J._cap(html, {"text/html": {"isolated": True}})
+    assert b == html and md is None, (len(b.get("text/html", "")), md)
     big = {"text/plain": "x" * (J.DISPLAY_MAX - 100)}
     b, md = J._cap(big, {"text/plain": {"note": "y" * 200}})
-    assert md is None and "over this remote's limit" in b["text/plain"], (len(b["text/plain"]), md)
+    assert b == big and md is None, (len(b["text/plain"]), md)
+    b, md = J._cap({"text/plain": "tiny"}, {"note": '"' * 300000})
+    assert b == {"text/plain": "tiny"} and md is None, md and len(md["note"])
+    # (quotes count as the relay carries them, escaped twice: 2048 bytes of that at most)
+    b, md = J._cap({"text/plain": "tiny"}, {"note": '"' * 600})
+    assert md is None, len(json.dumps(json.dumps({"note": '"' * 600})))
+    b, md = J._cap({"text/plain": "tiny"}, {"note": '"' * 200})
+    assert md == {"note": '"' * 200}, md
     assert J._cap({"text/plain": "a"}, ["not", "a", "dict"]) == ({"text/plain": "a"}, None)
     assert J._cap({"text/plain": "a"}, {"k": object()}) == ({"text/plain": "a"}, None)
+    # (a run of displays with big metadata: every display and the print arrive, none with that metadata)
+    k.run("from IPython.display import display\nfor i in range(6):\n    display({'text/plain': str(i)}, raw=True, metadata={'note': 'a' * 700000})\nprint('finished')")
+    rid = "r%d" % k.n
+    ms = displays(rid)
+    assert [m["display"] for m in ms] == [{"text/plain": str(i)} for i in range(6)] and all("metadata" not in m for m in ms), ms
+    with k.cv:
+        out = "".join(m["out"] for m in k.msgs if m.get("id") == rid and m.get("stream") == "stdout")
+    assert out == "finished\n", out
 
 
 def test_ipython_syntax():
