@@ -22,32 +22,46 @@ const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FA
 
 const root = execFileSync("git", ["-C", here, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const files = execFileSync("git", ["-C", root, "ls-files", "--", "web"], { encoding: "utf8" }).split("\n")
-  .filter((f) => /\.(ts|mts|mjs|js)$/.test(f) && !/(^|\/)test-[^/]*$|\/test\/|harness|fixtures|\.d\.ts$/.test(f));
+  .filter((f) => /\.(ts|mts|mjs|js|sql)$/.test(f) && !/(^|\/)test-[^/]*$|\/test\/|harness|fixtures|\.d\.ts$/.test(f));
 const read = (f) => readFileSync(join(root, f), "utf8");
+// (a file's statements as SQLite sees them: adjacent string pieces joined ("a" + "b"), every run of whitespace, newlines
+//  included, one space; so a keyword or a table name on the next line, or an ON / CONFLICT split over two, still matches)
+const norm = (t) => t.replace(/(["'`])\s*\+\s*\1/g, "").replace(/\s+/g, " ");
 
 /** The tables that bind a host to something (a fleet, a grant, an agent, a move, a lease). */
 const BIND = ["fleet_hosts", "fleet_host_certs", "fleet_grants", "fleet_agents", "fleet_transfers", "fleet_host_queue", "lease_pending", "lease_clock"];
-const WRITE = new RegExp(`(INSERT(?: OR [A-Z]+)? INTO|UPDATE|DELETE FROM) (${BIND.join("|")})\\b`, "g");
+// (every SQLite form that writes a row: INSERT [OR x] INTO, REPLACE INTO, UPDATE [OR x], DELETE FROM)
+const VERB = "INSERT(?: OR [A-Z]+)? INTO|REPLACE INTO|UPDATE(?: OR [A-Z]+)?|DELETE FROM";
+const WRITE = new RegExp(`\\b(${VERB}) (${BIND.join("|")})\\b`, "g");
+const NEXT = new RegExp(`\\b(?:${VERB}) [a-z_]+\\b| (?:write|db\\.prepare)\\(`);
+
+// (where pairHost's body is, in writers.ts's normalized text: the only place a new host id is inserted)
+const W_NORM = norm(read("web/cloud/fleet/writers.ts"));
+const PAIR_FROM = W_NORM.indexOf("export async function pairHost("), PAIR_TO = W_NORM.indexOf("async function ", PAIR_FROM + 30);
 
 // ---- every write to a binding table, with the statement text that follows it (to the next statement)
 const writes = [];
 for (const f of files) {
-  const t = read(f);
+  const t = norm(read(f));
   for (const m of t.matchAll(WRITE)) {
     const rest = t.slice(m.index + m[0].length);
-    const next = rest.search(/INSERT(?: OR [A-Z]+)? INTO |UPDATE [a-z_]+ (?:AS [a-z]+ )?SET|DELETE FROM |\n\s*(?:write|db\.prepare)\(/);
-    writes.push({ file: f, verb: m[1].split(" ")[0], table: m[2], text: m[0] + (next < 0 ? rest : rest.slice(0, next)) });
+    const next = rest.search(NEXT);
+    writes.push({ file: f, at: m.index, verb: m[1], table: m[2], text: m[0] + (next < 0 ? rest : rest.slice(0, next)) });
   }
 }
+// (an UPDATE's SET list, to its WHERE)
+const setList = (w) => (/ SET (.*?)(?: WHERE |$)/.exec(w.text) ?? [, ""])[1];
 
 /** Why a write may bind without the guard, or that it is decided with it; null: neither (a failure). */
 function why(w) {
-  if (w.verb === "DELETE") return "narrowing (a delete)";
-  if (w.verb === "UPDATE" && /SET revoked = 1\b/.test(w.text)) return "narrowing (a revocation)";
-  if (w.verb === "UPDATE" && w.table === "lease_pending" && /SET acked = 1\b/.test(w.text)) return "narrowing (an ack)";
-  // (only a plain INSERT INTO with no ON CONFLICT: an INSERT OR REPLACE, or an upsert, would rebind an existing id)
-  if (w.file === "web/cloud/fleet/writers.ts" && (w.table === "fleet_hosts" || w.table === "fleet_host_certs") && w.text.startsWith("INSERT INTO ") && !/\bON CONFLICT\b/i.test(w.text))
-    return "pairing a NEW host id (an id is never rebound, so it carries no marker)";
+  if (w.verb === "DELETE FROM") return "narrowing (a delete)";
+  // (a revocation sets revoked = 1 and nothing else: one that also moves fleet, host, agent or account is a rebind)
+  if (w.verb === "UPDATE" && /^revoked = 1$/.test(setList(w).trim())) return "narrowing (a revocation)";
+  if (w.verb === "UPDATE" && w.table === "lease_pending" && /^acked = 1$/.test(setList(w).trim())) return "narrowing (an ack)";
+  // (pairing: only pairHost's plain INSERT INTO, never REPLACE or an upsert, which would rebind an existing id)
+  if (w.file === "web/cloud/fleet/writers.ts" && (w.table === "fleet_hosts" || w.table === "fleet_host_certs") && w.verb === "INSERT INTO"
+    && w.at > PAIR_FROM && w.at < PAIR_TO && !/\bON CONFLICT\b/i.test(w.text))
+    return "pairing a NEW host id in pairHost (an id is never rebound, so it carries no marker)";
   if (w.file === "web/cloud/fleet/writers.ts" && /\$\{OK\}/.test(w.text)) return "decided by the grant batch (its chain holds the guard)";
   if (w.file === "web/cloud/fleet/store.ts" && w.table === "lease_clock" && /decided = 'ok'/.test(w.text)) return "decided by the lease decision (it holds the guard)";
   return null;
@@ -75,10 +89,11 @@ ok(writes.every((w) => w.file.startsWith("web/cloud/fleet/")), "G3-1: only the f
 
 // ---- one person per fleet: fleet_accounts written once, at genesis, only when neither side is bound
 {
-  const acct = files.flatMap((f) => [...read(f).matchAll(/INSERT(?: OR [A-Z]+)? INTO fleet_accounts\b[^"`]*["`][^"`]*/g)].map((m) => ({ f, s: m[0] })));
-  ok(acct.length === 1 && acct[0].f === "web/cloud/fleet/writers.ts" && /WHERE \?2 = 0 AND NOT EXISTS \(SELECT 1 FROM fleet_accounts WHERE fleet = \?1 OR account = \?6\)/.test(read(acct[0].f)),
-    "G3-3: fleet_accounts is written once, at genesis (seq 0), only when neither the fleet nor the account is bound: no second person", acct);
-  const upd = files.filter((f) => /UPDATE fleet_accounts\b/.test(read(f)));
+  // (every form that writes an owner row: INSERT [OR x] INTO and REPLACE INTO; only a plain INSERT INTO keeps the first)
+  const acct = files.flatMap((f) => [...norm(read(f)).matchAll(/\b(INSERT(?: OR [A-Z]+)? INTO|REPLACE INTO) fleet_accounts\b/g)].map((m) => ({ f, verb: m[1] })));
+  ok(acct.length === 1 && acct[0].f === "web/cloud/fleet/writers.ts" && acct[0].verb === "INSERT INTO" && /WHERE \?2 = 0 AND NOT EXISTS \(SELECT 1 FROM fleet_accounts WHERE fleet = \?1 OR account = \?6\)/.test(W_NORM),
+    "G3-3: fleet_accounts is written once, at genesis (seq 0), by a plain INSERT, only when neither the fleet nor the account is bound: no second person, no owner replaced", acct);
+  const upd = files.filter((f) => /\bUPDATE(?: OR [A-Z]+)? fleet_accounts\b/.test(norm(read(f))));
   ok(upd.length === 0, "G3-3: and never rebound", upd);
 }
 
