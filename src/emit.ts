@@ -161,7 +161,7 @@ export class Emitter {
     // CPython, whatever the name is used for)
     if (id === "super" && this.fn.scope.kind !== "class" && this.fn.scope.kind !== "module") {
       const r = resolve(this.fn.scope, "__class__");
-      if (r.kind === "classcell" || r.kind === "free") this.useClass();
+      if (r.kind === "classcell" || r.kind === "free") this.useClass(r.kind === "free" ? r.scope : null);
       if (r.kind === "classcell") this.cellOf(r.scope);
     }
     return this.loadRes(resolve(this.fn.scope, id), id);
@@ -228,28 +228,33 @@ export class Emitter {
   loadRes(r: Resolution, id: string, nameLoad = false): string {
     switch (r.kind) {
       case "local":
-        if (this.fwdMode && !(this.fn.assigned.has(id) && !this.innerNonlocals(this.fn.scope).has(id))) return `(${js(id)} !== undefined ? ${js(id)} : R.fwdName(() => unboundLocal(${q(id)}), ${q(id)}))`;
         return this.fn.assigned.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : unboundLocal(${q(id)}))`;
       case "free":
-        if (id === "__class__") this.useClass();
-        if (this.fwdMode) return `(${js(id)} !== undefined ? ${js(id)} : R.fwdName(() => unboundFree(${q(id)}), ${q(id)}))`;
+        if (id === "__class__") this.useClass(r.scope);
+        if (this.fwdMode) {
+          // (the fake-globals run's: unbound, or any name when it doesn't evaluate, a stringifier with its cell)
+          this.fwdFree.add(id);
+          return `(R.fwdAll() || ${js(id)} === undefined ? R.fwdName(${q(id)}, $fcells()[${q(id)}]) : ${js(id)})`;
+        }
         return `(${js(id)} !== undefined ? ${js(id)} : unboundFree(${q(id)}))`;
       case "global": {
         const t = this.temp();
         // (the globals' loads, $GL, where they are $G: LOAD_GLOBAL's; then
         // the code's builtins, $B)
         const ns = this.gns(id) === "$G" ? (nameLoad ? "$G" : "$GL") : "$g";
-        // (an annotation's FORWARDREF: a name not found is a ForwardRef of it, annotationlib's)
-        const miss = (m: string) => (this.fwdMode ? `R.fwdName(() => ${m}, ${q(id)})` : m);
-        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${miss(`R.unboundName(${q(id)})`)})`;
+        // (the fake-globals run's, an annotation's FORWARDREF: a name its globals and builtins don't have, the
+        // stringifier builtinName gives; any name, when the run doesn't evaluate)
+        const all = (load: string) => (this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load);
+        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? `$N(${q(id)})` : `R.unboundName(${q(id)})`})`);
         // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
-        return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`;
+        return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : $N(${q(id)}))`);
       }
       case "class": {
         if (id[0] === "$") return this.classTemp(id);
         // (one read of the namespace: a prepared one's __getitem__ once)
         const t = this.temp();
-        return `((${t} = $ns.get(${q(id)})) !== undefined ? ${t} : ${this.loadRes(r.outer, id, true)})`;
+        const load = `((${t} = $ns.get(${q(id)})) !== undefined ? ${t} : ${this.loadRes(r.outer, id, true)})`;
+        return this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load;
       }
       case "classcell":
         this.useClass();
@@ -283,7 +288,7 @@ export class Emitter {
         this.fn.assigned.add(id);
         return `${js(id)} = ${value};`;
       case "free":
-        if (id === "__class__") this.useClass();
+        if (id === "__class__") this.useClass(r.scope);
         return `${js(id)} = ${value};`;
       case "global":
         return `${this.gns(id)}${prop(id)} = ${value};`;
@@ -307,6 +312,7 @@ export class Emitter {
   // class body's or module's for the scope)
   // (compiling an annotation for its FORWARDREF format: loadRes's misses are ForwardRefs)
   fwdMode = false;
+  fwdFree = new Set<string>();
   annotateFn(as: Scope, entries: { key: string; expr: A.Expr; gate: string | null }[], owner: string | null = null): string {
     const s = this.fn.scope;
     const qual = owner !== null ? `${owner}.__annotate__` : (s.kind === "module" ? "" : s.kind === "function" ? `${s.qualname}.<locals>.` : `${s.qualname}.`) + "__annotate__";
@@ -315,40 +321,30 @@ export class Emitter {
     // (a class's: its __classdict__, the class body's one cell's dict)
     const cd = implicitClassDict(as) ? (as.parent!.classDictName ??= `$cd${this.cells++}`) : null;
     const { lines, decls } = this.nested(as, "__annotate__$", null, [], () => {
-      // (VALUE, as CPython's; and, ours, STRING and FORWARDREF, which CPython's annotationlib makes by running the
-      // function again with fake globals: each annotation's source text, or its value with ForwardRefs for the
-      // names not found, and for anything else that fails, of its whole text)
+      // (VALUE and VALUE_WITH_FAKE_GLOBALS, as CPython's; and annotationlib's run of it with fake globals, which
+      // CPython makes with its code object, for FORWARDREF and STRING)
       this.w(`const $fmt = R.annotateFormat(${fmt}, __annotate__$);`);
       if (cd !== null) this.w(`const ${js("__classdict__")} = R.classDict(${cd});`);
       this.w("const $d = newDict();");
-      const text = (e: A.Expr): string | null => (e.k === "Const" && e.value.t === "str" ? e.value.v : (e as any).annotText ?? null);
-      // (an annotation without names is evaluated, as in CPython's fake-globals run, then a str is itself and
-      // anything else its repr: 1 + 2 is '3')
-      const named = (n: any): boolean => n !== null && typeof n === "object" && (n.k === "Name" || Object.values(n).some((v: any) => (Array.isArray(v) ? v.some(named) : named(v))));
-      this.w("if ($fmt === 4) {");
-      this.indent++;
-      for (const e of entries) {
-        const t = text(e.expr);
-        const v = !named(e.expr) && !(e.expr.k === "Const" && e.expr.value.t === "str") ? `R.annotConstString(${this.ex(e.expr)})` : t === null ? "R.annotateNoString()" : q(t);
-        const set = `dictSet($d, ${q(e.key)}, ${v});`;
-        this.w(e.gate === null ? set : `if (${e.gate}) ${set}`);
-      }
-      this.w("return $d;");
-      this.indent--;
-      this.w("}");
+      // (3: the fake-globals run, annotationlib's FORWARDREF (R.annotateFormat): the names read past the
+      // annotations' scope, its free variables, each by a cell, one per variable of the frame, _build_closure's)
       this.w("if ($fmt === 3) {");
       this.indent++;
+      this.w("R.fwdCells($fcells);");
+      const free = this.fwdFree;
       this.fwdMode = true;
+      this.fwdFree = new Set();
       try {
         for (const e of entries) {
           this.line = e.expr.line;
-          const t = text(e.expr);
-          const v = this.ex(e.expr);
-          const set = `dictSet($d, ${q(e.key)}, ${t === null ? v : `R.fwdEval(() => ${v}, ${q(t)})`});`;
+          const set = `dictSet($d, ${q(e.key)}, ${this.ex(e.expr)});`;
           this.w(e.gate === null ? set : `if (${e.gate}) ${set}`);
         }
+        const cells = [...this.fwdFree].map((n) => `${q(n)}: varCell(() => ${js(n)}, (v) => (${js(n)} = v))`);
+        this.w(`function $fcells() { return ${cells.length ? `__annotate__$.$fwdCells ??= { ${cells.join(", ")} }` : "null"}; }`);
       } finally {
         this.fwdMode = false;
+        this.fwdFree = free;
       }
       this.w("return $d;");
       this.indent--;
@@ -765,7 +761,7 @@ export class Emitter {
     if (this.fn.scope.kind === "class" || this.fn.scope.kind === "module") return "superNoArgs()";
     // (naming super gives the class its cell even where the call then fails)
     const r = resolve(this.fn.scope, "__class__");
-    if (r.kind === "classcell" || r.kind === "free") this.useClass();
+    if (r.kind === "classcell" || r.kind === "free") this.useClass(r.kind === "free" ? r.scope : null);
     if (r.kind === "classcell") this.cellOf(r.scope);
     const fp = this.fn.firstParam;
     if (fp === null) return "superNoArgs()";
@@ -1218,15 +1214,23 @@ export class Emitter {
   }
   // (a read or write of __class__, or super(), in the function being compiled: it and the functions around it, up to
   // the class or module, use __class__)
-  useClass() {
-    for (let f: Fn | null = this.fn; f !== null && f.scope.kind !== "class" && f.scope.kind !== "module"; f = f.parent) f.usesClass = true;
+  // (a __class__ a function binds: the functions inside it only, the free variable's; the binding function's is its
+  // own cell, CPython's co_cellvars, no closure of its)
+  useClass(binder: Scope | null = null) {
+    for (let f: Fn | null = this.fn; f !== null && f.scope !== binder && f.scope.kind !== "class" && f.scope.kind !== "module"; f = f.parent) f.usesClass = true;
   }
   // (the class cell a function made here reads, recorded on it: its class's, or for a __class__ an enclosing function
   // binds, a cell over that variable)
   classCellOf(scope: Scope): string | null {
     const cc = resolve(scope, "__class__");
     if (cc.kind === "classcell") return this.cellOf(cc.scope);
-    if (cc.kind === "free") return `varCell(() => ${js("__class__")}, (v) => (${js("__class__")} = v))`;
+    if (cc.kind === "free") {
+      // (one cell over the variable, made once in the frame that binds it: each function inside reads the same)
+      let f: Fn | null = this.fn;
+      while (f !== null && f.scope !== cc.scope) f = f.parent;
+      if (f !== null && !f.temps.includes("$ccv")) f.temps.push("$ccv");
+      return `($ccv ??= varCell(() => ${js("__class__")}, (v) => (${js("__class__")} = v)))`;
+    }
     return null;
   }
 

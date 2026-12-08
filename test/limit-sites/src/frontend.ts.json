@@ -1,7 +1,0 @@
-{
- "src/frontend.ts :: annot :: if (!(er instanceof UnparseUnsupported)) throw er; #0": {
-  "class": "none",
-  "owner": "Python standard library",
-  "reason": "Python's annotate protocol (PEP 649/749): an __annotate__ or ForwardRef.evaluate refuses a format it doesn't give (NotImplementedError); CPython's ValueError for an unknown format; no annotation text where unparse can't write one (STRING falls back). Refuses nothing of Sagebrush's"
- }
-}

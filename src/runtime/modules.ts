@@ -365,6 +365,9 @@ export function builtinName(b: any, k: string, G?: any): any {
       const w = lazyName(lazy, k);
       if (w !== undefined) return w;
     }
+    // (annotationlib's fake-globals run of a function of these globals: its stringifier_dict's __missing__)
+    const fake = Ty.annotateState.fake;
+    if (fake !== null && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return callObj(getattr(fake.dict, "__missing__"), [k]);
     raise(T.NameError, `name '${k}' is not defined`);
   }
   return v;
@@ -560,18 +563,21 @@ newBuiltinModule("sys", (m) => {
   // an __annotate__ called for FORWARDREF or STRING as annotationlib calls it: a compiled one then gives them itself
   // (src/emit.ts annotateFn), where called directly it refuses them, as CPython's does
   // (its result, and whether a compiled __annotate__ gave that format itself)
-  m._sagebrush_annotate = builtin((f: any, format: any) => {
-    const was = Ty.annotateState.extended, served = Ty.annotateState.served;
-    Ty.annotateState.extended = f;
-    Ty.annotateState.served = false;
+  // (annotationlib's fake-globals run, CPython's types.FunctionType(annotate.__code__, fake_globals, closure=...) called
+  // with VALUE_WITH_FAKE_GLOBALS: f called with fmt, a name its globals and builtins don't have the stringifier_dict's
+  // __missing__'s (builtinName); a compiled __annotate__'s closure names, and when evaluate is false every name,
+  // stringifiers too (R.fwdName). Returns (result, the compiled one's dict of closure cells or None, whether it was one))
+  m._sagebrush_fake_annotate = builtin((f: any, dict: any, evaluate: any, fmt: any) => {
+    const was = Ty.annotateState.fake;
+    const run: Ty.FakeRun = { fn: f, G: typeof f === "function" && f.$globals !== undefined ? Ty.globalsOf(f.$globals) : null, dict, evaluate: O.truth(evaluate), compiled: false, cells: null };
+    Ty.annotateState.fake = run;
     try {
-      const r = callObj(f, [format]);
-      return tuple([r, Ty.annotateState.served]);
+      const r = callObj(f, [fmt]);
+      return tuple([r, run.cells, run.compiled]);
     } finally {
-      Ty.annotateState.extended = was;
-      Ty.annotateState.served = served;
+      Ty.annotateState.fake = was;
     }
-  }, "_sagebrush_annotate");
+  }, "_sagebrush_fake_annotate");
   m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;

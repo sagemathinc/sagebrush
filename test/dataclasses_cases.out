@@ -84,3 +84,23 @@ ForwardRef('Later', is_class=True True True
 a compiled __annotate__ called directly gives VALUE only
 TypeError '>' not supported between instances of 'str' and 'int'
 list[ForwardRef('Unknown')] ForwardRef('Unknown2 | int')
+s1 True True True None f1
+s2 ZeroDivisionError division by zero
+s3 {'x': ForwardRef('Missing', is_class=True, owner=<class '__main__.Hook'>), 'y': list[ForwardRef('Missing', is_class=True, owner=<class '__main__.Hook'>)], 'z': <class 'int'>} {'x': 'Missing', 'y': 'list[Missing]', 'z': 'int'}
+s3 list[ForwardRef('Missing')] list[Missing]
+s4 (<class 'int'>, <class 'int'>, True)
+s4 f4 f4
+s4 <class 'str'> <class 'str'>
+s5 Missing.Type ['Missing == __annotationlib_name_1__', '-Missing ** 2', '(Missing + 1) * 2', 'Missing(1, k=2)[1:2, __annotationlib_name_2__]', 'Missing[__annotationlib_name_3__, __annotationlib_name_4__]'] *Missing
+s5 ForwardRef('Missing[int, str]' Missing[int, str] [<class 'int'>, <class 'str'>]
+s5 list[ForwardRef('Missing.Type')]
+s5 {'x': 'list[Missing.Type]', 'y': 'Missing == int', 'z': '-Missing ** 2', 'w': '(Missing + 1) * 2', 'v': 'Missing(1, k=2)[1:2, ...]', 'u': 'tuple[*Missing,]', 't': 'Missing[int, str]'}
+s6 {'a': 'list[3]', 'b': 'True', 'c': '[*range(2)]', 'd': 'inf'}
+s6 {'x': 'make()'} [1]
+s7 NameError name 'Missing' is not defined Missing
+s8 C8(x=1, y=2)
+s9 {'z': 1} 2
+s9 {'z': 1}
+s9 AttributeError 'U' object has no attribute '__dict__'
+s9 None
+s10 __main__.D.append __main__.E.fromkeys list.append dict.fromkeys
