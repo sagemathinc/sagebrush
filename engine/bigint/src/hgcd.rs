@@ -167,9 +167,11 @@ fn gcd_from(a: &UBig, b: &UBig, threshold: usize) -> UBig {
         let mut m = half(&a, &b);
         let (x, y) = m.apply_inv(&a, &b);
         let (x, y) = m.normalize(x, y);
-        if bits(&x) > n - n / 8 {
+        if bits(&y) > n - n / 8 {
             // too little progress (cannot happen for exact matrices; a
-            // safeguard): one division
+            // safeguard): one division.  Progress is the smaller number's:
+            // a pair that reaches (g, 0) in a few steps, a large common
+            // factor g, keeps a's size and is done
             let r = &a % &b;
             (a, b) = (b, r);
         } else {
@@ -177,6 +179,134 @@ fn gcd_from(a: &UBig, b: &UBig, threshold: usize) -> UBig {
         }
         crate::check_interrupt();
     }
+}
+
+/// Divisions `xgcd` takes before each half-gcd round (see there).
+const PRE_DIVISIONS: usize = 4;
+
+/// From this many bits on (the smaller operand), `xgcd` uses the half-gcd;
+/// below, dashu's Lehmer extended gcd.
+pub const XGCD_THRESHOLD_BITS: usize = 1 << 20;
+
+/// (g, x, y) with x a + y b = g = gcd(a, b), the cofactors those of the
+/// Euclidean algorithm (|x| <= b / 2g and |y| <= a / 2g, as dashu's
+/// gcd_ext gives them): half-gcd reductions down to XGCD_THRESHOLD_BITS,
+/// keeping the product M of their matrices, then dashu's extended gcd on
+/// the reduced pair, mapped back through M^-1.
+pub fn xgcd(a: &UBig, b: &UBig) -> (UBig, IBig, IBig) {
+    xgcd_from(a, b, XGCD_THRESHOLD_BITS)
+}
+
+/// `xgcd` with half-gcd reductions while the smaller operand has
+/// `threshold` bits or more (tests use small thresholds).
+fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
+    use dashu_base::ExtendedGcd;
+    if a < b {
+        let (g, y, x) = xgcd_from(b, a, threshold);
+        return (g, x, y);
+    }
+    if a == b {
+        // (dashu's convention)
+        return (a.clone(), IBig::ONE, IBig::ZERO);
+    }
+    // (a, b) = m (x, y), det m = sign
+    let (mut x, mut y) = (a.clone(), b.clone());
+    let mut m = Mat::identity();
+    let mut neg = false;
+    loop {
+        if y.is_zero() || bits(&y) < threshold {
+            break;
+        }
+        // a few divisions first, each linear (its quotient is small): a pair
+        // whose remainders collapse (a large common factor, as (5g, 2g) ->
+        // (2g, g) -> (g, 0)) ends in these, where a half-gcd would recurse
+        // over the whole size; on other pairs they are Euclidean steps of
+        // the many, beside a half-gcd's O(M(n) log n)
+        let mut done = false;
+        for _ in 0..PRE_DIVISIONS {
+            if bits(&x) - bits(&y) > 64 {
+                break;
+            }
+            let (q, r) = (&x).div_rem(&y);
+            m = m.mul(&Mat { m: [IBig::from(q), IBig::ONE, IBig::ONE, IBig::ZERO] });
+            neg = !neg;
+            (x, y) = (y, r);
+            if y.is_zero() || bits(&y) < threshold {
+                done = true;
+                break;
+            }
+        }
+        if done {
+            break;
+        }
+        let n = bits(&x);
+        let step = if n - bits(&y) > 64 {
+            None
+        } else {
+            let mut h = half(&x, &y);
+            let (p, q) = h.apply_inv(&x, &y);
+            let (p, q) = h.normalize(p, q);
+            // (too little progress cannot happen for exact matrices; a
+            // safeguard, as in gcd_from: one division instead; progress is
+            // the smaller number's, so (g, 0) reached in a few steps counts)
+            if bits(&q) > n - n / 8 { None } else { Some((h, p, q)) }
+        };
+        match step {
+            Some((h, p, q)) => {
+                neg ^= !h.det_is_one();
+                m = m.mul(&h);
+                (x, y) = (p, q);
+            }
+            None => {
+                // one division: (x, y) = [[q, 1], [1, 0]] (y, r), det -1
+                let (q, r) = (&x).div_rem(&y);
+                m = m.mul(&Mat { m: [IBig::from(q), IBig::ONE, IBig::ONE, IBig::ZERO] });
+                neg = !neg;
+                (x, y) = (y, r);
+            }
+        }
+        crate::check_interrupt();
+    }
+    // u x + v y = g on the reduced pair, and (x, y) = m^-1 (a, b) with
+    // m^-1 = det m [[m22, -m12], [-m21, m11]]
+    let (g, u, v) = (&x).gcd_ext(&y);
+    let [m11, m12, m21, m22] = &m.m;
+    let mm = crate::dashu_impl::mul_ibig;
+    let (mut cx, mut cy) = (mm(&u, m22) - mm(&v, m21), mm(&v, m11) - mm(&u, m12));
+    if neg {
+        (cx, cy) = (-cx, -cy);
+    }
+    // a / g and b / g from M and the reduced pair: (a, b) = M (x, y), and
+    // x / g, y / g are small (below the cutoff) where a / g at full size
+    // is a division of the whole numbers
+    let gi = IBig::from(g.clone());
+    // (ended at (g, 0), a collapse: x / g = 1 with no division at full size)
+    let (xg, yg) = if y.is_zero() { (IBig::ONE, IBig::ZERO) } else { (IBig::from(x) / &gi, IBig::from(y) / &gi) };
+    let (ag, bg) = (mm(m11, &xg) + mm(m12, &yg), mm(m21, &xg) + mm(m22, &yg));
+    debug_assert!(mm(&ag, &gi) == IBig::from(a.clone()) && mm(&bg, &gi) == IBig::from(b.clone()));
+    let (cx, cy) = euclid_form(cx, cy, &ag, &bg);
+    (g, cx, cy)
+}
+
+/// The Euclidean cofactors of a >= b > 0 (dashu's gcd_ext's), given
+/// a / g and b / g: from any x a + y b = g, x reduced into (-b/2g, b/2g]
+/// and y moved with it.  The half-gcd's matrices are the Euclidean ones, so
+/// this leaves its result as it is; it pins the form down should a
+/// safeguard step (a plain division instead of a half-gcd matrix) ever
+/// leave a different but valid pair.
+fn euclid_form(x: IBig, y: IBig, ag: &IBig, bg: &IBig) -> (IBig, IBig) {
+    if bg.is_zero() {
+        return (x, y);
+    }
+    let mut r = &x % bg;
+    if r < IBig::ZERO {
+        r += bg;
+    }
+    if (&r << 1usize) > *bg {
+        r -= bg;
+    }
+    let k = (&x - &r) / bg;
+    (r, y + crate::dashu_impl::mul_ibig(&k, ag))
 }
 
 #[cfg(test)]
@@ -228,5 +358,94 @@ mod tests {
         assert_eq!(gcd_from(&f1, &f0, 128), UBig::ONE);
         let g = rand_ubig(5000, &mut seed);
         assert_eq!(gcd_from(&(&f1 * &g), &(&f0 * &g), 1000), g);
+    }
+
+    /// The half-gcd's extended gcd gives dashu's cofactors exactly (and
+    /// x a + y b = g): random pairs, a large common factor, unequal sizes,
+    /// b dividing a, b / g = 2 (the tie of the symmetric range), equal
+    /// operands, consecutive Fibonacci numbers; with small thresholds so the
+    /// reductions and their matrices run, and signed operands as the facade
+    /// gives them.
+    #[test]
+    fn xgcd_gives_dashus_cofactors() {
+        use dashu_base::ExtendedGcd;
+        let mut seed = 0x7867_6364_6865_6c70u64;
+        let mut cases: Vec<(UBig, UBig)> = Vec::new();
+        for bits in [300usize, 1000, 3000, 9000] {
+            for _ in 0..4 {
+                let a = rand_ubig(bits, &mut seed);
+                let b = rand_ubig(bits - 3, &mut seed);
+                cases.push((a.clone(), b.clone()));
+                let g = rand_ubig(bits / 3 + 1, &mut seed);
+                cases.push((&a * &g, &b * &g));
+                let c = rand_ubig(bits / 2 + 1, &mut seed);
+                cases.push((a.clone(), c));
+                cases.push((&b * &g, g.clone()));
+                // b / g = 2, the symmetric range's tie: (5g, 2g) -> (g, 1, -2)
+                cases.push((&g * UBig::from(5u8), &g * UBig::from(2u8)));
+                cases.push((a.clone(), a.clone()));
+            }
+        }
+        let (mut f0, mut f1) = (UBig::ONE, UBig::ONE);
+        for _ in 0..3000 {
+            (f0, f1) = (f1.clone(), f0 + f1);
+        }
+        cases.push((f1.clone(), f0.clone()));
+        for (a, b) in &cases {
+            let want = a.gcd_ext(b);
+            for threshold in [130usize, 200, 700] {
+                let (g, x, y) = xgcd_from(a, b, threshold);
+                assert_eq!(IBig::from(a.clone()) * &x + IBig::from(b.clone()) * &y, IBig::from(g.clone()), "bits {} {}", a.bit_len(), b.bit_len());
+                assert_eq!((g.clone(), x.clone(), y.clone()), want, "bits {} {}, threshold {threshold}", a.bit_len(), b.bit_len());
+                // signed, as the facade applies the signs
+                for (sa, sb) in [(1i8, -1i8), (-1, 1), (-1, -1)] {
+                    let (ia, ib) = (IBig::from(a.clone()) * IBig::from(sa), IBig::from(b.clone()) * IBig::from(sb));
+                    let (gs, xs, ys) = (&ia).gcd_ext(&ib);
+                    let (xx, yy) = (&x * IBig::from(sa), &y * IBig::from(sb));
+                    assert_eq!((gs, xs, ys), (g.clone(), xx, yy), "signs {sa} {sb}, bits {}", a.bit_len());
+                }
+            }
+        }
+    }
+
+    /// `euclid_form` takes any valid pair x a + y b = g to dashu's: the
+    /// Euclidean pair shifted by k (b/g, -a/g) for k of either sign and
+    /// large, comes back to it.
+    #[test]
+    fn euclid_form_restores_the_euclidean_cofactors() {
+        use dashu_base::ExtendedGcd;
+        let mut seed = 0x6575_636c_6964_666fu64;
+        for bits in [70usize, 300, 2000] {
+            let a = rand_ubig(bits, &mut seed);
+            let b = rand_ubig(bits - 5, &mut seed);
+            let g0 = rand_ubig(20, &mut seed);
+            for (a, b) in [(a.clone(), b.clone()), (&a * &g0, &b * &g0)] {
+                let (g, x, y) = (&a).gcd_ext(&b);
+                let gi = IBig::from(g.clone());
+                let (bg, ag) = (IBig::from(b.clone()) / &gi, IBig::from(a.clone()) / &gi);
+                for k in [1i64, -1, 7, -1000, 1 << 40] {
+                    let k = IBig::from(k);
+                    let (xs, ys) = (&x + &k * &bg, &y - &k * &ag);
+                    assert_eq!(euclid_form(xs, ys, &ag, &bg), (x.clone(), y.clone()), "bits {bits}, k {k}");
+                }
+            }
+        }
+    }
+
+    /// The tie of the symmetric range, exactly: (5g, 2g) gives (g, 1, -2)
+    /// (dashu's and Sage's), through the half-gcd at a small threshold and
+    /// with g of many bits; and the pair, done in two quotient steps, is not
+    /// thrown back as too little progress (the result comes from the
+    /// half-gcd's matrix, the reduced pair (g, 0)).
+    #[test]
+    fn xgcd_tie_and_large_common_factor() {
+        let mut seed = 0x7469_6531_7469_6532u64;
+        for bits in [300usize, 5000, 40_000] {
+            let g = rand_ubig(bits, &mut seed) | (UBig::ONE << (bits - 1));
+            let (a, b) = (&g * UBig::from(5u8), &g * UBig::from(2u8));
+            for threshold in [130usize, 1000] {
+                assert_eq!(xgcd_from(&a, &b, threshold), (g.clone(), IBig::ONE, IBig::from(-2)), "bits {bits}, threshold {threshold}");
+            }
+        }
     }
 }
