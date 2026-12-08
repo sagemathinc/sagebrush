@@ -315,37 +315,50 @@ thread_local! {
     /// the product check but refused (the pair took the half-gcd).
     static CF_ANSWERED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static CF_REFUSED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// of those refused, the ones `may_be_proportional` refused
-    static CF_PRETEST_REFUSED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+
 }
 
-/// The 64 bits of x from bit t: (x >> t) mod 2^64, read from its words
-/// (nothing allocated).
-fn bits64_at(x: &UBig, t: usize) -> u64 {
-    let w = x.as_words();
-    if w.is_empty() {
-        return 0;
-    }
-    let wb = 8 * std::mem::size_of_val(&w[0]);
-    let (mut i, sh) = (t / wb, t % wb);
-    let (mut acc, mut got) = (0u128, 0usize);
-    while got < 128 && i < w.len() {
-        acc |= (w[i] as u128) << got;
-        got += wb;
-        i += 1;
-    }
-    (acc >> sh) as u64
+/// Whether a Q = b P exactly, P and Q small (a few words): both products
+/// formed word by word from the bottom in one pass, nothing allocated, and
+/// refused at the first word that differs.  The columns below the first
+/// nonzero one of either product (the operands' trailing zero words) are
+/// skipped after a scan; the cost is then one pass over the rest where the
+/// products agree, and it stops where they don't.
+fn proportional(a: &UBig, b: &UBig, p: &UBig, q: &UBig) -> bool {
+    stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words())
 }
 
-/// A necessary condition for a Q = b P (all positive), read off the low
-/// ends: the 2-adic valuations agree, v(a) + v(Q) = v(b) + v(P), and so do
-/// the odd parts' products mod 2^64.  No product is formed: the cost is
-/// the operands' trailing zero words, where the full check costs two
-/// products the operands' size.
-fn may_be_proportional(a: &UBig, b: &UBig, p: &UBig, q: &UBig) -> bool {
-    let tz = |x: &UBig| x.trailing_zeros().unwrap_or(0);
-    let (ta, tb, tp, tq) = (tz(a), tz(b), tz(p), tz(q));
-    ta + tq == tb + tp && bits64_at(a, ta).wrapping_mul(bits64_at(q, tq)) == bits64_at(b, tb).wrapping_mul(bits64_at(p, tp))
+/// x q = y p for little-endian words of either width (dashu's words), in
+/// one pass of column sums.
+fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W]) -> bool {
+    let bw = 8 * std::mem::size_of::<W>() as u32;
+    let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 };
+    let tz = |v: &[W]| v.iter().position(|&w| w.into() != 0).unwrap_or(v.len());
+    // (column k of x q has terms x[k - j] q[j] with k - j >= tz(x), j >= tz(q))
+    let s = (tz(x) + tz(q)).min(tz(y) + tz(p));
+    let n = (x.len() + q.len()).max(y.len() + p.len());
+    // column k's sum with the carry in: (hi : lo), and the digit and carry out
+    let col = |v: &[W], m: &[W], k: usize, carry: u128| -> (u64, u128) {
+        let (mut lo, mut hi) = (carry, 0u128);
+        let jlo = (k + 1).saturating_sub(v.len());
+        for j in jlo..m.len().min(k + 1) {
+            let t = v[k - j].into() as u128 * m[j].into() as u128;
+            let (sum, o) = lo.overflowing_add(t);
+            lo = sum;
+            hi += o as u128;
+        }
+        ((lo & mask) as u64, (lo >> bw) | (hi << (128 - bw)))
+    };
+    let (mut ca, mut cb) = (0u128, 0u128);
+    for k in s..=n {
+        let (da, na) = col(x, q, k, ca);
+        let (db, nb) = col(y, p, k, cb);
+        if da != db {
+            return false;
+        }
+        (ca, cb) = (na, nb);
+    }
+    ca == cb
 }
 
 /// The extended gcd of a > b when a = P g and b = Q g with P and Q small
@@ -378,23 +391,15 @@ fn common_factor(a: &UBig, b: &UBig) -> Option<(UBig, IBig, IBig)> {
             return None;
         }
         if bits(&r2) <= w + 8 {
-            if !may_be_proportional(a, b, &p2, &q2) {
-                // (refused before the products: their cost is the candidate's
-                // whole price, and most false candidates fail here)
-                #[cfg(test)]
-                CF_PRETEST_REFUSED.with(|c| c.set(c.get() + 1));
-                #[cfg(test)]
-                CF_REFUSED.with(|c| c.set(c.get() + 1));
-                return None;
-            }
-            if a * &q2 != b * &p2 {
+            if !proportional(a, b, &p2, &q2) {
                 #[cfg(test)]
                 CF_REFUSED.with(|c| c.set(c.get() + 1));
                 return None;
             }
             #[cfg(test)]
             CF_ANSWERED.with(|c| c.set(c.get() + 1));
-            let g = a / &p2;
+            // (g is b when Q = 1: an exact multiple, no division)
+            let g = if q2 == UBig::ONE { b.clone() } else if p2 == UBig::ONE { a.clone() } else { a / &p2 };
             // (a pending stop ends the call here, as the half-gcd's rounds
             // would have; the products and division above are linear)
             crate::check_interrupt();
@@ -660,48 +665,53 @@ mod tests {
         assert_eq!(xgcd_from(&(&g * UBig::from(5u8)), &(&g * UBig::from(2u8)), 130), (g.clone(), IBig::ONE, IBig::from(-2)));
     }
 
-    /// `may_be_proportional` never refuses a proportional pair (P g, Q g),
-    /// whatever powers of two P, Q and g carry; and it refuses the review's
-    /// two near misses before any product: (q 2^n + 2^(n - 1500), 2^n) at a
-    /// 64-bit quotient gap (valuations differ), and (p g, q g) with
-    /// p = q + 2 of 1,023 bits (candidate 1 / 1, odd parts differ mod 2^64).
+    /// `proportional` decides a Q = b P exactly, against the products:
+    /// proportional pairs (P g, Q g) with powers of two on P, Q and g (long
+    /// zero runs), near misses (one word off, at the bottom, in the middle,
+    /// at the top, and a carry out of the top), and the review's pairs: the
+    /// 64-bit quotient gap and the 1,023-bit tight ratio, refused, and
+    /// (2 g, g) with g a power of two, accepted.
     #[test]
-    fn the_pretest_keeps_proportional_pairs_and_refuses_near_misses() {
-        use dashu_base::{ExtendedGcd, Gcd};
-        let mut seed = 0x7072_6574_6573_7431u64;
+    fn proportional_decides_the_products_exactly() {
+        let mut seed = 0x7072_6f70_6f72_7431u64;
+        let check = |a: &UBig, b: &UBig, p: &UBig, q: &UBig, what: &str| {
+            assert_eq!(proportional(a, b, p, q), a * q == b * p, "{what}: bits {} {} {} {}", a.bit_len(), b.bit_len(), p.bit_len(), q.bit_len());
+        };
         for _ in 0..300 {
-            let bits = 1 + (seed % 200) as usize;
+            let bits = 1 + (seed % 340) as usize;
             let mut p = rand_ubig(bits, &mut seed) | UBig::ONE;
             let mut q = rand_ubig(bits.max(2) - 1, &mut seed) | UBig::ONE;
-            let g = rand_ubig(3000, &mut seed) | UBig::ONE;
-            let (sp, sq, sg) = ((seed % 70) as usize, (seed / 70 % 70) as usize, (seed / 4900 % 200) as usize);
+            let g = rand_ubig(1 + (seed % 4000) as usize, &mut seed) | UBig::ONE;
+            let (sp, sq, sg) = ((seed % 70) as usize, (seed / 70 % 70) as usize, (seed / 4900 % 3000) as usize);
             p <<= sp;
             q <<= sq;
             let g = g << sg;
-            assert!(may_be_proportional(&(&g * &p), &(&g * &q), &p, &q), "shifts {sp} {sq} {sg}");
-            // and the low-end word reader against shifting
-            let x = &g * &p;
-            for t in [0usize, 1, 63, 64, 65, 100, 1000] {
-                assert_eq!(bits64_at(&x, t), u64::try_from(&((&x >> t) & UBig::from(u64::MAX))).unwrap(), "t {t}");
+            let (a, b) = (&g * &p, &g * &q);
+            assert!(proportional(&a, &b, &p, &q), "proportional, shifts {sp} {sq} {sg}");
+            // near misses: a word off at the bottom, the middle, the top
+            let n = a.bit_len();
+            for e in [0usize, n / 2, n.saturating_sub(1), n + 3] {
+                check(&(&a ^ (UBig::ONE << e)), &b, &p, &q, "flipped bit");
             }
+            check(&a, &b, &(&p + UBig::ONE), &q, "P + 1");
+            check(&a, &b, &p, &(&q << 1), "2 Q");
         }
-        let counts = || (CF_ANSWERED.with(|c| c.get()), CF_REFUSED.with(|c| c.get()), CF_PRETEST_REFUSED.with(|c| c.get()));
-        // the 64-bit gap: the tops collapse, the low ends refuse it
         let n = 5000usize;
         let b = UBig::ONE << n;
-        let a = ((UBig::ONE << 64usize) + UBig::ONE) * &b + (UBig::ONE << (n - 1500));
-        let before = counts();
-        assert_eq!(xgcd_from(&a, &b, 130), (&a).gcd_ext(&b));
-        let after = counts();
-        assert_eq!((after.0 - before.0, after.2 - before.2), (0, 1), "the gap pair: refused by the pretest");
-        // the tight ratio: candidate 1 / 1, refused by the pretest
+        let qq = (UBig::ONE << 64usize) + UBig::ONE;
+        let a = &qq * &b + (UBig::ONE << (n - 1500));
+        assert!(!proportional(&a, &b, &qq, &UBig::ONE), "the gap pair");
         let g = (UBig::ONE << 4000usize) - UBig::ONE;
         let q = (UBig::ONE << 1023usize) - UBig::ONE;
         let p = &q + UBig::from(2u8);
-        let before = counts();
-        assert_eq!(xgcd_from(&(&p * &g), &(&q * &g), 130), (&(&p * &g)).gcd_ext(&(&q * &g)));
-        let after = counts();
-        assert_eq!((after.0 - before.0, after.2 - before.2), (0, 1), "the tight pair: refused by the pretest");
-        let _ = UBig::ONE.gcd(&UBig::ONE);
+        assert!(!proportional(&(&p * &g), &(&q * &g), &UBig::ONE, &UBig::ONE), "the tight pair");
+        let g = UBig::ONE << 70_000usize;
+        assert!(proportional(&(&g * UBig::from(2u8)), &g, &UBig::from(2u8), &UBig::ONE), "(2g, g)");
+        // and through xgcd: exact multiples answer with b itself
+        use dashu_base::ExtendedGcd;
+        for (pa, pb) in [(2u8, 1u8), (3, 1), (89, 55)] {
+            let (x, y) = (&g * UBig::from(pa), &g * UBig::from(pb));
+            assert_eq!(xgcd_from(&x, &y, 130), (&x).gcd_ext(&y), "{pa} g, {pb} g");
+        }
     }
 }

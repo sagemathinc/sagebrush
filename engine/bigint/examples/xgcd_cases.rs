@@ -46,9 +46,19 @@ fn main() {
         ("gap64_refused", (pow2(64) + &one) * pow2(n) + pow2(n - 1500), pow2(n), 21),
         ("tight_ratio_refused", (&q1023 + BigInt::from(2)) * &g20, &q1023 * &g20, 21),
         ("qg1_g", &q1023 * &g20 + &one, g20.clone(), 21),
+        ("exact_3g_g_2p18", BigInt::from(3) * (pow2(262143) + BigInt::from(103)), pow2(262143) + BigInt::from(103), 501),
+        ("pow2_2g_g", BigInt::from(2) * pow2(1 << 20), pow2(1 << 20), 77),
+        ("pow2_89g_55g", BigInt::from(89) * pow2(1 << 20), BigInt::from(55) * pow2(1 << 20), 77),
         ("random_2p18", seeded(1 << 18, &mut seed), seeded(1 << 18, &mut seed), 7),
         ("random_2p20", seeded(1 << 20, &mut seed), seeded(1 << 20, &mut seed), 5),
     ];
+    for w in &want {
+        if !cases.iter().any(|c| c.0 == w.as_str()) {
+            let names: Vec<&str> = cases.iter().map(|c| c.0).collect();
+            eprintln!("unknown case {w:?}; the cases: {}", names.join(", "));
+            std::process::exit(2);
+        }
+    }
     for (name, a, b, reps) in cases {
         if !want.is_empty() && !want.iter().any(|w| w == name) {
             continue;
