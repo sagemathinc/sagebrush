@@ -155,8 +155,6 @@ class RError(Exception):
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
         self.contextualized = False
-        # (raised by stop(): R names the frame it ran in, which for a closure's promise is that closure's call)
-        self.by_stop = False
 
 
 class NotSupported(Exception):
@@ -1379,9 +1377,7 @@ def stop(sess, call, args):
         raise NotSupported("stop with arguments other than character scalars")
     from .mem import reserve
     with reserve(1, "character", extra_bytes=sum(len(v.data[0]) for v in parts)):
-        err = RError("".join(v.data[0] for v in parts), sess.stop_call())
-        err.by_stop = True
-        raise err
+        raise RError("".join(v.data[0] for v in parts), sess.stop_call())
 
 
 def _dot_index(name):
