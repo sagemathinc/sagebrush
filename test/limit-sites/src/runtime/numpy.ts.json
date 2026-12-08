@@ -449,6 +449,16 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; frombuffer's count * itemsize, before admitArray"
  },
+ "src/runtime/numpy.ts :: ssize :: if (n < 2 || n > Number.MAX_SAFE_INTEGER || yp.shape[0] !== n || ncols > 16) return null; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit"
+ },
  "src/runtime/numpy.ts :: ssize :: printopts.threshold = Number(threshold); #0": {
   "class": "none",
   "owner": "NumPy shim",

@@ -6874,7 +6874,7 @@ newBuiltinModule("_numpy", (m) => {
       else {
         let l = 0, h = n;
         while (l < h) {
-          const m = Math.floor((l + h) / 2);
+          const m = l + Math.floor((h - l) / 2);
           if (v < ad[ao + m * as]) h = m;
           else l = m + 1;
         }
@@ -6920,7 +6920,7 @@ newBuiltinModule("_numpy", (m) => {
     else {
       let l = 0, h = n;
       while (l < h) {
-        const m = Math.floor((l + h) / 2);
+        const m = l + Math.floor((h - l) / 2);
         if (v < ad[ao + m * as]) h = m;
         else l = m + 1;
       }
@@ -6961,7 +6961,8 @@ newBuiltinModule("_numpy", (m) => {
     if (!(xp instanceof NDArray && Obj.typeOf(xp) === A && xp.dt === D.float64 && xp.shape.length === 1)) return null;
     if (!(yp instanceof NDArray && Obj.typeOf(yp) === A && yp.dt === D.float64 && yp.shape.length === 2)) return null;
     const n = xp.shape[0], ncols = yp.shape[1];
-    if (n < 2 || yp.shape[0] !== n || ncols > 16) return null;
+    // (more knots than a double counts exactly, a broadcast view's: the Python path, whose lists refuse it)
+    if (n < 2 || n > Number.MAX_SAFE_INTEGER || yp.shape[0] !== n || ncols > 16) return null;
     if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
     const k = vs.length, pts = new Float64Array(k);
     for (let i = 0; i < k; i++) {
@@ -6981,7 +6982,7 @@ newBuiltinModule("_numpy", (m) => {
       // (bisect_left: a[mid] < v moves right, as the bisect module's)
       let l = 0, h = n;
       while (l < h) {
-        const m = Math.floor((l + h) / 2);
+        const m = l + Math.floor((h - l) / 2);
         if (ad[ao + m * as] < v) l = m + 1;
         else h = m;
       }
@@ -7021,7 +7022,8 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("interp1d_linear_points", (vs: any, xp: any, fp: any, ext: any, be: any, below: any, above: any, shape: any) => {
     for (const a of [xp, fp]) if (!(a instanceof NDArray && Obj.typeOf(a) === A && a.dt === D.float64 && a.shape.length === 1)) return null;
-    if (xp.shape[0] < 2 || fp.shape[0] !== xp.shape[0]) return null;
+    // (more knots than a double counts exactly, a broadcast view's: the Python path, whose lists refuse it)
+    if (xp.shape[0] < 2 || xp.shape[0] > Number.MAX_SAFE_INTEGER || fp.shape[0] !== xp.shape[0]) return null;
     if (!Array.isArray(vs) || Obj.typeOf(vs) !== T.list || vs.length === 0 || vs.length > 16) return null;
     const k = vs.length, pts = new Float64Array(k);
     for (let i = 0; i < k; i++) {
@@ -7055,7 +7057,7 @@ newBuiltinModule("_numpy", (m) => {
       else {
         let l = 0, h = n;
         while (l < h) {
-          const m = Math.floor((l + h) / 2);
+          const m = l + Math.floor((h - l) / 2);
           if (v < ad[ao + m * as]) h = m;
           else l = m + 1;
         }
