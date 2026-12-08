@@ -116,6 +116,8 @@ def pair(g):
                       # (an axis hidden whole, as a corner plot's diagonal y axes, shows neither)
                       "ticklabels": [a.xaxis.get_visible() and any(t.get_visible() and t.get_text() for t in a.get_xticklabels()),
                                      a.yaxis.get_visible() and any(t.get_visible() and t.get_text() for t in a.get_yticklabels())],
+                      # (whether it shows tick marks at all, each axis: a corner plot's diagonal shows no y ones)
+                      "marks": [a.xaxis.get_visible() and len(a.get_xticks()) > 0, a.yaxis.get_visible() and len(a.get_yticks()) > 0],
                       "xlabel": a.get_xlabel() if a.xaxis.get_visible() and a.xaxis.label.get_visible() else "",
                       "ylabel": a.get_ylabel() if a.yaxis.get_visible() and a.yaxis.label.get_visible() else ""})
         cells.append(r)
@@ -229,6 +231,7 @@ def pair(g):
                       "lim": [float(v) for v in tuple(a.get_xlim()) + tuple(a.get_ylim())],
                       "ticklabels": [any(t.get_text() for t in a.get_xticklabels()),
                                      any(t.get_text() for t in a.get_yticklabels())],
+                      "marks": [len(a.get_xticks()) > 0, len(a.get_yticks()) > 0],
                       "xlabel": a.get_xlabel(), "ylabel": a.get_ylabel()})
         cells.append(r)
     diag = []
@@ -595,6 +598,15 @@ out = pair(g)
 '''),
     ('pair-kde-no-hue', r'''
 g = sns.pairplot(TIPS[["bill", "tip"]], diag_kind="kde")
+out = pair(g)
+'''),
+    # (a constant column of a huge value, of a tiny one, and nearly constant: matplotlib's nonsingular, twice)
+    ('pair-constant-extremes', r'''
+out = [pair(sns.pairplot(pd.DataFrame({"x": [v] * 4}), diag_kind=None)) for v in (1.708e308, 1e-300, 0.0, -3.0)]
+out.append(pair(sns.pairplot(pd.DataFrame({"x": [5, 5, 5, 5.000000000000001]}), diag_kind=None)))
+'''),
+    ('pair-corner-one', r'''
+g = sns.pairplot(pd.DataFrame({"x": [10.0, 20.0, 30.0, 40.0]}), corner=True)
 out = pair(g)
 '''),
     ('pair-x-vars-only', r'''

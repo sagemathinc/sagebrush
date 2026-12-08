@@ -2436,9 +2436,11 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
                 else:
                     dk.setdefault("fill", True)
                     if hue is None:
+                        drawn = len(dax._prims)
                         kdeplot(data=data, x=xv, ax=dax, legend=False, **hue_kw, **dk)
-                        # (its axis from 0, a fill's sticky base, as seaborn's)
-                        dax._opts.setdefault("_ysticky", []).append(0.0)
+                        # (its axis from 0, a fill's sticky base, as seaborn's; none for a density skipped)
+                        if len(dax._prims) > drawn:
+                            dax._opts.setdefault("_ysticky", []).append(0.0)
                     else:
                         _pair_densities(dax, data, xv, hue, levels, look, dk)
                 diag.append(dax)
@@ -2454,12 +2456,23 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
     def bounds(a):
         return Panel(a._prims).data_bbox() if a is not None and a._prims else None
 
-    # (the data's range with matplotlib's margins; one value only, first widened as matplotlib's nonsingular: by 5% of
-    #  it each way, 0.05 at zero)
+    # (matplotlib's nonsingular: an infinite range, or values all near zero, to (-expander, expander); a range too
+    #  narrow for its values widened by expander of each)
+    def nonsingular(lo, hi, expander, tiny):
+        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+            return -expander, expander
+        big = max(abs(lo), abs(hi))
+        if big < (1e6 / tiny) * 2.2250738585072014e-308:
+            return -expander, expander
+        if hi - lo <= big * tiny:
+            return (-expander, expander) if lo == 0 and hi == 0 else (lo - expander * abs(lo), hi + expander * abs(hi))
+        return lo, hi
+
+    # (the data's range as matplotlib's autoscale gives it: made nonsingular, the margins added, then the view
+    #  limits made nonsingular again, as its locator's: (-1e-12, 1e-12) when the margins overflow)
     def spread(lo, hi, m):
-        if hi <= lo:
-            lo, hi = (lo - 0.05 * abs(lo), hi + 0.05 * abs(hi)) if lo or hi else (-0.05, 0.05)
-        return lo - m * (hi - lo), hi + m * (hi - lo)
+        lo, hi = nonsingular(lo, hi, 0.05, 1e-15)
+        return nonsingular(lo - m * (hi - lo), hi + m * (hi - lo), 1e-12, 1e-13)
     xm, ym = float(_mpl.rcParams["axes.xmargin"]), float(_mpl.rcParams["axes.ymargin"])
     for j in range(nc):
         tw = [d for (_, c), d in twin.items() if c == j]
@@ -2505,7 +2518,12 @@ def pairplot(data, *, hue=None, hue_order=None, palette=None, vars=None, x_vars=
                 t, lim = ax.get_xticks(), ax.get_xlim()
                 ax.set_xticks(t, [""] * len(t))
                 ax.set_xlim(*lim)
-            if j != 0 or hidden_y:
+            if hidden_y:
+                # (no y tick marks or labels at all, the limits kept)
+                lim = ax.get_ylim()
+                ax.set_yticks([])
+                ax.set_ylim(*lim)
+            elif j != 0:
                 t, lim = ax.get_yticks(), ax.get_ylim()
                 ax.set_yticks(t, [""] * len(t))
                 ax.set_ylim(*lim)
