@@ -104,3 +104,7 @@ s9 {'z': 1}
 s9 AttributeError 'U' object has no attribute '__dict__'
 s9 None
 s10 __main__.D.append __main__.E.fromkeys list.append dict.fromkeys
+r1 True ForwardRef('Record', is_class=True
+r2 {'x': 'int'} {'x': <class 'int'>}
+r3 (True, 1, <class 'int'>, <class 'int'>)
+r4 Missing Other {'a': 'list[Missing]', 'b': 'Other'}

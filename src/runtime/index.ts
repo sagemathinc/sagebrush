@@ -1799,6 +1799,16 @@ export const R: any = {
   },
   // (the fake-globals run's: whether it evaluates no name, CPython's second run, every name a stringifier)
   fwdAll: (): boolean => Ty.annotateState.fake !== null && !Ty.annotateState.fake.evaluate,
+  // (the fake-globals run's, in a compiled __annotate__'s own code: a global name its globals and builtins don't have,
+  // its dict's __missing__'s stringifier)
+  fwdMiss: (load: () => any, name: string): any => {
+    try {
+      return load();
+    } catch (e: any) {
+      if (Ty.annotateState.fake === null || !Obj.isinstance(Obj.toPyExc(e), T.NameError)) throw e;
+      return Obj.callObj(Obj.getattr(Ty.annotateState.fake.dict, "__missing__"), [name]);
+    }
+  },
   // (the fake-globals run's stringifier for a name: a global's from its dict's __missing__, a closure's with its cell)
   fwdName: (name: string, cell: any): any => {
     const d = Ty.annotateState.fake!.dict;

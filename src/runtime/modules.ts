@@ -365,9 +365,10 @@ export function builtinName(b: any, k: string, G?: any): any {
       const w = lazyName(lazy, k);
       if (w !== undefined) return w;
     }
-    // (annotationlib's fake-globals run of a function of these globals: its stringifier_dict's __missing__)
+    // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
+    // globals these are: its stringifier_dict's __missing__; a compiled one's own code asks for it itself, R.fwdMiss)
     const fake = Ty.annotateState.fake;
-    if (fake !== null && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return callObj(getattr(fake.dict, "__missing__"), [k]);
+    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return callObj(getattr(fake.dict, "__missing__"), [k]);
     raiseNameError(k, `name '${k}' is not defined`);
   }
   return v;
