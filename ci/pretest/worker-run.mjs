@@ -76,7 +76,9 @@ const kvValue = (m, pre, k, rest) => {
 // (quoted keys as in JSON ("api_key": "...", 'secret': '...'): the value redacted.  After an exception's name the scan
 //  goes on from its message, so KeyError: 'monkey' stays and KeyError: "password": "x" is still redacted (TESTS on
 //  #6379); a loop, not recursion, so no line's length reaches the stack)
-const QUOTED = /(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi;
+// (the key's start anchored and its two runs bounded: unanchored, a long run of "token" backtracked cubically, 17.8 s for
+//  4 KB: TESTS on #6379)
+const QUOTED = /(["']?)((?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,64}?(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]{0,64})\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi;
 function quoted(s) {
   let out = "", last = 0;
   QUOTED.lastIndex = 0;

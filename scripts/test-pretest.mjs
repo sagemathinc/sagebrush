@@ -538,6 +538,12 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     ok(W.redactLine('"KeyError": "abc"') === '"KeyError": "[redacted]"', "... but a quoted key, as in JSON, is a key whatever its name");
     // (Codex on #6379, round 1: a keyword inside a word is no key: master kept these, and so does this)
     for (const l of ["keyboard: disconnected", "KEYBOARD: us", "tokenizer: loaded", "url: https://h/key://x", "key://x", "git+ssh://host/key"]) ok(W.redactLine(l) === l, `"${l}" stays as it is (${W.redactLine(l)})`);
+    // (TESTS on #6379: no rule backtracks badly: 4 KB lines of repeated key words each redact in well under a second)
+    for (const [what, l] of [["token", "token".repeat(820)], ["password", "password".repeat(512)], ["key:", "key:".repeat(1024)], ["mixed", ("_token-key.secret").repeat(240)]]) {
+      const t0 = Date.now();
+      W.redactLine(l);
+      ok(Date.now() - t0 < 1000, `a 4 KB line of ${what} redacts in under 1 s (${Date.now() - t0} ms)`);
+    }
     // (sec2 on #6379: a line of thousands of keys through boundTail and redact() doesn't throw (the recursion's depth))
     for (const k of ["keyError:", "keyboard:", "KeyError: "]) {
       let thrown = "";
