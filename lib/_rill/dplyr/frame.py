@@ -1,0 +1,43 @@
+"""Building the data frames and tibbles the verbs return."""
+
+from ..frames import _auto_rows, _is_auto_rows, _take, make_df, nrow_of
+from ..factors import is_factor
+from ..values import RList, RVector
+
+TBL_CLASS = ["tbl_df", "tbl", "data.frame"]
+
+
+def take(col, rows):
+    """Column `col` at `rows` (0-based), keeping its class and other attributes but its names."""
+    if is_factor(col):
+        return _take(col, rows)
+    attrs = {k: v for k, v in (col.attrs or {}).items() if k != "names"} or None
+    if isinstance(col, RList):
+        return RList([col.data[r] for r in rows], attrs)
+    return RVector(col.type, [col.data[r] for r in rows], attrs)
+
+
+def columns(df):
+    return list(zip(df.attrs["names"].data, df.data))
+
+
+def like(df, cols, n, rows=None):
+    """A data frame of `cols` ([(name, column)]) with n rows, of df's class.  Its row names: df's at `rows` when
+    they are names (mtcars's), else automatic; a tibble has none."""
+    names = [k for k, _ in cols]
+    rn = df.attrs["row.names"]
+    if rows is not None and not _is_auto_rows(rn) and rn.type == "character":
+        row_names = RVector("character", [rn.data[r] for r in rows])
+    elif rows is None and not _is_auto_rows(rn) and rn.type == "character" and len(rn.data) == n:
+        row_names = rn
+    else:
+        row_names = _auto_rows(n)
+    out = make_df([c for _, c in cols], names, row_names)
+    out.attrs["class"] = RVector("character", list(df.attrs["class"].data))
+    return out
+
+
+def tibble_of(cols, n):
+    out = make_df([c for _, c in cols], [k for k, _ in cols], _auto_rows(n))
+    out.attrs["class"] = RVector("character", list(TBL_CLASS))
+    return out

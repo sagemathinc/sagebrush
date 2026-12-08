@@ -1033,6 +1033,11 @@ def _digits_option(a, call, sess=None):
 
 def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
     from .eval import is_language
+    # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
+    if sess.s3_methods and getattr(v, "attrs", None) and "class" in v.attrs:
+        from .dispatch import print_method
+        if print_method(sess, v):
+            return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table(v) and not (
             # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)

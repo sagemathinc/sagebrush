@@ -231,3 +231,42 @@ def require(sess, call, args):
 def search(sess, call, args):
     return RVector("character", [".GlobalEnv"] + ["package:" + n for n in sess.attached]
                    + ["package:" + n for n in DEFAULT[:-1]] + ["Autoloads", "package:base"])
+
+
+# ---------------------------------------------------------------- the packages Rill provides (design §5.8)
+# (phase D's: their modules are the rill-dplyr group, imported at the first library(), never at Rill's start)
+
+def _load_dplyr():
+    from .dplyr import attach
+    return attach
+
+
+def _load_tibble():
+    from .dplyr import tibblepkg
+    return tibblepkg
+
+
+def _load_tidyr():
+    from .dplyr import tidyr
+    return tidyr
+
+
+def _load_tidyverse():
+    from .dplyr import tidyverse
+    return tidyverse
+
+
+def _dplyr_startup(sess):
+    from .dplyr.startup import dplyr_startup
+    return dplyr_startup(sess)
+
+
+def _tidyverse_startup(sess):
+    from .dplyr.startup import tidyverse_startup
+    return tidyverse_startup(sess)
+
+
+register("dplyr", _load_dplyr, startup=_dplyr_startup, version="1.2.1")
+register("tibble", _load_tibble, version="3.3.1")
+register("tidyr", _load_tidyr, version="1.3.2")
+register("tidyverse", _load_tidyverse, startup=_tidyverse_startup, version="2.0.0")
