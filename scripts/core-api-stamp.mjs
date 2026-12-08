@@ -96,7 +96,11 @@ export function masterSync(git, masterRef = "origin/master", files = FILES, { hi
   //  recorded levels of its own is never rolled back to master's by a sync; Codex #6215 final round, 1)
   const masters = (f) => {
     try {
-      return new Set(git(["log", "--format=", "--raw", "--no-abbrev", base, "--", f]).split("\n").map((l) => l.split(/\s+/)[3]).filter(Boolean));
+      // (master's own snapshots only: its first-parent history, each commit, merges included, diffed against its first
+      //  parent, both sides; a topic branch's commits merged in are never walked, and a merge's own resolution is seen.
+      //  Codex #6523 r1, 1 and 2)
+      const raw = git(["log", "--first-parent", "--diff-merges=first-parent", "--format=", "--raw", "--no-abbrev", base, "--", f]);
+      return new Set(raw.split("\n").flatMap((l) => l.split(/\s+/).slice(2, 4)).filter((b) => /^[0-9a-f]{40}$/.test(b) && !/^0+$/.test(b)));
     } catch {
       return new Set();
     }
