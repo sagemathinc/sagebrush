@@ -3046,6 +3046,11 @@ def nanargmin(a, axis=None):
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
+    # (a whole float64 or integer ndarray: one runtime call, the same value; None where the general path answers)
+    if axis is None and out is None and not keepdims and type(a) is ndarray:
+        r = _np.median_flat(a)
+        if r is not None:
+            return r
     a = asarray(a)
     if axis is not None:
         # (read once, as NumPy's _ureduce reads it: an iterator is used up by the reading)
