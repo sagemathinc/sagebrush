@@ -17,12 +17,13 @@ const literal = (name) => JSON.parse(new RegExp(`^const ${name} = (.*);$`, "m").
 const LAZY = literal("LAZY"), DIGESTS = literal("DIGESTS");
 const SHELL = literal("SHELL");
 ok(LAZY.includes("sagebrush-plotly.js") && !SHELL.includes("sagebrush-plotly.js"), "Plotly is lazy and never installed as shell");
+ok(["sagebrush-pdf.js", "sagebrush-pdf-worker.js"].every((f) => LAZY.includes(f) && !SHELL.includes(f) && DIGESTS[f]?.size > 0), "the PDF preview's chunk and worker are lazy, never installed as shell, and verified by their digests");
 const invText = readFileSync(join(here, "dist", "offline-inventory.json"), "utf8"), inv = JSON.parse(invText);
 
 // K3: the built inventory partitions LAZY exactly, and names no path or hash
 const CHUNK = /^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\.[0-9a-f]{16}\.json$/;
 const owner = (p) => {
-  const hits = inv.items.filter((it) => it.rule === "engine" ? /^sagebrush-engine\.wasm/.test(p) : it.rule === "plotly" ? p === "sagebrush-plotly.js" : it.rule === "myst" ? p === "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("lib/tzdata/") : (it.groups ?? []).includes(CHUNK.exec(p)?.[1]));
+  const hits = inv.items.filter((it) => it.rule === "engine" ? /^sagebrush-engine\.wasm/.test(p) : it.rule === "plotly" ? p === "sagebrush-plotly.js" : it.rule === "pdf" ? p === "sagebrush-pdf.js" || p === "sagebrush-pdf-worker.js" : it.rule === "myst" ? p === "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("lib/tzdata/") : (it.groups ?? []).includes(CHUNK.exec(p)?.[1]));
   return hits.map((it) => it.id);
 };
 const owners = LAZY.map(owner);
@@ -71,6 +72,12 @@ ok(!refuses(() => build(lazy(2), 1, OFFLINE_CAPS.transfer / 2), /./) && refuses(
 ok(!refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry, 1), /./) && refuses(() => build(lazy(1), OFFLINE_CAPS.maxEntry + 1, 1), /an entry of/), "K2: the largest-entry cap: exactly passes, 1 byte over is refused");
 ok(refuses(() => offlineInventory(["lib/core.src.0123456789abcdef.json", "lib/core.src.0123456789abcdef.json"], sizes(["lib/core.src.0123456789abcdef.json"], 1), sizes(["lib/core.src.0123456789abcdef.json"], 1)), /twice/), "K2: a path listed twice is refused");
 ok(refuses(() => build(["something/else.bin"], 1, 1), /belongs to no item/), "K2: a LAZY path of no item is refused");
+// (the PDF preview's chunk and worker: one item of their own, "PDF previews", by its rule)
+{
+  const ps = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-plotly.js"], pdf = build(ps, 5, 2).items.find((it) => it.id === "pdf");
+  ok(pdf?.kind === "pdf" && pdf.rule === "pdf" && pdf.title === "PDF previews" && pdf.files === 2 && pdf.stored === 10 && !pdf.groups, "the PDF rule: its chunk and worker, one item: " + JSON.stringify(pdf));
+}
+ok(inv.items.find((it) => it.id === "pdf")?.files === 2, "the built inventory's PDF previews item holds the chunk and its worker");
 // (a mode's start fetches only groups its item holds or needs: what each item covers, and the build's check refusing a
 // start that fetches another's group, naming the mode, the group and its item)
 ok(itemCovers("sage", "sage") && itemCovers("sage", "python") && itemCovers("sage", "modules") && itemCovers("magma", "sage") && itemCovers("matlab", "scientific"),

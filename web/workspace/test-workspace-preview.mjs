@@ -2,7 +2,8 @@
 // A data file's preview, its versions, and the Storage panel
 // (web/workspace/preview.ts, design/workspace-files.md §4, §2.5, §6.3), in
 // headless Chromium against the built site: a table's first rows, a
-// picture (within its header's pixel limits; an SVG as an image, its script not run), a text, a binary file not shown; a file's earlier versions,
+// picture (within its header's pixel limits; an SVG as an image, its script not run), a text, a binary file not shown; a PDF's
+// pages (the lazy chunk sagebrush-pdf.js, its renderPdfPage too; a malformed PDF said); a file's earlier versions,
 // restored (what was there kept as a version too) and deleted by the
 // person after confirming; "Delete older versions in this folder"; the
 // Storage panel's numbers, Free (old versions), Trash, asking
@@ -62,6 +63,23 @@ const png = (w, h, real = true) => {
   const rows = real ? deflateSync(Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 0x60)])))) : Buffer.alloc(64);
   return [...Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", rows), chunk("IEND", Buffer.alloc(0))])];
 };
+// (a generic two-page PDF 1.4, written here: each page 400 x 300 points with one filled rectangle, 320 x 240 at its
+// centre, page 1's red and page 2's blue; its xref by the objects' byte offsets)
+const PDF_COLOURS = [[204, 51, 51], [51, 102, 204]];
+const pdf = () => {
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>"];
+  for (const [i, c] of PDF_COLOURS.entries()) {
+    const draw = c.map((x) => (x / 255).toFixed(1)).join(" ") + " rg 40 30 320 240 re f";
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> /Contents ${4 + 2 * i} 0 R >>`, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+  }
+  let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
+  const offsets = objs.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offsets.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return [...Buffer.from(out, "latin1")];
+};
+const PDF = pdf();
 const P = "document.querySelector('.sbfprev')";
 const rowSel = (p) => `#wssidebar .frow[data-path=${JSON.stringify(p)}]`;
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error("no " + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
@@ -74,6 +92,11 @@ const history = (p) => ev(`${W}.history(${JSON.stringify(p)}).then((h) => h.leng
 const text = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.content))`);
 const openRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await click(rowSel(p)); };
 // (a code or text file's row opens its own page, the code page (web/code/page.ts): its preview is the row's menu item)
+// (the PDF viewer: the page it drew last, and the share of its canvas's pixels within 8 of a colour)
+const V = `${P}?.querySelector(".sbpdf")`;
+const pdfPage = () => ev(`({ drawn: ${V}?.dataset.page ?? null, label: ${V}?.querySelector(".sbpdf-page")?.textContent ?? null, width: ${V}?.querySelector("canvas")?.width ?? 0 })`);
+const share = (c) => ev(`(() => { const cv = ${V}?.querySelector("canvas"); if (!cv?.width) return 0; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - ${c[0]}) <= 8 && Math.abs(d[i + 1] - ${c[1]}) <= 8 && Math.abs(d[i + 2] - ${c[2]}) <= 8) n++; return n / (d.length / 4); })()`);
+const pdfButton = (label) => click(`.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`);
 const previewRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await ev(`(() => { document.querySelector(${JSON.stringify(rowSel(p))}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return 1; })()`); await until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Preview and versions")`); await menu("Preview and versions"); };
 
 try {
@@ -276,6 +299,41 @@ try {
   await ev(`(async () => { __releaseLock(); await __held; await __moving; await __replacing; await new Promise((r) => setTimeout(r, 800)); return 1; })()`);
   const after = [await text("/v2.txt"), await text("/moved2.txt")];
   check(after[0] === "replacement" && after[1] === "current" && /changed since it was shown/.test(await ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`)), "Restore in a preview, the file renamed and another put at its path first: nothing written, said: " + JSON.stringify(after));
+  // a PDF: nothing of PDF.js fetched until a PDF's preview opens; then drawn by its lazy chunk, one page at a time
+  await ev(`(async () => { const w = ${W}; await w.create("/doc.pdf", { content: new Uint8Array(${JSON.stringify(PDF)}) }); await w.create("/bad.pdf", { content: "This is not a PDF.\\n" }); return 1; })()`);
+  check(!requests.some((u) => /sagebrush-pdf/.test(u)), "the PDF preview's chunk isn't fetched before a PDF is previewed", requests.filter((u) => /pdf/.test(u)));
+  await openRow("/doc.pdf");
+  check(await until(`${V}?.dataset.page === "1"`, 30000), "clicking a PDF opens its preview: its first page drawn", await ev(`${P}?.textContent`));
+  const p1 = await pdfPage();
+  check(p1.label === "Page 1 of 2" && p1.width > 0, "…on a canvas, saying Page 1 of 2: " + JSON.stringify(p1));
+  const s1 = [await share(PDF_COLOURS[0]), await share(PDF_COLOURS[1])];
+  check(s1[0] > 0.3 && s1[1] < 0.01, "…page 1's red rectangle drawn: " + JSON.stringify(s1));
+  check(requests.some((u) => /\/sagebrush-pdf\.js$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-worker\.js$/.test(u)), "…its chunk and PDF.js's worker beside it fetched now", requests.filter((u) => /pdf/.test(u)));
+  await shot("preview-pdf");
+  await pdfButton("Next page");
+  check(await until(`${V}?.dataset.page === "2"`), "Next draws page 2");
+  const s2 = [await share(PDF_COLOURS[1]), await share(PDF_COLOURS[0])];
+  check((await pdfPage()).label === "Page 2 of 2" && s2[0] > 0.3 && s2[1] < 0.01, "…Page 2 of 2, its blue rectangle: " + JSON.stringify([await pdfPage(), s2]));
+  const before = (await pdfPage()).width, scale = await ev(`${V}.dataset.scale`);
+  await pdfButton("Zoom in");
+  check(await until(`${V}?.dataset.scale !== ${JSON.stringify(scale)} && ${V}.querySelector("canvas").width > ${before}`), "Zoom in draws the page larger", [before, await pdfPage()]);
+  await ev(`(() => { ${V}.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); return 1; })()`);
+  check(await until(`${V}?.dataset.page === "1" && ${V}.querySelector(".sbpdf-page").textContent === "Page 1 of 2"`), "ArrowLeft goes back to page 1");
+  await closePanel();
+  check(await until(`!${P} && !document.querySelector(".sbpdf")`), "closing the preview lets go of the viewer");
+  // (renderPdfPage, which other tests reuse: page 2 at scale 1, 400 x 300 pixels, its centre page 2's blue; a page out
+  // of range and bytes that aren't a PDF, each a clear error)
+  const rp = await ev(`(async () => {
+    const m = await import(new URL("sagebrush-pdf.js", location.href).href), bytes = new Uint8Array(${JSON.stringify(PDF)});
+    const img = await m.renderPdfPage(bytes, 2), at = (Math.floor(img.height / 2) * img.width + Math.floor(img.width / 2)) * 4;
+    const error = (f) => f().then(() => "", (e) => String(e?.message ?? e));
+    return { w: img.width, h: img.height, px: [...img.data.slice(at, at + 4)], kept: bytes.length, range: await error(() => m.renderPdfPage(bytes, 3)), notPdf: await error(() => m.renderPdfPage(new TextEncoder().encode("This is not a PDF."), 1)) };
+  })()`);
+  check(rp.w === 400 && rp.h === 300 && rp.px.slice(0, 3).every((x, i) => Math.abs(x - PDF_COLOURS[1][i]) <= 8) && rp.px[3] === 255 && rp.kept === PDF.length, "renderPdfPage(bytes, 2): 400 x 300 pixels, its centre page 2's blue, the caller's bytes kept: " + JSON.stringify(rp));
+  check(/out of range/.test(rp.range) && /isn't a PDF/.test(rp.notPdf), "…a page out of range and bytes that aren't a PDF, each a clear error: " + JSON.stringify([rp.range, rp.notPdf]));
+  await openRow("/bad.pdf");
+  check(await until(`/This PDF can't be shown/.test(${P}?.textContent ?? "") && !${P}.querySelector(".sbpdf")`, 30000), "a malformed PDF: This PDF can't be shown", await ev(`${P}?.textContent`));
+  await closePanel();
   // the board page: the same preview
   await go(base + "board/?new=python");
   await until(`!!window.sagebrush?.board?.snapshot() && !!document.querySelector('[data-sbb="files"]')`, 60000);
@@ -286,6 +344,10 @@ try {
   await previewRow("/data/notes.txt");
   check(await until(`${P}?.querySelector("pre")?.textContent === "v6"`), "the board page's file browser previews a file the same way");
   await shot("board-preview");
+  await closePanel();
+  await openRow("/doc.pdf");
+  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await pdfPage()).label === "Page 1 of 2" && (await share(PDF_COLOURS[0])) > 0.3, "…and a PDF, its first page drawn", await ev(`${P}?.textContent`));
+  await closePanel();
   for (const e of errors) fails.push("page error: " + e);
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));

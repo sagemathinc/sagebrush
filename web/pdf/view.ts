@@ -1,0 +1,182 @@
+// A PDF's pages, drawn by PDF.js: the lazy chunk sagebrush-pdf.js (web/build.ts), loaded by the Files panel's preview
+// (web/workspace/preview.ts) when a PDF is first opened there, never by a page bundle.
+// Vendor provenance and license: vendor/pdfjs/README.md and LICENSE.
+import * as lib from "../vendor/pdfjs/pdf.min.mjs";
+
+const pdfjs: any = lib;
+// (the worker is the vendored one, copied beside this chunk by the build as sagebrush-pdf-worker.js)
+pdfjs.GlobalWorkerOptions.workerSrc = new URL("sagebrush-pdf-worker.js", import.meta.url).href;
+
+/** At most this many pixels on a page's canvas (its width times its height), whatever the zoom: past it, drawn smaller. */
+const MAX_PIXELS = 2 ** 24;
+const MIN_ZOOM = 0.25, MAX_ZOOM = 6, STEP = 1.25;
+
+// (a copy: PDF.js hands the buffer to its worker, which would leave the caller's bytes empty; no eval, and nothing
+// fetched: no fonts, cMaps or wasm are given)
+async function open(bytes: Uint8Array): Promise<{ task: any; doc: any }> {
+  const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false });
+  try {
+    return { task, doc: await task.promise };
+  } catch (err) {
+    void task.destroy();
+    throw new Error(`This isn't a PDF that can be read: ${(err as Error)?.message ?? err}`);
+  }
+}
+
+// (a scale within MAX_PIXELS for a page of this size at scale 1)
+const capped = (w: number, h: number, scale: number) => Math.min(scale, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)));
+
+/** Page `pageNumber` (1-based) of the PDF `bytes`, drawn at `scale` (1: a PDF point a pixel) on a canvas off the page:
+ * its pixels.  Throws for a page out of range or bytes that aren't a PDF. */
+export async function renderPdfPage(bytes: Uint8Array, pageNumber: number, scale = 1): Promise<ImageData> {
+  if (!(scale > 0) || !Number.isFinite(scale)) throw new Error(`The scale must be a positive number, not ${scale}`);
+  const { task, doc } = await open(bytes);
+  try {
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > doc.numPages) throw new Error(`Page ${pageNumber} is out of range: this PDF has ${doc.numPages} page${doc.numPages === 1 ? "" : "s"}`);
+    const page = await doc.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: capped(base.width, base.height, scale) });
+    const w = Math.max(1, Math.floor(viewport.width)), h = Math.max(1, Math.floor(viewport.height));
+    const canvas: HTMLCanvasElement | OffscreenCanvas = typeof document !== "undefined" ? Object.assign(document.createElement("canvas"), { width: w, height: h }) : new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    try {
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      return ctx.getImageData(0, 0, w, h);
+    } finally {
+      canvas.width = canvas.height = 0;
+      page.cleanup();
+    }
+  } finally {
+    await task.destroy();
+  }
+}
+
+/** A viewer of the PDF `bytes` in `host`: one page at a time on a canvas, Previous and Next ("Page i of N", and
+ * ArrowLeft/ArrowRight, PageUp/PageDown while it has focus), zoom − and + and Fit width, drawn at the screen's pixel
+ * ratio.  Rejects if the bytes aren't a PDF or its first page can't be drawn; `dispose` lets go of everything. */
+export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array): Promise<{ dispose(): void; pages: number }> {
+  const { task, doc } = await open(bytes);
+  const pages: number = doc.numPages;
+  if (!(pages >= 1)) {
+    void task.destroy();
+    throw new Error("This PDF has no pages");
+  }
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}) => Object.assign(document.createElement(tag), props);
+  const root = el("div", { className: "sbpdf", tabIndex: 0 });
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", "PDF");
+  root.style.cssText = "display:flex;flex-direction:column;gap:8px;outline-offset:2px";
+  const bar = el("div", { className: "sbpdf-bar" });
+  bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px";
+  const btn = (text: string, label: string, onclick: () => void) => {
+    const b = el("button", { type: "button", textContent: text, onclick });
+    b.setAttribute("aria-label", label);
+    return b;
+  };
+  const prev = btn("Previous", "Previous page", () => go(current - 1));
+  const next = btn("Next", "Next page", () => go(current + 1));
+  const label = el("span", { className: "sbpdf-page" });
+  label.setAttribute("aria-live", "polite");
+  const out = btn("−", "Zoom out", () => zoomBy(1 / STEP));
+  const inn = btn("+", "Zoom in", () => zoomBy(STEP));
+  const fit = btn("Fit width", "Fit width", () => { mode = "fit"; redraw(); });
+  const spacer = el("span");
+  spacer.style.flex = "1";
+  bar.append(prev, label, next, spacer, out, inn, fit);
+  const view = el("div", { className: "sbpdf-view" });
+  view.style.cssText = "overflow:auto;text-align:center";
+  const canvas = el("canvas");
+  canvas.style.cssText = "display:inline-block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)";
+  view.append(canvas);
+  root.append(bar, view);
+  host.append(root);
+
+  let current = 1, mode: "fit" | "zoom" = "fit", zoom = 1, disposed = false, page: any = null, render: any = null, generation = 0;
+  const ctx = canvas.getContext("2d")!;
+  // (the scale that fits the page's width in the viewer, at least MIN_ZOOM)
+  const fitScale = (w: number) => Math.max(MIN_ZOOM, ((view.clientWidth || host.clientWidth || 600) - 8) / w);
+  const zoomBy = (f: number) => {
+    if (!page) return;
+    const now = mode === "fit" ? fitScale(page.getViewport({ scale: 1 }).width) : zoom;
+    zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, now * f));
+    mode = "zoom";
+    redraw();
+  };
+  const go = (n: number) => {
+    if (n < 1 || n > pages || n === current) return;
+    current = n;
+    redraw();
+  };
+  // (a page that can't be drawn: said on its label, the viewer still usable)
+  const redraw = () => void draw().catch(() => { if (!disposed) label.textContent = `Page ${current} of ${pages} can't be shown`; });
+  // (one drawing at a time: a newer one cancels the one in progress; root.dataset.page is the page drawn last)
+  async function draw(): Promise<void> {
+    const g = ++generation;
+    label.textContent = `Page ${current} of ${pages}`;
+    prev.disabled = current <= 1;
+    next.disabled = current >= pages;
+    render?.cancel();
+    render = null;
+    try {
+      const p = await doc.getPage(current);
+      if (disposed || g !== generation) return;
+      page = p;
+      const base = p.getViewport({ scale: 1 });
+      const css = mode === "fit" ? fitScale(base.width) : zoom;
+      const dpr = Math.max(1, globalThis.devicePixelRatio || 1);
+      const viewport = p.getViewport({ scale: capped(base.width, base.height, css * dpr) });
+      // (a fresh canvas size clears it; drawn into, then shown at its CSS size)
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      canvas.style.width = `${Math.floor(base.width * css)}px`;
+      canvas.style.height = `${Math.floor(base.height * css)}px`;
+      const r = (render = p.render({ canvasContext: ctx, viewport }));
+      await r.promise;
+      if (disposed || g !== generation) return;
+      render = null;
+      root.dataset.page = String(current);
+      root.dataset.scale = String(css);
+    } catch (err) {
+      if (disposed || g !== generation || (err as Error)?.name === "RenderingCancelledException") return;
+      throw err;
+    }
+  }
+  const keys = (ev: KeyboardEvent) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const d = ev.key === "ArrowLeft" || ev.key === "PageUp" ? -1 : ev.key === "ArrowRight" || ev.key === "PageDown" ? 1 : 0;
+    if (!d) return;
+    ev.preventDefault();
+    go(current + d);
+  };
+  root.addEventListener("keydown", keys);
+  // (Fit width follows the viewer's width)
+  let lastWidth = 0, queued = 0;
+  const resized = new ResizeObserver(() => {
+    const w = view.clientWidth;
+    if (mode !== "fit" || w === lastWidth || queued) return;
+    lastWidth = w;
+    queued = requestAnimationFrame(() => { queued = 0; if (!disposed) redraw(); });
+  });
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    generation++;
+    resized.disconnect();
+    if (queued) cancelAnimationFrame(queued);
+    root.removeEventListener("keydown", keys);
+    render?.cancel();
+    canvas.width = canvas.height = 0;
+    root.remove();
+    // (the loading task's destroy lets go of the document, its pages and its worker)
+    void task.destroy().catch(() => {});
+  };
+  try {
+    await draw();
+  } catch (err) {
+    dispose();
+    throw err;
+  }
+  lastWidth = view.clientWidth;
+  resized.observe(view);
+  return { dispose, pages };
+}
