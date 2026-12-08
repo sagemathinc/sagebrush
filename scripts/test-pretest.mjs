@@ -475,6 +475,57 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- the preflight as an awaited child (#6430): ok, a failure, a missing file, and one past its bound killed
+{
+  const dF = mkdtempSync(join(tmpdir(), "pretest-pf-"));
+  try {
+    const f = (name, text) => { writeFileSync(join(dF, name), text); return join(dF, name); };
+    const logs = [];
+    const okF = await C.runPreflight((l) => logs.push(l), { file: f("ok.mjs", "console.log('PASS 1. fine')") });
+    const bad = await C.runPreflight((l) => logs.push(l), { file: f("bad.mjs", "console.log('FAIL 2. no'); process.exit(3)") });
+    const none = await C.runPreflight(() => {}, { file: join(dF, "missing.mjs") });
+    const marker = join(dF, "alive");
+    const t0 = Date.now();
+    const slow = await C.runPreflight(() => {}, { file: f("slow.mjs", `import fs from "node:fs"; setTimeout(() => fs.writeFileSync(${JSON.stringify(marker)}, "x"), 1500);`), timeoutMs: 300 });
+    const took = Date.now() - t0;
+    await new Promise((r) => setTimeout(r, 1700));
+    ok(okF === true && bad === false && none === false && logs.join("|") === "preflight: PASS 1. fine|preflight: FAIL 2. no", `the preflight: ok true, a failure false, a missing file false, its lines logged (${logs.join("|")})`);
+    // (Codex's final round on #6430: the preflight never blocks the event loop: timers keep firing while it runs)
+    let ticks = 0;
+    const iv = setInterval(() => { ticks++; }, 20);
+    await C.runPreflight(() => {}, { file: f("busy.mjs", "setTimeout(() => {}, 400)") });
+    clearInterval(iv);
+    ok(ticks >= 10, `the event loop runs while a 400 ms preflight does (${ticks} timer ticks)`);
+    ok(slow === false && took >= 250 && took < 1000 && !existsSync(marker), `a preflight past its bound is false at once and its process is killed (${took} ms, marker ${existsSync(marker)})`);
+  } finally { rmSync(dF, { recursive: true, force: true }); }
+}
+
+// ---- lanes (#6430): main() runs the preflight and each PR's fetch, merge and plan under a.prep, so two runs at once
+// never share those steps (TESTS: a main() that ignored a.prep passed every suite)
+{
+  const { lock } = await import("../ci/pretest/service.mjs");
+  const dP = mkdtempSync(join(tmpdir(), "pretest-prep-"));
+  try {
+    const L = lock();
+    let inside = 0, peak = 0;
+    const kinds = [];
+    const prep = (fn) => L(async () => { inside++; peak = Math.max(peak, inside); try { return await fn(); } finally { inside--; } });
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const pre = async () => { kinds.push("preflight"); await tick(); return true; };
+    spawnSync("git", ["init", "-q", "--bare", join(dP, "bare.git")]);
+    const base = { prs: [7], bare: join(dP, "bare.git"), masterCheckout: join(dP, "m"), repo: join(dP, "no-such-origin"), expect: new Map([[7, "f".repeat(40)]]), prep };
+    const vmP = fakeVm({ fetch: () => greenResult });
+    await Promise.all([C.main({ ...base, out: join(dP, "a.jsonl") }, vmP, () => {}, Date.now, undefined, pre), C.main({ ...base, out: join(dP, "b.jsonl") }, vmP, () => {}, Date.now, undefined, pre)]);
+    const lines = ["a.jsonl", "b.jsonl"].map((f) => JSON.parse(readFileSync(join(dP, f), "utf8").trim()));
+    ok(kinds.length === 2 && peak === 1 && lines.every((l) => l.outcome === "error" && /fetch of PR 7 failed/.test(l.detail)) && vmP.calls.length === 0,
+      `two main() at once: both preflights and both fetches ran under prep, one at a time (peak ${peak}, ${kinds.length} preflights, ${lines.map((l) => `${l.outcome}: ${String(l.detail).slice(0, 40)}`)}, ${vmP.calls.length} VM calls)`);
+    let calls = 0;
+    const counting = (fn) => { calls++; return fn(); };
+    await C.main({ ...base, out: join(dP, "c.jsonl"), prep: counting }, vmP, () => {}, Date.now, undefined, async () => true);
+    ok(calls === 2, `main() puts the preflight and the PR's fetch/merge/plan each under prep (${calls} calls)`);
+  } finally { rmSync(dP, { recursive: true, force: true }); }
+}
+
 // ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
 {
   const W = await import("../ci/pretest/worker-run.mjs");
