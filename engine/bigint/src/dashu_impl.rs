@@ -287,11 +287,11 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
 #[inline(never)]
 pub fn sqr_ubig(a: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() < NTT_MUL_WORDS * 64 {
+    if a.bit_len() <= (NTT_MUL_WORDS - 1) * 64 {
         return a.sqr();
     }
     #[cfg(target_pointer_width = "32")]
-    if a.bit_len() < NTT_MUL_WORDS32 * 32 {
+    if a.bit_len() <= (NTT_MUL_WORDS32 - 1) * 32 {
         return a.sqr();
     }
     #[cfg(target_pointer_width = "64")]
@@ -314,13 +314,13 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
 /// a^2 for a signed integer (see [`sqr_ubig`]).
 #[inline(never)]
 pub fn sqr_ibig(a: &IBig) -> IBig {
-    // (below the NTT's size, straight to the kernel)
+    // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() < NTT_MUL_WORDS * 64 {
+    if a.bit_len() <= (NTT_MUL_WORDS - 1) * 64 {
         return IBig::from(a.sqr());
     }
     #[cfg(target_pointer_width = "32")]
-    if a.bit_len() < NTT_MUL_WORDS32 * 32 {
+    if a.bit_len() <= (NTT_MUL_WORDS32 - 1) * 32 {
         return IBig::from(a.sqr());
     }
     let (_, w) = a.as_sign_words();

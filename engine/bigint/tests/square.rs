@@ -56,3 +56,30 @@ fn squares_of_small_values() {
     let u = BigUint::from(u128::MAX);
     assert_eq!(&u * &u, &u * &u.clone());
 }
+
+// (the NTT takes a square exactly where it takes the product: from 4096 words, however high the top word's bit is;
+// the per-thread units count the transform's work)
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn squares_take_the_ntt_where_products_do() {
+    use sagebrush_bigint::ntt::units;
+    let ntt = |f: &dyn Fn() -> BigInt| {
+        let u0 = units();
+        let z = f();
+        (units()[0].wrapping_sub(u0[0]) > 0, z)
+    };
+    for (n, top) in [(4095usize, 1u64), (4096, 1), (4096, u64::MAX), (4097, 1)] {
+        let mut w = vec![0x5555_5555_5555_5555u64; n];
+        w[n - 1] = top;
+        let x = from_limbs(false, &w);
+        let copy = x.clone();
+        let (by_square, sq) = ntt(&|| &x * &x);
+        let (by_product, pr) = ntt(&|| &x * &copy);
+        let (by_fn, sf) = ntt(&|| square(&x));
+        assert_eq!(sq, pr, "{n} words");
+        assert_eq!(sf, pr, "{n} words");
+        assert_eq!(by_square, n >= 4096, "&x * &x at {n} words, top word {top:#x}: the NTT {by_square}");
+        assert_eq!(by_fn, by_square, "square at {n} words");
+        assert_eq!(by_product, by_square, "the product at {n} words");
+    }
+}
