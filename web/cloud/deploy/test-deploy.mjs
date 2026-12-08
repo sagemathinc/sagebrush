@@ -498,7 +498,7 @@ test("gates: ack_version only on a person's dispatch in mode deploy, one exact f
   const V = "7c023c7d-3944-499c-95b5-398637d088a3";
   const person = { event: "workflow_dispatch", mode: "deploy" };
   assert.equal(go({ ...person, ackVersion: V }).action, "deploy");
-  for (const o of [{ event: "schedule", mode: null }, { event: "workflow_dispatch", mode: "plan-only" }, { event: "workflow_dispatch", mode: "build-only" }]) {
+  for (const o of [{ event: "schedule", mode: null }, { event: "schedule", mode: "deploy" }, { event: "workflow_dispatch", mode: "plan-only" }, { event: "workflow_dispatch", mode: "build-only" }]) {
     const r = go({ ...o, ackVersion: V });
     assert.equal(r.action, "stop", JSON.stringify(o));
     assert.match(r.reason, /ack_version is only for a person's dispatch in mode deploy/);

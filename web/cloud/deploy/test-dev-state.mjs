@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, writeFileSync as wfs } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cfApi, siteState, prior, after, verify, recover, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
@@ -103,8 +103,28 @@ test("prior, ack_version (this run's decision.deploy.ack_version): the exact liv
   // (the baseline recorded V2; a person set a secret by hand, so V0, the same code, is live)
   const stale = { worker_version: V2 };
   await assert.rejects(prior({ decision: decision(stale), cf: w.cf, fetchImpl }), /version .*, the baseline's/, "without the ack: refused as before");
-  const ok = await prior({ decision: decision(stale, { ack_version: V0 }), cf: w.cf, fetchImpl });
+  // (3) recorded: the run log and the step summary name the acked id, the baseline's id, and that only the id differs
+  const summary = join(mkdtempSync(join(tmpdir(), "ack-")), "summary.md");
+  wfs(summary, "");
+  const logged = [];
+  const { log } = console;
+  const saved = process.env.GITHUB_STEP_SUMMARY;
+  process.env.GITHUB_STEP_SUMMARY = summary;
+  console.log = (...a) => logged.push(a.join(" "));
+  let ok;
+  try {
+    ok = await prior({ decision: decision(stale, { ack_version: V0 }), cf: w.cf, fetchImpl });
+  } finally {
+    console.log = log;
+    if (saved === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = saved;
+  }
   assert.deepEqual(ok, { version: V0, served: 37, stamp: STAMP0, acked_version: V0 });
+  const recorded = new RegExp(`the live version ${V0} is acked by this run's ack_version \\(the baseline's is ${V2}\\); only the version id differs`);
+  assert.equal(logged.filter((l) => recorded.test(l)).length, 1, "the run log");
+  const lines = readFileSync(summary, "utf8").split("\n").filter(Boolean);
+  assert.equal(lines.length, 1, "the step summary: one line");
+  assert.match(lines[0], recorded, "the step summary");
   // (1) exact only, compared with the live id
   for (const bad of [V0.slice(0, 8), V0.replace(/0$/, "A"), `${V0} `, "*"]) await assert.rejects(prior({ decision: decision(stale, { ack_version: bad }), cf: w.cf, fetchImpl }), /ack_version isn't a full version id/, bad);
   await assert.rejects(prior({ decision: decision(stale, { ack_version: V1 }), cf: w.cf, fetchImpl }), new RegExp(`ack_version ${V1} isn't the live version ${V0}`));
