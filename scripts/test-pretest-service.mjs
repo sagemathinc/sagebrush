@@ -2,7 +2,7 @@
 // ci: checks.6 order=37
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -493,6 +493,141 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     await passP.catch(() => {});
     ok(/refused a right/.test(String(err?.message)) && ended.length === 1 && ended[0] === started[0] && started.length === 2, "... then throws the failure, the other run finished, nothing more started");
   } finally { rmSync(dL, { recursive: true, force: true }); }
+}
+// ---- Codex round 1 on #6430
+{
+  const dC = mkdtempSync(join(tmpdir(), "pretest-lanes-c-"));
+  const tick = () => new Promise((r) => setImmediate(r));
+  const ticks = async (n) => { for (let k = 0; k < n; k++) await tick(); };
+  try {
+    const out = join(dC, "runs.jsonl");
+    // (#1: a lane fails while the next PR's head is re-read: that PR doesn't start)
+    {
+      const ps = [pr(90), pr(91)], started = [];
+      let releaseGet, n = 0;
+      const p1 = S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps,
+        get: (k) => (n++ === 0 ? Promise.resolve(ps.find((p) => p.number === k)) : new Promise((r) => { releaseGet = () => r(ps.find((p) => p.number === k)); })),
+        measure: async (k) => { started.push(k); throw new Error("boom"); },
+        log: () => {},
+      });
+      await ticks(30); releaseGet?.(); let e1 = null; await p1.catch((e) => { e1 = e; });
+      ok(started.length === 1 && /boom/.test(String(e1?.message)), `a lane that failed during the next head's re-read: that PR never starts (${started.length} started)`);
+    }
+    // (#1: a lane fails while a train's guard is asked: the train doesn't run)
+    {
+      const ps = [pr(92), pr(93)], trainsRun = [];
+      let releaseGuard, failNow;
+      const gate = new Promise((r) => { failNow = r; });
+      const p2 = S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: async () => { await gate; throw new Error("boom"); },
+        trains: async () => [{ id: "t1", head: "a".repeat(40) }],
+        guard: () => new Promise((r) => { releaseGuard = () => r(true); }),
+        measureTrain: async (t) => { trainsRun.push(t.id); },
+        log: () => {},
+      });
+      // (the first train look at the pass's start: its guard answered false, so no train; the second, after the first PR)
+      await ticks(10); releaseGuard?.(); await ticks(30); failNow(); await ticks(30); releaseGuard?.(); await p2.catch(() => {});
+      ok(trainsRun.length === 1, `no train starts once a lane has failed (the one before the failure only) (${trainsRun.length} trains)`);
+    }
+    // (#2: a train's refusal of rights while a PR runs: the pass rejects only after that PR's run ended)
+    {
+      const ps = [pr(94), pr(95)], order = [];
+      let releasePr;
+      const p3 = S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: async (k) => { order.push(`start ${k}`); await new Promise((r) => { releasePr = r; }); order.push(`end ${k}`); return true; },
+        trains: (() => { let c = 0; return async () => (c++ ? [{ id: "t2", head: "b".repeat(40) }] : []); })(),
+        guard: async () => true,
+        measureTrain: async () => { throw new Error("GCP refused a right the controller should have (train t2): stopped"); },
+        log: () => {},
+      });
+      p3.catch((e) => order.push(`reject ${/refused a right/.test(e.message)}`));
+      await ticks(40); order.push("release"); releasePr?.(); await p3.catch(() => {}); await ticks(5);
+      ok(order.indexOf("reject true") > order.findIndex((x) => x.startsWith("end ")), `a train's refusal waits for the PR in flight before the pass rejects (${order.join(", ")})`);
+    }
+    // (#6: of two lanes' failures, a refusal of rights is the one thrown (its 60-minute cooldown), whichever came first)
+    {
+      const ps = [pr(96), pr(97)];
+      let k = 0;
+      const e6 = await S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (n) => ps.find((p) => p.number === n),
+        measure: async () => { if (k++ === 0) throw new Error("the §4 preflight didn't pass"); await tick(); throw new Error("GCP refused a right the controller should have (PR 97): stopped"); },
+        log: () => {},
+      }).catch((e) => e);
+      ok(/refused a right/.test(String(e6?.message)), `a refusal of rights wins over an earlier error (${String(e6?.message).slice(0, 40)})`);
+    }
+    // (#7: a lane beyond the first only while the day's budget covers every run in flight and the new one)
+    {
+      const run7 = async (left) => {
+        const ps = [pr(100), pr(101), pr(102)];
+        let live = 0, peak = 0;
+        const gates = [];
+        const p7 = S.pass({ out, max: 10, lanes: 3 }, {
+          list: async () => ps, get: async (n) => ps.find((p) => p.number === n), budget: async () => left,
+          measure: () => new Promise((r) => { live++; peak = Math.max(peak, live); gates.push(() => { live--; r(true); }); }),
+          log: () => {},
+        });
+        for (let k = 0; k < 300; k++) { await tick(); if (k % 20 === 19) gates.shift()?.(); }
+        await p7;
+        return peak;
+      };
+      const low = await run7(2 * S.RUN_RESERVE_USD - 0.01), ok3 = await run7(3 * S.RUN_RESERVE_USD), none = await run7(0);
+      ok(low === 1 && ok3 === 3 && none === 1, `lanes by the day's budget: just under 2 runs' reserve gives 1 lane, 3 reserves give 3, none still runs one (${low}, ${ok3}, ${none})`);
+    }
+    // (backlog: four lanes with five PRs: four at once, the fifth waits)
+    {
+      const ps = [pr(110), pr(111), pr(112), pr(113), pr(114)];
+      let live = 0, peak = 0;
+      const gates = [];
+      const p8 = S.pass({ out, max: 10, lanes: 4 }, {
+        list: async () => ps, get: async (n) => ps.find((p) => p.number === n),
+        measure: () => new Promise((r) => { live++; peak = Math.max(peak, live); gates.push(() => { live--; r(true); }); }),
+        log: () => {},
+      });
+      await ticks(40);
+      const at = peak;
+      for (let k = 0; k < 200; k++) { await tick(); if (k % 10 === 9) gates.shift()?.(); }
+      ok(at === 4 && (await p8) === 5, `lanes 4 with five PRs: four at once, the fifth after (${at}, ${peak})`);
+    }
+  } finally { rmSync(dC, { recursive: true, force: true }); }
+}
+// (#4: the markers are never seen empty while runs start and end around one in flight; #5: a marker write that failed
+//  leaves nothing behind)
+{
+  const dW = mkdtempSync(join(tmpdir(), "pretest-lanes-w-"));
+  try {
+    let endA;
+    const a = S.marked(dW, () => new Promise((r) => { endA = r; }), { pid: 4242 });
+    // (the deploy reads them from another process: a reader of its own, polling while the runs start and end)
+    const { spawn } = await import("node:child_process");
+    const reader = spawn(process.execPath, ["-e", `const fs = require("fs"); let bad = 0, n = 0; const end = Date.now() + 1500;
+      while (Date.now() < end) { for (const f of ${JSON.stringify([join(dW, S.BUSY), join(dW, S.BUSY_SINCE)])}) { let t = null; try { t = fs.readFileSync(f, "utf8"); } catch {} n++; if (t !== null && !/^\\d+\\n$/.test(t)) bad++; } }
+      process.stdout.write(bad + " " + n);`], { stdio: ["ignore", "pipe", "inherit"] });
+    let readerOut = "";
+    reader.stdout.on("data", (d) => { readerOut += d; });
+    const readerDone = new Promise((r) => reader.on("close", r));
+    let empty = 0;
+    const t0 = Date.now();
+    for (let k = 0; Date.now() - t0 < 1400; k++) await S.marked(dW, async () => { await new Promise((r) => setImmediate(r)); }, { pid: 4242 });
+    await readerDone;
+    const [bad, reads] = readerOut.split(" ").map(Number);
+    ok(bad === 0 && reads > 1000, `another process reading the markers while runs start and end around one in flight never sees one partly written (${bad} bad of ${reads})`);
+    for (let k = 0; k < 300; k++) {
+      await S.marked(dW, async () => { for (const f of [S.BUSY, S.BUSY_SINCE]) if (!/^\d+\n$/.test(readFileSync(join(dW, f), "utf8"))) empty++; }, { pid: 4242 });
+      for (const f of [S.BUSY, S.BUSY_SINCE]) if (!/^\d+\n$/.test(readFileSync(join(dW, f), "utf8"))) empty++;
+    }
+    endA(); await a;
+    ok(empty === 0 && !existsSync(join(dW, S.BUSY)) && readdirSync(dW).length === 0, `300 runs around one in flight: the markers always whole, nothing left after (${empty} bad reads, ${readdirSync(dW)})`);
+    mkdirSync(join(dW, S.BUSY));
+    writeFileSync(join(dW, S.BUSY, "x"), "");
+    let threw = false;
+    try { await S.marked(dW, async () => 1, { pid: 4242 }); } catch { threw = true; }
+    rmSync(join(dW, S.BUSY), { recursive: true, force: true });
+    await S.marked(dW, async () => 1, { pid: 4242 });
+    ok(threw && !existsSync(join(dW, S.BUSY)) && !existsSync(join(dW, S.BUSY_SINCE)), "a marker write that failed: that run isn't tracked, and the next run's end removes both markers");
+  } finally { rmSync(dW, { recursive: true, force: true }); }
 }
 // (one lane: the trains are looked at only once the run before has ended, as before lanes)
 {

@@ -20,7 +20,7 @@
 // job names from its own plan (C4).  A worker's result.json is believed only about its own shard's jobs, by name
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -525,11 +525,27 @@ export function makeVm(vmModule, a) {
 }
 
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
-export function runPreflight(log = console.log) {
-  const r = spawnSync(process.execPath, [new URL("./preflight.mjs", import.meta.url).pathname], { encoding: "utf8", timeout: 15 * 60_000 });
-  // (600: a check's own text and GCP's message, itself clipped at 200 by vm.mjs clean, both fit)
-  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 600)}`);
-  return r.status === 0;
+// (a child process, awaited, never spawnSync: with lanes, another lane's deadlines and cleanup keep running while it does:
+//  Codex on #6430; its 15-minute bound and its PASS/FAIL/INFO lines as before)
+export function runPreflight(log = console.log, { file = new URL("./preflight.mjs", import.meta.url).pathname, timeoutMs = 15 * 60_000 } = {}) {
+  return new Promise((resolveP) => {
+    let out = "", done = false;
+    const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "ignore"] });
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      // (600: a check's own text and GCP's message, itself clipped at 200 by vm.mjs clean, both fit)
+      for (const l of out.split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 600)}`);
+      resolveP(ok);
+    };
+    const t = setTimeout(() => { child.kill("SIGTERM"); finish(false); }, timeoutMs);
+    child.stdout.setEncoding("utf8");
+    // (its output kept to 1 MB: the lines that matter are short)
+    child.stdout.on("data", (d) => { if (out.length < 1 << 20) out += d; });
+    child.on("error", () => finish(false));
+    child.on("close", (code) => finish(code === 0));
+  });
 }
 
 // ---- step 1: the PRs one after another, each line appended as it's done (and, with post, its check posted)

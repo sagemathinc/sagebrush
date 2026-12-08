@@ -27,7 +27,7 @@
 // name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
@@ -79,45 +79,69 @@ export function pick(pulls, done, max) {
 
 const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
 
-export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, log = console.log, now = Date.now }) {
+// (a failure that should stop the service longest wins: a refusal of rights (RIGHTS_GAP_MS) over any other: Codex #6)
+const RIGHTS = /refused a right/;
+const worse = (had, e) => (had == null || (RIGHTS.test(String(e?.message ?? e)) && !RIGHTS.test(String(had?.message ?? had))) ? e : had);
+// (a lane beyond the first starts only while the day's budget left covers every run in flight and the new one at their
+//  worst (8 workers for the 120-minute budget, at the dearest spot price, with disk): more lanes never overrun DAY_USD by
+//  more than one lane does: Codex #7)
+export const RUN_RESERVE_USD = 1.25;
+export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, budget = null, log = console.log, now = Date.now }) {
   // (a deploy waiting for the run before: no new run until it's gone, so it isn't put off run after run)
   const waiting = () => { const w = deployWaiting(dirname(a.out), now); if (w) log("service: a deploy of master is waiting: no new run until it's done"); return w; };
   if (waiting()) return 0;
   const done = readDone(a);
-  // (a failure looking at the trains is logged, never the end of the PRs' pass)
-  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: () => deployWaiting(dirname(a.out), now) }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
-  if (trains) await trainsLook(done);
-  const todo = pick(await list(), done, a.max);
   // (lanes: up to a.lanes PRs measured at once (1, the default: one after another, as before); each lane's run keeps its
   //  own budget and cleanup; a new one starts only in a free lane, and none once a deploy waits or a run failed)
   const lanes = Number.isInteger(a.lanes) && a.lanes >= 1 ? a.lanes : 1;
   const active = new Set();
   let ran = 0, failed = null;
-  const slot = async () => { while (active.size >= lanes && !failed) await Promise.race(active); };
-  for (const [i, p] of todo.entries()) {
-    if (failed || (i > 0 && waiting())) break;
-    // (a free lane first; then, before each PR after the first, the trains again: a PR's run can take an hour, and a
-    //  train shouldn't wait it out. With one lane, as before: the run before has ended)
-    await slot();
-    if (failed || (i > 0 && waiting())) break;
-    if (trains && i > 0) await trainsLook(readDone(a));
-    if (failed || (i > 0 && waiting())) break;
-    let now = null;
-    try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
-    if (!eligible(now) || now.head.sha !== p.head.sha) {
-      log(`PR ${p.number}: changed since this pass listed it: skipped`);
-      continue;
+  // (no new train either once a lane failed: Codex #1)
+  const stop = () => failed != null || deployWaiting(dirname(a.out), now);
+  // (a failure looking at the trains is logged, never the end of the PRs' pass)
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: stop }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  const room = async () => {
+    if (active.size >= lanes) return false;
+    if (active.size === 0 || !budget) return true;
+    let left = 0;
+    try { left = await budget(); } catch { left = 0; }
+    return left >= (active.size + 1) * RUN_RESERVE_USD;
+  };
+  const slot = async () => { while (!failed && active.size && !(await room())) await Promise.race(active); };
+  let todo = [];
+  try {
+    if (trains) await trainsLook(done);
+    todo = pick(await list(), done, a.max);
+    for (const [i, p] of todo.entries()) {
+      if (failed || (i > 0 && waiting())) break;
+      // (a free lane first; then, before each PR after the first, the trains again: a PR's run can take an hour, and a
+      //  train shouldn't wait it out. With one lane, as before: the run before has ended)
+      await slot();
+      if (failed || (i > 0 && waiting())) break;
+      if (trains && i > 0) await trainsLook(readDone(a));
+      if (failed || (i > 0 && waiting())) break;
+      let now = null;
+      try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
+      // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
+      if (failed) break;
+      if (!eligible(now) || now.head.sha !== p.head.sha) {
+        log(`PR ${p.number}: changed since this pass listed it: skipped`);
+        continue;
+      }
+      // (and right before it starts: a deploy that began waiting during the head's refresh still goes first)
+      if (waiting()) break;
+      // (measured: the controller wrote a line for it; a head that moved again before its fetch is skipped there)
+      const job = Promise.resolve().then(() => measure(p.number, p.head.sha))
+        .then((r) => { if (r) ran++; }, (e) => { failed = worse(failed, e); })
+        .finally(() => active.delete(job));
+      active.add(job);
     }
-    // (and right before it starts: a deploy that began waiting during the head's refresh still goes first)
-    if (waiting()) break;
-    // (measured: the controller wrote a line for it; a head that moved again before its fetch is skipped there)
-    const job = Promise.resolve().then(() => measure(p.number, p.head.sha))
-      .then((r) => { if (r) ran++; }, (e) => { failed ??= e; })
-      .finally(() => active.delete(job));
-    active.add(job);
+  } catch (e) {
+    failed = worse(failed, e);
+  } finally {
+    // (every lane's run ends before the pass does, a train's failure included: a pass never leaves a run behind: Codex #2)
+    await Promise.allSettled([...active]);
   }
-  // (every lane's run ends before the pass does: a pass never leaves a run behind)
-  await Promise.all(active);
   if (failed) throw failed;
   log(`pass: ${todo.length} chosen, ${ran} measured`);
   return ran;
@@ -309,29 +333,33 @@ export const BUSY_SINCE = "busy-since";
 //  the deploy's wait (140 min from busy-since) covers every run's own 120-minute budget: a deploy never reaps a run
 //  within its budget (@sagebrush, Dec 8); gone when the last one ends)
 const inFlight = new Map();
+// (each marker written whole, through a temporary file and a rename, so a reader never sees it empty: Codex #4)
+const writeWhole = (f, text) => { const t = `${f}.tmp-${process.pid}`; writeFileSync(t, text, { mode: 0o644 }); renameSync(t, f); };
 export async function marked(state, f, { pid = process.pid, now = Date.now, steady = C.steadyNow } = {}) {
   const p = join(state, BUSY), q = join(state, BUSY_SINCE);
   const started = now(), budgetStart = steady();
   const runs = inFlight.get(state) ?? new Map();
-  inFlight.set(state, runs);
   const me = Symbol("run");
-  runs.set(me, started);
   const write = () => {
-    writeFileSync(q, `${Math.floor(Math.max(...runs.values()) / 1000)}\n`, { mode: 0o644 });
-    writeFileSync(p, `${pid}\n`, { mode: 0o644 });
+    writeWhole(q, `${Math.floor(Math.max(...runs.values()) / 1000)}\n`);
+    writeWhole(p, `${pid}\n`);
   };
-  write();
+  const clear = () => {
+    runs.delete(me);
+    if (runs.size) { try { write(); } catch { /* (the runs in flight keep the markers they had) */ } return; }
+    inFlight.delete(state);
+    rmSync(p, { force: true });
+    rmSync(q, { force: true });
+  };
+  inFlight.set(state, runs);
+  runs.set(me, started);
+  // (a marker that couldn't be written: this run isn't tracked, and nothing of it stays behind: Codex #5)
+  try { write(); } catch (e) { clear(); throw e; }
   try {
     // (f gets the run's start, so the controller's budget counts from the same moment as the deploy's wait)
     return await f(started, budgetStart);
   } finally {
-    runs.delete(me);
-    if (runs.size) write();
-    else {
-      inFlight.delete(state);
-      rmSync(p, { force: true });
-      rmSync(q, { force: true });
-    }
+    clear();
   }
 }
 // (one at a time: the lanes' shared steps (the preflight, a PR's fetch, merge and plan, a whole train) run under it)
@@ -401,6 +429,8 @@ export async function deps(a, { started = Date.now() } = {}) {
   const measure = (pr, head) => marked(state, async (started, budgetStart) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure,
+    // (the day's budget left, for a lane beyond the first)
+    budget: async () => (await vm.capacity()).dayUsdLeft,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
     measureTrain: (t) => prep(() => marked(state, (started, budgetStart) => T.measureTrain({ ...a, runStarted: started, budgetNow: C.steadyNow, budgetStart }, vm, t, { check, text: G.trainCheck }))),
     // (at the unit's start no run is this process's own yet)
