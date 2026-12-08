@@ -1150,3 +1150,20 @@ test("the renamer's flags for a cell: one rule for the scheduler and the page (#
   const { readFileSync } = await import("node:fs");
   assert.match(readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), /renameFlags\(a, name\)/);
 });
+
+test("the names a fix of a name must not make: every name the cells write, one rule for the scheduler and the page (#6394 review)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const renameTaken = mod.renameTaken as (cells: { code: string; analysis?: any }[]) => Set<string>;
+  // (an except alias and a parameter named as the renamer would name a new x: taken, so the fix picks another)
+  const codes = ["x = 7", "try:\n    pass\nexcept ValueError as x:\n    pass", "try:\n    raise ValueError('ran')\nexcept ValueError as x_2:\n    pass", "def f(x_3): return x\nprint(x, f(1))"];
+  const taken = renameTaken(codes.map((code) => ({ code, analysis: analyzeCell(code) })));
+  assert.ok(taken.has("x_2") && taken.has("x_3"), JSON.stringify([...taken]));
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", taken, "python", "_");
+  assert.ok(r, "renamed");
+  assert.equal(r!.get("c3"), "def f(x_3): return x_4\nprint(x_4, f(1))");
+  assert.equal(r!.has("c2"), false);
+  // (the page uses it)
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), /renameTaken\(/);
+});
