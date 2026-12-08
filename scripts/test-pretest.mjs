@@ -505,6 +505,19 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     const r = W.redactLine(l);
     ok(!r.includes(leak), `${what} is redacted (${r})`);
   }
+  // (#6356, sec2: the three forms TESTS found left as they were, as T4 rows: through a worker's tail and again on the
+  //  controller's side (readTails), never leaking; an exception's name and message (KeyError: 3) stay readable)
+  {
+    const gaps = [["an unquoted YAML password", "  password: hunter2-LEAK", "hunter2-LEAK"], ["an unquoted db_password", "db_password:s3cr3t-LEAK", "s3cr3t-LEAK"],
+      ["an X-Api-Key header", "X-Api-Key: abc123-LEAK", "abc123-LEAK"], ["a bare PRIVATE KEY", "PRIVATE KEY MIIEvQ-LEAK", "MIIEvQ-LEAK"],
+      ["PEM armour", "-----BEGIN RSA PRIVATE KEY----- MIIEvQ-LEAK", "MIIEvQ-LEAK"], ["a client_secret in a mapping", "{client_secret: shh-LEAK}", "shh-LEAK"]];
+    const tail = W.boundTail(gaps.map((g) => g[1]).concat(["the last line"]));
+    for (const [what, , leak] of gaps) ok(!tail.join("\n").includes(leak), `${what} is redacted in a worker's tail (${tail.find((l) => l.includes(leak.split("-")[0])) ?? "gone"})`);
+    const ctl = C.readTails({ a: gaps.map((g) => g[1]) }, { jobs: ["a"], runs: { a: 1 } });
+    for (const [what, , leak] of gaps) ok(ctl != null && !JSON.stringify(ctl).includes(leak), `... and on the controller's side (${what})`);
+    ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay");
+    ok(W.redactLine("url: https://h/key://x") === "url: https://h/key://x" && W.redactLine('api_key: "abc"') === 'api_key: "[redacted]"', "a URL isn't a key: value, and a quoted value keeps its quoted form");
+  }
   // (Codex #3/#4: TAILER, for real: each failing job's own lines by the markers, a skipped job's nothing, the summary not)
   {
     const dT = mkdtempSync(join(tmpdir(), "pretest-tailer-"));

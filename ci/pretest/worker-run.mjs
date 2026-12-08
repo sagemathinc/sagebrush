@@ -55,6 +55,12 @@ export function redactLine(text) {
     .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi, "$1$2$1: \"[redacted]\"")
     .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))=\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
+    // (unquoted key: value, as YAML and headers have it (password: x, X-Api-Key: x): the rest of the line; an exception's
+    //  name and message (KeyError: 3) is no secret and stays: #6356, sec2)
+    .replace(/(^|[\s{,;(])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[A-Za-z0-9_.-]*)\s*:(?!\/\/)\s*(?!["'\s])(.+)$/gi,
+      (m, pre, k) => (/(?:Error|Exception|Warning)$/.test(k) ? m : `${pre}${k}: [redacted]`))
+    // (a private key named bare, PEM armour or not: everything after it: #6356)
+    .replace(/\bPRIVATE KEY\b.*$/gi, "PRIVATE KEY [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
 }
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
