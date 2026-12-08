@@ -236,6 +236,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
           BEFORE: ${{ github.event.before }}
@@ -243,6 +244,14 @@ jobs:
           case "$EVENT" in
             pull_request)
               base=$(git rev-parse HEAD^1)
+              # (a pull request into a track that merges new master history: compared with the track merged with that
+              # master commit, so master's own records need no sign-off here; any doubt keeps HEAD^1.  scripts/records.mjs
+              # syncBase, rlead's #6198, Dec 8 2026)
+              if [ "$BASE_REF" != master ]; then
+                git fetch -q --no-tags $([ "$(git rev-parse --is-shallow-repository)" = true ] && echo --unshallow) origin +refs/heads/master:refs/remotes/origin/master || echo "::warning::records: master can't be fetched, so no master-sync base"
+                sync=$(node scripts/records.mjs sync-base) || sync=""
+                if [ -n "$sync" ]; then echo "records: a master sync, compared with the first parent merged with master ($sync)"; base=$sync; fi
+              fi
               node scripts/accepted.mjs records --repo "$REPO" --pr "$PR" --head "$PR_HEAD" > accepted.json
               node scripts/records.mjs diff --base "$base" --accepted accepted.json ;;
             merge_group)
