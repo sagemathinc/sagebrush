@@ -1,0 +1,62 @@
+{
+ "lib/_zlib_stream.py ::  :: _STORED_MAX = 65531 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py ::  :: inflater may hold back input zlib's would have consumed when max_length stops it, so needs_input can be false a call #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: Compress.__init__ :: raise NotImplementedError(\"zlib: compressobj(zdict=) is not in Sagebrush's zlib\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "zlib's compressobj(zdict=) and Compress.copy(): not in Sagebrush's zlib yet, refused with NotImplementedError as decompressobj(zdict=) and Decompress.copy() are (backlog of #6369)"
+ },
+ "lib/_zlib_stream.py :: Compress.compress :: del self._pending[:_STORED_MAX] #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: Compress.compress :: out += _stored(bytes(self._pending[:_STORED_MAX]), False) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: Compress.compress :: while len(self._pending) > _STORED_MAX: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: Compress.copy :: raise NotImplementedError(\"zlib: Compress.copy() is not in Sagebrush's zlib\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "zlib's compressobj(zdict=) and Compress.copy(): not in Sagebrush's zlib yet, refused with NotImplementedError as decompressobj(zdict=) and Decompress.copy() are (backlog of #6369)"
+ },
+ "lib/_zlib_stream.py :: _ZlibDecompressor.decompress :: def decompress(self, data, max_length=-1): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: _ZlibDecompressor.decompress :: if max_length == 0: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: _ZlibDecompressor.decompress :: max_length = _index(max_length) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: _ZlibDecompressor.decompress :: out = self._d.decompress(data, max_length if max_length > 0 else 0) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
+ "lib/_zlib_stream.py :: _stored :: size = min(_STORED_MAX, n - start) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ }
+}

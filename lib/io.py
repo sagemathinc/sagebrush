@@ -224,13 +224,16 @@ class RawIOBase(IOBase):
         return bytes(b[:n])
 
     def readall(self):
+        # (CPython's: None when a non-blocking stream has nothing yet and nothing was read)
         res = bytearray()
         while True:
             data = self.read(DEFAULT_BUFFER_SIZE)
             if not data:
                 break
             res += data
-        return bytes(res)
+        if res:
+            return bytes(res)
+        return data
 
 
 class BufferedIOBase(IOBase):

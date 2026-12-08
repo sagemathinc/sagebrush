@@ -232,3 +232,111 @@ with gzip.GzipFile(fileobj=io.BytesIO(cg * 3)) as f:
 with gzip.GzipFile(fileobj=io.BytesIO(cg)) as f:
     print("f9", sum(1 for _ in f), f.tell())
 show("f9", lambda: gzip.GzipFile(fileobj=io.BytesIO(cg[:-12])).read())
+
+
+# ---- round 1 of review: zlib's argument checks, windows, flushes, read-only state and buffers (level 0 only where
+# bytes are printed); BufferedReader's raw calls, argument conversion, non-blocking None and seeks, as C's; GzipFile's
+# rejected reads, seeks and mtime guards (CPython 3.14.10's gzip.py)
+def round1_zlib():
+    def show(t, f):
+        try: print(t, repr(f()))
+        except Exception as e: print(t, type(e).__name__, e)
+    d = zlib._ZlibDecompressor(); show("4", lambda: (d.decompress(bytes.fromhex('7801010300fcff616263024d0127'), 0), d.eof, d.needs_input, d.decompress(b'', -1), d.eof))
+    show("10", lambda: zlib.compress(b'abc', wbits=None))
+    for w in (-8, 24, 8, -9, 25, 16, 32, 7):
+        show("11 c %d" % w, lambda: zlib.compress(b'abc', 0, w).hex())
+        show("11 o %d" % w, lambda: zlib.compressobj(0, 8, w).flush().hex())
+    show("12a", lambda: zlib.compressobj(method=8.0)); show("12b", lambda: zlib.compressobj(level=None)); show("12c", lambda: zlib._ZlibDecompressor(wbits=None))
+    show("12e", lambda: zlib.compressobj().compress(data=b'x')); show("12f", lambda: zlib.compressobj().flush(mode=4))
+    c = zlib.compressobj(0); show("13a", lambda: c.flush(-1)); show("13b", lambda: zlib.compressobj(0).flush(6)); show("13c", lambda: zlib.compressobj(0).flush(7))
+    c = zlib.compressobj(0); c.compress(b'abc'); print("13d", c.flush(2).hex(), c.flush(2).hex(), c.flush(3).hex(), c.compress(b'd').hex(), c.flush(2).hex(), c.flush().hex())
+    c = zlib.compressobj(0); print("13e", c.flush(2).hex(), c.flush(2).hex(), c.flush().hex())
+    c = zlib.compressobj(0); print("13f", c.flush(0).hex(), c.compress(b'').hex(), c.flush(2).hex())
+    for n in (16000, 16379, 16380, 16384, 30000, 32768, 65000, 65530, 65531, 65532, 65535):
+        a = zlib.compress(b'x' * n, 0); g = gzip.compress(b'x' * n, 0)
+        print("14", n, len(a) - n, len(g) - n)
+    d = zlib._ZlibDecompressor(); print("15", type(d) is zlib._ZlibDecompressor, type(zlib.compressobj()), zlib._ZlibDecompressor.__module__)
+    for a in ("eof", "unused_data", "needs_input"):
+        show("15 set " + a, lambda: setattr(d, a, True))
+    show("15 f", lambda: d.decompress(b'', 1.5)); show("15 n", lambda: d.decompress(b'', None)); show("15 kw", lambda: d.decompress(data=b'', max_length=1))
+    show("16a", lambda: gzip.compress(memoryview(b'abc')[::2])); show("16b", lambda: zlib.compress(memoryview(b'abc')[::2]))
+    show("16c", lambda: zlib.compressobj().compress(memoryview(b'abc')[::2])); show("16d", lambda: zlib.compress('abc'))
+
+
+def round1_io():
+    def show(t, f):
+        try: print(t, repr(f()))
+        except Exception as e: print(t, type(e).__name__, e)
+    class Raw(io.RawIOBase):
+        def __init__(s, d, step=100, none_at=()): s.d=d; s.p=0; s.step=step; s.calls=0; s.none_at=set(none_at); s.log=[]
+        def readable(s): return True
+        def readinto(s, b):
+            s.calls += 1; s.log.append(len(b))
+            if s.calls in s.none_at: return None
+            n = min(len(b), s.step, len(s.d)-s.p); b[:n] = s.d[s.p:s.p+n]; s.p += n; return n
+    class Idx:
+        def __index__(s): return 3
+    r = io.BufferedReader(io.BytesIO(b'abcdef')); show("3a", lambda: r.read(1.5)); print("3a", r.tell(), r.read())
+    r = io.BufferedReader(io.BytesIO(b'abcdef')); show("3b", lambda: r.readinto(b'x' * 10)); print("3b", r.tell(), r.read())
+    for m in ("read", "read1", "peek"):
+        r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 " + m, lambda: getattr(r, m)(Idx()))
+        r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9n " + m, lambda: getattr(r, m)(None))
+        r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9s " + m, lambda: getattr(r, m)("x"))
+    r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 readinto b''", lambda: r.readinto(b''))
+    r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 readinto1 bytes", lambda: r.readinto1(b'xx'))
+    r = io.BufferedReader(io.BytesIO(b'abcdef')); show("9 read -2", lambda: r.read(-2)); show("9 read1 -1", lambda: r.read1(-1)); show("9 peek -5", lambda: r.peek(-5))
+    raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7a", lambda: r.readinto(bytearray(1)))
+    raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7b", lambda: r.readinto1(bytearray(1)))
+    raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7c", lambda: r.read(2)); show("7c2", lambda: r.read1(2)); show("7c3", lambda: r.peek(1))
+    raw = Raw(b'abcdefgh', none_at=(1,)); r = io.BufferedReader(raw); show("7d", lambda: r.read())
+    raw = Raw(b'abcdefgh'); r = io.BufferedReader(raw, 3); print("8a", r.read1(6), raw.log)
+    raw = Raw(b'abcdefgh', 2); r = io.BufferedReader(raw, 5); print("8b", r.peek(1), r.peek(4), raw.log)
+    raw = Raw(b'abcdefgh', 2); r = io.BufferedReader(raw, 5); print("8c", r.read1(1), r.read1(5), r.read1(), raw.log)
+    raw = Raw(b'abcdefghij', 3); r = io.BufferedReader(raw, 4); b = bytearray(9); print("8e", r.readinto(b), b, raw.log)
+    raw = Raw(b'abcdefghij', 3); r = io.BufferedReader(raw, 4); b = bytearray(9); print("8f", r.readinto1(b), b, raw.log)
+    raw = Raw(b'abcdefghij', 3); r = io.BufferedReader(raw, 4); print("8g", r.peek(), r.read1(), raw.log)
+    class NoSeek(io.RawIOBase):
+        def __init__(s, d): s.b = io.BytesIO(d)
+        def readable(s): return True
+        def readinto(s, b): return s.b.readinto(b)
+        def seekable(s): return False
+        def tell(s): return s.b.tell()
+    r = io.BufferedReader(NoSeek(b'abcdef')); show("5a", lambda: (r.read(4), r.seek(2), r.read(2)))
+    r = io.BufferedReader(NoSeek(b'abcdef')); show("5b", lambda: (r.read(1), r.seek(1, 1), r.read(2), r.tell()))
+    r = io.BufferedReader(io.BytesIO(b'abcdef')); r.read(2); show("5c", lambda: r.seek(1.0)); print("5c", r.tell())
+    r = io.BufferedReader(io.BytesIO(b'abcdef')); r.read(2); show("5d", lambda: r.seek(1, 3)); show("5e", lambda: r.seek(-1)); show("5f", lambda: r.seek(0, 2)); print("5f", r.tell())
+    r = io.BufferedReader(io.BytesIO(b'abcdef'), 4); print("5g", r.read(1), r.seek(3), r.read(1), r.seek(-2, 1), r.read(), r.tell())
+
+    # (read past the buffer: whole blocks straight from the raw stream, then the buffer filled for the rest)
+    raw = Raw(b'abcdefghijklmnop', 3); r = io.BufferedReader(raw, 4); print("8h", r.read(5), r.read(9), r.read(1), raw.log)
+
+
+def round1_gzip():
+    def show(t, f):
+        try: print(t, repr(f()))
+        except Exception as e: print(t, type(e).__name__, e)
+    for mt in (-1, 2**32, 2**32 - 1, 0):
+        show("2c %d" % mt, lambda: gzip.compress(b'x', 0, mtime=mt)[4:8].hex())
+        def w():
+            b = io.BytesIO()
+            with gzip.GzipFile(fileobj=b, mode='wb', mtime=mt) as f: f.write(b'x')
+            return b.getvalue()[4:8].hex()
+        show("2w %d" % mt, w)
+    g = gzip.compress(b'abcdef', 0)
+    f = gzip.GzipFile(fileobj=io.BytesIO(g)); show("3a", lambda: f.read(1.5)); print("3a", f.tell(), f.read())
+    f = gzip.GzipFile(fileobj=io.BytesIO(g)); show("3b", lambda: f.readinto(b'x' * 131073)); print("3b", f.tell(), f.read())
+    f = gzip.GzipFile(fileobj=io.BytesIO(g)); show("3c", lambda: f.read1('x')); show("3d", lambda: f.peek(None)); print("3cd", f.tell(), f.read())
+    class NoSeek(io.RawIOBase):
+        def __init__(s, d): s.b = io.BytesIO(d)
+        def readable(s): return True
+        def readinto(s, b): return s.b.readinto(b)
+        def seekable(s): return False
+    f = gzip.GzipFile(fileobj=io.BufferedReader(NoSeek(g))); show("5a", lambda: (f.read(4), f.seek(2), f.read(2)))
+    f = gzip.GzipFile(fileobj=io.BytesIO(g)); f.read(2); show("5b", lambda: f.seek(1.0)); print("5b", f.tell())
+    f = gzip.GzipFile(fileobj=io.BytesIO(g)); print("5c", f.read(1), f.seek(4), f.read(), f.seek(0), f.read(3), f.seek(-1, 1), f.read())
+    f = gzip.GzipFile(fileobj=io.BytesIO(g)); show("5d", lambda: f.seek(1, 2))
+
+
+round1_zlib()
+round1_io()
+round1_gzip()

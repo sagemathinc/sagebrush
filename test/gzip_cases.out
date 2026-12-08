@@ -153,3 +153,114 @@ f8 b'' b''
 f9 True 232
 f9 60 540
 f9 EOFError Compressed file ended before the end-of-stream marker was reached
+4 (b'', False, False, b'abc', True)
+10 TypeError 'NoneType' object cannot be interpreted as an integer
+11 c -8 error Bad compression level
+11 o -8 ValueError Invalid initialization option
+11 c 24 error Bad compression level
+11 o 24 ValueError Invalid initialization option
+11 c 8 '1819010300fcff616263024d0127'
+11 o 8 '1819010000ffff00000001'
+11 c -9 '010300fcff616263'
+11 o -9 '010000ffff'
+11 c 25 '1f8b0800000000000403010300fcff616263c241243503000000'
+11 o 25 '1f8b0800000000000403010000ffff0000000000000000'
+11 c 16 error Bad compression level
+11 o 16 ValueError Invalid initialization option
+11 c 32 error Bad compression level
+11 o 32 ValueError Invalid initialization option
+11 c 7 error Bad compression level
+11 o 7 ValueError Invalid initialization option
+12a TypeError 'float' object cannot be interpreted as an integer
+12b TypeError 'NoneType' object cannot be interpreted as an integer
+12c TypeError 'NoneType' object cannot be interpreted as an integer
+12e TypeError compress() takes exactly 1 positional argument (0 given)
+12f TypeError flush() got an unexpected keyword argument 'mode'
+13a error Error -2 while flushing: inconsistent stream state
+13b error Error -2 while flushing: inconsistent stream state
+13c error Error -2 while flushing: inconsistent stream state
+13d 000300fcff616263000000ffff  000000ffff  000100feff64000000ffff 010000ffff03d8018b
+13e 7801000000ffff  010000ffff00000001
+13f  7801 000000ffff
+14 16000 11 23
+14 16379 11 23
+14 16380 11 23
+14 16384 11 23
+14 30000 11 23
+14 32768 11 23
+14 65000 11 23
+14 65530 11 23
+14 65531 11 23
+14 65532 16 28
+14 65535 16 28
+15 True <class 'zlib.Compress'> zlib
+15 set eof AttributeError readonly attribute
+15 set unused_data AttributeError readonly attribute
+15 set needs_input AttributeError readonly attribute
+15 f TypeError 'float' object cannot be interpreted as an integer
+15 n TypeError 'NoneType' object cannot be interpreted as an integer
+15 kw b''
+16a BufferError memoryview: underlying buffer is not C-contiguous
+16b BufferError memoryview: underlying buffer is not C-contiguous
+16c BufferError memoryview: underlying buffer is not C-contiguous
+16d TypeError a bytes-like object is required, not 'str'
+3a TypeError argument should be integer or None, not 'float'
+3a 0 b'abcdef'
+3b TypeError readinto() argument must be read-write bytes-like object, not bytes
+3b 0 b'abcdef'
+9 read b'abc'
+9n read b'abcdef'
+9s read TypeError argument should be integer or None, not 'str'
+9 read1 b'abc'
+9n read1 TypeError 'NoneType' object cannot be interpreted as an integer
+9s read1 TypeError 'str' object cannot be interpreted as an integer
+9 peek b'abcdef'
+9n peek TypeError 'NoneType' object cannot be interpreted as an integer
+9s peek TypeError 'str' object cannot be interpreted as an integer
+9 readinto b'' TypeError readinto() argument must be read-write bytes-like object, not bytes
+9 readinto1 bytes TypeError readinto1() argument must be read-write bytes-like object, not bytes
+9 read -2 ValueError read length must be non-negative or -1
+9 read1 -1 b'abcdef'
+9 peek -5 b''
+7a None
+7b None
+7c None
+7c2 b'ab'
+7c3 b'cdefgh'
+7d None
+8a b'abcdef' [6]
+8b b'ab' b'ab' [5]
+8c b'a' b'bc' b'de' [1, 5, 5]
+8e 9 bytearray(b'abcdefghi') [9, 6, 4]
+8f 3 bytearray(b'abc\x00\x00\x00\x00\x00\x00') [9]
+8g b'abc' b'abc' [4]
+5a UnsupportedOperation File or stream is not seekable.
+5b UnsupportedOperation File or stream is not seekable.
+5c TypeError 'float' object cannot be interpreted as an integer
+5c 2
+5d ValueError invalid whence (3, should be 0, 1 or 2)
+5e ValueError negative seek value -1
+5f 6
+5f 6
+5g b'a' 3 b'd' 2 b'cdef' 6
+8h b'abcde' b'fghijklmn' b'o' [4, 4, 8, 4, 4]
+2c -1 '00000000'
+2w -1 '00000000'
+2c 4294967296 '00000000'
+2w 4294967296 '00000000'
+2c 4294967295 'ffffffff'
+2w 4294967295 'ffffffff'
+2c 0 '00000000'
+2w 0 '00000000'
+3a TypeError argument should be integer or None, not 'float'
+3a 0 b'abcdef'
+3b TypeError readinto() argument must be read-write bytes-like object, not bytes
+3b 0 b'abcdef'
+3c TypeError '<' not supported between instances of 'str' and 'int'
+3d TypeError 'NoneType' object cannot be interpreted as an integer
+3cd 0 b'abcdef'
+5a (b'abcd', 2, b'cd')
+5b TypeError 'float' object cannot be interpreted as an integer
+5b 2
+5c b'a' 4 b'ef' 0 b'abc' 2 b'cdef'
+5d 6

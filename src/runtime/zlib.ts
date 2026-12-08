@@ -779,21 +779,29 @@ newBuiltinModule("zlib", (m) => {
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
   m.compress = builtin(
     (data: any, level: any = -1, wbits: any = 15) =>
-      level === -1 && wbits === 15 ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level ?? -1, wbits ?? 15]),
+      // (bytes with the defaults: the stored stream here; any other argument through _zlib_stream's checks (a str
+      // refused, a non-contiguous buffer BufferError), which make the same stream)
+      level === -1 && wbits === 15 && data instanceof PyBytes ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level, wbits]),
     "compress",
     sig(["data", "level", "wbits"], { posonly: 1 }),
   );
   m.compressobj = builtin(
     (level: any = -1, method: any = 8, wbits: any = 15, memLevel: any = 8, strategy: any = 0, zdict: any = undefined) =>
-      stream("compressobj", zdict === undefined ? [level ?? -1, method ?? 8, wbits ?? 15, memLevel ?? 8, strategy ?? 0] : [level ?? -1, method ?? 8, wbits ?? 15, memLevel ?? 8, strategy ?? 0, zdict]),
+      stream("compressobj", zdict === undefined ? [level, method, wbits, memLevel, strategy] : [level, method, wbits, memLevel, strategy, zdict]),
     "compressobj",
     sig(["level", "method", "wbits", "memLevel", "strategy", "zdict"]),
   );
-  m._ZlibDecompressor = builtin(
-    (wbits: any = 15, zdict: any = undefined) => stream("_ZlibDecompressor", zdict === undefined ? [wbits ?? 15] : [wbits ?? 15, zdict]),
-    "_ZlibDecompressor",
-    sig(["wbits", "zdict"]),
-  );
+  // (the class itself, lib/_zlib_stream.py's, read on first use and then kept, as os.supports_follow_symlinks is)
+  Object.defineProperty(m, "_ZlibDecompressor", {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const value = getattr(importModule("_zlib_stream"), "_ZlibDecompressor");
+      Object.defineProperty(m, "_ZlibDecompressor", { value, writable: true, enumerable: true, configurable: true });
+      return value;
+    },
+    set: (value: any) => Object.defineProperty(m, "_ZlibDecompressor", { value, writable: true, enumerable: true, configurable: true }),
+  });
   // (Sagebrush's: one gzip member and the offset after it, for readers of
   // multi-member files, which zlib.decompress stops after the first of)
   fn("_gzip_member", (data: any, start: any = 0) => {
