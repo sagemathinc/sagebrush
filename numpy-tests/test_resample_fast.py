@@ -66,3 +66,16 @@ with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
     z[0] = float64(3 + 4j)
 print(z.tolist(), [type(c.message).__name__ for c in caught])
+# (each fast path's edges: randint's exclusive high, drawn at a small high; a strided and a negative float store;
+# a uint64 index; medians past the size the fast path takes, and with a zero in the middle)
+rs = np.random.RandomState(5)
+print(rs.randint(0, 2, 30).tolist(), rs.randint(0, 1, 5).tolist(), rs.randint(7, 8, 3).tolist())
+s = np.zeros(6)
+s[::2][1] = 2.5
+s[-1] = 4.0
+s[::-2][0] = 1.5
+print(s.tolist())
+show(lambda: np.arange(5.)[np.array([4, 0], dtype=np.uint64)])
+show(lambda: np.median(np.arange(1025.)))
+show(lambda: np.median(np.array([-1.0, -0.0, 0.0, 3.0])))
+show(lambda: np.median(np.array([-0.0, 2.0, -1.0])))
