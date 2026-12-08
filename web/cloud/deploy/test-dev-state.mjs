@@ -320,6 +320,36 @@ test("verify: the site is read again until it serves the artifact (a new version
   const c3 = clock();
   await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: V2 }, cf: w.cf, fetchImpl: lagging(1000), waitMs: 90000, pollMs: 5000, now: c3.now, sleep: c3.sleep }), /isn't this run's own/);
   assert.equal(c3.slept(), 0);
+  // (... and makes no site or secret request at all)
+  let calls = 0;
+  const counting = { activeVersion: () => w.cf.activeVersion(), secretNames: () => { calls++; return w.cf.secretNames(); } };
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: V2 }, cf: counting, fetchImpl: async () => { calls++; throw new Error("read"); }, now: clock().now, sleep: clock().sleep }), /isn't this run's own/);
+  assert.equal(calls, 0);
+  // (another version goes live while the site is read, serving the same artifact: refused, the live version is read again)
+  const w2 = fakeCf();
+  w2.deploy(V1, MSG);
+  let n2 = 0;
+  const site2 = fakeSite({ [V1]: SITES[V0], [V2]: SITES[V1] }, w2.state);
+  const swap = async (url) => { if (new URL(String(url)).pathname === "/api/client-floor" && ++n2 === 2) w2.deploy(V2); return site2(url); };
+  const c4 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w2.cf, fetchImpl: swap, now: c4.now, sleep: c4.sleep }), /live version 2{8}-.*isn't this run's own.*changed while the site was read/);
+  // (each site read takes 1 s: no read starts past waitMs, so the refusal comes by 90 s)
+  const slow = (() => { let t = 0; return { now: () => t, sleep: async (ms) => { t += ms; }, tick: () => t }; })();
+  const lag = lagging(1000);
+  const slowSite = async (url) => { if (new URL(String(url)).pathname === "/api/client-floor") slow.sleep(1000); return lag(url); };
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: slowSite, now: slow.now, sleep: slow.sleep }), /still so after \d+ s/);
+  assert.ok(slow.tick() <= 90000, `refused at ${slow.tick()} ms`);
+  // (a clock stepping backward never extends the wait: at most waitMs/pollMs further reads)
+  let back = 0, rd = 0;
+  const lag2 = lagging(1000);
+  const counted = async (url) => { if (new URL(String(url)).pathname === "/api/client-floor") rd++; return lag2(url); };
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: counted, now: () => back, sleep: async (ms) => { back += ms; if (back === 30000) back = -30000; } }), /still so after/);
+  assert.equal(rd, 19);
+  // (the site failing and the secret-name lookup failing: both reported)
+  const failing = { activeVersion: () => w.cf.activeVersion(), secretNames: async () => { throw new Error("secrets timed out"); } };
+  const down = async () => new Response("busy", { status: 503 });
+  const c5 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: failing, fetchImpl: down, now: c5.now, sleep: c5.sleep }), (e) => /503/.test(e.message) && /still so after 90 s/.test(e.message) && /secret names can't be read: secrets timed out/.test(e.message));
   // (the default wait and poll, as the job runs it)
   assert.deepEqual([VERIFY_WAIT_MS, VERIFY_POLL_MS], [90000, 5000]);
 });

@@ -213,14 +213,16 @@ export async function after({ priorState, cf, message, deployLog }) {
 }
 
 /** The live version is this run's own; it serves the artifact's release, exactly its stamp once main's Worker routes it, and exactly the declared secret names. */
-// (the site is read again every pollMs, up to waitMs, while it doesn't serve the artifact yet: a new version takes a
-//  while to answer everywhere, and run 48107371145 read the old stamp 12 s after its own version went live, so it rolled
-//  back a good deploy, Dec 8 2026.  Cloudflare's own answers, the live version and the secret names, are read once)
+// (the site is read again every pollMs while it doesn't serve the artifact yet, and no read starts past waitMs: a new
+//  version takes a while to answer everywhere, and run 48107371145 read the old stamp 12 s after its own version went
+//  live, so it rolled back a good deploy, Dec 8 2026.  A known ownership mismatch refuses at once; the live version is
+//  read again after the site reads, so another version going live meanwhile refuses; every failure is reported)
 export const VERIFY_WAIT_MS = 90000, VERIFY_POLL_MS = 5000;
-export async function verify({ decision, release, stamp, afterState, cf, fetchImpl, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now }) {
+export async function verify({ decision, release, stamp, afterState, cf, fetchImpl, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
   const why = [];
+  const notOurs = (v) => `the live version ${v} isn't this run's own (${afterState?.ours ?? "none identified"})`;
   const live = await cf.activeVersion();
-  if (!afterState?.ours || live !== afterState.ours) why.push(`the live version ${live} isn't this run's own (${afterState?.ours ?? "none identified"})`);
+  if (!afterState?.ours || live !== afterState.ours) throw new Error(notOurs(live));
   const route = decision.deploy.versionRoute === true;
   const site = async () => {
     try {
@@ -233,16 +235,27 @@ export async function verify({ decision, release, stamp, afterState, cf, fetchIm
       return { s: null, bad: [e.message] };
     }
   };
-  const t0 = now();
-  let r = await site();
-  while (r.bad.length && !why.length && now() - t0 < waitMs) {
+  // (a monotonic clock by default; at most waitMs/pollMs further reads whatever the clock says)
+  // (a further read starts only when it should end by waitMs, at the last read's duration)
+  const t0 = now(), waited = () => Math.max(0, now() - t0);
+  let r = await site(), reads = 1, took = waited();
+  while (r.bad.length && reads <= Math.floor(waitMs / pollMs) && waited() + pollMs + took <= waitMs) {
     await sleep(pollMs);
+    reads++;
+    const t = now();
     r = await site();
+    took = Math.max(0, now() - t);
   }
-  if (r.bad.length) why.push(...r.bad, ...(why.length ? [] : [`(still so after ${Math.round((now() - t0) / 1000)} s)`]));
+  if (r.bad.length) why.push(...r.bad, `(still so after ${Math.round(waited() / 1000)} s, ${reads} site reads)`);
+  try {
+    const again = await cf.activeVersion();
+    if (again !== afterState.ours) why.push(`${notOurs(again)}: it changed while the site was read`);
+  } catch (e) { why.push(`the live version can't be read again: ${e.message}`); }
   const s = r.s ?? { served: null, stamp: null };
-  const names = await cf.secretNames();
-  if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the ${DEV_SECRETS.length} declared (${names.length} names; values never read)`);
+  try {
+    const names = await cf.secretNames();
+    if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the ${DEV_SECRETS.length} declared (${names.length} names; values never read)`);
+  } catch (e) { why.push(`the secret names can't be read: ${e.message}`); }
   if (why.length) throw new Error(why.join("; "));
   return { served: s.served, stamp: s.stamp };
 }
