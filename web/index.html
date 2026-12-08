@@ -6257,7 +6257,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       for (const el of document.querySelectorAll("main, #nbname, #saved")) el.style.display = "none";
       $("#cells").replaceChildren();
       // (the model emptied holding the navigation lease (a read still attaching finishes first, discarded), then reload)
-      void dropEntryNotebook().finally(() => { historyQueue = []; location.reload(); });
+      // (the reload waits for that, 5 s at most: a lease holder that never settles never keeps the page from reloading)
+      void Promise.race([dropEntryNotebook(), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
