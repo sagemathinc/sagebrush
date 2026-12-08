@@ -367,3 +367,19 @@ test("the dump tells NaN, the infinities and -0 apart", () => {
   const out = print(b.fn);
   for (const s of ["const NaN", "const Infinity", "const -Infinity", "const -0(", "const 0("]) assert.ok(out.includes(s), out);
 });
+
+test("pow: np.power of Python floats is np.float64, np.float64 ** np.int64 is np.float64, int ** a non-negative BigInt constant is an int (Codex review of #6544, round 2)", () => {
+  const powOf = (a: any, e: any, flavor: string, constExp?: unknown) => {
+    const b = new Builder("f", "python", constExp === undefined ? [{ name: "a", ty: a }, { name: "e", ty: e }] : [{ name: "a", ty: a }]);
+    const ex = constExp === undefined ? b.fn.params[1] : b.const(constExp, PY_INT);
+    const r = b.emit("pow", [b.fn.params[0], ex], { flavor, deopt: "complex or raises" });
+    b.ret(r);
+    infer(b.fn, PYTHON);
+    return tyKey(r.ty!);
+  };
+  assert.equal(powOf(PY_FLOAT, PY_FLOAT, "np"), "f64:np");
+  assert.equal(powOf(NP_FLOAT, NP_INT, "py"), "f64:np");
+  assert.equal(powOf(PY_INT, null, "py", 10n ** 20n), "int:py");
+  // (np.power(2, -1) raises: Python ints under NumPy's flavour are np.int64, refused as np.int64 ** is)
+  assert.throws(() => powOf(PY_INT, null, "np", 2), Refusal);
+});
