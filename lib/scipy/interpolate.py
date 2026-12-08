@@ -103,7 +103,12 @@ class _Interpolator1D:
         yi = np.asarray(yi)
         # (axis 0 already first: moveaxis's identity view, which reshape below makes a view of the same base anyway)
         if not (self._y_axis == 0 and type(self._y_axis) is int and yi.ndim > 0):
-            yi = np.moveaxis(yi, self._y_axis, 0)
+            # (a 2-D y with its last axis to the front: moveaxis's view is the transpose, made directly: a solver's
+            # history (2, N), rebuilt every step)
+            if yi.ndim == 2 and type(self._y_axis) is int and self._y_axis in (1, -1):
+                yi = yi.T
+            else:
+                yi = np.moveaxis(yi, self._y_axis, 0)
         if check and yi.shape[1:] != self._y_extra_shape:
             ok_shape = (f"{self._y_extra_shape[-self._y_axis:]!r} + (N,) + "
                         f"{self._y_extra_shape[:-self._y_axis]!r}")

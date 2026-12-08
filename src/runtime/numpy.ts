@@ -375,6 +375,20 @@ function arrayTooBig(shape: readonly (number | bigint)[], itemsize: number): voi
 export function admitArray(shape: readonly (number | bigint)[], dt: DType, scratch = 0): void {
   // (NumPy's limit of 64 dimensions first, before any storage is asked for; then its dimensions' loop, arrayTooBig)
   if (shape.length > MAX_DIMS) tooManyDims(shape.length);
+  // (the common case in plain numbers, exactly: every dimension a non-negative integer whose nonzero ones' product
+  // in bytes, and the elements' with the scratch, stay below 2**53, within the limits; anything else, its message
+  // included, is the exact BigInt path below)
+  let nz = 1, cnt = 1, plain = true;
+  for (const d of shape) {
+    if (typeof d !== "number" || !Number.isInteger(d) || d < 0) {
+      plain = false;
+      break;
+    }
+    if (d) nz *= d;
+    cnt *= d;
+  }
+  if (plain && nz * dt.itemsize < 2 ** 53 && cnt * dt.itemsize + scratch < 2 ** 53 && cnt <= ARRAY_LIMITS.elements
+    && cnt * dt.itemsize + scratch <= ARRAY_LIMITS.bytes) return;
   arrayTooBig(shape, dt.itemsize);
   let n = 1n;
   for (const d of shape) n *= typeof d === "bigint" ? d : BigInt(d);
@@ -824,6 +838,25 @@ function assign(out: NDArray, src: NDArray) {
   }
   const sb = bstrides(src, out.shape);
   const od = out.data, sd = src.data;
+  // (a float array into one of its dtype, in one or two dimensions, any strides (a transposed one's copy): the
+  // general loop's element-for-element copy, without its call per element)
+  if (src.dt === out.dt && out.dt.kind === "f" && !out.dt.cplx && sd.constructor === od.constructor && out.shape.length <= 2) {
+    const os = out.strides, nd = out.shape.length;
+    // (nothing to copy: no walk along a long dimension beside an empty one)
+    if (out.shape.includes(0)) return;
+    if (nd === 1) {
+      for (let i = 0, p = out.offset, q = src.offset; i < out.shape[0]; i++, p += os[0], q += sb[0]) od[p] = sd[q];
+      return;
+    }
+    if (nd === 2) {
+      const [n0, n1] = out.shape;
+      for (let i = 0; i < n0; i++) {
+        let p = out.offset + i * os[0], q = src.offset + i * sb[0];
+        for (let j = 0; j < n1; j++, p += os[1], q += sb[1]) od[p] = sd[q];
+      }
+      return;
+    }
+  }
   if (out.dt.cplx) {
     if (src.dt.cplx) loop2(out.shape, out.strides, out.offset, sb, src.offset, (p, q) => ((od[2 * p] = sd[2 * q]), (od[2 * p + 1] = sd[2 * q + 1])));
     else loop2(out.shape, out.strides, out.offset, sb, src.offset, (p, q) => ((od[2 * p] = sd[q]), (od[2 * p + 1] = 0)));
@@ -7180,6 +7213,36 @@ function concat(arrs: NDArray[], axis: number): NDArray {
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = empty(shape, dt);
+  // (every input of the result's dtype and in C order: the result is each input's block along the axis, in turn,
+  // for each index before the axis, copied whole; the same values the general copy below gives, a solver's history
+  // grown by np.hstack every step among them)
+  // (not bools, whose stored bytes the general copy makes 0 and 1; an empty result, nothing to walk)
+  if (arrs.every((a) => a.dt === dt && !dt.cplx && dt.kind !== "b" && a.data.constructor === out.data.constructor && a.isC())) {
+    if (shape.includes(0)) return out;
+    let inner = 1;
+    for (let d = ax + 1; d < shape.length; d++) inner *= shape[d];
+    let outer = 1;
+    for (let d = 0; d < ax; d++) outer *= shape[d];
+    const od = out.data as any;
+    // (float32's short blocks by their bits: a float32 read as a number would quiet a signaling NaN, which set()
+    // and NumPy copy as they are)
+    const bits = (d: any): any => (d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d);
+    const odBits = bits(od), adBits = arrs.map((a) => bits(a.data));
+    let dst = 0;
+    for (let o = 0; o < outer; o++)
+      for (let j = 0; j < arrs.length; j++) {
+        const a = arrs[j];
+        const chunk = a.shape[ax] * inner, from = a.offset + o * chunk;
+        // (a short block element by element: a typed-array view per block costs more than its copy)
+        if (chunk >= 32) od.set((a.data as any).subarray(from, from + chunk), dst);
+        else {
+          const ad = adBits[j];
+          for (let k = 0; k < chunk; k++) odBits[dst + k] = ad[from + k];
+        }
+        dst += chunk;
+      }
+    return out;
+  }
   let at = 0;
   for (const a of arrs) {
     const key = out.shape.map((_, d) => (d === ax ? new O.PySlice(at, at + a.shape[ax], null) : new O.PySlice(null, null, null)));

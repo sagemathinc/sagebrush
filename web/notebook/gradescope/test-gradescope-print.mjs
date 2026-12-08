@@ -99,6 +99,13 @@ const resume = () => ev(`(async () => { window.__gsResume?.(); await new Promise
 try {
   await send("Page.navigate", { url });
   ok(await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000), "the notebook page is ready");
+  // (PDF for Gradescope… works offline the first time: its chunk is among what the service worker keeps as it installs,
+  // so it is in the worker's cache once the worker controls the page, before the page has ever loaded it)
+  {
+    const controlled = await until("navigator.serviceWorker?.controller != null", 30000) || (await send("Page.reload"), await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000), await until("navigator.serviceWorker?.controller != null", 30000));
+    const kept = await ev(`(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match("sagebrush-gradescope.js")) return true; return false; })()`);
+    ok(controlled && kept, `PDF for Gradescope…'s chunk is kept for offline use as the service worker installs (controlled ${controlled}, kept ${kept})`);
+  }
 
   // the File menu: Gradescope template… under Download on any notebook; PDF for Gradescope… only on a notebook with a
   // template in its metadata
@@ -384,6 +391,55 @@ try {
   ok((await saved()) === "null", "Remove outline takes it out of the notebook's metadata");
   ok((await fileItems()).gradescope === "hidden", "...and PDF for Gradescope… out of the File menu");
   await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+
+  // reopened while a write is under way, read as the exercises start being measured (in the same task as the opening,
+  // before any measuring finishes): Saving…, both buttons held from the start
+  {
+    await load(notebook({}));
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsSavedP = nb.saved; nb.saved = () => new Promise((r) => { window.__gsWriteDone = r; }); return 1; })()`);
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000);
+    await click("Save outline");
+    await until(`/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 5000);
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    const during = await ev(`(async () => {
+      const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
+      void m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0" });
+      const d = document.querySelector("dialog.gs-tpl");
+      const b = (t) => [...d.querySelectorAll("button")].find((x) => x.textContent === t);
+      return { measuring: /Measuring/.test(d.textContent), saving: /Saving…/.test(d.textContent), save: b("Save outline").disabled, remove: b("Remove outline").disabled };
+    })()`);
+    ok(during?.measuring && during.saving && during.save && during.remove, `reopened while a write is under way, as the exercises are measured: Saving…, both buttons held (${JSON.stringify(during)})`);
+    await ev(`(() => { window.__gsWriteDone?.(); sagebrush.notebook.saved = window.__gsSavedP; return 1; })()`);
+    await until(`!/Saving…|Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+  }
+
+  // a write that settles while the reopened template is still measuring the exercises (an image in one not yet
+  // decoded): Saved or why not shown then, Remove outline free again, not only once the exercises are measured
+  {
+    const pic = notebook(outline([1, 3, 1]));
+    pic.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await load(pic);
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const removeHeld = `[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline").disabled`;
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsSavedM = nb.saved; nb.saved = () => new Promise((_, no) => { window.__gsFailM = no; }); return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    await click("Save outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    const held = await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000) && (await ev(`/Saving…/.test(${tpl}.innerText) && ${removeHeld}`));
+    await ev(`(window.__gsFailM(new Error("the write timed out")), 1)`);
+    const mid = await until(`/Measuring/.test(${tpl}.innerText) && /Not saved: the write timed out/.test(${tpl}.innerText) && !${removeHeld}`, 5000);
+    ok(held && mid, `a write that fails while the reopened template still measures says so then, Remove outline free again: ${(await ev(`${tpl}.innerText`)).replace(/\s+/g, " ").slice(0, 200)}`);
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    ok(await until(`!/Measuring/.test(${tpl}.innerText)`, 20000) && /Not saved: the write timed out/.test(await ev(`${tpl}.innerText`)), "...and still once the exercises are measured");
+    await ev(`(() => { sagebrush.notebook.saved = window.__gsSavedM; return 1; })()`);
+    await ev(`${tpl}?.remove()`);
+  }
 
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {

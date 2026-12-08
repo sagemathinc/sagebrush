@@ -306,3 +306,21 @@ for h in (f, g):
 `], { encoding: "utf8", timeout: 60_000 });
   assert.equal(out, "MemoryError\nMemoryError\n");
 });
+
+test("interp1d on 2-d data along its last axis: the result, its shape and its strides are the transpose of the first axis's", () => {
+  // (_reshape_yi takes yi.T there, not np.moveaxis: the same view)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+x = np.linspace(0.0, 1.0, 7)
+y = np.vstack([x * x, 1.0 - 3.0 * x, x ** 3 / 7.0])
+xi = np.array([[0.05, 0.5], [1.2, -0.1]])
+for ax in (-1, 1):
+    a = interp1d(x, y, axis=ax, fill_value="extrapolate")(xi)
+    b = np.moveaxis(interp1d(x, y.T, axis=0, fill_value="extrapolate")(xi), -1, 0)
+    print(a.shape, a.tolist() == b.tolist(), a.flags.c_contiguous == b.flags.c_contiguous)
+    s = interp1d(x, y, axis=ax)(0.3)
+    print(s.shape, s.tolist() == interp1d(x, y.T, axis=0)(0.3).tolist())
+`);
+  assert.equal(out, "(3, 2, 2) True True\n(3,) True\n(3, 2, 2) True True\n(3,) True\n");
+});
