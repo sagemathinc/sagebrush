@@ -97,6 +97,27 @@ test("prior: the baseline's version, served n and stamp (core and n) pass; anyth
   await assert.rejects(prior({ decision: { deploy: {} }, cf: w.cf, fetchImpl }), /no baseline/);
 });
 
+test("prior, ack_version (this run's decision.deploy.ack_version): the exact live id stands in for the baseline's only while DEV serves the baseline's n and stamp", async () => {
+  const w = fakeCf();
+  const fetchImpl = fakeSite(SITES, w.state);
+  // (the baseline recorded V2; a person set a secret by hand, so V0, the same code, is live)
+  const stale = { worker_version: V2 };
+  await assert.rejects(prior({ decision: decision(stale), cf: w.cf, fetchImpl }), /version .*, the baseline's/, "without the ack: refused as before");
+  const ok = await prior({ decision: decision(stale, { ack_version: V0 }), cf: w.cf, fetchImpl });
+  assert.deepEqual(ok, { version: V0, served: 37, stamp: STAMP0, acked_version: V0 });
+  // (1) exact only, compared with the live id
+  for (const bad of [V0.slice(0, 8), V0.replace(/0$/, "A"), `${V0} `, "*"]) await assert.rejects(prior({ decision: decision(stale, { ack_version: bad }), cf: w.cf, fetchImpl }), /ack_version isn't a full version id/, bad);
+  await assert.rejects(prior({ decision: decision(stale, { ack_version: V1 }), cf: w.cf, fetchImpl }), new RegExp(`ack_version ${V1} isn't the live version ${V0}`));
+  // (2) served n, stamp core and stamp n must all be the baseline's
+  await assert.rejects(prior({ decision: decision({ ...stale, n: 36 }, { ack_version: V0 }), cf: w.cf, fetchImpl }), /served n37, the baseline's n36/);
+  await assert.rejects(prior({ decision: decision({ ...stale, core: CORE1 }, { ack_version: V0 }), cf: w.cf, fetchImpl }), /stamp core/);
+  await assert.rejects(prior({ decision: decision(stale, { ack_version: V0 }), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], body: { core: CORE0, n: 99, built: T0 } } }, w.state) }), /stamp n99/);
+  await assert.rejects(prior({ decision: decision({ ...stale, stamp: false }, { ack_version: V0 }), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], stamp: false } }, w.state) }), /ack_version needs DEV's stamp/);
+  await assert.rejects(prior({ decision: decision({ ...stale, n: null }, { ack_version: V0 }), cf: w.cf, fetchImpl }), /ack_version needs the baseline's n/);
+  // (an ack of the baseline's own live id: nothing to stand in for, and the same checks pass)
+  assert.equal((await prior({ decision: decision({}, { ack_version: V0 }), cf: w.cf, fetchImpl })).acked_version, V0);
+});
+
 test("prior, adopt_run (this run's decision.deploy.adoption): the live version is the adopted run's own, serving its n and a stamp with its core; else refused", async () => {
   // (plan.mjs adoptionFor's facts; the baseline stays the real one, here V0's, which the adoption check never consults)
   const AD = { run_id: "77", run_attempt: "1", message: MSG, cloud: "1".repeat(40), core: CORE1, outcome: "rollback failed", n: 38, version: V1, version_from: "log" };

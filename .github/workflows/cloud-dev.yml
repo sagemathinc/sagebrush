@@ -30,6 +30,10 @@
 #     landed and its automatic rollback failed: only the prior-state check changes, to need the live version to be
 #     positively that run's own deploy (from the workflow's own records and job log); every gate keeps the real
 #     baseline (gates.mjs adoptionOf, plan.mjs adoptionFor, dev-state.mjs prior).
+#   ack_version (deploy only): the live site Worker version id, exact, after a person changed only its secrets or
+#     config by hand (setting a secret makes a new version with the same code): the prior-state check then accepts that
+#     one id instead of the baseline's, only while DEV still serves the baseline's n, stamp core and stamp n; for this
+#     run only; the deploy that follows is the new baseline (gates.mjs, dev-state.mjs prior).
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
 # DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
 # by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
@@ -70,6 +74,10 @@ on:
         default: false
       adopt_run:
         description: "deploy only, with resume: the run id whose own deploy is live after its rollback failed; the prior-state check then needs the live version to be positively that run's (every gate keeps the real baseline)"
+        type: string
+        default: ""
+      ack_version:
+        description: "deploy only: the live site Worker version id (full uuid) a person vouches for after changing only its secrets or config by hand; accepted only if DEV still serves the baseline's n and stamp, for this run only"
         type: string
         default: ""
       tick:
@@ -122,6 +130,7 @@ jobs:
           RESUME: ${{ inputs.resume }}
           MODE: ${{ inputs.mode }}
           ADOPT_RUN: ${{ inputs.adopt_run }}
+          ACK_VERSION: ${{ inputs.ack_version }}
         run: |
           CHECKOUT_HEAD=$(git rev-parse HEAD) node web/cloud/auto-dev/plan.mjs . > "$RUNNER_TEMP/decision.json"
           cat "$RUNNER_TEMP/decision.json"

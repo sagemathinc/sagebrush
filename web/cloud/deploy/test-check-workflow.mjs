@@ -39,7 +39,7 @@ test("an action by tag, a checkout keeping credentials, a cache: refused", () =>
   refuses(once('          bun-version: "1.4.4"\n', '          bun-version: "1.4.4"\n          cache: true\n'), /a cache/);
 });
 test("a secret in another job, in a job's env, or in a script: refused", () => {
-  refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n        run: |\n          CHECKOUT_HEAD=", "          ADOPT_RUN: ${{ inputs.adopt_run }}\n          X: ${{ secrets.BUMP_APP_KEY }}\n        run: |\n          CHECKOUT_HEAD="), /secret BUMP_APP_KEY in job plan/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n        run: |\n          CHECKOUT_HEAD=", "          ACK_VERSION: ${{ inputs.ack_version }}\n          X: ${{ secrets.BUMP_APP_KEY }}\n        run: |\n          CHECKOUT_HEAD="), /secret BUMP_APP_KEY in job plan/);
   refuses(once("    timeout-minutes: 40\n    environment: dev\n", "    timeout-minutes: 40\n    environment: dev\n    env:\n      T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n"), /isn't a step's env entry/);
   refuses(once("          umask 077\n          S=$(mktemp", "          umask 077\n          echo ${{ secrets.SESSION_KEY }}\n          S=$(mktemp"), /secret inside a run: script/);
 });
@@ -336,6 +336,11 @@ test("adopt_run: only plan's decision gets it, as ADOPT_RUN with MODE beside it;
   assert.match(real, /\n      adopt_run:\n        description: "deploy only, with resume: [^"\n]+"\n        type: string\n        default: ""\n/);
   refuses(once("          MODE: ${{ inputs.mode }}\n", ""), /adopt_run doesn't reach exactly plan's decision step/);
   refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", ""), /adopt_run doesn't reach exactly plan's decision step/);
+  // (ack_version: one env entry of plan's decision step, nowhere else: removed, defaulted, duplicated or moved, refused)
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", ""), /ack_version doesn't reach exactly plan's decision step/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version || '*' }}\n"), /ack_version doesn't reach exactly plan's decision step/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version }}\n          ACK_VERSION2: ${{ inputs.ack_version }}\n"), /ack_version doesn't reach exactly plan's decision step/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "").replace("      - id: out\n        run: ", "      - id: out\n        env:\n          ACK_VERSION: ${{ inputs.ack_version }}\n        run: "), /ack_version doesn't reach exactly plan's decision step/);
   refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", "          ADOPT_RUN: ${{ inputs.adopt_run || '1' }}\n"), /adopt_run doesn't reach exactly plan's decision step/);
   // (in the deploy job too, beside its message: refused)
   const env = "\n      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}\n";

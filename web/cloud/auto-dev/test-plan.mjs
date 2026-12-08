@@ -466,6 +466,8 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
   // (the inputs, from the environment: a schedule event's are empty)
   assert.deepEqual([inputsFrom({ EVENT: "workflow_dispatch", MODE: "deploy", ADOPT_RUN: ` ${RUN} ` }).adoptRun, inputsFrom({ MODE: "deploy" }).mode], [RUN, "deploy"]);
   assert.deepEqual([inputsFrom({ EVENT: "schedule", MODE: "", ADOPT_RUN: "" }).adoptRun, inputsFrom({}).mode], [null, null]);
+  // (ack_version, from ACK_VERSION: trimmed; empty is none, as a schedule event's always is)
+  assert.deepEqual([inputsFrom({ ACK_VERSION: " 7c023c7d-3944-499c-95b5-398637d088a3 " }).ackVersion, inputsFrom({ ACK_VERSION: "" }).ackVersion, inputsFrom({}).ackVersion], ["7c023c7d-3944-499c-95b5-398637d088a3", null, null]);
 });
 
 test("plan: decides only for the commit its scripts came from", async () => {

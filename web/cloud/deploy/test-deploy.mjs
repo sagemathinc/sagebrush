@@ -494,6 +494,24 @@ const go = (o = {}) => decideDeploy({ main: M, n: 70, history: { ok: true }, ci:
 test("gates: a new green main over the seed deploys", () => {
   assert.equal(go().action, "deploy");
 });
+test("gates: ack_version only on a person's dispatch in mode deploy, one exact full version id, never with adopt_run", () => {
+  const V = "7c023c7d-3944-499c-95b5-398637d088a3";
+  const person = { event: "workflow_dispatch", mode: "deploy" };
+  assert.equal(go({ ...person, ackVersion: V }).action, "deploy");
+  for (const o of [{ event: "schedule", mode: null }, { event: "workflow_dispatch", mode: "plan-only" }, { event: "workflow_dispatch", mode: "build-only" }]) {
+    const r = go({ ...o, ackVersion: V });
+    assert.equal(r.action, "stop", JSON.stringify(o));
+    assert.match(r.reason, /ack_version is only for a person's dispatch in mode deploy/);
+  }
+  // (exact only: a prefix, an upper-case id, a pattern, padding or another shape is refused)
+  for (const bad of [V.slice(0, 8), V.toUpperCase(), "*", `${V} `, `${V}x`, "7c023c7d39444499c95b5398637d088a3", ""]) {
+    const r = go({ ...person, ackVersion: bad });
+    assert.equal(r.action, "stop", JSON.stringify(bad));
+    assert.match(r.reason, /ack_version isn't a full version id/);
+  }
+  assert.match(go({ ...person, resume: true, ackVersion: V, adoption: { n: 70, version: V, cloud: M, migrations_applied: [] } }).reason, /ack_version and adopt_run together/);
+  assert.equal(go({ ...person, ackVersion: null }).action, "deploy");
+});
 test("gates: CI not green, or M already handled (deployed or stopped), skips", () => {
   assert.equal(go({ ci: { green: false, reason: "in progress" } }).action, "skip");
   assert.equal(go({ records: [{ ...seed, cloud: M, seed: false }] }).action, "skip");
