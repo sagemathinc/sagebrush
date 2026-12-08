@@ -189,7 +189,13 @@ export async function openSession(o) {
       if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
       let r;
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
-        if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
+        // (the kill switch is the service's, not a session's: it pauses renewing whichever token heard it)
+        if (e.reason === "SAGEBRUSH_OFF") { pausedUntil = now() + KILL_SWITCH_RETRY_MS; throw e; }
+        // (so is a rate limit: its retry delay holds whichever token was refused, so it isn't superseded)
+        if (e.code === "RATE_LIMITED") throw e;
+        // (any other refusal for an older generation's token says nothing about the current session: superseded, never
+        //  a lapse)
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
         throw e;
       }
       if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
@@ -204,7 +210,9 @@ export async function openSession(o) {
     if (signedOut || lapsed) return;
     const g = gen;
     try { await refresh(); } catch (e) {
-      if (e.superseded || !live(g) || lapsed) return;
+      if (!live(g) || lapsed) return;
+      // (the timer's renew joined one begun under an older generation: renew again at once, for the current session)
+      if (e.superseded) { if (timer) clearTimer(timer); timer = setTimer(renewNow, 0); return; } // (one schedule, not two)
       if (needsPerson(e)) return lapse(e.reason);
       // (no answer, rate-limited, moving or switched off: try again later)
       const wait = e.retryMs ?? RENEW_RETRY_MS[Math.min(retry++, RENEW_RETRY_MS.length - 1)];
@@ -232,7 +240,15 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        await refresh();
+        if (over) throw fault("OFFLINE", "past the call's deadline"); // (nor after the deadline)
+        // (a renew begun before a re-auth and joined here is superseded: renew again, for the current session, once;
+        //  not when the session has lapsed meanwhile, and not past the deadline)
+        try { await refresh(); } catch (r) {
+          if (!r.superseded || !live(g)) throw r;
+          if (lapsed) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
+          if (over) throw fault("OFFLINE", "past the call's deadline");
+          await refresh();
+        }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (over) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
