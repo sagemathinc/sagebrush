@@ -10,7 +10,9 @@
 //   node scripts/core-api-stamp.mjs --pr-check    on every pull request and queue group (its merge commit checked
 //                                                 out): core-api-surface.json and CORE_API_LEVEL are the base's, or
 //                                                 the change is exactly a stamp's (the two files, the one level line,
-//                                                 the base's level + 1), whatever its branch; the checks job then
+//                                                 the base's level + 1), whatever its branch, or it is a master sync
+//                                                 (masterSync: new master history, and both files byte-identical to
+//                                                 master's at the merge base); the checks job then
 //                                                 recomputes such a surface on its own build (core-api-surface.mjs
 //                                                 --verify-stamp), so nothing rests on who pushed core-api/auto
 //
@@ -49,20 +51,57 @@ export const fromDir = (root, dir) => () => {
   return `the stamp from ${dir}`;
 };
 
-// A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than
-// exactly as a stamp does.
-export function prProblems(git) {
-  const blob = (rev, f) => {
+const blobOf = (git) => (rev, f) => {
+  try {
+    return git(["rev-parse", `${rev}:${f}`]);
+  } catch {
+    return null;
+  }
+};
+
+// Whether HEAD only carries master's own Core API record into a track: a master sync (rlead's case, #6198, Dec 8 2026).
+// True only when HEAD isn't itself in master's history, brings new master history (its merge base with master is a
+// strict descendant of its first parent's), both files, the whole of src/pkgset.ts with core-api-surface.json, are
+// byte-identical to master's at HEAD's merge base, and the first parent's two files were master's at its own merge base
+// (the track never recorded levels of its own).  So a rollback that brings nothing new from master (Codex #6215 r1, 2) and a pkgset.ts change
+// beyond master's, CORE_API's major included (3), are no sync.  A missing master ref or an unreadable merge base (a
+// shallow checkout) is no sync: fail closed.  (masterRef: "origin/master" in CI)
+export function masterSync(git, masterRef = "origin/master") {
+  const blob = blobOf(git);
+  const mb = (rev) => {
     try {
-      return git(["rev-parse", `${rev}:${f}`]);
+      return git(["merge-base", rev, masterRef]);
     } catch {
       return null;
     }
   };
+  const head = mb("HEAD"), base = mb("HEAD^1");
+  if (!head || !base || head === base) return false;
+  // (HEAD already in master's history, a push to master: its stamp is master's own and is recomputed, never a sync;
+  //  Codex #6215 final round, 2)
+  let self = null;
+  try { self = git(["rev-parse", "HEAD"]); } catch { return false; }
+  if (head === self) return false;
+  try {
+    git(["merge-base", "--is-ancestor", base, head]);
+  } catch {
+    return false;
+  }
+  // (the first parent carried only master's record too, its files master's at its own merge base: a track that
+  //  recorded levels of its own is never rolled back to master's by a sync; Codex #6215 final round, 1)
+  return FILES.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f) && blob(base, f) === blob("HEAD^1", f));
+}
+
+// A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than
+// exactly as a stamp does, or as a master sync carries it (masterSync; core-api-surface.mjs --verify-stamp passes the
+// same sync, so the two checks agree, Codex #6215 r1, 1).
+export function prProblems(git, masterRef = "origin/master") {
+  const blob = blobOf(git);
   const level = (rev) => /^export const CORE_API_LEVEL = (\d+);$/m.exec(git(["show", `${rev}:src/pkgset.ts`]))?.[1] ?? null;
   const surface = blob("HEAD^1", "core-api-surface.json") !== blob("HEAD", "core-api-surface.json");
   const lb = level("HEAD^1"), lh = level("HEAD");
   if (!surface && lb === lh) return [];
+  if (masterSync(git, masterRef)) return [];
   const out = [];
   const files = git(["diff", "--name-only", "HEAD^1", "HEAD"]);
   if (files !== FILES.join("\n")) out.push(`core-api-surface.json or CORE_API_LEVEL changed with other files (${files.split("\n").join(", ")}): pull requests don't record the Core API; master's core-api-stamp job does after the merge (a removal or an incompatible change is a core-api-changes.json entry)`);
