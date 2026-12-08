@@ -471,10 +471,10 @@
   .sbb-wide { display: none; }
   [data-sbb=home] { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -6px 0; }
   [data-sbb=fit] { display: none; }
-  [data-sbb=runpaused] { white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+  [data-sbb=top] > [data-sbb=runpaused] { white-space: nowrap; padding-left: 5px; padding-right: 5px; }
   :where(.sbb, .sbb-layer) .menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
   [data-sbb=pages] [data-sbb=pgsel] { max-width: 16vw; }
-  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 8px; padding-right: 8px; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 7px; padding-right: 7px; }
   [data-sbb=top] .sbacct-in { padding-left: 8px; padding-right: 8px; }
   :where(.sbb, .sbb-layer) .menu .sbb-narrow { display: flex; align-items: center; gap: 16px; }
   .menu .sbb-narrow kbd { margin-left: auto; font: inherit; font-size: 11px; opacity: .7; }
