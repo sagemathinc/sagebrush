@@ -542,3 +542,15 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
   // (Codex on #5599: an ordinary u, a var('u') cell, an `except ... as u` that does not run, then u: Sage prints u)
   assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });
+
+test("Sage var() with a string the text scan cannot read (raw, escaped, triple-quoted, concatenated) refuses where renaming reaches (#5629 1)", () => {
+  const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has("x"), soft: !!a.injects?.has("x"), reads: a.refs.has("x") }; });
+  const taken = new Set(["x", "type", "var", "print"]);
+  for (const arg of ["r'x'", "'\\170'", "'''x'''", "'' 'x'", "'x' ''"]) {
+    const codes = ["x=1", "x=2", `print(type(var(${arg})).__name__, type(x).__name__)`];
+    assert.equal(renameRedefinitions(cellsOf(codes), "x", taken, "sage", "ʹ"), null, arg);
+  }
+  // (a plain var('x') in a reading cell refuses, as before; var() of another name, in any spelling, does not)
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('x'), x)"]), "x", taken, "sage", "ʹ"), null);
+  assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var(r'y'), x)"]), "x", new Set([...taken, "y"]), "sage", "ʹ"), null);
+});
