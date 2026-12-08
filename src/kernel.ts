@@ -448,6 +448,8 @@ export function interactNote(spec: any): string {
   // (an integer's digits all written, as Python writes a float's integer value: String(2**60) is 1152921504606847000)
   const int = (x: number) => (Number.isFinite(x) && Math.abs(x) >= 2 ** 53 ? BigInt(x).toString() : String(x));
   const num = (x: any, ints: boolean) => (ints ? int(Math.round(+x)) : String(+(+x).toPrecision(6)));
+  // (a value shown in at most 60 characters; a range's two ends each, so a long first end never hides the second)
+  const cut = (t: string) => (t.length > 60 ? t.slice(0, 59) + "…" : t);
   const text = (c: any): string | null => {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);
@@ -455,22 +457,23 @@ export function interactNote(spec: any): string {
     const digits = (x: any) => typeof x === "string" && /^-?\d{1,4300}$/.test(x);
     if (c.kind === "slider" && digits(c.exact)) return c.exact;
     if (c.kind === "slider") return num(v, !!c.ints);
-    if (c.kind === "range" && Array.isArray(c.exact) && c.exact.length === 2 && c.exact.every(digits)) return `(${c.exact[0]}, ${c.exact[1]})`;
-    if (c.kind === "range" && Array.isArray(v)) return `(${num(v[0], !!c.ints)}, ${num(v[1], !!c.ints)})`;
+    if (c.kind === "range" && Array.isArray(c.exact) && c.exact.length === 2 && c.exact.every(digits)) return `(${cut(c.exact[0])}, ${cut(c.exact[1])})`;
+    if (c.kind === "range" && Array.isArray(v)) return `(${cut(num(v[0], !!c.ints))}, ${cut(num(v[1], !!c.ints))})`;
     if (c.kind === "button" || c.kind === "text") return null;
     if (typeof v === "boolean") return v ? "True" : "False";
     if (typeof v === "number") return num(v, Number.isInteger(v));
     return q(String(v ?? ""));
   };
   const controls: any[] = Array.isArray(spec?.controls) ? spec.controls : [];
-  // (at most 12 values, each named in at most 40 characters and shown in at most 60; the rest counted)
+  // (at most 12 values, each named in at most 40 characters and shown in at most 60, a range's ends each; the rest
+  // counted)
   const values: string[] = [];
   let more = 0;
   for (const c of controls) {
     if (values.length >= 12) { if (c?.kind !== "button" && c?.kind !== "text") more++; continue; }
     const t = text(c);
     if (t === null) continue;
-    const v = t.length > 60 ? t.slice(0, 59) + "…" : t;
+    const v = c.kind === "range" && t.startsWith("(") ? t : cut(t);
     // (a widget with no description: its value alone)
     const name = String(c.label || c.name || "").slice(0, 40);
     values.push(!c.label && /^_w\d+$/.test(c.name) ? v : `${name}=${v}`);

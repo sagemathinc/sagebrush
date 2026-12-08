@@ -205,6 +205,12 @@ r, m = run(kc, "@interact\ndef huge(b=slider(0, 10^400, 1, 10^399)):\n    print(
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: a slider past a float's range runs, its default exact", r["status"] == "ok" and out ==
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so huge ran once with its default values: b=1" + "0" * 58 + "\u2026]\n400\n", (r["status"], out))
+# (a range's ends each shown in at most 60 characters: two long exact ends both there)
+r, m = run(kc, "n = 2^40 * 10^20\n@interact\ndef wide(b=range_slider(-2^110, 2^110, 1, (-n, n))):\n    print(b)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: a range's two long ends both in the note", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so wide ran once with its default values: "
+      "b=(-109951162777600000000000000000000, 109951162777600000000000000000000)]\n(-109951162777600000000000000000000, 109951162777600000000000000000000)\n", (r["status"], out))
 # (a Control of the notebook's own: its conversion runs once, when the function runs, never for the note)
 r, m = run(kc, "from _interact import Control\nclass AuditSlider(Control):\n    def spec(self):\n        return dict(kind='slider', ints=True, value=3, min=0, max=10, step=1)\n"
                "    def convert(self, v):\n        print('convert', v)\n        return v\n@interact\ndef audited(a=AuditSlider(3)):\n    print('body', a)")
