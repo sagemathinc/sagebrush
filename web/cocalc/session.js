@@ -189,6 +189,8 @@ export async function openSession(o) {
       if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
       let r;
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
+        // (a refusal for an older generation's token says nothing about the current session: superseded, never a lapse)
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
         if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
         throw e;
       }
@@ -232,7 +234,8 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        await refresh();
+        // (a renew begun before a re-auth and joined here is superseded: renew again, for the current session, once)
+        try { await refresh(); } catch (r) { if (!r.superseded || !live(g)) throw r; await refresh(); }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (over) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)

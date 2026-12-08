@@ -580,6 +580,25 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(await p === "AUTH_LAPSED" && w.requests.length === n, "TOKEN_EXPIRED arriving after sign-out: AUTH_LAPSED, no renew sent");
 }
 
+// ---- a renew begun before a re-auth, joined by a read after it: renewed again for the fresh session, never a lapse
+for (const [what, old] of [["SID_DEAD", { status: 401, body: { code: "SID_DEAD" } }], ["a success", { status: 200, body: { token: "old-tok", exp: 9e12, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" } } }]]) {
+  const w = world();
+  const { files, session } = await w.open();
+  let release; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { release = r; }), res: old }];
+  await w.advance(900_000 - RENEW_LEAD_MS); // (the timer's renew, for the first session, is now in flight)
+  const p = session.reauth();
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "FRESH", project: PROJECT });
+  await p;
+  const lapses = []; session.on("authLapse", (x) => lapses.push(x));
+  w.wire.read = [{ err: { code: "PLACEMENT_STALE" } }];
+  const before = w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  const pr = files.read("a").then((r) => r, (e) => e);
+  await settle(); release(); await settle();
+  const r = await pr;
+  const renews = w.requests.filter((x) => x.url.endsWith("/renew")).length - before;
+  ok(r?.name === "read" && !session.lapsed && lapses.length === 0 && renews === 1, `the old renew answering ${what} after a re-auth: the read renews for the fresh session and succeeds, not lapsed`, { r: r?.code ?? r?.name, lapsed: session.lapsed, renews });
+}
+
 // ---- sign out
 {
   const w = world();
