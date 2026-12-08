@@ -67,15 +67,26 @@ def _out(proto, lock):
 
 # (a display's metadata, as the relay carries it (encoded twice, the event's JSON inside the frame's), at most this:
 # what Jupyter's outputs carry there is a few dozen bytes (an image's size, "isolated"); more is left out, so metadata
-# never takes a frame, an output or a run's replay past what it was without it)
+# never takes an output or a run's replay past what it was without it)
 METADATA_MAX = 2048
+# (and the display with its metadata, as the gateway's frame finally carries it (its event's JSON as the answer's
+# body, that body again as a string in the frame), at most this: DISPLAY_MAX less the frame's own fields, a frame the
+# size of the largest bundle sent alone; past it the metadata is left out, never the bundle)
+DISPLAY_WIRE_MAX = DISPLAY_MAX - 4096
+
+
+def _wire(obj):
+    """obj's bytes as the gateway's frame finally carries them: its compact JSON (the gateway's frame_text), that
+    text again as a JSON string, in UTF-8."""
+    text = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    return len(json.dumps(text, ensure_ascii=False).encode("utf-8", "surrogatepass"))
 
 
 def _cap(bundle, metadata=None):
     """A display's bundle and its metadata as the page takes them: (bundle, metadata or None).  The bundle as before:
     strings and JSON values, at most DISPLAY_MAX as JSON, else its note.  The metadata only when it is a JSON object
-    of at most METADATA_MAX as the relay carries it and the two together stay within DISPLAY_MAX; else left out, the
-    bundle kept whole."""
+    of at most METADATA_MAX as the relay carries it and the display event with it stays within DISPLAY_WIRE_MAX as
+    the frame finally carries it; else left out, the bundle kept whole."""
     b = {k: v for k, v in bundle.items() if isinstance(k, str)} if isinstance(bundle, dict) else {}
     try:
         text = json.dumps(b)
@@ -88,10 +99,10 @@ def _cap(bundle, metadata=None):
     md = {k: v for k, v in metadata.items() if isinstance(k, str)} if isinstance(metadata, dict) and metadata else None
     if md is not None:
         try:
-            carried = len(json.dumps(json.dumps(md)))
+            ok = _wire(md) <= METADATA_MAX and _wire({"type": "display", "data": b, "metadata": md, "result": True}) <= DISPLAY_WIRE_MAX
         except (TypeError, ValueError):
-            carried = None
-        if carried is None or carried > METADATA_MAX or len(text) + carried > DISPLAY_MAX:
+            ok = False
+        if not ok:
             md = None
     return b, md
 

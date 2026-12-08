@@ -180,6 +180,15 @@ def test_display_metadata_kept():
     assert md is None, len(json.dumps(json.dumps({"note": '"' * 600})))
     b, md = J._cap({"text/plain": "tiny"}, {"note": '"' * 200})
     assert md == {"note": '"' * 200}, md
+    # (the frame as the gateway finally carries it: a bundle that fits once encoded, but whose quotes double again in
+    #  the frame, takes no metadata past DISPLAY_WIRE_MAX; a plain bundle of the same size keeps its small metadata)
+    quoted = {"text/plain": '"' * 200000}
+    b, md = J._cap(quoted, {"text/plain": {"isolated": True}})
+    assert b == quoted and md is None and J._wire({"type": "display", "data": quoted}) > J.DISPLAY_WIRE_MAX, md
+    plain = {"text/plain": "x" * 700000}
+    b, md = J._cap(plain, {"text/plain": {"isolated": True}})
+    assert b == plain and md == {"text/plain": {"isolated": True}}, md
+    assert J._wire({"type": "display", "data": plain, "metadata": md, "result": True}) <= J.DISPLAY_WIRE_MAX
     assert J._cap({"text/plain": "a"}, ["not", "a", "dict"]) == ({"text/plain": "a"}, None)
     assert J._cap({"text/plain": "a"}, {"k": object()}) == ({"text/plain": "a"}, None)
     # (a run of displays with big metadata: every display and the print arrive, none with that metadata)
