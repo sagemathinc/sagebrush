@@ -35,6 +35,8 @@ interface Occurrence {
   // in a class body, a load that may read the class's attribute or the
   // global, depending on the run: it can only keep its name
   maybe?: true;
+  // a load read from the class's namespace, else the global: renamed as `(locals()["x"] if "x" in locals() else xʹ2)`
+  ns?: true;
   // the name of a def or class: the statement (what it evaluates before
   // binding the name reads the previous value)
   def?: any;
@@ -45,7 +47,9 @@ const BINDING_TYPES = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef"]);
 // or, in a class body before the class binds it: the global for loads, an
 // attribute for stores ("store"), or either for loads, depending on the run
 // ("maybe")
-type Shadow = boolean | "store" | "maybe";
+// ("ns": in a class body with keywords or bases inside a function, a name the class binds read before it surely has
+// it: its namespace's, which a metaclass's __prepare__ may fill, else the global, #5629 2)
+type Shadow = boolean | "store" | "maybe" | "ns";
 // the scopes a class body's names are not visible in
 const SCOPES = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);
 // CPython's columns are UTF-8 byte offsets
@@ -187,7 +191,11 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     // never an enclosing function's, as CPython's class scope; only a name it does not bind is the function's, B1303-3)
     // (not for a class with keywords or bases: its namespace may come from a metaclass, its own or a base's, which may
     // hold the name, as before, Codex round 1 item 1)
-    const own = !n.keywords?.length && !n.bases?.length && localsOf(n.body, [], true, true).has(name);
+    const bindsIt = localsOf(n.body, [], true, true).has(name);
+    const own = !n.keywords?.length && !n.bases?.length && bindsIt;
+    // (with keywords or bases, inside a function: a read of a name it binds, before it surely has it, is its namespace's
+    // (a metaclass's __prepare__ may hold it) or the global's, CPython's LOAD_NAME: looked up so at run time, #5629 2)
+    const ns = outer && bindsIt && !own;
     // (a class with keywords, as `metaclass=M`, may get its namespace from M.__prepare__, which can hold the name: a
     // read of it evaluated in the body (its statements, the defaults, decorators and bases of what it defines) that
     // would be renamed cannot be, B1303-4; stores are the class's attributes, never renamed)
@@ -201,7 +209,7 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     // (inside a function: the class's own name, surely unbound so far, is the module's; maybe bound, it keeps its
     // name, as before)
     // (and maybe bound: the module's or the class's, depending on the run: not renamable, B1303 review 5)
-    const now = (): Shadow => (bound === true ? true : outer ? (own && bound === false ? "store" : own && bound === "maybe" ? "maybe" : true) : bound ? "maybe" : "store");
+    const now = (): Shadow => (bound === true ? true : outer ? (ns ? "ns" : own && bound === false ? "store" : own && bound === "maybe" ? "maybe" : true) : bound ? "maybe" : "store");
     // (an expression's loads see the state before it; with a `:=` binding the
     // name, loads on both sides of it, which may read either; after it, bound
     // if the `:=` surely ran)
@@ -344,7 +352,7 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     // the bodies of its functions, classes and comprehensions) that is renamed cannot be, B1303-4, Codex round 1 item 6)
     if (n.keywords?.length) {
       for (const o of out.slice(before)) {
-        if (o.store || o.global) continue;
+        if (o.store || o.global || o.ns) continue;
         const inner = o.path.slice(path.length + 1).some(([q, k]) => ((q._type === "FunctionDef" || q._type === "AsyncFunctionDef" || q._type === "Lambda" || q._type === "ClassDef") && k === "body") || k === "elt" || k === "generators");
         if (!inner) o.alias = null;
       }
@@ -371,7 +379,7 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
           // not renamable)
           const aug = path.at(-1)?.[0]._type === "AugAssign" && path.at(-1)?.[1] === "target";
           // (`del x` there deletes the class's x, never the global)
-          if (n.ctx?._type === "Load" || aug) out.push({ ...o, store: false, ...(shadowed === "maybe" || aug ? { maybe: true as const } : {}) });
+          if (n.ctx?._type === "Load" || aug) out.push({ ...o, store: false, ...(shadowed === "maybe" || aug ? { maybe: true as const } : shadowed === "ns" ? { ns: true as const } : {}) });
         }
         return;
       }
@@ -1414,7 +1422,7 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
         // the preparser added occurrences (`K.<a> = ...` is `K = ...; (a,) =
         // K._first_ngens(1)`): if they all get the same name, every one on
         // the line as written does (there are no others to keep)
-        if (targets.size !== 1 || os.some((o) => o.alias) || ana.length !== os.length) return null;
+        if (targets.size !== 1 || os.some((o) => o.alias || o.ns) || ana.length !== os.length) return null;
         reps.push(...orig.map(([a, b]) => [a, b, [...targets][0]!] as [number, number, string]));
         os.length = 0;
       } else {
@@ -1443,7 +1451,7 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
       }
     }
     // (with the occurrence's replacement: `x as to` for an import of x)
-    reps.push(...spans.flatMap(([s, e], i) => { if (s < 0) return []; const t = target.get(os[i])!; return [[s, e, os[i].alias ? `${os[i].alias} as ${t}` : t] as [number, number, string]]; }), ...(extra.get(ln) ?? []));
+    reps.push(...spans.flatMap(([s, e], i) => { if (s < 0) return []; const t = target.get(os[i])!; const q = JSON.stringify(name); return [[s, e, os[i].alias ? `${os[i].alias} as ${t}` : os[i].ns ? `(locals()[${q}] if ${q} in locals() else ${t})` : t] as [number, number, string]]; }), ...(extra.get(ln) ?? []));
     reps.sort((a, b) => b[0] - a[0]);
     let t = text;
     for (const [s, e, r] of reps) t = t.slice(0, s) + r + t.slice(e);

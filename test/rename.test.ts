@@ -408,7 +408,7 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   // hold the name); a metaclass class that only stores; a maybe-bound class name in a function; comments, raw strings
   // and an eval of a local; Sage var() in parentheses or with keywords; a comment spelling Sage's preparse
   const meta = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\n";
-  assert.deepEqual(r("x=2", meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x)")?.c2, meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x" + P + "2)");
+  assert.deepEqual(r("x=2", meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x)")?.c2, meta + "def f(x):\n    class C(metaclass=M):\n        print((locals()[\"x\"] if \"x\" in locals() else x" + P + "2))\n        x=3\nf(x" + P + "2)");
   assert.deepEqual(r("x=2", "class C(metaclass=type): x=3\nprint(C.x, x)")?.c2, `class C(metaclass=type): x=3\nprint(C.x, x${P}2)`);
   // (a maybe-bound class name in a function: the module's or the class's depending on the run (choose=True gives 3,
   // choose=False the module's 2, with the same text): refused, final review 5)
@@ -495,8 +495,8 @@ test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the
     return m === null ? null : Object.fromEntries(m);
   };
   const meta = "class M(type):\n    @classmethod\n    def __prepare__(m, name, bases): return {'x': 9}\n";
-  // 1: a class with bases may inherit a metaclass whose namespace holds the name: its read keeps the name, as before
-  assert.equal(run(["x=1", "x=2", meta + "class Base(metaclass=M): pass", "def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x)"])?.c3, `def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x${P}2)`);
+  // 1: a class with bases may inherit a metaclass whose namespace holds the name: its read looks there first (#5629 2)
+  assert.equal(run(["x=1", "x=2", meta + "class Base(metaclass=M): pass", "def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x)"])?.c3, `def f(x):\n    class C(Base):\n        print((locals()["x"] if "x" in locals() else x${P}2))\n        x=3\nf(8)\nprint(x${P}2)`);
   // 2: an escape no code point has (a syntax error in that cell) does not stop the others
   assert.equal(run(["x=1", "x=2", "print(x)", "var('\\UFFFFFFFF')"], "sage")?.c2, `print(x${P}2)`);
   // 3: var() over lines, with a keyword holding parentheses, and as a whole statement
