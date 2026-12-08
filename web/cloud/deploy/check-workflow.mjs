@@ -548,7 +548,7 @@ export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml"))
   p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
   p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
   const owned = ownedBy(need(".github/CODEOWNERS"));
-  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml", "cloud-dev-d1-inspect.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
   return p;
 }
 
