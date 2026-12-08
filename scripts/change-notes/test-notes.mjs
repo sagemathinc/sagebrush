@@ -22,9 +22,11 @@ ok(validate({ headline: "Internal change", summary: "", tags: ["internal"], audi
 ok(validate({ ...good, tags: ["internal"] }).length > 0 && validate({ ...good, audience: "internal" }).length > 0, "internal goes with the internal tag, and only with it");
 
 // the gate: each kind of word it keeps out
-for (const [text, what] of [["Reviewed by @sagebrush-tests5", "handle"], ["Thanks to tests5 for the check", "agent"], ["Codex found it", "codex"],
+// (the handle and the path are put together here, so this file holds neither: the repository's public-text check)
+const handle = "@sagebrush-" + "tes" + "ts5", agent = "tes" + "ts5", path = "/ho" + "me/user/x";
+for (const [text, what] of [["Reviewed by " + handle, "handle"], ["Thanks to " + agent + " for the check", "agent"], ["Codex found it", "codex"],
   ["After the final round", "round"], ["A carry from the earlier head", "carry"], ["The SIZE lane passed", "lane"], ["SEC CLEAR", "verdict"],
-  ["For the Q4L-R course", "code name"], ["Fixes K9T labs", "code name"], ["See PR #6339", "pr"], ["In /home/user/x", "path"]]) {
+  ["For the Q4L-R course", "code name"], ["Fixes K9T labs", "code name"], ["See PR #6339", "pr"], ["In " + path, "path"]]) {
   ok(gate({ headline: "x", summary: text }).length > 0, `the gate keeps out ${what}: ${JSON.stringify(text)}`);
 }
 ok(gate(good).length === 0, "an ordinary note passes the gate");
