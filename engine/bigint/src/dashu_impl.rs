@@ -36,11 +36,11 @@ fn ilimbs(x: &IBig) -> usize {
 /// operand) the half-gcd's, which gives the same cofactors: on the
 /// magnitudes, each cofactor then taking its operand's sign.
 fn xgcd_ibig(a: &IBig, b: &IBig) -> (UBig, IBig, IBig) {
-    let (ua, ub) = (a.unsigned_abs(), b.unsigned_abs());
-    if ua.bit_len().min(ub.bit_len()) < crate::hgcd::XGCD_THRESHOLD_BITS {
+    // (the magnitudes' sizes read in place: below the cutoff nothing is copied)
+    if a.bit_len().min(b.bit_len()) < crate::hgcd::XGCD_THRESHOLD_BITS {
         return a.gcd_ext(b);
     }
-    let (g, x, y) = crate::hgcd::xgcd(&ua, &ub);
+    let (g, x, y) = crate::hgcd::xgcd(&a.unsigned_abs(), &b.unsigned_abs());
     let x = if *a < IBig::ZERO { -x } else { x };
     let y = if *b < IBig::ZERO { -y } else { y };
     (g, x, y)

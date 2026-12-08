@@ -28,5 +28,15 @@
   "class": "none",
   "owner": "bigint",
   "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_tie_and_large_common_factor :: assert_eq!(xgcd_from(&a, &b, threshold), (g.clone(), IBig::ONE, IBig::from(-2)), \"bits {bits}, threshold {threshold}\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_tie_and_large_common_factor :: for threshold in [130usize, 1000] { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
  }
 }

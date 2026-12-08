@@ -167,9 +167,11 @@ fn gcd_from(a: &UBig, b: &UBig, threshold: usize) -> UBig {
         let mut m = half(&a, &b);
         let (x, y) = m.apply_inv(&a, &b);
         let (x, y) = m.normalize(x, y);
-        if bits(&x) > n - n / 8 {
+        if bits(&y) > n - n / 8 {
             // too little progress (cannot happen for exact matrices; a
-            // safeguard): one division
+            // safeguard): one division.  Progress is the smaller number's:
+            // a pair that reaches (g, 0) in a few steps, a large common
+            // factor g, keeps a's size and is done
             let r = &a % &b;
             (a, b) = (b, r);
         } else {
@@ -220,8 +222,9 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
             let (p, q) = h.apply_inv(&x, &y);
             let (p, q) = h.normalize(p, q);
             // (too little progress cannot happen for exact matrices; a
-            // safeguard, as in gcd_from: one division instead)
-            if bits(&p) > n - n / 8 { None } else { Some((h, p, q)) }
+            // safeguard, as in gcd_from: one division instead; progress is
+            // the smaller number's, so (g, 0) reached in a few steps counts)
+            if bits(&q) > n - n / 8 { None } else { Some((h, p, q)) }
         };
         match step {
             Some((h, p, q)) => {
@@ -346,7 +349,8 @@ mod tests {
                 let c = rand_ubig(bits / 2 + 1, &mut seed);
                 cases.push((a.clone(), c));
                 cases.push((&b * &g, g.clone()));
-                cases.push((&g * UBig::from(2u8) * &a, &g * &a));
+                // b / g = 2, the symmetric range's tie: (5g, 2g) -> (g, 1, -2)
+                cases.push((&g * UBig::from(5u8), &g * UBig::from(2u8)));
                 cases.push((a.clone(), a.clone()));
             }
         }
@@ -392,6 +396,23 @@ mod tests {
                     let (xs, ys) = (&x + &k * &bg, &y - &k * &ag);
                     assert_eq!(euclid_form(xs, ys, &a, &b, &g), (x.clone(), y.clone()), "bits {bits}, k {k}");
                 }
+            }
+        }
+    }
+
+    /// The tie of the symmetric range, exactly: (5g, 2g) gives (g, 1, -2)
+    /// (dashu's and Sage's), through the half-gcd at a small threshold and
+    /// with g of many bits; and the pair, done in two quotient steps, is not
+    /// thrown back as too little progress (the result comes from the
+    /// half-gcd's matrix, the reduced pair (g, 0)).
+    #[test]
+    fn xgcd_tie_and_large_common_factor() {
+        let mut seed = 0x7469_6531_7469_6532u64;
+        for bits in [300usize, 5000, 40_000] {
+            let g = rand_ubig(bits, &mut seed) | (UBig::ONE << (bits - 1));
+            let (a, b) = (&g * UBig::from(5u8), &g * UBig::from(2u8));
+            for threshold in [130usize, 1000] {
+                assert_eq!(xgcd_from(&a, &b, threshold), (g.clone(), IBig::ONE, IBig::from(-2)), "bits {bits}, threshold {threshold}");
             }
         }
     }
