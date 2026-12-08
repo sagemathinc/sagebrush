@@ -263,3 +263,121 @@ try:
     sys._clear_type_descriptors(3)
 except TypeError as e:
     print("TypeError", e)
+
+# ---- review rounds' cases: frozen slotted guards, lambdas' class cells, a string like a cell's name, descriptor
+# clearing, cached annotations, a recursive dataclass, formats, ForwardRef, type_repr, a defaultdict
+from annotationlib import Format, ForwardRef, get_annotations, call_annotate_function, type_repr, annotations_to_string
+import sys, types, dataclasses, inspect, annotationlib, collections
+from dataclasses import dataclass, field, asdict, astuple
+def show(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, str(e)[:100])
+# 1 frozen slotted guards
+@dataclass(frozen=True, slots=True)
+class F1:
+    x: int
+show("1 set", lambda: setattr(F1(1), "y", 2)); show("1 del", lambda: delattr(F1(1), "y"))
+class S1(F1): pass
+s1 = S1(1); s1.y = 5; print("1 sub", s1.y)
+# 2 lambdas
+class B2:
+    def f(self): return "base"
+@dataclass(slots=True)
+class C2(B2):
+    x: int
+    owner = lambda self: __class__
+    f = lambda self: super().f()
+print("2", C2(1).owner() is C2, C2(1).f())
+# 3 string literal
+class L3:
+    def a(self): return __class__
+    def b(self): return '$cc0'
+print("3", L3().a() is L3, L3().b())
+# 4 clear object
+show("4", lambda: sys._clear_type_descriptors(object))
+class V4: pass
+print("4 vars", "__module__" in vars(V4))
+# 5 instance dict
+class C5: pass
+c5 = C5(); sys._clear_type_descriptors(C5); print("5", hasattr(c5, "__dict__"))
+# 6 cached annotations win
+def f6(x): pass
+def ann6(fmt):
+    if fmt == 1: return {"x": int}
+    if fmt == 3: return {"x": str}
+    raise NotImplementedError
+f6.__annotate__ = ann6
+f6.__annotations__
+print("6", inspect.signature(f6, annotation_format=inspect.Format.FORWARDREF))
+# 7 recursive dataclass
+@dataclass
+class Node:
+    children: list[Node] = field(default_factory=list)
+print("7", Node(), inspect.signature(Node))
+# 8 fallback formats
+def f8(x: Missing): pass
+print("8", call_annotate_function(f8.__annotate__, Format.FORWARDREF), call_annotate_function(f8.__annotate__, Format.STRING))
+# 9 validation
+def f9(x: int): pass
+show("9a", lambda: get_annotations(f9, format=9)); show("9b", lambda: call_annotate_function(f9.__annotate__, 9))
+class H9:
+    pass
+def h9(fmt):
+    if fmt == 1: return {"x": int}
+    if fmt == 4: return None
+    raise NotImplementedError
+H9.__annotate__ = h9
+show("9c", lambda: get_annotations(H9, format=Format.STRING))
+# 10 owner globals and type params
+ns = {"T": int}; exec("def owner(): pass", ns)
+show("10a", lambda: ForwardRef("T", owner=ns["owner"]).evaluate())
+tp = types.SimpleNamespace(__name__="T")
+show("10b", lambda: ForwardRef("T").evaluate(type_params=(tp,)) is tp)
+# 11 formats
+show("11a", lambda: ForwardRef("int").evaluate(format=Format.STRING))
+show("11b", lambda: ForwardRef("list[Unknown]").evaluate(format=Format.FORWARDREF))
+show("11c", lambda: ForwardRef("int").evaluate(format=0))
+# 12 identity
+def o1(): pass
+def o2(): pass
+print("12", ForwardRef("x", owner=o1) == ForwardRef("x", owner=o2), ForwardRef("x", is_class=True) == ForwardRef("x"), repr(ForwardRef("x", is_class=True)))
+def sub(): 
+    class Ref(ForwardRef): pass
+show("12s", sub)
+# 13 type_repr
+print("13", type_repr([].append), annotations_to_string({"x": [].append}), type_repr(dict.fromkeys))
+# 14 defaultdict
+Pair = collections.namedtuple("Pair", "x y")
+@dataclass
+class D14:
+    d: dict
+v = D14(collections.defaultdict(list, {("x",): Pair(2, [3])}))
+show("14a", lambda: asdict(v)); show("14b", lambda: astuple(v))
+
+# ---- annotationlib's FORWARDREF and STRING of compiled annotations (CPython runs them with fake globals)
+def fa(x: Missing, y: list[Missing2] | None, z: "Quoted", w: int) -> Missing: pass
+fr = get_annotations(fa, format=Format.FORWARDREF)
+print(sorted(fr), fr["z"], fr["w"], fr["y"].__args__[1], fr["y"].__args__[0].__args__[0].__forward_arg__)
+x = fr["x"]
+print(x.__forward_arg__, x.__forward_module__, x.__owner__ is fa, x.__forward_is_class__, x.__globals__ is globals(), x.__cell__)
+print(get_annotations(fa, format=Format.STRING))
+class CA:
+    a: Later
+    b: dict[str, Later]
+fc = get_annotations(CA, format=Format.FORWARDREF)
+print(repr(fc["a"]).split(", owner=")[0], fc["a"].__owner__ is CA, fc["b"].__args__[1].__forward_is_class__)
+def fg(a: 1 + 2, b: x.y, c: Missing.attr, d: "a b", e: (1, "x"), f: 1 < 2, g: [1, 2]): pass
+print(get_annotations(fg, format=Format.STRING))
+gr = get_annotations(fg, format=Format.FORWARDREF)
+print(gr["a"], gr["b"].__forward_arg__, gr["c"].__forward_arg__, gr["d"], gr["e"], gr["f"], gr["g"])
+try:
+    fa.__annotate__(Format.FORWARDREF)
+except NotImplementedError:
+    print("a compiled __annotate__ called directly gives VALUE only")
+try:
+    fa.__annotate__("x")
+except TypeError as e:
+    print("TypeError", e)
+print(ForwardRef("list[Unknown]").evaluate(format=Format.FORWARDREF), ForwardRef("Unknown2 | int").evaluate(format=Format.FORWARDREF))

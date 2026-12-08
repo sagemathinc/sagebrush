@@ -55,3 +55,50 @@ AttributeError() got an unexpected keyword argument 'ob'. Did you mean 'obj'?
 AttributeError() got an unexpected keyword argument 'o'
 AttributeError() got an unexpected keyword argument 'objct'
 AttributeError() got an unexpected keyword argument 'nme'. Did you mean 'name'?
+eval(foo=1) -> TypeError eval() takes at least 1 positional argument (0 given)
+exec(foo=1) -> TypeError exec() takes at least 1 positional argument (0 given)
+exec("pass", {}, foo=1, globals={}) -> TypeError argument for exec() given by name ('globals') and position (2)
+exec(1, {}, {}, {}, closure=None) -> TypeError exec() takes at most 4 arguments (5 given)
+eval("1", {}, {}, {}, foo=1) -> TypeError eval() takes at most 3 arguments (5 given)
+exec(compile("pass", "", "exec"), closure=()) -> TypeError cannot use a closure with this code object
+exec("pass", globals=[], closure=()) -> TypeError exec() globals must be a dict, not list
+exec("pass", {}, [], closure=()) -> TypeError closure can only be used when source is a code object
+exec("pass", closure=5) -> TypeError closure can only be used when source is a code object
+eval("1", globals=None, foo=1) -> TypeError eval() got an unexpected keyword argument 'foo'
+exec("x=1", {}, {}, {}) -> TypeError exec() takes at most 3 positional arguments (4 given)
+eval("1", {}, {}, {}) -> TypeError eval() takes at most 3 arguments (4 given)
+exec("pass", [], []) -> TypeError exec() globals must be a dict, not list
+(7, 7, 7, 7)
+5
+False
+{'z': 3}
+['ll', 'v', 'w', 'x', 'y', 'zz']
+5 8 9
+plain A<-B TypeError __bases__ assignment: 'B' deallocator differs from 'object'
+CL<-list TypeError __bases__ assignment: 'list' object layout differs from 'AL'
+CL<-(AL,dict) TypeError multiple bases have instance lay-out conflict
+CS<-D0 TypeError __bases__ assignment: 'D0' object layout differs from 'S0'
+CA<-SB ok
+7 True
+tuple subclass ok
+True True
+True
+meta reject RuntimeError reject new base
+(<class '__main__.R1'>,) (<class '__main__.RC'>, <class '__main__.R1'>, <class 'object'>)
+X2<-object TypeError __bases__ assignment: 'object' deallocator differs from 'X1'
+(<class '__main__.X3'>, <class '__main__.X2'>, <class '__main__.X1'>, <class 'object'>)
+IC<-I2 ok
+IC<-int TypeError __bases__ assignment: 'int' deallocator differs from 'I2'
+setattr bypass x
+shadow ('class-name', 'class-obj')
+reinit (('new',), None, None)
+  NameError() got an unexpected keyword argument 'nme'. Did you mean 'name'?
+bad reinit (('new',), 'x')
+wrong receiver TypeError descriptor '__init__' requires a 'NameError' object but received a 'ValueError'
+self by name TypeError descriptor '__init__' of 'NameError' object needs an argument
+no args TypeError descriptor '__init__' of 'NameError' object needs an argument
+wrong receiver pos TypeError descriptor '__init__' requires a 'AttributeError' object but received a 'KeyError'
+unicode kw TypeError AttributeError() got an unexpected keyword argument 'oḃj'
+kw ok (('m',), None, 1)
+nm TypeError NameError() got an unexpected keyword argument 'nm'
+nam TypeError NameError() got an unexpected keyword argument 'nam'. Did you mean 'name'?

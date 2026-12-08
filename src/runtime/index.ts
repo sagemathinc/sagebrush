@@ -463,10 +463,15 @@ export function localsDict(names: string[], values: any[]): Obj.PyDict {
 
 // The namespace exec/eval code runs in: explicit globals (and locals), or
 // the caller's module plus, inside a function, a snapshot of its locals.
-function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
-  if (locals !== undefined && locals !== null && !(locals instanceof Obj.PyDict) && Ty.lookupDunder(locals, "__getitem__") === undefined) raise(T.TypeError, `locals must be a mapping or None, not ${typeName(locals)}`);
+function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: { v: any; src: any }, fn = "exec"): any {
+  // (as CPython's: the globals checked first, then exec's closure, then the locals, each in its builtin's words)
+  if (globals !== undefined && globals !== null && !(globals instanceof Obj.PyDict)) raise(T.TypeError, fn === "eval" ? "globals must be a real dict; try eval(expr, {}, mapping)" : `exec() globals must be a dict, not ${typeName(globals)}`);
+  // (a closure, only for a code object with free variables, which none here has: CPython's two refusals)
+  if (closure !== undefined && closure.v !== undefined && closure.v !== null) raise(T.TypeError, closure.src instanceof CodeObject ? "cannot use a closure with this code object" : "closure can only be used when source is a code object");
+  if (locals !== undefined && locals !== null && !(locals instanceof Obj.PyDict) && Ty.lookupDunder(locals, "__getitem__") === undefined) raise(T.TypeError, fn === "eval" ? "locals must be a mapping" : `locals must be a mapping or None, not ${typeName(locals)}`);
+  // (the caller's locals, made only when used: the compiler passes a function for them)
+  if (typeof callerLocals === "function") callerLocals = globals !== undefined && globals !== null ? null : callerLocals();
   if (globals !== undefined && globals !== null) {
-    if (!(globals instanceof Obj.PyDict)) raise(T.TypeError, `globals must be a dict, not ${typeName(globals)}`);
     // (as CPython's exec/eval: the builtins module's dict, not the module)
     // (the calling code's builtins, CPython's frame builtins, CORR-6C9-2)
     if (Obj.dictGet(globals, "__builtins__") === undefined) Obj.dictSet(globals, "__builtins__", M.builtinsObject(bl));
@@ -622,17 +627,18 @@ function sourceOf(src: any, fn: string): [string, string] {
   return [src, "<string>"];
 }
 
-export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
+export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any): any {
+  const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
-  M.loader.exec(text, execNamespace(globals, locals, g, callerLocals, bl), src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
   return null;
 }
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
   if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) return execIn(src, globals, locals, g, callerLocals, bl);
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), execNamespace(globals, locals, g, callerLocals, bl), "eval", filename, { sage });
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval"), "eval", filename, { sage });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
   const [text] = sourceOf(src, "compile");
@@ -1012,22 +1018,23 @@ for (const name of ["eval", "exec"]) {
   const f = B.builtins[name];
   const params = ["source", "globals", "locals", ...(name === "exec" ? ["closure"] : [])];
   f.$kw = (pos: any[], names: string[], values: any[]) => {
-    // (eval counts globals and locals with the positional ones first, as CPython's; exec, whose arguments CPython
-    // parses as a signature, names a duplicate first)
-    if (name === "eval" && pos.length + names.length > 3) raise(T.TypeError, `eval() takes at most 3 arguments (${pos.length + names.length} given)`);
-    if (pos.length > 3) raise(T.TypeError, `${name}() takes at most 3 arguments (${pos.length} given)`);
+    // (CPython's argument parsing, in its order: the source, positional, first; then the count of all the arguments,
+    // unknown ones too; exec's positional ones; a name given twice; then a name it doesn't take)
+    const max = name === "exec" ? 4 : 3;
+    if (!pos.length) raise(T.TypeError, `${name}() takes at least 1 positional argument (0 given)`);
+    if (pos.length + names.length > max) raise(T.TypeError, `${name}() takes at most ${max} arguments (${pos.length + names.length} given)`);
+    if (pos.length > 3) raise(T.TypeError, `${name}() takes at most 3 positional arguments (${pos.length} given)`);
+    for (const k of names) {
+      const at = params.indexOf(k);
+      if (at >= 1 && at < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${k}') and position (${at + 1})`);
+    }
     const args = [...pos];
     for (let i = 0; i < names.length; i++) {
       const at = params.indexOf(names[i]);
       if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
-      if (at < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${names[i]}') and position (${at + 1})`);
       args[at] = values[i];
     }
-    if (!pos.length) raise(T.TypeError, `${name}() takes at least 1 positional argument (0 given)`);
-    if (args.length > 3) {
-      if (args[3] !== undefined && args[3] !== null) raise(T.TypeError, "closure can only be used when source is a code object");
-      args.length = 3;
-    }
+    if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3]);
     return f(...args);
   };
 }
@@ -1077,9 +1084,14 @@ export function classModuleIn(ns: Map<string, any> | Ty.PreparedNs, g: any, b: a
   const v = ns.get("__name__");
   return v !== undefined ? v : classModule(g, b);
 }
-// locals() in a class body: a prepared namespace's mapping itself
+// locals() in a class body: the namespace itself, as CPython's, a prepared one's mapping, else a dict over the body's
+// own storage, so what exec or a write through it stores is the class's
 export function classLocals(ns: Map<string, any> | Ty.PreparedNs): any {
-  return ns instanceof Ty.PreparedNs ? ns.m : localsDict([...ns.keys()], [...ns.values()]);
+  if (ns instanceof Ty.PreparedNs) return ns.m;
+  const d = new Obj.PyDict();
+  d.$m = ns;
+  Obj.dictMeta(d).shared = true;
+  return d;
 }
 // A class body's __classdict__, CPython's implicit cell of its annotation
 // scopes (a types.CellType, stored in the namespace as __classdictcell__):
@@ -1746,8 +1758,39 @@ export const R: any = {
   $i: B.intrinsics,
   // a compiled __annotate__'s format check, as CPython's (`format > 2`:
   // only VALUE and VALUE_WITH_FAKE_GLOBALS; a non-number a TypeError)
-  annotateFormat: (f: any) => {
-    if (O.truth(O.gt(f, 2))) raise(T.NotImplementedError);
+  // (a compiled __annotate__'s format: 1 for VALUE and VALUE_WITH_FAKE_GLOBALS, 3 FORWARDREF, 4 STRING (ours: src/emit.ts
+  // annotateFn); any other, NotImplementedError, as CPython's)
+  annotateFormat: (f: any, self: any): number => {
+    // (CPython's test first, format > 2, a TypeError for a format that isn't a number)
+    if (!O.truth(O.gt(f, 2))) return 1;
+    if (Ty.annotateState.extended === self) {
+      if (O.truth(O.eq(f, 3))) return (Ty.annotateState.served = true), 3;
+      if (O.truth(O.eq(f, 4))) return (Ty.annotateState.served = true), 4;
+    }
+    return raise(T.NotImplementedError);
+  },
+  // (STRING for an annotation without names: its value, a str as itself, anything else by repr, as CPython's
+  // _stringify_single)
+  annotConstString: (v: any): any => (typeof v === "string" ? v : Obj.callObj(B.builtins.repr, [v])),
+  // (STRING for an annotation whose source text couldn't be written: annotationlib's fallback)
+  annotateNoString: (): never => raise(T.NotImplementedError),
+  // (FORWARDREF: a name not found, an annotationlib.ForwardRef of it; any other error goes on)
+  fwdName: (miss: () => any, name: string): any => {
+    try {
+      return miss();
+    } catch (e: any) {
+      if (!Obj.isinstance(Obj.toPyExc(e), T.NameError)) throw e;
+      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "ForwardRef"), [name]);
+    }
+  },
+  // (FORWARDREF: an annotation whose evaluation fails otherwise, a ForwardRef of its whole text)
+  fwdEval: (f: () => any, text: string): any => {
+    try {
+      return f();
+    } catch (e: any) {
+      if (!Obj.isinstance(Obj.toPyExc(e), T.Exception)) throw e;
+      return Obj.callObj(Obj.getattr(Obj.hooks.importModule("annotationlib"), "ForwardRef"), [text]);
+    }
   },
   annotateSig: Obj.sig(["format"], { posonly: 1 }),
   // whether a module's annotated statement i has run
@@ -1800,6 +1843,8 @@ export const R: any = {
   superNoArgs: Ty.superNoArgs,
   superAttr: Ty.superAttr,
   newCell: Ty.newCell,
+  varCell: Ty.varCell,
+  withClassCell: Ty.withClassCell,
   classCellGet: Ty.classCellGet,
   makeRange: Ty.makeRange,
   PyRange: Ty.PyRange,

@@ -185,7 +185,7 @@ export function lookupType(cls: PyType, name: string): any {
 // (type.__bases__ assignment, src/runtime/types.ts: the class's new bases, and the MROs of it and of every class
 // below it computed again, each after its own bases', as CPython's type_set_bases and mro_hierarchy; an MRO that can't
 // be made leaves every class as it was)
-export function rebase(cls: PyType, bases: PyType[]) {
+export function rebase(cls: PyType, bases: PyType[], basesTuple: any) {
   const below = new Set<PyType>();
   const walk = (c: PyType) => {
     if (below.has(c)) return;
@@ -202,21 +202,33 @@ export function rebase(cls: PyType, bases: PyType[]) {
     order.push(c);
   };
   for (const c of below) visit(c);
-  const oldBases = cls.$bases;
+  // (the new bases in place while the MROs are made, as CPython's type_set_bases: a metaclass's mro() reads them)
+  const oldBases = cls.$bases, oldTuple = (cls as any).$basesTuple;
   const saved = order.map((c) => [c, c.$mro] as const);
+  cls.$bases = bases;
+  (cls as any).$basesTuple = basesTuple;
   try {
-    for (const c of order) {
-      const bs = c === cls ? bases : c.$bases;
-      c.$mro = [c, ...c3Merge([...bs.map((b) => b.$mro), bs])];
-    }
+    for (const c of order) c.$mro = mroOf(c);
   } catch (e) {
     for (const [c, m] of saved) c.$mro = m;
+    cls.$bases = oldBases;
+    (cls as any).$basesTuple = oldTuple;
     throw e;
   }
-  cls.$bases = bases;
   for (const b of oldBases) b.$subclasses = b.$subclasses.filter((x) => x !== cls);
   for (const b of bases) b.$subclasses.push(cls);
   bumpVersion(cls);
+}
+// (a class's MRO made again: its metaclass's own mro() if it has one, as CPython's mro_internal, else C3)
+function mroOf(c: PyType): PyType[] {
+  const own = lookupType(typeOf(c), "mro");
+  if (own !== undefined && own !== lookupType(T.type, "mro")) {
+    // (any iterable it returns, as a list: a Python list is the runtime's array)
+    const r: any[] = callObj(getattr(hooks.importModule("builtins"), "list"), [callObj(getattr(c, "mro"), [])]);
+    for (const x of r) if (!isType(x)) raise(T.TypeError, `mro() returned a non-class ('${typeName(x)}')`);
+    return r as PyType[];
+  }
+  return [c, ...c3Merge([...c.$bases.map((b) => b.$mro), c.$bases])];
 }
 
 export function bumpVersion(cls: PyType) {
@@ -1003,9 +1015,11 @@ export function selfChecked(f: any): any {
   if (f.$orig !== undefined) return (f.$selfChecked = selfChecked(f.$orig));
   const cls: PyType = f.$owner;
   if (cls === undefined) throw new Error(`selfChecked: ${f.__name__} has no owner`);
+  // (a slot wrapper's words for a slot's method, as CPython's __init__ is one; a method descriptor's otherwise)
+  const slot = f.$slotWrapper === true;
   const check = (self: any) => {
-    if (self === undefined) raise(T.TypeError, `unbound method ${cls.$name}.${f.__name__}() needs an argument`);
-    if (!isinstance(self, cls)) raise(T.TypeError, `descriptor '${f.__name__}' for '${cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
+    if (self === undefined) raise(T.TypeError, slot ? `descriptor '${f.__name__}' of '${cls.$name}' object needs an argument` : `unbound method ${cls.$name}.${f.__name__}() needs an argument`);
+    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
   };
   // (int's, float's and str's own methods take a subclass instance, a box,
   // as self by its value, as CPython's: str.__eq__(K('ab'), 'ab'), or a
@@ -1194,7 +1208,7 @@ export function delattr(o: any, name: string): void {
 
 export function genericDelattr(o: any, name: string, t: PyType): void {
   if (reservedName(name)) reservedAttr(o, name);
-  if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__")) {
+  if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
     for (const k of attrNames(o)) delete o[k];
     return;
   }
