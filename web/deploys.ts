@@ -29,7 +29,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const REPO_PULL = "https://github.com/sagemathinc/sagebrush/pull/";
 const MAX = 100;
 
-const isIso = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(s));
+// (a real instant: a date like 2026-02-30 parses, as March 2, but isn't the time it says)
+const isIso = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 19) === s.slice(0, 19);
 const isN = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 1;
 
 function parsePr(x: unknown): DeployPr | null {
@@ -52,22 +53,23 @@ function parseDeploy(x: unknown): Deploy | null {
     if (q) prs.push(q);
   }
   // (the workflow run, only as a link to this repository's actions)
-  const run = typeof o.run === "string" && o.run.startsWith("https://github.com/sagemathinc/sagebrush/actions/runs/") && /^[\w:/.-]+$/.test(o.run) ? o.run : null;
+  const run = typeof o.run === "string" && /^https:\/\/github\.com\/sagemathinc\/sagebrush\/actions\/runs\/\d{1,20}(\/attempts\/\d{1,6})?$/.test(o.run) ? o.run : null;
   return { at: o.at, env: o.env, core: o.core, previous_core: o.previous_core as string | null, n: o.n, run, prs };
 }
 
-/** The file's deploys, newest first, at most 100, each checked (one that isn't right is left out); null if the file
- * isn't sagebrush-deploys-1. Keys it doesn't know are ignored. */
+/** The file's deploys, newest first, the newest 100 of those that are right (one that isn't is left out, and doesn't
+ * count); null if the file isn't sagebrush-deploys-1. Keys it doesn't know are ignored. */
 export function parseDeploys(x: unknown): Deploy[] | null {
   if (x === null || typeof x !== "object" || Array.isArray(x)) return null;
   const o = x as Record<string, unknown>;
   if (o.format !== "sagebrush-deploys-1" || !Array.isArray(o.deploys)) return null;
   const out: Deploy[] = [];
-  for (const d of o.deploys.slice(0, MAX)) {
+  // (a bound on the work, far past what the writer keeps)
+  for (const d of o.deploys.slice(0, 10 * MAX)) {
     const e = parseDeploy(d);
     if (e) out.push(e);
   }
-  return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, MAX);
 }
 
 /** The deploy of the build the stamp names: the newest with its core and release n. */
@@ -81,7 +83,8 @@ export function deployedText(at: string, now: Date = new Date(), timeZone?: stri
   const day = (x: Date) => x.toLocaleDateString("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   const time = d.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" });
   if (day(d) === day(now)) return `deployed ${time}`;
-  const date = d.toLocaleDateString("en-US", { timeZone, month: "short", day: "numeric", ...(d.getUTCFullYear() !== now.getUTCFullYear() ? { year: "numeric" } : {}) });
+  const year = (x: Date) => x.toLocaleDateString("en-US", { timeZone, year: "numeric" });
+  const date = d.toLocaleDateString("en-US", { timeZone, month: "short", day: "numeric", ...(year(d) !== year(now) ? { year: "numeric" } : {}) });
   return `deployed ${date}, ${time}`;
 }
 

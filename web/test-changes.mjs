@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { deployFor, deployedText, lastDeploy, parseDeploys } from "./deploys.ts";
 import { changesPage, handleChanges } from "./changes.ts";
-import { linkDeploy, stampText } from "./version.ts";
+import { linkDeploy } from "./version.ts";
 
 let checks = 0;
 const fails = [];
@@ -33,7 +33,16 @@ const bad = parseDeploys(file([deploy("yesterday", A, 1, []), deploy("2026-12-08
 ok(bad?.length === 1 && bad[0].n === 3, "an entry that isn't right is left out, the rest kept: " + JSON.stringify(bad?.map((x) => x.n)));
 const odd = parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 4, [{ ...pr(7, "t"), url: "javascript:alert(1)" }, { number: "8", title: "x", merged_at: "2026-12-08T11:00:00.000Z" }], { run: "https://evil.example/x" })]));
 ok(odd?.[0].prs.length === 1 && odd[0].prs[0].url === "https://github.com/sagemathinc/sagebrush/pull/7" && odd[0].run === null, "a pull request links to this repository's, whatever the file says; another run link is dropped");
-ok(parseDeploys(file(Array.from({ length: 150 }, (_, i) => deploy(new Date(Date.UTC(2026, 0, 1) + i * 3600e3).toISOString(), A, i + 1, []))))?.length === 100, "at most 100 deploys");
+const hourly = Array.from({ length: 150 }, (_, i) => deploy(new Date(Date.UTC(2026, 0, 1) + i * 3600e3).toISOString(), A, i + 1, []));
+const capped = parseDeploys(file(hourly));
+ok(capped?.length === 100 && capped[0].n === 150 && capped[99].n === 51, "the newest 100, whatever the file's order (oldest first here): " + JSON.stringify([capped?.[0]?.n, capped?.[99]?.n]));
+const junkFirst = parseDeploys(file([...Array.from({ length: 100 }, () => ({ at: "x" })), deploy("2026-12-08T12:00:00.000Z", A, 101, [])]));
+ok(junkFirst?.length === 1 && junkFirst[0].n === 101, "entries left out don't count toward the 100");
+ok(parseDeploys(file([deploy("2026-02-30T10:00:00.000Z", A, 1, []), deploy("2026-02-28T10:00:00Z", A, 2, [])]))?.map((x) => x.n).join() === "2", "an impossible date (Feb 30) is left out; a real one without milliseconds kept");
+for (const run of ["https://github.com/sagemathinc/sagebrush/actions/runs/../../issues", "https://github.com/sagemathinc/sagebrush/actions/runs/12/../../x", "https://github.com/sagemathinc/sagebrush/actions/runs/12?x=1"]) {
+  ok(parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 1, [], { run })]))?.[0].run === null, "a run link that isn't a run of this repository's is dropped: " + run);
+}
+ok(parseDeploys(file([deploy("2026-12-08T12:00:00.000Z", A, 1, [], { run: "https://github.com/sagemathinc/sagebrush/actions/runs/123/attempts/2" })]))?.[0].run?.endsWith("/attempts/2"), "a run's attempt link kept");
 const unsorted = parseDeploys(file([deploy("2026-12-01T00:00:00.000Z", B, 1, []), deploy("2026-12-05T00:00:00.000Z", A, 2, [])]));
 ok(unsorted?.[0].n === 2, "newest first, whatever the file's order");
 
@@ -46,6 +55,8 @@ ok(deployedText("2026-12-08T12:08:31.000Z", now, LA) === "deployed 4:08 AM", "to
 ok(deployedText("2026-12-07T20:00:00.000Z", now, LA) === "deployed Dec 7, 12:00 PM", "another day: with its date: " + deployedText("2026-12-07T20:00:00.000Z", now, LA));
 ok(deployedText("2025-12-07T20:00:00.000Z", now, LA) === "deployed Dec 7, 2025, 12:00 PM", "another year: with the year: " + deployedText("2025-12-07T20:00:00.000Z", now, LA));
 ok(deployedText("2026-12-08T07:30:00.000Z", now, LA) === "deployed Dec 7, 11:30 PM", "the day is the reader's, not UTC's: " + deployedText("2026-12-08T07:30:00.000Z", now, LA));
+const ny = deployedText("2026-01-01T01:00:00.000Z", new Date("2026-01-01T09:00:00.000Z"), LA);
+ok(ny === "deployed Dec 31, 2025, 5:00 PM", "and so is the year: " + ny);
 
 // ---- the page
 const page = changesPage(parseDeploys(file([deploy("2026-12-08T12:08:31.000Z", A, 18, [pr(9, "<script>alert(1)</script> & co")], { previous_core: B }), deploy("2026-12-07T20:00:00.000Z", B, 17, [], { previous_core: A })])));
@@ -87,7 +98,7 @@ const files = (body, status = 200) => async (url, init) => {
 let e = fakeEl();
 ok((await linkDeploy(e, V, files(good), now)) === true && e.children[0].href === "/changes" && /^core 1a2b3c4d · cloud n18 · deployed \d{1,2}:08 [AP]M$/.test(e.children[0].textContent), "the stamp: when its build was deployed, linked to the page: " + e.children[0]?.textContent);
 e = fakeEl();
-ok((await linkDeploy(e, { ...V, n: 99 }, files(good), now)) === true && e.children[0].textContent === stampText({ ...V, n: 99 }) && e.children[0].href === "/changes", "a build not in the file: the stamp as it was, linked");
+ok((await linkDeploy(e, { ...V, n: 99 }, files(good), now)) === false && e.children.length === 0, "a build the file doesn't name: the stamp stays as it is, not linked");
 for (const [why, f] of [["a 404", files({}, 404)], ["another format", files({ format: "x" })], ["a failing fetch", async () => { throw new Error("down"); }]]) {
   e = fakeEl();
   ok((await linkDeploy(e, V, f, now)) === false && e.children.length === 0, `${why}: the stamp stays as it is`);

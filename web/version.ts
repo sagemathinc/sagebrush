@@ -120,11 +120,13 @@ export async function linkDeploy(el: HTMLElement, v: SiteVersion, fetchImpl: typ
     if (!res.ok) return false;
     const deploys = parseDeploys(await res.json());
     if (!deploys) return false;
+    // (a build the file doesn't name: the stamp stays as it is, not linked)
     const d = deployFor(deploys, v);
+    if (!d) return false;
     const a = el.ownerDocument.createElement("a");
     a.href = "/changes";
-    a.textContent = d ? `core ${v.core.slice(0, 8)} · cloud n${v.n} · ${deployedText(d.at, now)}` : stampText(v);
-    a.title = (d ? `deployed ${d.at}; ` : "") + "what changed in each deploy";
+    a.textContent = `core ${v.core.slice(0, 8)} · cloud n${v.n} · ${deployedText(d.at, now)}`;
+    a.title = `deployed ${d.at}: what changed in each deploy`;
     el.replaceChildren(a);
     return true;
   } catch {

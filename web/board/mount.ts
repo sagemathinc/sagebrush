@@ -1712,6 +1712,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // asked each time: the engine that runs it may be chosen, or change, after
   // the first time, CORR-20A-1; round 0's 17, to compare with `sagebrush --version`)
   const versionOf = () => (host.version ? host.version().catch(() => null) : Promise.resolve(null));
+  let deployAsked = 0;
   function showVersion() {
     versionOf().then((v) => {
       const el = $("ver"), parts = v ? [v.version && `Sagebrush ${v.version}`, v.build && `build ${v.build}`, v.engine && `engine ${v.engine.slice(0, 12)}`].filter(Boolean) : [];
@@ -1720,8 +1721,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       el.hidden = !parts.length;
       // (and when this site was last deployed, in the reader's time, linked to what changed in each deploy (/changes,
       //  web/changes.ts), once the site's /deploys.json says; without it, the line stays as it is)
+      // (only the latest Help's answer: an earlier one coming back after it is dropped)
+      const mine = ++deployAsked;
       if (parts.length) void lastDeploy().then((d) => {
-        if (!d || el.textContent !== parts.join(" · ")) return;
+        if (!d || mine !== deployAsked || el.textContent !== parts.join(" · ")) return;
         const a = document.createElement("a");
         a.href = "/changes";
         a.textContent = `${parts.join(" · ")} · ${deployedText(d.at)}`;
