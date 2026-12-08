@@ -1,6 +1,6 @@
 # A cross-language JIT: one typed IR for every mode
 
-*Status: approved by William, Dec 8 2026, 2:00 PM PST ("Yes, let's definitely do it this way up front."), with his answers to the open questions at 2:14 PM PST (§7). Implementation starts with phase 1 (§6); the review lanes are ENGINE and Codex.*
+*Status: approved by William, Dec 8 2026, 2:00 PM PST ("Yes, let's definitely do it this way up front."), with his answers to the open questions at 2:14 PM PST (§7) and "always be explicit" at 2:28 PM PST (§3.5, §3.6). Implementation starts with phase 1 (§6); the review lanes are ENGINE and Codex.*
 
 ## In plain words
 
@@ -11,7 +11,7 @@ The `njit-prototype` branch shows that a numba-style compiler pays off in Sagebr
 - What differs between languages lives in two places: the lowering, and a per-language **semantic contract** that says exactly which source behaviour each IR operation stands for. The contract also says when the compiled code must give up and let the interpreter run.
 - Correctness rule: compiled code either gives the interpreter's result, bit for bit, or deopts and lets the interpreter run from the call's start. It is never "close enough". Each language has a **differential harness**, and a missing contract case is a deopt, never a guess.
 
-Compiling is always explicit: the user asks for it (a decorator in Python and Sage, a marker in MATLAB and R, §3.5). The order: the IR and Python first, re-hosting the prototype. MATLAB second. R third. Sage's integer paths fourth. Magma follows once it has its own syntax tree; the front-end interface is open so it slots in then (§2.2).
+Compiling is always explicit, for good: the user asks for it (a decorator in Python and Sage, a marker in MATLAB and R, §3.5), and nothing ever compiles on its own. What makes the markers easy to find instead is §3.6: docs with timings, a notebook hint that explains the marker and never compiles by itself, and llms.txt for agents. The order: the IR and Python first, re-hosting the prototype. MATLAB second. R third. Sage's integer paths fourth. Magma follows once it has its own syntax tree; the front-end interface is open so it slots in then (§2.2).
 
 The files involved today (none of them change until this design is cleared):
 
@@ -180,7 +180,7 @@ No wasm backend is built until a benchmark settles it. For each open class we wr
 
 ### 3.5 When to compile
 
-**Only when asked, in every language.** William's ruling (Dec 8): "I'm not at all sure we should automatically compile anything... we aren't trying to build julia. It seems like the answer DEPENDS on the cost." So nothing compiles automatically. The user marks what to compile:
+**Only when asked, in every language, always.** William's ruling (Dec 8): "I'm not at all sure we should automatically compile anything... we aren't trying to build julia. It seems like the answer DEPENDS on the cost." And at 2:28 PM PST: "we should make it 'always be explicit'". So nothing compiles automatically, now or later. The user marks what to compile:
 
 - **Python and Sage:** `@njit` / `@jit` (numba's decorators, which `optional/numba` already provides). numba stays the primary compatibility target: its decorator, its flags (`fastmath`, §4.1) and its refusal behaviour.
 - **MATLAB:** a pragma comment on the function's first line, `%#jit`, in the spirit of MATLAB Coder's `%#codegen`. MATLAB ignores it, so the file still runs unchanged in MATLAB. Specialisation is per argument classes and ranks, not sizes, which would recompile per size.
@@ -188,9 +188,15 @@ No wasm backend is built until a benchmark settles it. For each open class we wr
 
 Each specialisation is compiled on its first call with a new signature. A refusal is cached per signature, so it costs nothing the second time. The compile report (`_njit.report()` and its counterparts) lists what was compiled and what was refused, and why.
 
-**Automatic compilation is a later, measured question.** It is gated on measured compile cost and hit rate on real course code, and is not part of phases 1-4.
-
 A cheap static cost model still declines a marked function with no loop, or whose loops are mostly `callRuntime`, and says so in the report.
+
+### 3.6 Discoverability
+
+Because compiling is never automatic, people (and agents) have to know the markers exist. Three things make them findable. None of them compiles anything.
+
+1. **Docs for each language, with timings.** One page per language: how to mark a function (`@njit` in Python and Sage, `%#jit` in MATLAB, `jit()` in R), what compiles and what is refused, how to read the compile report, and `fastmath`. Each page has before/after timings of a few loops, measured as in `bench/njit/README.md` (paired runs, median of 7, machine recorded), not quoted from elsewhere. Each page ships with its language's phase.
+2. **A hint in the notebook.** When a cell has run for a long time (a threshold, a few seconds, to be tuned) and its code contains a loop the compiler could take, a small clickable hint appears by the cell. A cheap static check decides "could take": a function or loop in a language with a front end, using only the ops its contract models, the same check as the cost model above. The hint explains how to mark the code. Clicking it opens the language's doc page, or offers to insert the marker as an ordinary visible edit that the user accepts or not. It never compiles anything, never edits without that acceptance, and never reruns the cell itself. The hint is a UX change, so its exact look goes to William for a quick look when it is built. It ships after phase 1's Python front end, which is the first language it can point at; MATLAB and R hints come with their phases.
+3. **llms.txt and the agent docs.** `web/llms.txt` and the docs for agents explain the markers: what to mark (a hot loop over numbers and arrays), what is refused, and how to check the compile report. Then an agent writing or speeding up code uses them on hot loops. Each language's entry ships with its phase.
 
 ## 4. Per-language semantic contracts
 
@@ -265,21 +271,21 @@ Estimates are in agent-days of focused work, review rounds included. They assume
 
 | phase | scope | estimate | exit criterion |
 |---|---|---|---|
-| **1. IR and Python** | The IR, inference, rollback and JS backend, then the prototype re-hosted on them. Behaviour as in the prototype, plus the BigInt slow path and slices. | 8-12 | On the prototype's tests, results bit-identical to the interpreter's (values, types and representations). The benchmark at least as fast as the prototype in paired runs on the same host (median of 7, as `bench/njit/README.md`, which records the machine). Harness adapter for Python green over 10 000 generated programs. |
-| **2. MATLAB** | Lowering from the MATLAB AST, the MATLAB contract (double, integer classes, 1-based, implicit expansion, copy on assignment), the `%#jit` marker, amortised growth (§7.3). `mtimes` via `callRuntime`. | 10-15 | A set of MATLAB loop benchmarks (to be chosen from the numbl corpus) at least 5× faster. Every numbl corpus function unchanged with the JIT forced on. |
-| **3. R** | Lowering from Rill's language objects, the NA and recycling contract, copy-on-modify through Rill's named bits, the `jit()` wrapper for guarded closures. | 12-18 | R loop benchmarks at least 5× faster. Rill's oracle suite unchanged with the JIT on. |
+| **1. IR and Python** | The IR, inference, rollback and JS backend, then the prototype re-hosted on them. Behaviour as in the prototype, plus the BigInt slow path and slices. The Python doc page with timings, and the llms.txt entry (§3.6); then the notebook hint. | 9-14 | On the prototype's tests, results bit-identical to the interpreter's (values, types and representations). The benchmark at least as fast as the prototype in paired runs on the same host (median of 7, as `bench/njit/README.md`, which records the machine). Harness adapter for Python green over 10 000 generated programs. |
+| **2. MATLAB** | Lowering from the MATLAB AST, the MATLAB contract (double, integer classes, 1-based, implicit expansion, copy on assignment), the `%#jit` marker, amortised growth (§7.3). `mtimes` via `callRuntime`. Its doc page, llms.txt entry and hint (§3.6). | 10-15 | A set of MATLAB loop benchmarks (to be chosen from the numbl corpus) at least 5× faster. Every numbl corpus function unchanged with the JIT forced on. |
+| **3. R** | Lowering from Rill's language objects, the NA and recycling contract, copy-on-modify through Rill's named bits, the `jit()` wrapper for guarded closures. Its doc page, llms.txt entry and hint (§3.6). | 12-18 | R loop benchmarks at least 5× faster. Rill's oracle suite unchanged with the JIT on. |
 | **4. Sage integers** | Checked `i53` with the BigInt block, Sage's `sagediv`/`sagepow`. | 5-8 | Integer loop benchmarks (e.g. a sum of `gcd`, a Collatz count) at least 5× faster below 2^53 and no slower above. Sage doctests unchanged with the JIT on. |
 | **Magma** | After Magma has its own syntax tree and parser (separate work): its lowering and contract through the front-end interface (§2.2), reusing §4.4. | — | — |
 | **5. Wasm backend** | Per kernel class, only where the §3.3 measurement shows it wins. | — | the measurement first |
 
-That is about 35-53 agent-days for phases 1-4. Each phase lands as small PRs (IR, inference, codegen, rollback, then each lowering), each through the normal lanes, so the work can be paused after any phase with something useful merged.
+That is about 36-55 agent-days for phases 1-4 (the notebook hint is the 1-2 days added to phase 1; each later phase's docs are in its estimate). Each phase lands as small PRs (IR, inference, codegen, rollback, then each lowering), each through the normal lanes, so the work can be paused after any phase with something useful merged.
 
 ## 7. William's answers to the open questions (Dec 8 2026, 2:14 PM PST, relayed by @sagebrush)
 
 1. **Floats.** Bit-identical by default: the runtime's own kernels, never `Math.*`. A default-off opt-in for flexible floats, `@njit(fastmath=True)` as in numba, may use the browser's `Math.*` and reassociation, and is documented to differ in the last bits (§4.1).
 2. **R's `<<-` and `assign`.** Refused: such a closure runs in the interpreter (phase 3). An environment undo log is added only if real R code shows the refusals matter.
 3. **MATLAB `a(end+1) = x`.** "Probably yes": amortised growth (a capacity, doubled on overflow, trimmed at function exit) is in phase 2.
-4. **Compile cost and automatic compilation.** No automatic compiling in any language: compiling is explicit, with a decorator, pragma or wrapper (§3.5). Automatic compilation is a later question, decided on measured compile cost and hit rate from real course code. The compile report stays, for explicit compiles.
+4. **Compile cost and automatic compilation.** No automatic compiling in any language: compiling is explicit, with a decorator, pragma or wrapper (§3.5). At 2:28 PM PST William made that permanent: "we should make it 'always be explicit'". Automatic compiling is not a later option. Discoverability takes its place (§3.6): docs with timings, a notebook hint that explains the marker, and llms.txt for agents. The compile report stays, for explicit compiles.
 5. **Magma.** No JIT from the translated Python. Magma gets a JIT after it has its own syntax tree and parser, and the front-end interface (§2.2) is designed so it slots in then.
 6. **Where the R lowering runs** (an engineering call). In Python, next to Rill's parser, because that keeps R's parse and the guards on rebound `if`/`for`/`<-` in one place, with no second R object model in TS.
 
@@ -292,6 +298,8 @@ That is about 35-53 agent-days for phases 1-4. Each phase lands as small PRs (IR
 - **Julia** is the counter-example William named: automatic whole-program compilation, with compile pauses. We compile only what is marked, so there are no pauses the user did not ask for.
 
 ## 9. Not in scope
+
+- automatic compiling of any kind, now or later (§3.5); the notebook hint (§3.6) only explains the marker
 
 - Parallel `prange` (still runs on one thread)
 - GPU targets
