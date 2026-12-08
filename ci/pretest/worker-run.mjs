@@ -46,19 +46,24 @@ export const MAX_RESULT = 1024 * 1024;
 export const DETAIL_MAX = 2048;
 // (one line, redacted: terminal escapes and controls out, then credentials in URLs, key=value secrets, auth headers and
 //  long opaque runs; the one rule set for a detail's last line and for every line of a failing job's tail: sec2's T1)
+// (the unquoted key: value rule; a key follows any character that can't be part of one: [api_key: x], "password: x";
+//  a quoted key with an unquoted value too ("password": x))
+const KV = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[A-Za-z0-9_.-]*)["']?\s*:(?!\/\/)\s*(?!["'\s])(.+)$/gi;
+const kvValue = (m, pre, k, rest) => (/(?:Error|Exception|Warning)$/.test(k) ? `${pre}${k}: ${rest.replace(KV, kvValue)}` : `${pre}${k}: [redacted]`);
 export function redactLine(text) {
   let s = typeof text === "string" ? text.trim() : "";
   s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
   return s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@")
-    .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi, "$1$2$1: \"[redacted]\"")
-    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))=\S*/gi, "$1=[redacted]")
+    .replace(/(["']?)([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]*)\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi,
+      // (an exception's name and its quoted message stay (KeyError: 'monkey'); the key: value rule below still reads it)
+      (m, q, k) => (!q && /(?:Error|Exception|Warning)$/.test(k) ? m : `${q}${k}${q}: "[redacted]"`))
+    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))\s*=\s*\S*/gi, "$1=[redacted]")
     .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
     // (unquoted key: value, as YAML and headers have it (password: x, X-Api-Key: x): the rest of the line; an exception's
-    //  name and message (KeyError: 3) is no secret and stays: #6356, sec2)
-    .replace(/(^|[\s{,;(])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[A-Za-z0-9_.-]*)\s*:(?!\/\/)\s*(?!["'\s])(.+)$/gi,
-      (m, pre, k) => (/(?:Error|Exception|Warning)$/.test(k) ? m : `${pre}${k}: [redacted]`))
+    //  name keeps its message, which the same rule is applied to (KeyError: password: x): #6356, sec2)
+    .replace(KV, kvValue)
     // (a private key named bare, PEM armour or not: everything after it: #6356)
     .replace(/\bPRIVATE KEY\b.*$/gi, "PRIVATE KEY [redacted]")
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();

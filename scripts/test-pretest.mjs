@@ -510,12 +510,19 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   {
     const gaps = [["an unquoted YAML password", "  password: hunter2-LEAK", "hunter2-LEAK"], ["an unquoted db_password", "db_password:s3cr3t-LEAK", "s3cr3t-LEAK"],
       ["an X-Api-Key header", "X-Api-Key: abc123-LEAK", "abc123-LEAK"], ["a bare PRIVATE KEY", "PRIVATE KEY MIIEvQ-LEAK", "MIIEvQ-LEAK"],
-      ["PEM armour", "-----BEGIN RSA PRIVATE KEY----- MIIEvQ-LEAK", "MIIEvQ-LEAK"], ["a client_secret in a mapping", "{client_secret: shh-LEAK}", "shh-LEAK"]];
+      ["PEM armour", "-----BEGIN RSA PRIVATE KEY----- MIIEvQ-LEAK", "MIIEvQ-LEAK"], ["a client_secret in a mapping", "{client_secret: shh-LEAK}", "shh-LEAK"],
+      // (sec2's round 1 on #6379: an exception's message has the rule applied too; a key after any non-key character)
+      ["a secret in an exception's message", "KeyError: password: hunter2-LEAK", "hunter2-LEAK"], ["a token in a token exception's message", "TokenExpiredError: token: abc123-LEAK", "abc123-LEAK"],
+      ["a key in brackets", "[api_key: abc123-LEAK]", "abc123-LEAK"], ["a password in double quotes", '"password: hunter2-LEAK"', "hunter2-LEAK"],
+      ["a secret in an exception's quoted message", "KeyError: 'password: x-LEAK'", "x-LEAK"],
+      // (TESTS on #6379: spaces around =, and a quoted key with an unquoted value)
+      ["password = x", "password = pw-LEAK", "pw-LEAK"], ["PASSWORD= x", "PASSWORD= pw-LEAK", "pw-LEAK"], ["a quoted key, unquoted value", '{"password": pw-LEAK}', "pw-LEAK"]];
     const tail = W.boundTail(gaps.map((g) => g[1]).concat(["the last line"]));
     for (const [what, , leak] of gaps) ok(!tail.join("\n").includes(leak), `${what} is redacted in a worker's tail (${tail.find((l) => l.includes(leak.split("-")[0])) ?? "gone"})`);
     const ctl = C.readTails({ a: gaps.map((g) => g[1]) }, { jobs: ["a"], runs: { a: 1 } });
     for (const [what, , leak] of gaps) ok(ctl != null && !JSON.stringify(ctl).includes(leak), `... and on the controller's side (${what})`);
-    ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay");
+    ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("KeyError: 'monkey'") === "KeyError: 'monkey'" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay (KeyError: 3, KeyError: 'monkey')");
+    ok(W.redactLine('"KeyError": "abc"') === '"KeyError": "[redacted]"', "... but a quoted key, as in JSON, is a key whatever its name");
     ok(W.redactLine("url: https://h/key://x") === "url: https://h/key://x" && W.redactLine('api_key: "abc"') === 'api_key: "[redacted]"', "a URL isn't a key: value, and a quoted value keeps its quoted form");
   }
   // (Codex #3/#4: TAILER, for real: each failing job's own lines by the markers, a skipped job's nothing, the summary not)
