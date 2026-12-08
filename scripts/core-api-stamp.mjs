@@ -66,7 +66,12 @@ const blobOf = (git) => (rev, f) => {
 // (the track never recorded levels of its own).  So a rollback that brings nothing new from master (Codex #6215 r1, 2) and a pkgset.ts change
 // beyond master's, CORE_API's major included (3), are no sync.  A missing master ref or an unreadable merge base (a
 // shallow checkout) is no sync: fail closed.  (masterRef: "origin/master" in CI)
-export function masterSync(git, masterRef = "origin/master") {
+// (files: the record a sync must carry byte for byte; the Core API's pair by default, wasm/pins.json for
+//  wasm-pins.mjs --pr-check, rlead's #6198 after #6215, Dec 8 2026)
+// (history: the first parent's file need only be one master held on its own first-parent line, not exactly the one at its merge base:
+//  pins a track kept from an older master are stale, not its own; #6198's track/r kept master's Nov 26 pins through its
+//  Nov 30 sync.  Never for the Core API, whose record a track may make itself)
+export function masterSync(git, masterRef = "origin/master", files = FILES, { history = false } = {}) {
   const blob = blobOf(git);
   const mb = (rev) => {
     try {
@@ -89,7 +94,23 @@ export function masterSync(git, masterRef = "origin/master") {
   }
   // (the first parent carried only master's record too, its files master's at its own merge base: a track that
   //  recorded levels of its own is never rolled back to master's by a sync; Codex #6215 final round, 1)
-  return FILES.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f) && blob(base, f) === blob("HEAD^1", f));
+  const masters = (f) => {
+    try {
+      // (master's own snapshots only: its first-parent history, each commit, merges included, diffed against its first
+      //  parent, both sides; a topic branch's commits merged in are never walked, and a merge's own resolution is seen.
+      //  Codex #6523 r1, 1 and 2)
+      // (walked from master's own ref, never from the first parent's merge base, which can be a topic commit both
+      //  master and the track merged: Codex #6523 r2)
+      const raw = git(["log", "--first-parent", "--diff-merges=first-parent", "--format=", "--raw", "--no-abbrev", masterRef, "--", f]);
+      return new Set(raw.split("\n").flatMap((l) => l.split(/\s+/).slice(2, 4)).filter((b) => /^[0-9a-f]{40}$/.test(b) && !/^0+$/.test(b)));
+    } catch {
+      return new Set();
+    }
+  };
+  // (with history, only master's own line decides: the first parent's merge base can be a topic commit, whose file
+  //  equal to the track's proves nothing; Codex #6523 r2)
+  const prior = (f) => history ? blob("HEAD^1", f) !== null && masters(f).has(blob("HEAD^1", f)) : blob(base, f) === blob("HEAD^1", f);
+  return files.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f) && prior(f));
 }
 
 // A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than

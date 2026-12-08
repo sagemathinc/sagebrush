@@ -1699,24 +1699,63 @@ function bindsVar(code: string): boolean {
 // (`var('x')` as `xʹ2 = var('x')`, Codex round 1 item 3); else (or a call's string has an escape, which may name it
 // unseen) null.
 function varCallsBound(code: string, name: string, to: string): string | null {
+  // (each line start's depth, in one pass: the calls are taken last first, so the text before each is as it was;
+  // not a pyDepth from the cell's start per call, which was quadratic, #5629 4)
+  const depths = lineDepths(code);
+  const inserts: [number, string][] = [];
   for (const i of varCalls(code, name).reverse()) {
     const start = code.lastIndexOf("\n", i - 1) + 1;
     // (a statement's start: no bracket open and no string going on there, and not after a `\` line)
-    if (pyDepth(code, start) !== 0 || /\\\r?\n$/.test(code.slice(0, start))) return null;
+    const after = code.slice(Math.max(0, start - 3), start);
+    if (depths.get(start) !== 0 || /\\\r?\n$/.test(after)) return null;
     const open = code.indexOf("(", i), end = pyDepth(code, code.length, open);
-    const call = /^\s*\(\s*(['"])([^'"\\]*)\1/.exec(code.slice(open));
+    // (read in place, sticky: not a copy of the rest of the cell per call, #5629 4)
+    const callRe = /\s*\(\s*(['"])([^'"\\]*)\1/y;
+    callRe.lastIndex = open;
+    const call = callRe.exec(code);
     if (end < 0 || !call) return null;
     const names = call[2].split(/[\s,]+/).filter(Boolean), as = names.map((v) => (v === name ? to : v));
     const lhs = /^([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*(?:\s*,\s*[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*)*)\s*=\s*((?:\(\s*)*)$/u.exec(code.slice(start, i));
     const closes = lhs ? (lhs[2].match(/\(/g)?.length ?? 0) : 0;
-    if (!new RegExp(`^(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`).test(code.slice(end))) return null;
+    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`, "y");
+    tail.lastIndex = end;
+    if (!tail.test(code)) return null;
     if (lhs) {
       const targets = lhs[1].split(/\s*,\s*/);
       if (targets.length !== as.length || as.some((v, k) => targets[k] !== v)) return null;
-    } else if (start === i) code = code.slice(0, i) + as.join(", ") + " = " + code.slice(i);
+    } else if (start === i) inserts.push([i, as.join(", ") + " = "]);
     else return null;
   }
-  return code;
+  // (the targets given, in one pass: last first above, so each position is the cell's as written)
+  let out = "", at = 0;
+  for (const [k, text] of inserts.reverse()) { out += code.slice(at, k) + text; at = k; }
+  return out + code.slice(at);
+}
+
+// Python text's bracket depth at each line start (by its index; -1 inside a string), in one pass.
+function lineDepths(code: string): Map<number, number> {
+  const out = new Map<number, number>([[0, 0]]);
+  let depth = 0;
+  for (let j = 0; j < code.length; j++) {
+    const c = code[j];
+    if (c === "\n") out.set(j + 1, depth);
+    else if (c === "#") {
+      const e = code.indexOf("\n", j);
+      if (e < 0) break;
+      j = e - 1;
+    } else if (c === "'" || c === '"') {
+      const q = code.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+      let k = j + q.length;
+      while (k < code.length && !code.startsWith(q, k) && !(q.length === 1 && code[k] === "\n")) {
+        if (code[k] === "\n") out.set(k + 1, -1);
+        k += code[k] === "\\" ? (code[k + 1] === "\n" ? (out.set(k + 2, -1), 2) : 2) : 1;
+      }
+      // (a one-quote string the line ends unclosed: the newline is the next line's start, as pyDepth counts it)
+      j = q.length === 1 && code[k] === "\n" ? k - 1 : k + q.length - 1;
+    } else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+  }
+  return out;
 }
 
 // Python text's bracket depth at `at` (-1 inside a string or a comment); or, from an open bracket at `open`, the index
@@ -1744,8 +1783,10 @@ function pyDepth(code: string, at: number, open = -1): number {
 // In Sage code, `var('... name ...')` calls (outside strings and comments) as
 // SR.var(...), which binds without setting the global.
 function srVar(code: string, name: string): string {
-  for (const i of varCalls(code, name).reverse()) code = code.slice(0, i) + "SR." + code.slice(i);
-  return code;
+  // (in one pass, not a copy of the cell per call, #5629 4)
+  let out = "", at = 0;
+  for (const i of varCalls(code, name)) { out += code.slice(at, i) + "SR."; at = i; }
+  return out + code.slice(at);
 }
 
 const STATEMENTS = new Set(["Expr", "Assign", "AugAssign", "AnnAssign", "Return", "Delete", "Raise", "Assert", "If", "While", "For",
