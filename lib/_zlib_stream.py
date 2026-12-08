@@ -2,7 +2,9 @@
 wbits of its own (zlib, raw deflate or gzip framing).
 
 Sagebrush's deflate writes stored blocks (the data uncompressed, in blocks of at most 65,535 bytes): every stream it
-makes is valid and any inflater reads it, but it is larger than CPython's zlib makes it at a level above 0. At level 0
+makes is valid and any inflater reads it (CPython's zlib and gzip among them: test/gzip.test.ts), but above level 0 it
+is larger than CPython's zlib makes it and its bytes differ from CPython's (zlib.compress, compressobj, and so
+gzip.compress and GzipFile's writes). At level 0
 a stream of one block (its data at most 65,535 bytes) is CPython's byte for byte; past that, zlib splits its stored
 blocks by its output buffer's room, which these don't follow. A zlib header gives the window wbits asks for (78 01 for
 15, as zlib.compress's has been) and FLEVEL 0 at every level; a gzip header is zlib's for the level asked for (XFL 2 at

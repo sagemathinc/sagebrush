@@ -25,3 +25,42 @@ test("gzip_cases.out is what CPython 3.14.10 prints", (t) => {
   if (v !== "3.14.10") return t.skip(`python3 is ${v}, not the recording's 3.14.10`);
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), readFileSync(OUT, "utf8"));
 });
+
+// (what Sagebrush writes, CPython reads: Sagebrush's deflate is stored blocks only, larger than zlib's above level 0, but
+// valid; each stream below, made by Sagebrush, is decompressed by CPython's zlib or gzip and compared with its data)
+test("CPython decompresses what Sagebrush's zlib and gzip write", (t) => {
+  try {
+    execFileSync("python3", ["-c", "import gzip"], { encoding: "utf8" });
+  } catch {
+    return t.skip("no python3");
+  }
+  const make = String.raw`
+import gzip, io, json, zlib
+blob = json.dumps({"rows": [{"i": i, "name": "row %d" % i} for i in range(3000)]}, indent=2).encode()
+cases = [("gzip.compress", 31, blob, gzip.compress(blob)), ("gzip.compress level 1", 31, b"abc", gzip.compress(b"abc", 1)),
+         ("zlib.compress 9", 15, blob, zlib.compress(blob, 9)), ("raw", -15, blob, zlib.compress(blob, 6, -15)),
+         ("empty", 31, b"", gzip.compress(b"")), ("big", 31, blob * 4, gzip.compress(blob * 4, 0))]
+c = zlib.compressobj(6, zlib.DEFLATED, 31)
+s = c.compress(blob[:1000]) + c.flush(zlib.Z_SYNC_FLUSH) + c.compress(blob[1000:]) + c.flush(zlib.Z_FULL_FLUSH) + c.flush()
+cases.append(("compressobj flushes", 31, blob, s))
+b = io.BytesIO()
+with gzip.GzipFile(fileobj=b, mode="wb", filename="x.json") as f:
+    f.write(blob[:5000])
+    f.write(blob[5000:])
+cases.append(("GzipFile", 31, blob, b.getvalue()))
+for name, wbits, data, stream in cases:
+    print(name, wbits, data.hex(), stream.hex(), sep="|")
+`;
+  const lines = execFileSync(process.execPath, [CLI, "-c", make], { encoding: "utf8", maxBuffer: 1 << 28 }).trim().split("\n");
+  assert.equal(lines.length, 8);
+  const check = String.raw`
+import gzip, sys, zlib
+for line in sys.stdin.read().split("\n"):
+    name, wbits, data, stream = line.split("|")
+    data, stream, wbits = bytes.fromhex(data), bytes.fromhex(stream), int(wbits)
+    got = gzip.decompress(stream) if wbits == 31 else zlib.decompress(stream, wbits)
+    print(name, got == data)
+`;
+  const out = execFileSync("python3", ["-I", "-c", check], { input: lines.join("\n"), encoding: "utf8", maxBuffer: 1 << 28 });
+  for (const row of out.trim().split("\n")) assert.match(row, / True$/, row);
+});
