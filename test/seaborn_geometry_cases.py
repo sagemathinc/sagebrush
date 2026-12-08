@@ -113,19 +113,24 @@ def pair(g):
                                if type(c).__name__ == "PathCollection" and len(c.get_offsets())],
                       "lim": [float(v) for v in a.get_xlim() + a.get_ylim()],
                       # (whether the cell shows x and y tick labels: their values follow the layout, seaborn's tight one)
-                      "ticklabels": [any(t.get_visible() and t.get_text() for t in a.get_xticklabels()),
-                                     any(t.get_visible() and t.get_text() for t in a.get_yticklabels())],
-                      "xlabel": a.get_xlabel() if a.xaxis.label.get_visible() else "",
-                      "ylabel": a.get_ylabel() if a.yaxis.label.get_visible() else ""})
+                      # (an axis hidden whole, as a corner plot's diagonal y axes, shows neither)
+                      "ticklabels": [a.xaxis.get_visible() and any(t.get_visible() and t.get_text() for t in a.get_xticklabels()),
+                                     a.yaxis.get_visible() and any(t.get_visible() and t.get_text() for t in a.get_yticklabels())],
+                      # (whether each axis has tick positions, shown or not: a corner plot's hidden diagonal y axis keeps them)
+                      "positions": [len(a.get_xticks()) > 0, len(a.get_yticks()) > 0],
+                      "xlabel": a.get_xlabel() if a.xaxis.get_visible() and a.xaxis.label.get_visible() else "",
+                      "ylabel": a.get_ylabel() if a.yaxis.get_visible() and a.yaxis.label.get_visible() else ""})
         cells.append(r)
     diag = []
     for a in (g.diag_axes if g.diag_axes is not None else []):
         ps = [p for p in a.patches if rect(p) != [0.0, 0.0, 0.0, 0.0]]
         # (each density whole: its 200 x and y values, the curve along the fill's top edge)
+        fills = [c for c in a.collections if type(c).__name__ == "FillBetweenPolyCollection"]
         diag.append({"rects": [rect(p) for p in ps], "axis": bool(a.axison),
                      "lim": [float(v) for v in a.get_xlim() + a.get_ylim()],
-                     "curves": [np.asarray(c.get_paths()[0].vertices, dtype=float)[202:402][::-1].T.tolist()
-                                for c in a.collections if type(c).__name__ == "FillBetweenPolyCollection"]})
+                     "curves": [np.asarray(c.get_paths()[0].vertices, dtype=float)[202:402][::-1].T.tolist() for c in fills],
+                     # (each density's fill as drawn: its face's alpha)
+                     "fills": [float(c.get_facecolor()[0][3]) for c in fills]})
     leg = getattr(g, "_legend", None)
     return {"shape": list(g.axes.shape), "cells": cells, "diag": diag,
             "legend": [t.get_text() for t in leg.get_texts()] if leg else None,
@@ -226,6 +231,7 @@ def pair(g):
                       "lim": [float(v) for v in tuple(a.get_xlim()) + tuple(a.get_ylim())],
                       "ticklabels": [any(t.get_text() for t in a.get_xticklabels()),
                                      any(t.get_text() for t in a.get_yticklabels())],
+                      "positions": [len(a.get_xticks()) > 0, len(a.get_yticks()) > 0],
                       "xlabel": a.get_xlabel(), "ylabel": a.get_ylabel()})
         cells.append(r)
     diag = []
@@ -233,11 +239,22 @@ def pair(g):
         rs = [list(r) for p in _kind(a, "Rects") for r in p.rects]
         diag.append({"rects": rs, "axis": a._opts.get("axes", True) is not False,
                      "lim": [float(v) for v in tuple(a.get_xlim()) + tuple(a.get_ylim())],
-                     "curves": [[[float(v) for v in p.xs], [float(v) for v in p.ys]] for p in _kind(a, "Line")]})
+                     # (each density as its fill's top edge, as the oracle reads seaborn's: a line drawn there after is no density)
+                     "curves": [_fill_curve(p) for p in _kind(a, "Polygon")],
+                     "fills": [float(p.options["alpha"]) if p.options.get("alpha") is not None else _rgba(p.options.get("color"))[3]
+                               for p in _kind(a, "Polygon")]})
     leg = g._legend
     return {"shape": list(g.axes.shape), "cells": cells, "diag": diag,
             "legend": [t.get_text() for t in leg.get_texts()] if leg is not None else None,
             "legend_title": leg.get_title().get_text() if leg is not None else None}
+def _fill_curve(p):
+    # (a density drawn as its fill alone, as kdeplot's with fill=True: the curve is the polygon's half off the zero line,
+    #  in increasing x)
+    n = len(p.xs) // 2
+    halves = [(p.xs[:n], p.ys[:n]), (p.xs[n:], p.ys[n:])]
+    xs, ys = max(halves, key=lambda h: sum(abs(v) for v in h[1]))
+    pts = sorted(zip(xs, ys))
+    return [[float(x) for x, _ in pts], [float(y) for _, y in pts]]
 def scat(ax):
     return {"coll": [coll(p) for p in _kind(ax, "Points")], "frame": frame(ax), "legend": legend(ax)}
 def legface(ax):
@@ -560,6 +577,43 @@ out = pair(g)
     # (a single variable named by an integer, as by a string)
     ('pair-x-vars-int', r'''
 g = sns.pairplot(pd.DataFrame({0: [1.0, 3.0, 2.0, 4.0], 1: [5.0, 6.0, 8.0, 10.0]}), x_vars=0)
+out = pair(g)
+'''),
+    # (a corner plot hides its diagonal cells' own y axes: no 0-to-1 scale, no second label)
+    ('pair-corner-small', r'''
+g = sns.pairplot(pd.DataFrame({"horizontal": [10, 20, 30, 40], "vertical": [100, 110, 120, 130]}), corner=True)
+out = pair(g)
+'''),
+    ('pair-diag-legend-kw', r'''
+g = sns.pairplot(pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": [4.0, 5.0, 6.0]}), diag_kws={"legend": False})
+out = pair(g)
+'''),
+    # (a row of one value: matplotlib's nonsingular widening, then the margins)
+    ('pair-constant-row', r'''
+g = sns.pairplot(pd.DataFrame({"x": [5.0] * 4, "y": [1.0, 2.0, 3.0, 4.0]}))
+out = pair(g)
+'''),
+    ('pair-int-hue', r'''
+g = sns.pairplot(pd.DataFrame({0: [1.0, 3.0, 2.0, 4.0], 1: [5.0, 6.0, 8.0, 10.0], 2: [1, 1, 2, 2]}), hue=2)
+out = pair(g)
+'''),
+    ('pair-kde-no-hue', r'''
+g = sns.pairplot(TIPS[["bill", "tip"]], diag_kind="kde")
+out = pair(g)
+'''),
+    # (a constant column of a huge value, of a tiny one, and nearly constant: matplotlib's nonsingular, twice)
+    ('pair-constant-extremes', r'''
+out = [pair(sns.pairplot(pd.DataFrame({"x": [v] * 4}), diag_kind=None)) for v in (1.708e308, 1e-300, 0.0, -3.0)]
+out.append(pair(sns.pairplot(pd.DataFrame({"x": [5, 5, 5, 5.000000000000001]}), diag_kind=None)))
+'''),
+    ('pair-corner-one', r'''
+g = sns.pairplot(pd.DataFrame({"x": [10.0, 20.0, 30.0, 40.0]}), corner=True)
+out = pair(g)
+'''),
+    # (a density skipped (a constant column), then a line drawn on its diagonal: the limits the line alone gives)
+    ('pair-kde-skipped-overlay', r'''
+g = sns.pairplot(pd.DataFrame({"x": [5.0] * 4}), diag_kind="kde")
+g.diag_axes[0].plot([5, 6], [0, 20])
 out = pair(g)
 '''),
     ('pair-x-vars-only', r'''
