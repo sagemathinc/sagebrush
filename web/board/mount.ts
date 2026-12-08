@@ -2107,10 +2107,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   };
   // (Rename…: the title, renamed where it is, in Edit)
   $("rename").onclick = () => { if (!editor.on) editBtn.click(); $("title").click(); };
-  // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys, as on the notebook page)
+  // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys, as on the notebook page; idle while a dialog
+  //  is open over the board, Help or another, whose menu the File menu isn't: the browser's own Open not run either)
   on(window, "keydown", (e: KeyboardEvent) => {
     const it = fileMenuKey(e);
     if (!it) return;
+    if (document.querySelector("dialog:modal")) { e.preventDefault(); return; }
     const b = $("filemenu").querySelector<HTMLButtonElement>(`[data-item="${it}"]`);
     if (!b || b.disabled) return;
     e.preventDefault();

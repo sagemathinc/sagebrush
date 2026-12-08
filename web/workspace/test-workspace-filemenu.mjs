@@ -256,6 +256,17 @@ try {
   await ev(closeGallery);
   await ev(UNSTUB);
   check(await ev(`!!document.querySelector("[data-sbb=menu] [data-sbb=mermaid]") && !!document.querySelector("[data-sbb=menu] [data-sbb=revert]")`), "Import Mermaid… and Revert are in the board's ⋯");
+  // Ctrl+O with Help open over the board: nothing opened behind it, Help still open; closed, Ctrl+O opens Open…
+  await ev(`(() => { document.querySelector("[data-sbb=help]").click(); return 1; })()`);
+  await until(`document.querySelector("[data-sbb=helpdlg]").open`, 3000);
+  await key("o");
+  await sleep(600);
+  check(await ev(`!document.querySelector(".sbfopen") && document.querySelector("[data-sbb=helpdlg]").open`), "the board page: Ctrl+O with Help open opens nothing behind it, Help still open");
+  await ev(`(() => { document.querySelector("[data-sbb=helpdlg]").close(); return 1; })()`);
+  await key("o");
+  check(await until(`!!document.querySelector(".sbfopen .sbfiles")`), "…Help closed, Ctrl+O opens Open…");
+  await ev(`(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return 1; })()`);
+  await until(`!document.querySelector(".sbfopen")`);
   await ev(`(() => { document.querySelector("[data-sbb=filebtn]").click(); document.querySelector("[data-sbb=filemenu] [data-group=new]").click(); return 1; })()`);
   check(await ev(`document.querySelector("[data-sbb=filemenu] [data-group=download]").nextElementSibling.getBoundingClientRect().height === 0 && document.querySelector("[data-sbb=filemenu] [data-item=newBoard]").getBoundingClientRect().top > document.querySelector("[data-sbb=filemenu] [data-item=newNotebook]").getBoundingClientRect().bottom - 1`), "the board page: a group not opened shows nothing; an open group's items one per line");
   await shot("board-file-menu");
