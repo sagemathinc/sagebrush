@@ -13,14 +13,13 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, RError, RlangError
+from ..eval import Callback, LazyArg, NotSupported, RError, RlangError, _InEnvironment
 from ..factors import is_factor
-from ..fmt import deparse
 from ..frames import is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import index_tbl_df, print_tbl_df
 from .frame import TBL_CLASS, columns, like, take, tibble_of
-from .mask import Mask, evaluate
+from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
 from .tidyselect import SelectError, select_columns
 
 
@@ -115,7 +114,7 @@ def mutate_(sess, call, args):
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
         v = evaluate(sess, mask, e, "mutate", call, name)
-        col = name if name is not None else deparse(e)
+        col = name if name is not None else deparse_arg(e)
         if v is NULL:
             mask.drop(col)
             continue
@@ -201,11 +200,12 @@ def _pipe(sess, call, args):
     dots = [i for i, (_, a) in enumerate(rhs.args) if isinstance(a, Sym) and a.name == "."]
     nested = _has_dot(rhs.fn) or any(_has_dot(a) for i, (_, a) in enumerate(rhs.args) if i not in dots)
     if nested or len(dots) > 1:
-        # (`.` is one promise in magrittr, evaluated once however often it's used; one inside an argument's own
-        # call is lhs too: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2))
-        value = yield lhs
-        args = [(n, _dot_replaced(a, value)) for n, a in rhs.args]
-        return (yield Lang(_dot_replaced(rhs.fn, value), args if dots else [(None, value)] + args))
+        # (`.` is one promise in magrittr, evaluated at most once and only if used, however often it appears; one
+        # inside an argument's own call is lhs too: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2).  The promise
+        # runs in the caller's environment, never a verb's data mask.)
+        dot = Dot(_InEnvironment(lhs, sess.frame), sess.frame)
+        args = [(n, _dot_replaced(a, dot)) for n, a in rhs.args]
+        return (yield Lang(_dot_replaced(rhs.fn, dot), args if dots else [(None, dot)] + args))
     if dots:
         new = [(n, lhs if i in dots else a) for i, (n, a) in enumerate(rhs.args)]
     else:
@@ -249,7 +249,7 @@ def tibble_(sess, call, args):
     for name, a in args:
         if name in (".rows", ".name_repair"):
             raise NotSupported("tibble(%s =)" % name)
-        names.append(name if name is not None else deparse(a.expr if isinstance(a, LazyArg) else a))
+        names.append(name if name is not None else deparse_arg(a.expr if isinstance(a, LazyArg) else a))
     dup = _duplicated(names)
     if dup is not None:
         raise RlangError(dup, call, "tibble")
@@ -315,4 +315,6 @@ ENTRIES.update(vecs.ENTRIES)
 METHODS = {
     "print.tbl_df": print_tbl_df,
     "[.tbl_df": index_tbl_df,
+    "$.rlang_data_pronoun": pronoun_get,
+    "[[.rlang_data_pronoun": pronoun_get,
 }

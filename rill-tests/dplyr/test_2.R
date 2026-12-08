@@ -70,3 +70,24 @@ print(t, width = 20); print(t, width = 30); print(t, width = NULL)
 #-- tibble-print-subnormal
 library(tibble)
 print(tibble(s = 4e-321)); print(tibble(s = c(2e-322, 10, NA)))
+#-- pronoun-lookup-only-when-run
+library(dplyr, warn.conflicts = FALSE)
+df <- data.frame(p = 1:2)
+name <- "absent"
+print(mutate(df, q = if (FALSE) .data$absent else p, r = if (FALSE) .data[[name]] else 1))
+print(filter(df, if (TRUE) p > 1 else .data[["absent"]]))
+#-- pipe-dot-promise-once-and-lazy
+library(dplyr, warn.conflicts = FALSE)
+k <- 0L
+seven <- function(x, y) 7
+print({k <- k + 1L; 1} %>% seven(sum(.))); cat(k, "\n")
+print(stop("never evaluated") %>% seven(sum(.))); print(stop("never evaluated") %>% seven(., .))
+k <- 0L
+print({k <- k + 1L; 3} %>% c(., . * 2, sum(.))); cat(k, "\n")
+#-- pronoun-index-taken-first
+library(dplyr, warn.conflicts = FALSE)
+mutate(data.frame(p = 1:2), r = if (FALSE) .data[[undefined_name]] else 1)
+#-- pipe-dot-in-column-names
+library(dplyr, warn.conflicts = FALSE)
+data.frame(p = 1:2) %>% mutate(nrow(.))
+data.frame(p = 1:2) %>% mutate(q = p + nrow(.), r = .$p * 2)

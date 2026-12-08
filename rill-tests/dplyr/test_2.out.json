@@ -83,6 +83,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "# A tibble: 1 × 1\n          s\n      <dbl>\n1 4.00e-321\n# A tibble: 3 × 1\n           s\n       <dbl>\n1  1.98e-322\n2  1   e+  1\n3 NA        \n"
+  },
+  {
+   "id": "pronoun-lookup-only-when-run",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q r\n1 1 1 1\n2 2 2 1\n  p\n1 2\n"
+  },
+  {
+   "id": "pipe-dot-promise-once-and-lazy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n0 \n[1] 7\n[1] 7\n[1] 3 6 3\n1 \n"
+  },
+  {
+   "id": "pronoun-index-taken-first",
+   "status": 1,
+   "stderr": "Error: object 'undefined_name' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pipe-dot-in-column-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p nrow(.)\n1 1       2\n2 2       2\n  p q r\n1 1 3 2\n2 2 4 4\n"
   }
  ],
  "file": "rill-tests/dplyr/test_2.R",

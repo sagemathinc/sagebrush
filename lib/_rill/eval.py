@@ -1322,10 +1322,10 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
-        if self.s3_methods and name in ("[", "[[") or self.s3_methods and name in _OPS:
+        if self.s3_methods and name in ("[", "[[", "$") or self.s3_methods and name in _OPS:
             # (a loaded package's method for an operator or [ / [[ on a value of its class first: dispatch.py)
             from . import dispatch
-            v = dispatch.index_method(self, name, e, args) if name in ("[", "[[") else dispatch.apply_ops(self, name, e, args)
+            v = dispatch.index_method(self, name, e, args) if name in ("[", "[[", "$") else dispatch.apply_ops(self, name, e, args)
             if v is not None:
                 return v
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):

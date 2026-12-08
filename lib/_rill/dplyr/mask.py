@@ -1,13 +1,15 @@
 """Data masking for the verbs (design/rill.md §5.8): an argument is evaluated where the data's columns are
 variables, enclosed by the caller's environment, as with() does (withdata.py's scopes).  The .data pronoun:
 .data$x and .data[["x"]] name a column even where a variable of the same name exists; in .data[[i]], i is evaluated
-in the caller's environment, never the mask's, and must give a column's name; a column .data lacks is an error.
-Those forms are resolved before the expression runs; .data alone is the columns as a list.
+in the caller's environment, never the mask's, when the argument is taken (as rlang injects it, so an error there
+is the caller's and messages show the name), and must give one column's name.  A column .data lacks is an error
+when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun whose $ and [[ methods
+(pronoun_get, in dplyr's METHODS) look the name up.
 
 Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
 """
 
-from ..eval import NotSupported, RError, RlangError
+from ..eval import NotSupported, RError, RlangError, _Promise
 from ..fmt import deparse, deparse_call_line
 from ..values import Lang, RList, RVector, Sym
 
@@ -34,7 +36,8 @@ class Mask:
     def scope(self):
         scope = dict(self.cols)
         scope[".data"] = RList([self.cols[k] for k in self.order],
-                               {"names": RVector("character", list(self.order))})
+                               {"names": RVector("character", list(self.order)),
+                                "class": RVector("character", [PRONOUN_CLASS])})
         return scope
 
 
@@ -49,45 +52,95 @@ def _pronoun_index(e):
     return i
 
 
-def _resolved(sess, e):
-    """e with each .data[[i]]'s i evaluated (in the caller's environment) to the column's name, as R shows it."""
-    i = _pronoun_index(e)
-    if i is not None:
-        if not (isinstance(i, RVector) and i.type == "character"):
-            i = sess.evaluate(i)
-        if not (isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and not i.attrs
-                and i.data[0] is not None):
-            raise NotSupported("the .data pronoun subset with something other than one string")
-        return Lang(e.fn, [e.args[0], (None, RVector("character", list(i.data)) if e.fn.name == "[[" else e.args[1][1])])
-    if isinstance(e, Lang) and not (isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote")):
-        return Lang(_resolved(sess, e.fn), [(n, _resolved(sess, a)) for n, a in e.args])
-    return e
+PRONOUN_CLASS = "rlang_data_pronoun"
+
+
+class Dot(_Promise):
+    """The pipe's `.`: lhs as one promise (attach.py's pipe), shown as `.` wherever an argument is deparsed."""
+    __slots__ = ()
+
+
+def deparse_arg(e):
+    """deparse(e), each pipe `.` shown as `.`: a column's name, an error's "In argument"."""
+    def f(x):
+        if any(isinstance(a, Dot) for _, a in x.args) or isinstance(x.fn, Dot):
+            return Lang(_walk(Sym(".") if isinstance(x.fn, Dot) else x.fn, f),
+                        [(n, Sym(".") if isinstance(a, Dot) else _walk(a, f)) for n, a in x.args])
+        return None
+    return deparse(_walk(e, f))
+
+
+def _walk(e, f):
+    """e with f applied to each call in it, outermost first (f returns a replacement, or None to go inside); not
+    inside a function's definition, a formula or quote(), which keep their own code."""
+    if not isinstance(e, Lang):
+        return e
+    r = f(e)
+    if r is not None:
+        return r
+    if isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
+        return e
+    return Lang(_walk(e.fn, f), [(n, _walk(a, f)) for n, a in e.args])
+
+
+def _injected(sess, expr):
+    """expr with each .data[[i]]'s i replaced by its value, evaluated now in the caller's environment."""
+    def f(e):
+        i = _pronoun_index(e)
+        if i is None or e.fn.name != "[[" or isinstance(i, RVector):
+            return None
+        return Lang(e.fn, [e.args[0], (None, sess.evaluate(i))])
+    return _walk(expr, f)
+
+
+def _prepared(mask, expr):
+    """expr (injected) to run: .data$x and .data[["x"]] of a column the mask has are the column's variable; any
+    other pronoun lookup is left to pronoun_get, when and if it runs."""
+    def f(e):
+        i = _pronoun_index(e)
+        if i is None:
+            return None
+        if isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and not i.attrs:
+            return Sym(i.data[0]) if i.data[0] in mask.cols else e
+        return e
+    return _walk(expr, f)
 
 
 class _NoColumn(RError):
     pass
 
 
-def _columns_named(mask, e):
-    """e (resolved) with each .data$x and .data[["x"]] as the column x itself."""
-    i = _pronoun_index(e)
-    if i is not None:
+def pronoun_get(sess, call, args):
+    """`$.rlang_data_pronoun` and `[[.rlang_data_pronoun`: the column named, or rlang's error naming the lookup."""
+    pron = args[0][1]
+    if call.fn.name == "$":
+        key = call.args[1][1]
+        name = key.name if isinstance(key, Sym) else (
+            key.data[0] if isinstance(key, RVector) and key.type == "character" and len(key.data) == 1 else None)
+        if name is None:
+            raise NotSupported("the .data pronoun with this kind of $ name")
+        shown = Lang(call.fn, [(None, Sym(".data")), (None, key)])
+    else:
+        if len(args) != 2 or args[1][0] is not None:
+            raise NotSupported("the .data pronoun's [[ with these arguments")
+        i = args[1][1]
+        if not (isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and not i.attrs
+                and i.data[0] is not None):
+            raise NotSupported("the .data pronoun subset with something other than one string")
         name = i.data[0]
-        if name not in mask.cols:
-            raise _NoColumn("Column `%s` not found in `.data`." % name, e)
-        return Sym(name)
-    if isinstance(e, Lang) and not (isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote")):
-        return Lang(_columns_named(mask, e.fn), [(n, _columns_named(mask, a)) for n, a in e.args])
-    return e
+        shown = Lang(call.fn, [(None, Sym(".data")), (None, RVector("character", [name]))])
+    names = pron.attrs["names"].data
+    if name in names:
+        return pron.data[names.index(name)]
+    raise _NoColumn("Column `%s` not found in `.data`." % name, shown)
 
 
 def evaluate(sess, mask, expr, verb=None, call=None, argname=None):
     """expr's value with the mask's columns as variables.  An error in it is dplyr's: "ℹ In argument: `expr`.",
     then "Caused by error in `call`:" (or "Caused by error:" without one) and the error's own message."""
-    shown = expr
+    shown = _injected(sess, expr)
     try:
-        shown = _resolved(sess, expr)
-        run = _columns_named(mask, shown)
+        run = _prepared(mask, shown)
         sess.scopes.append((mask.scope(), len(sess.stacks)))
         try:
             return sess.evaluate(run)
@@ -100,6 +153,6 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None):
             if isinstance(err, _NoColumn):
                 raise NotSupported("the .data pronoun outside a dplyr verb")
             raise
-        arg = deparse(shown) if argname is None else "%s = %s" % (argname, deparse(shown))
+        arg = deparse_arg(shown) if argname is None else "%s = %s" % (argname, deparse_arg(shown))
         where = " in `%s`" % deparse_call_line(err.call) if err.call is not None else ""
         raise RlangError("\u2139 In argument: `%s`.\nCaused by error%s:\n! %s" % (arg, where, err.message), call, verb)
