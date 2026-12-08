@@ -877,6 +877,18 @@ try {
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
   ok(s8.length === 8 && max <= 70, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 70): ${s8.map((s) => s.weight).join(", ")}`);
+  // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
+  //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
+  const curLong = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);
+  const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
+  const maxL = Math.max(...l8.map((s) => s.weight));
+  ok(maxL <= 80, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 80)`);
+  for (const [tier, p] of [["short", cur], ["long", curLong]]) {
+    const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
+      try { const x = C.planShards(p, k, { units: true, engineBuild: true }); return !x.every((sh) => !(sh.engine && sh.jobs.includes("engine-wasm"))) || x.flatMap((sh) => sh.jobs).length !== new Set(x.flatMap((sh) => sh.jobs)).size; } catch { return true; }
+    });
+    ok(bad.length === 0, `the ${tier} plan at 2 to 16 shards: planned, each unit once, engine-wasm never with a build${bad.length ? ` (fails at ${bad.join(",")})` : ""}`);
+  }
   ok(Object.keys(C.DURATIONS.minutes ?? {}).length > 0 && C.DURATIONS.window?.runs >= 40, `durations.json is GitHub's (scripts/pretest-durations.mjs), over ${C.DURATIONS.window?.runs} runs`);
   const missing = cur.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && !Number.isFinite(Number(C.DURATIONS.minutes?.[j.name]))).map((j) => j.name);
   ok(missing.length <= 3, `at most 3 planned jobs without a GitHub median (weighed by timeout): ${missing.join(" ") || "none"}`);

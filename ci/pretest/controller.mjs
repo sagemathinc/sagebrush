@@ -140,7 +140,9 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   const engine = jobs.filter(together);
   if (engine.length) list.push({ names: engine.map((j) => j.name), weight: engine.reduce((t, j) => t + w(j), 0) });
   const order = (u) => pos.get(unitJob(u.names[0])) * 1e4 + (Number(String(u.names[0]).split(".")[1]?.replace("+", "")) || 0);
-  list.sort((a, b) => b.weight - a.weight || order(a) - order(b));
+  // (engine-wasm's own job is placed first, so a shard without a build is always left for it: the engine-testing units
+  //  then avoid its shard, and there's always another one, k >= 2)
+  list.sort((a, b) => b.wasm - a.wasm || b.weight - a.weight || order(a) - order(b));
   const buildW = byName.has("engine-wasm") ? perRun(byName.get("engine-wasm")) : (Number.isFinite(med("engine-wasm")) ? med("engine-wasm") : 0);
   const shards = Array.from({ length: k }, () => ({ names: [], weight: 0, engine: false, wasm: false }));
   for (const u of list) {
