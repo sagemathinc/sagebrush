@@ -210,7 +210,7 @@ export async function openSession(o) {
     try { await refresh(); } catch (e) {
       if (!live(g) || lapsed) return;
       // (the timer's renew joined one begun under an older generation: renew again at once, for the current session)
-      if (e.superseded) { timer = setTimer(renewNow, 0); return; }
+      if (e.superseded) { if (timer) clearTimer(timer); timer = setTimer(renewNow, 0); return; } // (one schedule, not two)
       if (needsPerson(e)) return lapse(e.reason);
       // (no answer, rate-limited, moving or switched off: try again later)
       const wait = e.retryMs ?? RENEW_RETRY_MS[Math.min(retry++, RENEW_RETRY_MS.length - 1)];
