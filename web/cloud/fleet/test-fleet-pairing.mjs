@@ -650,6 +650,10 @@ for (const order of ["B-first", "A-first"]) {
   const body = JSON.stringify(h.body()), headers = { "x-test-now": String(NOW), "sagebrush-sig": await sig(h.host, h.K, "/api/fleet/v1/host/pair", body) };
   const r = await dispatch(bare, SITE + "/api/fleet/v1/host/pair", { method: "POST", headers, body });
   ok(r.status === 503, "N-1: a well-signed request to a Worker without LEASE_KEY_SEED: 503", r.status);
+  // (the 503 names what is missing, by name only: never a value, and nothing that is set)
+  ok(r.headers.get("fleet-unconfigured") === "LEASE_KEY_SEED" && (await r.text()) === "", "N-1: its fleet-unconfigured header names LEASE_KEY_SEED, and only that; the body stays empty", r.headers.get("fleet-unconfigured"));
+  const lk = await dispatch(bare, SITE + "/api/fleet/v1/pairings/lookup", { method: "POST", headers: { "x-test-account": "a" }, body: "{}" });
+  ok(lk.status === 503 && lk.headers.get("fleet-unconfigured") === "LEASE_KEY_SEED", "N-1: lookup without the seed: 503 naming LEASE_KEY_SEED", lk.headers.get("fleet-unconfigured"));
   await bare.dispose();
 }
 

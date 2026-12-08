@@ -106,6 +106,12 @@ const HEADERS = { "content-type": "application/json", "cache-control": "no-store
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: HEADERS });
 const refusal = (code: string, extra: Record<string, unknown> = {}) => json(STATUS[code] ?? 500, { error: code, ...extra });
 const bare = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
+// (a 503 for missing configuration names what is missing, by name only, never a value, so a DEV gap is obvious from
+//  one request: header fleet-unconfigured)
+const unconfigured = (env: Record<string, unknown>, names: readonly string[]): Response | null => {
+  const missing = names.filter((n) => !env[n]);
+  return missing.length ? new Response(null, { status: 503, headers: { "cache-control": "no-store", "fleet-unconfigured": missing.join(",") } }) : null;
+};
 const utf8 = (s: string) => new TextEncoder().encode(s).length;
 
 /** The person's fleet routes, or null for any other path. */
@@ -120,6 +126,8 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   //  body is read, so nothing is read or written)
   if (write && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB;
+  const gap = unconfigured(env as unknown as Record<string, unknown>, ["FLEET_DB", "FLEET_AUD"]);
+  if (gap) return gap;
   if (!deps || !db || !env.FLEET_AUD) return bare(503);
   // the session, then the account's rate, before any fleet data is read
   let s: PersonSession;

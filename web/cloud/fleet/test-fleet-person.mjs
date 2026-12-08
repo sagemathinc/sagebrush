@@ -682,5 +682,14 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
 }
 
 await mf.dispose();
+// ---- U: a Worker without FLEET_AUD: the person routes' 503 names it, by name only
+{
+  const un = worker(["FLEET_DB"], {});
+  await run(await un.getD1Database("FLEET_DB"), FLEET_MIGRATIONS);
+  const r = await dispatch(un, SITE + "/api/fleet/v1/fleet", { headers: { "x-test-account": "acct" } });
+  ok(r.status === 503 && r.headers.get("fleet-unconfigured") === "FLEET_AUD" && (await r.text()) === "", "U-1: no FLEET_AUD: the person route's 503 names FLEET_AUD, nothing else, with an empty body", [r.status, r.headers.get("fleet-unconfigured")]);
+  await un.dispose();
+}
+
 console.log(`${count - failures}/${count} passed`);
 if (failures) process.exit(1);
