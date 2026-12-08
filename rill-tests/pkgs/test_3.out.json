@@ -185,6 +185,66 @@
    "status": 0,
    "stderr": "Warning message:\nIn require(stats, char = FALSE) :\n  partial argument match of 'char' to 'character.only'\n",
    "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "library-inf",
+   "status": 1,
+   "stderr": "Error in library(Inf) : there is no package called ‘Inf’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-inf-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught\ncontinued\n"
+  },
+  {
+   "id": "library-nan",
+   "status": 1,
+   "stderr": "Error in library(NaN) : there is no package called ‘NaN’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-minus-inf",
+   "status": 1,
+   "stderr": "Error in library(-Inf) : 'package' must be of length 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-na-real",
+   "status": 1,
+   "stderr": "Error in library(NA_real_) : invalid package name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-fraction",
+   "status": 1,
+   "stderr": "Error in library(1.5) : there is no package called ‘1.5’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-large",
+   "status": 1,
+   "stderr": "Error in library(1e+20) : there is no package called ‘1e+20’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "library-integer",
+   "status": 1,
+   "stderr": "Error in library(1L) : there is no package called ‘1’\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "require-inf",
+   "status": 0,
+   "stderr": "Loading required package: Inf\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘Inf’\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "require-nan",
+   "status": 0,
+   "stderr": "Loading required package: NaN\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘NaN’\n",
+   "stdout": "[1] FALSE\n"
   }
  ],
  "file": "rill-tests/pkgs/test_3.R",

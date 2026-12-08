@@ -2322,6 +2322,11 @@ packages.register("tbroken", loader(module("_rill._t_broken", {}, OBJECTS={"answ
 s = Session(out.append, err.append)
 r["orphan"] = [run("library(torphan)"), run("require(torphan)"), run("require(torphan, quietly = TRUE)")]
 r["broken"] = [run("library(tbroken)")[2], run('exists("answer")')[2], s.attached, run("require(tbroken)")]
+# (an argument is forced at most once: require() reads quietly before attaching and again while attaching)
+packages.register("tonce", loader(module("_rill._t_once", {})))
+s = Session(out.append, err.append)
+r["force-once"] = [run("n <- 0L; x <- require(tonce, quietly = {n <- n + 1L; TRUE}); n")[2],
+                   run("n <- 0L; library(tonce, quietly = {n <- n + 1L; TRUE}); n")[2]]
 s = Session(out.append, err.append)
 r["require"] = run("require(tpkg)")
 s = Session(out.append, err.append)
@@ -2363,6 +2368,7 @@ print(json.dumps(r))
              ["", "Loading required package: torphan\nFailed with error:  ‘package ‘tnowhere’ required by ‘torphan’ could not be found’\n", [false]],
              ["", "", [false]]],
     broken: ["RError: startup failed", [false], [], ["", "Loading required package: tbroken\nFailed with error:  ‘startup failed’\n", [false]]],
+    "force-once": [[1], [0]],
     require: ["", "Loading required package: tpkg\nLoading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n", [true]],
     // (quietly drops only the dependencies' lines: startup text is R's packageStartupMessage, R 4.5.3)
     quietly: ["", "tdep says hello\ntpkg sees tpkg,tdep\n", [true]],

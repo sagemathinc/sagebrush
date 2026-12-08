@@ -184,9 +184,9 @@ def _force(args, name):
     caller's frame, under the call's own (Callback.frame_call)."""
     arg = args.get(name, MISSING)
     if isinstance(arg, LazyArg):
-        if arg.expr is MISSING:
-            return MISSING
-        return (yield arg.expr)
+        # (once forced, its value: a promise is forced at most once)
+        args[name] = MISSING if arg.expr is MISSING else (yield arg.expr)
+        return args[name]
     return arg
 
 
@@ -201,7 +201,7 @@ def _flag(args, name, call, default=False):
     raise NotSupported("%s(%s =) other than TRUE or FALSE" % (call.fn.name, name))
 
 
-def _package(args, call):
+def _package(sess, args, call):
     """The package a call names, or None for NA: its symbol or constant as written, or with character.only its
     value; character.only is the first argument forced.  R's length error raised as RError(_LENGTH)."""
     if (yield from _flag(args, "character.only", call)):
@@ -219,14 +219,11 @@ def _package(args, call):
         if e.args:
             raise RError(_LENGTH, call)
         return e.fn.name
-    if isinstance(e, RVector) and len(e.data) == 1:
-        x = e.data[0]
-        if e.type == "character":
-            return x
-        if e.type == "logical":
-            return None if x is None else ("TRUE" if x else "FALSE")
-        if e.type == "integer" or (e.type == "double" and x == int(x) and abs(x) < 1e15):
-            return str(int(x))
+    if isinstance(e, RVector) and len(e.data) == 1 and e.type in ("character", "logical", "integer", "double") \
+            and not e.attrs:
+        # (a constant's as.character(): "TRUE", "1", "1.5", "1e+20", "Inf", "NaN"; NA is no name)
+        from .access import as_character
+        return as_character(sess, call, [(None, e)]).data[0]
     raise NotSupported("%s() of a package given other than as a name or a string" % call.fn.name)
 
 
@@ -267,7 +264,7 @@ def _closure(steps, name):
 
 
 def _library(sess, call, args):
-    name = yield from _package(args, call)
+    name = yield from _package(sess, args, call)
     logical = yield from _flag(args, "logical.return", call)
     if name is None or name == "":
         raise RError("invalid package name", call)
@@ -293,7 +290,7 @@ _NO_NAME = object()
 
 def _require(sess, call, args):
     try:
-        name = yield from _package(args, call)
+        name = yield from _package(sess, args, call)
     except RError as err:
         if err.message != _LENGTH:
             raise

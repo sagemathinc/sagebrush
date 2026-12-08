@@ -62,3 +62,23 @@ suppressPackageStartupMessages()
 options(warnPartialMatchArgs = TRUE); library(stats, quiet = TRUE); cat("after\n")
 #-- require-partial-match-warning
 options(warnPartialMatchArgs = TRUE); x <- require(stats, char = FALSE); print(x)
+#-- library-inf
+library(Inf)
+#-- library-inf-caught
+tryCatch(library(Inf), error = function(e) cat("caught\n")); cat("continued\n")
+#-- library-nan
+library(NaN)
+#-- library-minus-inf
+library(-Inf)
+#-- library-na-real
+library(NA_real_)
+#-- library-fraction
+library(1.5)
+#-- library-large
+library(1e20)
+#-- library-integer
+library(1L)
+#-- require-inf
+x <- require(Inf); print(x)
+#-- require-nan
+x <- require(NaN); print(x)
