@@ -258,37 +258,66 @@ try {
   const pa = await ev(rect(SLOT + " a"));
   const covered = await ev(`(() => { const a = document.querySelector("${SLOT} a"), r = a.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return a.contains(at) ? null : (at?.id || at?.className || at?.tagName); })()`);
   check(!!pa && pa.top >= 0 && pa.top < 120 && pa.right <= 390 && pa.left >= 0 && covered === null, "a phone: \"Sign in\" at the top, in the window, nothing over it", { pa, covered });
-  // the board page on a 320-px phone: the bar in the window, the account's control whole and uncovered, signed in and
-  // out, on a one-page board, a three-page one, and one whose code is paused (its ▶ Run shown); Sagebrush its S, a
-  // 44-px target named Sagebrush; ▶ Run named "Run this board's code"; ⤢ in ⋯ as Show everything (0); ⋯ in the window
+  // the board page on a narrow phone (320, 360 and 390 px), signed in and out, on a board of one, two and three pages,
+  // its code running or paused (▶ Run shown): the whole bar in the window, the account's control uncovered; with pages,
+  // the page picker is ⋯'s Page item, its whole page name in the window, its list turning the page (the item following),
+  // and PageDown still turning it. At 400 px the bar is as wide screens have it: the page picker on the bar, no Page item
   const barOut = (acct) => ev(`(() => { const a = document.querySelector(${J(B)} + " " + ${J(acct)}), r = a?.getBoundingClientRect(), at = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     const out = [...document.querySelectorAll("#board [data-sbb=top] button, #board [data-sbb=top] a, #board [data-sbb=top] select")].filter((e) => e.getClientRects().length && !e.closest(".menu")).map((e) => [e.dataset.sbb || e.className, e.getBoundingClientRect()]).filter(([, q]) => q.left < 0 || q.right > innerWidth + 0.5 || q.width === 0).map(([n, q]) => n + "@" + Math.round(q.left) + "-" + Math.round(q.right));
     return { acct: r ? [Math.round(r.left), Math.round(r.right)] : null, covered: !a ? "none" : a.contains(at) ? null : (at?.className || at?.tagName), out, width: innerWidth }; })()`);
-  const pages3 = { title: "Three pages", pages: [{ title: "One", nodes: [{ id: "p1", title: "One", x: 0, y: 0 }] }, { title: "Two", nodes: [{ id: "p2", title: "Two", x: 0, y: 0 }] }, { title: "Three", nodes: [{ id: "p3", title: "Three", x: 0, y: 0 }] }] };
-  const page1 = { title: "One page", nodes: [{ id: "q1", title: "One", x: 0, y: 0 }] };
-  const showRun = `(document.querySelector('#board [data-sbb="runpaused"]').hidden = false, 1)`;
-  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 2, mobile: true });
-  for (const who of ["in", "out"]) {
-    mode = who;
-    const acct = who === "in" ? ".sbacct-btn" : "a";
-    check(await load(base + "board/"), `a 320-px phone, the board page signed ${who}: loaded`);
-    check(await until(shown(B + " " + acct), 10000), `…its account's control shown`);
-    await sleep(300); await shot(`phone-320-board-${who}`);
-    // (each case its own board: the page keeps the last board opened)
-    for (const [what, prep] of [["one page", `window.sagebrush.board.load(${J(page1)}).then(() => 1)`], ["three pages", `window.sagebrush.board.load(${J(pages3)}).then(() => 1)`], ["code paused", showRun]]) {
-      await ev(prep); await sleep(400);
-      const b = await barOut(acct);
-      // (signed out with pages, and with paused code: every control but the account's in the window, ⋯ too; the
-      //  account's still past the edge, #6261's follow-up: the page menu into ⋯)
-      const short = (who === "out" && what !== "one page") || what === "code paused";
-      if (short) check(b.out.every((o) => o.startsWith(acct === "a" ? "sbacct-in@" : "sbacct-btn@")), `…signed ${who}, ${what}: every control of the bar but the account's in the window, ⋯ too`, b);
-      else check(b.acct && b.acct[0] >= 0 && b.acct[1] <= b.width && b.covered === null && !b.out.length, `…signed ${who}, ${what}: the account's control whole in the window, uncovered; every control of the bar in the window`, b);
+  const LONG = "A page whose name runs well past the width of a small phone";
+  const boards = [
+    ["one page", { title: "One page", nodes: [{ id: "q1", title: "One", x: 0, y: 0 }] }, []],
+    ["two pages", { title: "Two pages", pages: [{ title: "West", nodes: [{ id: "w1", title: "W", x: 0, y: 0 }] }, { title: LONG, nodes: [{ id: "w2", title: "L", x: 0, y: 0 }] }] }, ["1. West", "2. " + LONG]],
+    ["three pages", { title: "Three pages", pages: [{ title: "East", nodes: [{ id: "p1", title: "E", x: 0, y: 0 }] }, { title: "West", nodes: [{ id: "p2", title: "W", x: 0, y: 0 }] }, { title: "North", nodes: [{ id: "p3", title: "N", x: 0, y: 0 }] }] }, ["1. East", "2. West", "3. North"]],
+  ];
+  const pageItem = () => ev(`(() => { const i = document.querySelector('#board [data-sbb="pageitem"]'), r = i.getClientRects().length ? i.getBoundingClientRect() : null; return { text: i.innerText.replace(/\\s+/g, " ").trim(), cur: document.querySelector('#board [data-sbb="pagecur"]').textContent, box: r && [Math.round(r.left), Math.round(r.right)], width: innerWidth }; })()`);
+  for (const w of [320, 360, 390]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: 640, deviceScaleFactor: 2, mobile: true });
+    for (const who of ["in", "out"]) {
+      mode = who;
+      const acct = who === "in" ? ".sbacct-btn" : "a", bad = [];
+      check(await load(base + "board/"), `a ${w}-px phone, the board page signed ${who}: loaded`);
+      check(await until(shown(B + " " + acct), 10000), `…its account's control shown`);
+      for (const [what, doc, names] of boards) for (const paused of [false, true]) {
+        const here = `${what}${paused ? ", paused" : ""}`;
+        await ev(`window.sagebrush.board.load(${J(doc)}).then(() => 1)`); await sleep(300);
+        await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = ${!paused}, 1)`); await sleep(150);
+        const b = await barOut(acct);
+        if (!(b.acct && b.acct[0] >= 0 && b.acct[1] <= b.width && b.covered === null && !b.out.length)) bad.push({ here, ...b });
+        if (!names.length) continue;
+        // (⋯'s Page item: the whole name of the page shown, in the window)
+        await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
+        let it = await pageItem();
+        if (it.cur !== names[0] || !it.text.includes(names[0]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, item: it });
+        // (its list: the pages, this one marked; another chosen turns to it, ⋯ closing, the item following)
+        await ev(`(document.querySelector('#board [data-sbb="pageitem"]').click(), 1)`);
+        const list = await ev(`(() => { const l = document.querySelector('#board [data-sbb="pagelist"]'); return { shown: !!l.getClientRects().length, names: [...l.querySelectorAll("button")].map((b) => b.textContent), cur: [...l.querySelectorAll("button")].findIndex((b) => b.getAttribute("aria-current") === "page"), open: !document.querySelector('#board [data-sbb="menu"]').hidden }; })()`);
+        if (!list.shown || !list.open || J(list.names) !== J(names) || list.cur !== 0) bad.push({ here, list });
+        await ev(`(document.querySelectorAll('#board [data-sbb="pagelist"] button')[1].click(), 1)`);
+        if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(names[1])} && document.querySelector('#board [data-sbb="menu"]').hidden`, 3000))) bad.push({ here, chose: await pageItem() });
+        await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
+        it = await pageItem();
+        if (!it.text.includes(names[1]) || !it.box || it.box[0] < 0 || it.box[1] > it.width) bad.push({ here, after: it });
+        await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
+        // (PageDown still turns the page, the item following; PageUp back)
+        await ev(`(document.activeElement?.blur?.(), 1)`);
+        await press(names.length > 2 ? "PageDown" : "PageUp", names.length > 2 ? "PageDown" : "PageUp", names.length > 2 ? 34 : 33);
+        const want = names.length > 2 ? names[2] : names[0];
+        if (!(await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === ${J(want)}`, 3000))) bad.push({ here, key: await pageItem() });
+      }
+      await shot(`phone-${w}-board-${who}`);
+      check(!bad.length, `…${w} px, signed ${who}: on one, two and three pages, running or paused, the whole bar in the window, the account's control uncovered; ⋯'s Page item its whole page name, its list and PageDown turning the page`, bad);
     }
-    if (who === "in") await shot("phone-320-board-paused");
   }
-  // (the page menu, three pages and code paused, still shows its page: room for its number and a letter)
-  const pick = await ev(`(() => { const s = document.querySelector('#board [data-sbb="pgsel"]'); return s.getClientRects().length ? Math.round(s.getBoundingClientRect().width) : null; })()`);
-  check(pick >= 50, "…with pages and code paused, the page menu keeps room for its page's name", { pick });
+  // (at 400 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush whole)
+  await send("Emulation.setDeviceMetricsOverride", { width: 400, height: 640, deviceScaleFactor: 2, mobile: true });
+  await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(400);
+  const at400 = await ev(`(() => ({ pages: !!document.querySelector('#board [data-sbb="pgsel"]').getClientRects().length, item: getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).display, fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length, home: document.querySelector('#board [data-sbb="home"]').innerText.trim() }))()`);
+  check(at400.pages && at400.item === "none" && at400.fit && at400.home === "Sagebrush", "…at 400 px the bar as on wide screens: the page picker on it, ⤢, Sagebrush; no Page item in ⋯", at400);
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 2, mobile: true });
+  await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(300);
+  await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = false, 1)`); await sleep(150);
   const marks = await ev(`(() => { const h = document.querySelector('#board [data-sbb="home"]'), r = h.getBoundingClientRect(), run = document.querySelector('#board [data-sbb="runpaused"]');
     return { home: [Math.round(r.width), Math.round(r.height)], homeText: h.innerText.trim(), homeName: h.getAttribute("aria-label"), run: run.innerText.trim(), runName: run.getAttribute("aria-label"), fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length }; })()`);
   check(marks.home[0] >= 44 && marks.home[1] >= 44 && marks.homeText === "S" && marks.homeName === "Sagebrush" && marks.run === "▶ Run" && marks.runName === "Run this board's code" && !marks.fit, "…Sagebrush is its S, a 44-px target named Sagebrush; ▶ Run is named \"Run this board's code\"; no ⤢ on the bar", marks);
