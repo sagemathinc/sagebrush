@@ -468,6 +468,19 @@ test("plan, adopt_run: the adopted run's live deploy, for the prior-state check 
   assert.deepEqual([inputsFrom({ EVENT: "schedule", MODE: "", ADOPT_RUN: "" }).adoptRun, inputsFrom({}).mode], [null, null]);
 });
 
+test("plan, ack_version: a person's exact id reaches the decision (deploy.ack_version) for the prior-state check; padded, never trimmed: stopped; without it, no key", async () => {
+  const V = "7c023c7d-3944-499c-95b5-398637d088a3";
+  const person = { event: "workflow_dispatch", mode: "deploy", ack: null, ackDrift: null, ackSync: null, resume: false };
+  const d = await plan(world(), { inputs: { ...person, ackVersion: V } });
+  assert.deepEqual([d.deploy.action, d.deploy.ack_version], ["deploy", V]);
+  assert.equal("ack_version" in (await plan(world(), { inputs: { ...person, ackVersion: null } })).deploy, false);
+  // (from ACK_VERSION as given: padding reaches the gate, which refuses it; empty is none, as a schedule event's always is)
+  assert.deepEqual([inputsFrom({ ACK_VERSION: ` ${V} ` }).ackVersion, inputsFrom({ ACK_VERSION: "" }).ackVersion, inputsFrom({}).ackVersion], [` ${V} `, null, null]);
+  const padded = await plan(world(), { inputs: { ...person, ackVersion: inputsFrom({ ACK_VERSION: ` ${V} ` }).ackVersion } });
+  assert.equal(padded.deploy.action, "stop");
+  assert.match(padded.deploy.reason, /ack_version isn't a full version id/);
+});
+
 test("plan: decides only for the commit its scripts came from", async () => {
   await assert.rejects(planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: OLD }), /master moved during this cycle/);
   assert.equal((await planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: M })).main, M);

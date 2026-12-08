@@ -836,7 +836,7 @@ try {
     check((await ev(`sagebrush.trashTest.pause === null`)) === true, "B1-seams: the test seam is unarmed as the page ships (trashTest.pause null)");
     // (reopenJournaled moved to web/page/session.ts, index.html's own one only calls it there)
     const pageSrc = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    const census = [...navCensus(pageSrc, { leased: ["open", "openId", "openArrived", "bindDiskFile"] }), ...navCensus(readFileSync(new URL("../page/session.ts", import.meta.url), "utf8"), { leased: ["reopenJournaled"], also: [], indent: "  " }).map((x) => "web/page/session.ts: " + x)];
+    const census = [...navCensus(pageSrc, { leased: ["open", "openId", "openArrived", "bindDiskFile", "dropEntryNotebook"] }), ...navCensus(readFileSync(new URL("../page/session.ts", import.meta.url), "utf8"), { leased: ["reopenJournaled"], also: [], indent: "  " }).map((x) => "web/page/session.ts: " + x)];
     if (!pageSrc.includes("\nfunction reopenJournaled() { return session.reopenJournaled(); }\n")) census.push("reopenJournaled: index.html's isn't the one that calls web/page/session.ts's");
     check(census.length === 0, "C-NAV: every switch, detach and `current =` is inside a function that holds the navigation lease over all of it: " + JSON.stringify(census));
     // (its save failing: not moved, and said so, in board's words; it stays open, where it was)

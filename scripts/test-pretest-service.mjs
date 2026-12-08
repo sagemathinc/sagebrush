@@ -2,7 +2,7 @@
 // ci: checks.6 order=37
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -241,8 +241,83 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     let threw = false;
     try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
     ok(threw && !existsSync(f), "... and gone after a measurement that threw, the error passed on");
+    const g = join(d6, S.BUSY_SINCE);
+    let since = null, pidAlone = null, arg = null;
+    await S.marked(d6, async (st) => { arg = st; since = readFileSync(g, "utf8"); pidAlone = readFileSync(f, "utf8"); }, { pid: 4242, now: () => 1796700000999 });
+    ok(arg === 1796700000999, "the measurement is given the run's start, the same moment busy-since holds (Codex on #6070 #1)");
+    ok(since === "1796700000\n" && pidAlone === "4242\n" && !existsSync(g), "busy-since holds the run's start in Unix seconds (busy the pid alone, as before), and is gone after it");
+    threw = false;
+    try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
+    ok(threw && !existsSync(g), "... busy-since gone after a measurement that threw too");
   } finally {
     rmSync(d6, { recursive: true, force: true });
+  }
+}
+
+// ---- a deploy waiting (deploy-pending): no new run starts, PR's or train's, so it goes in the gap after the run in flight
+{
+  const d8 = mkdtempSync(join(tmpdir(), "pretest-pending-"));
+  try {
+    const f = join(d8, S.DEPLOY_PENDING);
+    ok(!S.deployWaiting(d8), "no deploy-pending: nothing waits");
+    writeFileSync(f, "");
+    ok(S.deployWaiting(d8), "deploy-pending, fresh: a deploy is waiting");
+    const old = (Date.now() - S.DEPLOY_PENDING_MS - 60_000) / 1000;
+    utimesSync(f, old, old);
+    ok(!S.deployWaiting(d8), "... one not touched in DEPLOY_PENDING_MS is stale: believed no more (a deploy that stopped looking can't stop the runs)");
+    rmSync(f);
+    writeFileSync(join(d8, "elsewhere"), "");
+    symlinkSync(join(d8, "elsewhere"), f);
+    ok(!S.deployWaiting(d8), "... a link is never believed");
+    rmSync(f);
+    mkdirSync(f);
+    ok(!S.deployWaiting(d8), "... nor a directory");
+    rmSync(f, { recursive: true });
+    // (a pass with one waiting measures nothing, and doesn't even look at the trains or the PRs)
+    const out = join(d8, "runs.jsonl");
+    writeFileSync(f, "");
+    const seen = [], logs = [];
+    const n = await S.pass({ out, max: 5 }, { list: async () => { seen.push("list"); return [pr(41)]; }, get: async () => pr(41), measure: async () => { seen.push("measure"); return true; },
+      trains: async () => { seen.push("trains"); return []; }, guard: async () => true, measureTrain: async () => true, log: (l) => logs.push(l) });
+    ok(n === 0 && seen.length === 0 && logs.includes("service: a deploy of master is waiting: no new run until it's done"), `a deploy waiting: the pass starts no run (${seen.join()})`);
+    rmSync(f);
+    // (one that starts waiting during a pass: the PR in flight finishes, no later one starts)
+    const ran = [];
+    const n2 = await S.pass({ out, max: 5 }, { list: async () => [pr(51), pr(52), pr(53)], get: async (k) => pr(k), measure: async (k) => { ran.push(k); writeFileSync(f, ""); return true; }, log: () => {} });
+    ok(n2 === 1 && ran.length === 1, `... one that begins waiting during a pass: the run in flight ends, no later one starts (${ran.join()})`);
+    // (and the gap's train looks wait too)
+    let looks = 0;
+    await S.gapWithTrains({ out, max: 5 }, { trains: async () => { looks++; return []; }, guard: async () => true, measureTrain: async () => true }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    ok(looks === 0, "... and the gap between passes starts no train while it waits");
+    rmSync(f);
+    await S.gapWithTrains({ out, max: 5 }, { trains: async () => { looks++; return []; }, guard: async () => true, measureTrain: async () => true }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    ok(looks > 0, "... which it looks at again once the deploy is done");
+    // (Codex on #6070 #2: trains too. The first train makes the marker while it runs: the second never starts, nor the PR)
+    S.resetRulesState();
+    const started = [];
+    const trainsList = async () => [{ id: "t1", head: "1".repeat(40) }, { id: "t2", head: "2".repeat(40) }];
+    const mt = async (t) => { started.push(t.id); writeFileSync(f, ""); return true; };
+    await S.pass({ out, max: 5 }, { list: async () => [pr(61)], get: async (k) => pr(k), measure: async (k) => { started.push(k); return true; }, trains: trainsList, guard: async () => true, measureTrain: mt, log: () => {} });
+    ok(JSON.stringify(started) === '["t1"]', `a deploy that begins waiting during a train: no second train, no PR (${JSON.stringify(started)})`);
+    rmSync(f);
+    S.resetRulesState();
+    const started2 = [];
+    await S.gapWithTrains({ out, max: 5 }, { trains: trainsList, guard: async () => true, measureTrain: async (t) => { started2.push(t.id); writeFileSync(f, ""); return true; } }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    ok(JSON.stringify(started2) === '["t1"]', `... and in the gap between passes the same (${JSON.stringify(started2)})`);
+    rmSync(f);
+    // (#2: a marker made while the PR's head is re-read stops that PR from starting)
+    const ran3 = [];
+    await S.pass({ out, max: 5 }, { list: async () => [pr(71)], get: async (k) => { writeFileSync(f, ""); return pr(k); }, measure: async (k) => { ran3.push(k); return true; }, log: () => {} });
+    ok(ran3.length === 0, "a deploy that begins waiting during the PR's head refresh: that PR doesn't start");
+    rmSync(f);
+    // (backlog: a marker dated in the future is no marker)
+    writeFileSync(f, "");
+    const fut = (Date.now() + 24 * 3600_000) / 1000;
+    utimesSync(f, fut, fut);
+    ok(!S.deployWaiting(d8), "deploy-pending dated a day ahead is believed no more");
+    rmSync(f);
+  } finally {
+    rmSync(d8, { recursive: true, force: true });
   }
 }
 
@@ -264,14 +339,28 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     w("pretest-w-9-q-x", { purpose: "pretest-worker", run: "9-q" }, before),
     w("pretest-w-6-fail-0", { purpose: "pretest-worker", run: "6-fail" }, before),
   ];
-  const deleted = [], logs = [];
-  const vm = { live: async () => vms, destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
-  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l) });
+  const deleted = [], logs = [], recs = [];
+  const vm = { live: async () => vms.filter((v) => !deleted.includes(v.name)), destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
+  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l), record: (o) => recs.push(o), now: () => T0 + 5000 });
   ok(JSON.stringify(gone) === JSON.stringify(["pretest-w-5161-mxckl5g0-0", "pretest-w-5161-mxckl5g0-1r"]) && JSON.stringify(deleted) === JSON.stringify(gone),
     `the reap deletes only workers of a run not its own, created before it started (${gone.join(" ")})`);
   ok(!deleted.some((n) => /5225|5300|preflight|9-/.test(n)), "... never one created since, one of its own runs, a preflight VM, one whose run label doesn't match its name, one without the worker label or a run, one without a creation time, or a name that isn't <run>-<shard>");
   ok(logs.filter((l) => /^reap: pretest-w-5161-mxckl5g0-(0|1r) \(run 5161-mxckl5g0, created 2026-12-07T01:31:39\.000Z, before this process\): deleted$/.test(l)).length === 2, "... logging each delete with its run and creation time");
   ok(logs.some((l) => /^reap: pretest-w-6-fail-0 \(run 6-fail\): the delete failed, left to its lifetime limit: delete pretest-w-6-fail-0 503$/.test(l)), "... and a failed delete logged, the rest still done");
+  ok(JSON.stringify(recs) === JSON.stringify(gone.map((n) => ({ v: 1, event: "reap", vm: n, run: "5161-mxckl5g0", created: "2026-12-07T01:31:39.000Z", at: "2026-12-07T02:01:44.000Z", why: "left by an earlier process" }))),
+    "... each delete recorded for runs.jsonl with its reason (a failed one isn't)");
+  ok(S.measured(recs.map((r) => JSON.stringify(r)).join("\n")).size === 0, "... and a reap record is never read as a measured head");
+  let gone2 = false;
+  const n2 = await S.reapOrphans({ live: async () => (gone2 ? [] : [vms[0]]), destroy: async () => { gone2 = true; } }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); } });
+  ok(n2.length === 1, "a record that fails never costs the reap");
+  // (Codex on #6070: a delete that returns but leaves the VM running (an operation that ended in INTERNAL_ERROR) is no reap)
+  const logs3 = [], recs3 = [];
+  const n3 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: (l) => logs3.push(l), record: (o) => recs3.push(o) });
+  ok(n3.length === 0 && recs3.length === 0 && logs3.some((l) => /still listed: left to its lifetime limit/.test(l)), "a delete that returned with the VM still listed is no reap: none counted, no record, said so");
+  let first = true;
+  const logs4 = [], recs4 = [];
+  const n4 = await S.reapOrphans({ live: async () => { if (first) { first = false; return [vms[0]]; } throw new Error("list 503"); }, destroy: async () => {} }, { started: T0, log: (l) => logs4.push(l), record: (o) => recs4.push(o) });
+  ok(n4.length === 0 && recs4.length === 0 && logs4.some((l) => /couldn't be read to confirm/.test(l)), "... nor one whose deletion the listing can't confirm");
   let threw = false;
   try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
   ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");
@@ -288,9 +377,10 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     // (the marker an earlier process left, there before the start)
     mkdirSync(st, { recursive: true });
     writeFileSync(join(st, S.BUSY), "99999\n");
+    writeFileSync(join(st, S.BUSY_SINCE), "1796700000\n");
     const makeDeps = async (a, { started }) => {
       startedSeen = started;
-      order.push(["deps", existsSync(join(st, S.BUSY))]);
+      order.push(["deps", existsSync(join(st, S.BUSY)) || existsSync(join(st, S.BUSY_SINCE))]);
       return { reap: async () => { order.push(["reap"]); throw new Error("list 503"); } };
     };
     await S.unit({ state: st, app: () => null, makeDeps, run: async () => { order.push(["run"]); }, log: (l) => logs.push(l), now: () => 5678 });
