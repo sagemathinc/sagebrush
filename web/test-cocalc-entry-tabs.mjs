@@ -2,12 +2,14 @@
 // Sign-out across a CoCalc project's tabs, in real Chromium tabs of the per-project entry (#6461, after #6351): the
 // entry's site made from web/dist and served with its own headers, several tabs of one browser sharing the origin's
 // BroadcastChannel and localStorage as a person's tabs do. Each case has its control:
-//   1. the broadcast and the record: a tab hears "signed-out" only after the record is in localStorage; a clean tab is
-//      signed out and its notebook taken away. Control: a tab of another project stays signed in.
+//   1. the broadcast and the record: the signing-out tab posts "signed-out" only once the record is in localStorage
+//      (seen on the sender, where the order is deterministic: another renderer may see the write a moment later); a
+//      clean tab hears it, is signed out and its notebook taken away. Control: a tab of another project stays signed in.
 //   2. unsaved edits in another tab: kept, the editor locked, Download and the discarding sign-out offered.
 //      Control: the clean tab of case 1, torn down.
 //   3. a sleeping tab (frozen by the browser): sign-out can't delete the history under it, so it is refused, said
 //      why, within the wait, never left hanging; once the tab wakes, it is done, and the woken tab signed out too.
+//      A tab that wakes well inside the wait (1.5 s): the first attempt is done, never refused early.
 //      A discarded tab restored with its older session: not reopened. Control: a landing after the sign-out opens.
 //   4. the reload after sign-out waits for the model's reset 5 s at most: with the navigation lease never given back
 //      (the page's trashTest seam), it still reloads, after about 5 s. Control: unhindered, at once.
@@ -35,6 +37,13 @@ const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number
 const base = `http://127.0.0.1:${port}/`;
 const profile = mkdtempSync(join(tmpdir(), "sb-entry-tabs-chrome-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const cleanup = async () => {
+  chrome.kill("SIGKILL"); server.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true });
+};
+// (Chrome that can't start: a failed run, the server stopped and the temporary directories removed)
+chrome.on("error", async (e) => { ok(false, `starting Chrome: ${e?.message ?? e}`); await cleanup(); process.exit(1); });
 
 // (the seam: the hub's exchange answers for the project the landing fragment names, a fresh token each time; the
 //  project's one notebook, lab.ipynb, a markdown cell and a code cell)
@@ -43,10 +52,14 @@ const SEAM = `(() => {
   const nb = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } },
     cells: [{ id: "c1", cell_type: "code", source: "40+2", metadata: {}, outputs: [], execution_count: null }] });
   const bytes = new TextEncoder().encode(nb), version = { size: bytes.length, mtime_ns: "1", ino: 1 };
-  // (the test's own ear on the project's channel, made before the page's: what the record was as "signed-out" arrived)
-  new BroadcastChannel("sb-cocalc:" + project).onmessage = (e) => {
-    if (e.data?.kind === "signed-out") sessionStorage.setItem("test-record-at-message", String(localStorage.getItem("sb-cocalc-signed-out:" + project)));
+  // (the test's own view of the channel: on the sender, what the record was as "signed-out" was posted; on a
+  //  receiver, that it was heard)
+  const post = BroadcastChannel.prototype.postMessage;
+  BroadcastChannel.prototype.postMessage = function (m) {
+    if (m?.kind === "signed-out") sessionStorage.setItem("test-record-at-post", String(localStorage.getItem("sb-cocalc-signed-out:" + project)));
+    return post.call(this, m);
   };
+  new BroadcastChannel("sb-cocalc:" + project).onmessage = (e) => { if (e.data?.kind === "signed-out") sessionStorage.setItem("test-heard", "1"); };
   globalThis.__SAGEBRUSH_TEST_COCALC__ = {
     fetch: async () => new Response(JSON.stringify({ token: "tok-" + Math.random().toString(36).slice(2), exp: Date.now() + 900000, sid: "sid-" + project,
       project: { id: project, title: "Tabs " + project.slice(-2) }, account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" },
@@ -106,10 +119,11 @@ try {
   at = "cases 1 and 2: A signs out";
   await A.click("Sign out of Sagebrush");
   ok(await A.reloaded(30000) && Number(await A.ev(RECORD(P(1)))) > 0, "1. A signs out: the record in localStorage, its page reloaded");
+  const atPost = await A.ev(`sessionStorage.getItem("test-record-at-post")`);
+  ok(atPost !== null && atPost !== "null" && Number(atPost) > 0, `1. A posted "signed-out" only once the record was in localStorage (${atPost})`);
   const bReloaded = await B.reloaded();
-  const b = { rec: await B.ev(`sessionStorage.getItem("test-record-at-message")`), ...(await B.empty()) };
-  ok(b.rec !== null && b.rec !== "null" && Number(b.rec) > 0, `1. the broadcast reached B only after the record was in localStorage (${b.rec})`);
-  ok(bReloaded && b.session === null && b.cells === 0, `1. B, clean: signed out too, its notebook taken away (reloaded with no session: ${JSON.stringify(b)})`);
+  const b = { heard: await B.ev(`sessionStorage.getItem("test-heard")`), ...(await B.empty()) };
+  ok(b.heard === "1" && bReloaded && b.session === null && b.cells === 0, `1. B, clean: heard it, signed out too, its notebook taken away (reloaded with no session: ${JSON.stringify(b)})`);
   await E.until(`/^Signed out of Sagebrush in another tab of this project\\. This notebook has changes not saved/.test(${STATUS})`, 15000, "E told, with its unsaved edit");
   const e = await E.ev(`(() => { const bs = [...document.querySelectorAll('.sb-trust-bar button')]; const shown = (t) => bs.some((x) => x.textContent === t && !x.hidden); const ta = sagebrush.notebook.cells()[0].ta; return { code: ta.value, locked: ta.readOnly, main: getComputedStyle(document.querySelector("main")).display, dl: shown("Download this notebook"), discard: shown("Sign out and discard what isn't saved") }; })()`);
   ok(e.code.endsWith("# mine") && e.locked && e.main !== "none" && e.dl && e.discard, `2. E, with an unsaved edit: kept, the editor locked, Download and the discarding sign-out offered (${JSON.stringify(e)})`);
@@ -149,6 +163,16 @@ try {
   ok(!/^Signed out/.test(await N.status()) && (await N.ev("document.querySelectorAll('#cells .cell').length")) > 0, "3. control: a landing after the sign-out opens the project");
   for (const t of [A3, S, R, N]) await t.close();
 
+  // (a tab asleep as sign-out begins and awake 1.5 s later, well inside the wait: the first attempt is done)
+  at = "case 3: a tab that wakes inside the wait";
+  const A6 = await openTab(P(6)), S6 = await openTab(P(6));
+  await S6.send("Page.setWebLifecycleState", { state: "frozen" });
+  await A6.click("Sign out of Sagebrush");
+  await sleep(1500);
+  await S6.send("Page.setWebLifecycleState", { state: "active" });
+  ok(await A6.reloaded(30000) && Number(await A6.ev(RECORD(P(6)))) > 0, "3. a tab that wakes 1.5 s into the sign-out: the first attempt done, not refused early");
+  for (const t of [A6, S6]) await t.close();
+
   // ---- case 4: the reload after sign-out, bounded at 5 s (project 4 hindered, project 5 not)
   at = "case 4: the reload bound";
   const reloadAfter = async (t, hinder) => {
@@ -170,9 +194,7 @@ try {
 } catch (e) {
   ok(false, `${at}: ${e?.message ?? e}`);
 } finally {
-  chrome.kill("SIGKILL"); server.kill("SIGKILL");
-  await sleep(200);
-  rmSync(profile, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true });
+  await cleanup();
 }
 console.log(failures ? `FAIL: ${failures} of ${count} checks` : `ok: sign-out across the entry's tabs, ${count} checks`);
 process.exit(failures ? 1 : 0);

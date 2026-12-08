@@ -670,6 +670,13 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const n = a.requests.length;
   await a.advance(900_000); // (a scheduled renewal)
   ok(a.requests.length > n && a.now() > since && A.session.since === since, `a renewal keeps the session's start (${A.session.since} === ${since})`);
+  // (and the stored copy, which a reload restores from: a tab that slept through a sign-out made after its session
+  //  began, then reloaded, stays out)
+  const stored = JSON.parse(a.storage.get("sb-cocalc-session"));
+  ok(stored.since === since, `…in the stored session too (${stored.since} === ${since})`);
+  const r = world({ hash: "", saved: a.storage.get("sb-cocalc-session") }); r.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(since + 5));
+  const e = await r.open().then(() => null, (x) => x);
+  ok(e?.code === "AUTH_LAPSED" && e.reason === "SIGNED_OUT" && r.requests.length === 0, `…so a reload after a renewal, of a session begun before the sign-out: not opened, nothing sent (${e?.code} ${e?.reason})`);
   A.session.signOut();
 }
 {
