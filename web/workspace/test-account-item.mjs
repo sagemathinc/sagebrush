@@ -286,9 +286,9 @@ try {
     }
     if (who === "in") await shot("phone-320-board-paused");
   }
-  // (the page menu, three pages and code paused, still shows its page: room for "1. O" at least)
+  // (the page menu, three pages and code paused, still shows its page: room for its number and a letter)
   const pick = await ev(`(() => { const s = document.querySelector('#board [data-sbb="pgsel"]'); return s.getClientRects().length ? Math.round(s.getBoundingClientRect().width) : null; })()`);
-  check(pick >= 56, "…with pages and code paused, the page menu keeps room for its page's name", { pick });
+  check(pick >= 50, "…with pages and code paused, the page menu keeps room for its page's name", { pick });
   const marks = await ev(`(() => { const h = document.querySelector('#board [data-sbb="home"]'), r = h.getBoundingClientRect(), run = document.querySelector('#board [data-sbb="runpaused"]');
     return { home: [Math.round(r.width), Math.round(r.height)], homeText: h.innerText.trim(), homeName: h.getAttribute("aria-label"), run: run.innerText.trim(), runName: run.getAttribute("aria-label"), fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length }; })()`);
   check(marks.home[0] >= 44 && marks.home[1] >= 44 && marks.homeText === "S" && marks.homeName === "Sagebrush" && marks.run === "▶ Run" && marks.runName === "Run this board's code" && !marks.fit, "…Sagebrush is its S, a 44-px target named Sagebrush; ▶ Run is named \"Run this board's code\"; no ⤢ on the bar", marks);

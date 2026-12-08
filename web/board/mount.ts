@@ -1674,10 +1674,14 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const open = m.hidden;
       for (const [, x] of menus) x.hidden = true;
       m.hidden = !open;
-      // (on a narrow phone, a menu as wide as its items is kept in the window: moved right as far as it would
-      //  have crossed the window's left edge; nowhere else does it cross it, so it stays where it is)
+      // (on a narrow phone, a menu as wide as its items is kept in the window: moved right, or left, as far as it
+      //  would have crossed the window's edge; where it crosses neither, it stays where it is)
       m.style.right = "";
-      if (open) { const left = m.getBoundingClientRect().left; if (left < 8) m.style.right = `${parseFloat(getComputedStyle(m).right) - (8 - left)}px`; }
+      if (open) {
+        const r = m.getBoundingClientRect(), right = parseFloat(getComputedStyle(m).right);
+        if (r.left < 8) m.style.right = `${right - (8 - r.left)}px`;
+        else if (r.right > innerWidth - 8) m.style.right = `${right + (r.right - (innerWidth - 8))}px`;
+      }
     };
   }
   // (at the Help dialog's foot (⋯, Help), out of the way, as William asked: which Sagebrush runs this board's code, as text,
