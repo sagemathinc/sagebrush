@@ -3,7 +3,7 @@
 // "deployed 4:08 AM" and its link, and the page /changes the site's Worker renders from the file.
 //   bun web/test-changes.mjs
 import { createHash } from "node:crypto";
-import { deployFor, deployedText, parseDeploys } from "./deploys.ts";
+import { deployFor, deployedText, lastDeploy, parseDeploys } from "./deploys.ts";
 import { changesPage, handleChanges } from "./changes.ts";
 import { linkDeploy, stampText } from "./version.ts";
 
@@ -92,6 +92,10 @@ for (const [why, f] of [["a 404", files({}, 404)], ["another format", files({ fo
   e = fakeEl();
   ok((await linkDeploy(e, V, f, now)) === false && e.children.length === 0, `${why}: the stamp stays as it is`);
 }
+
+// ---- the board's version line: this site's newest deploy (web/board/mount.ts showVersion)
+ok((await lastDeploy(files(good)))?.n === 18, "lastDeploy: the newest deploy in the file");
+ok((await lastDeploy(files(file([])))) === null && (await lastDeploy(files({}, 404))) === null && (await lastDeploy(async () => { throw new Error("down"); })) === null, "lastDeploy: none without a deploy, a file, or a fetch");
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

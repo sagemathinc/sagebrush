@@ -53,6 +53,7 @@ import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
 import { Editor, menuKey, tidy } from "./edit";
+import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
 import { boardFromText, toMermaid, toMermaidMarkdown } from "./mermaid";
@@ -1717,6 +1718,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       el.textContent = parts.join(" · ");
       el.title = v ? "Which Sagebrush runs this board's code (compare `sagebrush --version`)" + (v.engine ? `: engine ${v.engine}` : "") : "";
       el.hidden = !parts.length;
+      // (and when this site was last deployed, in the reader's time, linked to what changed in each deploy (/changes,
+      //  web/changes.ts), once the site's /deploys.json says; without it, the line stays as it is)
+      if (parts.length) void lastDeploy().then((d) => {
+        if (!d || el.textContent !== parts.join(" · ")) return;
+        const a = document.createElement("a");
+        a.href = "/changes";
+        a.textContent = `${parts.join(" · ")} · ${deployedText(d.at)}`;
+        a.title = `deployed ${d.at}: what changed in each deploy`;
+        el.replaceChildren(a);
+      });
     });
   }
   on(window, "click", () => { for (const [, m] of menus) m.hidden = true; });

@@ -5,6 +5,7 @@
 //   parseDeploys(x)        -> the deploys, each entry checked (one that isn't right is left out), or null
 //   deployFor(deploys, v)  -> the deploy of the build the stamp names (same core and release n), or null
 //   deployedText(at, now)  -> "deployed 4:08 AM" (today, in the reader's time zone), else "deployed Dec 7, 4:08 AM"
+//   lastDeploy(fetch)      -> this site's newest deploy, from /deploys.json, or null (no file, or none in it)
 
 export interface DeployPr {
   number: number;
@@ -84,3 +85,15 @@ export function deployedText(at: string, now: Date = new Date(), timeZone?: stri
   return `deployed ${date}, ${time}`;
 }
 
+
+/** This site's newest deploy, from its /deploys.json (each host's file lists its own deploys); null without the file,
+ * a good one, or a deploy in it.  Never throws. */
+export async function lastDeploy(fetchImpl: typeof fetch = fetch): Promise<Deploy | null> {
+  try {
+    const res = await fetchImpl("/deploys.json", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!res.ok) return null;
+    return parseDeploys(await res.json())?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
