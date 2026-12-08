@@ -52,7 +52,9 @@ const shot = async (name) => {
 };
 const fails = [];
 let checks = 0;
-const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
+// (a failure printed when it happens as well as in the summary: in CI the summary's lines, on stderr, can land after
+// the runner's FAILED line, where they were missed)
+const check = (ok, what) => { checks++; if (!ok) { fails.push(what); console.log("FAIL " + what); } };
 const W = "window.sagebrush?.workspace";
 const S = "document.querySelector('#wssidebar')";
 // (PNGs: a real 80 x 40 one, and one whose header says 10000 x 10000 though its file is tiny)
@@ -119,7 +121,12 @@ const openRow = async (p) => { await until(`!!document.querySelector(${JSON.stri
 // (the PDF viewer: the page it drew last, and the share of its canvas's pixels within 8 of a colour)
 const V = `${P}?.querySelector(".sbpdf")`;
 const pdfPage = () => ev(`({ drawn: ${V}?.dataset.page ?? null, label: ${V}?.querySelector(".sbpdf-page")?.textContent ?? null, width: ${V}?.querySelector("canvas")?.width ?? 0 })`);
-const share = (c) => ev(`(() => { const cv = ${V}?.querySelector("canvas"); if (!cv?.width) return 0; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - ${c[0]}) <= 8 && Math.abs(d[i + 1] - ${c[1]}) <= 8 && Math.abs(d[i + 2] - ${c[2]}) <= 8) n++; return n / (d.length / 4); })()`);
+// (the canvas's shares of several colours in one read, read again until ok holds or ms is up; the last read is
+//  returned. The viewer's dataset.page names the page drawn last, and a Fit-width redraw (its ResizeObserver, as the
+//  panel's layout settles) sizes the canvas again, which clears it, before it draws: one read right after dataset.page
+//  can see a blank canvas (master runs 48168477418 and 48170253335: [0,0], and a JPEG 2000 page read before it was drawn))
+const shares = (cs) => ev(`(() => { const cs = ${JSON.stringify(cs)}, n = cs.map(() => 0), cv = ${V}?.querySelector("canvas"); if (!cv?.width) return n; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < cs.length; k++) if (Math.abs(d[i] - cs[k][0]) <= 8 && Math.abs(d[i + 1] - cs[k][1]) <= 8 && Math.abs(d[i + 2] - cs[k][2]) <= 8) n[k]++; return n.map((x) => x / (d.length / 4)); })()`);
+const settled = async (cs, ok, ms = 15000) => { const t = Date.now(); let s = await shares(cs); while (!ok(s) && Date.now() - t < ms) { await sleep(100); s = await shares(cs); } return s; };
 const pdfButton = (label) => click(`.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`);
 const previewRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await ev(`(() => { document.querySelector(${JSON.stringify(rowSel(p))}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return 1; })()`); await until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Preview and versions")`); await menu("Preview and versions"); };
 
@@ -330,13 +337,13 @@ try {
   check(await until(`${V}?.dataset.page === "1"`, 30000), "clicking a PDF opens its preview: its first page drawn", await ev(`${P}?.textContent`));
   const p1 = await pdfPage();
   check(p1.label === "Page 1 of 2" && p1.width > 0, "…on a canvas, saying Page 1 of 2: " + JSON.stringify(p1));
-  const s1 = [await share(PDF_COLOURS[0]), await share(PDF_COLOURS[1])];
+  const s1 = await settled([PDF_COLOURS[0], PDF_COLOURS[1]], (s) => s[0] > 0.3 && s[1] < 0.01);
   check(s1[0] > 0.3 && s1[1] < 0.01, "…page 1's red rectangle drawn: " + JSON.stringify(s1));
   check(requests.some((u) => /\/sagebrush-pdf\.js$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-worker\.js$/.test(u)), "…its chunk and PDF.js's worker beside it fetched now", requests.filter((u) => /pdf/.test(u)));
   await shot("preview-pdf");
   await pdfButton("Next page");
   check(await until(`${V}?.dataset.page === "2"`), "Next draws page 2");
-  const s2 = [await share(PDF_COLOURS[1]), await share(PDF_COLOURS[0])];
+  const s2 = await settled([PDF_COLOURS[1], PDF_COLOURS[0]], (s) => s[0] > 0.3 && s[1] < 0.01);
   check((await pdfPage()).label === "Page 2 of 2" && s2[0] > 0.3 && s2[1] < 0.01, "…Page 2 of 2, its blue rectangle: " + JSON.stringify([await pdfPage(), s2]));
   const before = (await pdfPage()).width, scale = await ev(`${V}.dataset.scale`);
   await pdfButton("Zoom in");
@@ -374,7 +381,8 @@ try {
   check(requests.some((u) => /\/sagebrush-pdf-cmaps\.bin$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-openjpeg\.wasm$/.test(u)), "…the CMaps' pack and the JPEG 2000 decoder fetched from beside the chunk", requests.filter((u) => /pdf/.test(u)));
   await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/small.pdf", { content: new Uint8Array(${JSON.stringify(PDF_SMALL)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); await w.create("/strip.pdf", { content: new Uint8Array(${JSON.stringify(PDF_STRIP)}) }); return 1; })()`);
   await openRow("/jpx.pdf");
-  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await share(JPX_COLOUR)) > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + (await share(JPX_COLOUR)));
+  const jx = (await until(`${V}?.dataset.page === "1"`, 30000)) ? await settled([JPX_COLOUR], (s) => s[0] > 0.5) : null;
+  check(jx !== null && jx[0] > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + JSON.stringify(jx));
   await closePanel();
   await openRow("/cjk.pdf");
   const cjkShown = await until(`${V}?.dataset.page === "1"`, 30000) && await ev(`(() => { const cv = ${V}.querySelector("canvas"), d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 384) n++; return n; })()`);
@@ -437,7 +445,7 @@ try {
   await shot("board-preview");
   await closePanel();
   await openRow("/doc.pdf");
-  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await pdfPage()).label === "Page 1 of 2" && (await share(PDF_COLOURS[0])) > 0.3, "…and a PDF, its first page drawn", await ev(`${P}?.textContent`));
+  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await pdfPage()).label === "Page 1 of 2" && (await settled([PDF_COLOURS[0]], (s) => s[0] > 0.3))[0] > 0.3, "…and a PDF, its first page drawn", await ev(`${P}?.textContent`));
   await closePanel();
   for (const e of errors) fails.push("page error: " + e);
 } catch (e) {
