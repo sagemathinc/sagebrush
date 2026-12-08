@@ -52,6 +52,28 @@ test("notebook: a cell whose input stops too soon raises _IncompleteInputError a
   assert.equal((await run("print(1)\ndef f():")).ename, "_IncompleteInputError");
 });
 
+test("notebook: more incomplete shapes, and code wrong before or inside an unfinished part keeps its own error (IPython 9.15)", async () => {
+  const run = await session();
+  for (const code of ["@dec(\n  1\n)", "@dec\n# comment", "def f():\n    @dec", "s = f\'\'\'abc", "s = t\'\'\'abc", "def f(x: '😀'):", "def f():  # 😀",
+    "try:\n    pass", "def f():\n    if x:", "x = [1,\n 2", "if x:\n    pass\nelif y:", "x = 1 \\", "lambda: (", "f(a,\n  b,", "try:"]) {
+    assert.equal((await run(code)).ename, "_IncompleteInputError", JSON.stringify(code));
+  }
+  for (const [code, ename, evalue] of [["@", "SyntaxError", "invalid syntax"], ["@dec +", "SyntaxError", "invalid syntax"], ["x = (1 2", "SyntaxError", "'(' was never closed"],
+    ["x = 1 +\ns = \'\'\'abc", "SyntaxError", "unterminated triple-quoted string literal (detected at line 2)"], ["print(\'\'\'a\nb\'\'\'\nfor i in x:", "SyntaxError", "'(' was never closed"]] as const) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, (r.evalue ?? "").replace(/ \(<cell>, line \d+\)$/, "")], [ename, evalue], JSON.stringify(code));
+  }
+  // (where it is said: the last line, one line break dropped as IPython reads a cell, CR line ends read as line ends;
+  // the offset in code points, as CPython's)
+  assert.equal((await run("def f():\n\n")).evalue, "incomplete input (<cell>, line 2)");
+  assert.equal((await run("def f():\n")).evalue, "incomplete input (<cell>, line 1)");
+  assert.equal((await run("x = 1\rdef f():\r")).evalue, "incomplete input (<cell>, line 2)");
+  assert.equal((await run("def f():\r\n")).evalue, "incomplete input (<cell>, line 1)");
+  // (a character outside the BMP is one column: the caret one past the line's end, as IPython's offset 10 puts it)
+  const emoji = (await run("x = ('😃',")).text.trimEnd().split("\n").slice(-3);
+  assert.deepEqual(emoji, ["    x = ('😃',", " ".repeat(4 + 9) + "^", "_IncompleteInputError: incomplete input"], JSON.stringify(emoji));
+});
+
 test("notebook: code wrong in itself keeps its error; a complete cell runs; the type is CPython's builtin", async () => {
   const run = await session();
   assert.deepEqual((await run("def f():\nreturn 1")).ename, "IndentationError");

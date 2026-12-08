@@ -65,27 +65,73 @@ export function compile(source: string, filename: string, moduleName: string, ev
   }
 }
 
-/** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 runs a
- * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input", at the end of the cell's
- * last line that isn't blank, or at an unterminated string's start.  Null for any other error, which is the cell's
- * as before: a block cut short by more code after it, or a statement wrong in itself (`x = 1 +`, `def f()`). */
-export function incompleteCell(e: PySyntaxError, src: string): PySyntaxError | null {
-  const lines = src.split("\n");
-  let last = lines.length;
-  while (last > 0 && lines[last - 1].trim() === "") last--;
-  if (last === 0) return null;
-  const at = (lineno: number, offset: number) => new PySyntaxError("incomplete input", e.filename, lineno, lines[lineno - 1] + "\n", offset, lineno, offset, "_IncompleteInputError");
-  const end = () => at(last, lines[last - 1].length + 1);
-  if (/^unterminated triple-quoted string literal/.test(e.msg)) return at(e.lineno, e.offset ?? 1);
-  if (/was never closed$/.test(e.msg) || /^unexpected EOF/.test(e.msg)) return end();
-  // (a block's header with nothing after it: the error is on the last line, past what it says)
-  if (/^expected an indented block/.test(e.msg)) {
-    const rest = e.lineno === last ? lines[last - 1].slice(Math.max(0, (e.offset ?? 1) - 1)) : e.lineno > last ? "" : null;
-    return rest !== null && rest.trim() === "" ? end() : null;
+/** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 compiles a
+ * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
+ * when one of the shortest ways to go on makes it valid Python: the brackets left open closed, a triple-quoted string
+ * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
+ * its backslash.  Code wrong in itself (`x = 1 +`, `x = (1 2`, `@`) stays the cell's own error.  Reported on the
+ * cell's last line (one line break dropped, as IPython reads a cell) one past its end in code points, an unterminated
+ * string at its start.  Null for any other error. */
+export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
+  const norm = src.replace(/\r\n?/g, "\n");
+  const body = norm.replace(/\n$/, "");
+  const parses = (s: string) => {
+    try {
+      parse(s + "\n", "<incomplete>", "exec", opts);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const lines = body.replace(/\n$/, "").split("\n");
+  const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
+  const indent = (l: string) => /^[ \t]*/.exec(l)![0];
+  const closers = openBrackets(body);
+  const tries: string[] = [];
+  const triple = /^unterminated triple-quoted (f-|t-)?string literal/.test(e.msg);
+  if (triple) {
+    for (const q of ["\'\'\'", '"""']) tries.push(body + q + closers);
+    // (the string, from where it starts, as a plain value: a prefix this parser doesn't close (t\'\'\') still tells
+    //  an unfinished string from code wrong before it)
+    const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
+    if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
   }
-  // (a decorator with nothing after it)
-  if (e.msg === "invalid syntax" && e.lineno >= last && /^\s*@/.test(lines[last - 1])) return end();
-  return null;
+  if (closers) tries.push(body + closers);
+  if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
+  if (!closers && !triple) {
+    const ind = indent(lastText);
+    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
+    for (const l of lines) if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
+  }
+  if (!tries.some(parses)) return null;
+  const cp = (s: string) => [...s].length;
+  if (triple && e.lineno >= 1) {
+    const line = norm.split("\n")[e.lineno - 1] ?? "";
+    return new PySyntaxError("incomplete input", e.filename, e.lineno, line + "\n", e.offset ?? 1, e.lineno, -1, "_IncompleteInputError");
+  }
+  const lineno = lines.length;
+  const text = lines[lineno - 1];
+  return new PySyntaxError("incomplete input", e.filename, lineno, text + "\n", cp(text) + 1, lineno, -1, "_IncompleteInputError");
+}
+
+/** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
+function openBrackets(src: string): string {
+  const stack: string[] = [];
+  const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "#") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    if (c === "'" || c === '"') {
+      const q = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      i += q.length;
+      while (i < src.length && !src.startsWith(q, i)) { if (src[i] === "\\") i++; else if (q.length === 1 && src[i] === "\n") break; i++; }
+      i += q.length - 1;
+      continue;
+    }
+    if (pairs[c]) stack.push(pairs[c]);
+    else if (c === ")" || c === "]" || c === "}") { if (stack[stack.length - 1] === c) stack.pop(); else return ""; }
+  }
+  return stack.reverse().join("");
 }
 
 function syntaxError(e: PySyntaxError): any {
@@ -416,7 +462,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src)) || e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
