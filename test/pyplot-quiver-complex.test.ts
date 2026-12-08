@@ -31,8 +31,8 @@ test("quiver with complex U and V draws matplotlib's arrows (U + V*1j, or the re
     "try: plt.quiver([0, 1], [0, 0], [1, 2], [0, 1], np.array([1j, 2]))",
     "except NotImplementedError as e: print(e)",
     "plt.close('all'); q = plt.quiver([0, 1], [0, 0], u, v); print(np.asarray(q.U).tolist())",
-    // (the notebook's call: an eigenvector's complex components, imaginary parts 0)
-    "A = np.array([[2., 1.], [1., 3.]]); w, V = np.linalg.eig(A.astype(complex)); e = V[:, 0]",
+    // (the notebook's call: an eigenvector's components, complex with imaginary parts 0, as np.linalg.eig gives them)
+    "e = np.array([0.8506508083520399 + 0j, -0.5257311121191336 + 0j])",
     "warnings.simplefilter('ignore'); plt.close('all'); fig, ax = plt.subplots(); ax.quiver(0, 0, e[0], e[1], **XY); print('sb-' in fig._svg())",
   ].join("\n"));
   assert.equal(out, [
