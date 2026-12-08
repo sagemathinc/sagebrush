@@ -40,6 +40,8 @@ export function widen(t: Ty, depth = 0): Ty {
 /** The join shared by every contract for what is not scalar: equal types meet as themselves; otherwise opaque. */
 export function joinStructural(a: Ty, b: Ty, scalars: (a: ScalarTy[], b: ScalarTy[]) => Ty): Ty {
   if (tyKey(a) === tyKey(b)) return a;
+  // (opaque is the top: what widening made opaque stays opaque, a boxed value)
+  if (a.k === "opaque" || b.k === "opaque") return OPAQUE;
   const sc = (t: Ty): ScalarTy[] | null => (t.k === "scalar" ? [t] : t.k === "union" ? t.members : null);
   const sa = sc(a), sb = sc(b);
   if (sa && sb) return scalars(sa, sb);
@@ -104,6 +106,6 @@ export function infer(fn: Fn, contract: Contract): void {
 }
 
 function flow(b: Block, each: (target: Block, args: Value[]) => void): void {
+  // (overflow edges included: successors has them)
   for (const [s, args] of successors(b)) each(s, args);
-  for (const inst of b.insts) if (inst.overflow) each(inst.overflow, []);
 }

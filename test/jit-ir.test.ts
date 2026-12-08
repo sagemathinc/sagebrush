@@ -14,7 +14,7 @@ function sumLoop() {
   const [a] = b.fn.params;
   const zero = b.const(0, PY_INT), one = b.const(1, PY_INT), dim = b.const(0, PY_INT);
   const n = b.emit("len", [a, dim]);
-  const head = b.newBlock(["i", "s"], true), body = b.newBlock(), exit = b.newBlock();
+  const head = b.newBlock(["i", "s"], true), body = b.newBlock(), exit = b.newBlock(), ovf = b.newBlock();
   b.br(head, [zero, zero]);
   b.at(head);
   const [i, s] = head.params;
@@ -23,10 +23,13 @@ function sumLoop() {
   b.at(body);
   const x = b.emit("load", [a, i]);
   const s2 = b.emit("add", [s, x], { flavor: "py" });
-  const i2 = b.emit("addc", [i, one], { overflow: exit });
+  const i2 = b.emit("addc", [i, one], { overflow: ovf });
   b.br(head, [i2, s2]);
   b.at(exit);
   b.ret(s);
+  // (an overflow block has one way in, its checked op)
+  b.at(ovf);
+  b.deopt("index overflow");
   return b.fn;
 }
 

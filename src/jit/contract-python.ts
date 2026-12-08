@@ -43,7 +43,19 @@ export const PYTHON: Contract = {
   name: "python",
   result(inst: Inst, args: Ty[]): Ty {
     switch (inst.op) {
-      case "add": case "sub": case "mul": case "div": case "fdiv": case "mod": case "pow":
+      case "pow": {
+        // (the prototype's refusals: int ** int only with a constant non-negative exponent, as 2 ** -1 is a float;
+        //  np.int64 ** refused, as NumPy raises on a negative integer power; a float power is a float, and the code
+        //  generator deopts where Python's would be complex)
+        const e = inst.args[1] as Inst;
+        const constNonNeg = e.op === "const" && typeof e.imm === "number" && Number.isInteger(e.imm) && (e.imm as number) >= 0;
+        return lift2(args[0], args[1], "**", (a, b) => {
+          if ((isNp(a) && !isFloat(a)) || (isNp(b) && !isFloat(b))) return refuse(`** of ${name(a)} and ${name(b)}`);
+          if (!isFloat(a) && !isFloat(b) && !(args[0].k === "scalar" && args[1].k === "scalar" && constNonNeg)) return refuse("int ** int with an exponent that is not a constant non-negative int");
+          return arith("pow", a, b);
+        });
+      }
+      case "add": case "sub": case "mul": case "div": case "fdiv": case "mod":
       case "band": case "bor": case "bxor": case "shl": case "shr":
         return lift2(args[0], args[1], inst.op, (a, b) => arith(inst.op, a, b));
       case "addc": case "subc": case "mulc": {
@@ -64,6 +76,8 @@ export const PYTHON: Contract = {
       case "cmp": return lift2(args[0], args[1], "comparison", (a, b) => (isNp(a) || isNp(b) ? NP_BOOL : PY_BOOL));
       case "math": {
         const fn = String(inst.imm), np = inst.flavor === "np";
+        // (scalars only: NumPy's functions on arrays (ufuncs) are not modelled yet)
+        for (const t of args) if (t.k !== "scalar" && t.k !== "union") return refuse(`${fn} of a ${t.k}`);
         if (["isnan", "isinf", "isfinite"].includes(fn)) return np ? NP_BOOL : PY_BOOL;
         // (math.floor and math.ceil give ints; NumPy's give floats)
         if (!np && (fn === "floor" || fn === "ceil" || fn === "trunc")) return PY_INT;
@@ -86,7 +100,12 @@ export const PYTHON: Contract = {
       case "reduce": {
         const a = args[0];
         if (a.k !== "arr") return refuse(`reducing a ${a.k}`);
-        return inst.imm === "mean" || inst.imm === "median" ? NP_FLOAT : a.el;
+        // (phase 1's arrays: float64, int64, bool; a float32 mean is float32 in NumPy, not modelled)
+        if (!["f64", "i64", "bool"].includes(a.el.rep)) return refuse(`reducing an array of ${a.el.rep}`);
+        if (inst.imm === "mean" || inst.imm === "median") return NP_FLOAT;
+        // (sum and prod of bools count: np.int64)
+        if ((inst.imm === "sum" || inst.imm === "prod") && a.el.rep === "bool") return NP_INT;
+        return a.el;
       }
       case "tuple": return tuple(args);
       case "item": {

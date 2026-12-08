@@ -168,12 +168,14 @@ export class Builder {
 
 // ------------------------------------------------------------------ CFG helpers
 
+/** A block's successors: its terminator's targets, and each checked op's overflow block (an edge with no arguments). */
 export function successors(b: Block): [Block, Value[]][] {
+  const out: [Block, Value[]][] = [];
+  for (const inst of b.insts) if (inst.overflow) out.push([inst.overflow, []]);
   const t = b.term;
-  if (t === null) return [];
-  if (t.k === "br") return [[t.to, t.args]];
-  if (t.k === "cbr") return [[t.then, t.thenArgs], [t.else, t.elseArgs]];
-  return [];
+  if (t?.k === "br") out.push([t.to, t.args]);
+  else if (t?.k === "cbr") out.push([t.then, t.thenArgs], [t.else, t.elseArgs]);
+  return out;
 }
 
 /** The blocks reachable from the entry, in reverse postorder (each block before its successors, loops aside). */
@@ -237,16 +239,33 @@ export function verify(fn: Fn): string[] {
     for (const p of b.params) define(p, b, -1);
     b.insts.forEach((inst, i) => define(inst, b, i));
   }
-  const dominates = (a: Block, b: Block): boolean => {
+  // (an overflow block is entered from the middle of its source block, at the checked op: only what that block defined
+  //  before the op is available there.  So an overflow block has exactly one way in, that edge)
+  const overflowFrom = new Map<Block, [Block, number]>();
+  const preds = new Map<Block, number>();
+  for (const b of order) for (const [s] of successors(b)) preds.set(s, (preds.get(s) ?? 0) + 1);
+  for (const b of order) b.insts.forEach((inst, i) => {
+    if (!inst.overflow) return;
+    if (overflowFrom.has(inst.overflow) || preds.get(inst.overflow) !== 1) errs.push(`block ${inst.overflow.id}: an overflow block has exactly one way in, its checked op`);
+    overflowFrom.set(inst.overflow, [b, i]);
+  });
+  // (whether a value defined at index `di` of `db` is available at the start of `b`: `db` dominates `b`, and if the
+  //  path leaves `db` through an overflow edge, the value comes before that edge's checked op)
+  const reaches = (db: Block, di: number, b: Block): boolean => {
+    let prev: Block | null = null;
     for (let x = b; ; x = idom.get(x)!) {
-      if (x === a) return true;
+      if (x === db) {
+        const via = prev && overflowFrom.get(prev);
+        return !(via && via[0] === db && di >= via[1]);
+      }
       if (x === fn.entry) return false;
+      prev = x;
     }
   };
   const available = (v: Value, b: Block, i: number, what: string) => {
     const db = defBlock.get(v.id);
     if (db === undefined) return errs.push(`${what}: %${v.id} is not defined`);
-    if (db === b ? defIndex.get(v.id)! >= i : !dominates(db, b)) errs.push(`${what}: %${v.id} is not available here`);
+    if (db === b ? defIndex.get(v.id)! >= i : !reaches(db, defIndex.get(v.id)!, b)) errs.push(`${what}: %${v.id} is not available here`);
   };
   if (fn.entry.params.length) errs.push("the entry block takes no parameters (the function's are its own)");
   for (const b of order) {
