@@ -4,10 +4,10 @@
 // for scipy.io.loadmat's compressed MATLAB arrays and for base64 data.
 
 import { T, PyBytes, raise, objectType, tuple, typeName, withExport } from "./object";
-import { newBuiltinModule } from "./modules";
+import { newBuiltinModule, importModule } from "./modules";
 import { ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin } from "./object";
+import { sig, builtin, callObj, getattr } from "./object";
 import * as O from "./ops";
 
 let ZlibError: any;
@@ -763,12 +763,37 @@ newBuiltinModule("zlib", (m) => {
   m.DEFLATED = 8;
   m.Z_DEFAULT_COMPRESSION = -1;
   m.ZLIB_VERSION = "1.3.1";
+  m.ZLIB_RUNTIME_VERSION = "1.3.1";
+  m.DEF_BUF_SIZE = 16384;
+  m.DEF_MEM_LEVEL = 8;
+  // (zlib.h's flush modes, levels and strategies)
+  Object.assign(m, { Z_NO_FLUSH: 0, Z_PARTIAL_FLUSH: 1, Z_SYNC_FLUSH: 2, Z_FULL_FLUSH: 3, Z_FINISH: 4, Z_BLOCK: 5, Z_TREES: 6 });
+  Object.assign(m, { Z_NO_COMPRESSION: 0, Z_BEST_SPEED: 1, Z_BEST_COMPRESSION: 9 });
+  Object.assign(m, { Z_DEFAULT_STRATEGY: 0, Z_FILTERED: 1, Z_HUFFMAN_ONLY: 2, Z_RLE: 3, Z_FIXED: 4 });
+  // (the streaming objects, and compress() with a level or wbits of its own: lib/_zlib_stream.py's, made on first use)
+  const stream = (name: string, args: any[]) => callObj(getattr(importModule("_zlib_stream"), name), args);
   const fn = (name: string, f: any) => {
     f.__name__ = name;
     m[name] = f;
   };
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
-  fn("compress", (data: any, _level: any = -1, _wbits: any = 15) => new PyBytes(compress(bytesOf(data))));
+  m.compress = builtin(
+    (data: any, level: any = -1, wbits: any = 15) =>
+      level === -1 && wbits === 15 ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level ?? -1, wbits ?? 15]),
+    "compress",
+    sig(["data", "level", "wbits"], { posonly: 1 }),
+  );
+  m.compressobj = builtin(
+    (level: any = -1, method: any = 8, wbits: any = 15, memLevel: any = 8, strategy: any = 0, zdict: any = undefined) =>
+      stream("compressobj", zdict === undefined ? [level ?? -1, method ?? 8, wbits ?? 15, memLevel ?? 8, strategy ?? 0] : [level ?? -1, method ?? 8, wbits ?? 15, memLevel ?? 8, strategy ?? 0, zdict]),
+    "compressobj",
+    sig(["level", "method", "wbits", "memLevel", "strategy", "zdict"]),
+  );
+  m._ZlibDecompressor = builtin(
+    (wbits: any = 15, zdict: any = undefined) => stream("_ZlibDecompressor", zdict === undefined ? [wbits ?? 15] : [wbits ?? 15, zdict]),
+    "_ZlibDecompressor",
+    sig(["wbits", "zdict"]),
+  );
   // (Sagebrush's: one gzip member and the offset after it, for readers of
   // multi-member files, which zlib.decompress stops after the first of)
   fn("_gzip_member", (data: any, start: any = 0) => {
