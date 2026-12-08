@@ -19,6 +19,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 
 import math
 import os
+import re as _re
 from collections.abc import Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
 from _graphics import Primitive as _Primitive, _fmt as _svg_num
@@ -2074,11 +2075,18 @@ class Axes:
         # (matplotlib's set_UVC: U, V and C flattened, each not finite value masking its arrow; each as many as the
         # arrows or one)
         vals, bad = {}, {}
+        cplx = any(a is not None and a.dtype.kind == "c" for a in (U, V))
         for name, a in (("U", U), ("V", V), ("C", C)):
             if a is None:
                 continue
             if a.dtype.kind == "c":
-                raise NotImplementedError("quiver: complex %s is not supported by Sagebrush's matplotlib" % name)
+                if name == "C":
+                    raise NotImplementedError("quiver: complex %s is not supported by Sagebrush's matplotlib" % name)
+                # (complex U or V: kept as complex here, an arrow not finite in either part masked, as matplotlib's
+                # masked_invalid; combined into the arrows below)
+                vals[name] = [complex(v) for v in a.ravel().tolist()]
+                bad[name] = [not (math.isfinite(v.real) and math.isfinite(v.imag)) for v in vals[name]]
+                continue
             if a.dtype.kind not in "biuf":
                 raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
                                 "coerced to any supported types according to the casting rule ''safe''")
@@ -2096,17 +2104,70 @@ class Axes:
         Uf = [1.0 if b else v for v, b in zip(vals["U"], bad["U"])]
         Vf = [1.0 if b else v for v, b in zip(vals["V"], bad["V"])]
         k = 0 if 0 in (len(Uf), len(Vf)) else max(len(Uf), len(Vf))  # (the vectors: U's and V's broadcast)
+        # (matplotlib's arrows are U + V*1j in NumPy's dtype for it: complex64 when V is float16, float32 or complex64
+        # and U is too, or bool or an integer of at most 16 bits; then their lengths and the autoscale's mean are
+        # float32, and with scale_units None and angles not 'xy' the arrows' lengths and what they are compared with)
+        single = _quiver_single(U.dtype, V.dtype)
+        if cplx:
+            # (complex U or V, as matplotlib 3.11.1 draws them: its arrows are U + V*1j, computed in their dtype, so
+            # (Re U - Im V, Im U + Re V), no warning. With angles or scale_units 'xy' it casts them to real (a
+            # ComplexWarning per cast: two with angles 'xy' alone and no scale, else one) and what it draws then depends on the axes'
+            # scales: modelled for imaginary parts of 0 only (the real parts, every way); with another one refused. A
+            # combination that overflows (finite parts, a sum that isn't) isn't modelled either: refused)
+            xy = (angles == "xy", scale_units == "xy")
+            imag = any(isinstance(v, complex) and v.imag != 0 for v in Uf + Vf)
+            if any(xy) and imag:
+                raise NotImplementedError("quiver: complex U or V with a nonzero imaginary part and angles or scale_units "
+                                          "'xy' is not supported by Sagebrush's matplotlib")
+            if any(xy):
+                import warnings as _warnings
+                for _ in range(2 if xy == (True, False) and scale is None else 1):
+                    _warnings.warn("Casting complex values to real discards the imaginary part",
+                                   np.exceptions.ComplexWarning, stacklevel=2)
+                Uf, Vf = [complex(v).real for v in Uf], [complex(v).real for v in Vf]
+            else:
+                # (in single precision when complex64, as matplotlib's arithmetic in that dtype)
+                Ux, Vx = [], []
+                for i in range(k):
+                    a, b = complex(Uf[i % len(Uf)]), complex(Vf[i % len(Vf)])
+                    re, im = a.real - b.imag, a.imag + b.real
+                    if single:
+                        re, im = _f32(re), _f32(im)
+                    if not (math.isfinite(re) and math.isfinite(im)):
+                        raise NotImplementedError("quiver: complex U and V whose arrows U + V*1j overflow are not "
+                                                  "supported by Sagebrush's matplotlib")
+                    Ux.append(re)
+                    Vx.append(im)
+                Uf, Vf = Ux, Vx
         if thetas is not None and not (len(thetas) in (1, k) or k == 1):
             raise ValueError("operands could not be broadcast together with shapes (%d,8) (%d,1) " % (k, len(thetas)))
-        mags = [math.hypot(Uf[i % len(Uf)], Vf[i % len(Vf)]) for i in range(k)]
+        # (NumPy's abs of U + V*1j: float32 for complex64)
+        from _graphics import _np_abs
+        mags = [_np_abs(Uf[i % len(Uf)], Vf[i % len(Vf)], single) for i in range(k)]
         if scale is None:
             if scale_units == "xy":
                 raise NotImplementedError("quiver(scale_units='xy') needs scale= in Sagebrush's matplotlib")
             # (matplotlib's autoscaling: the mean of the drawn arrows' lengths about a 1.8 * max(10, sqrt(N))-th
             # of the axes' width; NaN with none drawn)
             drawn = [a for i, a in enumerate(mags) if not (m and mask[i % m])]
-            amean = sum(drawn) / len(drawn) if drawn else math.nan
-            scale_v = 1.8 * amean * max(10.0, math.sqrt(n))
+            # (over matplotlib's span: the Axes' width in pixels mapped back to widths, 1 give or take its rounding)
+            try:
+                fw = self.figure._size[0] * self.figure.dpi
+                pos = self.get_position()
+                x0, x1 = pos.x0 * fw, pos.x1 * fw
+                span = x1 * (1.0 / (x1 - x0)) - x0 * (1.0 / (x1 - x0))
+            except Exception:
+                span = 1.0
+            if not (math.isfinite(span) and span > 0):
+                span = 1.0
+            if single:
+                # (float32 as NumPy's mean and matplotlib's products with Python floats)
+                amean = _f32(_pairwise_sum(drawn, _f32) / len(drawn)) if drawn else math.nan
+                # (each Python float cast to float32 first, as NumPy's weak scalars are)
+                scale_v = _f32(_f32(_f32(1.8) * amean) * _f32(max(10.0, math.sqrt(n)))) / span
+            else:
+                amean = _pairwise_sum(drawn, float) / len(drawn) if drawn else math.nan
+                scale_v = 1.8 * amean * max(10.0, math.sqrt(n)) / span
         else:
             scale_v = float(scale)
         width_v = 0.06 / min(max(math.sqrt(n), 8.0), 25.0) if width is None else float(width)
@@ -2149,13 +2210,15 @@ class Axes:
         swatch = _swatch(_rgba_css(fc[0]) if fc else None)
         p = Quiver(X.tolist(), Y.tolist(), us, vs, scale_v, width_v, color=swatch, fills=fills, label=label,
                    angles=angles if thetas is None else None, thetas=thetas, scale_units=scale_units, pivot=pivot,
-                   headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4])
+                   headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4],
+                   single=single and scale_units is None and angles != "xy")
         p.swatch = swatch
         art = _Artist(self._add(p), "quiver.Quiver")
         art.N, art.scale, art.width = n, scale_v if scale is None else scale, width_v if width is None else width
         art.X, art.Y, art.XY = X, Y, np.column_stack((X, Y))
         # (U and V flattened, copies, a masked value 1, as matplotlib's)
-        art.U, art.V = [np.where(np.isfinite(a), a, 1) if a.dtype.kind == "f" and not np.all(np.isfinite(a)) else a
+        # (an entry not finite filled with 1, as matplotlib's masked U and V: a complex one when either part isn't)
+        art.U, art.V = [np.where(np.isfinite(a), a, 1) if a.dtype.kind in "fc" and not np.all(np.isfinite(a)) else a
                         for a in (U.flatten(), V.flatten())]
         art.pivot, art.angles, art.scale_units, art.units = pivot, angles, scale_units, units
         return art
@@ -4638,6 +4701,45 @@ class Figure:
                 svg = _svg_background(svg, css, self._size[0] * 100, self._size[1] * 100)
         return svg
 
+    def _tight_svg(self, svg, dpi, pad):
+        """savefig's bbox_inches="tight": the drawing (svg, drawn with grow, so that a legend outside the figure is in
+        it) cut to what it draws and its Axes' boxes, padded by `pad` inches; the SVG, its size in inches and its
+        corner. What it draws is found from the drawing itself, rasterized on a transparent background over three
+        times its area and around each text placed beyond that (text outside the figure counts, as matplotlib's
+        artists do): coarsely within a pixel budget, then at `dpi` within what the coarse pass found."""
+        head, rest = svg.split(">", 1)
+        vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
+        dpi = float(dpi)
+        boxes = _ink_outside(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        box = _ink_box(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        if box is not None and box[4] > 100.0 / dpi:
+            fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
+                            box[3] - box[1] + 4 * box[4], dpi)
+            box = fine or box
+        if box is not None:
+            boxes.append(box[:4])
+        # (each Axes' box counts, drawn or not, as matplotlib's Axes.get_tightbbox)
+        for m in _re.finditer(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg):
+            x, y, w, h = (float(v) for v in m.group(1).split())
+            boxes.append((x, y, x + w, y + h))
+        if not boxes:
+            boxes = [(vx, vy, vx + vw, vy + vh)]
+        x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        p = pad * 100
+        w, h = x1 - x0 + 2 * p, y1 - y0 + 2 * p
+        if not (math.isfinite(w) and math.isfinite(h)):
+            raise ValueError("figure size must be positive finite not [%s %s]" % (_svg_num(w / 100), _svg_num(h / 100)))
+        # (a pad that turns the box inside out: its other corner, as matplotlib's padded box is drawn)
+        x0, y0, w, h = min(x0 - p, x1 + p), min(y0 - p, y1 + p), abs(w), abs(h)
+        # (whole pixels at the dpi: a box of n pixels is n pixels, not one less by rounding)
+        nw, nh = round(w * dpi / 100.0), round(h * dpi / 100.0)
+        w, h = (nw * 100.0 / dpi, nh * 100.0 / dpi) if nw and nh else (w, h)
+        head = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x0), _svg_num(y0), _svg_num(w), _svg_num(h)), head, 1)
+        head = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(w), head, 1)
+        head = _re.sub(r' height="[^"]*"', ' height="%s"' % _svg_num(h), head, 1)
+        return head + ">" + rest, (w / 100.0, h / 100.0), (x0, y0)
+
     def _sagebrush_svg_(self):
         anim = getattr(self, "_animation", None)
         if anim is not None:  # a figure being animated shows its animation
@@ -4659,7 +4761,18 @@ class Figure:
     def _sagebrush_png_(self, scale):
         import io
         b = io.BytesIO()
-        self.savefig(b, format="png", dpi=self.dpi * scale)
+        # (rcParams["savefig.bbox"] "tight": the figure cut to what it draws, a legend outside it included, as
+        # matplotlib's inline figure is; shown at its own size, its pixels over the scale)
+        if rcParams.get("savefig.bbox") == "tight":
+            self.savefig(b, format="png", dpi=self.dpi * scale)
+            png = b.getvalue()
+            return png, (int.from_bytes(png[16:20], "big") / scale, int.from_bytes(png[20:24], "big") / scale)
+        old = rcParams.get("savefig.bbox")
+        rcParams["savefig.bbox"] = None
+        try:
+            self.savefig(b, format="png", dpi=self.dpi * scale)
+        finally:
+            rcParams["savefig.bbox"] = old
         return b.getvalue(), (self._size[0] * self.dpi, self._size[1] * self.dpi)
 
     def description(self):
@@ -4683,8 +4796,13 @@ class Figure:
                                       % (", ".join(sorted(kw)), "is" if len(kw) == 1 else "are"))
         if bbox_inches is None:
             bbox_inches = rcParams.get("savefig.bbox")
-        if bbox_inches is not None:
+        if bbox_inches is not None and bbox_inches != "tight":
             raise NotImplementedError("savefig: bbox_inches=%r is not implemented in Sagebrush" % (bbox_inches,))
+        tight = bbox_inches == "tight"
+        if tight:
+            if pad_inches is None or pad_inches == "layout":
+                pad_inches = rcParams.get("savefig.pad_inches", 0.1)
+            pad_inches = float(pad_inches)
         if format is None:
             if hasattr(type(fname), "__fspath__"):
                 fname = os.fspath(fname)
@@ -4715,9 +4833,13 @@ class Figure:
             if metadata is not None:
                 raise NotImplementedError("savefig: metadata for SVG is not implemented in Sagebrush")
             # (savefig's own background: the one asked for, or none)
-            svg = self._svg(background=False, grow=False)
+            svg = self._svg(background=False, grow=tight)
+            w, h, x0, y0 = self._size[0] * 100, self._size[1] * 100, 0, 0
+            if tight:
+                svg, (w, h), (x0, y0) = self._tight_svg(svg, self.dpi, pad_inches)
+                w, h = w * 100, h * 100
             if given and background != "none":
-                svg = _svg_background(svg, background, self._size[0] * 100, self._size[1] * 100)
+                svg = _svg_background(svg, background, w, h, x0, y0)
             _write(fname, svg, text=True)
             return
         if dpi is None:
@@ -4728,12 +4850,17 @@ class Figure:
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
         try:
-            svg = self._svg(background=False, grow=False, raster=True)
+            svg = self._svg(background=False, grow=tight, raster=True)
         finally:
             if old is not None:
                 _pixel_size(old)
         if not transparent:
             svg = _axes_patches(svg, self.axes)
+        size = self._size
+        if tight:
+            svg, size, _ = self._tight_svg(svg, dpi, pad_inches)
+            # (its whole pixels: int(), as the PNG's size is taken, of a size just past them)
+            size = tuple((round(v * dpi) + 0.5) / dpi if round(v * dpi) else v for v in size)
         text = {"Software": "Sagebrush"}
         for k, v in (metadata or {}).items():
             if v is None:
@@ -4742,9 +4869,9 @@ class Figure:
                 text[k] = v
         import _png
         # (a figure less than a pixel wide or high, a zero size included: matplotlib's Agg error)
-        if dpi > 0 and math.isfinite(dpi) and (int(min(self._size[0] * dpi, 1.0)) == 0 or int(min(self._size[1] * dpi, 1.0)) == 0):
+        if dpi > 0 and math.isfinite(dpi) and (int(min(size[0] * dpi, 1.0)) == 0 or int(min(size[1] * dpi, 1.0)) == 0):
             raise ValueError("cannot write empty image")
-        png = _png.figure_png(svg, self._size[0], self._size[1], dpi, None if background == "none" else background, list(text.items()))
+        png = _png.figure_png(svg, size[0], size[1], dpi, None if background == "none" else background, list(text.items()))
         _write(fname, png)
 
     def show(self):
@@ -4778,16 +4905,144 @@ def _css_color(color):
     return "#" + "".join("%02x" % int((0.0 if v != v else float(v)) * 255 + 0.5) for v in rgba)
 
 
-def _svg_background(svg, css, w, h):
+def _svg_background(svg, css, w, h, x=0, y=0):
     """The figure's SVG on a rectangle of a color (an explicit facecolor,
-    as _css_color makes it: fill and fill-opacity, numbers only)."""
+    as _css_color makes it: fill and fill-opacity, numbers only), at (x, y)
+    (a tight figure's corner)."""
     import re
     if not re.fullmatch(r"#[0-9a-f]{8}", css):
         raise ValueError("Invalid RGBA argument: %r" % (css,))
     i = svg.index(">", svg.index("<svg")) + 1
-    rect = '<rect x="0" y="0" width="%s" height="%s" fill="%s"%s/>' % (
-        float(w), float(h), css[:7], ' fill-opacity="%s"' % round(int(css[7:], 16) / 255, 4) if css[7:] != "ff" else "")
+    rect = '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
+        _svg_num(x), _svg_num(y), float(w), float(h), css[:7], ' fill-opacity="%s"' % round(int(css[7:], 16) / 255, 4) if css[7:] != "ff" else "")
     return svg[:i] + rect + svg[i:]
+
+
+# (the most pixels the tight box's search rasterizes at once)
+_INK_PIXELS = 1 << 22
+
+
+def _ink_outside(svg, x, y, w, h, dpi):
+    """The boxes (x0, y0, x1, y1) of the ink of each text drawn beyond the region (x, y, w, h), as _ink_box finds it:
+    a square around each such text, wide enough for it in any direction (rotated too) at its font size (the
+    drawing's largest for a text without one, or with parts); squares that overlap grouped in one sweep, each group
+    rasterized alone (its texts on the drawing's root, without what else it draws), all the groups within one pixel
+    budget (_INK_PIXELS, the dpi lowered for all as it needs). A text a group's resolution leaves under a pixel
+    high counts as its square, a box too large rather than a text lost. A text in a clipped group (an Axes') is
+    within its clip, so not beyond the region."""
+    import heapq
+    sizes = [float(v) for v in _re.findall(r'font-size="([0-9.eE+-]+)"', svg)]
+    fs = max([v for v in sizes if math.isfinite(v)] + [11.0])
+    texts, clipped = [], []
+    for m in _re.finditer(r'<g\b([^>]*)>|</g>|<text\b([^>]*)>(.*?)</text>', svg, _re.S):
+        tag = m.group(0)
+        if tag.startswith("</g"):
+            if clipped:
+                clipped.pop()
+            continue
+        if tag.startswith("<g"):
+            clipped.append("clip-path=" in m.group(1) or (bool(clipped) and clipped[-1]))
+            continue
+        if clipped and clipped[-1]:
+            continue
+        attrs, body = m.group(2), m.group(3)
+        ax, ay = _re.search(r'\bx="([^"]*)"', attrs), _re.search(r'\by="([^"]*)"', attrs)
+        try:
+            tx, ty = float(ax.group(1)), float(ay.group(1))
+        except (AttributeError, ValueError):
+            continue
+        own = _re.search(r'font-size="([0-9.eE+-]+)"', attrs)
+        size = float(own.group(1)) if own and "<" not in body else fs
+        r = size * (len(_re.sub(r'<[^>]*>|&[^;]*;', "x", body)) + 2)
+        if not (math.isfinite(tx) and math.isfinite(ty) and math.isfinite(r)) or \
+                (x <= tx - r and tx + r <= x + w and y <= ty - r and ty + r <= y + h):
+            continue
+        # (drawn alone: its own font size, or the largest, given it, as the groups it inherited one from are left)
+        el = tag if own else tag.replace("<text", '<text font-size="%s"' % _svg_num(fs), 1)  # (tag: the whole element)
+        texts.append((tx - r, ty - r, tx + r, ty + r, el, size))
+    if not texts:
+        return []
+    # (one sweep along x: each square joined to those it overlaps of the ones still open there)
+    n = len(texts)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    open_ = []
+    for i in sorted(range(n), key=lambda i: texts[i][0]):
+        b = texts[i]
+        while open_ and open_[0][0] < b[0]:
+            heapq.heappop(open_)
+        for _, j in open_:
+            c = texts[j]
+            if b[1] <= c[3] and c[1] <= b[3]:
+                parent[find(i)] = find(j)
+        heapq.heappush(open_, (b[2], i))
+    groups = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    head = svg[:svg.index(">", svg.index("<svg")) + 1]
+    out, areas = [], []
+    regions = []
+    for members in groups.values():
+        g = [min(texts[i][0] for i in members), min(texts[i][1] for i in members),
+             max(texts[i][2] for i in members), max(texts[i][3] for i in members)]
+        regions.append((g, members))
+        areas.append((g[2] - g[0]) * (g[3] - g[1]))
+    # (one budget for all the groups: the resolution the dpi, or lower for all)
+    k = min(dpi / 100.0, math.sqrt(_INK_PIXELS / max(sum(areas), 1e-300)))
+    found = []
+    for (g, members), _a in zip(regions, areas):
+        small = [i for i in members if texts[i][5] * k < 1]
+        for i in small:
+            out.append(texts[i][:4])
+        drawn = [i for i in members if texts[i][5] * k >= 1]
+        if not drawn:
+            continue
+        part = head + "".join(texts[i][4] for i in drawn) + "</svg>"
+        box = _ink_box(part, g[0], g[1], g[2] - g[0], g[3] - g[1], 100.0 * k)
+        if box is not None:
+            found.append((part, box))
+    # (then each group's ink again at the dpi, or as near it as one budget for all of them allows)
+    fine_areas = [(b[2] - b[0] + 4 * b[4]) * (b[3] - b[1] + 4 * b[4]) for _, b in found]
+    k2 = min(dpi / 100.0, math.sqrt(_INK_PIXELS / max(sum(fine_areas), 1e-300)))
+    for part, b in found:
+        fine = _ink_box(part, b[0] - 2 * b[4], b[1] - 2 * b[4], b[2] - b[0] + 4 * b[4], b[3] - b[1] + 4 * b[4],
+                        100.0 * k2) if b[4] > 1 / k2 else None
+        out.append((fine or b)[:4])
+    return out
+
+
+def _ink_box(svg, x, y, w, h, dpi):
+    """The box (x0, y0, x1, y1, pixel) in SVG units of every pixel with ink in the region (x, y, w, h) of the
+    drawing, rasterized at dpi, or as near it as _INK_PIXELS allows, on a transparent background (a character the
+    rasterizer lacks drawn as nothing); None for no ink."""
+    import io
+    import numpy as np
+    import _sbraster
+    from matplotlib import image
+    if not (w > 0 and h > 0 and math.isfinite(w) and math.isfinite(h) and math.isfinite(x) and math.isfinite(y)):
+        return None
+    # (the resolution lowered until its pixels, a whole one more on each side, fit the budget)
+    k = min(dpi / 100.0, (math.sqrt(_INK_PIXELS) - 1) / math.sqrt(w * h), 16383.0 / max(w, h))
+    pw, ph = int(w * k) + 1, int(h * k) + 1
+    while pw * ph > _INK_PIXELS or pw > 16384 or ph > 16384:
+        k *= 0.99
+        pw, ph = int(w * k) + 1, int(h * k) + 1
+    if k <= 0:
+        return None
+    region = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x), _svg_num(y), _svg_num(pw / k), _svg_num(ph / k)), svg, 1)
+    region = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(pw / k), region, 1)
+    region = _re.sub(r' height="[^"]*"', ' height="%s"' % _svg_num(ph / k), region, 1)
+    png, _missing = _sbraster.render(region, k, pw, ph, None, float(dpi), [])
+    alpha = image.imread(io.BytesIO(png))[..., 3] > 0
+    rows, cols = np.nonzero(alpha.any(axis=1))[0], np.nonzero(alpha.any(axis=0))[0]
+    if rows.size == 0:
+        return None
+    return (x + cols[0] / k, y + rows[0] / k, x + (cols[-1] + 1) / k, y + (rows[-1] + 1) / k, 1 / k)
 
 
 def _axes_patches(svg, axes):
@@ -4972,6 +5227,15 @@ def _color_like(c):
         return len(c) in (3, 4) and all(isinstance(v, (int, float)) for v in c)
     except TypeError:
         return False
+
+
+def _quiver_single(du, dv):
+    """Whether NumPy's U + V*1j is complex64 for U and V of these dtypes (NumPy 2.5.1's promotion, V*1j a Python
+    complex scalar's: complex64 from float16, float32 or complex64, else complex128)"""
+    def fits(d, ints):
+        return d.kind == "b" or (d.kind in "iu" and d.itemsize <= ints) or (d.kind == "f" and d.itemsize <= 4) or \
+            (d.kind == "c" and d.itemsize <= 8)
+    return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
 
 
 def _pairwise_sum(vals, rnd):
