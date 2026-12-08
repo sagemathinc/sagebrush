@@ -1935,6 +1935,17 @@ fn feed_column(basis: &[Vec<BigInt>]) -> Option<usize> {
     }
 }
 
+/// The limb operations of one row's product U_i (a >> s), each entry of
+/// a >> s within `la` limbs: the schoolbook products (limbs(x) la for each
+/// x in U_i), and d additions to the sum, which stays below d max |x| |y|,
+/// so within max limbs(x) + la + 1 limbs, plus a carry.
+fn lift_cost(ui: &[BigInt], la: u64) -> u64 {
+    let lx = |x: &BigInt| crate::budget::limbs(x.bits());
+    let muls = ui.iter().fold(0u64, |s, x| s.saturating_add(lx(x).saturating_mul(la)));
+    let widest = ui.iter().map(lx).max().unwrap_or(0);
+    muls.saturating_add((ui.len() as u64).saturating_mul(widest.saturating_add(la).saturating_add(2)))
+}
+
 /// One feeding stage in one rung: how it ended and the rows it reached.
 fn stage_run<F: Flt>(mut st: L2<F>, m: &mut Meter<'_>) -> (Result<(), Stop>, Vec<Vec<BigInt>>) {
     #[cfg(test)]
@@ -1948,8 +1959,8 @@ fn stage_run<F: Flt>(mut st: L2<F>, m: &mut Meter<'_>) -> (Result<(), Stop>, Vec
 }
 
 /// Gradual feeding, for the rows [I | a] or [a | I] of an integer-relation
-/// or knapsack lattice whose column a is much wider than the reduced rows
-/// will be (Lehmer's idea, as in Novocin, Stehle and Villard's
+/// or knapsack lattice whose column a is much wider, entry by entry, than
+/// the reduced rows will be (Lehmer's idea, as in Novocin, Stehle and Villard's
 /// lift-and-reduce). Stage by stage, s falls by `FEED_STEP`: the rows
 /// [U | U (a >> s)] are reduced, U being the previous stage's transform
 /// (the identity block of its reduced rows, which are U' [I | a >> s] for a
@@ -1963,8 +1974,9 @@ fn stage_run<F: Flt>(mut st: L2<F>, m: &mut Meter<'_>) -> (Result<(), Stop>, Vec
 ///
 /// The cap holds as in the rungs: a stage's rows are checked against it
 /// before it runs, and its row operations check theirs (`Stop::Bits`, for
-/// the exact LLL's fallback). The work, the stages' and the products U a',
-/// is debited from the meter (`Stop::Work`). On either stop the rows are
+/// the exact LLL's fallback). The work, the stages' and the products U a'
+/// (`lift_cost`, before each row's), is debited from the meter
+/// (`Stop::Work`). On either stop the rows are
 /// dropped (an empty basis is returned with the stop: the budgeted caller
 /// drops what it gets, and the unbudgeted one has no limits).
 ///
@@ -1976,13 +1988,21 @@ fn stage_run<F: Flt>(mut st: L2<F>, m: &mut Meter<'_>) -> (Result<(), Stop>, Vec
 /// no exact Gram matrix, whose term (d (d + 1) / 2 entries of 4 cap bits)
 /// holds a many times over.
 fn feed(basis: Vec<Vec<BigInt>>, rep: &mut Report, m: &mut Meter<'_>) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
+    feed_with(basis, feed_step(), rep, m)
+}
+
+/// `feed` with the step k (u64::MAX: none).
+fn feed_with(basis: Vec<Vec<BigInt>>, k: u64, rep: &mut Report, m: &mut Meter<'_>) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
     let Some(col) = feed_column(&basis) else {
         return Ok(basis);
     };
-    let k = feed_step();
+    // every entry of a wide: a zero or narrow entry makes rows the stages
+    // would only pass over (an already reduced basis costs them stages'
+    // work where the rungs check it once)
     let abits = basis.iter().map(|r| r[col].bits()).max().unwrap_or(0);
+    let amin = basis.iter().map(|r| r[col].bits()).min().unwrap_or(0);
     let d = basis.len();
-    if k == u64::MAX || abits <= feed_min_bits(d).max(2 * k) {
+    if k == u64::MAX || amin <= feed_min_bits(d).max(k.saturating_mul(2)) {
         return Ok(basis);
     }
     let t0 = clock::start();
@@ -2000,8 +2020,7 @@ fn feed(basis: Vec<Vec<BigInt>>, rep: &mut Report, m: &mut Meter<'_>) -> Result<
         let la = at.iter().map(|x| crate::budget::limbs(x.bits())).max().unwrap_or(0);
         let mut out = Vec::with_capacity(d);
         for mut ui in u {
-            let lu = ui.iter().fold(0u64, |s, x| s.saturating_add(crate::budget::limbs(x.bits())));
-            let cost = lu.saturating_mul(la).saturating_add(d as u64);
+            let cost = lift_cost(&ui, la);
             if cost > m.left {
                 m.left = 0;
                 return Err(Stop::Work);
@@ -2899,7 +2918,13 @@ mod tests {
         not_identity[3][3] = BigInt::from(2u8);
         let mut off_diagonal = bordered(10, 400, false, &mut seed);
         off_diagonal[2][5] = BigInt::from(1u8);
-        for (name, m, feeds) in [("at the minimum", at_min, false), ("one bit past it", past_min, true), ("3 rows, one bit past 128", small_past_min, true), ("two wide columns", two_cols, false), ("a 2 on the diagonal", not_identity, false), ("an off-diagonal 1", off_diagonal, false)] {
+        // already reduced (orthogonal rows): one nonzero entry, the rest zero
+        let orth = |d: usize, bits: usize| -> Vec<Vec<BigInt>> {
+            (0..d).map(|i| (0..d).map(|j| BigInt::from((i == j) as u8)).chain(std::iter::once(if i == d - 1 { BigInt::from(1u8) << bits } else { BigInt::zero() })).collect()).collect()
+        };
+        let mut one_narrow = bordered(10, 400, true, &mut seed);
+        one_narrow[4][10] = BigInt::from(7u8);
+        for (name, m, feeds) in [("at the minimum", at_min, false), ("one bit past it", past_min, true), ("3 rows, one bit past 128", small_past_min, true), ("two wide columns", two_cols, false), ("a 2 on the diagonal", not_identity, false), ("an off-diagonal 1", off_diagonal, false), ("8 orthogonal rows, 2^256", orth(8, 256), false), ("24 orthogonal rows, 2^8192", orth(24, 8192), false), ("one narrow entry", one_narrow, false)] {
             let (r, rep) = l2_report(m.clone(), false);
             let out = r.map_err(|e| e.0).unwrap();
             assert_eq!(!rep.feed.is_empty(), feeds, "{name}");
@@ -2917,8 +2942,9 @@ mod tests {
         let m = bordered(8, 500, true, &mut seed);
         let d = m.len() as u64;
         // the first rows' cost: U = I (each row one entry of 1 bit, the rest
-        // zero) times a >> s (32 bits), plus d a row
-        let first: u64 = (0..d).map(|i| (0..d).map(|j| crate::budget::limbs((i == j) as u64)).sum::<u64>() * crate::budget::limbs(32) + d).sum();
+        // zero) times a >> s (32 bits)
+        let la = crate::budget::limbs(32);
+        let first: u64 = (0..d).map(|i| lift_cost(&(0..d).map(|j| BigInt::from((i == j) as u8)).collect::<Vec<_>>(), la)).sum();
         let meter = |left: u64, cap: u64| Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None };
         for (left, cap, stop_before, why) in [(first - 1, u64::MAX, true, "work"), (first, u64::MAX, false, "work"), (u64::MAX, 31, true, "cap"), (u64::MAX, 32, false, "cap")] {
             STAGE_RUNS.with(|c| c.set(0));
@@ -2953,5 +2979,55 @@ mod tests {
         }
         assert_eq!(b.live(), 0);
         assert_eq!(b.work_left(), 0, "the work done was debited");
+    }
+
+    /// A step wider than the column, the largest a benchmark can set
+    /// included, skips feeding (no overflow).
+    #[test]
+    fn a_step_wider_than_the_column_skips_feeding() {
+        let m = vec![vec![BigInt::from(1u8), BigInt::zero(), BigInt::zero()], vec![BigInt::zero(), BigInt::from(1u8), BigInt::from(1u8) << 128usize]];
+        for k in [1u64 << 63, u64::MAX - 1, 129] {
+            let mut rep = Report::default();
+            let mut mt = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None };
+            let out = feed_with(m.clone(), k, &mut rep, &mut mt).map_err(|e| e.0).unwrap();
+            assert_eq!(out, m, "step {k}");
+            assert!(rep.feed.is_empty(), "step {k}");
+        }
+    }
+
+    /// `lift_cost` bounds the limb operations of a row's product with a
+    /// transform that is not the identity: each product's schoolbook limbs
+    /// and its addition to the sum, counted from the actual operands.
+    #[test]
+    fn lift_cost_bounds_the_products_and_their_sums() {
+        use crate::budget::limbs;
+        let mut seed = 0x6c69_6674_636f_7374u64;
+        let mut rnd = move |bits: u64| -> BigInt {
+            let mut x = BigInt::zero();
+            for _ in 0..bits.div_ceil(64) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                x = (x << 64usize) + BigInt::from(seed);
+            }
+            let x = x >> (bits.div_ceil(64) * 64 - bits) as usize;
+            if seed & 1 == 1 { -x } else { x }
+        };
+        // (the widest entry first: the sum stays wide while the narrow
+        // entries after it add to it)
+        for (d, ubits, abits) in [(2usize, 300u64, 230u64), (5, 64, 64), (6, 1, 500), (4, 900, 65), (8, 2000, 300)] {
+            let u: Vec<BigInt> = (0..d).map(|j| if j == 0 { rnd(ubits) } else if j == 1 { BigInt::zero() } else { rnd(1 + (j as u64 % 3)) }).collect();
+            let at: Vec<BigInt> = (0..d).map(|_| rnd(abits)).collect();
+            let la = at.iter().map(|x| limbs(x.bits())).max().unwrap();
+            let mut acc = BigInt::zero();
+            let mut ops = 0u64;
+            for (x, y) in u.iter().zip(&at) {
+                let p = x * y;
+                ops += limbs(x.bits()) * limbs(y.bits());
+                ops += limbs(acc.bits()).max(limbs(p.bits())) + 1;
+                acc += p;
+            }
+            assert!(ops <= lift_cost(&u, la), "d {d}: {ops} limb operations > lift_cost {}", lift_cost(&u, la));
+        }
     }
 }

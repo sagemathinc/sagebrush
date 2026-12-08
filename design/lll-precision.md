@@ -113,8 +113,10 @@ unimodular, and reduced and proved there as any other input. So a stage
 needs no proof. It runs the rungs below the exact one, and one that runs
 out of precision in all of them still leaves a usable U.
 
-- **When it runs:** the shape above, with the column wider than 32 bits a
-  row and 128 bits in all. Below 32 bits a row (80 rows of 216 bits, 60
+- **When it runs:** the shape above, with every entry of the column wider
+  than 32 bits a row and 128 bits in all. A zero or narrow entry gives rows
+  the stages would only pass over: on an already reduced basis such as
+  [I | (0, ..., 0, 2^256)] the stages cost work the rungs don't. Below 32 bits a row (80 rows of 216 bits, 60
   rows of 150) the stages cost up to 2.7 times the direct reduction.
 - **The step:** 24 to 64 bits are within a few percent of each other on
   101 and 151 rows. On 201 rows, half the stages run out of the rungs'

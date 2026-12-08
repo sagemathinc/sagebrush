@@ -1,4 +1,14 @@
 {
+ "engine/poly/src/l2.rs :: a_step_wider_than_the_column_skips_feeding :: for k in [1u64 << 63, u64::MAX - 1, 129] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_step_wider_than_the_column_skips_feeding :: let mut mt = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
  "engine/poly/src/l2.rs :: approx_row_ :: let mb = w.max_bits(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -274,17 +284,12 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: feed :: if k == u64::MAX || abits <= feed_min_bits(d).max(2 * k) { #0": {
+ "engine/poly/src/l2.rs :: feed_with :: if k == u64::MAX || amin <= feed_min_bits(d).max(k.saturating_mul(2)) { #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "whether gradual feeding runs (a speed choice from the input's shape and fixed constants); refuses nothing"
  },
- "engine/poly/src/l2.rs :: feed :: let la = at.iter().map(|x| crate::budget::limbs(x.bits())).max().unwrap_or(0); #0": {
-  "class": "none",
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "the limb counts of feeding's products, for the work they debit; refuses nothing"
- },
- "engine/poly/src/l2.rs :: feed :: let lu = ui.iter().fold(0u64, |s, x| s.saturating_add(crate::budget::limbs(x.bits()))); #0": {
+ "engine/poly/src/l2.rs :: feed_with :: let la = at.iter().map(|x| crate::budget::limbs(x.bits())).max().unwrap_or(0); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "the limb counts of feeding's products, for the work they debit; refuses nothing"
@@ -309,7 +314,7 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: let first: u64 = (0..d).map(|i| (0..d).map(|j| crate::budget::limbs((i == j) as u64)).sum::<u64>() * crate::budget::limbs(32) + d).sum(); #0": {
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: let la = crate::budget::limbs(32); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
@@ -582,6 +587,16 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: lift_cost :: let lx = |x: &BigInt| crate::budget::limbs(x.bits()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the limb counts of feeding's products, for the work they debit; refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: lift_cost_bounds_the_products_and_their_sums :: use crate::budget::limbs; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
  "engine/poly/src/l2.rs :: limbs :: pub work_limit: u64, #0": {
   "class": "3",
