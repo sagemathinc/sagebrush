@@ -63,6 +63,8 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       status: 101,
       ws,
       queue,
+      /** Every automatic claim sent, in order: { doc, client, req, answer } (test-harness-smoke.mjs's expiry case). */
+      claims: [],
       get closed() { return closed; },
       send: (m) => ws.send(JSON.stringify(m)),
       /** The next message `match` accepts, or null after 3 seconds. */
@@ -103,13 +105,15 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
             // (a claim that outlives the tests' 1 s pin, as one can on a loaded host, is answered "busy: this call
             // expired; send again" and claims nothing: sent again, at most 5 times, as test-sync.mjs's resendExpired
             // does; otherwise the batch went unclaimed, unknown_client, and every later one a gap (run 47930048958))
+            // (the exact message only: any other busy is the answer; each claim's answer kept in s.claims, in order)
             const t0 = Date.now();
             let a = null;
             for (let i = 0; i < 5; i++) {
               const cr = ++req;
               s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
               a = await answer(cr, 30_000);
-              if (!(a?.t === "error" && a.code === "busy" && /this call expired; send again/.test(a.detail?.message ?? ""))) break;
+              s.claims.push({ doc: m.doc, client: c, req: cr, answer: a });
+              if (!(a?.t === "error" && a.code === "busy" && a.detail?.message === "this call expired; send again")) break;
             }
             if (Date.now() - t0 > 3000) console.log(`SLOW-CLAIM ${m.doc} ${c} ${Date.now() - t0} ms: ${a === null ? "no answer" : a.t}`);
             if (a?.t === "ack") claimed.add(k);

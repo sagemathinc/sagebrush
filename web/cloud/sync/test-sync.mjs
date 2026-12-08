@@ -1107,6 +1107,32 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok((await acctA.inspect({}))?.outbox === 0, "an outbox of 250 is emptied by successive alarms (CORR-796-1)");
 }
 
+// ---- #5986: the harness's automatic claim, held past the 1 s pin (as on a loaded host): the document refuses it, "this
+// call expired; send again", and claims nothing; makeSocket sends it again before batch 1, and batches 1 and 2 are
+// stored (before #5986: unknown_client for batch 1, then a gap). The document's own gate holds the claim.
+{
+  const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
+  const docE = "5986aaaa5986", E1 = "clientEXP1";
+  const d = docNs.get(docNs.idFromName(`doc:${hashOf(A)}:${docE}`));
+  const s = await socket(sa);
+  await hello(s, dev1);
+  ok((await s.ask(batch(docE, 1, [[1, pid(1, "clientSEEE"), [], "seed"]])))?.t === "ack", "(#5986: the document made)");
+  await d.hold({ name: `claim:${E1}` });
+  const n0 = s.claims.length;
+  const b1P = s.ask(batch(docE, 1, [[1, pid(2, E1), [], "one"]]), { wait: 30_000 });
+  await until(async () => (await d.testWaiting()).includes(`claim:${E1}`));
+  await new Promise((r) => setTimeout(r, 1100));
+  await d.open({ name: `claim:${E1}` });
+  const b1 = await b1P;
+  const cl = s.claims.slice(n0);
+  ok(cl.length === 2 && cl[0].answer?.t === "error" && cl[0].answer.code === "busy" && cl[0].answer.detail?.message === "this call expired; send again", "#5986: the claim held past its pin is refused, 'this call expired; send again': " + JSON.stringify(cl.map((c) => c.answer)));
+  ok(cl[1]?.answer?.t === "ack" && cl[1].req > cl[0].req && cl[1].client === E1, "#5986: sent again, a new request, before batch 1, and claimed: " + JSON.stringify(cl[1]));
+  ok(b1?.t === "ack" && b1.batch?.new === 1, "#5986: batch 1 stored after the claim was sent again: " + JSON.stringify(b1));
+  const b2 = await s.ask(batch(docE, 1, [[2, pid(3, E1), [pid(2, E1)], "two"]]), { wait: 30_000 });
+  ok(b2?.t === "ack" && b2.batch?.new === 1 && s.claims.length === n0 + 2, "#5986: batch 2 stored, no gap, no claim again: " + JSON.stringify(b2));
+  s.ws.close();
+}
+
 // ---- a reviewer's slice-1 interleavings (CORR-321-1..3), with the test's gates in the document object
 {
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
