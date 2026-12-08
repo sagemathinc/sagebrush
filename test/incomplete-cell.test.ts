@@ -83,6 +83,23 @@ test("notebook: code wrong in itself keeps its error; a complete cell runs; the 
   assert.deepEqual((await run("x = 1 +")).ename, "SyntaxError");
   assert.equal((await run("def f():\n    return 1\nassert f() == 1")).ename, null);
   assert.equal((await run("assert issubclass(_IncompleteInputError, SyntaxError) and _IncompleteInputError.__module__ == 'builtins'")).ename, null);
+  // (a cell that parses is complete: the compiler's own errors stay, as IPython's)
+  for (const [code, evalue] of [["return 1", "'return' outside function"], ["break", "'break' outside loop"], ["def f(x, x):\n    pass", "duplicate argument 'x' in function definition"]]) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, (r.evalue ?? "").replace(/ \(<cell>, line \d+\)$/, "")], ["SyntaxError", evalue], JSON.stringify(code));
+  }
+});
+
+test("notebook: a long cell of finished try blocks ending in an error is answered quickly, its own error", async () => {
+  const run = await session();
+  const code = "try:\n    pass\nexcept Exception:\n    pass\n".repeat(250) + "x = 1 +";
+  const t0 = Date.now();
+  const r = await run(code);
+  const ms = Date.now() - t0;
+  assert.deepEqual([r.ename, r.evalue], ["SyntaxError", "invalid syntax (<cell>, line 1001)"]);
+  assert.ok(ms < 2000, `${ms} ms`);
+  // (a try left open at the end of a long cell is still incomplete)
+  assert.equal((await run("try:\n    pass\nexcept Exception:\n    pass\n".repeat(250) + "try:\n    pass")).ename, "_IncompleteInputError");
 });
 
 test("a script and -c keep CPython's own IndentationError (incomplete input is only a cell's)", () => {

@@ -83,6 +83,8 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       return false;
     }
   };
+  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays)
+  if (parses(body)) return null;
   const lines = body.replace(/\n$/, "").split("\n");
   const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
   const indent = (l: string) => /^[ \t]*/.exec(l)![0];
@@ -112,7 +114,22 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   if (!closers && !triple) {
     const ind = indent(lastText);
     tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
-    for (const l of lines) if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
+    // (only a try whose block goes on to the cell's end, every later line of code indented past it, may be the one
+    //  left without its handler: a cell of many finished try blocks isn't reparsed for each)
+    const code = (l: string) => l.trim() !== "" && !/^\s*#/.test(l);
+    let deepest = Infinity;
+    const open: string[] = [];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (!code(l)) continue;
+      const w = indent(l).length;
+      if (w < deepest) {
+        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        deepest = w;
+      }
+      if (w === 0) break;
+    }
+    for (const l of open) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
   }
   if (!tries.some(parses)) return null;
   const cp = (s: string) => [...s].length;
