@@ -509,6 +509,23 @@ print(size(data) == (2 * shown[0], 2 * shown[1]), shown[0] > 500, red(data, 820)
 rcParams["savefig.bbox"] = None
 data, shown = fig._sagebrush_png_(2)
 print(size(data), shown)
+# (40 texts far apart, each found at the dpi: the last one in the picture, near its right edge; TESTS on the PR)
+fig, ax = plt.subplots(figsize=(4, 3))
+for i in range(40):
+    ax.text(3 * (i + 1), 0.5, "T", color="red", fontsize=40, transform=ax.transAxes)
+a = image.imread(io.BytesIO(png(fig, dpi=10, transparent=True)))
+cols = ((a[..., 0] > 0.8) & (a[..., 1] < 0.3) & (a[..., 3] > 0.5)).any(axis=0).nonzero()[0]
+print(cols.size > 0 and a.shape[1] - cols[-1] < 10)
+# (33 texts too far apart for a PNG: Sagebrush's size error, as for 32, not a picture without them)
+fig, ax = plt.subplots(figsize=(4, 3))
+for i in range(33):
+    ax.text(400 * (i + 1), 0.5, "T%d" % i, transform=ax.transAxes)
+try:
+    png(fig, dpi=10)
+    print("no error")
+except ValueError as e:
+    print("ValueError", str(e).split(" of ")[0])
 `);
-  assert.equal(out, ["True 440 True", "True True True", "True", "True True True", "(800, 600) (400.0, 300.0)", ""].join("\n"));
+  assert.equal(out, ["True 440 True", "True True True", "True", "True True True", "(800, 600) (400.0, 300.0)", "True",
+    "ValueError a PNG", ""].join("\n"));
 });

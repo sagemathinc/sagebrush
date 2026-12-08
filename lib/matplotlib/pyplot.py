@@ -4855,7 +4855,7 @@ _INK_PIXELS = 1 << 22
 def _ink_regions(svg, x, y, w, h):
     """The regions (x, y, w, h) the tight box's search rasterizes: (x, y, w, h), and a square around each text
     anchored where that square leaves it, wide enough for the text in any direction (rotated too) at its font size
-    (the drawing's largest for a text without one, or with parts); past 32 such texts, one region around all of them."""
+    (the drawing's largest for a text without one, or with parts); squares that overlap are one region."""
     sizes = [float(v) for v in _re.findall(r'font-size="([0-9.eE+-]+)"', svg)]
     fs = max([v for v in sizes if math.isfinite(v)] + [11.0])
     out = []
@@ -4872,10 +4872,21 @@ def _ink_regions(svg, x, y, w, h):
             continue
         if not (x <= tx - r and tx + r <= x + w and y <= ty - r and ty + r <= y + h):
             out.append((tx - r, ty - r, 2 * r, 2 * r))
-    if len(out) > 32:
-        x0, y0 = min(b[0] for b in out), min(b[1] for b in out)
-        out = [(x0, y0, max(b[0] + b[2] for b in out) - x0, max(b[1] + b[3] for b in out) - y0)]
-    return [(x, y, w, h)] + out
+    # (squares that overlap merged into one, so texts side by side are rasterized together; squares apart each on
+    # its own, at the dpi: a region around texts far apart would be rasterized too coarsely to see them)
+    merged = sorted([b[0], b[1], b[0] + b[2], b[1] + b[3]] for b in out)
+    changed = True
+    while changed:
+        changed, boxes, merged = False, merged, []
+        for b in boxes:
+            for m in merged:
+                if b[0] <= m[2] and m[0] <= b[2] and b[1] <= m[3] and m[1] <= b[3]:
+                    m[0], m[1], m[2], m[3] = min(m[0], b[0]), min(m[1], b[1]), max(m[2], b[2]), max(m[3], b[3])
+                    changed = True
+                    break
+            else:
+                merged.append(b)
+    return [(x, y, w, h)] + [(b[0], b[1], b[2] - b[0], b[3] - b[1]) for b in merged]
 
 
 def _ink_box(svg, x, y, w, h, dpi):
