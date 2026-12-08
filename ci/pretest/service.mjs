@@ -17,7 +17,8 @@
 //
 // While a PR or a train request is measured, the state directory holds `busy` (the controller's pid): ctl-1's deploy
 // (the GCP setup script's pretest-deploy) restarts the controller onto a new master only when it isn't marked, or
-// after 30 minutes of waiting, so master moving every few minutes doesn't cut every run short.  And at each start, before
+// once the run is past its own budget (controller.mjs RUN_BUDGET_MIN, from its start in `busy-since`), so master
+// moving every few minutes doesn't cut every run short.  And at each start, before
 // its first pass, the service deletes the worker VMs an earlier process left: pretest-w-* VMs labeled as a worker of a
 // run this process doesn't own, created before it started (reapOrphans).
 //
@@ -26,7 +27,7 @@
 // name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
@@ -78,7 +79,10 @@ export function pick(pulls, done, max) {
 
 const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
 
-export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, log = console.log }) {
+export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, log = console.log, now = Date.now }) {
+  // (a deploy waiting for the run before: no new run until it's gone, so it isn't put off run after run)
+  const waiting = () => { const w = deployWaiting(dirname(a.out), now); if (w) log("service: a deploy of master is waiting: no new run until it's done"); return w; };
+  if (waiting()) return 0;
   const done = readDone(a);
   // (a failure looking at the trains is logged, never the end of the PRs' pass)
   const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log }); } catch (e) { if (/refused a right/.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
@@ -86,6 +90,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   const todo = pick(await list(), done, a.max);
   let ran = 0;
   for (const [i, p] of todo.entries()) {
+    if (i > 0 && waiting()) break;
     // (and again before each PR after the first: a PR's run can take an hour, and a train shouldn't wait it out)
     if (trains && i > 0) await trainsLook(readDone(a));
     let now = null;
@@ -237,6 +242,7 @@ export async function gapWithTrains(a, deps, { sleep, gap, log }) {
   if (!deps.trains || gap >= RIGHTS_GAP_MS) return sleep(gap);
   for (let left = gap; left > 0; left -= TRAIN_POLL_MS) {
     await sleep(Math.min(left, TRAIN_POLL_MS));
+    if (deployWaiting(dirname(a.out))) continue;
     try {
       await passTrains(readDone(a), { ...deps, log });
     } catch (e) {
@@ -246,26 +252,48 @@ export async function gapWithTrains(a, deps, { sleep, gap, log }) {
   }
 }
 
+// ---- a deploy waiting: pretest-deploy (the GCP setup script, part 9) leaves `deploy-pending` in the state directory
+// while it defers to a run, and removes it when it deploys.  While it's there, no new run starts (a PR's or a
+// train's), so the deploy goes in the gap after the run in flight (@sagebrush, Dec 8: a pending deploy waits for the
+// run to end; the deploys pending meanwhile are one, of master's newest commit).  Believed only as a regular file,
+// never a link, and only DEPLOY_PENDING_MS from its last change: a deploy that stopped looking can't stop the runs.
+export const DEPLOY_PENDING = "deploy-pending";
+export const DEPLOY_PENDING_MS = 15 * 60_000;
+export function deployWaiting(state, now = Date.now) {
+  try {
+    const st = lstatSync(join(state, DEPLOY_PENDING));
+    return st.isFile() && now() - st.mtimeMs < DEPLOY_PENDING_MS;
+  } catch {
+    return false;
+  }
+}
+
 // ---- a run in flight, marked for the deploy: `busy` in the state directory holds this process's pid while f runs
 // (pretest-deploy believes it only while that pid is the controller unit's own, so a marker left by a dead process
-// defers nothing)
+// defers nothing), and `busy-since` the run's start in Unix seconds: the deploy waits for a run only within the run's
+// own budget (controller.mjs RUN_BUDGET_MIN), counted from that start, never from the first deferral (@sagebrush,
+// Dec 8).  (busy stays the pid alone, so a deploy that reads only it works as before)
 export const BUSY = "busy";
-export async function marked(state, f, { pid = process.pid } = {}) {
-  const p = join(state, BUSY);
+export const BUSY_SINCE = "busy-since";
+export async function marked(state, f, { pid = process.pid, now = Date.now } = {}) {
+  const p = join(state, BUSY), q = join(state, BUSY_SINCE);
+  writeFileSync(q, `${Math.floor(now() / 1000)}\n`, { mode: 0o644 });
   writeFileSync(p, `${pid}\n`, { mode: 0o644 });
   try {
     return await f();
   } finally {
     rmSync(p, { force: true });
+    rmSync(q, { force: true });
   }
 }
 
 // ---- the workers an earlier process left: a restart (a deploy, a crash) drops the runs in flight, but their VMs run
 // on until GCP's lifetime limit.  Deleted here: only a VM vm.live() lists (named pretest-w-*), labeled purpose
 // pretest-worker with a run id whose name it carries (pretest-w-<run>-<shard>), of a run not in `own`, and created
-// before `started`; never one without a creation time.  Each is logged; a failed delete is logged and left to the
+// before `started`; never one without a creation time.  Each is logged, and recorded with its reason (record: a line
+// for runs.jsonl, which the service's own reading skips, as it has no head); a failed delete is logged and left to the
 // lifetime limit.  -> the names deleted
-export async function reapOrphans(vm, { started, own = new Set(), log = console.log }) {
+export async function reapOrphans(vm, { started, own = new Set(), log = console.log, record = () => {}, now = Date.now }) {
   if (!Number.isFinite(started)) throw new Error("reapOrphans needs the process's start time");
   const gone = [];
   for (const v of await vm.live()) {
@@ -277,6 +305,7 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
       await vm.destroy(v.name);
       gone.push(v.name);
       log(`reap: ${v.name} (run ${run}, created ${new Date(v.created).toISOString()}, before this process): deleted`);
+      try { record({ v: 1, event: "reap", vm: v.name, run, created: new Date(v.created).toISOString(), at: new Date(now()).toISOString(), why: "left by an earlier process" }); } catch { /* (a record never costs the reap) */ }
     } catch (e) {
       log(`reap: ${v.name} (run ${run}): the delete failed, left to its lifetime limit: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
     }
@@ -294,7 +323,7 @@ export async function deps(a, { started = Date.now() } = {}) {
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
     measureTrain: (t) => marked(state, () => T.measureTrain(a, vm, t, { check, text: G.trainCheck })),
     // (at the unit's start no run is this process's own yet)
-    reap: (log) => reapOrphans(vm, { started, log }),
+    reap: (log) => reapOrphans(vm, { started, log, record: (o) => appendFileSync(a.out, JSON.stringify(o) + "\n") }),
   };
 }
 
@@ -307,6 +336,7 @@ export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app
   ensureRepos(a);
   // (a marker an earlier process left: nothing of this one is in flight yet)
   rmSync(join(dirname(a.out), BUSY), { force: true });
+  rmSync(join(dirname(a.out), BUSY_SINCE), { force: true });
   const d = await makeDeps(a, { started });
   // (the earlier process's workers, before this one starts any; a failed look is logged, never the end of the service)
   if (d.reap) {

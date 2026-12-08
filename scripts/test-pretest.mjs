@@ -311,6 +311,52 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     "a PR's line: the shards' jobs together, red if any is, with its wall time, VM-minutes and the controller's own shas");
 }
 
+// ---- the run's budget (RUN_BUDGET_MIN): the service's limit, not the PR's: infra, never red, and the VM destroyed
+{
+  ok(C.RUN_BUDGET_MIN === 120, "the run's budget is 120 minutes");
+  let t = 0;
+  const now = () => t;
+  // (a shard whose own limit (its job timeouts + 20) is past the run's budget: the exec gets what's left, and its timeout is the budget's)
+  const big = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+  const vm = fakeVm({ exec: () => { t += 90 * 60_000; return { code: null, timedOut: true }; } });
+  t = 30 * 60_000;
+  const r = await C.runShard(vm, { ...base, shard: big, deadline: 120 * 60_000 }, now);
+  const ex = vm.calls.filter((c) => c[0] === "exec");
+  ok(ex.length === 1 && ex[0][3].timeoutMs === 90 * 60_000, `the exec's limit is what's left of the run's budget when that's sooner (${ex[0]?.[3]?.timeoutMs})`);
+  ok(r.final.outcome === "infra" && r.final.why === "run_budget" && r.attempts.length === 1 && vm.live.size === 0 && vm.calls.filter((c) => c[0] === "create").length === 1,
+    "... a timeout then is infra (run_budget), never red, not retried on a second VM, and its VM destroyed");
+  // (the shard's own limit sooner than the budget: its timeout is still the PR's, red)
+  t = 0;
+  const vm2 = fakeVm({ exec: () => ({ code: null, timedOut: true }) });
+  const r2 = await C.runShard(vm2, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r2.final.outcome === "red" && r2.final.why === "timeout" && vm2.calls.find((c) => c[0] === "exec")[3].timeoutMs === 50 * 60_000, "a shard's own limit inside the budget: its timeout is red, as before");
+  // (an infra failure at the budget's end isn't retried; nothing starts past it)
+  t = 0;
+  const vm3 = fakeVm({ check: () => { t = 121 * 60_000; return false; } });
+  const r3 = await C.runShard(vm3, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r3.attempts.length === 2 && r3.attempts[1].why === "run_budget" && r3.attempts[1].vm_seconds === 0 && vm3.calls.filter((c) => c[0] === "create").length === 1,
+    "an attempt that failed past the budget isn't retried: no second VM");
+  // (capacity's backoff stops at the budget)
+  t = 0;
+  const slept = [];
+  const never = fakeVm({ create: () => { throw vmError("capacity"); } });
+  const r4 = await C.runShard(never, { ...base, deadline: 10 * 60_000 }, now, async (ms) => { slept.push(ms / 60_000); t += ms; });
+  ok(slept.join() === "1,2,4,3" && r4.final.why === "run_budget" && never.calls.filter((c) => c[0] === "create").length === 4, `waiting out capacity stops at the budget (${slept.join()})`);
+  // (left nothing by the time the VM is ready: no exec)
+  t = 0;
+  const vm5 = fakeVm({ check: () => { t = 120 * 60_000; return true; } });
+  const r5 = await C.runShard(vm5, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r5.final.why === "run_budget" && !vm5.calls.some((c) => c[0] === "exec") && vm5.live.size === 0, "no time left when the VM is ready: nothing runs, the VM destroyed");
+  // (the PR's line: infra, saying so, with the budget)
+  t = 0;
+  const vm6 = fakeVm({ exec: (name) => { if (name.endsWith("-1")) { t += 125 * 60_000; return { code: null, timedOut: true }; } return { code: 0 }; }, fetch: () => greenResult });
+  const line = await C.measurePr(vm6, { pr: 7, master: M, head: H, tree: T, shards: [shard, big], repo: C.REPO, long: false, run: "7-r" }, now);
+  ok(line.outcome === "infra" && line.why === "run_budget" && line.budget_minutes === 120 && line.shards[1].attempts[0].why === "run_budget" && vm6.live.size === 0,
+    "a run its budget stopped is infra on its line, with why run_budget and the budget, every VM destroyed");
+  const ok7 = await C.measurePr(fakeVm({ fetch: () => greenResult }), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => 0);
+  ok(ok7.outcome === "green" && !("why" in ok7) && !("budget_minutes" in ok7), "... and a run within it says nothing of the budget");
+}
+
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
 const dir = mkdtempSync(join(tmpdir(), "pretest-"));
 try {

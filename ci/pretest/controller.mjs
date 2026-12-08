@@ -238,15 +238,22 @@ export function workerArgv({ repo, master, head, tree, jobs, long, engine = fals
 // the PR under test, and doesn't use up the retry.  A refusal of rights isn't retried: the project isn't as set up, so
 // the controller stops.
 export const BACKOFF_MIN = [1, 2, 4, 8, 15, 15, 15, 15, 15, 15, 15, 15];
+// (the run's own budget (@sagebrush, Dec 8): a PR's run ends RUN_BUDGET_MIN minutes after its shards start, whatever
+//  their own limits; a shard still at work then is stopped and its VM destroyed, as infra with why run_budget (it's the
+//  service's limit, not the PR's timeout, so never red), and no new attempt or backoff starts past it.  ctl-1's deploy
+//  waits for a run only within this budget, so a run near GitHub's own time isn't cut short by master moving)
+export const RUN_BUDGET_MIN = 120;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-export async function runShard(vm, { run, index, shard, repo, master, head, tree, long }, now = Date.now, sleep = sleepMs) {
+export async function runShard(vm, { run, index, shard, repo, master, head, tree, long, deadline = Infinity }, now = Date.now, sleep = sleepMs) {
   const attempts = [];
   let waits = 0;
   for (let attempt = 0; attempt < 2; ) {
-    const a = await attemptShard(vm, { run, shard: `${index}${attempt ? "r" : ""}`, jobs: shard, repo, master, head, tree, long }, now);
+    if (now() >= deadline) { attempts.push({ outcome: "infra", why: "run_budget", vm_seconds: 0 }); break; }
+    const a = await attemptShard(vm, { run, shard: `${index}${attempt ? "r" : ""}`, jobs: shard, repo, master, head, tree, long, deadline }, now);
     attempts.push(a);
+    if (a.why === "run_budget") break;
     if (a.outcome === "capacity" && waits < BACKOFF_MIN.length) {
-      await sleep(BACKOFF_MIN[waits++] * 60_000);
+      await sleep(Math.max(0, Math.min(BACKOFF_MIN[waits++] * 60_000, deadline - now())));
       continue;
     }
     if (a.outcome !== "infra") break;
@@ -255,11 +262,11 @@ export async function runShard(vm, { run, index, shard, repo, master, head, tree
   return { index, jobs: shard.jobs, attempts, final: attempts[attempts.length - 1] };
 }
 
-async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, long }, now) {
+async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, now) {
   const t0 = now();
   let name = null, destroyFailed = false;
   const out = (outcome, extra = {}) => ({ outcome, vm_seconds: name ? Math.round((now() - t0) / 1000) : 0, ...extra });
-  const a = await attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long }, (n) => (name = n), out);
+  const a = await attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, (n) => (name = n), out, now);
   if (name) {
     // (a VM that wasn't deleted is spend: it's recorded, never ignored)
     try { await vm.destroy(name); } catch { destroyFailed = true; }
@@ -267,7 +274,7 @@ async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, lo
   return destroyFailed ? { ...a, destroy_failed: name } : a;
 }
 
-async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long }, setName, out) {
+async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, setName, out, now) {
   let name = null;
   try {
     let created;
@@ -283,9 +290,15 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long 
     // (SEC D2: the owner drops and the resolver are present, or nothing runs)
     // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
     if ((await vm.check(name)) !== true) return out("infra", { why: "check_rules" });
-    const timeoutMs = (jobs.minutes + 20) * 60_000;
+    // (the shard's own limit, or what's left of the run's budget when that's sooner: then a timeout is the budget's)
+    const own = (jobs.minutes + 20) * 60_000;
+    const left = deadline - now();
+    if (left <= 0) return out("infra", { why: "run_budget" });
+    const byBudget = left < own;
+    const timeoutMs = byBudget ? left : own;
     const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long, engine: jobs.engine === true }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
+    if (x.timedOut && byBudget) return out("infra", { why: "run_budget" });
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
     if (x.code == null) return out("infra", { why: "exec" });
     const res = readResult(await vm.fetch(name, RESULT_NAME, MAX_RESULT), { tree, shard: jobs });
@@ -308,13 +321,14 @@ export const ALARM_MIN = 60;
 export const shardAlarm = (log, label) => (i, s) => log(`${label}: shard ${i} still running at ${ALARM_MIN} min (${s.jobs.length} jobs, weight ${s.weight} GitHub-min${s.engine ? ", engine build" : ""}): ${s.jobs.join(" ").slice(0, 300)}`);
 export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
+  const deadline = t0 + RUN_BUDGET_MIN * 60_000;
   let finished = 0;
   const pending = new Set(shards.map((_, i) => i));
   const clock = alarm ? timer(() => { for (const i of pending) { try { alarm(i, shards[i]); } catch { /* (a log line never costs a result) */ } } }, ALARM_MIN * 60_000) : null;
   clock?.unref?.();
   let results;
   try {
-    results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long }, now, sleep)
+    results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long, deadline }, now, sleep)
       .then((r) => { pending.delete(index); finished++; try { progress?.(finished, shards.length); } catch { /* (a report never costs a result) */ } return r; })));
   } finally {
     if (clock != null) clearTimeout(clock);
@@ -339,6 +353,8 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
     shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
     jobs, seconds,
+    // (a run its budget stopped says so, with the budget: the reap and its reason in runs.jsonl)
+    ...(results.some((r) => r.final.why === "run_budget") ? { why: "run_budget", budget_minutes: RUN_BUDGET_MIN } : {}),
     ...(engines.length ? { engine_digests: engines } : {}),
     ...(digests.size > 1 ? { why: "engine_digest_mismatch" } : {}),
   };
