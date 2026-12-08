@@ -82,6 +82,11 @@ export function gate(note, extra = []) {
   return [...new Set(found)];
 }
 
+/** The label that keeps a pull request's note off the site (a fix not yet public): no note at all, not even the
+ * fallback, and no model run. */
+export const NO_NOTE = "no-change-note";
+export const noNote = (pr) => Array.isArray(pr.labels) && pr.labels.some((l) => (typeof l === "string" ? l : l?.name) === NO_NOTE);
+
 export const FALLBACKS = ["Internal change", "Internal update", "Maintenance", "Update"];
 
 /** The note when nothing better passes: an internal change, said as such (the first wording the gate lets through);
@@ -185,6 +190,7 @@ export function parseAnswer(text) {
  * wrong with the first), else the fallback.  `ask(promptText)` returns the model's text.  The result says where it
  * came from (source) and what was refused on the way. */
 export async function makeNote(pr, ask, extra = []) {
+  if (noNote(pr)) return { note: null, source: "no-change-note", refused: [], runFailed: false };
   const own = forUsers(pr.body);
   if (own) {
     const problems = [...validate(own), ...gate(own, extra)];

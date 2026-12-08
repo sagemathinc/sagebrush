@@ -117,5 +117,49 @@ ok(/1 pages read and a later one could still hold a newer merge/.test(capped), "
 const exact = await newestMerged(1, async (k) => pages[k - 1] ?? [], 2);
 ok(exact.join() === "101", "a cap the proof fits within: the answer");
 
+// a pull request labelled no-change-note: no note, no model run
+{
+  let asked = 0;
+  const lab = await makeNote({ ...pr, labels: [{ name: "no-change-note" }] }, async () => { asked++; return JSON.stringify(good); });
+  ok(lab.note === null && lab.source === "no-change-note" && asked === 0, "a pull request labelled no-change-note: no note, no model asked");
+}
+
+// the real CLI, its runner a stub on PATH that records how it was run: each runner's exact arguments, and a labelled
+// pull request run by neither and written as no row
+{
+  const { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "cn-stub-"));
+  try {
+    const answer = JSON.stringify(good);
+    for (const r of ["codex", "claude"]) {
+      // (it writes its arguments, one a line; codex's answer goes to the file after -o, claude's as its JSON result)
+      writeFileSync(join(dir, r), `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${join(dir, r + ".argv")}"\ncat > /dev/null\n` +
+        (r === "codex" ? `prev=; for a in "$@"; do [ "$prev" = "-o" ] && printf '%s' '${answer}' > "$a"; prev=$a; done\n` : `printf '%s' '${JSON.stringify({ result: answer, usage: {} })}'\n`));
+      chmodSync(join(dir, r), 0o755);
+    }
+    const input = join(dir, "in.json");
+    writeFileSync(input, JSON.stringify([{ ...pr, number: 21 }, { ...pr, number: 22, labels: ["no-change-note"] }]));
+    const gen = join(import.meta.dirname, "change-notes", "generate.mjs");
+    const run = (runner) => spawnSync(process.execPath, [gen, "--input", input, "--runner", runner], { encoding: "utf8", env: { ...process.env, PATH: dir + ":" + process.env.PATH } });
+    const argv = (r) => readFileSync(join(dir, r + ".argv"), "utf8").trimEnd().split("\n");
+    const c = run("codex");
+    const rows = c.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    ok(c.status === 0 && rows.length === 1 && rows[0].pr === 21 && rows[0].source === "model", "the CLI: one row, for the unlabelled pull request; the labelled one none, exit 0: " + c.status + " " + c.stderr.slice(-200));
+    const ca = argv("codex");
+    const tmp = ca[ca.indexOf("-C") + 1];
+    ok(JSON.stringify(ca) === JSON.stringify(["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
+      ...["shell_tool", "unified_exec", "apps", "plugins", "multi_agent", "browser_use", "computer_use", "image_generation", "view_image", "hooks", "skill_search"].flatMap((f) => ["--disable", f]),
+      "-c", "web_search=disabled", "-s", "read-only", "-C", tmp, "--json", "-o", join(tmp, "last.txt"), "-"]), "codex's exact arguments: " + JSON.stringify(ca));
+    const k = run("claude");
+    ok(k.status === 0 && k.stdout.trim().split("\n").length === 1, "the claude runner: one row too");
+    ok(JSON.stringify(argv("claude")) === JSON.stringify(["-p", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--disable-slash-commands"]), "claude's exact arguments: no tools, no MCP servers, no user settings, no slash commands: " + JSON.stringify(argv("claude")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

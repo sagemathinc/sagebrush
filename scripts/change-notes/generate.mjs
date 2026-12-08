@@ -12,13 +12,16 @@
 //
 // A run is a fresh model session with no tools and no memory of the others (codex: the user's config not loaded, its
 // shell, apps, plugins, browser, images and web search turned off, a read-only sandbox in an empty directory, nothing
-// persisted; claude: -p with --tools "", no session kept).  A run that fails is that note's failure, not the batch's.  Its token use is recorded per note, for the cost.
+// persisted; claude: -p with --tools "", no MCP servers but none given, no user or local settings (hooks, CLAUDE.md,
+// memory: only the empty run directory's "project" settings, which are none), no slash commands, no session kept).
+// A pull request labelled no-change-note (a fix not yet public, say) gets no note: skipped before any model run, its
+// body never sent, no row written, so the site shows it as "Description coming".  A run that fails is that note's failure, not the batch's.  Its token use is recorded per note, for the cost.
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stdout } from "node:process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeNote, newestMerged } from "./notes.mjs";
+import { NO_NOTE, makeNote, newestMerged, noNote } from "./notes.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt = null) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
@@ -44,7 +47,7 @@ function readPr(n) {
     files.push(...f.map((x) => ({ filename: x.filename, additions: x.additions, deletions: x.deletions })));
     if (f.length < 100) break;
   }
-  return { number: p.number, title: p.title, body: p.body ?? "", merged_at: p.merged_at, merge_sha: p.merge_commit_sha, files, filesCapped: files.length >= 3000 };
+  return { number: p.number, title: p.title, body: p.body ?? "", merged_at: p.merged_at, merge_sha: p.merge_commit_sha, labels: (p.labels ?? []).map((l) => l.name), files, filesCapped: files.length >= 3000 };
 }
 
 /** One fresh model run: its answer's text, and its token use (added into `usage`). */
@@ -67,7 +70,7 @@ function askWith(usage) {
         if (r.error || r.status !== 0) throw new Error(`codex exited ${r.status ?? r.error?.code}`);
         return existsSync(last) ? readFileSync(last, "utf8") : "";
       }
-      const r = spawnSync("claude", ["-p", "--output-format", "json", "--no-session-persistence", "--tools", "", ...(model ? ["--model", model] : [])],
+      const r = spawnSync("claude", ["-p", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--disable-slash-commands", ...(model ? ["--model", model] : [])],
         { input: text, encoding: "utf8", timeout: 300_000, cwd: dir, maxBuffer: 64 * 1024 * 1024 });
       if (r.error || r.status !== 0) throw new Error(`claude exited ${r.status ?? r.error?.code}`);
       const j = JSON.parse(r.stdout || "{}");
@@ -100,6 +103,7 @@ for (const item of prs) {
   catch { console.error(`#${item}: could not be read, skipped`); process.exitCode = 1; continue; }
   const n = pr.number;
   if (!pr.merged_at) { console.error(`#${n}: not merged, skipped`); continue; }
+  if (noNote(pr)) { console.error(`#${n}: labelled ${NO_NOTE}, no note`); continue; }
   const usage = {};
   const t0 = Date.now();
   const { note, source, refused, runFailed } = await makeNote(pr, askWith(usage), extra);
