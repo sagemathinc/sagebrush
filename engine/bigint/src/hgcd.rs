@@ -372,6 +372,9 @@ const STREAM_PREFIX: usize = 4;
 /// x q = y p for little-endian words of either width (dashu's words), in
 /// one pass of column sums; for multiword q or p, None (undecided) after
 /// `limit` columns that agree.
+// (out of line: inlined into common_factor it slowed unrelated paths by
+// up to 5% through code layout, measured)
+#[inline(never)]
 fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W], limit: usize) -> Option<bool> {
     let bw = 8 * std::mem::size_of::<W>() as u32;
     let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 };
