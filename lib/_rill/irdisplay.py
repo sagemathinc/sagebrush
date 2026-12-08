@@ -9,13 +9,20 @@ synthetic values, its output only (rill-tests/irdisplay).
 bundle(sess, v) -> {mime: text}, or None when v isn't a kind shown this way (the caller prints it as before).
 """
 
-from . import fmt
+from . import fmt, mem
 from .frames import is_df, nrow_of, _is_auto_rows, _factors
 from .values import NULL, RList, RVector
 
 # (the rows and columns shown before a long or wide frame is cut: the first and last half of each)
 MAX_ROWS, MAX_COLS = 60, 20
-VDOTS, HDOTS = "\u22ee", "\u22ef"
+VDOTS, HDOTS, DDOTS = "\u22ee", "\u22ef", "\u22f1"
+# (the most elements of a vector a list's rich forms show whole: IRkernel's repr.vector.max.items; a longer one is
+# shown as text only)
+MAX_ITEMS = 400
+# (the bytes each shown character may take in the four forms together, its widest escape in each (text 10, HTML 5,
+# Markdown 5, LaTeX 17 for a backslash) and each form held twice (its parts and their join), and each cell's markup)
+CHAR_BYTES = 2 * (10 + 5 + 5 + 17)
+CELL_BYTES = 256
 TIMES = "\u00d7"
 
 
@@ -43,11 +50,48 @@ def display(sess, v):
 
 
 def bundle(sess, v):
-    if is_df(v):
-        return _frame_bundle(v, _opts(sess))
-    if isinstance(v, RList) and _plain_list(v):
-        return _list_bundle(sess, v)
+    """Built within a reservation for all it holds at once, as print() reserves its own (a frame: only the cells
+    shown); when that isn't admitted, None: the value is printed as before, within print()'s own reservation (which
+    for a list is a leaf at a time), so nothing printable before fails here, and what print() can't hold says R's
+    error."""
+    import _memguard
+    try:
+        if is_df(v):
+            if nrow_of(v) and len(v.data) and _supported(v):
+                with mem.reserve(0, "character", extra_bytes=_frame_need(v)):
+                    return _frame_bundle(v, _opts(sess))
+            return _frame_bundle(v, _opts(sess))
+        if isinstance(v, RList) and _plain_list(v):
+            with mem.reserve(0, "character", extra_bytes=_list_need(v)):
+                return _list_bundle(sess, v)
+    except _memguard.SagebrushMemoryError:
+        return None
     return None
+
+
+def _shown(n, most):
+    blocks, _ = _cut(n, most)
+    return [i for b in blocks for i in b]
+
+
+def _frame_need(df):
+    """The bundle's bytes, bounded before anything is built: each shown cell, column name and row name at its widest
+    text (a string ten times its length escaped, a number 24 characters) times CHAR_BYTES, plus each cell's markup."""
+    from .base import ESCAPE_BOUND
+    f = _factors()
+    rows, cols = _shown(nrow_of(df), MAX_ROWS), _shown(len(df.data), MAX_COLS)
+    names, rn = df.attrs["names"].data, df.attrs["row.names"].data
+    chars = sum(ESCAPE_BOUND * len(str(rn[r])) for r in rows) + sum(ESCAPE_BOUND * len(names[j]) + 8 for j in cols)
+    for j in cols:
+        col = df.data[j]
+        if f.is_factor(col):
+            labels = f.labels_of(col)
+            chars += sum(4 if labels[r] is None else ESCAPE_BOUND * len(labels[r]) for r in rows)
+        elif col.type == "character":
+            chars += sum(4 if col.data[r] is None else ESCAPE_BOUND * len(col.data[r]) for r in rows)
+        else:
+            chars += 24 * len(rows)
+    return chars * CHAR_BYTES + CELL_BYTES * (len(rows) + 2) * (len(cols) + 1)
 
 
 def _opts(sess):
@@ -59,7 +103,8 @@ def _opts(sess):
 def _type(col):
     """The column's type as the table's second header row names it."""
     if _factors().is_factor(col):
-        return "fct"
+        cls = col.attrs.get("class") if col.attrs else None
+        return "ord" if cls is not None and "ordered" in cls.data else "fct"
     return {"integer": "int", "double": "dbl", "character": "chr", "logical": "lgl"}.get(col.type)
 
 
@@ -100,14 +145,20 @@ def _cut(n, most):
 
 def _frame_bundle(df, opts):
     n, k = nrow_of(df), len(df.data)
+    # (no columns: IRkernel's rich forms of 0 x 0 are empty (a notebook shows the text); with rows, the text alone,
+    # the row names under a blank header)
     if k == 0 and n == 0:
         return {"text/plain": "<0 x 0 matrix>", "text/html": "", "text/markdown": "", "text/latex": ""}
-    if k == 0 or not _supported(df):
+    if k == 0:
+        rn = [fmt.escape_string(str(df.attrs["row.names"].data[r]), "") for r in _shown(n, MAX_ROWS)]
+        rw = max(fmt.width(s) for s in rn)
+        return {"text/plain": "\n".join([" " * rw] + [fmt._pad(s, rw, True) for s in rn])}
+    if not _supported(df):
         return None
     names = list(df.attrs["names"].data)
     rn_all = [str(s) for s in df.attrs["row.names"].data]
     show_rn = n > 0 and not _is_auto_rows(df.attrs["row.names"])
-    row_blocks, _ = _cut(n, MAX_ROWS)
+    row_blocks, cut_row = _cut(n, MAX_ROWS)
     col_blocks, _ = _cut(k, MAX_COLS)
     # (the columns shown, with the cut column between the halves; each column's cells per row block, the cut row
     # between the blocks)
@@ -129,11 +180,13 @@ def _frame_bundle(df, opts):
             rn.append(VDOTS)
         rn += [rn_all[r] for r in rows]
     nshown = len(rn)
-    cut_cell = lambda r: VDOTS if rn[r] == VDOTS and len(row_blocks) > 1 else HDOTS
+    # (the cut column's cell: ⋱ where it meets the cut row, else ⋯; the cut row is known by its place, never by its
+    # name, which a real row may share)
+    cut_cell = lambda r: DDOTS if r == cut_row else HDOTS
     def cell(c, r, rich=True):
         return cut_cell(r) if c is None else c[2][r][1 if rich else 0]
-    def name(c):
-        return HDOTS if c is None else c[0]
+    def name(c, rich=True):
+        return HDOTS if c is None else c[0] if rich else fmt.escape_string(c[0], "")
     def typ(c):
         return HDOTS if c is None else "<%s>" % c[1]
     caption = "A data.frame: %d %s %d" % (n, TIMES, k)
@@ -141,7 +194,7 @@ def _frame_bundle(df, opts):
         "text/html": _html(caption, cols, rn, show_rn, nshown, cell, name, typ),
         "text/markdown": _markdown(caption, cols, rn, show_rn, nshown, cell, name, typ),
         "text/latex": _latex(caption, cols, rn, show_rn, nshown, cell, name, typ),
-        "text/plain": _plain(cols, rn, nshown, cell, name),
+        "text/plain": _plain(cols, rn, nshown, cell, name, opts, cut_row),
     }
 
 
@@ -174,15 +227,15 @@ def _markdown(caption, cols, rn, show_rn, nshown, cell, name, typ):
     head = (["<!--/-->"] if show_rn else []) + ["%s %s" % (_esc_html(name(c)), _esc_html(typ(c))) for c in cols]
     out = ["\n%s\n\n" % caption, "| %s |\n" % " | ".join(head), "|%s|\n" % "|".join(["---"] * len(head))]
     for r in range(nshown):
-        # (an empty cell, or only spaces, as an empty comment: Markdown would drop the cell)
-        row = ([_esc_html(rn[r])] if show_rn else []) + [_esc_html(cell(c, r)) if cell(c, r).strip() else "<!---->" for c in cols]
+        # (an empty cell, or only spaces, as an empty comment: Markdown would drop the cell; a no-break space is text)
+        row = ([_esc_html(rn[r])] if show_rn else []) + [_esc_html(cell(c, r)) if cell(c, r).strip(" \t\n") else "<!---->" for c in cols]
         out.append("| %s |\n" % " | ".join(row))
     out.append("\n")
     return "".join(out)
 
 
 _LATEX = {"&": "\\&", "%": "\\%", "$": "\\$", "#": "\\#", "_": "\\_", "{": "\\{", "}": "\\}",
-          "|": "\\textbar{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}", "\\": "\\textbackslash{}"}
+          "|": "\\textbar{}", "[": "{[}", "]": "{]}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}", "\\": "\\textbackslash{}"}
 
 
 def _esc_latex(s):
@@ -201,14 +254,26 @@ def _latex(caption, cols, rn, show_rn, nshown, cell, name, typ):
     return "".join(out)
 
 
-def _plain(cols, rn, nshown, cell, name):
+def _plain(cols, rn, nshown, cell, name, opts, cut_row=None):
+    """The text form: names and row names escaped as print() escapes them, the columns in blocks narrower than the
+    line (options(width)), each block under the row names, as print() lays out a wide frame."""
     if nshown == 0:
-        return "    " + "".join(" " + name(c) for c in cols)
+        return "    " + "".join(" " + name(c, False) for c in cols)
+    rn = [s if r == cut_row else fmt.escape_string(s, "") for r, s in enumerate(rn)]
     rw = max([fmt.width(s) for s in rn] + [0])
-    ws = [max([fmt.width(name(c))] + [fmt.width(cell(c, r, False)) for r in range(nshown)]) for c in cols]
-    lines = [" " * rw + "".join(" " + fmt._pad(name(c), w, True) for c, w in zip(cols, ws))]
-    for r in range(nshown):
-        lines.append(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cell(c, r, False), w, True) for c, w in zip(cols, ws)))
+    ws = [max([fmt.width(name(c, False))] + [fmt.width(cell(c, r, False)) for r in range(nshown)]) for c in cols]
+    lines = []
+    i, k = 0, len(cols)
+    while i < k:
+        j, used = i, rw
+        while j < k and (j == i or used + 1 + ws[j] < opts.width):
+            used += 1 + ws[j]
+            j += 1
+        block = list(zip(cols[i:j], ws[i:j]))
+        lines.append(" " * rw + "".join(" " + fmt._pad(name(c, False), w, True) for c, w in block))
+        for r in range(nshown):
+            lines.append(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cell(c, r, False), w, True) for c, w in block))
+        i = j
     return "\n".join(lines)
 
 
@@ -237,10 +302,19 @@ def _atoms(x):
         return None
     if x.attrs and set(x.attrs) != {"names"}:
         return None
+    if len(x.data) > MAX_ITEMS:
+        return None
     names = fmt.names_of(x)
     if x.type == "character":
-        return ["<NA>" if e is None else "'%s'" % e for e in x.data], names
+        # (escaped as print() escapes a quoted string, a tab as \t; a missing string NA)
+        return ["NA" if e is None else "'%s'" % fmt.escape_string(e, "'") for e in x.data], names
     own = ["<NA>" if e is None else fmt.format_elements(RVector(x.type, [e]), False)[0] for e in x.data]
+    if x.type == "double":
+        # (IRkernel's rich forms show a number to 15 digits: one whose 7-digit text isn't that is shown as text only)
+        full = fmt.Options(15, 0, 80)
+        for e, t in zip(x.data, own):
+            if e is not None and fmt.format_elements(RVector("double", [e]), False, full)[0] != t:
+                return None
     if x.type == "double" and [t.strip() for t in fmt.format_elements(RVector(x.type, [e for e in x.data if e is not None]), False)] != [t for t in own if t != "<NA>"]:
         return None
     return own, names
@@ -259,12 +333,12 @@ def _item(x):
             if not all(names.data):
                 return None
             ks = names.data
-            return (_STYLE_DL + "<dl class=dl-inline>%s</dl>\n" % "".join("<dt>%s</dt><dd>%s</dd>" % (_esc_html(k), _esc_html(e)) for k, e in zip(ks, elems)),
+            return (_STYLE_DL + "<dl class=dl-inline>%s</dl>\n" % "".join("<dt>%s</dt><dd>%s</dd>" % (_esc_html(k), _html_cell(e)) for k, e in zip(ks, elems)),
                     "%s\n\n" % "".join("%s\n:   %s" % (_esc_html(k), _esc_html(e)) for k, e in zip(ks, elems)),
                     "\\begin{description*}\n%s\\end{description*}\n" % "".join("\\item[%s] %s\n" % (_esc_latex(k), _esc_latex(e)) for k, e in zip(ks, elems)))
         if len(elems) == 1:
-            return (_esc_html(elems[0]), _esc_html(elems[0]), _esc_latex(elems[0]))
-        return (_STYLE + "<ol class=list-inline>%s</ol>\n" % "".join("<li>%s</li>" % _esc_html(e) for e in elems),
+            return (_html_cell(elems[0]), _esc_html(elems[0]), _esc_latex(elems[0]))
+        return (_STYLE + "<ol class=list-inline>%s</ol>\n" % "".join("<li>%s</li>" % _html_cell(e) for e in elems),
                 "%s\n\n\n" % "\n".join("%d. %s" % (i + 1, _esc_html(e)) for i, e in enumerate(elems)),
                 "\\begin{enumerate*}\n%s\\end{enumerate*}\n" % "".join("\\item %s\n" % _esc_latex(e) for e in elems))
     if isinstance(x, RList) and _plain_list(x):
@@ -280,14 +354,35 @@ def _inline(x):
     inner = _item(x.data[0])
     if inner is None:
         return None
-    k = "$" + names.data[0]
+    from .base import _list_tag
+    k = _list_tag(names.data[0], 0)
     return ("<strong>%s</strong> = %s" % (_esc_html(k), inner[0]), "**%s** = %s" % (_esc_html(k), inner[1]),
             "\\textbf{%s} = %s" % (_esc_latex(k), inner[2]))
 
 
+def _list_need(v):
+    """The bundle's bytes, bounded before anything is built: print() of a list writes leaf by leaf, but the bundle
+    holds all of its text, and its rich forms, at once: every leaf's print need, summed, for the four forms, and
+    each tag at its widest."""
+    from .base import _print_need, _list_tag_width
+    total, stack = 0, [(v, 0)]
+    while stack:
+        x, prefix = stack.pop()
+        names = fmt.names_of(x)
+        for i, e in enumerate(x.data):
+            t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
+            total += (t + 1) * CHAR_BYTES + CELL_BYTES
+            if isinstance(e, RList):
+                stack.append((e, t))
+            elif isinstance(e, RVector):
+                k, b = _print_need(e)
+                total += 4 * (k * mem.ELEMENT_BYTES["character"] + b)
+    return total
+
+
 def _list_bundle(sess, v):
     out = []
-    from .base import print_value
+    from .base import print_value, _list_tag
     saved = sess.write_out
     sess.write_out = out.append
     try:
@@ -312,8 +407,9 @@ def _list_bundle(sess, v):
     if any(i is None for i in items):
         return data
     if names is not None:
-        keys = ["$" + k if k else "[[%d]]" % (n + 1) for n, k in enumerate(names.data)]
-        tex = ["\\$" + _esc_latex(k) if k else "{[[%d]]}" % (n + 1) for n, k in enumerate(names.data)]
+        # (each tag as print() writes it: $name, $`b[c]` for a name that isn't syntactic, [[k]] for none)
+        keys = [_list_tag(k, n) for n, k in enumerate(names.data)]
+        tex = [_esc_latex(k) if k.startswith("$") else "{%s}" % k for k in keys]
         data["text/html"] = "<dl>\n%s</dl>\n" % "".join("\t<dt>%s</dt>\n\t\t<dd>%s</dd>\n" % (_esc_html(k), i[0]) for k, i in zip(keys, items))
         data["text/markdown"] = "%s\n\n\n" % "\n".join("%s\n:   %s" % (_esc_html(k), i[1]) for k, i in zip(keys, items))
         data["text/latex"] = "\\begin{description}\n%s\\end{description}\n" % "".join("\\item[%s] %s\n" % (k, i[2]) for k, i in zip(tex, items))

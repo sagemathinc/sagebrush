@@ -70,3 +70,74 @@ test("R Jupyter kernel: a data frame is display_data with its HTML table and IRk
     await k.stop();
   }
 });
+
+// (IRkernel 1.3.2's forms for cells the recorded set doesn't hold, as its output shows them: synthetic values)
+test("R notebook: text width, escaped labels, cut markers, ordered factors, zero columns, and list items shown as text only where their rich forms would differ", async () => {
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  const show = async (code: string) => {
+    const i = id();
+    await s.handle({ id: i, code, r: true });
+    const mine = msgs.filter((m) => m.id === i);
+    assert.equal(mine.filter((m) => m.stream === "stdout").map((m) => m.text).join(""), "", `${code}: nothing printed`);
+    return mine.find((m) => m.display)?.display;
+  };
+  // (options(width): the text in column blocks, as print() lays a wide frame out)
+  assert.equal((await show("invisible(options(width = 20)); data.frame(abcdefghij = 1, klmnopqrst = 2)"))["text/plain"], "  abcdefghij\n1 1         \n  klmnopqrst\n1 2         ");
+  await show("invisible(options(width = 80))");
+  // (labels in the text escaped as print() escapes them)
+  assert.equal((await show("data.frame(x = 1, row.names = 'r\\tx')"))["text/plain"], "     x\nr\\tx 1");
+  assert.equal((await show("data.frame('a\\tb' = 1, check.names = FALSE)"))["text/plain"], "  a\\tb\n1 1   ");
+  // (a frame cut both ways: ⋱ where the cut row meets the cut column, in every form)
+  const both = await show("do.call(data.frame, lapply(1:21, function(i) 1:61))");
+  for (const m of ["text/plain", "text/html", "text/markdown", "text/latex"]) assert.equal(both[m].split("\u22f1").length - 1, 1, m);
+  assert.match((await show("data.frame(a = factor(c('low', 'hi'), ordered = TRUE))"))["text/html"], /&lt;ord&gt;/);
+  assert.deepEqual(JSON.parse(JSON.stringify(await show("data.frame(x = 1:2)[, FALSE, drop = FALSE]"))), { "text/plain": " \n1\n2" });
+  // (LaTeX groups brackets; a row name too)
+  assert.match((await show("data.frame(x = 1, row.names = 'r[a]')"))["text/latex"], /\tr\{\[\}a\{\]\} & 1/);
+  // (a no-break space is a cell's text, not an empty cell)
+  assert.match((await show("data.frame(x = '\\u00a0')"))["text/markdown"], /\| \u00a0 \|/);
+  // (lists: a number IRkernel shows to 15 digits, or a vector over 400, is text only; strings escaped, NA as NA,
+  // runs of spaces kept; a name that isn't syntactic in backticks)
+  for (const code of ["list(a = pi)", "list(a = c(1, 1.5))", "list(a = 1:401)"]) assert.deepEqual(Object.keys(await show(code)), ["text/plain"], code);
+  assert.equal((await show("list(a = 'a\\tb')"))["text/html"], "<strong>$a</strong> = 'a\\tb'");
+  assert.match((await show("list(a = c(NA_character_, 'a'))"))["text/html"], /<li>NA<\/li><li>'a'<\/li>/);
+  assert.equal((await show("list(a = 'a &  b')"))["text/html"], "<strong>$a</strong> = <span style=white-space:pre-wrap>'a &amp;  b'</span>");
+  const tags = await show("list('b[c]' = 1, d = 2)");
+  assert.match(tags["text/html"], /<dt>\$`b\[c\]`<\/dt>/);
+  assert.match(tags["text/latex"], /\\item\[\\\$`b\{\[\}c\{\]\}`\] 1/);
+});
+
+test("R notebook: a bundle is built within a reservation for all it holds; refused, the value prints as before", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = `
+import json, _rill, _graphics
+from _rill import mem
+shown = []
+_graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
+_rill.host_shows_figures()
+out = []
+s = _rill.session(); s.write_out = out.append
+_rill.run_cell("d <- data.frame(x = c(paste(rep('x', 5500), collapse = ''), rep('y', 59))); v <- paste(rep('x', 2048), collapse = ''); l <- lapply(1:120, function(i) v)")
+res = {}
+mem.SMALL_BYTES = 0
+for name, cell, allow in [("frame-ample", "d", 1 << 40), ("list-ample", "l", 1 << 40), ("frame-150k", "d", 150000), ("list-300k", "l", 300000)]:
+    mem._allowance = lambda a=allow: (a - mem.open_bytes(), None)
+    shown.clear(); out.clear()
+    st = _rill.run_cell(cell)
+    err = _rill.cell_error()
+    res[name] = {"status": st, "shown": len(shown), "printed": len("".join(out)), "err": (err[0] if err else None), "open": mem.open_bytes()}
+print(json.dumps(res))
+`;
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", src], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got["frame-ample"], { status: 0, shown: 1, printed: 0, err: null, open: 0 });
+  assert.deepEqual(got["list-ample"], { status: 0, shown: 1, printed: 0, err: null, open: 0 });
+  // (the long frame: refused, as print() refuses it, R's error; the list: printed a leaf at a time, as before)
+  assert.equal(got["frame-150k"].status, 1);
+  assert.match(got["frame-150k"].err, /^cannot allocate vector of size/);
+  assert.deepEqual([got["frame-150k"].shown, got["frame-150k"].open], [0, 0]);
+  assert.deepEqual(got["list-300k"], { status: 0, shown: 0, printed: 247572, err: null, open: 0 });
+});
