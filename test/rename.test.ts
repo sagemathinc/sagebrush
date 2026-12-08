@@ -542,3 +542,37 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
   // (Codex on #5599: an ordinary u, a var('u') cell, an `except ... as u` that does not run, then u: Sage prints u)
   assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });
+
+test("Sage var() with a string the text scan cannot read (raw, escaped, triple-quoted, concatenated) refuses where renaming reaches (#5629 1)", () => {
+  const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has("x"), soft: !!a.injects?.has("x"), reads: a.refs.has("x") }; });
+  const taken = new Set(["x", "type", "var", "print"]);
+  for (const arg of ["r'x'", "'\\170'", "'''x'''", "'' 'x'", "'x' ''"]) {
+    const codes = ["x=1", "x=2", `print(type(var(${arg})).__name__, type(x).__name__)`];
+    assert.equal(renameRedefinitions(cellsOf(codes), "x", taken, "sage", "ʹ"), null, arg);
+  }
+  // (every argument, and any argument the tree cannot read as strings, which may name it: TESTS review of #6380)
+  for (const arg of ["'y','x'", "['x']", "('x',)", "f'x'", "'%s'%'x'", "str('x')", "n", "*['x']", "name='x'"]) {
+    const codes = ["x=1", "n='x'", "x=2", `print(type(var(${arg})).__name__, type(x).__name__)`];
+    assert.equal(renameRedefinitions(cellsOf(codes), "x", new Set([...taken, "n", "str", "name"]), "sage", "\u02b9"), null, arg);
+  }
+  assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('y', 'z'), var(['w']), x)"]), "x", new Set([...taken, "y", "z", "w"]), "sage", "\u02b9"), null);
+  // (Codex round 1 on #6380: a partial text match does not balance a missed call; a concatenation the scan reads
+  // only in part refuses rather than binding a tuple; a line magic does not hide a call; a function's own var is not
+  // Sage's)
+  const t2 = new Set([...taken, "y", "show", "str", "time"]);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "var('x' 'y')\nx=2\nprint(var(r'x'), x)", "print(x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2\nvar('x ' 'y')", "print(x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "%time 1+1\nprint(var(r'x'), x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "def show(var):\n    return var(r'x')\nprint(show(str), x)"]), "x", t2, "sage", "\u02b9")?.get("c2"), "def show(var):\n    return var(r'x')\nprint(show(str), x\u02b92)");
+  // (Codex round 2 on #6380: a parenthesized string, a parenthesized var, a call inside an f-string; a comprehension's
+  // own var; a magic-looking line inside a string; a function's var bound by a match capture or an except alias)
+  const t3 = new Set([...taken, "show", "unused", "s", "str"]);
+  for (const c of ["print(var(('x')), x)", "print((var)('x'), x)", 'print(f"{var(\'x\')}", x)', "def show():\n    unused = [var for var in []]\n    return var(r'x')\nprint(show(), x)"])
+    assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", c]), "x", t3, "sage", "\u02b9"), null, c);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", 's = """\n% done"""\nprint(var(r\'x\'))', "print(x)"]), "x", t3, "sage", "\u02b9"), null);
+  for (const c of ["def show():\n    match str:\n        case var:\n            return var(r'x')\nprint(show(), x)", "def show():\n    try:\n        raise ValueError\n    except ValueError as var:\n        return var(r'x')\nprint(show(), x)"])
+    assert.ok(renameRedefinitions(cellsOf(["x=1", "x=2", c]), "x", new Set(t3), "sage", "\u02b9")?.get("c2")?.endsWith("x\u02b92)"), c);
+  // (a plain var('x') in a reading cell refuses, as before; var() of another name, in any spelling, does not)
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('x'), x)"]), "x", taken, "sage", "ʹ"), null);
+  assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var(r'y'), x)"]), "x", new Set([...taken, "y"]), "sage", "ʹ"), null);
+});

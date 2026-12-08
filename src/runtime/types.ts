@@ -1375,6 +1375,9 @@ const SyntaxError = exc("SyntaxError", Exception, (c) => {
   });
 });
 exc("IndentationError", SyntaxError);
+// (CPython 3.13+: what compile() raises for input that stopped too soon, where it allows that; IPython shows it for
+//  such a notebook cell, src/compile.ts incompleteCell)
+exc("_IncompleteInputError", SyntaxError);
 exc("TabError", (T as any).IndentationError);
 exc("SystemError", Exception);
 exc("TypeError", Exception);

@@ -326,6 +326,7 @@
   a { color: var(--accent); }
   footer { color: var(--muted); font-size: 13px; padding-top: 6px; padding-bottom: 40px; text-align: center; }
   footer .sbver { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 4px; user-select: all; }
+  footer .sbver a { color: inherit; }
   /* (the lower-left corner: the theme and full screen, small and quiet until pointed at) */
   #sbcorner { position: fixed; left: 8px; bottom: 6px; z-index: 25; display: flex; gap: 2px; }
   #sbcorner .cbtn { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
@@ -5983,6 +5984,8 @@ function wsShowFiles(on) {
       close: () => wsShowFiles(false),
       // (the Storage panel's export: its lazy chunk beside this page; the open notebook saved first)
       exportUrl: (f) => new URL(f, location.href).href,
+      // (a file's preview: the PDF preview's lazy chunk, beside this page as the export's is)
+      assetUrl: (f) => new URL(f, location.href).href,
       // (Share folder…: not under `sagebrush notebook`, which has no sharing)
       shareFolder: LOCAL || TAURI ? undefined : (e) => void openFolderShare(e),
       saveOpen: async () => { saveNow(); await nb.saved(); },
@@ -6257,7 +6260,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       for (const el of document.querySelectorAll("main, #nbname, #saved")) el.style.display = "none";
       $("#cells").replaceChildren();
       // (the model emptied holding the navigation lease (a read still attaching finishes first, discarded), then reload)
-      void dropEntryNotebook().finally(() => { historyQueue = []; location.reload(); });
+      // (the reload waits for that, 5 s at most: a lease holder that never settles never keeps the page from reloading)
+      void Promise.race([dropEntryNotebook(), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a

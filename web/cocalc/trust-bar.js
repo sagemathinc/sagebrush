@@ -75,6 +75,7 @@ const fault = (code, message) => Object.assign(new Error(message), { code });
 const EDITS_WAIT_MS = 3000;
 const DISCARD_LABEL = "Sign out and discard what isn't saved";
 const DISCARD_CONFIRM = "Click again to discard: changes not saved to CoCalc are lost";
+const SIGNED_OUT_ELSEWHERE = "Signed out of Sagebrush in another tab of this project. Your files stay in CoCalc.";
 const SIGNED_OUT = "Signed out of Sagebrush on this computer. Your files stay in CoCalc; notebooks kept only in this browser's own workspace stay on this computer.";
 
 /**
@@ -166,7 +167,30 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     // (after a done sign-out the session's events change nothing: the bar stays signed out)
     session.on("authLapse", (e) => { if (!gone && !signedOut) { showLapse(e?.reason); lapseDuringSignOut?.(e?.reason); } }),
     session.on("reconnected", () => { if (!gone && !signedOut) { hideLapse(); status.textContent = ""; } }),
+    // (signed out by another of the project's tabs, #6318: this tab is signed out too. Its notebook goes, as its own
+    //  sign-out's does, unless it has edits not saved, which are kept, the editor locked, with Download and the
+    //  confirmed discard offered: never lost to another tab's sign-out)
+    session.on("signedOut", (e) => { if (e?.elsewhere) void signedOutElsewhere(); }),
   ];
+  async function signedOutElsewhere() {
+    if (gone || signedOut) return;
+    lock(true);
+    const unsaved = (await editsPending()) || !!store?.unsynced?.();
+    if (gone || signedOut) return;
+    signOut.hidden = true; reconnect.hidden = true; lapse.hidden = true;
+    if (unsaved) {
+      status.textContent = "Signed out of Sagebrush in another tab of this project. This notebook has changes not saved to CoCalc: Download it to keep them, or discard them.";
+      discard.hidden = false;
+      download.hidden = !onDownload;
+      disarm();
+      return;
+    }
+    signedOut = true;
+    try { store?.close?.(); } catch {}
+    status.textContent = SIGNED_OUT_ELSEWHERE;
+    for (const b of [download, discard]) b.hidden = true;
+    try { onSignedOut(); } catch {}
+  }
 
   download.onclick = () => { if (!gone && onDownload) onDownload(); };
   discard.onclick = async () => {

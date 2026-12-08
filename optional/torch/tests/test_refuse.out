@@ -1,0 +1,18 @@
+NotImplementedError requires_grad=True (autograd) is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError requires_grad=True (autograd) is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError Tensor.backward (autograd) is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError requires_grad_ (autograd) is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError the device 'cuda' is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError the device 'mps' is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.nn is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.optim is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.randn is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.manual_seed (PyTorch's random streams) is not in Sagebrush's torch (CPU tensors without autograd only)
+AttributeError module 'torch' has no attribute 'nonexistent'
+NotImplementedError the device 'cuda' is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.rand_like is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError Tensor.uniform_ (PyTorch's random streams) is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.utils is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.nn.Linear is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.optim.SGD is not in Sagebrush's torch (CPU tensors without autograd only)
+False None tensor([1., 2.]) tensor([1., 2.]) False

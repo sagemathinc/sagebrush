@@ -25,7 +25,7 @@ import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, re
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { clean } from "./vm.mjs";
-import { ENGINE_USERS, redact } from "./worker-run.mjs";
+import { boundTail, ENGINE_USERS, redact, redactLine, TAIL_LINES, TAIL_JOB_MAX, TAIL_JOBS, TAIL_ALL_MAX } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
 // (the worker's result: written by worker-run as the PR uid, read by vm.fetch by its bare name in /var/lib/pretest)
@@ -40,7 +40,8 @@ export const WORKER_ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "
 export const ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"];
 // (CI's, not pretest's: wasm-pins runs only on master's push, with the pins App)
 // (jobs never run by a pretest: master's own writes, which commit, push, open PRs or hold publishing secrets)
-export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp"];
+// (nightly-red: GitHub runs it only on the schedule, after ci itself failed; run here it fails every time)
+export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp", "nightly-red"];
 // (a job's weight in the packing: its runs times GitHub's own median minutes per run (durations.json, from
 //  scripts/pretest-durations.mjs, never edited by hand); a job without one weighs its timeout, capped, since a timeout
 //  is a bound and not a duration)
@@ -218,7 +219,44 @@ export function readResult(buf, { tree, shard }) {
     seconds[n] = Math.round(seconds[n] ?? 0);
   }
   // (the run itself failed, its cleanup or the restore of the engine, with no job failed: not a pass)
-  return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}) };
+  const jobTails = readTails(r.job_tails, shard, new Set(Object.keys(jobs).filter((n) => jobs[n] === "fail")));
+  return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
+}
+
+// The worker's failing jobs' tails (sec2's T2): believed only as an object of this shard's own units to arrays of strings,
+// within the bounds; each line redacted again; anything off-shape drops them all.  For runs.jsonl only, never posted
+export function readTails(t, shard, failed = null) {
+  if (t == null) return null;
+  if (typeof t !== "object" || Array.isArray(t)) return null;
+  const units = Object.keys(t);
+  if (units.length > TAIL_JOBS || !units.every((u) => Object.hasOwn(shard.runs, u))) return null;
+  const out = {};
+  let all = 0;
+  for (const u of units) {
+    const lines = t[u];
+    if (!Array.isArray(lines) || lines.length > TAIL_LINES || !lines.every((l) => typeof l === "string")) return null;
+    // (the bounds hold for what the worker sent, before redaction shrinks it; and a tail is for a failing unit only)
+    if (Buffer.byteLength(lines.join("\n")) > TAIL_JOB_MAX) return null;
+    if (failed && !failed.has(u)) return null;
+    // (redacted again, and bounded again as the worker bounds it: a redaction that lengthens a line (password: [ to
+    //  password: [redacted]) costs that tail's oldest lines, never every job's tail: Codex on #6379)
+    const red = boundTail(lines);
+    const n = Buffer.byteLength(red.join("\n"));
+    all += n;
+    out[u] = red;
+  }
+  return all > TAIL_ALL_MAX ? null : out;
+}
+// The worker's heartbeat (sec2's closed form): integers only, at most 10 samples; anything else drops it
+export const HEARTBEAT_NAME = "heartbeat.json", HEARTBEAT_MAX = 8192, HEARTBEAT_FETCH_MS = 20_000;
+export function readHeartbeat(buf) {
+  let h;
+  try { h = JSON.parse(Buffer.from(buf ?? "").toString("utf8")); } catch { return null; }
+  const int = (v) => Number.isSafeInteger(v) && v >= 0;
+  if (!h || h.v !== 1 || !int(h.min_avail_kb) || !Array.isArray(h.samples) || h.samples.length > 10) return null;
+  const keys = ["t", "avail_kb", "total_kb", "load100", "up_s"];
+  const samples = h.samples.map((x) => (x && typeof x === "object" && keys.every((k) => int(x[k])) ? Object.fromEntries(keys.map((k) => [k, x[k]])) : null));
+  return samples.every(Boolean) ? { min_avail_kb: h.min_avail_kb, samples } : null;
 }
 
 // The worker's arguments (vm.exec's forced command adds the sudo to the PR uid and worker-run itself)
@@ -243,13 +281,36 @@ export const BACKOFF_MIN = [1, 2, 4, 8, 15, 15, 15, 15, 15, 15, 15, 15];
 //  service's limit, not the PR's timeout, so never red), and no new attempt or backoff starts past it.  ctl-1's deploy
 //  waits for a run only within this budget, so a run near GitHub's own time isn't cut short by master moving)
 export const RUN_BUDGET_MIN = 120;
+// (a wait that ends at the budget's end: p's value, or LATE once the budget is spent first, so the shard's cleanup
+//  starts then, not when a slow readiness or fetch finally answers; p's own outcome is then ignored)
+export const LATE = Symbol("late");
+export function untilDeadline(p, deadline, now, sleep = sleepMs) {
+  if (!Number.isFinite(deadline)) return p;
+  const left = deadline - now();
+  if (left <= 0) { Promise.resolve(p).catch(() => {}); return Promise.resolve(LATE); }
+  // (the real timer is cleared once p answers, so no wait outlives its attempt; a test's sleep is its own)
+  if (sleep === sleepMs) {
+    let t;
+    const late = new Promise((r) => { t = setTimeout(() => r(LATE), left); });
+    return Promise.race([p, late]).finally(() => clearTimeout(t));
+  }
+  return Promise.race([p, Promise.resolve(sleep(left)).then(() => LATE)]);
+}
+// (the budget's clock, and only the budget's: wall time as it was at the process's start, advanced by the monotonic
+//  clock, whole milliseconds, so a step of the wall clock (NTP) can't lengthen or shorten a run's budget once it started.
+//  Run ids, busy-since, the ledger's day and spend stay on the wall clock: Codex on #6305)
+export function steadyClock(wall = Date.now, mono = () => performance.now()) {
+  const w0 = wall(), m0 = mono();
+  return () => w0 + Math.floor(mono() - m0);
+}
+export const steadyNow = steadyClock();
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function runShard(vm, { run, index, shard, repo, master, head, tree, long, deadline = Infinity }, now = Date.now, sleep = sleepMs) {
   const attempts = [];
   let waits = 0;
   for (let attempt = 0; attempt < 2; ) {
     if (now() >= deadline) { attempts.push({ outcome: "infra", why: "run_budget", vm_seconds: 0 }); break; }
-    const a = await attemptShard(vm, { run, shard: `${index}${attempt ? "r" : ""}`, jobs: shard, repo, master, head, tree, long, deadline }, now);
+    const a = await attemptShard(vm, { run, shard: `${index}${attempt ? "r" : ""}`, jobs: shard, repo, master, head, tree, long, deadline }, now, sleep);
     attempts.push(a);
     if (a.why === "run_budget") break;
     if (a.outcome === "capacity" && waits < BACKOFF_MIN.length) {
@@ -262,11 +323,11 @@ export async function runShard(vm, { run, index, shard, repo, master, head, tree
   return { index, jobs: shard.jobs, attempts, final: attempts[attempts.length - 1] };
 }
 
-async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, now) {
+async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, now, sleep = sleepMs) {
   const t0 = now();
   let name = null, destroyFailed = false;
   const out = (outcome, extra = {}) => ({ outcome, vm_seconds: name ? Math.round((now() - t0) / 1000) : 0, ...extra });
-  const a = await attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, (n) => (name = n), out, now);
+  const a = await attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, (n) => (name = n), out, now, sleep);
   if (name) {
     // (a VM that wasn't deleted is spend: it's recorded, never ignored)
     try { await vm.destroy(name); } catch { destroyFailed = true; }
@@ -274,46 +335,63 @@ async function attemptShard(vm, { run, shard, jobs, repo, master, head, tree, lo
   return destroyFailed ? { ...a, destroy_failed: name } : a;
 }
 
-async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, setName, out, now) {
+async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long, deadline }, setName, out, now, sleep = sleepMs) {
   let name = null;
   try {
     let created;
     try {
-      created = await vm.create({ run, shard });
+      // (the VM layer asks this before every insert, after its credentials are fresh, so none is sent past the budget)
+      created = await vm.create({ run, shard, expired: () => now() >= deadline });
     } catch (e) {
       const code = String(e?.code ?? "create");
       return out(code === "capacity" ? "capacity" : code === "rights" ? "rights" : "infra", { why: code.slice(0, 20), detail: detailOf(e) });
     }
     name = created.name;
     setName(name);
-    await created.ready;
-    // (a VM ready only past the budget runs nothing: its check isn't started)
-    if (now() >= deadline) return out("infra", { why: "run_budget" });
+    // (waited for only until the budget's end: a VM still not ready then is cleaned up at once, not when it's ready)
+    if ((await untilDeadline(created.ready, deadline, now, sleep)) === LATE || now() >= deadline) return out("infra", { why: "run_budget" });
     // (SEC D2: the owner drops and the resolver are present, or nothing runs)
     // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
-    if ((await vm.check(name)) !== true) return out("infra", { why: "check_rules" });
+    const checked = await untilDeadline(vm.check(name), deadline, now, sleep);
+    if (checked === LATE) return out("infra", { why: "run_budget" });
+    if (checked !== true) return out("infra", { why: "check_rules" });
     // (the shard's own limit, or what's left of the run's budget when that's sooner: then a timeout is the budget's)
     const own = (jobs.minutes + 20) * 60_000;
     const left = deadline - now();
     if (left <= 0) return out("infra", { why: "run_budget" });
     // (a limit that falls exactly at the budget's end is the budget's: infra, never the PR's red)
     const byBudget = left <= own;
-    const timeoutMs = byBudget ? left : own;
+    const timeoutMs = Math.floor(byBudget ? left : own);
     const x = await vm.exec(name, workerArgv({ repo, master, head, tree, jobs: jobs.jobs, long, engine: jobs.engine === true }), { timeoutMs });
     if (x.preempted) return out("infra", { why: "preempted" });
     if (x.timedOut && byBudget) return out("infra", { why: "run_budget" });
     if (x.timedOut) return out("red", { why: "timeout", jobs: Object.fromEntries(jobs.jobs.map((n) => [n, "missing"])), seconds: {} });
-    if (x.code == null) return out("infra", { why: "exec" });
+    // (the worker's heartbeat, when its run ended without a usable result (an exec that died, a worker killed, a result
+    //  that's missing): fetched only before the budget's end, within HEARTBEAT_FETCH_MS and the budget; the VM is
+    //  destroyed after, whatever the fetch did)
+    const diag = async () => {
+      let heartbeat = null;
+      if (now() < deadline) {
+        try {
+          const hb = await untilDeadline(untilDeadline(vm.fetch(name, HEARTBEAT_NAME, HEARTBEAT_MAX), now() + HEARTBEAT_FETCH_MS, now, sleep), deadline, now, sleep);
+          if (hb !== LATE) heartbeat = readHeartbeat(hb);
+        } catch { /* (no heartbeat) */ }
+      }
+      return { ...(heartbeat ? { heartbeat } : {}), ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) };
+    };
+    if (x.code == null) return out("infra", { why: "exec", ...(await diag()) });
     if (now() >= deadline) return out("infra", { why: "run_budget" });
-    const got = await vm.fetch(name, RESULT_NAME, MAX_RESULT);
+    const got = await untilDeadline(vm.fetch(name, RESULT_NAME, MAX_RESULT), deadline, now, sleep);
+    if (got === LATE) return out("infra", { why: "run_budget" });
     // (a result that came in only past the budget isn't believed: the run had ended)
     if (now() > deadline) return out("infra", { why: "run_budget" });
     const res = readResult(got, { tree, shard: jobs });
-    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}) });
+    if (!res.ok) return out("infra", { why: res.why, ...(res.workerDetail ? { workerDetail: res.workerDetail } : {}), ...(res.why === "no_result" ? await diag() : {}) });
     const red = Object.values(res.jobs).some((s) => s !== "pass");
     const eng = res.engine ? { engine: res.engine } : {};
-    if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng });
-    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng });
+    const tails = res.jobTails ? { jobTails: res.jobTails, ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) } : {};
+    if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
+    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
   } catch (e) {
     return out("infra", { why: "error", detail: detailOf(e) });
   }
@@ -328,16 +406,23 @@ export const ALARM_MIN = 60;
 export const shardAlarm = (log, label) => (i, s) => log(`${label}: shard ${i} still running at ${ALARM_MIN} min (${s.jobs.length} jobs, weight ${s.weight} GitHub-min${s.engine ? ", engine build" : ""}): ${s.jobs.join(" ").slice(0, 300)}`);
 // (started: when the run began, the service's busy-since (its preflight and plan included), so the controller's budget and
 //  the deploy's wait count from the same moment; without it, the shards' start)
-export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout, started = null }, now = Date.now, sleep = sleepMs) {
+// (budgetNow: the budget's own clock (steadyNow in the service); now stays the wall clock for the line's times. The run's
+//  start (wall, busy-since's) is carried over as the time already spent, so both clocks agree on the budget's origin)
+// (budgetStart: the run's start read on budgetNow's own clock, when the caller has it (the service does): the origin then
+//  never passes through the wall clock, so a wall-clock step during preflight can't move the deadline: Codex on #6305)
+export async function measurePr(vm, { pr, master, head, tree, shards, repo, long, run, progress = null, alarm = null, timer = setTimeout, started = null, budgetNow = null, budgetStart = null }, now = Date.now, sleep = sleepMs) {
   const t0 = now();
-  const deadline = (Number.isFinite(started) && started <= t0 ? started : t0) + RUN_BUDGET_MIN * 60_000;
+  const bnow = budgetNow ?? now;
+  const b0 = bnow();
+  const spent = budgetNow && Number.isFinite(budgetStart) ? Math.max(0, b0 - budgetStart) : Number.isFinite(started) && started <= t0 ? t0 - started : 0;
+  const deadline = b0 - spent + RUN_BUDGET_MIN * 60_000;
   let finished = 0;
   const pending = new Set(shards.map((_, i) => i));
   const clock = alarm ? timer(() => { for (const i of pending) { try { alarm(i, shards[i]); } catch { /* (a log line never costs a result) */ } } }, ALARM_MIN * 60_000) : null;
   clock?.unref?.();
   let results;
   try {
-    results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long, deadline }, now, sleep)
+    results = await Promise.all(shards.map((shard, index) => runShard(vm, { run, index, shard, repo, master, head, tree, long, deadline }, bnow, sleep)
       .then((r) => { pending.delete(index); finished++; try { progress?.(finished, shards.length); } catch { /* (a report never costs a result) */ } return r; })));
   } finally {
     if (clock != null) clearTimeout(clock);
@@ -372,6 +457,9 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
   //  the log; only in the runs.jsonl copy, through recorded())
   const wd = results.flatMap((r, shard) => r.attempts.map((a, attempt) => (a.workerDetail ? { shard, attempt, why: a.why, detail: a.workerDetail } : null))).filter(Boolean).slice(0, 8);
   if (wd.length) Object.defineProperty(line, WORKER_DETAILS, { value: wd, enumerable: false });
+  // (the failing jobs' tails and the heartbeats of execs that died, with the machine type: runs.jsonl only, as the details)
+  const diag = results.flatMap((r, shard) => r.attempts.map((a, attempt) => (a.jobTails || a.heartbeat ? { shard, attempt, why: a.why ?? null, ...(a.type ? { type: a.type } : {}), ...(a.jobTails ? { job_tails: a.jobTails } : {}), ...(a.heartbeat ? { heartbeat: a.heartbeat } : {}) } : null))).filter(Boolean);
+  if (diag.length) Object.defineProperty(line, WORKER_DIAG, { value: diag, enumerable: false });
   return line;
 }
 // (an error's words for the log: a VmError's (code set), which are the controller's own and gcpWhy's allowlist; of any
@@ -382,7 +470,8 @@ const DETAILS = Symbol("details");
 export const detailsOf = (line) => line?.[DETAILS] ?? [];
 // (the line as runs.jsonl keeps it: with the workers' redacted details, which nothing posted ever carries)
 const WORKER_DETAILS = Symbol("worker details");
-export const recorded = (line) => (line?.[WORKER_DETAILS] ? { ...line, worker_details: line[WORKER_DETAILS] } : line);
+const WORKER_DIAG = Symbol("worker diagnostics");
+export const recorded = (line) => ({ ...line, ...(line?.[WORKER_DETAILS] ? { worker_details: line[WORKER_DETAILS] } : {}), ...(line?.[WORKER_DIAG] ? { worker_diag: line[WORKER_DIAG] } : {}) });
 
 // (8 shards (@sagebrush, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
 //  32 (the 128 spot-vCPU quota / 4): a run uses 8, two at once 16, leaving 16 for retries and a deploy's overlap)
@@ -432,6 +521,7 @@ export function parseArgs(argv) {
 export const LEDGER = "/var/lib/pretest-ctl/ledger.jsonl";
 export function makeVm(vmModule, a) {
   if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
+  // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: sec2)
   return vmModule.pretestVm({ ledger: a.ledger });
 }
 
@@ -465,7 +555,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
       } else {
         const shards = planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards, { units: true, engineBuild: true });
-        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm: shardAlarm(log, `PR ${pr}`), started: a.runStarted }, now, sleep);
+        line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm: shardAlarm(log, `PR ${pr}`), started: a.runStarted, budgetNow: a.budgetNow, budgetStart: a.budgetStart }, now, sleep);
       }
     } catch (e) {
       // (a head the service chose stays on the line even when its fetch failed, so the try counts against that head's

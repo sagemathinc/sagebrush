@@ -198,22 +198,55 @@ fn gcd_from(a: &UBig, b: &UBig, threshold: usize) -> UBig {
 const PRE_DIVISIONS: usize = 4;
 
 /// From this many bits on (the smaller operand), `xgcd` uses the half-gcd;
-/// below, dashu's Lehmer extended gcd.
-pub const XGCD_THRESHOLD_BITS: usize = 1 << 20;
+/// below, dashu's Lehmer extended gcd.  Measured (xgcd of full-width n-bit
+/// pairs, one core): the two tie at 2^17 bits (17.9 ms each), and at 2^18
+/// the half-gcd is faster (58 ms against 64).
+pub const XGCD_THRESHOLD_BITS: usize = 1 << 18;
+
+/// Where `xgcd`'s half-gcd rounds hand the reduced pair to dashu's extended
+/// gcd: half the smaller operand's bits, at most this.  Measured (one core,
+/// medians of 7): the best hand-over grows with n, 2^17 bits at n = 2^18
+/// (58.8 ms against 64.6), 2^18 at 2^19 (159 against 226), 2^19 at 2^20
+/// (391 against 803: handing over at the dispatch size, as before, left the
+/// half-gcd almost nothing to do there).  From 2^21 on the hand-over stays at
+/// 2^20, as before (2^19 measured within a few percent either way).
+const XGCD_TAIL_MAX_BITS: usize = 1 << 20;
 
 /// (g, x, y) with x a + y b = g = gcd(a, b), the cofactors those of the
 /// Euclidean algorithm (|x| <= b / 2g and |y| <= a / 2g, as dashu's
-/// gcd_ext gives them): half-gcd reductions down to XGCD_THRESHOLD_BITS,
+/// gcd_ext gives them): half-gcd reductions down to `xgcd_tail(a, b)` bits,
 /// keeping the product M of their matrices, then dashu's extended gcd on
 /// the reduced pair, mapped back through M^-1.
 pub fn xgcd(a: &UBig, b: &UBig) -> (UBig, IBig, IBig) {
-    xgcd_from(a, b, XGCD_THRESHOLD_BITS)
+    use dashu_base::ExtendedGcd;
+    if a == b {
+        // (dashu's convention, and (0, 0) without its gcd_ext, which panics)
+        return (a.clone(), IBig::ONE, IBig::ZERO);
+    }
+    if bits(a).min(bits(b)) < XGCD_THRESHOLD_BITS {
+        // (below the dispatch size, dashu's Lehmer as the facade would)
+        return a.gcd_ext(b);
+    }
+    xgcd_from(a, b, xgcd_tail(a, b))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The hand-over `xgcd_from` last received, or None (dashu's path).
+    static XGCD_TAIL_USED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// The hand-over size of `xgcd` (see XGCD_TAIL_MAX_BITS).
+fn xgcd_tail(a: &UBig, b: &UBig) -> usize {
+    XGCD_TAIL_MAX_BITS.min(bits(a).min(bits(b)) / 2).max(1)
 }
 
 /// `xgcd` with half-gcd reductions while the smaller operand has
 /// `threshold` bits or more (tests use small thresholds).
 fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     use dashu_base::ExtendedGcd;
+    #[cfg(test)]
+    XGCD_TAIL_USED.with(|c| c.set(Some(threshold)));
     if a < b {
         let (g, y, x) = xgcd_from(b, a, threshold);
         return (g, x, y);
@@ -315,6 +348,80 @@ thread_local! {
     /// the product check but refused (the pair took the half-gcd).
     static CF_ANSWERED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static CF_REFUSED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+
+}
+
+/// Whether a Q = b P exactly, P and Q small (a few words).  One-word P and
+/// Q: both products formed word by word from the bottom in one pass, nothing
+/// allocated, refused at the first word that differs.  Longer P or Q: the
+/// first STREAM_PREFIX columns are compared the same way (a candidate that
+/// isn't the ratio differs there), and the allocated products decide the
+/// rest, as their linear multiplication is faster than column sums.  The
+/// columns below the first nonzero one of either product (the operands'
+/// trailing zero words) are skipped after a scan.
+fn proportional(a: &UBig, b: &UBig, p: &UBig, q: &UBig) -> bool {
+    match stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), STREAM_PREFIX) {
+        Some(eq) => eq,
+        None => a * q == b * p,
+    }
+}
+
+/// Columns of a multiword check streamed before the products decide.
+const STREAM_PREFIX: usize = 4;
+
+/// x q = y p for little-endian words of either width (dashu's words), in
+/// one pass of column sums; for multiword q or p, None (undecided) after
+/// `limit` columns that agree.
+// (out of line: inlined into common_factor it slowed unrelated paths by
+// up to 5% through code layout, measured)
+#[inline(never)]
+fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W], limit: usize) -> Option<bool> {
+    let bw = 8 * std::mem::size_of::<W>() as u32;
+    let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 };
+    let tz = |v: &[W]| v.iter().position(|&w| w.into() != 0).unwrap_or(v.len());
+    if let ([q0], [p0]) = (q, p) {
+        // one-word P and Q (most ratios): a word times a word plus a carry
+        // fits in 128 bits
+        let (q0, p0) = ((*q0).into() as u128, (*p0).into() as u128);
+        let word = |v: &[W], i: usize| v.get(i).map_or(0, |&w| w.into()) as u128;
+        let (mut ca, mut cb) = (0u128, 0u128);
+        for i in tz(x).min(tz(y))..x.len().max(y.len()) {
+            let (ta, tb) = (word(x, i) * q0 + ca, word(y, i) * p0 + cb);
+            if ta & mask != tb & mask {
+                return Some(false);
+            }
+            (ca, cb) = (ta >> bw, tb >> bw);
+        }
+        return Some(ca == cb);
+    }
+    // (column k of x q has terms x[k - j] q[j] with k - j >= tz(x), j >= tz(q))
+    let s = (tz(x) + tz(q)).min(tz(y) + tz(p));
+    let n = (x.len() + q.len()).max(y.len() + p.len());
+    // column k's sum with the carry in: (hi : lo), and the digit and carry out
+    let col = |v: &[W], m: &[W], k: usize, carry: u128| -> (u64, u128) {
+        let (mut lo, mut hi) = (carry, 0u128);
+        let jlo = (k + 1).saturating_sub(v.len());
+        for j in jlo..m.len().min(k + 1) {
+            let t = v[k - j].into() as u128 * m[j].into() as u128;
+            let (sum, o) = lo.overflowing_add(t);
+            lo = sum;
+            hi += o as u128;
+        }
+        ((lo & mask) as u64, (lo >> bw) | (hi << (128 - bw)))
+    };
+    let (mut ca, mut cb) = (0u128, 0u128);
+    for k in s..=n {
+        if k - s == limit {
+            return None;
+        }
+        let (da, na) = col(x, q, k, ca);
+        let (db, nb) = col(y, p, k, cb);
+        if da != db {
+            return Some(false);
+        }
+        (ca, cb) = (na, nb);
+    }
+    Some(ca == cb)
 }
 
 /// The extended gcd of a > b when a = P g and b = Q g with P and Q small
@@ -347,14 +454,15 @@ fn common_factor(a: &UBig, b: &UBig) -> Option<(UBig, IBig, IBig)> {
             return None;
         }
         if bits(&r2) <= w + 8 {
-            if a * &q2 != b * &p2 {
+            if !proportional(a, b, &p2, &q2) {
                 #[cfg(test)]
                 CF_REFUSED.with(|c| c.set(c.get() + 1));
                 return None;
             }
             #[cfg(test)]
             CF_ANSWERED.with(|c| c.set(c.get() + 1));
-            let g = a / &p2;
+            // (g is b when Q = 1: an exact multiple, no division)
+            let g = if q2 == UBig::ONE { b.clone() } else if p2 == UBig::ONE { a.clone() } else { a / &p2 };
             // (a pending stop ends the call here, as the half-gcd's rounds
             // would have; the products and division above are linear)
             crate::check_interrupt();
@@ -618,5 +726,129 @@ mod tests {
         check(&(&g * UBig::from(89u8)), &(&g * UBig::from(55u8)), "89g, 55g");
         assert_eq!(xgcd_from(&(&g * UBig::from(89u8)), &(&g * UBig::from(55u8)), 130), (g.clone(), IBig::from(-21), IBig::from(34)));
         assert_eq!(xgcd_from(&(&g * UBig::from(5u8)), &(&g * UBig::from(2u8)), 130), (g.clone(), IBig::ONE, IBig::from(-2)));
+    }
+
+    /// `proportional` decides a Q = b P exactly, against the products:
+    /// proportional pairs (P g, Q g) with powers of two on P, Q and g (long
+    /// zero runs), near misses (one word off, at the bottom, in the middle,
+    /// at the top, and a carry out of the top), and the review's pairs: the
+    /// 64-bit quotient gap and the 1,023-bit tight ratio, refused, and
+    /// (2 g, g) with g a power of two, accepted.
+    #[test]
+    fn proportional_decides_the_products_exactly() {
+        let mut seed = 0x7072_6f70_6f72_7431u64;
+        let check = |a: &UBig, b: &UBig, p: &UBig, q: &UBig, what: &str| {
+            let want = a * q == b * p;
+            assert_eq!(proportional(a, b, p, q), want, "{what}: bits {} {} {} {}", a.bit_len(), b.bit_len(), p.bit_len(), q.bit_len());
+            // the column sums alone, to the end
+            assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(want), "{what}: streamed");
+        };
+        for round in 0..400 {
+            // (a quarter with one-word P and Q, the short path)
+            let bits = 1 + (seed % if round % 4 == 0 { 64 } else { 340 }) as usize;
+            let mut p = rand_ubig(bits, &mut seed) | UBig::ONE;
+            let mut q = rand_ubig(bits.max(2) - 1, &mut seed) | UBig::ONE;
+            let g = rand_ubig(1 + (seed % 4000) as usize, &mut seed) | UBig::ONE;
+            let (sp, sq, sg) = ((seed % 70) as usize, (seed / 70 % 70) as usize, (seed / 4900 % 3000) as usize);
+            if round % 4 != 0 {
+                p <<= sp;
+                q <<= sq;
+            }
+            let g = g << sg;
+            let (a, b) = (&g * &p, &g * &q);
+            assert!(proportional(&a, &b, &p, &q), "proportional, shifts {sp} {sq} {sg}");
+            assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(true), "streamed, shifts {sp} {sq} {sg}");
+            // near misses: a word off at the bottom, the middle, the top
+            let n = a.bit_len();
+            for e in [0usize, n / 2, n.saturating_sub(1), n + 3] {
+                check(&(&a ^ (UBig::ONE << e)), &b, &p, &q, "flipped bit");
+            }
+            check(&a, &b, &(&p + UBig::ONE), &q, "P + 1");
+            check(&a, &b, &p, &(&q << 1), "2 Q");
+        }
+        let n = 5000usize;
+        let b = UBig::ONE << n;
+        let qq = (UBig::ONE << 64usize) + UBig::ONE;
+        let a = &qq * &b + (UBig::ONE << (n - 1500));
+        assert!(!proportional(&a, &b, &qq, &UBig::ONE), "the gap pair");
+        // refused within the streamed prefix, before any product
+        assert_eq!(stream_eq(a.as_words(), UBig::ONE.as_words(), b.as_words(), qq.as_words(), STREAM_PREFIX), Some(false), "the gap pair, prefix");
+        let g = (UBig::ONE << 4000usize) - UBig::ONE;
+        let q = (UBig::ONE << 1023usize) - UBig::ONE;
+        let p = &q + UBig::from(2u8);
+        assert!(!proportional(&(&p * &g), &(&q * &g), &UBig::ONE, &UBig::ONE), "the tight pair");
+        let g = UBig::ONE << 70_000usize;
+        assert!(proportional(&(&g * UBig::from(2u8)), &g, &UBig::from(2u8), &UBig::ONE), "(2g, g)");
+        // and through xgcd: exact multiples answer with b itself
+        use dashu_base::ExtendedGcd;
+        for (pa, pb) in [(2u8, 1u8), (3, 1), (89, 55)] {
+            let (x, y) = (&g * UBig::from(pa), &g * UBig::from(pb));
+            assert_eq!(xgcd_from(&x, &y, 130), (&x).gcd_ext(&y), "{pa} g, {pb} g");
+        }
+    }
+
+    /// `normalize` keeps the determinant's sign through each of its arms
+    /// alone and together: the first coordinate negative (its column
+    /// negated), the second negative, and the swap; from [[1, 6], [1, 5]]
+    /// (determinant -1).
+    #[test]
+    fn normalize_keeps_the_determinant_sign_in_every_arm() {
+        let det = |m: &Mat| { let [a, b, c, d] = &m.m; a * d - b * c };
+        let i = IBig::from;
+        for (x, y, what) in [(-4, 3, "first negative"), (4, -3, "second negative"), (3, 4, "swap"), (-4, -3, "both negative"), (-3, 4, "first negative, swap"), (3, -4, "second negative, swap"), (-3, -4, "both negative, swap"), (4, 3, "none")] {
+            let mut m = Mat { m: [i(1), i(6), i(1), i(5)], neg: true };
+            let (p, q) = m.normalize(i(x), i(y));
+            assert!(p >= q, "{what}");
+            assert_eq!(det(&m), if m.neg { IBig::NEG_ONE } else { IBig::ONE }, "{what}");
+        }
+    }
+
+    /// The hand-over: half the smaller operand, at most 2^20 bits; and the
+    /// dispatch at 2^18 bits hands over at 2^17.
+    #[test]
+    fn xgcd_hands_over_at_half_the_size_up_to_2_20() {
+        let p = |e: usize| UBig::ONE << e;
+        assert_eq!(xgcd_tail(&p(XGCD_THRESHOLD_BITS), &p(XGCD_THRESHOLD_BITS)), 1 << 17);
+        assert_eq!(xgcd_tail(&p(1 << 19), &p(1 << 20)), 1 << 18);
+        assert_eq!(xgcd_tail(&p(1 << 20), &p(1 << 22)), 1 << 19);
+        assert_eq!(xgcd_tail(&p(1 << 22), &p(1 << 21)), 1 << 20);
+        assert_eq!(xgcd_tail(&p(1 << 26), &p(1 << 26)), XGCD_TAIL_MAX_BITS);
+    }
+
+    /// `xgcd` itself takes these paths: below the dispatch size dashu's
+    /// Lehmer (no half-gcd rounds), and from it the half-gcd handing over at
+    /// `xgcd_tail` (half the size at 2^18 bits, 2^19 at 2^20); answers
+    /// dashu's in each case.
+    #[test]
+    fn xgcd_dispatches_and_hands_over_as_measured() {
+        use dashu_base::ExtendedGcd;
+        let mut seed = 0x6469_7370_6174_6368u64;
+        let used = |a: &UBig, b: &UBig| -> Option<usize> {
+            XGCD_TAIL_USED.with(|c| c.set(None));
+            assert_eq!(xgcd(a, b), a.gcd_ext(b), "bits {} {}", a.bit_len(), b.bit_len());
+            XGCD_TAIL_USED.with(|c| c.get())
+        };
+        // below: 8,192 bits, and one bit short of the dispatch size
+        let (a, b) = (rand_ubig(8192, &mut seed), rand_ubig(8190, &mut seed));
+        assert_eq!(used(&a, &b), None, "8,192 bits took the half-gcd");
+        let top = |n: usize, seed: &mut u64| rand_ubig(n, seed) | (UBig::ONE << (n - 1));
+        let (a, b) = (top(XGCD_THRESHOLD_BITS, &mut seed), top(XGCD_THRESHOLD_BITS - 1, &mut seed));
+        assert_eq!(used(&a, &b), None, "one bit short took the half-gcd");
+        // at the dispatch size (a common factor, answered quickly): half
+        let g = top(XGCD_THRESHOLD_BITS, &mut seed);
+        let (a, b) = (&g * UBig::from(5u8), &g * UBig::from(2u8));
+        assert_eq!(used(&a, &b), Some(XGCD_THRESHOLD_BITS / 2), "the hand-over at the dispatch size");
+        // the smaller operand at exactly the dispatch size takes the half-gcd
+        let g = top(XGCD_THRESHOLD_BITS - 1, &mut seed);
+        let (a, b) = (&g * UBig::from(5u8), &g * UBig::from(2u8));
+        assert_eq!(b.bit_len(), XGCD_THRESHOLD_BITS);
+        assert_eq!(used(&a, &b), Some(XGCD_THRESHOLD_BITS / 2), "exactly the dispatch size");
+        // zeros and equal operands: dashu's convention, no panic
+        XGCD_TAIL_USED.with(|c| c.set(None));
+        assert_eq!(xgcd(&UBig::ZERO, &UBig::ZERO), (UBig::ZERO, IBig::ONE, IBig::ZERO));
+        let x = top(XGCD_THRESHOLD_BITS + 5, &mut seed);
+        assert_eq!(xgcd(&x, &UBig::ZERO), (&x).gcd_ext(&UBig::ZERO));
+        assert_eq!(xgcd(&UBig::ZERO, &x), (&UBig::ZERO).gcd_ext(&x));
+        assert_eq!(xgcd(&x, &x), (x.clone(), IBig::ONE, IBig::ZERO));
     }
 }

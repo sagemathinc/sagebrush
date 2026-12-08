@@ -52,6 +52,9 @@ const PARTS = {
   matplotlib: () => section("matplotlib"),
   seaborn: () => section("seaborn"),
   plotly: () => plotlyNotice(root),
+  // (the Files panel's PDF preview, web/vendor/pdfjs: its NOTICE.md section and the package's own license text)
+  // (and its data's licenses: the CMaps', and the JPEG 2000 and JBIG2 decoders' with PDF.js's for their builds)
+  pdfjs: () => section("PDF.js") + "\n\n" + ["LICENSE", "cmaps/LICENSE", "wasm/LICENSE_OPENJPEG", "wasm/LICENSE_PDFJS_OPENJPEG", "wasm/LICENSE_JBIG2", "wasm/LICENSE_PDFJS_JBIG2"].map((f) => (f === "LICENSE" ? "" : `--- ${f} ---\n\n`) + readFileSync(join(root, "web/vendor/pdfjs", f), "utf8").replace(/\r\n/g, "\n").trim()).join("\n\n"),
   dragon4: () => section("Dragon4"),
   dejavu: () => section("DejaVu Sans"),
   arm: () => section("Arm Optimized Routines"),
@@ -79,7 +82,7 @@ const PACKAGES = [
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], parts: ["cpython", "expat", "numpy", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();

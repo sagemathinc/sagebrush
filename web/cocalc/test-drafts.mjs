@@ -132,11 +132,27 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   // (with a store that checks and writes in one transaction, putIf, as idbKv: the guard read there, never apart)
   const { d, kv } = setup();
   let guarded = 0;
-  kv.putIf = async (g, k, v) => { guarded++; if (!kv.m.has(g)) return false; kv.m.set(k, structuredClone(v)); return true; };
+  kv.putIf = async (g, k, v) => { guarded++; const m = kv.m.get(g); if (!m || m.out !== undefined) return false; kv.m.set(k, structuredClone(v)); return true; };
   await d.writeDraft({ cells: [] }, "s", 1);
   await d.endSession();
   const after = await d.writeDraft({ cells: [] }, "s", 2).then(() => "kept", (e) => e.code);
   ok(guarded === 2 && after === "SIGNED_OUT" && (await kv.get(d.key)).editGen === 1, "putIf: each write checks the marker in its own transaction");
+}
+
+// #6318: sign-out leaves its record in the marker; a notebook opening in another tab whose session began before it
+// never writes the marker back (checked in the write's own transaction), so its drafts stay refused
+{
+  const { d, kv } = setup();
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t2", now: () => 50 });
+  await other.endSession(); // (signed out at 50, by another tab)
+  ok(kv.m.get(SESSION_MARKER)?.out === 50, "sign-out leaves its record in the marker ({out})");
+  const began = await d.startSession(40); // (a session begun at 40, before the sign-out: opening as it happens)
+  ok(began === false && kv.m.get(SESSION_MARKER).out === 50 && (await code(d.writeDraft({ cells: [] }, "s", 1))) === "SIGNED_OUT", "a notebook opening whose session began before the sign-out: the marker not written back, its draft refused");
+  ok((await d.startSession(50)) === false, "…one begun at the sign-out's own moment too");
+  ok((await d.startSession(60)) === true && (await code(d.writeDraft({ cells: [] }, "s", 2))) === "kept", "a session begun after it (signed in again): drafts kept");
+  await other.endSession();
+  ok((await d.startSession()) === true && (await code(d.writeDraft({ cells: [] }, "s", 3))) === "kept", "no `since` (a refused sign-out putting its marker back): written as it is");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);
