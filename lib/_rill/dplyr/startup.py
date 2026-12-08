@@ -1,4 +1,4 @@
-"""The texts library(dplyr) and library(tidyverse) write to stderr, from what is attached (packages.py calls these
+"""The texts library(dplyr) and library(tidyverse) write to stderr, from what is attached (library.py calls these
 once the package is attached).
 
 dplyr 1.2.1 on R 4.5.3 (recorded as a black box): a blank line, "Attaching package: ‘dplyr’", a blank line, then
