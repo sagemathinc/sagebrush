@@ -184,6 +184,23 @@ try {
     git(["checkout", "-q", sha, "--", "core-api-surface.json", "src/pkgset.ts"]);
     git(["commit", "-q", "-am", "back to level 7"]);
     ok(masterSync(git, "mainline") === false && prProblems(git, "mainline").some((x) => /not a stamp/.test(x)), "--pr-check: a rollback bringing no master history fails, though its files are master's at the merge base");
+    // (Codex #6215 final round, 1: the track stamped a level of its own, then merges new master history whose files are
+    //  master's: taking them would roll the track's record back, so no sync)
+    git(["checkout", "-q", "-f", "-B", "owntrack", sha]);
+    level8();
+    git(["commit", "-q", "-am", "the track stamps level 8 itself"]);
+    git(["checkout", "-q", "-f", "-B", "master2", sha]);
+    writeFileSync(join(repo, "other.txt"), "m2\n");
+    git(["commit", "-q", "-am", "master moves on at level 7"]);
+    git(["checkout", "-q", "-f", "-B", "owntrack-sync", "owntrack"]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "master2"]);
+    git(["checkout", "-q", "master2", "--", "core-api-surface.json", "src/pkgset.ts"]);
+    git(["commit", "-q", "--amend", "--no-edit", "-a"]);
+    ok(masterSync(git, "master2") === false && prProblems(git, "master2").length > 0, "--pr-check: a sync that takes master's files over the track's own stamp fails");
+    // (Codex #6215 final round, 2: HEAD is master itself, a push to master with a stamp: never a sync, so --verify-stamp
+    //  recomputes it)
+    git(["checkout", "-q", "-f", "mainline"]);
+    ok(masterSync(git, "mainline") === false, "masterSync: HEAD in master's own history is never a sync");
     git(["checkout", "-q", "-f", "master"]);
     reset();
   }

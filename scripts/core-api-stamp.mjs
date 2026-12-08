@@ -60,9 +60,10 @@ const blobOf = (git) => (rev, f) => {
 };
 
 // Whether HEAD only carries master's own Core API record into a track: a master sync (rlead's case, #6198, Dec 8 2026).
-// True only when HEAD brings new master history (its merge base with master is a strict descendant of its first
-// parent's) and both files, the whole of src/pkgset.ts with core-api-surface.json, are byte-identical to master's at
-// HEAD's merge base.  So a rollback that brings nothing new from master (Codex #6215 r1, 2) and a pkgset.ts change
+// True only when HEAD isn't itself in master's history, brings new master history (its merge base with master is a
+// strict descendant of its first parent's), both files, the whole of src/pkgset.ts with core-api-surface.json, are
+// byte-identical to master's at HEAD's merge base, and the first parent's two files were master's at its own merge base
+// (the track never recorded levels of its own).  So a rollback that brings nothing new from master (Codex #6215 r1, 2) and a pkgset.ts change
 // beyond master's, CORE_API's major included (3), are no sync.  A missing master ref or an unreadable merge base (a
 // shallow checkout) is no sync: fail closed.  (masterRef: "origin/master" in CI)
 export function masterSync(git, masterRef = "origin/master") {
@@ -76,12 +77,19 @@ export function masterSync(git, masterRef = "origin/master") {
   };
   const head = mb("HEAD"), base = mb("HEAD^1");
   if (!head || !base || head === base) return false;
+  // (HEAD already in master's history, a push to master: its stamp is master's own and is recomputed, never a sync;
+  //  Codex #6215 final round, 2)
+  let self = null;
+  try { self = git(["rev-parse", "HEAD"]); } catch { return false; }
+  if (head === self) return false;
   try {
     git(["merge-base", "--is-ancestor", base, head]);
   } catch {
     return false;
   }
-  return FILES.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f));
+  // (the first parent carried only master's record too, its files master's at its own merge base: a track that
+  //  recorded levels of its own is never rolled back to master's by a sync; Codex #6215 final round, 1)
+  return FILES.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f) && blob(base, f) === blob("HEAD^1", f));
 }
 
 // A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than
