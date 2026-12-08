@@ -440,8 +440,9 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
 // ------------------------------------------------------------------ the worker thread
 
 // The note before an @interact's run at its defaults (lib/_interact.py's spec:
-// {name, controls: [{kind, name, label, value, labels?, options?, ints?}]}), its
-// values as Python writes them; ipywidgets' own controls (widgets_changed) keep their values.
+// {name, controls: [{kind, name, label, value, labels?, options?, ints?, exact?}]}), its
+// values as Python writes them (an integer past a float's 53 bits by its exact digits); ipywidgets' own controls
+// (widgets_changed) keep their values.
 export function interactNote(spec: any): string {
   const q = (s: string) => "'" + s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n") + "'";
   const num = (x: any, ints: boolean) => (ints ? String(Math.round(+x)) : String(+(+x).toPrecision(6)));
@@ -449,7 +450,10 @@ export function interactNote(spec: any): string {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);
     if (c.kind === "selector" && Array.isArray(c.options)) return q(String(c.options[v] ?? v));
+    const digits = (x: any) => typeof x === "string" && /^-?\d{1,4300}$/.test(x);
+    if (c.kind === "slider" && digits(c.exact)) return c.exact;
     if (c.kind === "slider") return num(v, !!c.ints);
+    if (c.kind === "range" && Array.isArray(c.exact) && c.exact.length === 2 && c.exact.every(digits)) return `(${c.exact[0]}, ${c.exact[1]})`;
     if (c.kind === "range" && Array.isArray(v)) return `(${num(v[0], !!c.ints)}, ${num(v[1], !!c.ints)})`;
     if (c.kind === "button" || c.kind === "text") return null;
     if (typeof v === "boolean") return v ? "True" : "False";

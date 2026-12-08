@@ -185,6 +185,13 @@ r, m = run(kc, "@interact\ndef neg(b=slider(-10, 10, 1, -2.6)):\n    print(b)")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
 check("@interact: a negative integer slider default truncated toward zero", r["status"] == "ok" and out ==
       "[The Sagebrush kernel can't show interact controls in Jupyter yet, so neg ran once with its default values: b=-2]\n-2\n", (r["status"], out))
+# (an integer slider's default past a float's 53 bits: the note says the value the function gets, not its float;
+# a range slider's pair too)
+r, m = run(kc, "@interact\ndef big(b=slider(9007199254740990, 9007199254741000, 1, 9007199254740993), r=range_slider(0, 2^60, 1, (2^53 + 1, 2^60 - 1))):\n    print(b, r)")
+out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")
+check("@interact: an integer default past 2^53 shown exactly", r["status"] == "ok" and out ==
+      "[The Sagebrush kernel can't show interact controls in Jupyter yet, so big ran once with its default values: "
+      "b=9007199254740993, r=(9007199254740993, 1152921504606846975)]\n9007199254740993 (9007199254740993, 1152921504606846975)\n", (r["status"], out))
 # (past 12 values, the rest counted; a button there is not one of them)
 r, m = run(kc, "from _interact import button\ninteract(lambda **kw: None, **{**{'c%d' % i: True for i in range(12)}, 'go': button('Go'), 'c12': True})")
 out = "".join(c["text"] for c in of(m, "stream") if c["name"] == "stdout")

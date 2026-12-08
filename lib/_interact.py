@@ -73,6 +73,21 @@ class Control:
         return self.convert(self.spec()["value"])
 
 
+def _wide(n):
+    """Whether the integer n is past what a float holds exactly (its float differs, or there is none).
+
+    EXAMPLES::
+
+        sage: from _interact import _wide  # sagebrush only
+        sage: _wide(2^53), _wide(2^53 + 1), _wide(10^400)  # sagebrush only
+        (False, True, True)
+    """
+    try:
+        return float(n) != n
+    except OverflowError:
+        return True
+
+
 class _Slider(Control):
     """A slider as ipywidgets' IntSlider, FloatSlider or SelectionSlider
     (the base of Sage's slider).
@@ -684,6 +699,13 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         s = c.spec()
         s["name"] = name
         s["label"] = c.label if c.label is not None else name
+        # (an integer slider's default past a float's 53 bits: its exact digits too, as the function gets it, for the
+        # Jupyter kernel's note; the page's numbers stay floats)
+        if s.get("ints"):
+            v = c._initial()
+            vs = v if isinstance(v, tuple) else (v,)
+            if all(isinstance(x, int) for x in vs) and any(_wide(x) for x in vs):
+                s["exact"] = [str(int(x)) for x in vs] if isinstance(v, tuple) else str(int(v))
         spec["controls"].append(s)
     # without a host that draws controls (CPython), run once with the
     # defaults, as Sage does on the command line
