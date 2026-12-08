@@ -2108,10 +2108,17 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   };
   // (Rename…: the title, renamed where it is, in Edit)
   $("rename").onclick = () => { if (!editor.on) editBtn.click(); $("title").click(); };
-  // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys, as on the notebook page)
+  // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys, as on the notebook page; idle while a dialog
+  //  or a panel is open over the board (Help, Account, Open…, Sync and storage…), whose menu the File menu isn't:
+  //  the browser's own Open not run either, blocked as the key comes in, before the dialog's own keys see it)
+  //  (a key typed into a field is the field's: AltGr, Ctrl+Alt to the browser, types letters, ń among them, and a
+  //  field takes Ctrl+O as it would anywhere)
+  const overBoard = () => !!document.querySelector("dialog[open], .sbfopen, .sbfprev");
+  const typed = (e: KeyboardEvent) => e.getModifierState?.("AltGraph") || (e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"));
+  on(window, "keydown", (e: KeyboardEvent) => { if (fileMenuKey(e) && overBoard() && !typed(e)) e.preventDefault(); }, true);
   on(window, "keydown", (e: KeyboardEvent) => {
     const it = fileMenuKey(e);
-    if (!it) return;
+    if (!it || overBoard()) return;
     const b = $("filemenu").querySelector<HTMLButtonElement>(`[data-item="${it}"]`);
     if (!b || b.disabled) return;
     e.preventDefault();
