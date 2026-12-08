@@ -141,6 +141,10 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const q = boardSvg({ images: { tile: { w: 300, h: 300, src: png } }, nodes: [{ id: "pic", shape: "circle", w: 300, image: "tile" }, { id: "code", shape: "stadium", w: 240, h: 75, detail: "```\na\nb\nc\n```" }] });
   const qclips = [...q.svg.matchAll(/<clipPath id="c\d+">(.*?)<\/clipPath>/g)].map((m) => rx(m[1]));
   check(qclips[0] === "8" && !q.overflow.includes("code"), "a picture alone keeps the 8 px clip; a detail of code that fits isn't said to be cut: " + JSON.stringify({ qclips, overflow: q.overflow }));
+  // (a circle's code block with a line of wide (CJK) characters reaching its round ends: said to be cut, a code
+  //  line counting the whole text width)
+  const cjk = boardSvg({ nodes: [{ id: "cjk", shape: "circle", w: 140, h: 140, text: "```\nfirst\n2\n3\n4\n5\n日本語の表示例文\n```" }] });
+  check(cjk.overflow.includes("cjk"), "a circle's code with a wide-character line past its round ends: said to be cut: " + cjk.overflow.join(", "));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------

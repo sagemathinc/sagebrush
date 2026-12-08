@@ -471,7 +471,7 @@ function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
   return t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) > it.w - 2 * sp - 2 + 0.5) || (it.kind === "note" && isRound(it.shape) && !onlyImage(it) && roundCut(it, c, sp));
 }
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
-//  shorter side (board.css's 999px): each text or code line its own width, a picture the whole text width)
+//  shorter side (board.css's 999px): each text line its own width, a picture or a code line the whole text width)
 function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
   const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
   const out = (half: number, y0: number, y1: number) => {
@@ -483,8 +483,9 @@ function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolea
   if (c.pic) { if (out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
   for (const l of c.ls) {
     at += l.gap;
-    // (a code line's text is centered as any line's, its box's shading behind it: its glyphs' width counts)
-    if (out(l.pic ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+    // (a code line counts the whole text width, its box's shading's: its glyphs' own width, measured with a fixed
+    //  width a character, can fall short of the drawn line (a CJK character takes two))
+    if (out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
     at += l.lh;
   }
   return false;
