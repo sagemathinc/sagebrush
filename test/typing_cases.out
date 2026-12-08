@@ -96,3 +96,8 @@ int | None | str int | str | None True
 'list[Unknown] | Missing' -> ForwardRef("list[ForwardRef('Unknown')] | Missing")
 {'a': "ForwardRef('Missing | None'", 'b': "ForwardRef('int | Missing'", 'c': "ForwardRef('Missing[int]'", 'd': "ForwardRef('Missing.x'", 'e': "list[ForwardRef('Missing2'", 'h': "dict[str, ForwardRef('M3 | int'"}
 True None
+True True
+None (1,)
+None X
+list[int] dict[int, int]
+[None, None, None] ['__main__', '__main__', '__main__']

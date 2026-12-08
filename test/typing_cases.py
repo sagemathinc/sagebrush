@@ -308,3 +308,18 @@ def fsr(a: Missing | None, b: int | Missing, c: Missing[int], d: Missing.x, e: l
 r = annotationlib.get_annotations(fsr, format=Format.FORWARDREF)
 print({k: (repr(v).split(', owner=')[0] if not isinstance(v, type) else v) for k, v in r.items()})
 print(r['h'].__args__[1].__owner__ is fsr, getattr(r['a'], '__stringifier_dict__', None))
+
+# ---- final round of review: pickling the union class and typing.Union; an explicit __type_params__ of None; a
+# ParamSpec's bound (None, or a string kept); substitution by a tuple subclass with its own __iter__ (its items, not the
+# iterator's); a TypeVar's __module__ made under exec with no __name__ (None), and in a module
+import pickle
+import types
+print(pickle.loads(pickle.dumps(types.UnionType)) is types.UnionType, pickle.loads(pickle.dumps(typing.Union)) is typing.Union)
+print(type("C", (), {"__type_params__": None}).__type_params__, type("C", (), {"__type_params__": (1,)}).__type_params__)
+print(typing.ParamSpec("P").__bound__, typing.ParamSpec("Q", bound="X").__bound__)
+T9 = typing.TypeVar("T9")
+S9 = type("S9", (tuple,), {"__iter__": lambda self: iter((str,))})
+print(list[T9][S9((int,))], dict[T9, int][S9((int,))])
+ns9 = {}
+exec("from typing import TypeVar, ParamSpec, TypeVarTuple\nT = TypeVar('T')\nP = ParamSpec('P')\nV = TypeVarTuple('V')", ns9)
+print([ns9[k].__module__ for k in ("T", "P", "V")], [x.__module__ for x in (typing.TypeVar("A"), typing.ParamSpec("B"), typing.TypeVarTuple("C"))])
