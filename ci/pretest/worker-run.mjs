@@ -68,7 +68,8 @@ function keywordEnds(k) {
 }
 const kvValue = (m, pre, k, rest) => {
   const head = m.slice(0, m.length - rest.length);
-  if (/^[A-Za-z][A-Za-z0-9+.-]*$/.test(k) && rest.startsWith("//")) return m;
+  // (a URL's scheme isn't a key, but what follows it is still read: token://x password: y)
+  if (/^[A-Za-z][A-Za-z0-9+.-]*$/.test(k) && rest.startsWith("//")) return head + rest.replace(KV, kvValue);
   if (EXCEPTION.test(k) || !keywordEnds(k)) return head + rest.replace(KV, kvValue);
   return `${pre}${k}: [redacted]`;
 };

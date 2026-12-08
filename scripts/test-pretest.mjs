@@ -524,7 +524,9 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
       ["a key: value before U+2028", "password: demo-LEAK\u2028continued", "demo-LEAK"], ["PRIVATE KEY before U+2029", "PRIVATE KEY demo-LEAK\u2029continued", "demo-LEAK"],
       ["a camelCase key", "apiKeyValue: demo-LEAK", "demo-LEAK"], ["a plural key", "passwords: demo-LEAK", "demo-LEAK"],
       // (TESTS on #6379: a quoted key and value in an exception's message)
-      ["a quoted key in an exception's message", 'KeyError: "password": "sec-LEAK"', "sec-LEAK"]];
+      ["a quoted key in an exception's message", 'KeyError: "password": "sec-LEAK"', "sec-LEAK"],
+      // (sec2 on #6379 round 3: a key after a URL whose scheme looks like a key)
+      ["a key after token://", "token://x password: hunter2-LEAK", "hunter2-LEAK"], ["a key after keyvault://", "keyvault://v secret: s3cr3t-LEAK", "s3cr3t-LEAK"]];
     // (each form on its own, so a leak is named by its own row)
     for (const [what, line, leak] of gaps) {
       const tail = W.boundTail([line, "the last line"]);
@@ -535,7 +537,7 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("KeyError: 'monkey'") === "KeyError: 'monkey'" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay (KeyError: 3, KeyError: 'monkey')");
     ok(W.redactLine('"KeyError": "abc"') === '"KeyError": "[redacted]"', "... but a quoted key, as in JSON, is a key whatever its name");
     // (Codex on #6379, round 1: a keyword inside a word is no key: master kept these, and so does this)
-    for (const l of ["keyboard: disconnected", "KEYBOARD: us", "tokenizer: loaded", "url: https://h/key://x", "key://x"]) ok(W.redactLine(l) === l, `"${l}" stays as it is (${W.redactLine(l)})`);
+    for (const l of ["keyboard: disconnected", "KEYBOARD: us", "tokenizer: loaded", "url: https://h/key://x", "key://x", "git+ssh://host/key"]) ok(W.redactLine(l) === l, `"${l}" stays as it is (${W.redactLine(l)})`);
     // (sec2 on #6379: a line of thousands of keys through boundTail and redact() doesn't throw (the recursion's depth))
     for (const k of ["keyError:", "keyboard:", "KeyError: "]) {
       let thrown = "";
