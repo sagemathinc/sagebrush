@@ -368,7 +368,8 @@ export function builtinName(b: any, k: string, G?: any): any {
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
     // globals these are: its stringifier_dict's __missing__; a compiled one's own code asks for it itself, R.fwdMiss)
     const fake = Ty.annotateState.fake;
-    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && Ty.annotateState.ownFrame(fake.fn))
+    // (where the stack can't tell whose frame this is, any function of these globals, as before)
+    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && Ty.annotateState.ownFrame(fake.fn) !== false)
       return callObj(getattr(fake.dict, "__missing__"), [k]);
     raise(T.NameError, `name '${k}' is not defined`);
   }

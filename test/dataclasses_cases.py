@@ -543,3 +543,32 @@ def hook_calls_helper(fmt):
     return {"x": h, "y": AlsoMissing}
 rh = call_annotate_function(hook_calls_helper, Format.FORWARDREF)
 print("b3", rh["x"], rh["y"].__forward_arg__)
+# ... and the functions, lambdas and comprehensions made inside the hook, which take its fake globals, as CPython's
+for body in ("    def inner():\n        return len\n    return {'a': inner(), 'b': len}\n",
+             "    return {'a': (lambda: abs)(), 'b': len}\n",
+             "    return {'a': [len for _ in (1,)][0], 'b': len}\n"):
+    gn = {"__builtins__": {"NotImplementedError": NotImplementedError}}
+    exec("def hook(format):\n    if format > 2: raise NotImplementedError\n" + body, gn)
+    rn = call_annotate_function(gn["hook"], Format.FORWARDREF)
+    print("b3", {k: v.__forward_arg__ for k, v in rn.items()}, call_annotate_function(gn["hook"], Format.STRING))
+# comprehensions (list, set, dict) in the hook; a lambda hook and a renamed one; a helper sharing the hook's name
+def comp_hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    return {'x': [Missing for _ in (0,)][0], 'y': {Missing2 for _ in (0,)}, 'z': {k: Missing3 for k in (0,)}}
+rc = call_annotate_function(comp_hook, Format.FORWARDREF)
+print("b4", rc['x'].__forward_arg__, [v.__forward_arg__ for v in rc['y']], rc['z'][0].__forward_arg__, call_annotate_function(comp_hook, Format.STRING))
+def decline():
+    raise NotImplementedError
+lam_hook = lambda fmt: decline() if fmt > 2 else {'x': Missing}
+print("b4", call_annotate_function(lam_hook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(lam_hook, Format.STRING))
+def renamed_hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    return {'x': Missing}
+renamed_hook.__name__ = "other"
+print("b4", call_annotate_function(renamed_hook, Format.FORWARDREF)['x'].__forward_arg__)
+gs = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError}}
+exec("def hook():\n    try:\n        return len\n    except NameError:\n        return 42\nhelper = hook\ndef hook(fmt):\n    if fmt > 2:\n        raise NotImplementedError\n    return {'x': helper()}\n", gs)
+print("b4", call_annotate_function(gs["hook"], Format.FORWARDREF))
+print("b4", (lambda: 0).__code__.co_firstlineno > 1)

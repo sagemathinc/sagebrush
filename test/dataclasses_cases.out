@@ -118,3 +118,11 @@ b3 {'x': 42}
 b3 {'x': 42}
 b3 {'x': 42}
 b3 helper NameError AlsoMissing
+b3 {'a': 'len', 'b': 'len'} {'a': 'len', 'b': 'len'}
+b3 {'a': 'abs', 'b': 'len'} {'a': 'abs', 'b': 'len'}
+b3 {'a': 'len', 'b': 'len'} {'a': 'len', 'b': 'len'}
+b4 Missing ['Missing2'] Missing3 {'x': 'Missing', 'y': '{Missing2}', 'z': '{0: Missing3}'}
+b4 Missing {'x': 'Missing'}
+b4 Missing
+b4 {'x': 42}
+b4 True

@@ -564,9 +564,15 @@ export function unboundName(k: string): never {
 // A load of a builtin's name that neither the globals nor the builtins have (a custom __builtins__ without it):
 // unbound; in annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), of
 // these globals, its stringifier_dict's __missing__, as builtinName's for a name the globals miss
+// A lambda's first line (its code's co_firstlineno), set where it is made, as a def's $line is
+export function atLine(f: any, line: number): any {
+  f.$line = line;
+  return f;
+}
 export function loadMiss(k: string, G: any): any {
   const fake = Ty.annotateState.fake;
-  if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && Ty.annotateState.ownFrame(fake.fn))
+  // (only where the hook's own frame is known: elsewhere an ordinary NameError, as before)
+  if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && Ty.annotateState.ownFrame(fake.fn) === true)
     return Obj.callObj(Obj.getattr(fake.dict, "__missing__"), [k]);
   return unboundName(k);
 }
@@ -1394,17 +1400,45 @@ function incomplete(fn: string, n: number): never {
 // The frame `depth` calls out from the caller (sys._getframe's argument, a C
 // int: a negative one is 0), or null past a complete stack's last
 // (annotationlib's fake-globals run of a hand-written function: a lookup miss is the run's only in that function's
-// own code, the innermost Python frame its, as CPython runs only its code over the fake globals; a function it calls
-// keeps its own lookups. Where frames can't be verified, any of its globals')
-Ty.annotateState.ownFrame = (fn: any): boolean => {
-  if (!engineVerified()) return true;
+// own code, as CPython runs only its code over the fake globals (with the functions, lambdas and comprehensions made
+// inside it, which take its globals), and a function it calls keeps its own lookups. So from the innermost Python
+// frame outward, every frame up to the function's own must be one defined within its source (its def's indented
+// block). Its own frame is the one at its def's line in its file (a lambda's and a renamed function's too). Where
+// frames can't be verified or read, null: unknown)
+Ty.annotateState.ownFrame = (fn: any): boolean | null => {
+  if (!engineVerified()) return null;
   const frames = withSites((s) => (isCallSites(s) ? pyFrames(s) : null), false);
-  if (frames === null || frames.length === 0) return true;
-  const top = frames[frames.length - 1];
+  if (frames === null || frames.length === 0) return null;
   const code = Obj.getattr(fn, "__code__", null);
   const file = code === null ? null : Obj.getattr(code, "co_filename", null);
-  return top.name === fn.__name__ && (file === null || top.file === file);
+  const line = code === null ? null : Obj.getattr(code, "co_firstlineno", null);
+  if (file === null || line === null) return false;
+  // (a Python int: a number to compare with the frames' lines)
+  const start = Number(Obj.unbox(line));
+  let end: number | null = null;
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const f = frames[i];
+    if (f.file !== file || f.first === undefined) return false;
+    if (f.first === start) return true;
+    if (end === null) end = blockEnd(f.info.lines, start);
+    if (!(f.first > start && f.first <= end)) return false;
+  }
+  return false;
 };
+// (the last line of the indented block of the def at line `start` (1-based): before the first later non-blank line
+// indented no deeper than the def)
+function blockEnd(lines: string[], start: number): number {
+  const indent = (l: string) => l.length - l.trimStart().length;
+  const at = indent(lines[start - 1] ?? "");
+  let end = start;
+  for (let i = start; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.trim() === "" || l.trimStart().startsWith("#")) continue;
+    if (indent(l) <= at && !/^\s*[)\]}]/.test(l)) break;
+    end = i + 1;
+  }
+  return end;
+}
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));
@@ -1854,6 +1888,7 @@ export const R: any = {
   classModule,
   unboundName,
   loadMiss,
+  atLine,
   execIn,
   evalIn,
   callEx,
