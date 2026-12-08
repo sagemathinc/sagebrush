@@ -505,6 +505,69 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     const r = W.redactLine(l);
     ok(!r.includes(leak), `${what} is redacted (${r})`);
   }
+  // (#6356, sec2: the three forms TESTS found left as they were, as T4 rows: through a worker's tail and again on the
+  //  controller's side (readTails), never leaking; an exception's name and message (KeyError: 3) stay readable)
+  {
+    const gaps = [["an unquoted YAML password", "  password: hunter2-LEAK", "hunter2-LEAK"], ["an unquoted db_password", "db_password:s3cr3t-LEAK", "s3cr3t-LEAK"],
+      ["an X-Api-Key header", "X-Api-Key: abc123-LEAK", "abc123-LEAK"], ["a bare PRIVATE KEY", "PRIVATE KEY MIIEvQ-LEAK", "MIIEvQ-LEAK"],
+      ["PEM armour", "-----BEGIN RSA PRIVATE KEY----- MIIEvQ-LEAK", "MIIEvQ-LEAK"], ["a client_secret in a mapping", "{client_secret: shh-LEAK}", "shh-LEAK"],
+      // (sec2's round 1 on #6379: an exception's message has the rule applied too; a key after any non-key character)
+      ["a secret in an exception's message", "KeyError: password: hunter2-LEAK", "hunter2-LEAK"], ["a token in a token exception's message", "TokenExpiredError: token: abc123-LEAK", "abc123-LEAK"],
+      ["a key in brackets", "[api_key: abc123-LEAK]", "abc123-LEAK"], ["a password in double quotes", '"password: hunter2-LEAK"', "hunter2-LEAK"],
+      ["a secret in an exception's quoted message", "KeyError: 'password: x-LEAK'", "x-LEAK"],
+      // (TESTS on #6379: spaces around =, and a quoted key with an unquoted value)
+      ["password = x", "password = pw-LEAK", "pw-LEAK"], ["PASSWORD= x", "PASSWORD= pw-LEAK", "pw-LEAK"], ["a quoted key, unquoted value", '{"password": pw-LEAK}', "pw-LEAK"],
+      // (Codex on #6379, round 1: a header named like an exception, a header token's +, a key that isn't a valid URL
+      //  scheme, Unicode line separators)
+      ["a header named like an exception", "X-Api-KeyError: demo-LEAK", "demo-LEAK"], ["... with a quoted value", "X-Api-KeyError: 'demo-LEAK'", "demo-LEAK"],
+      ["a header token's +", "X-Api-Key+V2: demo-LEAK", "demo-LEAK"], ["a key that isn't a URL scheme", "db_password://demo-LEAK", "demo-LEAK"],
+      ["a key: value before U+2028", "password: demo-LEAK\u2028continued", "demo-LEAK"], ["PRIVATE KEY before U+2029", "PRIVATE KEY demo-LEAK\u2029continued", "demo-LEAK"],
+      ["a camelCase key", "apiKeyValue: demo-LEAK", "demo-LEAK"], ["a plural key", "passwords: demo-LEAK", "demo-LEAK"],
+      // (TESTS on #6379: a quoted key and value in an exception's message)
+      ["a quoted key in an exception's message", 'KeyError: "password": "sec-LEAK"', "sec-LEAK"],
+      // (sec2 on #6379 round 3: a key after a URL whose scheme looks like a key)
+      ["a key after token://", "token://x password: hunter2-LEAK", "hunter2-LEAK"], ["a key after keyvault://", "keyvault://v secret: s3cr3t-LEAK", "s3cr3t-LEAK"],
+      // (Codex final round on #6379: a numeric value with no path after it is a value, not a port)
+      ["a numeric value with no space", "password:1234", "1234"], ["a numeric value", "password: 1234", "1234"],
+      // (the coordinator's and sec2's checks of 775b5065: base64 padding after spaces, and digits and a slash outside a URL)
+      ["base64 with == after a space", "token= dGVzdA-LEAK==", "dGVzdA-LEAK"], ["base64 with = after a space", "token= dGVzdGE-LEAK=", "dGVzdGE-LEAK"],
+      ["base64 after spaces around =", "secret = c2VjcmV0-LEAK=", "c2VjcmV0-LEAK"],
+      ["digits and a slash, no URL", "password:1234/abc-LEAK", "abc-LEAK"], ["a port-like value, no URL", "api_key:8443/xYz9-LEAK", "xYz9-LEAK"]];
+    // (each form on its own, so a leak is named by its own row)
+    for (const [what, line, leak] of gaps) {
+      const tail = W.boundTail([line, "the last line"]);
+      ok(!tail.join("\n").includes(leak), `${what} is redacted in a worker's tail (${tail[0]})`);
+      const ctl = C.readTails({ a: [line] }, { jobs: ["a"], runs: { a: 1 } });
+      ok(ctl != null && !JSON.stringify(ctl).includes(leak), `... and on the controller's side (${what}: ${ctl ? ctl.a[0] : "null"})`);
+    }
+    ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("KeyError: 'monkey'") === "KeyError: 'monkey'" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay (KeyError: 3, KeyError: 'monkey')");
+    ok(W.redactLine('"KeyError": "abc"') === '"KeyError": "[redacted]"', "... but a quoted key, as in JSON, is a key whatever its name");
+    // (Codex final round on #6379: a field after a key's empty value stays, as on master; a quoted key keeps its quote)
+    ok(W.redactLine('"password": fixture') === '"password": [redacted]', `a quoted key keeps its closing quote (${W.redactLine('"password": fixture')})`);
+    // (Codex on #6379, round 1: a keyword inside a word is no key: master kept these, and so does this)
+    for (const l of ["keyboard: disconnected", "KEYBOARD: us", "tokenizer: loaded", "url: https://h/key://x", "key://x", "git+ssh://host/key", "see https://h/keys:443/path"]) ok(W.redactLine(l) === l, `"${l}" stays as it is (${W.redactLine(l)})`);
+    // (TESTS on #6379: no rule backtracks badly: 4 KB lines of repeated key words each redact in well under a second)
+    for (const [what, l] of [["token", "token".repeat(820)], ["password", "password".repeat(512)], ["key:", "key:".repeat(1024)], ["mixed", ("_token-key.secret").repeat(240)]]) {
+      const t0 = Date.now();
+      W.redactLine(l);
+      ok(Date.now() - t0 < 1000, `a 4 KB line of ${what} redacts in under 1 s (${Date.now() - t0} ms)`);
+    }
+    // (sec2 on #6379: a line of thousands of keys through boundTail and redact() doesn't throw (the recursion's depth))
+    for (const k of ["keyError:", "keyboard:", "KeyError: "]) {
+      let thrown = "";
+      try { W.boundTail([k.repeat(8000)]); W.redact(k.repeat(50000)); } catch (e) { thrown = e.name; }
+      ok(thrown === "", `an 8000-repeat "${k}" line through boundTail, and 50000 through redact(), doesn't throw (${thrown || "ok"})`);
+    }
+    // (Codex on #6379, round 1: a redaction that lengthens a line clipped at 2 KB costs that tail's oldest lines on the
+    //  controller's side, never every job's tail)
+    {
+      const long = W.boundTail(["older line", "ok ".repeat(679) + "password: x"]);
+      const two = C.readTails({ a: long, b: ["independent failure"] }, { jobs: ["a", "b"], runs: { a: 1, b: 1 } });
+      ok(two != null && JSON.stringify(two.b) === '["independent failure"]' && Buffer.byteLength(two.a.join("\n")) <= 2048 && !JSON.stringify(two.a).includes("password: x"),
+        `a tail lengthened by redaction is bounded again, the other job's kept (${two ? Object.keys(two).join(",") : "null"})`);
+    }
+    ok(W.redactLine("url: https://h/key://x") === "url: https://h/key://x" && W.redactLine('api_key: "abc"') === 'api_key: "[redacted]"', "a URL isn't a key: value, and a quoted value keeps its quoted form");
+  }
   // (Codex #3/#4: TAILER, for real: each failing job's own lines by the markers, a skipped job's nothing, the summary not)
   {
     const dT = mkdtempSync(join(tmpdir(), "pretest-tailer-"));
