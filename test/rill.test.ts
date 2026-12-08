@@ -334,7 +334,7 @@ test("formatting a complex Date is refused", () => {
   }
 });
 
-// (the automatic Codex review of #3580 at 0e75aac8, cx4's at fb33895a) a classed value and a complex array give a
+// (the automatic Codex review of #3580 at 0e75aac8, and the second review at fb33895a) a classed value and a complex array give a
 // complex Date, which the Date functions don't take: a host error before; refused
 test("an operator on a classed value and a complex array is refused", () => {
   for (const src of ["d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)",
