@@ -1,0 +1,277 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { join } from "node:path";
+
+// @njit (src/njit.ts, lib/numba, #4191): the compiled code against the same functions run as plain Python, and the
+// cases it hands back to Python (deopts): their results, errors and np.random's state are the plain run's.
+// numpy-tests/test_njit.py compares the values with NumPy's own as well.
+const CLI = join(__dirname, "..", "src", "cli.js");
+const py = (code: string, env: NodeJS.ProcessEnv = {}) => execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: { ...process.env, ...env } });
+
+const BOOT = `
+import numpy as np, _njit
+from numba import njit
+
+@njit
+def median_sort(x):
+    y = x.copy()
+    n = len(y)
+    for i in range(1, n):
+        v = y[i]
+        j = i - 1
+        while j >= 0 and y[j] > v:
+            y[j + 1] = y[j]
+            j -= 1
+        y[j + 1] = v
+    h = n // 2
+    if n % 2 == 1:
+        return y[h]
+    return (y[h - 1] + y[h]) / 2
+
+@njit
+def median_np(x):
+    return np.median(x)
+
+@njit
+def boot(pooled, n1, n2, reps):
+    out = np.empty(reps)
+    m = len(pooled)
+    for i in range(reps):
+        a = pooled[np.random.randint(0, m, n1)]
+        b = pooled[np.random.randint(0, m, n2)]
+        out[i] = np.median(a) - np.median(b)
+    return out
+
+@njit
+def boot_sort(pooled, n1, n2, reps):
+    out = np.empty(reps)
+    m = len(pooled)
+    for i in range(reps):
+        idx = np.random.randint(0, m, n1)
+        out[i] = median_sort(pooled[idx]) - median_sort(pooled[np.random.randint(0, m, n2)])
+    return out
+
+def boot_py(pooled, n1, n2, reps, med):
+    out = np.empty(reps)
+    m = len(pooled)
+    for i in range(reps):
+        a = pooled[np.random.randint(0, m, n1)]
+        b = pooled[np.random.randint(0, m, n2)]
+        out[i] = med(a) - med(b)
+    return out
+
+def run(f, *args):
+    np.random.seed(2026)
+    r = f(*args)
+    st = np.random.get_state()
+    return r.tolist(), st[1].tolist(), st[2]
+
+np.random.seed(12345)
+pooled = np.concatenate([np.random.normal(10.0, 2.0, 40), np.random.normal(11.0, 2.5, 60)])
+print(run(boot, pooled, 40, 60, 500) == run(boot.py_func, pooled, 40, 60, 500))
+print(run(boot_sort, pooled, 40, 60, 200) == run(boot_sort.py_func, pooled, 40, 60, 200))
+print(run(boot_py, pooled, 40, 60, 200, median_np) == run(boot_py, pooled, 40, 60, 200, median_np.py_func))
+print(run(boot_py, pooled, 40, 60, 200, median_sort) == run(boot_py, pooled, 40, 60, 200, median_sort.py_func))
+print(run(boot, pooled, 40, 60, 500) == run(boot_py, pooled, 40, 60, 500, median_sort.py_func))
+for f in (boot, boot_sort, median_np, median_sort):
+    print(f.__name__, _njit.signatures(f), _njit.stats(f)[2])
+`;
+
+test("the resampling loop's functions, compiled, give the plain run's values and leave np.random's state the same", () => {
+  const out = py(BOOT).trim().split("\n");
+  assert.deepEqual(out.slice(0, 5), ["True", "True", "True", "True", "True"]);
+  // (each compiled for its signature, and never handed back)
+  assert.deepEqual(out.slice(5), [
+    "boot [('array(float64, 1d), int, int, int', True, 'array(float64, 1d)')] 0",
+    "boot_sort [('array(float64, 1d), int, int, int', True, 'array(float64, 1d)')] 0",
+    "median_np [('array(float64, 1d)', True, 'np.float64')] 0",
+    "median_sort [('array(float64, 1d)', True, 'np.float64')] 0",
+  ]);
+});
+
+test("SAGEBRUSH_NJIT=0 runs every call as plain Python, with the same values", () => {
+  const code = BOOT + "\nprint(_njit.stats(boot))\n";
+  const on = py(code).trim().split("\n"), off = py(code, { SAGEBRUSH_NJIT: "0" }).trim().split("\n");
+  assert.deepEqual(off.slice(0, 5), on.slice(0, 5));
+  assert.equal(off[off.length - 1], "(0, 2, 0)");
+});
+
+const DEOPT = `
+import numpy as np, _njit
+from numba import njit
+
+def show(label, f, *args):
+    try:
+        r = repr(f(*args))
+    except Exception as e:
+        r = "%s: %s" % (type(e).__name__, e)
+    print(label, r, _njit.stats(f))
+
+@njit
+def power3(n):
+    x = 1
+    for i in range(n):
+        x = x * 3
+    return x
+show("small", power3, 20)
+show("big", power3, 40)
+
+@njit
+def store_draw_fail(a, k):
+    a[0] = 99.0
+    r = np.random.randint(0, 10)
+    return a[k] + r
+a = np.zeros(3)
+np.random.seed(1)
+show("fail", store_draw_fail, a, 5)
+print("after", a.tolist(), np.random.randint(0, 1000))
+b = np.zeros(3)
+np.random.seed(1)
+try:
+    store_draw_fail.py_func(b, 5)
+except IndexError:
+    pass
+print("plain", b.tolist(), np.random.randint(0, 1000))
+
+@njit
+def overflow_late(a, n):
+    s = 1
+    for i in range(len(a)):
+        a[i] = np.random.randint(0, 100)
+        s = s * n
+    return s
+a = np.zeros(4)
+np.random.seed(5)
+show("late", overflow_late, a, 2**20)
+print("after", a.tolist(), np.random.randint(0, 1000))
+a = np.zeros(4)
+np.random.seed(5)
+overflow_late.py_func(a, 2**20)
+print("plain", a.tolist(), np.random.randint(0, 1000))
+
+@njit
+def div(a, b):
+    return a / b
+show("div", div, 1.0, 0.0)
+show("idiv", div, 3, 0)
+
+@njit
+def boom(x):
+    if x > 0:
+        raise ValueError("positive")
+    return x
+show("raise", boom, 1)
+show("noraise", boom, -1)
+
+@njit
+def first(x):
+    return x[0]
+show("list", first, [1.5, 2.5])
+show("array", first, np.array([1.5, 2.5]))
+show("f32", first, np.array([1.5, 2.5], dtype=np.float32))
+show("oob", first, np.array([], dtype=float))
+print("kw", repr(first(x=np.array([1.5]))), _njit.stats(first))
+
+@njit
+def uses_dict(n):
+    d = {}
+    for i in range(n):
+        d[i] = i * i
+    return len(d)
+show("dict", uses_dict, 4)
+print(_njit.signatures(uses_dict))
+
+SCALE = 2.0
+@njit
+def scaled(x):
+    return x * SCALE
+show("scale2", scaled, 3.0)
+SCALE = 10.0
+show("scale10", scaled, 3.0)
+SCALE = 7
+show("scale-int", scaled, 3.0)
+
+@njit
+def med(x):
+    return np.median(x)
+show("median", med, np.array([1.0, 5.0, 2.0]))
+show("median-nan", med, np.array([1.0, np.nan, 2.0]))
+np.median = lambda x: "patched"
+show("patched", med, np.array([1.0, 5.0, 2.0]))
+`;
+
+test("deopts: an int past 2**53, exceptions, stores and draws undone, other types, unsupported code, changed globals", () => {
+  const out = py(DEOPT).trim().split("\n");
+  assert.deepEqual(out, [
+    "small 3486784401 (1, 0, 0)",
+    // (3**40 > 2**53: handed back, the Python run's exact int)
+    "big 12157665459056928801 (1, 1, 1)",
+    // (the store and the draw undone, then the Python run's: its store, its one draw, its IndexError)
+    "fail IndexError: index 5 is out of bounds for axis 0 with size 3 (0, 1, 1)",
+    "after [99.0, 0.0, 0.0] 235",
+    "plain [99.0, 0.0, 0.0] 235",
+    // (stores and draws made in a loop before the overflow: all undone, then done once by the Python run)
+    "late 1208925819614629174706176 (0, 1, 1)",
+    "after [99.0, 78.0, 61.0, 16.0] 73",
+    "plain [99.0, 78.0, 61.0, 16.0] 73",
+    "div ZeroDivisionError: division by zero (0, 1, 1)",
+    "idiv ZeroDivisionError: division by zero (0, 2, 2)",
+    "raise ValueError: positive (0, 1, 1)",
+    "noraise -1 (1, 1, 1)",
+    "list 1.5 (0, 1, 0)",
+    "array np.float64(1.5) (1, 1, 0)",
+    "f32 np.float32(1.5) (1, 2, 0)",
+    "oob IndexError: index 0 is out of bounds for axis 0 with size 0 (1, 3, 1)",
+    "kw np.float64(1.5) (1, 4, 1)",
+    "dict 4 (0, 1, 0)",
+    "[('int', False, 'the expression Dict')]",
+    "scale2 6.0 (1, 0, 0)",
+    "scale10 30.0 (2, 0, 0)",
+    "scale-int 21.0 (2, 1, 1)",
+    "median np.float64(2.0) (1, 0, 0)",
+    "median-nan np.float64(nan) (1, 1, 1)",
+    "patched 'patched' (1, 2, 1)",
+  ]);
+});
+
+test("Stop: a compiled loop polls the interrupt flag, and the KeyboardInterrupt is not handed back to Python", () => {
+  // (the dispatcher made directly, as lib/numba's njit makes it: this runs on the bare runtime, without the CLI's library path)
+  const code = [
+    "import _njit",
+    "def spin(n):",
+    "    s = 0",
+    "    for i in range(n):",
+    "        s = (s + i) % 1000003",
+    "    return s",
+    "spin = _njit.dispatcher(spin)",
+    "spin(10)",
+    "try:",
+    "    spin(10**15)",
+    "except KeyboardInterrupt:",
+    "    print('KeyboardInterrupt', _njit.stats(spin))",
+  ].join("\n");
+  const worker = [
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const c = require(workerData.dist + '/src/compile.js');",
+    "parentPort.postMessage({ intr: c.R.INTR.buffer });",
+    "let out = '';",
+    "const w = process.stdout.write.bind(process.stdout);",
+    "c.R.builtins.__pyjs_record_output__ = undefined;",
+    "try { c.execModule(workerData.code, '<njit-stop>', '__main__'); } catch (e) { out = 'uncaught ' + c.R.formatException(e).trim().split('\\n').pop(); }",
+    "parentPort.postMessage({ done: out || 'finished' });",
+  ].join("\n");
+  const js = [
+    "const { Worker } = require('node:worker_threads');",
+    `const w = new Worker(${JSON.stringify(worker)}, { eval: true, workerData: { dist: ${JSON.stringify(join(__dirname, ".."))}, code: ${JSON.stringify(code)} } });`,
+    "const timer = setTimeout(() => (console.log('not interrupted'), process.exit(0)), 30000);",
+    "w.on('message', (m) => {",
+    "  if (m.intr) setTimeout(() => Atomics.store(new Int32Array(m.intr), 0, 1), 1000);",
+    "  if (m.done) (clearTimeout(timer), console.log(m.done), process.exit(0));",
+    "});",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["-e", js], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr.slice(-500));
+  // (the program's own print, then the worker's report)
+  assert.match(r.stdout, /KeyboardInterrupt \(1, 0, 0\)\nfinished\n/);
+});

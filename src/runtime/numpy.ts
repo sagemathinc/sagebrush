@@ -1434,6 +1434,13 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   else v = intOf(data[p]);
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
+// (src/njit.ts, the @njit prototype: its specialised code reads and makes arrays and scalars with these)
+export const njitSupport = {
+  D,
+  pairwise,
+  scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
+  scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
+};
 const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
 // (NumPy's limits on a view (broadcast_to's): its iterator's first, the running product of the dimensions, first to
 // last, past the largest intp before a zero dimension makes it 0; then the array's, arrayTooBig. Exact, in BigInt)

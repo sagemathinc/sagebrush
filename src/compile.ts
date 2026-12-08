@@ -19,6 +19,8 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+// (the _njit module behind lib/numba's @njit: it parses a function's source, so it lives beside the driver)
+import "./njit";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 

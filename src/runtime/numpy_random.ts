@@ -777,3 +777,5 @@ export function setRandomChunk(n: number): number {
 }
 
 export { NDArray };
+// (src/njit.ts draws with these, so a specialised randint's stream is RandomState.randint's)
+export { MT19937, maskedBounded };
