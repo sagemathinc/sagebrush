@@ -222,7 +222,9 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
         // (dashu's convention)
         return (a.clone(), IBig::ONE, IBig::ZERO);
     }
-    if bits(b) >= CF_MIN_BITS {
+    // (only where the half-gcd would run: below the threshold dashu's
+    // Lehmer is as fast, and a large quotient is one division there anyway)
+    if bits(b) >= threshold.max(CF_MIN_BITS) && bits(a) - bits(b) <= 64 {
         if let Some(r) = common_factor(a, b) {
             return r;
         }
@@ -304,7 +306,7 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
 
 /// The bits of the operands' tops `common_factor` reads, and the smaller
 /// operand's size from which `xgcd` tries it.
-const CF_TOP_BITS: usize = 3072;
+const CF_TOP_BITS: usize = 1024;
 const CF_MIN_BITS: usize = 2 * CF_TOP_BITS;
 
 #[cfg(test)]
@@ -321,7 +323,8 @@ thread_local! {
 /// whose Euclidean remainder falls to the truncation's size at that step
 /// (within the convergent's own size) where an ordinary pair's stays far
 /// above it.  At that step, with P and Q within a third of the tops' bits,
-/// one check decides: a Q = b P, two products by small numbers.  If it
+/// one check decides: a Q = b P, two products by small numbers (P and Q up
+/// to 341 bits, as (F_301 g, F_300 g)).  If it
 /// holds, gcd(P, Q) = 1 (a convergent) makes g = a / P the gcd and P's and
 /// Q's Euclidean cofactors a's and b's (the same quotients); otherwise, or
 /// if no step falls that far, None, and the pair takes the half-gcd as any
@@ -352,6 +355,9 @@ fn common_factor(a: &UBig, b: &UBig) -> Option<(UBig, IBig, IBig)> {
             #[cfg(test)]
             CF_ANSWERED.with(|c| c.set(c.get() + 1));
             let g = a / &p2;
+            // (a pending stop ends the call here, as the half-gcd's rounds
+            // would have; the products and division above are linear)
+            crate::check_interrupt();
             let (_, u, v) = (&p2).gcd_ext(&q2);
             let (u, v) = euclid_form(u, v, &IBig::from(p2), &IBig::from(q2));
             return Some((g, u, v));
@@ -550,8 +556,8 @@ mod tests {
     }
 
     /// `common_factor` against dashu's extended gcd (the plain Euclidean
-    /// answer): pairs P g, Q g (P, Q coprime, of 1 to 900 bits, both orders)
-    /// are answered by it, with dashu's exact cofactors; P of 1,500 bits is
+    /// answer): pairs P g, Q g (P, Q coprime, of 1 to 330 bits, both orders)
+    /// are answered by it, with dashu's exact cofactors; P of 600 bits is
     /// beyond the tops it reads and falls back; perturbed pairs (P g + e, Q g)
     /// pass the remainder test but fail the product check and fall back;
     /// ordinary pairs never reach the check.  Every result equals dashu's.
@@ -574,10 +580,10 @@ mod tests {
                 }
             }
         };
-        for gbits in [7000usize, 20_000] {
+        for gbits in [3000usize, 20_000] {
             let g = rand_ubig(gbits, &mut seed) | (UBig::ONE << (gbits - 1));
             // answered: P / Q within a third of the tops
-            for pbits in [3usize, 20, 64, 300, 900] {
+            for pbits in [3usize, 20, 64, 200, 330] {
                 for _ in 0..3 {
                     let (p, q) = coprime(&mut seed, pbits);
                     let before = counts();
@@ -586,7 +592,7 @@ mod tests {
                 }
             }
             // beyond the tops: falls back, never refused (no check made)
-            let (p, q) = coprime(&mut seed, 1500);
+            let (p, q) = coprime(&mut seed, 600);
             let before = counts();
             check(&(&g * &p), &(&g * &q), "beyond");
             assert_eq!(counts(), before, "beyond the tops: no answer, no check");
