@@ -182,3 +182,74 @@ annotation default upper right
 text best upper left
 `);
 });
+
+test("rcParams' legend.loc strings as ast.literal_eval reads them, and 'best' past a clipped annotation and around turned text (Codex round 2 on #5821)", () => {
+  // (the expected text is what Matplotlib 3.11.1 prints for the same program, which runs under either)
+  const out = py(`import sys
+import matplotlib
+CPY = sys.implementation.name == "cpython"
+if CPY:
+    matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+def side(fig, leg):
+    if CPY:
+        fig.canvas.draw(); b = leg.get_window_extent(); W, H = fig.canvas.get_width_height()
+        cx, cy, w, h = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, W, H
+        up = cy > h / 2
+    else:
+        import re
+        svg = fig._repr_svg_()
+        x, y, bw, bh = [float(v) for v in re.findall(r'class="sb-legend"><rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', svg)[-1]]
+        vx, vy, w, h = [float(v) for v in re.search(r'viewBox="([^"]*)"', svg).group(1).split()]
+        cx, cy = x + bw / 2 - vx, y + bh / 2 - vy
+        up = cy < h / 2
+    return ("upper" if up else "lower") + " " + ("right" if cx > w / 2 else "left")
+for v in ["True", "0x1", "0b11", "1_0", " 3 ", "+2", "(0.15, 0.15,)", "0.15, .15", "(1_0.5, 2e-1)", "None", "(1, 2, 3)", "1.5", "()", "abc", "11"]:
+    matplotlib.rcdefaults(); plt.close("all")
+    try:
+        matplotlib.rcParams["legend.loc"] = v
+    except ValueError as e:
+        print(repr(v), "ValueError", e); continue
+    fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1], label="a")
+    try:
+        print(repr(v), repr(matplotlib.rcParams["legend.loc"]), side(fig, fig.legend()))
+    except ValueError as e:
+        print(repr(v), repr(matplotlib.rcParams["legend.loc"]), "ValueError", e)
+matplotlib.rcdefaults()
+def base():
+    plt.close("all"); fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.plot([.1, .3], [.1, .3], label="L")
+    ax.annotate("outside observation", xy=(1.2, .7), xytext=(.96, .96), ha="right", va="top")
+    return fig, ax
+fig, ax = base(); print("clipped annotation", side(fig, ax.legend(loc="best")))
+fig, ax = base(); ax.text(.80, .94, "Vertical annotation", rotation=90, ha="left", va="top", fontsize=15)
+print("turned text", side(fig, ax.legend(loc="best")))
+for rot in (0, 90, 45, 270):
+    plt.close("all"); fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.plot([.7, .95], [.7, .95], label="L")
+    ax.text(.02, .5, "A rotated text, long", rotation=rot, ha="left", va="bottom", fontsize=14)
+    print("rotation", rot, side(fig, ax.legend(loc="best")))
+`);
+  assert.equal(out, `'True' True upper right
+'0x1' 1 upper right
+'0b11' 3 lower left
+'1_0' 10 lower left
+' 3 ' 3 lower left
+'+2' 2 upper left
+'(0.15, 0.15,)' (0.15, 0.15) lower left
+'0.15, .15' (0.15, 0.15) lower left
+'(1_0.5, 2e-1)' (10.5, 0.2) lower right
+'None' ValueError Key legend.loc: None is not a valid legend location.
+'(1, 2, 3)' ValueError Key legend.loc: (1, 2, 3) is not a valid legend location.
+'1.5' ValueError Key legend.loc: 1.5 is not a valid legend location.
+'()' ValueError Key legend.loc: () is not a valid legend location.
+'abc' ValueError Key legend.loc: abc is not a valid legend location.
+'11' ValueError Key legend.loc: 11 is not a valid legend location.
+clipped annotation upper right
+turned text upper right
+rotation 0 upper left
+rotation 90 lower left
+rotation 45 upper left
+rotation 270 lower left
+`);
+});

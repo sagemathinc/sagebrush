@@ -312,22 +312,53 @@ _LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower r
                      "center right", "lower center", "upper center", "center")
 
 
+# (ast.literal_eval of what a legend.loc string can be, which Sagebrush has no ast module for: a number (any base,
+# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not; anything else _NOT_LITERAL)
+_NOT_LITERAL = object()
+
+
+def _literal(text):
+    import re
+    num_int = r"[-+]?\s*(?:0[xX](?:_?[0-9a-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|[1-9](?:_?\d)*|0+(?:_?0)*)"
+    num_float = r"[-+]?\s*(?:(?:\d(?:_?\d)*)?\.\d(?:_?\d)*(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*\.(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*[eE][-+]?\d(?:_?\d)*)"
+
+    def atom(t):
+        t = t.strip()
+        if t in ("True", "False", "None"):
+            return {"True": True, "False": False, "None": None}[t]
+        if re.fullmatch(num_int, t):
+            return int(t.replace(" ", ""), 0)
+        if re.fullmatch(num_float, t):
+            return float(t.replace(" ", "").replace("_", ""))
+        return _NOT_LITERAL
+
+    t = text.strip()
+    paren = t.startswith("(") and t.endswith(")")
+    inner = t[1:-1] if paren else t
+    if paren and not inner.strip():
+        return ()
+    parts = inner.split(",")
+    if len(parts) == 1:
+        return atom(inner)
+    if not parts[-1].strip():
+        parts = parts[:-1]
+    items = [atom(x) for x in parts]
+    if any(x is _NOT_LITERAL for x in items) or not parts:
+        return _NOT_LITERAL
+    return tuple(items)
+
+
 def _v_legend_loc(key, v):
     """rcParams' legend.loc as matplotlib's _validate_legend_loc: a location's name in any case (made lower case), a
     code 0 to 10, a pair of numbers, or a string of a code or a pair; else ValueError, nothing set"""
-    import re
     from numbers import Real
     if isinstance(v, str):
         if v.lower() in _LEGEND_LOC_NAMES:
             return v.lower()
-        # (a code or a pair written out, as matplotlib's ast.literal_eval reads them)
-        t = v.strip()
-        num = r"\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\s*"
-        if re.fullmatch(r"[-+]?\d+", t):
-            v = int(t)
-        elif re.fullmatch(r"\(" + num + "," + num + r"\)", t):
-            a, b = t[1:-1].split(",")
-            v = tuple(int(x) if re.fullmatch(r"\s*[-+]?\d+\s*", x) else float(x) for x in (a, b))
+        # (any other string as matplotlib's ast.literal_eval reads it, kept as it is where that fails)
+        lit = _literal(v)
+        if lit is not _NOT_LITERAL:
+            v = lit
     if isinstance(v, int) and 0 <= v <= 10:
         return v
     if isinstance(v, tuple) and len(v) == 2 and all(isinstance(e, Real) for e in v):
