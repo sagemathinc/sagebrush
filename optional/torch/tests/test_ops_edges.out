@@ -1,0 +1,67 @@
+tensor([201], dtype=torch.int16) torch.int16
+tensor([-199], dtype=torch.int16) torch.int16
+tensor([201], dtype=torch.int16) torch.int16
+RuntimeError For integral input tensors, argument alpha must not be a floating point number.
+RuntimeError Boolean alpha only supported for Boolean results.
+tensor([7]) torch.int64
+tensor([nan]) torch.float32
+[1.4210854715202004e-14] 
+RuntimeError ZeroDivisionError
+RuntimeError ZeroDivisionError
+tensor([], dtype=torch.int64) torch.int64
+RuntimeError value cannot be converted to type int8_t without overflow
+NotImplementedError Subtraction, the `-` operator, with a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+NotImplementedError Subtraction, the `-` operator, with two bool tensors is not supported. Use the `^` or `logical_xor()` operator instead.
+NotImplementedError "abs_cpu" not implemented for 'Bool'
+NotImplementedError "div_floor_cpu" not implemented for 'Bool'
+NotImplementedError "remainder_cpu" not implemented for 'Bool'
+NotImplementedError "pow" not implemented for 'Bool'
+NotImplementedError "round_vml_cpu" not implemented for 'Bool'
+NotImplementedError "floor_vml_cpu" not implemented for 'Bool'
+NotImplementedError "ceil_vml_cpu" not implemented for 'Bool'
+NotImplementedError Boolean inputs not supported for relu
+NotImplementedError "lt_cpu" not implemented for 'ComplexFloat'
+NotImplementedError clamp is not supported for complex types
+NotImplementedError floor is not supported for complex inputs
+TypeError maximum not implemented for complex tensors.
+NotImplementedError "bitwise_and_cpu" not implemented for 'Double'
+NotImplementedError "bitwise_or_cpu" not implemented for 'ComplexFloat'
+RuntimeError output with shape [1] doesn't match the broadcast shape [2, 1]
+RuntimeError The size of tensor a (2) must match the size of tensor b (3) at non-singleton dimension 0
+RuntimeError where expected condition to be a boolean tensor, but got a tensor with dtype Long
+RuntimeError value cannot be converted to type uint8_t without overflow
+tensor([3.0000, 9.5000]) torch.float32
+tensor([1.], dtype=torch.float64) torch.float64
+tensor([1.], dtype=torch.float64) torch.float64
+tensor([1.]) torch.float32
+tensor([nan, -0., 0., 2.]) torch.float32
+tensor([-0., 0., nan]) torch.float32
+tensor([-0., 0., nan]) torch.float32
+tensor([-0.]) torch.float32
+tensor([0.0000, 5.0000, 5.5000]) torch.float32
+tensor([0, 5, 7], dtype=torch.uint8) torch.uint8
+RuntimeError torch.clamp: At least one of 'min' or 'max' must not be None
+NotImplementedError "clamp_min_scalar_cpu" not implemented for 'Bool'
+tensor([2., 4., nan]) torch.float32
+tensor([0, 1, 2]) torch.int64
+tensor([254, 255,   0,   1,   2], dtype=torch.uint8) torch.uint8
+[0, 9007199254740992] 
+RuntimeError upper bound and lower bound inconsistent with step sign
+RuntimeError unsupported range: 0 -> nan
+RuntimeError step must be finite but got inf
+RuntimeError unsupported range: 0 -> inf
+[0.0, 1e-170] 
+NotImplementedError "arange_cpu" not implemented for 'Bool'
+NotImplementedError "arange_cpu" not implemented for 'ComplexFloat'
+NotImplementedError "linspace_cpu" not implemented for 'Bool'
+tensor([0, 1, 2]) torch.int64
+tensor([5, 4, 3, 2]) torch.int64
+tensor([], dtype=torch.int64) torch.int64
+tensor([0, 1, 2, 4], dtype=torch.int32) torch.int32
+RuntimeError value cannot be converted to type uint8_t without overflow
+tensor([0.+1.j, 0.+2.j, 0.+3.j]) torch.complex64
+[-1.0, -0.6666666269302368, -0.3333333134651184, -2.9802322387695312e-08, 0.3333333134651184, 0.6666666269302368, 1.0] 
+[1.0, 0.7, 0.4, 0.10000000000000003, -0.19999999999999996, -0.49999999999999994, -0.7999999999999999] 
+[0.0, 0.16666666666666666, 0.3333333333333333, 0.5, 0.6666666666666667, 0.8333333333333334, 1.0] 
+[0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9] 
+[-3.299999952316284, -2.0, -0.7000000476837158, 0.5999999046325684, 1.9000000953674316, 3.200000047683716, 4.5, 5.800000190734863, 7.099999904632568] 

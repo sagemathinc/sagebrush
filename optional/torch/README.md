@@ -8,8 +8,13 @@ with PyTorch's type promotion, the element-wise functions, and `arange` and `lin
 reshaping come in the next parts. Element-wise transcendental functions are numpy's: they may differ from PyTorch's
 in the last bit of a float32, which the printed four digits don't show.
 
-Refused by name (NotImplementedError): autograd (`requires_grad=True`, `backward`), `torch.nn`, `torch.optim` and the
-other training modules, every device but the CPU, and PyTorch's random functions, whose streams can't be reproduced.
+Refused by name (NotImplementedError): autograd (`requires_grad=True`, `backward`), `torch.nn`, `torch.optim`,
+`torch.utils` and the other training modules (as attributes and as imports), every device but the CPU, and PyTorch's
+random functions and methods, whose streams can't be reproduced.
+
+Indexing follows PyTorch, not numpy, where they differ: an integer index gives a view (a 0-d tensor writes through
+to its source), a byte tensor is a mask, a negative step is refused, and an assignment of a number the dtype can't
+hold raises PyTorch's overflow error. `numpy()` and `from_numpy` share the data but not the shape.
 `torch.no_grad()` is accepted and does nothing; `torch.cuda.is_available()` is False.
 
 Every operation reads and writes the numpy array in a tensor's `_torch_a`, so that another backend could hold the

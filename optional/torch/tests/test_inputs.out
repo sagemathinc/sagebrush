@@ -1,0 +1,61 @@
+tensor(1., dtype=torch.float64) torch.float64
+tensor(3, dtype=torch.int16) torch.int16
+tensor(1.+2.j, dtype=torch.complex128) torch.complex128
+tensor([1.2000, 1.0000], dtype=torch.float64) torch.float64
+tensor([1.5000, 2.0000]) torch.float32
+tensor([0, 1, 2]) torch.int64
+tensor([[1, 2],
+        [3, 4]], dtype=torch.int16) torch.int16
+tensor([1.5000, 2.0000]) torch.float32
+TypeError only integer tensors of a single element can be converted to an index
+ValueError too many dimensions 'str'
+TypeError new(): invalid data type 'str'
+TypeError tensor(): argument 'dtype' must be torch.dtype, not str
+TypeError tensor(): argument 'dtype' must be torch.dtype, not bool
+RuntimeError value cannot be converted to type int8 without overflow
+RuntimeError value cannot be converted to type uint8 without overflow
+RuntimeError value cannot be converted to type uint8 without overflow
+tensor([inf]) torch.float32
+TypeError must be real number, not complex
+RuntimeError value cannot be converted to type int64 without overflow
+RuntimeError value cannot be converted to type int32 without overflow
+tensor([65535], dtype=torch.uint16) torch.uint16
+tensor([1], dtype=torch.uint32) torch.uint32
+ValueError At least one stride in the given numpy array is negative, and tensors with negative strides are not currently supported. (You can probably work around this by making a copy of your array  with array.copy().) 
+ValueError At least one stride in the given numpy array is negative, and tensors with negative strides are not currently supported. (You can probably work around this by making a copy of your array  with array.copy().) 
+RuntimeError pin_memory=True requires a CUDA or other accelerator backend; no pinned memory allocator is available on this system.
+tensor([1, 1], dtype=torch.uint16) torch.uint16
+TypeError full(): argument 'fill_value' (position 2) must be Number, not list
+RuntimeError value cannot be converted to type int8_t without overflow
+RuntimeError value cannot be converted to type float without overflow
+tensor([True, True]) torch.bool
+TypeError full_like(): argument 'fill_value' (position 2) must be Number, not list
+tensor([1., 1.]) torch.float32
+TypeError zeros() missing 1 required positional arguments: "size"
+TypeError full(): argument 'size' (position 1) must be tuple of ints, not int
+RuntimeError zeros: Dimension size must be non-negative.
+TypeError torch.Size() takes an iterable of 'int' (item 0 is 'float')
+torch.Size([1, 2, 3])
+torch.Size([1])
+torch.Size([1, 2])
+torch.Size([1, 1])
+tensor([]) torch.float32
+torch.Size([2, 3])
+torch.Size([2, 3])
+device(type='cpu', index=0)
+3
+False
+False
+True
+RuntimeError Unknown Complex ScalarType for Int
+torch.complex64
+(1+2j)
+1
+2
+RuntimeError Boolean value of Tensor with no values is ambiguous
+TypeError unsupported format string passed to Tensor.__format__
+'tensor([1, 2])'
+AttributeError
+AttributeError
+True cpu
+1

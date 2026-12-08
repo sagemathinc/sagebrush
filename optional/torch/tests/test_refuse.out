@@ -9,4 +9,9 @@ NotImplementedError torch.optim is not in Sagebrush's torch (CPU tensors without
 NotImplementedError torch.randn is not in Sagebrush's torch (CPU tensors without autograd only)
 NotImplementedError torch.manual_seed (PyTorch's random streams) is not in Sagebrush's torch (CPU tensors without autograd only)
 AttributeError module 'torch' has no attribute 'nonexistent'
+NotImplementedError the device 'cuda' is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.rand_like is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError Tensor.uniform_ (PyTorch's random streams) is not in Sagebrush's torch (CPU tensors without autograd only)
+NotImplementedError torch.utils is not in Sagebrush's torch (CPU tensors without autograd only)
+import torch.nn: NotImplementedError torch.nn is not in Sagebrush's torch (CPU tensors without autograd only)
 False None tensor([1., 2.]) tensor([1., 2.]) False

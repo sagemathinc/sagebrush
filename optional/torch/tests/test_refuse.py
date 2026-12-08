@@ -7,11 +7,17 @@ import torch
 for f in (lambda: torch.tensor([1.0], requires_grad=True), lambda: torch.zeros(2, requires_grad=True),
           lambda: torch.tensor([1.0]).backward(), lambda: torch.tensor([1.0]).requires_grad_(),
           lambda: torch.tensor([1.0], device="cuda"), lambda: torch.device("mps"), lambda: torch.nn,
-          lambda: torch.optim, lambda: torch.randn(3), lambda: torch.manual_seed(0), lambda: torch.nonexistent):
+          lambda: torch.optim, lambda: torch.randn(3), lambda: torch.manual_seed(0), lambda: torch.nonexistent,
+          lambda: torch.as_tensor(torch.tensor([1]), device="cuda"), lambda: torch.rand_like(torch.ones(1)),
+          lambda: torch.ones(2).uniform_(), lambda: torch.utils):
     try:
         print(f())
     except Exception as e:
         print(type(e).__name__, e)
+try:
+    import torch.nn
+except NotImplementedError as e:
+    print("import torch.nn:", type(e).__name__, e)
 t = torch.tensor([1.0, 2.0], device="cpu", requires_grad=False)
 with torch.no_grad():
     print(t.requires_grad, t.grad, t.detach(), t.requires_grad_(False), torch.cuda.is_available())
