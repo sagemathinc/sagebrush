@@ -36,11 +36,13 @@ export function opWhy(op) {
 }
 // (a synchronous refusal: does GCP's message name the trusted-image constraint, or (check 4) the right IAM withholds on a
 //  pretest-base-* image: useReadOnly, which the role's image condition (pretest-img-* only) is what refuses)
+// (GCP's words for a zone out of spot capacity for a machine type)
+const STOCKOUT = /ZONE_RESOURCE_POOL_EXHAUSTED/;
 const namesTrusted = (r) => String(r.json?.error?.message ?? "").includes(TRUSTED);
 const namesImageRight = (r) => /'compute\.images\.useReadOnly'/.test(String(r.json?.error?.message ?? ""));
 
-const worker = (zone, name, sourceImage) => ({
-  name, machineType: `zones/${zone}/machineTypes/${DEFAULTS.types[0]}`,
+const worker = (zone, name, sourceImage, type = DEFAULTS.types[0]) => ({
+  name, machineType: `zones/${zone}/machineTypes/${type}`,
   scheduling: { provisioningModel: "SPOT", instanceTerminationAction: "DELETE", automaticRestart: false, onHostMaintenance: "TERMINATE", maxRunDuration: { seconds: "600" } },
   disks: [{ boot: true, autoDelete: true, initializeParams: { diskName: name, sourceImage, diskSizeGb: "20" } }],
   networkInterfaces: [{ network: `global/networks/${DEFAULTS.network}`, subnetwork: `regions/${DEFAULTS.region}/subnetworks/${DEFAULTS.subnet}` }],
@@ -99,6 +101,9 @@ export async function preflight(o) {
         // (a refusal that arrived after the deadline proves nothing about the deadline: still a FAIL)
         if (w.named && now() < end) return { refused: true, why: `its operation failed: ${w.text}` };
         if (w.named) return { refused: false, why: `refused only after ${Math.round(waitMs / 1000)} s: ${w.text}` };
+        // (the type out of spot capacity in this zone: says nothing about the policy, so the check tries the next type)
+        //  (the raw codes, matched only: a code longer than a safe word, ..._WITH_DETAILS, is never printed, only matched)
+        if ((r.json?.error?.errors ?? []).some((e) => STOCKOUT.test(String(e?.code ?? "")))) return { refused: false, stockout: true, why: "its operation failed for capacity (a zone stockout)" };
         return { refused: false, why: w.failed ? `its operation failed for another reason: ${w.text}` : "the insert succeeded" };
       }
       await sleep(2000);
@@ -106,8 +111,21 @@ export async function preflight(o) {
     return { refused: false, why: `no answer within ${Math.round(waitMs / 1000)} s` };
   }
 
+  // (each worker type in DEFAULTS.types order, as vm.mjs falls back: a type out of spot capacity (a stockout, sync or in
+  //  the operation) says nothing about the policy, so the next type is tried; only the last attempt's line is printed.
+  //  The check still passes only on the refusal it's about; a stockout on every type is a FAIL: Codex on #6508)
   async function refusedCreate(n, what, name, image, byPolicy) {
-    const r = await api("POST", `/zones/${zone}/instances`, worker(zone, name, image));
+    for (const [i, type] of DEFAULTS.types.entries()) {
+      const last = i === DEFAULTS.types.length - 1;
+      const stockout = await refusedCreateAs(n, what, name, image, byPolicy, type, last);
+      if (!stockout) return;
+      print(`INFO ${n}. ${type} out of spot capacity in ${zone}${last ? "" : `: trying ${DEFAULTS.types[i + 1]}`}`);
+    }
+  }
+  // (-> true when this type was out of capacity and nothing was decided; the line is printed only when it decided, or last)
+  async function refusedCreateAs(n, what, name, image, byPolicy, type, last) {
+    const r = await api("POST", `/zones/${zone}/instances`, worker(zone, name, image, type));
+    if (r.status !== 200 && !last && (r.json?.error?.errors ?? []).some((e) => STOCKOUT.test(String(e?.reason ?? "")))) return true;
     if (r.status === 200) {
       // (accepted: only the insert's operation can say whether GCP then refused it. Check 4 expects IAM's refusal at
       //  once, so its 200 is a FAIL whatever follows)
@@ -119,16 +137,17 @@ export async function preflight(o) {
       } catch (e) {
         out = { refused: false, why: `waiting on it failed (${safeWord(String(e?.name ?? "")) || "error"})` };
       } finally {
-        line(n, what, r, out.refused, `, then ${out.why}`);
+        if (!out.stockout || last) line(n, what, r, out.refused, `, then ${out.why}`);
         if (!(await gone(name, opName))) { ok = false; print(`  !! ${name} may still exist in ${zone}: an admin must check and delete it`); }
       }
-      return;
+      return out.stockout === true && !last;
     }
     // (refused at once, and only for the reason the check is about: check 5, a 400/412 naming the trusted-image
     //  constraint; check 4, a 403 naming the image right IAM withholds. Any other refusal (another constraint, another
     //  permission, quota) proves nothing and fails the check)
     const pass = byPolicy ? (r.status === 400 || r.status === 412) && namesTrusted(r) : r.status === 403 && namesImageRight(r);
     line(n, what, r, pass);
+    return false;
   }
 
   let r = await api("POST", `/zones/${zone}/instances/${ALIEN}/setMetadata`, { fingerprint: "", items: [] });
