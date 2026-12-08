@@ -161,3 +161,20 @@ export async function makeNote(pr, ask, extra = []) {
   }
   return { note: fallback(), source: "fallback", refused };
 }
+
+/** The newest n merged pull requests' numbers, newest merge first.  `page(k)` gives page k (from 1) of the repository's
+ * closed pull requests, most recently updated first, as GitHub lists them.  A pull request's merge is never after its
+ * last update, so once a page's last one was updated before the n-th newest merge found so far, no later page can
+ * hold a newer merge: paging stops there, not after the first n found (which are in update order, not merge order). */
+export async function newestMerged(n, page, maxPages = 100) {
+  const merged = [];
+  for (let k = 1; k <= maxPages; k++) {
+    const ps = await page(k);
+    if (!ps.length) break;
+    for (const p of ps) if (p.merged_at) merged.push([p.merged_at, p.number]);
+    merged.sort((a, b) => b[0].localeCompare(a[0]));
+    const oldestUpdate = ps[ps.length - 1].updated_at;
+    if (merged.length >= n && oldestUpdate && oldestUpdate < merged[n - 1][0]) break;
+  }
+  return merged.slice(0, n).map((x) => x[1]);
+}

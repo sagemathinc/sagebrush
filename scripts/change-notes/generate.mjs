@@ -16,7 +16,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeNote } from "./notes.mjs";
+import { makeNote, newestMerged } from "./notes.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt = null) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
@@ -40,17 +40,6 @@ function readPr(n) {
     if (f.length < 100) break;
   }
   return { number: p.number, title: p.title, body: p.body ?? "", merged_at: p.merged_at, merge_sha: p.merge_commit_sha, files };
-}
-
-/** The newest n merged pull requests' numbers. */
-function newestMerged(n) {
-  const nums = [];
-  for (let page = 1; nums.length < n && page <= 50; page++) {
-    const ps = gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
-    if (!ps.length) break;
-    for (const p of ps) if (p.merged_at) nums.push([p.merged_at, p.number]);
-  }
-  return nums.sort((a, b) => b[0].localeCompare(a[0])).slice(0, n).map((x) => x[1]);
 }
 
 /** One fresh model run: its answer's text, and its token use (added into `usage`). */
@@ -85,7 +74,7 @@ function askWith(usage) {
 }
 
 const input = opt("--input");
-const prs = input ? JSON.parse(readFileSync(input, "utf8")) : (opt("--sample") ? newestMerged(Number(opt("--sample"))) : all("--pr").map(Number));
+const prs = input ? JSON.parse(readFileSync(input, "utf8")) : (opt("--sample") ? await newestMerged(Number(opt("--sample")), async (k) => gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${k}`)) : all("--pr").map(Number));
 if (!prs.length) throw new Error("give --pr N, --sample N or --input FILE");
 if (args.includes("--fetch-only")) {
   const read = prs.map(readPr).filter((p) => p.merged_at);

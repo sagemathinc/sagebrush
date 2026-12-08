@@ -3,7 +3,7 @@
 // people, review words and customers' code names out, the author's "## For users" section, the answer parser and the
 // retry-then-fallback order, with a model stubbed (no network, no model run).
 //   node scripts/change-notes/test-notes.mjs
-import { TAGS, validate, gate, forUsers, parseAnswer, makeNote, fallback, prompt } from "./notes.mjs";
+import { TAGS, validate, gate, forUsers, parseAnswer, makeNote, fallback, prompt, newestMerged } from "./notes.mjs";
 
 let checks = 0;
 const fails = [];
@@ -63,6 +63,19 @@ r = await makeNote({ ...pr, body: "## For users\nFixed after the SEC review\nsom
 ok(r.source === "model" && r.refused.length === 1 && /for-users/.test(r.refused[0]), "an author's section the gate refuses: the model writes the note");
 ok(/web\/x\.ts \(\+3 -1\)/.test(prompt(pr)) && !/diff --git/.test(prompt(pr)), "the prompt has the changed files' names and counts, no diff");
 ok(/a board is Sagebrush's notebook-style page/.test(prompt(pr)) && /"paused"/.test(prompt(pr)), "the prompt's glossary: boards, a board's paused code, the internal words");
+
+// the newest merges: GitHub lists by last update, so a merge newer than one on page 1 can be on page 2
+const pages = [
+  Array.from({ length: 100 }, (_, i) => ({ number: i + 1, merged_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-08T18:00:00Z" })),
+  [{ number: 101, merged_at: "2026-12-08T17:00:00Z", updated_at: "2026-12-08T17:00:00Z" }, { number: 102, merged_at: null, updated_at: "2026-12-08T16:00:00Z" }],
+  [{ number: 103, merged_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z" }],
+];
+const asked = [];
+const got = await newestMerged(1, async (k) => (asked.push(k), pages[k - 1] ?? []));
+ok(got.join() === "101", "the newest merge, from page 2, though page 1 had 100 merges updated later: " + got);
+ok(asked.join() === "1,2", "paged on past page 1 (its oldest update after the newest merge), stopping at page 2 (its oldest update before it): " + asked);
+const two = await newestMerged(2, async (k) => pages[k - 1] ?? []);
+ok(two[0] === 101 && two.length === 2, "the two newest: " + two);
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks` : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
