@@ -69,6 +69,8 @@ export function defn(impl: any, name: string, qualname: string, module: string, 
     f.$kwPos = true; // (bindArgs checks the count and makes *args one tuple: BIG_CALL)
     impl.$public = f;
   }
+  // (the compiled body a wrapper calls: annotationlib's fake-globals run reads its code's extent, ownFrame)
+  if (f !== impl) f.$impl = impl;
   // (code.co_flags: CO_GENERATOR, or CO_COROUTINE for async def, whose generators are coroutines)
   if (isGen) impl.prototype.$cls === T.coroutine ? (f.$isCoro = true) : (f.$isGen = true);
   // (and CPython 3.14's static flags, from where the def is: CO_NESTED inside a function, CO_METHOD directly in a
@@ -1401,74 +1403,49 @@ function incomplete(fn: string, n: number): never {
 // int: a negative one is 0), or null past a complete stack's last
 // (annotationlib's fake-globals run of a hand-written function: a lookup miss is the run's only in that function's
 // own code, as CPython runs only its code over the fake globals (with the functions, lambdas and comprehensions made
-// inside it, which take its globals), and a function it calls keeps its own lookups. From the innermost Python frame
-// outward to the function's own (the one at its def's line in its file): true when every frame between is defined
-// within its source block (blockEnd); false when one is another function's (another file's, or defined before or
-// after the block); null, unknown, otherwise: its own frame not found (a lambda inside a bracketed statement), a frame
-// with no line, or frames that can't be verified.
-// Unknown keeps what the misses did before the stack was read)
+// inside it, which take its globals), and a function it calls keeps its own lookups. Decided by code identity: the
+// function's frame is the Python frame annotationlib's _fake_call calls, its compiled body's extent the stack's start
+// of it and its source text (Function.prototype.toString); a frame between it and the miss is its own code when its
+// compiled function starts inside that extent, in the same script. True when every such frame is; false when one
+// isn't; null, unknown, where that can't be told (frames that can't be verified, no _fake_call frame, a frame with no
+// position): there the misses keep what they did before)
+type CodeSite = { script: string; line: number | undefined; col: number | undefined; name: string; raw: string; file: string };
 Ty.annotateState.ownFrame = (fn: any): boolean | null => {
   if (!engineVerified()) return null;
-  const frames = withSites((s) => (isCallSites(s) ? pyFrames(s) : null), false);
-  if (frames === null || frames.length === 0) return null;
-  const code = Obj.getattr(fn, "__code__", null);
-  const file = code === null ? null : Obj.getattr(code, "co_filename", null);
-  const line = code === null ? null : Obj.getattr(code, "co_firstlineno", null);
-  if (file === null || line === null) return null;
-  // (a Python int: a number to compare with the frames' lines)
-  const start = Number(Obj.unbox(line));
-  let end: number | null = null, outside = false, unsure = false;
-  for (let i = frames.length - 1; i >= 0; i--) {
-    const f = frames[i];
-    if (f.file === file && f.first === start) return outside ? false : unsure ? null : true;
-    if (f.first === undefined) unsure = true;
-    else if (f.file !== file || f.first < start) outside = true;
-    else {
-      if (end === null) end = blockEnd(f.info.lines, start);
-      if (f.first > end) outside = true;
+  const sites: CodeSite[] | null = withSites((cs) => {
+    if (!isCallSites(cs)) return null;
+    const out: CodeSite[] = [];
+    for (const c of cs) {
+      const script = String(c.getScriptNameOrSourceURL?.() ?? c.getFileName?.() ?? "");
+      const info = scripts.get(c.getFileName?.() ?? "") ?? scripts.get(c.getScriptNameOrSourceURL?.() ?? "");
+      let raw = String(c.getFunctionName() ?? "");
+      if (info === undefined || raw === "$N") continue;
+      if (raw.endsWith(LIVE_MARK)) raw = raw.slice(0, -LIVE_MARK.length);
+      out.push({ script, line: c.getEnclosingLineNumber?.(), col: c.getEnclosingColumnNumber?.(), name: raw.endsWith("$$") ? raw.slice(0, -2) : raw, raw, file: info.filename });
     }
+    return out.reverse();
+  }, false);
+  if (sites === null) return null;
+  let k = -1;
+  for (let i = 0; i < sites.length; i++) if (sites[i].name === "_fake_call" && sites[i].file.endsWith("annotationlib.py")) k = i;
+  if (k < 0 || k + 1 >= sites.length) return null;
+  const hook = sites[k + 1];
+  const impl = fn.$impl ?? fn;
+  if (typeof impl !== "function" || hook.line === undefined || hook.col === undefined) return null;
+  let rawName = String(impl.name ?? "");
+  if (rawName.endsWith(LIVE_MARK)) rawName = rawName.slice(0, -LIVE_MARK.length);
+  if (hook.raw !== rawName) return null;
+  const text = Function.prototype.toString.call(impl);
+  const rows = text.split("\n");
+  const endLine = hook.line + rows.length - 1, endCol = rows.length === 1 ? hook.col + text.length - 1 : rows[rows.length - 1].length;
+  const within = (l: number, c: number) => (l > hook.line! || (l === hook.line && c >= hook.col!)) && (l < endLine || (l === endLine && c <= endCol));
+  for (let i = k + 2; i < sites.length; i++) {
+    const f = sites[i];
+    if (f.line === undefined || f.col === undefined) return null;
+    if (f.script !== hook.script || !within(f.line, f.col)) return false;
   }
-  return null;
+  return true;
 };
-// (the last line of the source block of the def at line `start` (1-based; its decorators first, if any): its header
-// (decorators and the def, a signature over several lines too), then every line until one, outside brackets, strings
-// and a backslash's continuation, that is indented no deeper than the def; a lambda's, the lines of its brackets)
-function blockEnd(lines: string[], start: number): number {
-  const indent = (l: string) => l.length - l.trimStart().length;
-  const at = indent(lines[start - 1] ?? "");
-  let depth = 0, str: string | null = null, cont = false, header = true, end = start;
-  for (let i = start - 1; i < lines.length; i++) {
-    const l = lines[i];
-    const t = l.trim();
-    const free = depth === 0 && str === null && !cont;
-    if (!header && free && t !== "" && !t.startsWith("#") && indent(l) <= at) break;
-    cont = false;
-    for (let j = 0; j < l.length; j++) {
-      const c = l[j];
-      if (str !== null) {
-        if (c === "\\") j++;
-        else if (l.startsWith(str, j)) {
-          j += str.length - 1;
-          str = null;
-        }
-        continue;
-      }
-      if (c === "#") break;
-      if (c === '"' || c === "'") {
-        str = l.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
-        j += str.length - 1;
-      } else if ("([{".includes(c)) depth++;
-      else if (")]}".includes(c)) depth = Math.max(0, depth - 1);
-    }
-    // (a one-quote string ends with its line; a backslash continues the line)
-    if (str !== null && str.length === 1) str = null;
-    if (str === null && l.trimEnd().endsWith("\\")) cont = true;
-    if (t !== "") end = i + 1;
-    // (the header ends with the def's line once its brackets close; a decorator's lines are the header's)
-    if (header && depth === 0 && str === null && !cont && !t.startsWith("@")) header = false;
-  }
-  return end;
-}
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));

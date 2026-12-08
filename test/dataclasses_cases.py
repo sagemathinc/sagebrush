@@ -616,25 +616,29 @@ def helper():
         return int
 ''', gb6)
 print("b6", call_annotate_function(gb6["hook"], Format.FORWARDREF))
-def b6_deco(f):
+# a decorated hook and one with a signature over several lines: a builtin missing in code nested inside them is the
+# run's (a reference, as CPython), which only the hook's own code gets
+g6d = {"__builtins__": {"NotImplementedError": NotImplementedError}}
+exec('''def b6_deco(f):
     return f
 @b6_deco
 def deco_hook(fmt):
     if fmt > 2:
         raise NotImplementedError
     def inner():
-        return Missing
+        return len
     return {'x': inner()}
-print("b6", call_annotate_function(deco_hook, Format.FORWARDREF)['x'].__forward_arg__)
 def multi_hook(
     fmt,
 ):
     if fmt > 2:
         raise NotImplementedError
     def inner():
-        return Missing
+        return len
     return {'x': inner()}
-print("b6", call_annotate_function(multi_hook, Format.FORWARDREF)['x'].__forward_arg__)
+''', g6d)
+for name in ("deco_hook", "multi_hook"):
+    print("b6", call_annotate_function(g6d[name], Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(g6d[name], Format.STRING))
 def hook_calls_below(fmt):
     if fmt > 2:
         raise NotImplementedError
@@ -645,3 +649,49 @@ def hook_calls_below(fmt):
 def helper_below():
     return Missing
 print("b6", call_annotate_function(hook_calls_below, Format.FORWARDREF))
+def b7_fhook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    s = f"""a{
+1}b"""
+    def inner():
+        return Missing
+    return {'x': inner()}
+print("b7", call_annotate_function(b7_fhook, Format.FORWARDREF)['x'].__forward_arg__, call_annotate_function(b7_fhook, Format.STRING))
+g = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "int": int}}
+exec('''def hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    try:
+        size = len
+    except NameError:
+        return {"x": int}
+    return {"x": helper()}
+# a comment ending in a backslash \\
+def helper():
+    try:
+        return Missing
+    except NameError:
+        return int
+''', g)
+print("b7", call_annotate_function(g["hook"], Format.FORWARDREF))
+g2 = {"__builtins__": {"NameError": NameError, "NotImplementedError": NotImplementedError, "int": int}}
+exec('''def hook(fmt):
+    if fmt > 2:
+        raise NotImplementedError
+    try:
+        size = len
+    except NameError:
+        return {"x": int}
+    t = "a\\
+b"
+    return {"x": helper()}
+[
+0]
+def helper():
+    try:
+        return Missing
+    except NameError:
+        return int
+''', g2)
+print("b7", call_annotate_function(g2["hook"], Format.FORWARDREF))
