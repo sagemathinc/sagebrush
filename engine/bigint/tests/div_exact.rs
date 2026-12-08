@@ -22,3 +22,15 @@ fn exact_quotients() {
 fn a_divisor_that_does_not_divide_is_refused() {
     let _ = div_exact(BigInt::from(7), &BigInt::from(2));
 }
+
+#[test]
+#[should_panic(expected = "division by zero")]
+fn zero_over_zero_is_refused() {
+    let _ = div_exact(BigInt::zero(), &BigInt::zero());
+}
+
+#[test]
+#[should_panic(expected = "division by zero")]
+fn a_zero_divisor_is_refused() {
+    let _ = div_exact(BigInt::from(6), &BigInt::zero());
+}
