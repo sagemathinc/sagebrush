@@ -819,7 +819,10 @@ jobs:
               if ! [[ "$n" =~ ^[0-9]+$ ]]; then enforced "its pull request's number isn't one"
               elif printf '%s' "$prs" | jq -e ".[0].labels | $track" > /dev/null; then pull=true; echo "the merge of #$n, a track pull"
               elif ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then enforced "#$n's head isn't a sha"
-              elif accepted "$n" "$head"; then
+              # (in a subshell: a comments or permission read that fails exits it, and that is no acceptance here, so a
+              # push is still measured and enforced, never stopped before measurement; Codex #6527 r1)
+              elif ! ( accepted "$n" "$head" ); then enforced "no member accepted #$n's head $head, or the acceptance can't be read"
+              else
                 # (bound to the accepted head by content, as in the queue: the pushed commit's tree is that head merged
                 # onto its parent)
                 if ! { git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head"; }; then enforced "$head can't be fetched"

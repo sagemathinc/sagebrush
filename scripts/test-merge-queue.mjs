@@ -241,6 +241,8 @@ esac
     assert.equal(pull(PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) })), 'pull=true', "a push: the merge of a pull request a member accepted at its head");
     for (const [env, what] of [
       [PUSH([pr()]), 'a merge with no label and no acceptance'],
+      [PUSH([pr()], { STUB_FAIL: '/comments' }), "the comments can't be read (enforced and measured, never stopped: Codex #6527 r1)"],
+      [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`, 'unknown']) }), "the acceptor's permission can't be read"],
       [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${OLD}`]) }), 'an acceptance of another head'],
       [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]), STUB_TREE: '2'.repeat(40) }), "the pushed tree isn't the accepted head merged onto the parent"],
       [PUSH([pr()], { STUB_COMMENTS: comments([`size-accepted ${HEAD}`]), STUB_MERGED: '' }), "the accepted head doesn't merge onto the parent"],
