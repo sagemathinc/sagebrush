@@ -61,11 +61,12 @@ jobs:
           # (a JSON list of at least one entry; anything else, blank or whitespace of any kind included, is refused)
           node -e 'let m = null; try { m = JSON.parse(process.env.MIGRATIONS ?? ""); } catch {} if (!Array.isArray(m) || !m.length) process.exit(1)' \
             || { echo "::error::no migrations named: this workflow only applies named files"; exit 1; }
-          # (no cloud-prod run active, so no promotion runs beside this: one snapshot of its newest runs, any not completed
-          #  is active, so no run slips between per-status polls; the token only for this read)
+          # (no cloud-prod run active, so no promotion runs beside this: every page of its runs, any not completed is
+          #  active, so no run slips between per-status polls or past the first page (Codex final round); a failed read
+          #  fails the step (pipefail); the token only for this read)
           no_prod() {
             local c
-            c=$(GH_TOKEN="$RUNS_TOKEN" gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-prod.yml/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            c=$(GH_TOKEN="$RUNS_TOKEN" gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-prod.yml/runs?per_page=100" --jq '.workflow_runs[] | select(.status != "completed") | .id' | wc -l)
             [ "$c" = 0 ] || { echo "::error::a cloud-prod run is active ($c): wait until none is"; return 1; }
           }
           D="$RUNNER_TEMP/d1"

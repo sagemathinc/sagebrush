@@ -36,7 +36,7 @@ test("the migrations input is required, and empty is refused", () => {
 
 test("its own lock, and the no-cloud-prod-run guard before the bookmark and right before the apply", () => {
   assert.match(wf, /\nconcurrency:\n {2}group: cloud-prod-d1\n {2}cancel-in-progress: false\n/);
-  assert.match(step, /c=\$\(GH_TOKEN="\$RUNS_TOKEN" gh api "repos\/\$GITHUB_REPOSITORY\/actions\/workflows\/cloud-prod\.yml\/runs\?per_page=100" --jq '\[\.workflow_runs\[\] \| select\(\.status != "completed"\)\] \| length'\)\n\s+\[ "\$c" = 0 \] \|\| \{/);
+  assert.match(step, /c=\$\(GH_TOKEN="\$RUNS_TOKEN" gh api --paginate "repos\/\$GITHUB_REPOSITORY\/actions\/workflows\/cloud-prod\.yml\/runs\?per_page=100" --jq '\.workflow_runs\[\] \| select\(\.status != "completed"\) \| \.id' \| wc -l\)\n\s+\[ "\$c" = 0 \] \|\| \{/);
   const at = (x) => step.indexOf(x);
   assert.ok(at("d1-migrate.mjs plan --mode prod") < at("\n          no_prod\n") && at("\n          no_prod\n") < at("get-bookmark"), "plan, then the guard, then the bookmark");
   assert.match(step, /\[ "\$phase" = apply \] && no_prod\n/);
@@ -64,7 +64,7 @@ test("every phase checked by d1-migrate.mjs (mode prod), fail closed, and every 
 // the apply dir, so no run could ever apply).  npx (cf) and gh are stand-ins on PATH that log each call; d1-migrate.mjs
 // plan and check, scan-log.mjs and the config are the real ones, at this checkout.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -92,7 +92,10 @@ const GH = `#!/bin/bash
 echo "gh" >> "$CALLS"
 [ "$FAIL" = gh ] && { echo "HTTP 401" >&2; exit 1; }
 n=$(grep -c "^gh$" "$CALLS")
-if [ -n "$ACTIVE_AT" ] && [ "$n" = "$ACTIVE_AT" ]; then echo 1; else echo 0; fi`;
+# (--paginate: every page's matching ids, one per line; the active run sits on page 2, behind a full page of completed ones)
+case " $* " in *" --paginate "*) ;; *) echo "not paginated" >&2; exit 1 ;; esac
+if [ -n "$ACTIVE_AT" ] && [ "$n" = "$ACTIVE_AT" ]; then echo 4242; fi
+exit 0`;
 function runStep(env = {}) {
   const t = mkdtempSync(join(tmpdir(), "prod-d1-"));
   mkdirSync(join(t, "bin"));
@@ -107,7 +110,9 @@ function runStep(env = {}) {
       MIGRATIONS: JSON.stringify([{ name: F21, sha256: SHA21 }]),
       LIST_BEFORE: '[{"name":"0021_admin_form_tokens.sql"}]', LIST_AFTER: "[]", ...env } });
   } catch (e) { rc = e.status; out = `${e.stdout}${e.stderr}`; }
-  return { rc, out, calls: readFileSync(calls, "utf8").trim().split("\n").filter(Boolean), t };
+  const result = { rc, out, calls: readFileSync(calls, "utf8").trim().split("\n").filter(Boolean), t, leftLog: existsSync(join(t, "d1", "share-before.out")) };
+  rmSync(t, { recursive: true, force: true });
+  return result;
 }
 const cf = (r) => r.calls.filter((c) => c.startsWith("cf ")).map((c) => c.split(" ").slice(1, 4).join(" "));
 
@@ -140,5 +145,5 @@ test("the step as written: nothing named (blank, [], or whitespace JSON.parse re
   const r = runStep({ LEAK: "1" });
   assert.notEqual(r.rc, 0);
   assert.ok(!r.out.includes(TOKEN));
-  assert.ok(!existsSync(join(r.t, "d1", "share-before.out")), "the log holding the token is deleted");
+  assert.ok(!r.leftLog, "the log holding the token is deleted");
 });
