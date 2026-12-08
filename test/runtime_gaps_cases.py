@@ -487,3 +487,15 @@ print("t2", [k.__name__ for k in K2.__mro__], [k.__name__ for k in K2.__bases__]
 MB.bad = False
 show("t2", lambda: NameError(nAm=1))
 show("t2", lambda: exec(compile("1", "s", "exec"), None, [], closure=(1,)))
+# a module's class: ModuleType and its subclasses may trade classes, by compatible_for_assignment
+import types as _types
+class PM(_types.ModuleType):
+    @property
+    def q(self): return 5
+mm = _types.ModuleType("mm")
+mm.__class__ = PM; print("mod", type(mm).__name__, mm.q)
+class XM: pass
+show("mod", lambda: setattr(mm, "__class__", XM))
+class PM2(_types.ModuleType): __slots__ = ("z",)
+show("mod", lambda: setattr(mm, "__class__", PM2))
+mm.__class__ = _types.ModuleType; print("mod", type(mm).__name__)

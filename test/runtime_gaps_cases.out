@@ -168,3 +168,7 @@ t2 TypeError mro() returned a non-class ('int')
 t2 ['K2', 'B0', 'object'] ['B0']
 t2 TypeError NameError() got an unexpected keyword argument 'nAm'. Did you mean 'name'?
 t2 TypeError cannot use a closure with this code object
+mod PM 5
+mod TypeError __class__ assignment: 'XM' object layout differs from 'PM'
+mod TypeError __class__ assignment: 'PM2' object layout differs from 'PM'
+mod module

@@ -225,6 +225,7 @@ export type Layout = { size: number; item: number; dict: number; weak: number; g
 // (name: [tp_basicsize, tp_itemsize, tp_dictoffset, tp_weaklistoffset, flags: G collected, I inline values, D managed
 // dict, W managed weakref])
 const BUILTIN_LAYOUTS: Record<string, [number, number, number, number, string]> = {
+  module: [56, 0, 16, 40, "G"],
   ArithmeticError: [72, 0, 16, 0, "G"], AssertionError: [72, 0, 16, 0, "G"], AttributeError: [88, 0, 16, 0, "G"],
   BaseException: [72, 0, 16, 0, "G"], BaseExceptionGroup: [96, 0, 16, 0, "G"], BlockingIOError: [112, 0, 16, 0, "G"],
   BrokenPipeError: [112, 0, 16, 0, "G"], BufferError: [72, 0, 16, 0, "G"], BytesWarning: [72, 0, 16, 0, "G"],
@@ -4325,13 +4326,14 @@ export function builtinTypeFor(name: string, jsClass: any, module: string, call:
 
 // object.__class__ and object.__dict__ (a snapshot for now; writes through
 // __dict__ are not reflected).
-// (as CPython's object_set_class: a class; both classes a class statement made (a builtin type is immutable); then
-// compatible_for_assignment, the same deallocator and layout. Ours: a class over a builtin's JS representation (a
-// list's or an int's subclass) keeps its class)
+// (as CPython's object_set_class: a class; both classes a class statement made (a builtin type is immutable), unless
+// both are ModuleType or its subclasses; then compatible_for_assignment, the same deallocator and layout. Ours: a
+// class over a builtin's JS representation (a list's or an int's subclass) keeps its class)
 getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c)) raise(T.TypeError, `__class__ must be set to a class, not '${typeName(c)}' object`);
   const old: any = typeOf(o);
-  if ((c as any).$heap !== true || old.$heap !== true || c.$ctor === null || c.$jsBase !== null || old.$jsBase !== null || o === null || typeof o !== "object")
+  const modules = c.$mro.includes(moduleType) && old.$mro.includes(moduleType);
+  if ((!modules && ((c as any).$heap !== true || old.$heap !== true)) || c.$ctor === null || c.$jsBase !== null || old.$jsBase !== null || o === null || typeof o !== "object")
     raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   compatibleForAssignment(old, c, "__class__");
   Object.setPrototypeOf(o, c.$ctor!.prototype);
