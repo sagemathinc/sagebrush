@@ -82,7 +82,7 @@
      }
     },
     "source": "sagemathinc/dashu f88f30c1d530c325499aa3f7de3de8b122c5209f (base/, integer/, byte-identical; git tree hashes e8499ab3, 39b8b3b0)",
-    "audit": "Phase 1 of vendoring dashu (engine/dashu/VENDORED.md): the copy replaces the git dependency pinned at 36ff7ad5 of the same fork (f88f30c1 differs from it only in CI files, benchmark files and rustfmt of integer/src/mul/simple.rs). Coverage is unchanged: dashu was outside the boundary as a git dependency and stays outside as an excluded path dependency; nothing else is relaxed. Any edit under engine/dashu moves this pin; that change updates it and lists every unsafe line it adds or changes for SEC review. Phase 2 (dashu-int a member with inventoried items) is issue #6466."
+    "audit": "Phase 1 of vendoring dashu (engine/dashu/VENDORED.md): the copy replaces the git dependency pinned at 36ff7ad5 of the same fork (f88f30c1 differs from it only in CI files, benchmark files and rustfmt of integer/src/mul/simple.rs). Coverage is unchanged: dashu was outside the boundary as a git dependency and stays outside as an excluded path dependency; nothing else is relaxed. Any edit under engine/dashu moves this pin; that change updates it and lists every unsafe line it adds or changes for SEC review. Phase 2 (dashu-int a member with inventoried items) is tracked by the issue linked from engine/dashu/VENDORED.md."
    }
   }
  },
