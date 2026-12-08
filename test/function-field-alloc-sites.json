@@ -102,7 +102,7 @@
  "lib/_magma.py: _fun_z_term :: loop :: list(g.list()) + list(n.list())": 1,
  "lib/_magma.py: _func :: call :: frozenset()": 1,
  "lib/_magma.py: _func :: call :: frozenset(opts.split(\",\"))": 1,
- "lib/_magma.py: _func.call :: call :: zip(params, args)": 1,
- "lib/_magma.py: _func.call :: comprehension :: zip(params, args)": 1,
- "lib/_magma.py: _func.call :: star :: *args": 2
+ "lib/_magma.py: _func.call :: star :: *args": 2,
+ "lib/_magma.py: _func_frame :: call :: zip(params, args)": 1,
+ "lib/_magma.py: _func_frame :: comprehension :: zip(params, args)": 1
 }
