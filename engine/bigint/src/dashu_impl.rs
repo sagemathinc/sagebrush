@@ -32,6 +32,20 @@ fn ilimbs(x: &IBig) -> usize {
     (x.unsigned_abs().bit_len().div_ceil(64)).max(1)
 }
 
+/// dashu's gcd_ext, or from `hgcd::XGCD_THRESHOLD_BITS` bits on (the smaller
+/// operand) the half-gcd's, which gives the same cofactors: on the
+/// magnitudes, each cofactor then taking its operand's sign.
+fn xgcd_ibig(a: &IBig, b: &IBig) -> (UBig, IBig, IBig) {
+    // (the magnitudes' sizes read in place: below the cutoff nothing is copied)
+    if a.bit_len().min(b.bit_len()) < crate::hgcd::XGCD_THRESHOLD_BITS {
+        return a.gcd_ext(b);
+    }
+    let (g, x, y) = crate::hgcd::xgcd(&a.unsigned_abs(), &b.unsigned_abs());
+    let x = if *a < IBig::ZERO { -x } else { x };
+    let y = if *b < IBig::ZERO { -y } else { y };
+    (g, x, y)
+}
+
 /// Whether (g, x, y) is a certified extended gcd of (a, b): x a + y b = g
 /// makes g a multiple of the gcd, and g (positive) dividing a and b makes
 /// it the gcd.
@@ -1179,7 +1193,7 @@ impl BigInt {
             // num-integer's algorithm gives (0, 1, 0)
             return (num_integer::ExtendedGcd { gcd: BigInt(IBig::ZERO), x: BigInt(IBig::ONE), y: BigInt(IBig::ZERO) }, None);
         }
-        let (g, x, y) = (&self.0).gcd_ext(&other.0);
+        let (g, x, y) = xgcd_ibig(&self.0, &other.0);
         let g = IBig::from(g);
         if !fallback_forced() && xgcd_certified(&self.0, &other.0, &g, &x, &y) {
             return (num_integer::ExtendedGcd { gcd: BigInt(g), x: BigInt(x), y: BigInt(y) }, None);
@@ -1208,7 +1222,7 @@ impl BigInt {
         if a.is_zero() {
             return (if mm.is_one() { Some(BigInt(IBig::ZERO)) } else { None }, None);
         }
-        let (g, x, _) = (&a).gcd_ext(&mm);
+        let (g, x, _) = xgcd_ibig(&a, &mm);
         let g = IBig::from(g);
         let mut fallback = None;
         let x = if !fallback_forced() && modinv_certified(&a, &mm, &g, &x) {
