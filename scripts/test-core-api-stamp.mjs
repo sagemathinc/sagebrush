@@ -145,6 +145,26 @@ try {
     writeFileSync(join(repo, "core-api-surface.json"), '{"level":8}\n');
     git(["commit", "-q", "-am", "surface only"]);
     ok(prProblems(git).length > 0, "--pr-check: the surface without the level fails");
+    // (a track's master sync, #6198: master moved on with a stamp and other changes; the track merges master in.  Its
+    // two files are master's at the merge base, so it passes; the same merge with its own change to them fails)
+    git(["checkout", "-q", "-f", "-B", "track", sha]);
+    writeFileSync(join(repo, "track.txt"), "t\n");
+    git(["add", "track.txt"]);
+    git(["commit", "-q", "-m", "track work"]);
+    git(["checkout", "-q", "-f", "-B", "mainline", sha]);
+    level8();
+    git(["commit", "-q", "-am", "master's stamp"]);
+    writeFileSync(join(repo, "other.txt"), "m\n");
+    git(["commit", "-q", "-am", "master's next change"]);
+    git(["checkout", "-q", "-f", "-B", "sync", "track"]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "mainline"]);
+    ok(prProblems(git, "mainline").length === 0, "--pr-check: a master sync carrying master's stamp, byte for byte, passes");
+    ok(prProblems(git, "no-such-ref").some((x) => /with other files/.test(x)), "--pr-check: the sync without master's ref fails closed");
+    writeFileSync(join(repo, "core-api-surface.json"), '{"level":8,"x":1}\n');
+    git(["commit", "-q", "-am", "the sync edits the surface"]);
+    git(["reset", "-q", "--soft", "HEAD~1"]);
+    git(["commit", "-q", "--amend", "--no-edit"]);
+    ok(prProblems(git, "mainline").some((x) => /with other files/.test(x)), "--pr-check: a sync whose surface isn't master's fails");
     git(["checkout", "-q", "-f", "master"]);
     reset();
   }

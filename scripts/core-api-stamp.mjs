@@ -10,7 +10,9 @@
 //   node scripts/core-api-stamp.mjs --pr-check    on every pull request and queue group (its merge commit checked
 //                                                 out): core-api-surface.json and CORE_API_LEVEL are the base's, or
 //                                                 the change is exactly a stamp's (the two files, the one level line,
-//                                                 the base's level + 1), whatever its branch; the checks job then
+//                                                 the base's level + 1), whatever its branch, or the two files are
+//                                                 byte-identical to master's at the merge base (a track's master
+//                                                 sync carrying master's own stamp); the checks job then
 //                                                 recomputes such a surface on its own build (core-api-surface.mjs
 //                                                 --verify-stamp), so nothing rests on who pushed core-api/auto
 //
@@ -51,7 +53,10 @@ export const fromDir = (root, dir) => () => {
 
 // A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than
 // exactly as a stamp does.
-export function prProblems(git) {
+// (masterRef: master's ref in the checkout, "origin/master" in CI.  A track's master sync brings master's stamped files
+// with everything else: when the merge commit's two files are byte-identical to master's at the merge base, the change
+// only carries master's record and records nothing of its own, so it passes; rlead's case, #6198, Dec 8 2026)
+export function prProblems(git, masterRef = "origin/master") {
   const blob = (rev, f) => {
     try {
       return git(["rev-parse", `${rev}:${f}`]);
@@ -63,6 +68,9 @@ export function prProblems(git) {
   const surface = blob("HEAD^1", "core-api-surface.json") !== blob("HEAD", "core-api-surface.json");
   const lb = level("HEAD^1"), lh = level("HEAD");
   if (!surface && lb === lh) return [];
+  let mb = null;
+  try { mb = git(["merge-base", "HEAD", masterRef]); } catch { mb = null; }
+  if (mb && blob(mb, "core-api-surface.json") === blob("HEAD", "core-api-surface.json") && blob(mb, "core-api-surface.json") !== null && level(mb) === lh) return [];
   const out = [];
   const files = git(["diff", "--name-only", "HEAD^1", "HEAD"]);
   if (files !== FILES.join("\n")) out.push(`core-api-surface.json or CORE_API_LEVEL changed with other files (${files.split("\n").join(", ")}): pull requests don't record the Core API; master's core-api-stamp job does after the merge (a removal or an incompatible change is a core-api-changes.json entry)`);
