@@ -273,6 +273,8 @@ try {
   await key("n", { alt: true });
   await sleep(800);
   check(await ev(`document.querySelector(".sbfopen") === window.__open1 && document.querySelector(".sbfopen .fsearch")?.value === "pending search" && location.href === ${JSON.stringify(href0)}`), "…with Open… open, Ctrl+O leaves it as it is (its search kept) and Ctrl+Alt+N makes no notebook");
+  // (a key typed into Open…'s field is the field's: Ctrl+Alt+N there (AltGr+N, ń on a Polish keyboard) isn't stopped)
+  check(await ev(`(() => { const e = new KeyboardEvent("keydown", { key: "ń", code: "KeyN", ctrlKey: true, altKey: true, bubbles: true, cancelable: true }); document.querySelector(".sbfopen .fsearch").dispatchEvent(e); return !e.defaultPrevented; })()`), "…a Ctrl+Alt key typed into Open…'s field (AltGr+N, ń) is left to the field");
   await ev(`(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return 1; })()`);
   await until(`!document.querySelector(".sbfopen")`);
   // (Help open: the key's own default (the browser's Open) prevented too)
