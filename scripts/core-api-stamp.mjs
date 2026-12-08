@@ -66,7 +66,12 @@ const blobOf = (git) => (rev, f) => {
 // (the track never recorded levels of its own).  So a rollback that brings nothing new from master (Codex #6215 r1, 2) and a pkgset.ts change
 // beyond master's, CORE_API's major included (3), are no sync.  A missing master ref or an unreadable merge base (a
 // shallow checkout) is no sync: fail closed.  (masterRef: "origin/master" in CI)
-export function masterSync(git, masterRef = "origin/master") {
+// (files: the record a sync must carry byte for byte; the Core API's pair by default, wasm/pins.json for
+//  wasm-pins.mjs --pr-check, rlead's #6198 after #6215, Dec 8 2026)
+// (history: the first parent's file need only be one master had at or before its merge base, not exactly the one at it:
+//  pins a track kept from an older master are stale, not its own; #6198's track/r kept master's Nov 26 pins through its
+//  Nov 30 sync.  Never for the Core API, whose record a track may make itself)
+export function masterSync(git, masterRef = "origin/master", files = FILES, { history = false } = {}) {
   const blob = blobOf(git);
   const mb = (rev) => {
     try {
@@ -89,7 +94,15 @@ export function masterSync(git, masterRef = "origin/master") {
   }
   // (the first parent carried only master's record too, its files master's at its own merge base: a track that
   //  recorded levels of its own is never rolled back to master's by a sync; Codex #6215 final round, 1)
-  return FILES.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f) && blob(base, f) === blob("HEAD^1", f));
+  const masters = (f) => {
+    try {
+      return new Set(git(["log", "--format=", "--raw", "--no-abbrev", base, "--", f]).split("\n").map((l) => l.split(/\s+/)[3]).filter(Boolean));
+    } catch {
+      return new Set();
+    }
+  };
+  const prior = (f) => blob(base, f) === blob("HEAD^1", f) || (history && blob("HEAD^1", f) !== null && masters(f).has(blob("HEAD^1", f)));
+  return files.every((f) => blob(head, f) !== null && blob(head, f) === blob("HEAD", f) && prior(f));
 }
 
 // A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than

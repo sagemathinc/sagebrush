@@ -197,6 +197,16 @@ try {
     git(["checkout", "-q", "master2", "--", "core-api-surface.json", "src/pkgset.ts"]);
     git(["commit", "-q", "--amend", "--no-edit", "-a"]);
     ok(masterSync(git, "master2") === false && prProblems(git, "master2").length > 0, "--pr-check: a sync that takes master's files over the track's own stamp fails");
+    // (a track that kept master's older record through an earlier sync, then syncs again: for the Core API that's no sync
+    //  (a track may make its own record); only wasm-pins.mjs reads master's earlier files as stale, with history)
+    git(["checkout", "-q", "-f", "-B", "staletrack", sha]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "mainline~1"]);
+    git(["checkout", "-q", sha, "--", "core-api-surface.json", "src/pkgset.ts"]);
+    git(["commit", "-q", "--amend", "--no-edit", "-a"]);
+    git(["merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "mainline"]);
+    git(["checkout", "-q", "mainline", "--", "core-api-surface.json", "src/pkgset.ts"]);
+    git(["commit", "-q", "--amend", "--no-edit", "-a"]);
+    ok(masterSync(git, "mainline") === false && masterSync(git, "mainline", undefined, { history: true }) === true, "masterSync: a track's earlier master record is no sync for the Core API, a stale one with history");
     // (Codex #6215 final round, 2: HEAD is master itself, a push to master with a stamp: never a sync, so --verify-stamp
     //  recomputes it)
     git(["checkout", "-q", "-f", "mainline"]);
