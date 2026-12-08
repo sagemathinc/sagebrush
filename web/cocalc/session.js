@@ -191,6 +191,8 @@ export async function openSession(o) {
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
         // (the kill switch is the service's, not a session's: it pauses renewing whichever token heard it)
         if (e.reason === "SAGEBRUSH_OFF") { pausedUntil = now() + KILL_SWITCH_RETRY_MS; throw e; }
+        // (so is a rate limit: its retry delay holds whichever token was refused, so it isn't superseded)
+        if (e.code === "RATE_LIMITED") throw e;
         // (any other refusal for an older generation's token says nothing about the current session: superseded, never
         //  a lapse)
         if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });

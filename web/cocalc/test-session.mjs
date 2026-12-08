@@ -672,6 +672,36 @@ const reauthWhileRenewPending = async (w, session, oldAnswer, exp) => {
   ok(st === "OFFLINE" && w.requests.length === n, "PLACEMENT_STALE arriving after the call's deadline: no renew sent", { st, sent: w.requests.length - n });
 }
 
+// ---- Codex final round on #6204: a rate limit's delay, and the kill switch, hold across a re-auth on the timer path
+for (const [what, old, wait] of [["a 429 with retry_after_ms 8000", { status: 429, body: { code: 429, retry_after_ms: 8000 } }, 8000],
+  ["a plain 503", { status: 503, body: {} }, null]]) {
+  const w = world();
+  const { session } = await w.open();
+  const release = await reauthWhileRenewPending(w, session, old, w.now() + 60_010);
+  const n = w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  await w.advance(10); // (the fresh timer fires, joining the old renew)
+  release(); await settle(); await w.advance(0);
+  const sentAtOnce = w.requests.filter((r) => r.url.endsWith("/renew")).length - n;
+  const delay = wait ?? 1000; // (no retry_after_ms: the contract's default retryMs)
+  await w.advance(delay - 1);
+  const early = w.requests.filter((r) => r.url.endsWith("/renew")).length - n;
+  await w.advance(1);
+  const after = w.requests.filter((r) => r.url.endsWith("/renew")).slice(n);
+  ok(sentAtOnce === 0 && early === 0 && after.length === 1 && after[0].init.headers.authorization === "Bearer fresh-tok", `the old renew answering ${what} after a re-auth: no renew at once, one at the retry delay, with the fresh token`, { sentAtOnce, early, after: after.length });
+}
+{
+  // (backlog: the kill switch from an old renew pauses a read's renew 1 ms later, after a re-auth)
+  const w = world();
+  const { files, session } = await w.open();
+  const release = await reauthWhileRenewPending(w, session, { status: 503, body: { code: "SAGEBRUSH_OFF" } });
+  release(); await settle();
+  await w.advance(1);
+  const n = w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  const e = await files.read("a").catch((x) => x);
+  ok(e.code === "OFFLINE" && e.reason === "SAGEBRUSH_OFF" && e.retryMs >= 299_000 && w.requests.filter((r) => r.url.endsWith("/renew")).length === n, "the kill switch heard by an old renew pauses a fresh read's renew 1 ms later, after a re-auth", { code: e.code, retryMs: e.retryMs });
+}
+
 // ---- the TESTS lane's four recommended checks (#5926)
 {
   // (backoff grows 1 s, 5 s, 15 s, then 60 s, and resets after a success)
