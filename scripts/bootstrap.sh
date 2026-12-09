@@ -224,9 +224,14 @@ for t in ${todo[@]+"${todo[@]}"}; do
       fetch "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$TRIPLE/rustup-init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$TRIPLE/rustup-init.sha256" rustup-init "RUSTUP_SHA256_$(echo "$TRIPLE" | tr - _)"
       chmod 0755 rustup-init
       # (a system Rust, /usr/bin/cargo say, is no concern of ours: this toolchain is used by PATH from env.sh, so
-      #  rustup's warning about another installation is skipped)
-      RUSTUP_INIT_SKIP_PATH_CHECK=yes RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" ./rustup-init -y -q --no-modify-path --profile minimal \
-        --default-toolchain "$RUST_TOOLCHAIN" -t wasm32-unknown-unknown -c clippy -c rustfmt
+      #  rustup's warning about another installation is skipped. rustup-init 1.29 writes to stdout, even with -q, its
+      #  "Rust is installed now" advice about a shell's PATH (env.sh does that here) and some 25 lines of a cc-rs
+      #  build script's "cargo:rerun-if-env-changed": kept in a log, shown only when the install fails)
+      if ! RUSTUP_INIT_SKIP_PATH_CHECK=yes RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" ./rustup-init -y -q --no-modify-path --profile minimal \
+        --default-toolchain "$RUST_TOOLCHAIN" -t wasm32-unknown-unknown -c clippy -c rustfmt > rustup-init.log 2>&1; then
+        cat rustup-init.log >&2; echo "bootstrap: rustup-init failed (above)" >&2; exit 1
+      fi
+      rm -f rustup-init.log
       rm -f rustup-init
       stamp rust "$RUST_TOOLCHAIN" ;;
     pnpm)

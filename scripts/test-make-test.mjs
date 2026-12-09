@@ -447,7 +447,7 @@ try {
   const b2 = bs(["--build", "--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
   ok(/to install into .*: node bun rust pnpm$/m.test(b2.stdout), `--build installs only node, bun, rust and pnpm (${b2.stdout.trim()} ${b2.stderr.trim().split("\n").pop()})`);
   const bsSrc = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");
-  ok(/RUSTUP_INIT_SKIP_PATH_CHECK=yes [^\n]*rustup-init -y/.test(bsSrc), "rustup-init runs with its PATH check skipped (no warning wall over a system Rust)");
+  ok(bsSrc.includes('RUSTUP_INIT_SKIP_PATH_CHECK=yes RUSTUP_HOME="$T/rustup"') && bsSrc.includes("> rustup-init.log 2>&1; then"), "rustup-init runs with its PATH check skipped and its output in a log (no warning wall over a system Rust, no cc-rs echo)");
   // (`make` is the build: its launcher's native engine is loaded only with the sha256 of the addon just built)
   const mk = readFileSync(join(ROOT, "Makefile"), "utf8"), bld = readFileSync(join(ROOT, "scripts/build.sh"), "utf8");
   ok(/^\.DEFAULT_GOAL := build$/m.test(mk) && /^build: bootstrap-build$/m.test(mk) && /^all: bootstrap$/m.test(mk) && /^help:$/m.test(mk), "make's default target is the build; make all and make help exist");
