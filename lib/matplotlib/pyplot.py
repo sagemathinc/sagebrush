@@ -3329,6 +3329,28 @@ class Axes:
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
         if kw.get("pad") is not None:
             self._opts["_title_pad"] = float(kw["pad"])
+        # (the title's Text, as matplotlib's: get_text/set_text read and change the title at loc)
+        # (its size the default again when none is given, as matplotlib's set_title)
+        def put(t):
+            self._opts.setdefault("_titles", {})[loc] = self._opts["title"] = t
+        return self._text_artist("title " + loc, lambda: self._opts.get("_titles", {}).get(loc, ""), put, size,
+                                 "axes.titlesize", loc, "baseline", ({"left": 0.0, "center": 0.5, "right": 1.0}[loc], 1.0),
+                                 reset=True)
+
+    def _text_artist(self, key, get, set_, size, rc_key, ha, va, xy, reset=False):
+        """the Text set_title, set_xlabel or set_ylabel returns, as matplotlib's: the same one each time (for that
+        location), its string the one the Axes keeps, its font size the one given (else kept, or the rcParams
+        default when new or reset), its position (in Axes coordinates) the one matplotlib's has before it is drawn"""
+        from matplotlib.text import Text, _font_size
+        t = self.__dict__.setdefault("_texts", {}).get(key)
+        if t is None:
+            t = self._texts[key] = Text._bound(get, set_)
+            t._x, t._y = xy
+            reset = True
+        t._ha, t._va = ha, va
+        if size is not None or reset:
+            t._size = _font_size(rcParams[rc_key] if size is None else size)
+        return t
 
     def get_title(self, loc="center"):
         """the title at loc ('left', 'center' or 'right'), '' when none was set there, as matplotlib's"""
@@ -3338,6 +3360,8 @@ class Axes:
         self._opts["xlabel"] = "" if s is None else str(s)
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
+        return self._text_artist("xlabel", self.get_xlabel, lambda t: self._opts.update(xlabel=t),
+                                 fontsize or kw.get("size"), "axes.labelsize", "center", "top", (0.5, 0))
 
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
@@ -3351,6 +3375,8 @@ class Axes:
             self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
         if labelpad is not None:
             self._opts["ylabel_pad"] = float(labelpad) * PT
+        return self._text_artist("ylabel", self.get_ylabel, lambda t: self._opts.update(ylabel=t),
+                                 fontsize or kw.get("size"), "axes.labelsize", "center", "bottom", (0, 0.5))
 
     def tick_params(self, axis="both", labelsize=None, **kw):
         if axis not in ("x", "y", "both"):

@@ -106,7 +106,8 @@ class Text:
 
     def _own(self, what):
         if self._get is not None:
-            raise NotImplementedError("set_%s of a legend's text is not in Sagebrush yet" % what)
+            raise NotImplementedError("set_%s of a legend's, a title's or an axis label's text is not in Sagebrush yet"
+                                      % what)
 
     def get_horizontalalignment(self):
         return self._ha

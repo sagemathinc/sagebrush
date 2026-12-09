@@ -24,3 +24,21 @@ with warnings.catch_warnings(record=True) as w:
 print(any("axes.titlelocation" in str(x.message) for x in w), ax.get_title("right"))`]);
   assert.equal(out, "True OnlyTitle\n");
 });
+
+test("set_title, set_xlabel and set_ylabel return their Text, as Matplotlib's: the same one each time, its text the Axes'", () => {
+  // (#4041: they returned None; Matplotlib 3.11.1 returns a Text)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+r = [f("T") for f in (ax.set_title, ax.set_xlabel, ax.set_ylabel)]
+print([type(x).__name__ for x in r], [x.get_text() for x in r])
+print(ax.set_title("A", fontsize=20) is r[0], ax.set_xlabel("x") is r[1], ax.set_ylabel("y") is r[2])
+print(r[0].get_fontsize(), ax.set_title("A").get_fontsize(), r[1].get_fontsize(), r[2].get_ha(), r[0].get_va())
+r[0].set_text("B"); r[1].set_text(None); r[2].set_text(3)
+print(repr(ax.get_title()), repr(ax.get_xlabel()), repr(ax.get_ylabel()))
+left = ax.set_title("L", loc="left"); left.set_text("LL")
+print(left is r[0], left.get_ha(), ax.get_title("left"), ax.get_title())
+print([type(f("p")).__name__ for f in (plt.title, plt.xlabel, plt.ylabel)])
+ax.cla(); print(repr(r[0].get_text()))`]);
+  assert.equal(out, "['Text', 'Text', 'Text'] ['T', 'T', 'T']\nTrue True True\n20.0 12.0 10.0 center baseline\n" +
+    "'B' '' '3'\nFalse left LL B\n['Text', 'Text', 'Text']\n''\n");
+});
