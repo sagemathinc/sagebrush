@@ -243,3 +243,45 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# a NumPy array of gray-level strings: colors one by one, not numbers
+fig, ax = plt.subplots()
+ga = ax.scatter([0, 1], [0, 1], c=np.array(["0.2", "0.8"]))
+fig.canvas.draw()
+print("gray strings array", rows(ga.get_facecolors()), rows(ga.get_edgecolors()))
+# an RGB tuple subclass with a dtype attribute is still one color (not a string array), as color and as edgecolors
+rgb = type("RGB", (tuple,), {"dtype": "float64"})((.2, .4, .6))
+fig, ax = plt.subplots()
+show("rgb tuple with dtype", ax.scatter([0, 1], [0, 1], color=rgb))
+show("rgb tuple with dtype edge", ax.scatter([0, 1], [0, 1], color="red", edgecolors=rgb))
+# a 0-d string array is no sequence: its number is the one point's mapped value; "none" an error
+fig, ax = plt.subplots()
+g0 = ax.scatter([0], [0], c=np.array("0.3"), cmap="gray")
+fig.canvas.draw()
+show("0-d gray string, drawn", g0)
+try:
+    ax.scatter([0], [0], c=np.array("none"))
+    print("0-d none: no error")
+except ValueError:
+    print("0-d none: ValueError")
+# an array-like (not an ndarray) with a string dtype is colors too, never values for the colormap
+class Palette:
+    data = np.array([".2", ".8"])
+    dtype, ndim = data.dtype, data.ndim
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        return iter(self.data)
+
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray(self.data, dtype=dtype)
+
+    def tolist(self):
+        return self.data.tolist()
+
+
+fig, ax = plt.subplots()
+pl = ax.scatter([0, 1], [0, 1], c=Palette(), cmap="viridis")
+fig.canvas.draw()
+show("gray strings array-like, drawn", pl)
