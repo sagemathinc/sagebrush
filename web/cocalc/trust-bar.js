@@ -70,7 +70,12 @@ export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HIS
     r.onsuccess = () => resolve("deleted");
     r.onerror = () => resolve("failed");
   }));
-  const late = Promise.all(ends).then((rs) => (rs.includes("failed") ? "failed" : "deleted"));
+  // (the deletions' end as a whole: "failed" as soon as any one fails, whatever the others are still waiting on;
+  //  "deleted" once all are gone, #6698's review)
+  const late = new Promise((resolve) => {
+    let gone = 0;
+    for (const e of ends) e.then((r) => { if (r === "failed") resolve("failed"); else if (++gone === ends.length) resolve("deleted"); });
+  });
   return new Promise((resolve, reject) => {
     // (the wait runs from the request, not from a "blocked" event: a tab the browser froze (asleep in the background)
     //  holds its connection without ever answering, and the browser may never say "blocked", #6461)
@@ -264,6 +269,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     ).finally(() => { reconnecting = false; });
   };
 
+  let attempts = 0;
   signOut.onclick = async () => {
     if (signingOut || gone) return;
     // (nothing can be saved while the sign-in is lapsed: refused, so the user reconnects first, or, with edits not
@@ -281,6 +287,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     signingOut = true;
     signOut.disabled = true;
     lock(true);
+    // (this attempt's number: a late outcome of an earlier attempt never speaks over a later one's status)
+    const attempt = ++attempts;
     status.textContent = "Saving to CoCalc before signing out…";
     // (how far it got, for what the refusal says: "save" and "check" cleared nothing; "clear" may have cleared some)
     let stage = "save";
@@ -341,7 +349,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         //  moved on since, a new attempt's)
         if (e?.code === "LOCAL_HISTORY_BUSY" && e.late?.then) {
           const said = status.textContent;
-          e.late.then((r) => { if (r === "failed" && status.textContent === said) status.textContent = HISTORY_FAILED_LATE; }, () => {});
+          e.late.then((r) => { if (r === "failed" && attempt === attempts && status.textContent === said) status.textContent = HISTORY_FAILED_LATE; }, () => {});
         }
         signOut.disabled = false;
         // (the open notebook has edits that aren't saved (read-only here, they can't be): the way out is to download

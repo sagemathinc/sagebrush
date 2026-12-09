@@ -249,6 +249,16 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
     ok(eo?.code === "LOCAL_HISTORY_BUSY" && (await eo.late) === "deleted", "…and one that finishes after the wait: its late end says deleted");
     const quick = { deleteDatabase(name) { const r = {}; setTimeout(() => (name === "sagebrush-history" ? r.onerror?.() : undefined), 1); return r; } };
     ok(await deleteLocalHistory(quick, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED", "…an error within the wait is FAILED at once, whatever the other deletion is doing");
+    // (#6698 r2: one deletion failing late while another still waits: "failed" at once, not when the other ends)
+    {
+      const reqs = {};
+      const held = { deleteDatabase(name) { const r = {}; reqs[name] = r; return r; } };
+      const e = await deleteLocalHistory(held, LOCAL_HISTORY_DBS, 20).then(() => null, (x) => x);
+      let end = null; e?.late?.then((r) => (end = r));
+      reqs["sagebrush-history"].onerror();
+      await new Promise((r) => setTimeout(r, 0));
+      ok(e?.code === "LOCAL_HISTORY_BUSY" && end === "failed", "…one deletion failing after the wait while another is still held: its late end is failed at once", end);
+    }
     const throws = { deleteDatabase() { throw new DOMException("denied", "SecurityError"); } };
     const t0 = Date.now();
     ok(await deleteLocalHistory(throws, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED" && Date.now() - t0 < 400, "…a request the browser refuses outright (it throws): FAILED at once, not BUSY after the wait");
@@ -260,6 +270,17 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
       end(outcome); await new Promise((res) => setTimeout(res, 0));
       ok(expect.test(all(r3).find((e) => e.className === "sb-trust-status").textContent), `…the status after a late "${outcome}": ${outcome === "failed" ? "corrected to say the history couldn't be deleted" : "left as it was"}`);
     }
+  }
+  // (#6698 r2: an earlier attempt's late failure never overwrites a retry's status, even with the same words)
+  {
+    const d4 = fakeDoc(), r4 = d4.createElement("div"), h4 = session();
+    const lates = [];
+    trustBar({ session: h4.s, store: store(h4.calls), clearLocal: async () => { let end; const late = new Promise((res) => (end = res)); lates.push(end); throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY", late }); }, root: r4, doc: d4 });
+    await byText(r4, "Sign out of Sagebrush").onclick();
+    await byText(r4, "Sign out of Sagebrush").onclick();
+    lates[0]("failed"); lates[1]("deleted");
+    await new Promise((res) => setTimeout(res, 0));
+    ok(lates.length === 2 && /Its history will finish deleting/.test(all(r4).find((e) => e.className === "sb-trust-status").textContent), "…an earlier attempt's late failure leaves a retry's status as it was");
   }
   // (#6461: a tab the browser froze holds its connection and the browser never says "blocked": the wait still ends)
   const silent = { deleteDatabase() { return {}; } };
