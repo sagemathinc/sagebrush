@@ -77,6 +77,21 @@ for kind,times,options in cases:
 `), "(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n");
 });
 
+test("odeint: a short grid's direction is checked in NumPy's inferred dtype before float conversion (#5013)", () => {
+  // SciPy checks np.diff(t): int64 and uint64 diffs wrap, int64 with uint64
+  // (or a float) is float64, and ints beyond uint64 are diffed exactly as objects.
+  assert.equal(py(`
+from scipy.integrate import odeint
+for times in ([0,2**53+1,2**53],(2**53,2**53+1,0),[-2**63,0,1],[0,10**400,0],[0.,2**64+1,2**64],
+              [0,2**53+1,2.**53],[0,2**63+1,2**63],[2**63,2**63+2,2**63+1],[-2**63,2**53+1,2**53]):
+    try:
+        print(odeint(lambda y,t:[0.],[1.],times).tolist())
+    except ValueError as exc:
+        print(type(exc).__name__,str(exc))
+`), "ValueError The values in t must be monotonically increasing or monotonically decreasing; repeated values are allowed.\n".repeat(5) +
+    "[[1.0], [1.0], [1.0]]\n".repeat(4));
+});
+
 test("odeint: each critical time is reached before the next output", () => {
   assert.equal(py(`
 import numpy as np

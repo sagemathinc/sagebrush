@@ -1,0 +1,12 @@
+{
+ "lib/_typing.py :: _c_int :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "CPython's C int argument parsing for an evaluate function's format (its __index__, then the C int's range), in CPython's words: Python's semantics, not a Sagebrush limit"
+ },
+ "lib/_typing.py :: _c_int :: raise OverflowError(\"signed integer is greater than maximum\") #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "CPython's C int argument parsing for an evaluate function's format (its __index__, then the C int's range), in CPython's words: Python's semantics, not a Sagebrush limit"
+ }
+}

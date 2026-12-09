@@ -370,6 +370,9 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   const spent = new Set((await db.prepare("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1").bind(p.pairing).all<{ approval: string }>()).results.map((r) => r.approval));
   const expect = { kind: "host-pair", requester: { pairing: p.pairing }, subject: { host: p.host, sign_key: p.sign_key, enc_key: p.enc_key, fingerprint: p.fingerprint, name: p.name } };
   const a = await core.verifyApproval(approvalBytes, { aud, fleet, chain: chain!.state, now: t, checkAuthTime: true, current: null, used: (id: string) => spent.has(id), expect });
+  // (an approval names the chain it was made on: never one ahead of this fleet's head; an older one still counts, as the
+  //  device must count at the head too and the approval lives at most 10 minutes; SEC, #6740)
+  if (!(Number.isSafeInteger(a.chain_seq) && a.chain_seq <= chain!.head.seq)) no("approval_stale");
   // 3. the certificate's body names exactly the stored keys, in this account's fleet (pairHost verifies it in full)
   const cert = core.parseCanonical(certBytes, core.SIGNED_MAX)?.body;
   if (!cert || typeof cert !== "object") no("bad_form");

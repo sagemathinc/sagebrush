@@ -17,8 +17,6 @@ const refusals: Record<string, string> = {
   "codecs.escape_decode": "codecs.escape_decode is unavailable",
   "STRING.ascii": "codecs.escape_decode is unavailable",
   "STRING.escape": "codecs.escape_decode is unavailable",
-  "typing.Union": "pickle reducers backed by typing.Union are unavailable",
-  "typing.Union.load": "pickle reducers backed by typing.Union are unavailable",
   "array.w": 'array typecode "w" is unavailable',
   ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((p) => [`array.w.${p}`, 'array typecode "w" is unavailable'])),
 };

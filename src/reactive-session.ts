@@ -20,6 +20,7 @@ import { Reactive, SCOPE_SEP, type Analysis, type CellState, type RunReport } fr
 import type { CellError } from "./notebook-graph";
 import { analyzeCell, ImportStarError } from "./dataflow";
 import { renameRedefinitions } from "./rename";
+import { matlabSpellings } from "./rename-matlab";
 import { modeFlags, type DocumentMode } from "./modes";
 
 export type Mode = DocumentMode;
@@ -135,6 +136,7 @@ export async function runCells(interp: Interpreter, cells: Cell[], o: { mode: Mo
       return { ok: !r.error, ms: r.ms, ...(r.timedOut ? { stopped: true, interrupted: true } : r.dead ? { stopped: true } : {}), ...(typeof r.shown === "boolean" ? { shown: r.shown } : {}) };
     },
     forget: (names) => interp.send({ cell: "forget", code: "", opts: { forget: names } }, () => {}).then(() => {}),
+    spellings: (code, name) => (o.mode === "matlab" ? matlabSpellings(code, name) : null),
     rename: async (q) => {
       try { const r = renameRedefinitions(q.cells, q.name, new Set(q.taken), o.mode, SCOPE_SEP); return r ? [...r] : null; } catch { return null; }
     },

@@ -1190,6 +1190,34 @@ class Segments(Primitive):
         return self.options.get("what") or "%d segments" % len(self.segs)
 
 
+def _f32(v):
+    """v rounded to float32 (back as a Python float)"""
+    import struct
+    try:
+        return struct.unpack("f", struct.pack("f", v))[0]
+    except OverflowError:
+        return math.copysign(math.inf, v)
+
+
+def _np_abs(x, y, single=False):
+    """NumPy's absolute value of the complex x + yj, as NumPy 2.5.1 gives it (measured on x86-64, where it isn't
+    math.hypot's correctly rounded value): the larger part times the square root of a fused 1 + r*r, r the smaller
+    over the larger; each step float32 when single"""
+    x, y = abs(x), abs(y)
+    hi, lo = (x, y) if x >= y else (y, x)
+    if hi == 0 or hi != hi or lo != lo or hi == math.inf:
+        return math.hypot(x, y)
+    if single:
+        r = _f32(lo / hi)
+        return _f32(hi * _f32(math.sqrt(_f32(1.0 + r * r))))
+    r = lo / hi
+    fma = getattr(math, "fma", None)
+    if fma is None:
+        from fractions import Fraction
+        return hi * math.sqrt(float(Fraction(r) * Fraction(r) + 1))
+    return hi * math.sqrt(fma(r, r, 1.0))
+
+
 class Quiver(Primitive):
     """Arrows from points (x, y) along vectors (u, v), as matplotlib's quiver draws them: each a filled
     arrow whose shaft is `width` of the axes' width wide, headwidth 3, headlength 5 and headaxislength 4.5 shaft
@@ -1217,13 +1245,16 @@ class Quiver(Primitive):
         o = self.options
         hw, hl, ha = o.get("headwidth", 3.0), o.get("headlength", 5.0), o.get("headaxislength", 4.5)
         minlen = o.get("minlength", 1.0)
-        if n < minlen:
+        # (single: n float32, as matplotlib's lengths from complex64 arrows, compared with float32 constants and
+        # shrunk in float32, as NumPy's float32 with Python floats, those cast to float32 first)
+        r32 = _f32 if o.get("single") else (lambda v: v)
+        if n < r32(minlen):
             # (a dot, about the point whatever the pivot)
             r = minlen / 2
             return [(r * math.cos(k * math.pi / 3), r * math.sin(k * math.pi / 3)) for k in range(6)]
         minsh = o.get("minshaft", 1.0) * hl
-        full = n if n >= minsh else minsh
-        k = 1.0 if n >= minsh else (n / minsh if minsh else 0.0)
+        full = n if n >= r32(minsh) else minsh
+        k = 1.0 if n >= r32(minsh) else (r32(n / r32(minsh)) if minsh else 0.0)
         pts = [(x * k, y * k) for x, y in
                [(0, -0.5), (full - ha, -0.5), (full - hl, -hw / 2), (full, 0), (full - hl, hw / 2), (full - ha, 0.5), (0, 0.5)]]
         pivot = o.get("pivot")
@@ -1288,8 +1319,11 @@ class Quiver(Primitive):
                 ang_xy = math.atan2(dy, dx)
                 len_xy = math.hypot(dx, dy) / eps if eps else math.nan
             # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
-            a = (len_xy if sa else math.hypot(u, v)) / P.w if su == "xy" else math.hypot(u, v)
-            n = a / den if den else (math.inf if a > 0 else math.nan)
+            a = (len_xy if sa else _np_abs(u, v)) / P.w if su == "xy" else _np_abs(u, v, o.get("single"))
+            if o.get("single"):
+                n = _f32(a * _f32(1.0 / den)) if den else (math.inf if a > 0 else math.nan)
+            else:
+                n = a / den if den else (math.inf if a > 0 else math.nan)
             if n != n:
                 continue  # (a NaN length: matplotlib's NaN outline, nothing drawn)
             n = min(max(n, 0.0), 65536.0)
@@ -3152,7 +3186,11 @@ class Panel:
             return ""
         mk = o.get("markup")
         title = o.get("legend_title")
-        th = 18 if title else 0  # (a title's line above the entries)
+        # (the title at its own size, legend(title_fontsize=...): 11 and its line 18 at 10 points, as the entries)
+        kt = float(o.get("legend_title_fontsize") or 10) / 10
+        if not math.isfinite(kt * 1e6):
+            title = None  # (a title size that isn't finite, or so large its geometry overflows: the entries without it)
+        th = 18 * kt if title else 0  # (a title's line above the entries)
         # (the entries scaled by their font size, legend(fontsize=...): their text, rows, swatches and gaps, as
         # matplotlib's legend measures them in its font size; the title at its own)
         k = float(o.get("legend_fontsize") or 10) / 10
@@ -3165,7 +3203,7 @@ class Panel:
             # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
             t = mk.plain(t) if mk else str(t)
             return meas(t, size)[0] if meas is not None else len(t) * 0.6 * size
-        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11) + 16] if title else []))
+        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11 * kt) + 16] if title else []))
         h = len(items) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
@@ -3204,8 +3242,8 @@ class Panel:
         out = ['<g class="sb-legend"><rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
             _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))]
         if title:
-            out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="11">%s</text>' % (
-                _fmt(lx + w / 2), _fmt(ly + 13), mk.svg(str(title), 11) if mk else _rich(str(title))))
+            out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s">%s</text>' % (
+                _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), mk.svg(str(title), 11 * kt) if mk else _rich(str(title))))
         for i, (p, s) in enumerate(items):
             cy = ly + 13 * k + th + i * 18 * k
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
