@@ -64,7 +64,9 @@ export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HIS
     // (the wait runs from the request, not from a "blocked" event: a tab the browser froze (asleep in the background)
     //  holds its connection without ever answering, and the browser may never say "blocked", #6461. The deletion
     //  stays asked for, and happens once that tab lets go)
-    const timer = setTimeout(() => reject(Object.assign(new Error("another Sagebrush tab of this project still has its history open"), { code: "LOCAL_HISTORY_BUSY" })), ms);
+    // (said as what is known: the deletion hasn't finished within the wait. Most often another tab holds the history
+    //  open, but a deletion that is merely slow ends here too, #6506)
+    const timer = setTimeout(() => reject(Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY" })), ms);
     const r = idb.deleteDatabase(name);
     r.onsuccess = () => { clearTimeout(timer); resolve(); };
     r.onerror = () => { clearTimeout(timer); reject(Object.assign(new Error("this computer's Sagebrush history couldn't be deleted"), { code: "LOCAL_HISTORY_FAILED" })); };
@@ -318,6 +320,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         const kept = e?.code === "UNCONFIRMED_RECOVERY" ? " Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "";
         const left = stage === "save" || stage === "check" || (stage === "clear" && e?.code === "UNSYNCED") ? " Nothing was cleared."
           : stage === "clear" ? (kept ? "" : " Some of this computer's drafts may have been cleared; the rest were kept.")
+          : e?.code === "LOCAL_HISTORY_BUSY" ? " This computer's drafts were cleared, and its history will finish deleting once no other tab has it open; try again to finish."
           : " This computer's drafts were cleared; try again to finish.";
         status.textContent = `Not signed out: ${why}.${kept}${left}`;
         signOut.disabled = false;

@@ -231,9 +231,9 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   await byText(root, "Sign out of Sagebrush").onclick();
   ok(calls.join(",") === "push,clearOrigin,clearLocal,signOut", `the local history deleted after the drafts, before the session (${calls.join(",")})`);
   const doc2 = fakeDoc(), root2 = doc2.createElement("div"), h2 = session();
-  trustBar({ session: h2.s, store: store(h2.calls), clearLocal: async () => { throw Object.assign(new Error("another Sagebrush tab of this project still has its history open"), { code: "LOCAL_HISTORY_BUSY" }); }, root: root2, doc: doc2 });
+  trustBar({ session: h2.s, store: store(h2.calls), clearLocal: async () => { throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY" }); }, root: root2, doc: doc2 });
   await byText(root2, "Sign out of Sagebrush").onclick();
-  ok(!h2.calls.includes("signOut") && /still has its history open\. This computer's drafts were cleared; try again to finish\./.test(all(root2).find((e) => e.className === "sb-trust-status").textContent), "the history held open by another tab: not signed out, said why");
+  ok(!h2.calls.includes("signOut") && /history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were cleared, and its history will finish deleting once no other tab has it open; try again to finish\./.test(all(root2).find((e) => e.className === "sb-trust-status").textContent), "the history held open by another tab: not signed out, said why");
   // (deleteLocalHistory: each database deleted; one blocked past the wait rejects LOCAL_HISTORY_BUSY)
   const asked = [];
   const idb = (block) => ({ deleteDatabase(name) { asked.push(name); const r = {}; setTimeout(() => (block && name === "sagebrush-history" ? r.onblocked?.() : r.onsuccess?.()), 1); return r; } });
