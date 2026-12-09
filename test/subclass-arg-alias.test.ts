@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// A builtin subclass's constructor makes a new object even where the base call hands back its own argument
+// (complex(z) is z): the caller's object keeps its type and value. NumPy's complex128 and complex64 are complex
+// subclasses, so np.complex64(z) once retyped z itself.
+const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+
+test("a complex subclass made from a complex leaves the argument alone", () => {
+  const out = py(`
+import numpy as np
+z = 0.1 + 0.1j
+w = np.complex64(z)
+x = np.complex128(z)
+class C(complex):
+    pass
+c = C(z)
+k = C(real=z)
+def f():
+    a = 1 / 3 + 2j / 3
+    np.complex64(a)
+    return a
+print(type(z).__name__, repr(z), z == 0.1 + 0.1j, w is z, x is z, c is z, k is z)
+print(type(w).__name__, type(x).__name__, type(c).__name__, type(f()).__name__, repr(f()))
+print(complex(z) is z, complex.__new__(complex, z) is z, type(complex.__new__(C, z)).__name__, type(z).__name__)
+`);
+  assert.equal(out, [
+    "complex (0.1+0.1j) True False False False False",
+    "complex64 complex128 C complex (0.3333333333333333+0.6666666666666666j)",
+    "True True C complex",
+    "",
+  ].join("\n"));
+});
