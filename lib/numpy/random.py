@@ -288,9 +288,11 @@ class RandomState:
         return pop[idx] if not isinstance(a, int) or isinstance(idx, _np.ndarray) else idx
 
     def bytes(self, length):
-        # (as NumPy's: whole uint32 draws, ceil(length / 4) of them, their little-endian bytes cut to length)
-        n = (length - 1) // 4 + 1 if length > 0 else 0
-        words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist() if n else []
+        # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
+        # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
+        q = length - 1
+        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 
@@ -805,9 +807,11 @@ class Generator:
         return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
-        # (as NumPy's: whole uint32 draws, ceil(length / 4) of them, their little-endian bytes cut to length)
-        n = (length - 1) // 4 + 1 if length > 0 else 0
-        words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist() if n else []
+        # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
+        # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
+        q = length - 1
+        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 

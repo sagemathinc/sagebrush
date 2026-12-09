@@ -25,3 +25,11 @@ print(list(np.random.RandomState(0).bytes(10)), list(np.random.RandomState(0).by
 print(list(np.random.default_rng(0).bytes(8)), list(np.random.default_rng(3).bytes(5)))
 mt.seed(0); print(list(mt.bytes(8)))
 np.random.seed(0); print(list(np.random.bytes(3)), np.random.randint(100))
+# bytes' word count is C's (length - 1) / 4 + 1: a length of 0 or -1 still draws a word, which moves the stream
+for L in (0, -1, -3, -4, -5, 1, 5):
+    for r in (np.random.RandomState(1), np.random.default_rng(1)):
+        try:
+            b = r.bytes(L).hex()
+        except ValueError as e:
+            b = "ValueError " + str(e)
+        print(L, b, r.random())
