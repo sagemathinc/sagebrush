@@ -245,12 +245,17 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
         got.labels = [...idx.labels].map(([l, x]) => (x.number ? [l, x.kind, x.display, x.number] : [l, x.kind, x.display]));
         if (!n) got.counts = [...idx.counts];
         got.title = titleOf(body);
+      } else if (!n) {
+        // (a non-MyST .md in an unnumbered part: no labels, but jupyter-book reads it through myst-parser too, so its
+        // boxes and equations count, and the chapters after it number on from them)
+        const t2 = lf(text);
+        got.counts = [...buildIndex([{ id: "b", text: t2.slice(frontMatter(t2)?.end ?? 0) }], 0, flat).counts];
       }
       cache.files.set(file, got);
     }
     ch.title = got.title;
     ch.myst = got.markdown;
-    if (!n && got.markdown) { ch.counts = flat; flat = got.counts; }
+    if (!n) { ch.counts = flat; flat = got.counts; }
     for (const [l, kind, display, num] of got.labels) {
       if (++labels > BOUNDS.labels) return { refused: "large", why: `over ${BOUNDS.labels} labels` };
       // (a label two chapters define: the first in the TOC's order, the reference saying so)
