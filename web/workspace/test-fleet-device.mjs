@@ -105,9 +105,117 @@ try {
   }
   // ---- the module's surface: storage only, nothing that signs or gives out a private key
   {
+    // ---- deviceSigner: signatures by WebCrypto over the stored key, never the key; refused without a key, when forked, after a reset
+    const P = await page();
+    const D = "d".repeat(25) + "q";
+    ok((await err(P, `fd.deviceSigner(${JSON.stringify(D)}, "sb.browser-session.v1")`))?.includes("no device key") === true, "D-1: no key for the fleet: no signer");
+    const pub = await P.ev(`fd.makeDeviceKey(${JSON.stringify(D)}).then((b) => [...b])`);
+    const r = await P.ev(`(async () => {
+      const s = await fd.deviceSigner(${JSON.stringify(D)}, "sb.browser-session.v1");
+      const msg = new TextEncoder().encode("sagebrush.sig.v1\\nsb.browser-session.v1\\n{\\"kind\\":\\"device\\"}\\n{}");
+      const sig = await s.sign(msg);
+      const pk = await crypto.subtle.importKey("raw", s.publicRaw, { name: "Ed25519" }, true, ["verify"]);
+      return { keys: Object.keys(s).sort().join(), frozen: Object.isFrozen(s), pub: [...s.publicRaw], len: sig.length, verifies: await crypto.subtle.verify("Ed25519", pk, sig, msg),
+        other: await crypto.subtle.verify("Ed25519", pk, sig, new TextEncoder().encode("sagebrush.sig.v1\\nsb.browser-session.v1\\n{}\\n{}")) };
+    })()`);
+    ok(r.keys === "publicRaw,sign,type" && r.frozen && JSON.stringify(r.pub) === JSON.stringify(pub), "D-2: the signer is { type, publicRaw, sign } only, frozen, with the stored key's public bytes", r);
+    ok(r.len === 64 && r.verifies === true && r.other === false, "D-2: sign gives a 64-byte Ed25519 signature that verifies under the device's public key, and only for its message", r);
+    // (a signer handed out, then the fleet forked here: it signs nothing; a new one isn't given either)
+    const forkedSign = await P.ev(`(async () => {
+      const s = await fd.deviceSigner(${JSON.stringify(D)}, "sb.browser-session.v1");
+      await fd.advancePin(${JSON.stringify(D)}, { seq: 2, hash: ${JSON.stringify(H("A"))} });
+      try { await fd.advancePin(${JSON.stringify(D)}, { seq: 2, hash: ${JSON.stringify(H("B"))} }); } catch {}
+      try { await s.sign(new TextEncoder().encode("sagebrush.sig.v1\\nsb.browser-session.v1\\nx")); return "signed"; } catch (e) { return String(e.message); }
+    })()`);
+    ok(/forked/.test(forkedSign), "D-3: a signer made before the fleet forked here refuses to sign after", forkedSign);
+    ok(/forked/.test(String(await err(P, `fd.deviceSigner(${JSON.stringify(D)}, "sb.browser-session.v1")`))), "D-3: a forked fleet gets no signer");
+    // (reset, then a new key: the old signer signs nothing, not with the old key nor with the new one)
+    const E2 = "e".repeat(25) + "a";
+    const afterReset = await P.ev(`(async () => {
+      await fd.makeDeviceKey(${JSON.stringify(E2)});
+      const s = await fd.deviceSigner(${JSON.stringify(E2)}, "sb.browser-session.v1");
+      await fd.resetDevice(${JSON.stringify(E2)});
+      const rec = new TextEncoder().encode("sagebrush.sig.v1\\nsb.browser-session.v1\\nx");
+      let gone; try { await s.sign(rec); gone = "signed"; } catch (e) { gone = String(e.message); }
+      await fd.makeDeviceKey(${JSON.stringify(E2)});
+      let renewed; try { await s.sign(rec); renewed = "signed"; } catch (e) { renewed = String(e.message); }
+      return { gone, renewed };
+    })()`);
+    ok(/changed/.test(afterReset.gone) && /changed/.test(afterReset.renewed), "D-4: after resetDevice (and a new key), a signer handed out before signs nothing", afterReset);
+    // (SEC: the channel's signer signs session records only, never a chain entry or other bytes; no signer for other types)
+    const F5 = "f".repeat(25) + "e";
+    const narrow = await P.ev(`(async () => {
+      await fd.makeDeviceKey(${JSON.stringify(F5)});
+      const s = await fd.deviceSigner(${JSON.stringify(F5)}, "sb.browser-session.v1");
+      const te = new TextEncoder();
+      const tryS = async (bytes) => { try { const sig = await s.sign(bytes); return sig.length === 64 ? "signed" : "odd"; } catch (e) { return String(e.message); } };
+      const tryT = async (t) => { try { await fd.deviceSigner(${JSON.stringify(F5)}, t); return "given"; } catch (e) { return String(e.message); } };
+      return {
+        chain: await tryS(te.encode('sagebrush.sig.v1\\nsb.device-chain.v1\\n{"kind":"device"}\\n{}')),
+        repo: await tryS(te.encode("sagebrush.sig.v1\\nsb.repo-key.v1\\n{}\\n{}")),
+        bare: await tryS(te.encode("hello")),
+        prefixOnly: await tryS(te.encode("sagebrush.sig.v1\\nsb.browser-session.v1\\n")),
+        lookalike: await tryS(te.encode("sagebrush.sig.v1\\nsb.browser-session.v1x\\n{}\\n{}")),
+        session: await tryS(te.encode('sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{"session":"x"}')),
+        // (the bytes changed while the signer awaits its checks: the copy it checked is the one signed)
+        swapped: await (async () => {
+          const good = te.encode('sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{}');
+          const p = s.sign(good);
+          good.set(te.encode("sagebrush.sig.v1\\nsb.device-chain.v1\\n"));
+          const sig = await p;
+          const pk = await crypto.subtle.importKey("raw", s.publicRaw, { name: "Ed25519" }, true, ["verify"]);
+          return { overChain: await crypto.subtle.verify("Ed25519", pk, sig, good),
+            overSession: await crypto.subtle.verify("Ed25519", pk, sig, te.encode('sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{}')) };
+        })(),
+        chainType: await tryT("sb.device-chain.v1"), agentType: await tryT("sb.agent-message.v1"),
+      };
+    })()`);
+    ok(/envelopes only/.test(narrow.chain) && /envelopes only/.test(narrow.repo), "D-5: the session signer refuses a chain entry's (sb.device-chain.v1) and a repo key's bytes", narrow);
+    ok(/envelopes only/.test(narrow.bare) && /envelopes only/.test(narrow.prefixOnly) && /envelopes only/.test(narrow.lookalike), "D-5: and bare bytes, the bare prefix, and a type that only starts the same", narrow);
+    ok(narrow.session === "signed", "D-5: it still signs a session record", narrow);
+    ok(narrow.swapped.overChain === false && narrow.swapped.overSession === true, "D-5: bytes changed while it signs: the signature is over the session record it checked, not the new bytes", narrow.swapped);
+    ok(/no device signer/.test(narrow.chainType) && /no device signer/.test(narrow.agentType), "D-5: no signer is given for chain entries or agent messages", narrow);
+    await P.ev(`Promise.all([fd.resetDevice(${JSON.stringify(D)}), fd.resetDevice(${JSON.stringify(E2)}), fd.resetDevice(${JSON.stringify(F5)})]).then(() => true)`);
+  }
+  {
+    // ---- the signer takes any realm's bytes (an iframe's, a view at an offset), and drops a signature a fork overtook
+    const P = await page();
+    const G = "g".repeat(25) + "a";
+    const r = await P.ev(`(async () => {
+      await fd.makeDeviceKey(${JSON.stringify(G)});
+      const s = await fd.deviceSigner(${JSON.stringify(G)}, "sb.browser-session.v1");
+      const pk = await crypto.subtle.importKey("raw", s.publicRaw, { name: "Ed25519" }, true, ["verify"]);
+      const rec = 'sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{}';
+      const f = document.createElement("iframe"); document.body.append(f);
+      const foreign = new f.contentWindow.Uint8Array(new TextEncoder().encode(rec));
+      let iframe; try { const sig = await s.sign(foreign); iframe = await crypto.subtle.verify("Ed25519", pk, sig, new TextEncoder().encode(rec)) ? "signed" : "bad"; } catch (e) { iframe = String(e.message); }
+      f.remove();
+      const big = new Uint8Array(8 + rec.length); big.set(new TextEncoder().encode(rec), 8);
+      const view = big.subarray(8);
+      const vsig = await s.sign(view);
+      const offset = await crypto.subtle.verify("Ed25519", pk, vsig, new TextEncoder().encode(rec));
+      let dv; try { await s.sign(new DataView(new TextEncoder().encode(rec).buffer)); dv = "signed"; } catch (e) { dv = String(e.message); }
+      // (a fork committed by "another tab" while WebCrypto signs: the signature is dropped)
+      const orig = crypto.subtle.sign;
+      crypto.subtle.sign = async function (...a) {
+        const out = await orig.apply(this, a);
+        await fd.advancePin(${JSON.stringify(G)}, { seq: 4, hash: ${JSON.stringify(H("A"))} });
+        try { await fd.advancePin(${JSON.stringify(G)}, { seq: 4, hash: ${JSON.stringify(H("B"))} }); } catch {}
+        return out;
+      };
+      let overtaken; try { await s.sign(new TextEncoder().encode(rec)); overtaken = "signed"; } catch (e) { overtaken = String(e.message); } finally { crypto.subtle.sign = orig; }
+      await fd.resetDevice(${JSON.stringify(G)});
+      return { iframe, offset, dv, overtaken };
+    })()`);
+    ok(r.iframe === "signed", "D-6: a session record in a same-origin iframe's Uint8Array is signed (WebCrypto takes any realm's view)", r);
+    ok(r.offset === true, "D-6: a view at an offset is signed over exactly its own bytes", r);
+    ok(/envelopes only/.test(r.dv), "D-6: a DataView isn't bytes: refused", r);
+    ok(/forked/.test(r.overtaken), "D-7: a fork committed while the signature was being made: the signature is dropped, refused as forked", r);
+  }
+  {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "FLEET_ID,advancePin,advancePinOnChain,deviceKey,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage only: no sign, verify or private-key accessor", names);
+    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage and narrow signers (deviceSigner, SIGNER_TYPES): no verify and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
