@@ -903,6 +903,24 @@ def _color_alpha_pair(c):
     return isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real)
 
 
+def _none_pair(c):
+    """'none' for a ('none', alpha) pair, no color at all as matplotlib's to_rgba_array makes it; else c"""
+    return "none" if _color_alpha_pair(c) and isinstance(c[0], str) and c[0].lower() == "none" else c
+
+
+def _scatter_edge_given(e):
+    """scatter's edgecolors as given, read as matplotlib's: an array of strings a list of names ("0.1" a gray level),
+    a ('none', alpha) pair none, and names and numbers together names, as numpy's array of them makes them
+    (('red', 0.4) a red edge and a 0.4 gray one)"""
+    from numbers import Real as _Real
+    if getattr(e, "dtype", None) is not None and e.dtype.kind in "US":
+        e = e.tolist()
+    e = _none_pair(e)
+    if isinstance(e, (list, tuple)) and any(isinstance(v, str) for v in e):
+        e = [str(v) if isinstance(v, _Real) else v for v in e]
+    return e
+
+
 def _scatter_edge_css(e):
     """scatter's edgecolors as drawn: None for the face's ('face') or none; one CSS color, or a list, one per point in
     turn (a sequence of colors, as matplotlib's)"""
@@ -2260,11 +2278,7 @@ class Axes:
             aliased[canon] = (k, edgecolors if k == "edgecolors" else kw.pop(k))
         if "edgecolor" in aliased:
             edgecolors = aliased["edgecolor"][1]
-        if isinstance(edgecolors, (list, tuple)) and any(isinstance(v, str) for v in edgecolors):
-            # (names and numbers together are names, as numpy's array of them makes them: ('red', 0.4) a red edge
-            # and a 0.4 gray one, as matplotlib's)
-            from numbers import Real as _Real
-            edgecolors = [str(v) if isinstance(v, _Real) else v for v in edgecolors]
+        edgecolors = _scatter_edge_given(edgecolors)
         if edgecolors is not None and _unfilled(marker):
             # (as matplotlib's: a marker of lines only takes the face color as its edge; the rule and the warning's text
             # ported from Matplotlib 3.11.1's Axes.scatter, matplotlib License)
@@ -2296,9 +2310,9 @@ class Axes:
                         raise ValueError("'color' kwarg must be a color or sequence of color specs.  For a sequence of "
                                          "values to be color-mapped, use the 'c' argument instead.") from err
                     if edgecolors is None and not _unfilled(marker):
-                        edgecolors = color
-                c, color, face_only = aliased["facecolor"][1], None, True
-        colors = clim = None
+                        edgecolors = _scatter_edge_given(color)
+                c, color, face_only = _none_pair(aliased["facecolor"][1]), None, True
+        colors = clim = kept = None
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2311,6 +2325,7 @@ class Axes:
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
                     s = [v for v, k in zip(_list(s), keep) if k]
+                kept = keep
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
@@ -2372,8 +2387,15 @@ class Axes:
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+        # (the edges as drawn: each point's in turn, a point left out taking its own with it, alpha= replacing theirs,
+        # as matplotlib's)
+        edge_css = _scatter_edge_css(edgecolors)
+        if isinstance(edge_css, list) and edge_css and kept is not None:
+            edge_css = [edge_css[i % len(edge_css)] for i, k in enumerate(kept) if k]
+        if alpha is not None:
+            edge_css = [_opaque(v) for v in edge_css] if isinstance(edge_css, list) else _opaque(edge_css)
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=_scatter_edge_css(edgecolors),
+                   label=label, edgecolor=edge_css,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)

@@ -21,3 +21,11 @@ const aliases = "['facecolors'] ([[1.0, 0.647059, 0.0, 1.0]], [[1.0, 0.647059, 0
 test("scatter takes the Collection color aliases: facecolor(s) and fc for the face, edgecolor(s) and ec for the edge", () => {
   assert.equal(run([TEST + "mpl_scatter_aliases_cases.py"]), aliases);
 });
+
+// Each marker's stroke as the SVG draws it, in order, for edges from the aliases and color= (#4049, review round 2), as
+// Matplotlib 3.11.1 printed them for test/mpl_scatter_alias_strokes_cases.py (CPython 3.14.9, NumPy 2.5.1).
+const strokes = "['c', 'ec'] [[0.0, 0.0, 0.0, 0.0], [0.267004, 0.004874, 0.329415, 1.0], [0.993248, 0.906157, 0.143936, 1.0]] [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0], [0.0, 1.0, 0.0, 1.0]] [('#0000ff', 1.0), ('#00ff00', 1.0)]\n['alpha', 'ec'] [[0.121569, 0.466667, 0.705882, 0.5]] [[1.0, 0.0, 0.0, 0.5], [0.0, 0.0, 1.0, 0.5]] [('#ff0000', 0.5), ('#0000ff', 0.5)]\n['alpha', 'ec'] [[0.121569, 0.466667, 0.705882, 0.5]] [[1.0, 0.0, 0.0, 0.5]] [('#ff0000', 0.5), ('#ff0000', 0.5)]\n['ec'] [[0.121569, 0.466667, 0.705882, 1.0]] [[0.1, 0.1, 0.1, 1.0], [0.2, 0.2, 0.2, 1.0], [0.3, 0.3, 0.3, 1.0]] [('#1a1a1a', 1.0), ('#333333', 1.0)]\n['color', 'fc'] [[1.0, 0.647059, 0.0, 1.0]] [[1.0, 0.0, 0.0, 1.0], [0.4, 0.4, 0.4, 1.0]] [('#ff0000', 1.0), ('#666666', 1.0)]\n['fc'] [] [] []\n['ec', 'fc'] [] [[1.0, 0.0, 0.0, 1.0]] [('#ff0000', 1.0), ('#ff0000', 1.0)]\n";
+
+test("scatter's alias edges drawn per point as Matplotlib's: left-out points, alpha=, gray-level strings, 'none' pairs", () => {
+  assert.equal(run([TEST + "mpl_scatter_alias_strokes_cases.py"]), strokes);
+});
