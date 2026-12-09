@@ -141,15 +141,28 @@ function createScreen(s: Session, aud: string | null) {
  * server takes an identical genesis as applied). Nothing is kept in this browser until the server has the fleet: then
  * commit() runs at once, before anything else is awaited or shown (the security review's note on #6730), and only then
  * is the code shown. A refused POST (a sign-in that ran out, stale_auth) leaves nothing here. */
+/** The server has the fleet: keep this browser's key (commit), then show the code. A commit that fails (storage full,
+ * the database closed) kept nothing and may run again: the entry stays pending, with a button to save again, since
+ * the server already holds this genesis and this key is its only device (the Codex review's final round). */
+async function keep(made: NewFleet) {
+  try { await made.commit(); } catch (e) {
+    say(`Your fleet is created, but this browser couldn't save its key yet (${msg(e)}). Free up space if your browser asks, then save again. Don't close this page.`);
+    const again = el("button", "Save this browser's key");
+    app.append(again);
+    again.onclick = async () => { again.remove(); say("Saving this browser's key…"); await keep(made); };
+    return;
+  }
+  pending = false;
+  showRecovery(made.recoveryCode);
+}
+
 async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
   // (until the server has the fleet and this browser keeps its key, leaving the page loses the entry and the code: the
   //  browser asks first (the Codex review, #2; the code is never stored, G4))
   pending = true;
   const { outcome, reauth } = await sendGenesis(s, made.entry);
   if (outcome === "ok") {
-    try { await made.commit(); } catch (e) { pending = false; say(`Not created: ${msg(e)}`); return; }
-    pending = false;
-    return showRecovery(made.recoveryCode);
+    return keep(made);
   }
   if (outcome === "refused") { pending = false; if (reauth) app.append(reauthLink("")); return; }
   const again = el("button", "Try again");
@@ -209,7 +222,14 @@ async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "o
   try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry)); } catch (e) { say(`Not created yet: Sagebrush didn't answer (${msg(e)}).`); return { outcome: "retry", reauth: false }; }
   if (r.status === 200) return { outcome: "ok", reauth: false };
   const reauth = r.error === "stale_auth" || r.error === "session_changed";
-  const held = await serverGenesis(entry);
+  let held = await serverGenesis(entry);
+  // (a chain read is the account the cookie holds at that moment: an answer of no fleet or another fleet counts only if
+  //  the session read after it is still this account (the Codex review's final round); else nothing is concluded)
+  if (held === "none" || held === "other") {
+    let who: Session | null = null;
+    try { who = await session(); } catch { /* (unreadable: nothing concluded) */ }
+    if (!who || who.account !== s.account) { say("Not created yet: you're signed in differently than when this fleet was made. Sign in with the account you created it with, then click Try again."); return { outcome: "retry", reauth: true }; }
+  }
   if (held === "ours") return { outcome: "ok", reauth: false };
   // (session_changed: the cookie may now be another account's, and the chain read is that account's, so its "other" or
   //  "none" says nothing of this fleet: the entry is kept for "Try again" (the security review))

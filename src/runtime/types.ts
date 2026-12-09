@@ -414,6 +414,14 @@ getset(type, "__doc__", (c) => c.$dict.get("__doc__") ?? null, (c, v) => void c.
 // a class statement only (the builtins have none)
 const noAnnot = (c: any, name: string): never => raise(T.AttributeError, `type object '${c.$name}' has no attribute '${name}'`);
 const immutableAnnot = (c: any, name: string): never => raise(T.TypeError, `cannot set '${name}' attribute of immutable type '${c.$name}'`);
+// (PEP 695) a class's type parameters: its namespace's __type_params__, the
+// tuple a generic class statement put there, else () (type's own too), as
+// CPython's type_get_type_params; set on a class made by a class statement only
+getset(type, "__type_params__", (c) => (c === type || !c.$dict.has("__type_params__") ? tuple([]) : c.$dict.get("__type_params__")), (c, v) => {
+  if (!c.$heap) immutableAnnot(c, "__type_params__");
+  c.$dict.set("__type_params__", v);
+  bumpVersion(c);
+}, (c) => raise(T.TypeError, `cannot delete '__type_params__' attribute of immutable type '${c.$name}'`));
 // (none yet: None, kept as __annotate_func__, as CPython's type_get_annotate)
 getset(type, "__annotate__", (c) => {
   if (!c.$heap) noAnnot(c, "__annotate__");
@@ -900,6 +908,11 @@ getset(fnType, "__annotations__", (f) => {
   f.$annotations = undefined;
   f.$annotate = null;
 });
+// (PEP 695) a function's type parameters: the generic def's tuple, else ()
+getset(fnType, "__type_params__", (f) => f.$typeParams ?? tuple([]), (f, v) => {
+  if (!isinstance(v, T.tuple)) raise(T.TypeError, "__type_params__ must be set to a tuple");
+  f.$typeParams = v;
+}, () => raise(T.TypeError, "__type_params__ must be set to a tuple"));
 getset(fnType, "__wrapped__", (f) => (f.$attrs?.get("__wrapped__") ?? raise(T.AttributeError, "'function' object has no attribute '__wrapped__'")), (f, v) => (f.$attrs ??= new Map()).set("__wrapped__", v));
 method(fnType, "__get__", (f: any, o: any, _t: any) => (o === null ? f : bindMethod(f.$owner !== undefined ? selfChecked(f) : f, o)));
 // (f.__call__(...), and the same for builtins, bound methods and types:
@@ -5201,45 +5214,240 @@ for (const [name, bf] of Object.entries(bigRangeMethods)) {
   });
 }
 
-// X | Y on types: types.UnionType, usable with isinstance/issubclass.
+// (shared by typing.Union and types.GenericAlias) an attribute, or undefined
+// for an AttributeError
+const typingAttr = (o: any, name: string): any => {
+  try {
+    return getattr(o, name);
+  } catch (e: any) {
+    if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
+    return undefined;
+  }
+};
+// (an item of a union's or an alias's repr, as CPython's
+// _Py_typing_type_repr: ... for Ellipsis, None for NoneType, an alias's
+// (anything with __origin__ and __args__) own repr, a class or function by
+// its __module__ and __qualname__, without "builtins.", anything else its
+// repr; a class too through its attributes: a metaclass may answer them)
+const typingTypeRepr = (t: any): string => {
+  if (t === Ellipsis) return "...";
+  if (t === T.NoneType) return "None";
+  if (typingAttr(t, "__origin__") !== undefined && typingAttr(t, "__args__") !== undefined) return repr(t);
+  const qn = typingAttr(t, "__qualname__");
+  if (qn === undefined) return repr(t);
+  const m = typingAttr(t, "__module__");
+  if (m === undefined || m === null) return repr(t);
+  return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
+};
+// (the type variables among args, nested ones too, in order, each once:
+// what has __typing_subst__, or an arg's own __parameters__; lists and
+// tuples descended without the JS stack, and one holding itself a
+// RecursionError, as CPython's _Py_make_parameters, which recurses)
+const typingParams = (args: any[]): any[] => {
+  const out: any[] = [];
+  const have = new Set<any>();
+  const push = (p: any) => {
+    if (!have.has(p)) {
+      have.add(p);
+      out.push(p);
+    }
+  };
+  const path = new Set<any>([args]);
+  const stack: [any[], number][] = [[args, 0]];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top[1] >= top[0].length) {
+      path.delete(top[0]);
+      stack.pop();
+      continue;
+    }
+    const t = top[0][top[1]++];
+    if (isType(t)) continue;
+    if (Array.isArray(t) && (isinstance(t, T.list) || isinstance(t, T.tuple))) {
+      if (path.has(t)) raise(T.RecursionError, "maximum recursion depth exceeded in __parameter__ calculation");
+      path.add(t);
+      stack.push([t, 0]);
+      continue;
+    }
+    if (typingAttr(t, "__typing_subst__") !== undefined) {
+      push(t);
+      continue;
+    }
+    const sub = typingAttr(t, "__parameters__");
+    if (sub !== undefined && isinstance(sub, T.tuple)) for (const p of sub) push(p);
+  }
+  return out;
+};
+
+// typing.Union (types.UnionType, CPython 3.14's Objects/unionobject.c): X | Y
+// on types, aliases and unions, Union[X, ...] on anything a type, usable
+// with isinstance/issubclass. Its members in order, each once (hashable ones
+// by hash and equality, others by equality), None as NoneType, a union's
+// own members in place of it.
 export class PyUnion {
+  // (the members by kind, for equality and hashing, as CPython's: the
+  // hashable ones with their hashes, each taken once when the union was made (a frozenset's members, which
+  // CPython's union keeps), the others in order; params: the computed __parameters__, kept once computed)
+  hashable: any[] = [];
+  lanes: bigint[] = [];
+  // (the hashable members' frozenset table as CPython lays it out: each slot a member's index or -1, which sets the
+  // order equality compares in; hashed: whether its hash was taken, which CPython's frozenset then keeps and
+  // equality compares first)
+  table: number[] = [];
+  hashed = false;
+  unhashable: any[] | null = null;
+  params: any[] | undefined = undefined;
   constructor(public args: any[]) {}
 }
-export const unionType = builtinTypeFor("UnionType", PyUnion, "types", () => raise(T.TypeError, "cannot create 'types.UnionType' instances"));
+// CPython's set probe (setobject.c, LINEAR_PROBES 9, PERTURB_SHIFT 5) over a table of member indices (-1 empty): the
+// member found for x, each one of an equal hash on the way compared by identity, then by ==, the table's member
+// first; else -1 and the empty slot where x would go. cmp false: set_insert_clean's, the first empty slot
+function setProbe(t: number[], lanes: bigint[], keys: any[], x: any, lane: bigint, cmp: boolean): [number, number] {
+  const mask = BigInt(t.length - 1), h = BigInt.asUintN(64, lane);
+  let perturb = h, i = Number(h & mask);
+  for (;;) {
+    const probes = i + 9 <= t.length - 1 ? 9 : 0;
+    for (let j = i; j <= i + probes; j++) {
+      const k = t[j];
+      if (k < 0) return [-1, j];
+      if (cmp && lanes[k] === lane && (keys[k] === x || O.truth(O.eq(keys[k], x)))) return [k, j];
+    }
+    perturb >>= 5n;
+    i = Number((BigInt(i) * 5n + 1n + perturb) & mask);
+  }
+}
+const tableSize = (minused: number): number => {
+  let size = 8;
+  while (size <= minused) size *= 2;
+  return size;
+};
+// (set_table_resize: the smallest power of 2 from 8 over minused, the members reinserted in slot order)
+function setResize(t: number[], lanes: bigint[], minused: number): number[] {
+  const n: number[] = new Array(tableSize(minused)).fill(-1);
+  for (const k of t) if (k >= 0) n[setProbe(n, lanes, [], null, lanes[k], false)[1]] = k;
+  return n;
+}
+export const unionType = builtinTypeFor("Union", PyUnion, "typing", () => raise(T.TypeError, "cannot create 'typing.Union' instances"));
 // (X | Y: the union, or NotImplemented; GenericAlias's | too)
 let unionOf: (a: any, b: any) => any;
 {
-  const unionArg = (x: any): any[] | undefined => {
-    if (x === null) return [T.NoneType];
-    if (isType(x) || x instanceof PyGenericAlias) return [x];
-    if (x instanceof PyUnion) return x.args;
-    return undefined;
-  };
-  const make = (a: any, b: any): any => {
-    const x = unionArg(a), y = unionArg(b);
-    if (x === undefined || y === undefined) return NotImplemented;
+  // (what | joins without asking typing.py, as CPython's is_unionable: None,
+  // a class, an alias, a union, a type alias statement's TypeAliasType)
+  const typeAliasType = (): any => getattr(hooks.importModule("_typing"), "TypeAliasType");
+  const unionable = (x: any): boolean => x === null || isType(x) || x instanceof PyGenericAlias || x instanceof PyUnion || (typeof x === "object" && typeOf(x).$name === "TypeAliasType" && typeOf(x) === typeAliasType());
+  // (a member as Union[...] takes it: a class or the like as it is, any
+  // other through typing's _type_check, which may refuse it)
+  const checked = (x: any): any => (unionable(x) ? x : callObj(getattr(hooks.importModule("typing"), "_type_check"), [x, "Union[arg, ...]: each arg must be a type."]));
+  // (CPython's unionbuilder: the members, each once, a union's spread)
+  const build = (items: any[], check: boolean): any => {
     const args: any[] = [];
-    // (an alias equal to one already there is a duplicate, as CPython's)
-    const same = (s: any, t: any) => s === t || (s instanceof PyGenericAlias && t instanceof PyGenericAlias && O.truth(O.eq(s, t)));
-    for (const t of [...x, ...y]) if (!args.some((s) => same(s, t))) args.push(t);
-    return args.length === 1 ? args[0] : new PyUnion(args);
+    // (the hashable members by their exact hashes, as CPython's unionbuilder's set: each hashed once, then found by
+    // an equal hash and identity or equality; the unhashable ones in a list, by equality)
+    const hashable: any[] = [];
+    const lanes: bigint[] = [];
+    let table: number[] = new Array(8).fill(-1);
+    let unhashable: any[] | null = null;
+    const add = (x: any) => {
+      if (x === null) x = T.NoneType;
+      else if (x instanceof PyUnion) {
+        for (const y of x.args) add(y);
+        return;
+      }
+      if (check) x = checked(x);
+      let lane: bigint | undefined;
+      try {
+        lane = O.memberLane(x);
+      } catch (e: any) {
+        if (!isinstance(toPyExc(e), T.TypeError)) throw e;
+      }
+      if (lane === undefined) {
+        if (unhashable !== null && O.truth(O.contains(unhashable, x))) return;
+        (unhashable ??= []).push(x);
+      } else {
+        // (as CPython's unionbuilder: PySet_Contains, then PySet_Add, each hashing x again and probing the set's
+        // table, comparing each member of an equal hash on the way; the add's slot is the one the probe ends at,
+        // and the table grows as a set's does)
+        if (setProbe(table, lanes, hashable, x, O.memberLane(x), true)[0] >= 0) return;
+        const added = O.memberLane(x);
+        const [found, slot] = setProbe(table, lanes, hashable, x, added, true);
+        if (found < 0) {
+          table[slot] = hashable.length;
+          hashable.push(x);
+          lanes.push(added);
+          if (hashable.length * 5 >= (table.length - 1) * 3) table = setResize(table, lanes, hashable.length * 4);
+        }
+      }
+      args.push(x);
+    };
+    for (const x of items) add(x);
+    if (args.length === 0) raise(T.TypeError, "Cannot take a Union of no types.");
+    if (args.length === 1) return args[0];
+    const u = new PyUnion(args);
+    u.hashable = hashable;
+    u.lanes = lanes;
+    // (the frozenset made of the set: its table, the set's as it is when that is the size set_merge picks, else
+    // rebuilt in the set's slot order)
+    u.table = hashable.length * 5 >= 21 && table.length !== tableSize(hashable.length * 2) ? setResize(table, lanes, hashable.length * 2) : table;
+    u.unhashable = unhashable;
+    return u;
   };
+  // (X | Y on classes, aliases and unions, as CPython's _Py_union_type_or)
+  const make = (a: any, b: any): any => (unionable(a) && unionable(b) ? build([a, b], false) : NotImplemented);
   unionOf = make;
   method(type, "__or__", (a: any, b: any) => make(a, b));
   method(type, "__ror__", (a: any, b: any) => make(b, a));
-  method(unionType, "__or__", (a: any, b: any) => make(a, b));
-  method(unionType, "__ror__", (a: any, b: any) => make(b, a));
-  method(unionType, "__repr__", (u: PyUnion) => u.args.map((t) => (t === T.NoneType ? "None" : t instanceof PyGenericAlias ? repr(t) : t.$module === "builtins" ? t.$qualname : `${t.$module}.${t.$qualname}`)).join(" | "));
-  // (a GenericAlias member: equal by value, hashed by value)
-  const same = (a: any, b: any) => a === b || (a instanceof PyGenericAlias && O.truth(O.eq(a, b)));
-  method(unionType, "__eq__", (u: PyUnion, o: any) => (o instanceof PyUnion ? u.args.length === o.args.length && u.args.every((t) => o.args.some((x) => same(t, x))) : NotImplemented));
-  method(unionType, "__hash__", (u: PyUnion) => O.hashXor(u.args.map((t) => (t instanceof PyGenericAlias ? O.hashExact(t) : O.id(t)))));
+  // (a union's own |, checked, as CPython's union_nb_or: a member that
+  // isn't a class goes to typing's _type_check)
+  method(unionType, "__or__", (a: any, b: any) => build([a, b], true));
+  method(unionType, "__ror__", (a: any, b: any) => build([b, a], true));
+  // (Union[X, ...]: _Py_union_from_tuple, checked)
+  unionType.$dict.set("__class_getitem__", new PyClassMethod(builtin((_cls: any, item: any) => build(typeOf(item) === T.tuple ? [...item] : [item], true), "__class_getitem__")));
+  method(unionType, "__repr__", (u: PyUnion) => u.args.map(typingTypeRepr).join(" | "));
+  method(unionType, "__eq__", (u: PyUnion, o: any) => {
+    if (!(o instanceof PyUnion)) return NotImplemented;
+    // (the hashable members as CPython's frozensets compare, by PyObject_RichCompareBool: the same frozenset, equal
+    // at once; else the same number, their hashes if both were taken, then each of u's members in its table's order
+    // looked up in o's table by its kept hash, so no member is hashed again)
+    if (u !== o) {
+      if (u.hashable.length !== o.hashable.length) return false;
+      if (u.hashed && o.hashed && O.hashOfLanes(u.lanes) !== O.hashOfLanes(o.lanes)) return false;
+      for (const k of u.table) if (k >= 0 && setProbe(o.table, o.lanes, o.hashable, u.hashable[k], u.lanes[k], true)[0] < 0) return false;
+    }
+    if (u.unhashable === null || o.unhashable === null) return u.unhashable === o.unhashable;
+    if (u.unhashable.length !== o.unhashable.length) return false;
+    return u.unhashable.every((x) => O.truth(O.contains(o.unhashable!, x))) && o.unhashable.every((x) => O.truth(O.contains(u.unhashable!, x)));
+  });
+  // (as CPython's union_hash: an unhashable member's own error, then its frozenset's hash)
+  method(unionType, "__hash__", (u: PyUnion) => {
+    if (u.unhashable !== null) {
+      for (const x of u.unhashable) O.hashAny(x);
+      raise(T.TypeError, `union contains ${u.unhashable.length} unhashable elements`);
+    }
+    u.hashed = true;
+    return O.normBig(O.hashOfLanes(u.lanes));
+  });
+  // (dir() without __module__, which CPython's union answers without listing it)
+  method(unionType, "__dir__", (u: PyUnion) => O.toArray(callObj(object.$dict.get("__dir__"), [u])).filter((n: any) => n !== "__module__"));
+  (unionType as any).$final = true;
   // (each member in order through the whole protocol, stopping at the
   // first that holds, as isinstance() with a tuple: an alias raises only
   // when it is reached)
   method(unionType, "__instancecheck__", (u: PyUnion, x: any) => u.args.some((t) => hooks.isinstance(x, t)));
   method(unionType, "__subclasscheck__", (u: PyUnion, c: any) => u.args.some((t) => hooks.issubclass(c, t)));
+  method(unionType, "__mro_entries__", (u: PyUnion, _bases: any) => raise(T.TypeError, `Cannot subclass ${repr(u)}`));
   getset(unionType, "__args__", (u: PyUnion) => tuple(u.args));
+  getset(unionType, "__parameters__", (u: PyUnion) => (u.params ??= tuple(typingParams(u.args))));
+  getset(unionType, "__origin__", (_u: PyUnion) => unionType);
+  // (an instance's __name__, __qualname__ and __module__, as CPython's: the type's)
+  getset(unionType, "__name__", (_u: PyUnion) => "Union");
+  getset(unionType, "__qualname__", (_u: PyUnion) => "Union");
+  getset(unionType, "__module__", (_u: PyUnion) => "typing");
+  // (its type variables substituted, as CPython's union_getitem: _Py_subs_parameters (lib/_typing.py), then a union
+  // of the new members, checked)
+  method(unionType, "__getitem__", (u: PyUnion, k: any) => {
+    if ((u.params ??= tuple(typingParams(u.args))).length === 0) raise(T.TypeError, `${repr(u)} is not a generic class`);
+    return build([...callObj(getattr(hooks.importModule("_typing"), "_subs_parameters"), [u, tuple(u.args), u.params, k])], true);
+  });
 }
 
 // types.GenericAlias: list[int] and the like, as CPython's
@@ -5268,11 +5476,7 @@ T.GenericAlias = genericAliasType;
   const ga = genericAliasType;
   // (the names an alias answers itself; every other its origin's)
   const OWN = new Set(["__class__", "__bases__", "__origin__", "__args__", "__unpacked__", "__parameters__", "__typing_unpacked_tuple_args__", "__mro_entries__", "__reduce_ex__", "__reduce__", "__copy__", "__deepcopy__"]);
-  // (an attribute, or undefined for an AttributeError)
-  const attr = (o: any, name: string): any => {
-    const v = getattrOpt(o, name);
-    return v === NO_ATTR ? undefined : v;
-  };
+  const attr = typingAttr;
   // (an item of the repr, as CPython's ga_repr_item: ... for Ellipsis, an
   // alias's (anything with __origin__ and __args__) own repr, a class or
   // function by its __module__ and __qualname__, without "builtins.",
@@ -5280,16 +5484,7 @@ T.GenericAlias = genericAliasType;
   // brackets, only at the top: a list in it is its repr, as
   // ga_repr_items_list, so a list holding itself is [[...]] inside)
   const argRepr = (t: any): string => (Array.isArray(t) && typeOf(t) === T.list ? `[${t.map(typeRepr).join(", ")}]` : typeRepr(t));
-  // (a class too through its attributes: a metaclass may answer them)
-  const typeRepr = (t: any): string => {
-    if (t === Ellipsis) return "...";
-    if (attr(t, "__origin__") !== undefined && attr(t, "__args__") !== undefined) return repr(t);
-    const qn = attr(t, "__qualname__");
-    if (qn === undefined) return repr(t);
-    const m = attr(t, "__module__");
-    if (m === undefined || m === null) return repr(t);
-    return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
-  };
+  const typeRepr = typingTypeRepr;
   method(ga, "__repr__", (a: PyGenericAlias) => `${a.starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
   method(ga, "__getattribute__", (a: PyGenericAlias, name: string) => (OWN.has(name) ? genericGetattr(a, name, typeOf(a)) : getattr(a.origin, name)));
   getset(ga, "__origin__", (a) => a.origin);
@@ -5302,45 +5497,7 @@ T.GenericAlias = genericAliasType;
     s.starred = true;
     return O.iter([s]);
   });
-  // (the type variables among the args, nested ones too, in order, each
-  // once: what has __typing_subst__, or an arg's own __parameters__; lists
-  // and tuples descended without the JS stack, and one holding itself a
-  // RecursionError, as CPython's _Py_make_parameters, which recurses)
-  const params = (args: any[]): any[] => {
-    const out: any[] = [];
-    const have = new Set<any>();
-    const push = (p: any) => {
-      if (!have.has(p)) {
-        have.add(p);
-        out.push(p);
-      }
-    };
-    const path = new Set<any>([args]);
-    const stack: [any[], number][] = [[args, 0]];
-    while (stack.length) {
-      const top = stack[stack.length - 1];
-      if (top[1] >= top[0].length) {
-        path.delete(top[0]);
-        stack.pop();
-        continue;
-      }
-      const t = top[0][top[1]++];
-      if (isType(t)) continue;
-      if (Array.isArray(t) && (isinstance(t, T.list) || isinstance(t, T.tuple))) {
-        if (path.has(t)) raise(T.RecursionError, "maximum recursion depth exceeded in __parameter__ calculation");
-        path.add(t);
-        stack.push([t, 0]);
-        continue;
-      }
-      if (attr(t, "__typing_subst__") !== undefined) {
-        push(t);
-        continue;
-      }
-      const sub = attr(t, "__parameters__");
-      if (sub !== undefined && isinstance(sub, T.tuple)) for (const p of sub) push(p);
-    }
-    return out;
-  };
+  const params = typingParams;
   // (computed once, when first asked for and it succeeds, then kept)
   const paramsOf = (a: PyGenericAlias): any[] => (a.params ??= tuple(params(a.args)));
   getset(ga, "__parameters__", paramsOf);
@@ -5355,9 +5512,13 @@ T.GenericAlias = genericAliasType;
   method(ga, "__ror__", (a: any, b: any) => unionOf(b, a));
   method(ga, "__instancecheck__", (_a: any, _o: any) => raise(T.TypeError, "isinstance() argument 2 cannot be a parameterized generic"));
   method(ga, "__subclasscheck__", (_a: any, _o: any) => raise(T.TypeError, "issubclass() argument 2 cannot be a parameterized generic"));
-  method(ga, "__getitem__", (a: PyGenericAlias, _k: any) => {
+  // (its type variables substituted, as CPython's ga_getitem: _Py_subs_parameters (lib/_typing.py), an alias of the
+  // same origin, unpacked if it was)
+  method(ga, "__getitem__", (a: PyGenericAlias, k: any) => {
     if (paramsOf(a).length === 0) raise(T.TypeError, `${repr(a)} is not a generic class`);
-    raise(T.NotImplementedError, `substituting the type variables of ${repr(a)} is not supported yet`);
+    const r = new PyGenericAlias(a.origin, [...callObj(getattr(hooks.importModule("_typing"), "_subs_parameters"), [a, tuple(a.args), paramsOf(a), k])]);
+    r.starred = a.starred;
+    return r;
   });
   // (by its own type: a subclass's instance copies as one)
   method(ga, "__reduce__", (a: PyGenericAlias) => {

@@ -200,11 +200,9 @@ const coreUsers = (webDir) => {
     const channel = relative(webDir, p) === join("workspace", "fleet-channel.ts");
     // (this browser's device key and its fleet genesis, createFleet: through fleet/install.ts only, reviewed with it)
     const device = relative(webDir, p) === join("workspace", "fleet-device.ts");
-    // (the signer origin's own page: create, approve and bind, on keys.sagebrush.space only, reviewed with it)
-    const signerPage = relative(webDir, p) === join("cloud", "keys", "page", "fleet.ts");
     // (the site's one recovery derivation, shared by both cores: pure, by named imports of the core's pure functions)
     const siteRecovery = relative(webDir, p) === join("workspace", "site-recovery.mjs");
-    if ((/fleet\/core/.test(t) && !((inCore && coreImportOk(t)) || (siteRecovery && coreImportOk(t, "\\./")))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel && !device && !signerPage)) out.push(relative(webDir, p));
+    if ((/fleet\/core/.test(t) && !((inCore && coreImportOk(t)) || (siteRecovery && coreImportOk(t, "\\./")))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel && !device)) out.push(relative(webDir, p));
   } };
   scan(webDir);
   return out;

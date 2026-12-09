@@ -153,6 +153,17 @@ try {
   await P.until(`${status}.startsWith("The terminal couldn't open")`, 5000);
   const th = await P.ev(`({ status: ${status}, again: ${again}.hidden })`);
   ok(th.status === "The terminal couldn't open: channel unavailable" && th.again === false, "V-16: a getTerminal that throws is said, and New terminal is offered", th);
+  // (TESTS on #6735: a stale shell's late output draws nothing in the new one, and the expired end is said in words)
+  await P.ev(`${again}.click(), true`);
+  await P.until(`__h.terms.length === 8 && !!__h.terms[7].on`);
+  await P.ev(`${again}.click(), true`);
+  await P.until(`__h.terms.length === 9 && !!__h.terms[8].on`);
+  await P.ev(`(async () => { await __h.terms[7].on.output(new TextEncoder().encode("STALE-OUTPUT")); return true; })()`);
+  await P.ev(`__h.terms[8].out("current$ ")`);
+  await P.until(`${text}.includes('current$')`);
+  ok(!(await P.ev(`${text}.includes('STALE')`)), "V-17: after New terminal, the old shell's late output draws nothing in the new one", await P.ev(text));
+  await P.ev(`__h.terms[8].on.end({ reason: "error", detail: "expired" }), true`);
+  ok((await P.ev(status)) === "The terminal ended: this page fell too far behind the shell's output.", "V-18: an expired end is said in words", await P.ev(status));
   await P.ev(`__h.view.close(), true`);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
