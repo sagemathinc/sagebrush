@@ -74,3 +74,23 @@ for name, wrap in (("array", lambda x: x), ("memoryview", memoryview)):
     b[0] = 0.5
     f.canvas.draw()
     print("float32", name, [round(float(v), 6) for v in s.get_facecolors()[0]])
+
+# a hidden scatter isn't drawn, so its buffer isn't read until it is shown and drawn
+f, a = plt.subplots()
+b = array.array("d", [0.25, 0.75])
+s = a.scatter([1, 2], [3, 4], color="red", alpha=memoryview(b))
+s.set_visible(False)
+b[0] = 0.5
+f.canvas.draw()
+hidden = alphas(s)
+b[0] = 0.625
+s.set_visible(True)
+f.canvas.draw()
+print("hidden then shown", hidden, alphas(s))
+# edges given on a mapped scatter take the buffer at each drawing, as its faces
+b = array.array("d", [0.25, 0.75])
+s = a.scatter([1, 2], [3, 4], c=[0, 1], cmap="gray", edgecolors="blue", alpha=b)
+f.canvas.draw()
+b[0] = 0.5
+f.canvas.draw()
+print("mapped edges given", alphas(s))

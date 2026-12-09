@@ -1436,7 +1436,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         if now.size != alpha.size:
             # (matplotlib's array holds the buffer: it can't be resized; the alphas stay one per point)
             return
-        if not seen["drawn"] and (face_now is not None or edge_now is not None):
+        # (given colors read at the first drawing; edges given on mapped ones at each, as their faces)
+        if (not seen["drawn"] or mapped is not None) and (face_now is not None or edge_now is not None):
             if np.any((now < 0) | (now > 1)):
                 raise ValueError("'alpha' must be between 0 and 1, inclusive")
             seen["given"] = now
@@ -4809,8 +4810,9 @@ class Figure:
             for p in getattr(ax, "_prims", ()):
                 if getattr(p, "_stale", None):
                     p._proc, p._stale = None, set()
-                # (a scatter's buffer alpha read again, as matplotlib's drawing reads its alpha array)
-                if getattr(p, "_on_draw", None) is not None:
+                # (a scatter's buffer alpha read again, as matplotlib's drawing reads its alpha array; a hidden one
+                # isn't drawn, so not read)
+                if getattr(p, "_on_draw", None) is not None and not p.options.get("hidden"):
                     p._on_draw()
 
     def savefig(self, fname, *, transparent=None, dpi=None, format=None, metadata=None, bbox_inches=None,
