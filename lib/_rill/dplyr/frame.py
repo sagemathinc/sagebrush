@@ -27,12 +27,14 @@ def columns(df):
     return list(zip(df.attrs["names"].data, df.data))
 
 
-def like(df, cols, n, rows=None):
+def like(df, cols, n, rows=None, auto=False):
     """A data frame of `cols` ([(name, column)]) with n rows, of df's class.  Its row names: df's at `rows` when
-    they are names (mtcars's), else automatic; a tibble has none."""
+    they are names (mtcars's), else automatic (always, when auto); a tibble has none."""
     names = [k for k, _ in cols]
     rn = df.attrs["row.names"]
-    if rows is not None and not _is_auto_rows(rn) and rn.type == "character":
+    if auto:
+        row_names = _auto_rows(n)
+    elif rows is not None and not _is_auto_rows(rn) and rn.type == "character":
         row_names = RVector("character", [rn.data[r] for r in rows])
     elif rows is None and not _is_auto_rows(rn) and rn.type == "character" and len(rn.data) == n:
         row_names = rn

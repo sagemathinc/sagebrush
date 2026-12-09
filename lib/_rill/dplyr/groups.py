@@ -13,6 +13,7 @@ n_distinct().  What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-t
   x was.  tally(x) counts x's own groups.
 """
 
+from .. import mem
 from ..eval import NotSupported, RError
 from ..factors import is_factor
 from ..fmt import deparse
@@ -53,15 +54,22 @@ def _sort_key(col):
     return out
 
 
+# the host's bytes, beyond the keys, of each group a split can make (a row may be one): its key tuple and dict
+# entry, its list of rows and its .rows vector; an upper bound from the engine's sizes (mem.ELEMENT_BYTES)
+GROUP_BYTES = 400
+
+
 def split_rows(df, names):
-    """[(first row, [rows])] of df's groups by the columns `names`, in key order."""
+    """[(first row, [rows])] of df's groups by the columns `names`, in key order.  Its peak (a key per row and
+    column, a row index per row, a group per row at most) is reserved first."""
     n = nrow_of(df)
     cols = dict(columns(df))
-    keys = [_sort_key(cols[k]) for k in names]
-    groups = {}
-    for i in range(n):
-        groups.setdefault(tuple(k[i] for k in keys), []).append(i)
-    return [(rows[0], rows) for _, rows in sorted(groups.items(), key=lambda kv: kv[0])]
+    with mem.reserve(n, "integer", (n * (len(names) + 1), "double"), extra_bytes=n * GROUP_BYTES):
+        keys = [_sort_key(cols[k]) for k in names]
+        groups = {}
+        for i in range(n):
+            groups.setdefault(tuple(k[i] for k in keys), []).append(i)
+        return [(rows[0], rows) for _, rows in sorted(groups.items(), key=lambda kv: kv[0])]
 
 
 def regroup(df, names):
@@ -70,6 +78,8 @@ def regroup(df, names):
     n = nrow_of(df)
     if not names:
         return tibble_of(cols, n)
+    if ".rows" in names:
+        raise NotSupported("a grouping variable named .rows")
     out = tibble_of(cols, n)
     out.attrs["class"] = RVector("character", list(GROUPED_CLASS))
     split = split_rows(df, names)
@@ -157,6 +167,28 @@ def _plain(v, what):
     return v
 
 
+def _plain_columns(df, fn):
+    """df's columns, refusing list and matrix columns."""
+    cols = columns(df)
+    for _, c in cols:
+        if not isinstance(c, RVector) or c.attrs and "dim" in c.attrs:
+            raise NotSupported("%s() of a data frame with a list or matrix column" % fn)
+    return cols
+
+
+def _put(out, col, v):
+    """[(name, column)] with col's column v: in its place when present (as dplyr keeps an overwritten column's
+    position), else last."""
+    if any(k == col for k, _ in out):
+        return [(k, v if k == col else c) for k, c in out]
+    return out + [(col, v)]
+
+
+def _argument(name, e):
+    """The argument as dplyr's "In argument:" line shows it."""
+    return "%s = %s" % (name, deparse_arg(e)) if name is not None else deparse_arg(e)
+
+
 # ---------------------------------------------------------------- the verbs, grouped
 
 def grouped_filter(sess, call, data, dots):
@@ -206,16 +238,24 @@ def grouped_mutate(sess, call, data, dots):
                 if col not in order:
                     order.append(col)
                 continue
+        nulls = []
         for label, rows in groups:
             mask = Mask([(k, take(full[k], rows)) for k in order], len(rows))
             v = evaluate(sess, mask, e, "mutate", call, name, group=label)
             if v is NULL:
-                parts = None
-                break
+                nulls.append(label)
+                continue
             v = _plain(v, "mutate()")
             if len(v.data) not in (1, len(rows)):
                 raise NotSupported("a mutate() value whose length is neither the group's size nor one")
             parts.append(v)
+        if nulls and parts:
+            # (some groups NULL, others a value: dplyr's error, at the first NULL group)
+            raise RlangError("ℹ In argument: `%s`.\nℹ In group %s.\nCaused by error:\n! `%s` must return compatible "
+                             "vectors across groups.\n✖ Can't combine NULL and non NULL results."
+                             % (_argument(name, e), nulls[0], col), call, "mutate")
+        if nulls:
+            parts = None
         if parts is None:
             if col in full:
                 del full[col]
@@ -250,23 +290,47 @@ def group_by_steps(sess, call, args):
         else:
             plain.append((name, e))
     names = list(group_vars_of(data)) if add else []
-    made = []
+    names, data = _keys(sess, call, data, plain, names, "group_by")
+    if ".rows" in names:
+        raise RlangError("Column name `.rows` must not be duplicated.\nUse `.name_repair` to specify repair.\n"
+                         "Caused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are "
+                         "duplicated:\n  * \".rows\" at locations %d and %d."
+                         % (names.index(".rows") + 1, len(names) + 1), call, "tibble")
+    return regroup(data, names)
+
+
+def _keys(sess, call, data, dots, names, verb):
+    """(names, data): the grouping names `dots` add to `names` (a bare column, or a column made as mutate()
+    makes it, which a later argument may name), and data with the made columns."""
     from ..values import Sym
-    for name, e in plain:
+    made = []
+    have = {k for k, _ in columns(data)}
+    for name, e in dots:
         if name is None and isinstance(e, Sym):
-            if e.name not in dict(columns(data)):
+            if e.name not in have:
+                if verb == "count":
+                    raise NotSupported("count() by a column the data lacks")
                 raise RlangError("Must group by variables found in `.data`.\n✖ Column `%s` is not found."
-                                 % e.name, call, "group_by")
+                                 % e.name, call, verb)
             col = e.name
         else:
             made.append((name, e))
             col = name if name is not None else deparse_arg(e)
+            have.add(col)
         if col not in names:
             names.append(col)
     if made:
         from .attach import mutate_columns
-        data = mutate_columns(sess, call, data, made, "group_by")
-    return regroup(data, names)
+        data = mutate_columns(sess, call, data, made, verb)
+        # (a column made NULL is no longer there to group by)
+        have = {k for k, _ in columns(data)}
+        for k in names:
+            if k not in have:
+                if verb == "count":
+                    raise NotSupported("count() by a column made NULL")
+                raise RlangError("Must group by variables found in `.data`.\n✖ Column `%s` is not found."
+                                 % k, call, verb)
+    return names, data
 
 
 def ungroup_(sess, call, args):
@@ -297,6 +361,18 @@ def n_(sess, call, args):
     return RVector("integer", [SIZES[-1]])
 
 
+def _distinct_parts(v):
+    """(size, [each component's keys]): a vector's own keys, or a matrix's columns (its rows are its values)."""
+    dim = (v.attrs or {}).get("dim")
+    if dim is None:
+        return len(v.data), [_sort_key(v)]
+    if len(dim.data) != 2 or v.attrs.get("class") is not None:
+        raise NotSupported("n_distinct() of an array")
+    nr, nc = dim.data
+    keys = _sort_key(RVector(v.type, v.data))
+    return nr, [keys[j * nr:(j + 1) * nr] for j in range(nc)]
+
+
 def n_distinct_(sess, call, args):
     vecs = []
     na_rm = False
@@ -305,21 +381,36 @@ def n_distinct_(sess, call, args):
             if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("n_distinct(na.rm =) other than TRUE or FALSE")
             na_rm = v.data[0]
-        elif name is not None or not isinstance(v, RVector):
+        elif name is not None or not isinstance(v, RVector) or is_df(v):
             raise NotSupported("n_distinct() of these arguments")
         else:
             vecs.append(v)
     if not vecs:
         raise RlangError("`...` must not be empty.", call, "n_distinct")
-    size = max(len(v.data) for v in vecs)
-    if any(len(v.data) not in (1, size) for v in vecs):
-        raise NotSupported("n_distinct() of vectors of different lengths")
-    seen = set()
-    for i in range(size):
-        key = tuple(_sort_key(v)[i if len(v.data) > 1 else 0] for v in vecs)
-        if na_rm and any(k[0] != 0 for k in key):
+    # (the sizes recycle as vctrs recycles them: one, or the first other size, else vctrs' error)
+    sizes = [len(v.data) if not (v.attrs and "dim" in v.attrs) else v.attrs["dim"].data[0] for v in vecs]
+    common = None
+    for i, sz in enumerate(sizes):
+        if sz == 1:
             continue
-        seen.add(key)
+        if common is None:
+            common = i
+        elif sz != sizes[common]:
+            raise RlangError("Can't recycle `..%d` (size %d) to match `..%d` (size %d)."
+                             % (common + 1, sizes[common], i + 1, sz), call, "n_distinct")
+    size = 1 if common is None else sizes[common]
+    width = sum(1 if not (v.attrs and "dim" in v.attrs) else v.attrs["dim"].data[1] for v in vecs)
+    with mem.reserve(size, "integer", (size * width, "double"), extra_bytes=size * GROUP_BYTES):
+        parts = []
+        for v in vecs:
+            sz, keys = _distinct_parts(v)
+            parts += [(k, sz == 1) for k in keys]
+        seen = set()
+        for i in range(size):
+            key = tuple(k[0] if one else k[i] for k, one in parts)
+            if na_rm and any(c[0] != 0 for c in key):
+                continue
+            seen.add(key)
     return RVector("integer", [len(seen)])
 
 
@@ -399,7 +490,7 @@ def summarise_steps(sess, call, args):
         if not groups:
             v = _plain(evaluate(sess, empty, e, "summarise", call, name), "summarise()")
             empty.set(col, v)
-            out = [(k, c) for k, c in out if k != col] + [(col, _empty_of(v))]
+            out = _put(out, col, _empty_of(v))
             continue
         for (label, rows), mask in zip(groups, masks):
             v = _plain(evaluate(sess, mask, e, "summarise", call, name, group=label), "summarise()")
@@ -408,10 +499,12 @@ def summarise_steps(sess, call, args):
                 raise RlangError("ℹ In argument: `%s = %s`.\n%sCaused by error:\n! `%s` must be size 1, not %d."
                                  "\nℹ To return more or less than 1 row per group, use `reframe()`."
                                  % (col, deparse_arg(e), group, col, len(v.data)), call, "summarise")
-            mask.set(col, v)
             parts.append(v)
-        out = [(k, c) for k, c in out if k != col] + [(col, combine(parts, [[i] for i in range(len(groups))],
-                                                                      len(groups)))]
+        made = combine(parts, [[i] for i in range(len(groups))], len(groups))
+        # (a later argument sees each group's value as the combined column has it, of the common type)
+        for i, mask in enumerate(masks):
+            mask.set(col, take(made, [i]))
+        out = _put(out, col, made)
     firsts = [rows[0] if rows else None for _, rows in groups]
     by_name = dict(cols)
     # (an argument naming a grouping variable replaces that key column in place, as dplyr does)
@@ -447,7 +540,7 @@ def _counted(sess, call, data, names, sort, col):
 
 
 def _count_options(sess, dots, verb):
-    sort, col, rest = False, "n", []
+    sort, col, rest = False, None, []
     for name, e in dots:
         if name == "sort":
             v = sess.evaluate(e)
@@ -466,32 +559,41 @@ def _count_options(sess, dots, verb):
     return sort, col, rest
 
 
+def _count_name(sess, col, names, verb):
+    """The count column's name: the one given, else n, with n added while a grouping variable has it (saying
+    so, as dplyr does)."""
+    if col is not None:
+        if col in names:
+            raise NotSupported("%s() whose count column has a grouping variable's name" % verb)
+        return col
+    col = "n"
+    while col in names:
+        col += "n"
+    if col != "n":
+        sess.write_err("Storing counts in `%s`, as `n` already present in input\n"
+                       "ℹ Use `name = \"new_name\"` to pick a new name.\n" % col)
+    return col
+
+
+def _count_result(data, cols, n):
+    """A count's table: a tibble, or a data frame of data's class with automatic row names."""
+    return tibble_of(cols, n) if classed(data, "tbl_df") else like(data, cols, n, auto=True)
+
+
 def count_steps(sess, call, args):
     from .attach import _data_and_dots
     data, dots = yield from _data_and_dots(sess, call, args, "count")
     sort, col, rest = _count_options(sess, dots, "count")
-    names = list(group_vars_of(data))
-    made = []
-    from ..values import Sym
-    for name, e in rest:
-        if name is None and isinstance(e, Sym):
-            if e.name not in dict(columns(data)):
-                raise NotSupported("count() by a column the data lacks")
-            k = e.name
-        else:
-            made.append((name, e))
-            k = name if name is not None else deparse_arg(e)
-        if k not in names:
-            names.append(k)
-    if made:
-        from .attach import mutate_columns
-        data = mutate_columns(sess, call, data, made, "count")
-    if col in names:
-        raise NotSupported("count() whose count column has a grouping variable's name")
-    cols, n = _counted(sess, call, data, names, sort, col)
-    if classed(data, "grouped_df"):
-        return regroup(tibble_of(cols, n), group_vars_of(data))
-    return tibble_of(cols, n) if classed(data, "tbl_df") else like(data, cols, n)
+    kept = list(group_vars_of(data))
+    names, made = _keys(sess, call, data, rest, list(kept), "count")
+    if ".rows" in names:
+        raise NotSupported("count() by a column named .rows")
+    col = _count_name(sess, col, names, "count")
+    cols, n = _counted(sess, call, made, names, sort, col)
+    # (the result is grouped as data was, though made columns came from an ungrouped evaluation)
+    if kept:
+        return regroup(tibble_of(cols, n), kept)
+    return _count_result(data, cols, n)
 
 
 def tally_steps(sess, call, args):
@@ -501,7 +603,8 @@ def tally_steps(sess, call, args):
     if rest:
         raise NotSupported("tally() with these arguments")
     names = group_vars_of(data)
+    col = _count_name(sess, col, names, "tally")
     cols, n = _counted(sess, call, data, names, sort, col)
     if names:
         return regroup(tibble_of(cols, n), names[:-1])
-    return tibble_of(cols, n) if classed(data, "tbl_df") else like(data, cols, n)
+    return _count_result(data, cols, n)

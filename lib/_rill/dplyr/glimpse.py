@@ -31,6 +31,8 @@ def _quoted(s):
             out.append("\\t")
         elif ch == "\r":
             out.append("\\r")
+        elif ch in "\a\b\f\v":
+            out.append({"\a": "\\a", "\b": "\\b", "\f": "\\f", "\v": "\\v"}[ch])
         elif ord(ch) < 32 or ord(ch) == 127:
             out.append("\\%03o" % ord(ch))
         else:

@@ -154,6 +154,12 @@ def _nth_args(args, call, fn, takes_n):
     if "x" not in vals:
         raise RError('argument "x" is missing, with no default', call)
     x = vals["x"]
+    from ..frames import is_df
+    if is_df(x):
+        if vals.get("na_rm") is not None:
+            raise NotSupported("%s(na_rm =) of a data frame" % fn)
+        default = vals.get("default")
+        return x, vals.get("n"), None if default is NULL else default
     if not isinstance(x, (RVector, RList)) or (getattr(x, "attrs", None) or {}).get("dim") is not None:
         raise NotSupported("%s() of something other than a vector" % fn)
     na_rm = vals.get("na_rm")
@@ -168,7 +174,10 @@ def _nth_args(args, call, fn, takes_n):
             x = RVector(x.type, keep, {a: v for a, v in (x.attrs or {}).items() if a != "names"} or None)
     default = vals.get("default")
     default = None if default is NULL else default
-    # (default's size is checked whether or not it is used, and it is cast to x's type)
+    # (a list x returns its default as it is, of any size; otherwise default's size is checked whether or not
+    # it is used, and it is cast to x's type)
+    if isinstance(x, RList):
+        return x, vals.get("n"), default
     if default is not None and (not isinstance(default, (RVector, RList)) or len(default.data) != 1):
         size = len(default.data) if isinstance(default, (RVector, RList)) else 0
         raise RlangError("`default` must have size 1, not size %d." % size, call, fn)
@@ -196,8 +205,6 @@ def _cast_default(d, x, call, fn):
     is vctrs' error."""
     # (a list x takes any default as it is; x and a default of the same class and type, a Date and a Date, need
     # no cast; a bare logical NA becomes x's missing value)
-    if isinstance(x, RList):
-        return d
     if isinstance(d, RList):
         raise NotSupported("%s(default =) with a list" % fn)
     xa = {a: v for a, v in (x.attrs or {}).items() if a != "names"}
@@ -209,7 +216,8 @@ def _cast_default(d, x, call, fn):
             return RVector(x.type, [None], xa or None)
         raise NotSupported("%s(default =) with a classed vector" % fn)
     if d.type == x.type:
-        return RVector(d.type, list(d.data))
+        # (x's own type keeps the default's names; a cast drops them)
+        return d
     if d.type in _NUM and x.type in _NUM:
         v = d.data[0]
         if v is None:
@@ -229,30 +237,67 @@ def _cast_default(d, x, call, fn):
     raise NotSupported("%s(default =) of another type than x" % fn)
 
 
+def _row(x, i, default, fn):
+    """A data frame's row i (a one-row data frame of x's class, its row name 1; out of range, a row of NAs), as
+    dplyr takes a data frame's "element"."""
+    from ..frames import nrow_of
+    from .frame import columns, like, take
+    from .groups import _plain_columns, group_vars_of, regroup
+    if default is not None:
+        raise NotSupported("%s(default =) of a data frame" % fn)
+    n = nrow_of(x)
+    cols = _plain_columns(x, fn)
+    if i is not None and -n <= i < n:
+        cols = [(k, take(c, [i % n])) for k, c in cols]
+    else:
+        cols = [(k, RVector(c.type, [None], {a: v for a, v in (c.attrs or {}).items() if a != "names"} or None))
+                for k, c in cols]
+    out = like(x, cols, 1, auto=True)
+    names = group_vars_of(x)
+    return regroup(out, names) if names else out
+
+
+def _pick(x, i, default, call, fn):
+    from ..frames import is_df
+    if is_df(x):
+        return _row(x, i, default, fn)
+    return _element(x, i, default, call, fn)
+
+
 def first_(sess, call, args):
     x, _, default = _nth_args(args, call, "first", False)
-    return _element(x, 0, default, call, "first")
+    return _pick(x, 0, default, call, "first")
 
 
 def last_(sess, call, args):
     x, _, default = _nth_args(args, call, "last", False)
-    return _element(x, -1, default, call, "last")
+    return _pick(x, -1, default, call, "last")
+
+
+def _nth_index(n, call):
+    """n as vctrs casts it to one integer: a logical or a whole double in integer range; else vctrs' errors."""
+    loss = "Can't convert from `n` <double> to <integer> due to loss of precision.\n\u2022 Locations: 1"
+    if isinstance(n, RVector) and n.type == "character" and not n.attrs:
+        raise RlangError("Can't convert `n` <character> to <integer>.", call, "nth")
+    if not (isinstance(n, RVector) and n.type in ("logical", "integer", "double")
+            and not (set(n.attrs or {}) - {"names"})):
+        raise NotSupported("nth(n =) other than a number")
+    if len(n.data) != 1:
+        raise RlangError("`n` must have size 1, not size %d." % len(n.data), call, "nth")
+    k = n.data[0]
+    if k is None or (isinstance(k, float) and k != k):
+        raise RlangError("`n` can't be `NA`.", call, "nth")
+    if n.type == "double" and (not math.isfinite(k) or k != math.trunc(k) or not -2 ** 31 < k < 2 ** 31):
+        raise RlangError(loss, call, "nth")
+    return int(k)
 
 
 def nth_(sess, call, args):
     x, n, default = _nth_args(args, call, "nth", True)
     if n is None:
         raise RError('argument "n" is missing, with no default', call)
-    if not (isinstance(n, RVector) and n.type in ("double", "integer") and len(n.data) == 1 and n.data[0] is not None):
-        raise NotSupported("nth(n =) other than one number")
-    k = n.data[0]
-    if not math.isfinite(k) or k != math.trunc(k):
-        if math.isfinite(k):
-            raise RlangError("Can't convert from `n` <double> to <integer> due to loss of precision.\n\u2022 Locations: 1",
-                             call, "nth")
-        raise NotSupported("nth(n =) other than a whole number")
-    k = int(k)
-    return _element(x, k - 1 if k > 0 else (k if k < 0 else None), default, call, "nth")
+    k = _nth_index(n, call)
+    return _pick(x, k - 1 if k > 0 else (k if k < 0 else None), default, call, "nth")
 
 
 ENTRIES = {"first": first_, "last": last_, "nth": nth_, "union": union_, "intersect": intersect_, "setdiff": setdiff_, "setequal": setequal_, "lag": lag_}
