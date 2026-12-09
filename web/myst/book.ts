@@ -181,6 +181,11 @@ export const hold = (phase: string): unknown => (globalThis as any).__sbBookHold
 let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string, string?][]; markdown: boolean; counts: [string, number][] }> } | null = null;
 const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
+// A plain chapter's body: after its front matter as myst-parser (markdown-it's front-matter rule) reads it: a byte-order
+// mark before it, a first line of three or more dashes (trailing blanks allowed), up to a line of dashes or "..."
+const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
+const plainBody = (t: string) => t.slice(PLAIN_FM.exec(t)?.[0].length ?? 0).replace(/^\uFEFF/, "");
+
 /** The book `cap`'s folder is, built one chapter at a time; null if stopped (another document opened: `signal`, or
  * the capability not live), refused if its TOC isn't read or it's past a bound. */
 export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<BookResult> {
@@ -248,8 +253,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
       } else if (!n) {
         // (a non-MyST .md in an unnumbered part: no labels, but jupyter-book reads it through myst-parser too, so its
         // boxes and equations count, and the chapters after it number on from them)
-        const t2 = lf(text);
-        got.counts = [...buildIndex([{ id: "b", text: t2.slice(frontMatter(t2)?.end ?? 0) }], 0, flat).counts];
+        got.counts = [...buildIndex([{ id: "b", text: plainBody(lf(text)) }], 0, flat).counts];
       }
       cache.files.set(file, got);
     }
