@@ -94,3 +94,28 @@ for kw in [dict(name=np.int64(3)), dict(name=np.float32(3.5)), dict(marker_opaci
     "",
   ].join("\n"));
 });
+
+test("update_traces: a subclass of a NumPy scalar is checked by its NumPy class (#5152)", () => {
+  // (plotly 7.1.0 refuses a float32 subclass as a string but takes it as a number, and converts a float64 one)
+  const out = py(`
+import numpy as np, plotly.express as px
+class Reading(np.float32): pass
+class Wide(np.float64): pass
+for kw in [dict(name=Reading(3.5)), dict(legendgroup=Reading(3.5)), dict(hovertemplate=Reading(3.5)),
+           dict(marker_opacity=Reading(0.5)), dict(name=Wide(2.5))]:
+    f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+    try:
+        f.update_traces(**kw)
+        print("set", repr(f.data[0].name), float(f.data[0].marker.opacity or 1))
+    except ValueError as e:
+        print(str(e).strip().splitlines()[0])
+`);
+  assert.equal(out, [
+    "Invalid value of type '__main__.Reading' received for the 'name' property of scatter3d",
+    "Invalid value of type '__main__.Reading' received for the 'legendgroup' property of scatter3d",
+    "Invalid value of type '__main__.Reading' received for the 'hovertemplate' property of scatter3d",
+    "set '' 0.5",
+    "set '2.5' 1.0",
+    "",
+  ].join("\n"));
+});
