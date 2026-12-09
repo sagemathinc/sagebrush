@@ -4319,19 +4319,32 @@ class _AxesFraction:
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
-    def __init__(self, rows, squeeze_1d, ncols=None):
+    def __init__(self, rows, squeeze_1d, ncols=None, at=None):
         self._rows = rows
         self._1d = squeeze_1d
         # (kept apart from the rows: a grid sliced down to no rows still has its columns, a[:0].shape == (0, ncols))
         self._ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
+        # (a 1-D slice's (row, column) places in the rows it shares, so it is a view as numpy's: s = a[:2];
+        # s[0] = x sets a[0] too; None for all of the rows, in order)
+        self._at = at
+
+    def _places(self):
+        if self._at is not None:
+            return self._at
+        return [(r, c) for r, row in enumerate(self._rows) for c in range(len(row))]
 
     def _flat(self):
+        if self._at is not None:
+            return [self._rows[r][c] for r, c in self._at]
         return [a for r in self._rows for a in r]
 
     def __getitem__(self, i):
         if isinstance(i, tuple):
             return self._rows[i[0]][i[1]]
         if self._1d:
+            # (a slice of a 1-D array is still a 1-D array, as numpy's: shape (1,) for one Axes, (0,) for none)
+            if isinstance(i, slice):
+                return _AxesArray(self._rows, True, self._ncols, self._places()[i])
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
         # has shape (1,); a slice of rows is a grid)
@@ -4359,6 +4372,54 @@ class _AxesArray:
     @property
     def shape(self):
         return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
+
+    def __setitem__(self, i, ax):
+        if not self._1d or isinstance(i, tuple):
+            raise TypeError("only a single Axes or a slice of a 1-D axes array can be assigned")
+        places = self._places()
+        if type(i).__name__ in ("bool", "bool_"):
+            # (a boolean index is a mask, as numpy's: False selects nothing, True all; not the int 0 or 1)
+            for r, c in (places if i else ()):
+                self._rows[r][c] = ax
+            return
+        if isinstance(i, slice):
+            # (s[:] = [x, y]: one Axes per place, set in the rows the slice shares, as numpy's view)
+            places, axs = places[i], list(ax)
+            if len(axs) != len(places):
+                raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (len(axs), len(places)))
+            for (r, c), a in zip(places, axs):
+                self._rows[r][c] = a
+            return
+        r, c = places[i]
+        self._rows[r][c] = ax
+
+    def copy(self):
+        """A new axes array of the same Axes (not a view: assigning to it leaves this one as it is)."""
+        if self._1d:
+            return _AxesArray([self._flat()], True)
+        return _AxesArray([list(r) for r in self._rows], False, self._ncols)
+
+    def __array__(self, dtype=None, copy=None):
+        # (np.asarray(axs) is the object array matplotlib's subplots returns, its shape this one's)
+        import numpy as np
+        out = np.empty(self.shape, dtype=object)
+        if self._1d:
+            for k, ax in enumerate(self._flat()):
+                out[k] = ax
+        else:
+            for r, row in enumerate(self._rows):
+                for c, ax in enumerate(row):
+                    out[r, c] = ax
+        return out if dtype is None else out.astype(dtype)
+
+    # (elementwise, as numpy's object arrays: a[:2] == a[:2] is all True though the two slices are new objects)
+    def __eq__(self, other):
+        return self.__array__() == (other.__array__() if isinstance(other, _AxesArray) else other)
+
+    def __ne__(self, other):
+        return self.__array__() != (other.__array__() if isinstance(other, _AxesArray) else other)
+
+    __hash__ = None
 
 
 class Figure:
