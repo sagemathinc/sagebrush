@@ -145,6 +145,8 @@
   /* the workspace's file browser (web/workspace/browser.ts): a sidebar on the left; on a phone, a sheet over the page */
   #wssidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 272px; border-right: 1px solid var(--line); z-index: 20; }
   #wssidebar[hidden] { display: none; }
+  #hostfiles { position: fixed; left: 0; top: 0; bottom: 0; width: min(420px, 100vw); border-right: 1px solid var(--line); z-index: 21; background: var(--bg, #fff); overflow: auto; }
+  #hostfiles[hidden] { display: none; }
   body.wsfiles { padding-left: 272px; }
   @media (max-width: 640px) { #wssidebar { width: auto; right: 0; } body.wsfiles { padding-left: 0; } }
   #files.drop { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent2); }
@@ -5838,7 +5840,28 @@ async function wsFile(path, data, opts = {}) {
 // there is more than one document.
 const wsSidebar = $("#wssidebar"), wsFilesBtn = $("#wsfilesbtn");
 // (Files: in the window's top-left corner, always there once the workspace is open: workspace/files-toggle.ts)
-filesToggle(wsFilesBtn, () => wsShowFiles(wsSidebar.hidden), () => !wsSidebar.hidden);
+// (while this notebook runs on one of your machines (?host=), Files shows that machine's files instead: the host files
+//  pane (agents/fleet/host-files.ts, in host.js), on a channel verified as the kernel's is. Back on This browser, Files is
+//  the browser's own again)
+let hostFilesEl = null, hostFilesView = null;
+const onHost = () => pickedKind() === "host" && kernelPick.value.startsWith("host:");
+async function toggleHostFiles() {
+  if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
+  if (!hostFilesEl) {
+    hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
+    hostFilesEl.setAttribute("aria-label", "Files on your machine");
+    document.body.append(hostFilesEl);
+  }
+  hostFilesEl.hidden = false;
+  if (!hostFilesView) {
+    hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
+    const hostMod = await hostLoad;
+    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
+  }
+}
+filesToggle(wsFilesBtn, () => (onHost() ? void toggleHostFiles() : wsShowFiles(wsSidebar.hidden)), () => (onHost() ? !!hostFilesEl && !hostFilesEl.hidden : !wsSidebar.hidden));
+// (leaving with unsaved edits in the host files pane: the page asks, as for its own files)
+addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
 // (their width: the edge at their right, remembered on this device: workspace/resize.ts)
 filesResize(wsSidebar);
 // (the LaTeX editor's split between its source and preview, for the editor this page hosts (latex/page.ts): from here,

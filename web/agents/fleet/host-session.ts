@@ -11,6 +11,7 @@ import { bindingFor, hostFingerprintShown, readChainPage, syncChain, PinMoved, v
 import { requestBind, siteKey, siteSigner } from "../../workspace/fleet-site-key";
 import { serviceSource, type Source } from "./client";
 import type { HostChannel } from "../../workspace/fleet-channel";
+import { mountHostFiles, type HostFilesView } from "./host-files";
 
 /** Why a host can't be opened: a code the page words. */
 export class HostOpenError extends Error {
@@ -103,4 +104,14 @@ export async function openHostKernelSocket(id: string): Promise<unknown> {
   const h = await hostChannelFor(id);
   const { openHostKernel } = await import("../../workspace/fleet-channel");
   return (await openHostKernel(h, "python")).socket;
+}
+
+/** The host's files in `el` (host-files.ts, the notebook page's Files on that machine): each open is a files stream on a
+ *  channel verified as for the kernel. */
+export function mountFilesFor(el: HTMLElement, ref: string): HostFilesView {
+  return mountHostFiles(el, async () => {
+    const h = await hostChannelFor(ref);
+    const { openHostFiles } = await import("../../workspace/fleet-channel");
+    return openHostFiles(h);
+  });
 }
