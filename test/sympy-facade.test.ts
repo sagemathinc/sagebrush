@@ -602,11 +602,25 @@ try:
     Symbol(3)
 except TypeError as e:
     print("TypeError", e)
+u, v = symbols("u v")
+w = symbols(r"u\ +\ v")
+print(w, w == u + v, len({w: 0, u + v: 1}), Symbol("1") == 1, 1 == Symbol("1"), u + v == v + u)
+print(symbols(r"-\ name") + Symbol("A"), -u - 2*v - 1)
+for bad in ("", "a\x1fb", "\ud800"):
+    try:
+        Symbol(bad)
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not part")[0])
 `);
   assert.equal(out, [
     "x:3 x:3 x,y a b (x:3, y) for",
     "True 2*x:3 9 True",
     "TypeError name should be a string, not <class 'int'>",
+    "u + v False 2 False False True",
+    "- name + A -u - 2*v - 1",
+    "NotImplementedError Symbol(''): an empty name, or one with a nonprintable character,",
+    "NotImplementedError Symbol('a\\x1fb'): an empty name, or one with a nonprintable character,",
+    "NotImplementedError Symbol('\\ud800'): an empty name, or one with a nonprintable character,",
     "",
   ].join("\n"));
 });
