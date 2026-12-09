@@ -190,6 +190,10 @@ export class CocalcProjectStore {
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (this.stale(epoch)) return;
       if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
+      // (on open, a copy the read matched but couldn't confirm yet (under 24 h old, kept by an earlier opening): the
+      //  unchanged file is read again once it can be, as after a save of this store's own (#5651))
+      const due = opening ? await this.drafts.confirmDue(sha ?? null) : null;
+      if (due !== null && !this.stale(epoch) && (this.confirmAt === null || due < this.confirmAt)) this.confirmAt = due;
     } catch {}
   }
 

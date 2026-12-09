@@ -114,6 +114,19 @@ export class Drafts {
     });
   }
 
+  /** When a read matching `sha` can first confirm this path's recovery copies of it (24 h after the oldest one's save,
+   *  as `confirmed` counts), or null if none is kept: a notebook reopened before then reads its unchanged file again
+   *  at that time (#5651). */
+  async confirmDue(sha) {
+    if (!sha) return null;
+    let due = null;
+    for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+      const e = await this.kv.get(key);
+      if (e?.kind === "recovery" && e.savedSha === sha) due = Math.min(due ?? Infinity, e.savedAt + RECOVERY_KEEP_MS + 1);
+    }
+    return due;
+  }
+
   /** The placement changed: confirmations from before it no longer count (recorded on every copy of this path). */
   placementChanged(placement) {
     return this.run(async () => {

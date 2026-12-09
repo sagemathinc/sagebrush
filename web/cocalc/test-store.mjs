@@ -1109,6 +1109,25 @@ for (const eventFirst of [false, true]) {
   ok(t.p.count("read") === reads + 1 && err === null, "and no more reads; sign-out clears");
   t.store.close();
 }
+// #5651: reopened before the copy is 24 h old, the file left unchanged: one read once it is confirms the copy
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", now: () => t.c.now });
+  const store = new CocalcProjectStore({ files: t.p.files, session: t.s, path: "hw/lab1.ipynb", env: t.c.env, drafts });
+  await store.load(); await t.c.settle();
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads && !!(await kv.get(drafts.recoveryKey)), "reopened: no reads before the copy is 24 h old");
+  t.c.now += 24 * H; await t.c.advance(CHECK_VISIBLE_MS * 5); await t.c.settle();
+  let err = null;
+  try { await store.clearOrigin(); } catch (e) { err = e; }
+  ok(t.p.count("read") === reads + 1 && !(await kv.get(drafts.recoveryKey)) && err === null, "reopened: one read after 24 h confirms the copy; sign-out clears");
+  store.close();
+}
 // a move after 24 h: the confirming read waits for it to settle, then confirms on the new revision
 {
   const kv = memKv();
