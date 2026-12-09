@@ -89,6 +89,8 @@ fn exp_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> Ball {
     if u.is_zero() {
         return Ball::one();
     }
+    // x = u / 2^v < 2^(bits(u) - v): a tighter s than the chunk's position
+    let s = s.max(v.saturating_sub(u.bits()));
     // terms: x^j/j!; rest after J terms <= 2 xmax^J / J! (xmax <= 1/2... 1)
     let xmax = Mag::pow2(-(s as i64));
     let goal = Mag::pow2(-(wp as i64) - 2);
@@ -129,38 +131,41 @@ fn chunks(f: &BigInt, w: u64) -> Vec<(BigInt, u64, u64)> {
     }
 }
 
-/// e^x for a ball x with |x| < 2^40, at prec bits: e^m e^f (m = floor x,
-/// f = x - m in [0, 1) split into bit-burst chunks), plus the radius term.
+/// e^x for a ball 0 <= x < 2^40 at prec bits: e^(x / 2^s) by bit-burst
+/// binary splitting on the fraction (x / 2^s < 2^-8), then s squarings (the
+/// balls carry their doubling relative error), plus the radius term.
 pub fn exp(x: &Ball, prec: u64) -> Ball {
-    let wp = prec + 48;
-    let (mid, rad) = (x.mid(), x.rad());
-    let (m, e) = mid;
-    // x = M 2^e; to fixed with w fractional bits
+    let (m, e) = x.mid();
+    let rad = x.rad();
+    assert!(!m.is_negative(), "exp: x >= 0");
+    if m.is_zero() {
+        return Ball::one().add_error(rad.mul_2exp(1)).rounded(prec);
+    }
+    // x < 2^top; reduce to below 2^-8
+    let top = e + m.bits() as i64;
+    let s = (top + 8).max(0) as u64;
+    let wp = prec + 48 + s;
     let w = wp + 8;
-    let fx = if e >= 0 { &m << (e as u64 + w) } else { let s = (-e) as u64; if s <= w { &m << (w - s) } else { &m >> (s - w) } };
-    let exact_cut = e >= 0 || (-e) as u64 <= w;
-    // floor and fraction (fx floor division by 2^w, toward -inf)
-    let ip = &fx >> w; // arithmetic shift: floor for negatives too
-    let frac = &fx - (&ip << w);
-    let ip = ip.to_i64().expect("|x| < 2^40");
+    // x / 2^s as a fixed-point fraction with w bits: m 2^(e - s) 2^w
+    let sh = e - s as i64 + w as i64;
+    let fx = if sh >= 0 { &m << sh as u64 } else { &m >> (-sh) as u64 };
+    let exact_cut = sh >= 0 || m.trailing_zeros().unwrap_or(0) >= (-sh) as u64;
     let mut r = Ball::one();
-    for (u, l, s) in chunks(&frac, w) {
-        let c = super::timed(if l <= 64 { "exp chunk <=64" } else if l <= 4096 { "exp chunk <=4096" } else { "exp chunk big" }, || exp_chunk(&u, l, s, wp));
+    for (u, l, lo) in chunks(&fx, w) {
+        let c = super::timed(if l <= 64 { "exp chunk <=64" } else if l <= 4096 { "exp chunk <=4096" } else { "exp chunk big" }, || exp_chunk(&u, l, lo, wp));
         r = super::timed("exp chunk mul", || r.mul(&c, wp));
     }
     if !exact_cut {
-        // the dropped bits of x below 2^-w: |dx| <= 2^-w, |e^(x) - e^(x - dx)| <= e^x 2^-w (1 + 2^-w)
+        // the dropped bits below 2^-w: e^(y + d) within e^y 2^(1-w) of e^y
         r = r.add_error(r.upper_abs().mul_2exp(1 - w as i64));
     }
-    // e^m
-    if ip != 0 {
-        let gw = wp + 64 - (ip.unsigned_abs()).leading_zeros() as u64;
-        let e1 = super::timed("exp e", || exp_chunk(&BigInt::one(), 0, 0, gw));
-        let em = super::timed("exp e^m", || e1.pow_i64(ip, gw).expect("e^m finite"));
-        r = r.mul(&em, wp);
-    }
+    super::timed("exp squarings", || {
+        for _ in 0..s {
+            r = r.sqr(wp);
+        }
+    });
     if !rad.is_zero() {
-        // |e^x - e^mid| <= rad e^(mid + rad)
+        // |e^x - e^mid| <= rad e^(mid + rad) <= 2 rad e^mid (rad <= log 2)
         r = r.add_error(rad.mul(r.upper_abs()).mul_2exp(1));
     }
     r.rounded(prec)
@@ -206,6 +211,7 @@ fn sincos_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> (Ball, Ball) {
     if u.is_zero() {
         return (Ball::one(), Ball::zero());
     }
+    let s = s.max(v.saturating_sub(u.bits()));
     let xmax = Mag::pow2(-(s as i64));
     let goal = Mag::pow2(-(wp as i64) - 2);
     // alternating series with decreasing terms (x <= 1): the rest is below
