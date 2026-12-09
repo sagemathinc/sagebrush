@@ -1463,7 +1463,8 @@ export function createNotebook(root, opts = {}) {
   // (an R notebook's Run all stops at the first cell that fails, as Jupyter's does: its runs are queued together, as
   // any notebook's are, as one group (stopGroup), and the interpreter skips the group's runs after a failed one)
   let runAllGroups = 0;
-  const runAll = (gesture = false) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}) : Promise.all(cells().map((c) => run(c, false, false, mode === "r" ? { stopGroup: `all${++runAllGroups}` } : null))));
+  const runAll = (gesture = false) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}) : runEach(mode === "r" ? { stopGroup: `all${++runAllGroups}` } : null));
+  const runEach = (extra) => Promise.all(cells().map((c) => run(c, false, false, extra)));
 
   // ---------------------------------------------------------- the reactive notebook
   // (design/reactive-notebook.md; the scheduler is src/notebook-reactive.ts,

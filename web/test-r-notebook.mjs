@@ -130,15 +130,15 @@ try {
   // (a Python run that raises isn't marked failed as an R one is, the page switched into R while it ran)
   await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "p0", code: 'import time\ntime.sleep(3)\nraise ValueError("python only")' }] })}), 1)`);
   await ev("sagebrush.notebook.setReactive(false); 1");
-  const py = ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
+  const pyRun = ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
   await sleep(1000);
   await ev(`(sagebrush.notebook.setMode("r"), 1)`);
-  await py;
+  await pyRun;
   ok((await out(0)).includes("ValueError: python only") && !(await failed(0)), "a Python error, the page switched into R while it ran, isn't marked as R's: " + J(await out(0)));
   // (verify() recomputes every cell, past a failed one: x is no longer defined)
   await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "v1", code: "x <- 7" }, { id: "v2", code: "x" }] })}), 1)`);
   await runAllR();
-  ok(await until(`sagebrush.notebook.cells()[1].out.textContent === "[1] 7\n"`), "x is 7");
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent === "[1] 7\\n"`), "x is 7");
   await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[0], 'stop("boom")'), 1)`);
   await run(0);
   const v = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.trim(), c.after.trim()]))", 120000);
