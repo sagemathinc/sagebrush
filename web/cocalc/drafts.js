@@ -32,6 +32,12 @@ const PREFIX = "sb-cocalc-draft:";
 export const draftKey = (project, path, tab) => `${PREFIX}${project}:${path}:${tab}`;
 const RECOVERY = "~recovery";
 const pathPrefix = (project, path) => `${PREFIX}${project}:${path}:`;
+// (the entries of exactly this path: a tab id has no ":", so a key of a path that merely begins with this one and a ":"
+//  ("a.ipynb:b.ipynb") is never one of them (#5651, a Codex review))
+async function pathKeys(kv, project, path) {
+  const pre = pathPrefix(project, path);
+  return (await kv.keys(pre)).filter((k) => !k.slice(pre.length).includes(":"));
+}
 /** The session marker's key: outside PREFIX, so no scan of the entries ever counts or deletes it. */
 export const SESSION_MARKER = "sb-cocalc-session";
 // (a marker that lets drafts be kept: there, and not the record of a sign-out)
@@ -100,7 +106,7 @@ export class Drafts {
   observedRead(sha, placement, current = () => placement) {
     return this.run(async () => {
       const offers = [];
-      for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+      for (const key of await pathKeys(this.kv, this.project, this.path)) {
         let offer = null;
         await update(this.kv, key, (e) => {
           if (e?.kind !== "recovery") return undefined;
@@ -114,15 +120,17 @@ export class Drafts {
     });
   }
 
-  /** When a read matching `sha` can first confirm this path's recovery copies of it (24 h after the oldest one's save,
-   *  as `confirmed` counts), or null if none is kept: a notebook reopened before then reads its unchanged file again
-   *  at that time (#5651). */
+  /** When a read matching `sha` can next confirm one of this path's recovery copies of it (24 h after the save of the
+   *  oldest one not yet that old, as `confirmed` counts), or null if there is none: a notebook reopened before then
+   *  reads its unchanged file again at that time, and after that read at the next copy's time (#5651). */
   async confirmDue(sha) {
     if (!sha) return null;
     let due = null;
-    for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+    const now = this.now();
+    for (const key of await pathKeys(this.kv, this.project, this.path)) {
       const e = await this.kv.get(key);
-      if (e?.kind === "recovery" && e.savedSha === sha) due = Math.min(due ?? Infinity, e.savedAt + RECOVERY_KEEP_MS + 1);
+      const at = e?.kind === "recovery" && e.savedSha === sha ? e.savedAt + RECOVERY_KEEP_MS + 1 : null;
+      if (at !== null && at > now) due = Math.min(due ?? Infinity, at);
     }
     return due;
   }
@@ -130,7 +138,7 @@ export class Drafts {
   /** The placement changed: confirmations from before it no longer count (recorded on every copy of this path). */
   placementChanged(placement) {
     return this.run(async () => {
-      for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+      for (const key of await pathKeys(this.kv, this.project, this.path)) {
         await update(this.kv, key, (e) => (e?.kind === "recovery" ? { ...e, placementChangedAt: this.now(), lastPlacement: placement } : undefined));
       }
     });
@@ -150,7 +158,7 @@ export class Drafts {
    *  recovery copies (handled by observedRead).  Expired drafts are dropped. */
   async offers(isLive = async () => false) {
     const out = [];
-    for (const key of await this.kv.keys(pathPrefix(this.project, this.path))) {
+    for (const key of await pathKeys(this.kv, this.project, this.path)) {
       if (key === this.key) continue;
       const e = await this.kv.get(key);
       if (!e || e.kind !== "draft") continue;
