@@ -117,7 +117,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  shares with the site's sanitizer, its caches bounded and holding copies of their own) and its paint contained, the
 //  page scrolling across inside its clip, in the page module: 173,897 / 63,629 measured on the shipped build at 4548a0ba
 //  plus that CSS (+11,360 / +4,372 over master's 162,537 / 59,257), + 64)
-const AGG_RAW = 173961, AGG_GZIP = 63693;
+// (175,676 / 64,074: Dec 9 2026, beamer's metropolis theme (its slides' styles in the page's): 175,612 / 64,010 measured
+//  on the shipped build of its merge with master 13f932ee + 64 (the cap before: 173,961 / 63,693))
+const AGG_RAW = 175676, AGG_GZIP = 64074;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

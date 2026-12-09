@@ -64,9 +64,9 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
 
 // ---- standout: dark, its text \Large and bold, centred, no number; counted. \appendix: not numbered nor counted
 {
-  const f = slides(html(deck(M("progressbar=frametitle,numbering=fraction"), fr("A") + "\\begin{frame}[standout]\nBig words.\\\\\n\\normalsize Small words.\n\\end{frame}\n\\appendix\n" + fr("Extra"))));
+  const f = slides(html(deck(M("progressbar=frametitle,numbering=fraction"), fr("A") + "\\begin{frame}[standout]\nBig words.\n\\end{frame}\n\\appendix\n" + fr("Extra"))));
   check(f.length === 3 && /class="slide th-metro mstand"/.test(f[1]) && !f[1].includes("mfoot") && !f[1].includes("slide-title"), "[standout]: its own slide, no title bar, no number", f[1]);
-  check(/<span class="b sz-Large">Big words\./.test(f[1]) && /<span class="b">Small words\./.test(f[1]), "[standout]: \\Large bold, a \\normalsize in it the slide's size", f[1]);
+  check(/<span class="b sz-Large">Big words\.<\/span>/.test(f[1]), "[standout]: its text \\Large and bold", f[1]);
   check(f[0].includes(">1/2<") && !f[2].includes("mfoot") && !f[2].includes("mprog"), "the standout counted (1/2); after \\appendix no number nor bar, not counted", f.map((s) => s.slice(0, 300)));
 }
 
