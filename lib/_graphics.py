@@ -2584,7 +2584,10 @@ class Panel:
         if a is None:
             return self._axes_room("x", guess) or self._axes_room("y", guess)
         lo, hi = sorted(guess[0:2] if a == "x" else guess[2:4])
-        vals = list(o.get(a + "ticks") or []) + [v for v, _ in o.get(a + "minor") or []]
+        # (ticks with neither a mark nor a label drawn (tick_params bottom=False, labelbottom=False) take none)
+        shown = lambda k: o.get(a + k + "_marks") is not False or o.get(a + k + "_labels") is not False
+        vals = (list(o.get(a + "ticks") or []) if shown("tick") else []) + \
+            ([v for v, _ in o.get(a + "minor") or []] if shown("minor") else [])
         return any(lo <= v <= hi for v in vals)
 
     def _ylabels_shown(self, angle=True):
@@ -2619,11 +2622,12 @@ class Panel:
         if yt and self._ylabels_shown():
             rooms += [up] if not rot else [self._turned_room(s, ts, rot) for _, s in yt]
         mrot = _tick_angle(o.get("yminor_rotation"))
-        if o.get("yminor") and o.get("yminor_labels") is not False and mrot:
+        if o.get("yminor") and o.get("yminor_labels") is not False and (mrot or (mrot == 0 and o.get("frame_hidden"))):
             # (minor labels set (set_yticks(minor=True)) and turned, those in the view: their turned room; upright ones
-            # none, as before rotation counted)
+            # none, as before rotation counted, but on a frameless pie's Axes (frame_hidden), with no other room, their
+            # upright room, so that they stay on the canvas)
             majors = getattr(self, "_majors", {}).get("y") or [v for v, _ in yt]
-            rooms += [self._turned_room(lab, ts, mrot)
+            rooms += [self._turned_room(lab, ts, mrot) if mrot else len(_strip_tags(lab)) * ts * 0.61 + 10
                       for v, lab in self._minor_labels("y", majors, lo, hi, log) if lab and min(lo, hi) <= v <= max(lo, hi)]
         return max(rooms), up
 

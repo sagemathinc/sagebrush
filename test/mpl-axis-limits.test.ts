@@ -18,7 +18,10 @@ test("Axes.axis returns the limits as Matplotlib's: no argument, a list, keyword
 });
 
 test("tick_params(bottom=False, left=False) draws no tick marks, on a pie's frameless Axes or a plot's", () => {
-  // (Matplotlib 3.11.1 draws no x tick mark after bottom=False, nor a y one after left=False: black-box SVGs)
+  // (Matplotlib 3.11.1 draws no x tick mark after bottom=False, nor a y one after left=False, and both again after
+  // reset=True; a pie with a tick drawn as nothing is the same pie, tight_layout's y0 with a minor tick turned off is
+  // 0.05, and a pie's minor y label is drawn whole: black-box runs)
   const out = run([TEST + "mpl_tick_marks_cases.py"]);
-  assert.equal(out, "pie x 0\npie x shown 1\nplot x 0\nplot y 0\nplot y minor 0\n");
+  assert.equal(out, "pie x 0\npie x shown 1\nplot x 0\nplot y 0\nplot y minor 0\nplot x reset 1\nplot x minor reset 1\n" +
+    "pie hidden tick True\ntight_layout minor off 0.05\npie minor y label on the canvas True\n");
 });

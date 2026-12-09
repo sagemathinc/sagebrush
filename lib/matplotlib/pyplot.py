@@ -3396,6 +3396,10 @@ class Axes:
         # (bottom/left: whether the tick marks are drawn, as matplotlib's; a twin's on the right)
         marks = {"major": ("tick_marks",), "minor": ("minor_marks",), "both": ("tick_marks", "minor_marks")}[which]
         for a, name in (("x", "bottom"), ("y", "right" if twin else "left")):
+            # (reset=True: those of which= drawn again first, as matplotlib's remade ticks)
+            if kw.get("reset") and axis in (a, "both"):
+                for k in marks:
+                    self._opts.pop(a + k, None)
             if kw.get(name) is not None and axis in (a, "both"):
                 for k in marks:
                     self._opts[a + k] = bool(kw[name])

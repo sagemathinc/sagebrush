@@ -144,9 +144,9 @@ def axes_tight_bbox(ax, dpi):
         tx = ax["xtick_len"] * pt if ax["xticks"] and ax["xtick_len"] > 0 and ax["xtick_marks"] else 0.0
         ty = ax["ytick_len"] * pt if ax["yticks"] and ax["ytick_len"] > 0 and ax["ytick_marks"] else 0.0
         # (minor ticks reach out too, by their own length)
-        if ax.get("xminor") and ax["xtick_marks"]:
+        if ax.get("xminor") and ax.get("xminor_marks", True):
             tx = max(tx, ax["xminor_len"] * pt)
-        if ax.get("yminor") and ax["ytick_marks"]:
+        if ax.get("yminor") and ax.get("yminor_marks", True):
             ty = max(ty, ax["yminor_len"] * pt)
         sp["bottom"] = (x0, y0 - tx, x1, y0)
         # (the y axis on the right (a twin's, yright): its ticks, tick labels and label right of the axes, the label
@@ -330,6 +330,8 @@ def _layout_input(ax, dpi):
         ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
         xtick_marks=True, ytick_marks=True,
         xminor=xminor, yminor=yminor,
+        # (minor tick marks turned off (tick_params(which='minor', bottom=False)) reach out by nothing)
+        xminor_marks=o.get("xminor_marks", True) is not False, yminor_marks=o.get("yminor_marks", True) is not False,
         xminor_labels=o.get("xminor_labels", True) is not False, yminor_labels=o.get("yminor_labels", True) is not False,
         xminor_rot=float(o.get("_xminor_rotation") or 0) % 360, yminor_rot=float(o.get("_yminor_rotation") or 0) % 360,
         xminor_len=float(rcParams["xtick.minor.size"]), yminor_len=float(rcParams["ytick.minor.size"]),
