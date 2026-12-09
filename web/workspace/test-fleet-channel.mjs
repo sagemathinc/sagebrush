@@ -29,6 +29,7 @@ const { responder } = makeNoise(nobleCrypto);
 const seen = [];
 // (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
 //  socket's close, never one left over from the row before)
+const term = { streams: 0, mode: null, meta: null, ends: [], ctrl: [], data: [] };
 const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
 // ---- the host: one session per socket, after checking the open as the listener would
@@ -95,6 +96,27 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
             } else if (q.verb === "workspace.list") {
               await answer({ ok: true, result: { entries: [...files.tree.values()].map((e) => ({ ...e, text: undefined })), cursor: null } });
             } else await answer({ ok: false, error: "bad_form" });
+          }
+        }, { accept: () => true });
+        // (a terminal stream, as sagebrush-agent's terminal-provider.mjs: tagged messages; it opens with a "✓" split
+        //  across two data messages, answers each data message with "<its length>;", records each control, and on
+        //  "exit\r" sends the exit control and ends "done". term.mode "badtag" opens with a tag no host sends)
+        s.handle("terminal", async (st, meta) => {
+          const n = ++term.streams;
+          term.meta = meta;
+          st.closed.then((c) => term.ends.push({ stream: n, reason: c.reason }));
+          if (term.mode === "badtag") await st.send(Uint8Array.of(7, 1));
+          await st.send(Uint8Array.of(0, 0xe2, 0x9c));
+          await st.send(Uint8Array.of(0, 0x93));
+          for await (const b of st) {
+            const body = b.subarray(1);
+            if (b[0] === 1) { term.ctrl.push(new TextDecoder().decode(body)); continue; }
+            term.data.push(body.length);
+            if (new TextDecoder().decode(body) === "exit\r") {
+              await st.send(Uint8Array.from([1, ...core.enc(JSON.stringify({ t: "exit", code: 0, signal: null }))]));
+              return st.close("done");
+            }
+            await st.send(Uint8Array.from([0, ...core.enc(`${body.length};`)]));
           }
         }, { accept: () => true });
         // (the host's receive, wrapped to record each stream close the page sends as it came on the wire: the streams
@@ -168,7 +190,7 @@ try {
     ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
     // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)
     const seedKept = await P.ev(`(async () => { const m = await import("/fleet-channel.js"); return Object.keys(m).sort(); })()`);
-    ok(JSON.stringify(seedKept) === '["HostFilesError","KERNEL_LANGS","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles, HostFilesError and KERNEL_LANGS only (nothing that holds a device key or a session)", seedKept);
+    ok(JSON.stringify(seedKept) === '["HostFilesError","KERNEL_LANGS","openHostFiles","openHostKernel","openHostTerminal"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles, openHostTerminal, HostFilesError and KERNEL_LANGS only (nothing that holds a device key or a session)", seedKept);
   }
   {
     // ---- the host's files (a remote view: sagebrush-agent's files provider protocol), from the page
@@ -213,6 +235,44 @@ try {
     files.mode = null;
     const r5 = await fx(`try { await f.call("workspace.write", { path: "/big", content: { text: "x".repeat(1100 * 1024) } }); return null; } catch (e) { return e.code; }`);
     ok(r5 === "too_large", "F-5: a request over the files stream's cap is refused before it is sent", r5);
+  }
+  {
+    // ---- a shell on the host (sagebrush-agent's terminal provider protocol), from the page
+    const P = await page();
+    const tx = (body) => P.ev(`(async () => {
+      const { openHostTerminal } = await import("/fleet-channel.js");
+      const t = await openHostTerminal(${JSON.stringify(channel)});
+      const out = [], got = { exit: null };
+      const ended = new Promise((r) => t.listen({ output: (b) => { out.push(...b); }, exit: (e) => { got.exit = e; }, end: r }));
+      ${body}
+      const end = await Promise.race([ended, new Promise((r) => setTimeout(() => r("no end"), 5000))]);
+      return { out: new TextDecoder().decode(new Uint8Array(out)), exit: got.exit, end };
+    })()`);
+    const r1 = await tx(`t.resize(80.4, 5000); t.input("hi"); t.input(new Uint8Array(70000).fill(97)); t.input("exit\\r");`);
+    ok(JSON.stringify(r1) === JSON.stringify({ out: "✓2;65536;4464;", exit: { code: 0, signal: null }, end: { reason: "done" } }),
+      "T-1: openHostTerminal: output's bytes in order, a character split across two messages whole; input in order, cut at 64 KiB a message; the exit, then the end \"done\"", r1);
+    ok(JSON.stringify(term.ctrl) === '["{\\"t\\":\\"resize\\",\\"cols\\":80,\\"rows\\":1000}"]' && JSON.stringify(term.data) === "[2,65536,4464,5]" && JSON.stringify(term.meta) === "{}",
+      "T-2: the host saw the open meta {}, one resize control as the provider takes it (whole numbers, held to 1..1000), and the data messages", { ctrl: term.ctrl, data: term.data, meta: term.meta });
+    const endOf = async (after) => { for (const t = Date.now(); Date.now() - t < 5000; await new Promise((r) => setTimeout(r, 50))) { const e = term.ends.find((x) => x.stream > after); if (e) return e; } return null; };
+    const wireOf = async (sid) => { for (const t = Date.now(); Date.now() - t < 5000; await new Promise((r) => setTimeout(r, 50))) { const w = files.wire.find((x) => x.sid === sid); if (w) return w; } return null; };
+    {
+      term.mode = "badtag";
+      const before = term.streams, sid = files.sockets + 1;
+      const r = await tx(``);
+      const end = await endOf(before), wire = await wireOf(sid);
+      for (const t = Date.now(); !files.socketsClosed.has(sid) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
+      ok(r.out === "" && r.exit === null && r.end?.reason === "error" && end?.reason === "error" && wire?.reason === "error" && wire.detail === "protocol" && files.socketsClosed.has(sid),
+        "T-3: a message from the host with a tag no host sends ends the terminal: closed { \"error\", \"protocol\" } on the wire, no output after it, the end reported, and the session closed", { r, end, wire, closed: files.socketsClosed.has(sid) });
+      term.mode = null;
+    }
+    {
+      const before = term.streams, sid = files.sockets + 1;
+      const r = await tx(`await new Promise((r) => setTimeout(r, 300)); t.close();`);
+      const end = await endOf(before);
+      for (const t = Date.now(); !files.socketsClosed.has(sid) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
+      ok(r.out === "✓" && r.exit === null && r.end?.reason === "cancel" && end?.reason === "cancel" && files.socketsClosed.has(sid),
+        "T-4: the page's close() ends the terminal (\"cancel\" on the host, which ends the shell) and the session", { r, end, closed: files.socketsClosed.has(sid) });
+    }
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
