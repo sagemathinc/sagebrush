@@ -199,6 +199,17 @@ def _inv(a):
     return _stacked(_L.inv, a, empty=lambda m, n, dt: ((n, n), dt))
 
 
+_scalar_types = None
+
+
+def _numpy_scalar_types():
+    # (NumPy's own scalar classes, the generic subclasses the numpy module itself exposes)
+    global _scalar_types
+    if _scalar_types is None:
+        _scalar_types = tuple(c for c in vars(_np).values() if isinstance(c, type) and issubclass(c, _np.generic))
+    return _scalar_types
+
+
 def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
@@ -210,6 +221,12 @@ def matrix_power(a, n):
     try:
         n = _operator.index(n)
     except TypeError as e:
+        # (one of NumPy's own scalar types named as its C type names it, with its module: not a subclass of one,
+        # nor another class of the module; found by identity, so no other class's name or metadata is read; the
+        # message changed in place, so the cause keeps its frames and stays the exception's context)
+        t = type(n)
+        if issubclass(t, _np.generic) and any(t is c for c in _numpy_scalar_types()) and not hasattr(t, "__index__"):
+            e.args = ("'numpy.%s' object cannot be interpreted as an integer" % t.__name__,)
         raise TypeError("exponent must be an integer") from e
     if n == 0:
         return _np.broadcast_to(_np.eye(a.shape[-1], dtype=a.dtype), a.shape).copy()
