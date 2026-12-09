@@ -155,12 +155,21 @@ async function sendGenesis(s: Session, f: Fleet, entry: Uint8Array): Promise<"ok
   return "refused";
 }
 
-/** This browser holds a key or a pin for a fleet the server doesn't have (a create that never finished): offered a
- * reset, two clicks, never automatic (the security review's H1 (b)). */
-function unfinishedScreen(fleets: string[]) {
+/** This browser holds a key or a pin for a fleet this account doesn't have (GET /fleet is 404). The reset is offered
+ * only when every such fleet's pin is still its genesis (seq 0, never advanced, no fork mark) or absent: a create that
+ * may never have finished. A pin past seq 0 proves the server took that fleet, under some account: then the person is
+ * told to sign in with that account, and nothing is offered that would delete its key (the security review's H1 (b)).
+ * The reset takes two clicks, never automatic. */
+async function unfinishedScreen(fleets: string[]) {
   clear();
+  const pins = await Promise.all(fleets.map((f) => pin(f)));
+  if (pins.some((p) => p && (p.seq > 0 || p.forked))) {
+    app.append(el("h2", "A fleet of another account"));
+    app.append(el("p", "This browser holds a key for a fleet of another Sagebrush account. Sign in with that account."));
+    return;
+  }
   app.append(el("h2", "An unfinished fleet"));
-  app.append(el("p", "This browser began creating a fleet that Sagebrush doesn't have. Reset it to start again. Nothing else in this browser changes."));
+  app.append(el("p", "This browser holds a fleet key that this account doesn't have: either a create that never finished, or a fleet of another account. If you created a fleet with another account, sign in with it instead. Resetting deletes this browser's key; that fleet could then only be reopened with its recovery code."));
   const reset = el("button", "Reset this browser's unfinished fleet");
   app.append(reset);
   let armed = false;
@@ -262,7 +271,7 @@ async function main() {
     if (f.status === 404) {
       // (a fleet this browser began and the server never took: the reset is offered first)
       const here = await fleetsHere();
-      if (here.length) { unfinishedScreen(here); return; }
+      if (here.length) { await unfinishedScreen(here); return; }
       // (the audience is this signer's own, exactly: no other host creates a fleet, the security review's (1))
       createScreen(s, AUDIENCE[location.hostname] ?? null);
       return;

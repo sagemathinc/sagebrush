@@ -144,7 +144,7 @@ const page = async () => {
   P.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   await P.send("Page.enable"); await P.send("Runtime.enable"); await P.send("Network.enable", { maxPostDataSize: 1 << 20 });
   P.ev = async (expression) => { const r = await P.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
-  P.until = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await P.ev(expr).catch(() => false)) return; await sleep(100); } throw new Error(`timeout: ${expr}`); };
+  P.until = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await P.ev(expr).catch(() => false)) return; await sleep(100); } const st = await P.ev(`document.getElementById("status")?.textContent ?? ""`).catch(() => "?"); throw new Error(`timeout: ${expr} (status: ${st})`); };
   P.go = async (url) => { const k = P.loads; await P.send("Page.navigate", { url }); for (const t0 = Date.now(); P.loads === k && Date.now() - t0 < 15000; ) await sleep(50); };
   P.reload = async () => { const k = P.loads; await P.send("Page.reload", {}); for (const t0 = Date.now(); P.loads === k && Date.now() - t0 < 15000; ) await sleep(50); };
   P.click = (text) => P.ev(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
@@ -272,6 +272,29 @@ try {
     await Q.click("Click again to reset");
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
     ok(JSON.stringify(armed) === JSON.stringify(["Click again to reset"]), "P-14/H1: the reset takes a second click, then the create screen is back", armed);
+  }
+  // (H1 (b), round 2: signed in with another account than the one whose fleet this browser holds)
+  {
+    // (a fleet created and synced past genesis, here as an approve's sync would leave it: then this account has none)
+    fresh("ok");
+    const Q = await page();
+    await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const seq0Text = async () => { await Q.reload(); await Q.until(`!!document.querySelector("#app h2")`); return { h: await Q.ev(`document.querySelector("#app h2").textContent`), text: await Q.ev(`document.getElementById("app").textContent`), buttons: await Q.buttons() }; };
+    const keep = { fleet: S.fleet, chain: S.chain, state: S.state };
+    S.fleet = null; // (another account: GET /fleet is 404)
+    const at0 = await seq0Text();
+    ok(at0.h === "An unfinished fleet" && /either a create that never finished, or a fleet of another account/.test(at0.text) && /could then only be reopened with its recovery code/.test(at0.text) && at0.buttons.length === 1, "P-16/H1: a pin still at genesis: the reset is offered, saying it may be another account's fleet and what resetting costs", at0);
+    // (the fleet moved past genesis, as an approve's sync leaves the pin: the pin set to seq 1 here directly)
+    await Q.ev(`(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); });
+      const tx = db.transaction("pins", "readwrite"); const s = tx.objectStore("pins"); const k = (await new Promise((ok) => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); }))[0];
+      s.put({ seq: 1, hash: "${"Q".repeat(42)}A" }, k); await new Promise((ok) => (tx.oncomplete = ok)); db.close(); return true; })()`);
+    S.fleet = null;
+    const past = await seq0Text();
+    ok(past.h === "A fleet of another account" && past.buttons.length === 0 && /Sign in with that account/.test(past.text), "P-17/H1: a pin past genesis (a fleet the server took, of another account): no reset, sign in with that account", past);
+    Object.assign(S, keep);
   }
   // ---- only the signer's own hosts create a fleet (the exact audience map): 127.0.0.1 isn't one
   {
