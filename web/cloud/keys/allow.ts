@@ -128,6 +128,6 @@ function loosePath(pathname: string): string {
 export function publicSignedWrite(method: string, url: URL): boolean {
   if (method.toUpperCase() !== "POST") return false;
   const p = loosePath(url.pathname);
-  // (a "{host}" segment errs wide too: any segment at all)
-  return SIGNER_ROUTES.some((r) => r.signedWrite === true && r.method === "POST" && pathIs(loosePath(r.path), p, "[^/]+"));
+  // (a "{host}" segment errs wide too: any non-empty run, slashes included, since loosePath has decoded %2F to "/")
+  return SIGNER_ROUTES.some((r) => r.signedWrite === true && r.method === "POST" && pathIs(loosePath(r.path), p, ".+"));
 }

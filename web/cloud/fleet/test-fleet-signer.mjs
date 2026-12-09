@@ -219,7 +219,7 @@ await site.dispose();
         const res = await real.pub(path, { method: "POST", body: "x".repeat(200_000), headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN, "x-fleet-expect-account": app.account, "x-fleet-expect-reauth-ms": "1" } });
         ok(res.status === 403 && (await jsonOf(res))?.error === "signer_required", `I1 (${what}): public POST ${path}: 403 signer_required`, res.status);
       }
-      for (const seg of ["x", "X/../y", "%41"]) {
+      for (const seg of ["x", "X/../y", "%41", "a%2Fb", "a%2F%2Fb"]) {
         const res = await real.pub(`/api/fleet/v1/hosts/${seg}/grants`, { method: "POST", body: "{}", headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN } });
         ok(res.status === 403 && (await jsonOf(res))?.error === "signer_required", `I1b (${what}): public POST /api/fleet/v1/hosts/${seg}/grants (not an id): 403 signer_required`, res.status);
       }
