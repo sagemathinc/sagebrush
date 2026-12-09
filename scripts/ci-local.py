@@ -1097,17 +1097,27 @@ def main():
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    state = {"sha": sha, "workflow": wf, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
+    # (engine_ran: this run's engine is fresh. CI_LOCAL_ENGINE_BUILT=1 says a scheduler built M's engine into wasm/ before
+    #  this run (ci/pretest's worker-run --engine-build), so its engine jobs are the engine pass from the start)
+    state = {"sha": sha, "workflow": wf, "workflow_env": wf.get("env") or {}, "built": None,
+             "engine_ran": os.environ.get("CI_LOCAL_ENGINE_BUILT") == "1"}
     report = []
     failed = False
     interrupted = None
     unresolved = None
+    # (CI_LOCAL_JOB_MARKERS=1: a line before and after each job run, so a scheduler reading the output (ci/pretest's
+    #  worker-run) can tell which lines are whose without parsing step headers)
+    markers = os.environ.get("CI_LOCAL_JOB_MARKERS") == "1"
     try:
         for n in plan:
             combos = combos_of(n)
             for index in chosen(n):
                 combo = combos[index]
+                if markers:
+                    print(f"::ci-local-job:: start {n} {index}", flush=True)
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
+                if markers:
+                    print(f"::ci-local-job:: end {n} {index} {'ok' if ok else 'fail'}", flush=True)
                 report.append((n, combo, ok, secs, notes, index))
                 if not ok:
                     failed = True

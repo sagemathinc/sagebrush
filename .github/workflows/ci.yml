@@ -506,6 +506,10 @@ jobs:
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
           node scripts/core-api-surface.mjs --check
+          # (only when the two files differ from the first parent: master's history, so --verify-stamp can tell a
+          #  master sync from a stamp; a depth-2 checkout has no merge base)
+          #  (--unshallow only on a shallow clone: on a complete one, a pretest worker's or a local full checkout, it is fatal)
+          git diff --quiet HEAD^1 HEAD -- core-api-surface.json src/pkgset.ts || git fetch -q --no-tags $([ "$(git rev-parse --is-shallow-repository)" = true ] && echo --unshallow) origin +refs/heads/master:refs/remotes/origin/master
           node scripts/core-api-surface.mjs --verify-stamp
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
@@ -725,6 +729,12 @@ jobs:
       # so it can't tell a member), read from the API when the job runs (never the event's payload), and matched
       # against the head this run measures: the pull request's head, or in the queue the queued pull request's.  A new
       # push needs a new acceptance; the size-accepted label no longer counts.
+      # A push to master is measured from the push's before commit, and the merger merges directly, with no queue run:
+      # the push is excused by the same rule when it is exactly one commit (its parent is the push's before) and that
+      # commit is exactly one merged pull request's merge commit (commits/<sha>/pulls, its merge_commit_sha), whose
+      # label is track-pull or whose head a member accepted, the commit's tree being that head merged onto the parent.
+      # A lookup that fails, no such pull request or more than one: enforced (the coordinator, Dec 8 2026, after
+      # #6352's accepted growth turned master's push red at fdd9cd72).
       - name: a track pull?
         id: track
         env:
@@ -737,6 +747,8 @@ jobs:
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_TARGET: ${{ github.event.merge_group.base_ref }}
+          PUSH_REF: ${{ github.ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           pull=false
           track='(. // []) | any(.[]; . == "track-pull")'
@@ -793,6 +805,30 @@ jobs:
                     pull=true; echo "size accepted at $head"
                   fi
                 fi
+              fi
+            fi
+          elif [ "$EVENT" = push ] && [ "$PUSH_REF" = refs/heads/master ]; then
+            enforced() { echo "::warning::size-gate: a push to master: $1: enforced"; }
+            if ! [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]]; then enforced "its commit or its before isn't a sha"
+            elif ! parent=$(git rev-parse "$GITHUB_SHA^1" 2> /dev/null) || [ "$parent" != "$PUSH_BEFORE" ]; then enforced "more than one commit pushed"
+            elif ! command -v gh > /dev/null; then enforced "gh is missing"
+            elif ! prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\") | {n: .number, head: .head.sha, labels: [.labels[].name]}]"); then enforced "its pull request can't be read"
+            elif [ "$(printf '%s' "$prs" | jq 'length' 2> /dev/null)" != 1 ]; then enforced "not exactly one merged pull request has it as its merge commit"
+            else
+              n=$(printf '%s' "$prs" | jq -r '.[0].n'); head=$(printf '%s' "$prs" | jq -r '.[0].head')
+              if ! [[ "$n" =~ ^[0-9]+$ ]]; then enforced "its pull request's number isn't one"
+              elif printf '%s' "$prs" | jq -e ".[0].labels | $track" > /dev/null; then pull=true; echo "the merge of #$n, a track pull"
+              elif ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then enforced "#$n's head isn't a sha"
+              # (in a subshell: a comments or permission read that fails exits it, and that is no acceptance here, so a
+              # push is still measured and enforced, never stopped before measurement; Codex #6527 r1)
+              elif ! ( accepted "$n" "$head" ); then enforced "no member accepted #$n's head $head, or the acceptance can't be read"
+              else
+                # (bound to the accepted head by content, as in the queue: the pushed commit's tree is that head merged
+                # onto its parent)
+                if ! { git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head"; }; then enforced "$head can't be fetched"
+                elif ! want=$(git merge-tree --write-tree "$PUSH_BEFORE" "$head"); then enforced "$head doesn't merge onto $PUSH_BEFORE here"
+                elif ! got=$(git rev-parse "$GITHUB_SHA^{tree}") || [ "$want" != "$got" ]; then enforced "the pushed commit isn't the accepted head $head merged onto $PUSH_BEFORE"
+                else pull=true; echo "the merge of #$n, size accepted at $head"; fi
               fi
             fi
           fi
@@ -1885,6 +1921,26 @@ jobs:
           path: engine/target/tmp/smith-estimate-rows.txt
           if-no-files-found: ignore
           retention-days: 14
+      # (the medium big-integer bench, engine/arith/examples/medium_bench.rs (design/beat-sota-reuse.md): its table in
+      # the job summary, report-only, never the job's result. Under the test profile, whose libraries the tests above
+      # built, so it adds the example's own build and about half a minute of timing; this runner's times, the
+      # trend from run to run, not a comparison with any other library)
+      - name: the medium big-integer bench report
+        if: always()
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          {
+            echo "### Medium big-integer bench: ns per operation (test profile, this runner; report only)"
+            if out=$(cargo run --profile test -q -p sagebrush-arith --example medium_bench -- --quick 2>&1); then
+              echo "$out"
+            else
+              echo "The bench failed (report only); its last lines:"
+              echo '```'
+              echo "$out" | tail -20
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # (numerics-core P2a, r4.2 §12: no microkernel ships that no CI host has executed. engine/nd's NEON kernel
   # runs only on aarch64; this job executes its oracle, thread-determinism and bit-family tests on Apple

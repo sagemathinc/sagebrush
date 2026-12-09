@@ -224,7 +224,8 @@ getset(type, "__dict__", (c) => {
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
-  if (c.$ctor !== null && c !== object && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
+  // (not once sys._clear_type_descriptors took it out, as CPython's)
+  if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
     const od = object.$dict.get("__dict__") as GetSet;
     dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", od.get, od.set, od.del)));
   }
@@ -572,6 +573,23 @@ const cellType = builtinType("cell", [object], (...a: any[]) => {
 bindClass(PyCell, cellType);
 getset(cellType, "cell_contents", (c: PyCell) => (c.v === undefined ? raise(T.ValueError, "Cell is empty") : c.v), (c: PyCell, v: any) => void (c.v = v), (c: PyCell) => void (c.v = undefined));
 export const newCell = (v?: any) => new PyCell(v);
+// (annotationlib's fake-globals run of an __annotate__, sys._sagebrush_fake_annotate: the function, its globals, the
+// _StringifierDict whose __missing__ makes a stringifier of a name not found, whether names found are evaluated, and,
+// a compiled one's (src/emit.ts annotateFn), the dict of its closure cells)
+export type FakeRun = { fn: any; G: any; dict: any; evaluate: boolean; compiled: boolean; cells: any };
+export const annotateState: { fake: FakeRun | null } = { fake: null };
+// (a cell over a compiled function's variable, a __class__ an enclosing function binds: its contents that variable,
+// read and written through the cell; what sys._sagebrush_class_cell gives a function closing over it)
+export function varCell(get: () => any, set: (v: any) => void): PyCell {
+  const c = new PyCell();
+  Object.defineProperty(c, "v", { get, set, enumerable: true, configurable: true });
+  return c;
+}
+// (a lambda's class cell, recorded as a def's is: the lambda)
+export function withClassCell(f: any, cell: PyCell): any {
+  f.$classCell = cell;
+  return f;
+}
 // A function's free __class__, from its class's cell
 export function classCellGet(c: PyCell): any {
   if (c.v === undefined) raise(T.NameError, "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
@@ -1357,6 +1375,9 @@ const SyntaxError = exc("SyntaxError", Exception, (c) => {
   });
 });
 exc("IndentationError", SyntaxError);
+// (CPython 3.13+: what compile() raises for input that stopped too soon, where it allows that; IPython shows it for
+//  such a notebook cell, src/compile.ts incompleteCell)
+exc("_IncompleteInputError", SyntaxError);
 exc("TabError", (T as any).IndentationError);
 exc("SystemError", Exception);
 exc("TypeError", Exception);
@@ -2958,8 +2979,102 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     return w !== undefined && O.eqBool(w, kv[1]);
   });
   if (kind !== 1) {
+    // (CPython's PySet_New of a binary operator's other operand: a set or frozenset (a subclass too) by its table, its
+    // hashes kept and its __iter__ not called; an exact dict by its keys, likewise; anything else through the
+    // iteration protocol, each element hashed, Stop polled)
+    const cloneDict = (d: PyDict, values: boolean): PyDict => {
+      const r = new PyDict();
+      r.$m = values ? new Map(d.$m) : new Map([...d.$m.keys()].map((k) => [k, true]));
+      r.$orig = d.$orig && new Map(d.$orig);
+      r.$buckets = d.$buckets && new Map([...d.$buckets].map(([h, l]) => [h, l.slice()]));
+      // (its numeric keys' index rebuilt on demand, from the keys themselves: a set made by set algebra writes its
+      // table directly and doesn't mark them, so 1+0j still finds the int key 1)
+      r.$nidx = null;
+      for (const k of r.$m.keys()) if (typeof k === "number" || typeof k === "bigint") (r.$hasNum = true);
+      return r;
+    };
+    const walk = (x: any, f: (v: any) => void) => {
+      const it = O.iter(x);
+      for (let n = 1; ; n++) {
+        if ((n & 1023) === 0) O.pollInterrupt();
+        const v = it.$next();
+        if (v === DONE) return;
+        f(v);
+      }
+    };
+    const setNew = (x: any): O.PySet => {
+      const r = O.newSet();
+      if (x instanceof O.PySet) r.$d = cloneDict(x.$d, true);
+      else if (x instanceof PyDict && typeOf(x) === T.dict) r.$d = cloneDict(x, false);
+      else walk(x, (v) => O.setAdd(r, v));
+      (r.$d as any).$elem = true;
+      return r;
+    };
+    // (the view's own containment: a key by the dict's lookup (an unhashable one its "dict key" TypeError), an item
+    // only as a pair, its value compared, as dictkeys_contains and dictitems_contains)
+    const has = (w: DictView, x: any): boolean => {
+      if (w.kind === 0) return dictGet(w.d, x) !== undefined;
+      if (!isinstance(x, T.tuple) || x.length !== 2) return false;
+      const got = dictGet(w.d, x[0]);
+      return got !== undefined && O.eqBool(got, x[1]);
+    };
+    // (a set's lookup of x, x hashed once, an unhashable one's own TypeError, as set_intersection's PyObject_Hash)
+    const hashOf = (x: any): number | undefined => (typeof x === "object" && x !== null ? O.hashAny(x) : undefined);
+    // CPython's _PyDictView_Intersect: an exact set at least as large walks the view, keeping the view's elements the
+    // set has (set.intersection); another view larger than this one is walked against it instead; else the other
+    // operand is walked, each element kept that the view contains
+    const intersect = (v: DictView, other: any): any => {
+      const n = v.d.$m.size;
+      const result = O.newSet();
+      if (other instanceof O.PySet && typeOf(other) === T.set && n <= other.$d.$m.size) {
+        walk(v, (x) => {
+          const h = hashOf(x);
+          if (dictGet(other.$d, x, h) !== undefined) dictSet(result.$d, x, true, h);
+        });
+        return result;
+      }
+      if (other instanceof DictView && other.kind !== 1 && other.d.$m.size > n) [v, other] = [other, v];
+      walk(other, (x) => {
+        if (has(v, x)) O.setAdd(result, x);
+      });
+      return result;
+    };
+    // (CPython's dictitems_xor, two items views: the second's pairs whose key the first lacks or holds with another
+    // value, then the first's pairs not matched; a matched pair is never hashed whole, so its unhashable value is no
+    // error)
+    const itemsXor = (a: DictView, b: DictView): any => {
+      const temp = cloneDict(a.d, true);
+      const result = O.newSet();
+      O.forEach(O.toArray(O.dictIter(b.d, 2)), (pair: any) => {
+        const val1 = dictGet(temp, pair[0]);
+        if (val1 !== undefined && O.eqBool(val1, pair[1])) dictDelete(temp, pair[0]);
+        else O.setAdd(result, pair);
+      });
+      O.forEach(O.toArray(O.dictIter(temp, 2)), (pair: any) => O.setAdd(result, pair));
+      return result;
+    };
+    // (the view as the right operand, as CPython's dictviews_or, _sub and _xor called with it second: PySet_New of the
+    // left operand, then updated with, less, or symmetric-differenced with the view's elements)
+    const reflected = (v: DictView, other: any, f: string): any => {
+      if (f === "and") return intersect(v, other);
+      if (f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2) return itemsXor(other, v);
+      const r = setNew(other);
+      if (f === "or") walk(v, (x) => O.setAdd(r, x));
+      else if (f === "sub") walk(v, (x) => void dictDelete(r.$d, x));
+      else {
+        const o = setNew(v);
+        for (const x of O.setItems(o)) {
+          const h = hashOf(x);
+          if (dictGet(r.$d, x, h) !== undefined) dictDelete(r.$d, x);
+          else dictSet(r.$d, x, true, h);
+        }
+      }
+      return r;
+    };
     for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
-      method(vt, op, (v: DictView, other: any) => O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+      method(vt, op, (v: DictView, other: any) =>
+        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+      method(vt, "__r" + op.slice(2), (v: DictView, other: any) => reflected(v, other, f));
     }
     // (set-like comparisons, as CPython's dictview_richcompare: against a set, a frozenset or another keys or items
     // view only, else NotImplemented; the sizes first, then whether every element of the one is in the other)
@@ -4031,11 +4146,19 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c) || c.$ctor === null || !hasInstanceDict(o) || c.$jsBase !== null || o.$cls.$jsBase !== null) raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   Object.setPrototypeOf(o, c.$ctor!.prototype);
 });
+// (an instance's __dict__ descriptor, as CPython's lookup finds it along the MRO, in the class that gave its instances
+// a dict over its base's (a builtin exception type's own): sys._clear_type_descriptors takes it out of a class, and an
+// instance none of whose classes still has one has none to read, set or delete; its attributes are still its own)
+const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException);
+const dictCleared = (o: any): boolean => {
+  const mro = typeOf(o).$mro;
+  return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
+};
 getset(object, "__dict__", (o) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   return instanceDict(o);
 }, (o, v) => {
-  if (!hasInstanceDict(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
   // (the dict it had keeps what it had, as CPython's: whoever holds it, and
@@ -4043,6 +4166,10 @@ getset(object, "__dict__", (o) => {
   detachInstanceDict(o);
   instanceDict(o).$m.clear();
   for (const [k, x] of items) instanceDict(o).$m.set(k, x);
+}, (o) => {
+  if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
+  if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
+  raise(T.AttributeError, "attribute '__dict__' of 'object' objects is not writable");
 });
 
 // bytes/bytearray methods that mirror str methods run the str version on a

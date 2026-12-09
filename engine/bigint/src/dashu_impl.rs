@@ -32,6 +32,20 @@ fn ilimbs(x: &IBig) -> usize {
     (x.unsigned_abs().bit_len().div_ceil(64)).max(1)
 }
 
+/// dashu's gcd_ext, or from `hgcd::XGCD_THRESHOLD_BITS` bits on (the smaller
+/// operand) the half-gcd's, which gives the same cofactors: on the
+/// magnitudes, each cofactor then taking its operand's sign.
+fn xgcd_ibig(a: &IBig, b: &IBig) -> (UBig, IBig, IBig) {
+    // (the magnitudes' sizes read in place: below the cutoff nothing is copied)
+    if a.bit_len().min(b.bit_len()) < crate::hgcd::XGCD_THRESHOLD_BITS {
+        return a.gcd_ext(b);
+    }
+    let (g, x, y) = crate::hgcd::xgcd(&a.unsigned_abs(), &b.unsigned_abs());
+    let x = if *a < IBig::ZERO { -x } else { x };
+    let y = if *b < IBig::ZERO { -y } else { y };
+    (g, x, y)
+}
+
 /// Whether (g, x, y) is a certified extended gcd of (a, b): x a + y b = g
 /// makes g a multiple of the gcd, and g (positive) dividing a and b makes
 /// it the gcd.
@@ -251,8 +265,12 @@ pub const NTT_MUL_WORDS: usize = 4096;
 #[cfg(target_pointer_width = "32")]
 pub const NTT_MUL_WORDS32: usize = 4096;
 
-/// a * b, by the NTT for huge operands (64-bit targets).
+/// a * b, by the NTT for huge operands (64-bit targets); a * a (the same value by reference) by the squaring
+/// kernel (sqr_ubig).
 pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
+    if std::ptr::eq(a, b) {
+        return sqr_ubig(a);
+    }
     #[cfg(target_pointer_width = "64")]
     {
         let (x, y) = (a.as_words(), b.as_words());
@@ -278,8 +296,67 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
     a * b
 }
 
-/// a * b for signed integers (see [`mul_ubig`]).
+/// a^2: dashu's squaring kernel, straight (no comparison of equal operands, and a two-word square at two words),
+/// or the NTT's square for huge operands, as mul_ubig multiplies them.
+#[inline(never)]
+pub fn sqr_ubig(a: &UBig) -> UBig {
+    #[cfg(target_pointer_width = "64")]
+    if a.bit_len() <= (NTT_MUL_WORDS - 1) * 64 {
+        return a.sqr();
+    }
+    #[cfg(target_pointer_width = "32")]
+    if a.bit_len() <= (NTT_MUL_WORDS32 - 1) * 32 {
+        return a.sqr();
+    }
+    #[cfg(target_pointer_width = "64")]
+    {
+        let x: &[u64] = a.as_words();
+        if x.len() >= NTT_MUL_WORDS {
+            return UBig::from_words(&crate::ntt::mul_words(x, x));
+        }
+    }
+    #[cfg(target_pointer_width = "32")]
+    {
+        let x = a.as_words();
+        if x.len() >= NTT_MUL_WORDS32 && crate::ntt32::supports_words(x.len(), x.len()) {
+            return UBig::from_words(&crate::ntt32::mul_words(x, x));
+        }
+    }
+    a.sqr()
+}
+
+/// a^2 for a signed integer (see [`sqr_ubig`]).
+#[inline(never)]
+pub fn sqr_ibig(a: &IBig) -> IBig {
+    // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
+    #[cfg(target_pointer_width = "64")]
+    if a.bit_len() <= (NTT_MUL_WORDS - 1) * 64 {
+        return IBig::from(a.sqr());
+    }
+    #[cfg(target_pointer_width = "32")]
+    if a.bit_len() <= (NTT_MUL_WORDS32 - 1) * 32 {
+        return IBig::from(a.sqr());
+    }
+    // (the NTT straight from the magnitude's words, no copy of them; a size it doesn't take is the kernel's)
+    let (_, w) = a.as_sign_words();
+    #[cfg(target_pointer_width = "64")]
+    if w.len() >= NTT_MUL_WORDS {
+        let w: &[u64] = w;
+        return IBig::from(UBig::from_words(&crate::ntt::mul_words(w, w)));
+    }
+    #[cfg(target_pointer_width = "32")]
+    if w.len() >= NTT_MUL_WORDS32 && crate::ntt32::supports_words(w.len(), w.len()) {
+        return IBig::from(UBig::from_words(&crate::ntt32::mul_words(w, w)));
+    }
+    let _ = w;
+    IBig::from(a.sqr())
+}
+
+/// a * b for signed integers (see [`mul_ubig`]); a * a (the same value by reference) by [`sqr_ibig`].
 pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
+    if std::ptr::eq(a, b) {
+        return sqr_ibig(a);
+    }
     #[cfg(target_pointer_width = "64")]
     {
         let (sa, wa) = a.as_sign_words();
@@ -1179,7 +1256,7 @@ impl BigInt {
             // num-integer's algorithm gives (0, 1, 0)
             return (num_integer::ExtendedGcd { gcd: BigInt(IBig::ZERO), x: BigInt(IBig::ONE), y: BigInt(IBig::ZERO) }, None);
         }
-        let (g, x, y) = (&self.0).gcd_ext(&other.0);
+        let (g, x, y) = xgcd_ibig(&self.0, &other.0);
         let g = IBig::from(g);
         if !fallback_forced() && xgcd_certified(&self.0, &other.0, &g, &x, &y) {
             return (num_integer::ExtendedGcd { gcd: BigInt(g), x: BigInt(x), y: BigInt(y) }, None);
@@ -1208,7 +1285,7 @@ impl BigInt {
         if a.is_zero() {
             return (if mm.is_one() { Some(BigInt(IBig::ZERO)) } else { None }, None);
         }
-        let (g, x, _) = (&a).gcd_ext(&mm);
+        let (g, x, _) = xgcd_ibig(&a, &mm);
         let g = IBig::from(g);
         let mut fallback = None;
         let x = if !fallback_forced() && modinv_certified(&a, &mm, &g, &x) {

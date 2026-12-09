@@ -2,7 +2,7 @@
 // web/cocalc/drafts.js against an in-memory store and a fake clock: the annex's draft and recovery-copy rows (S-45,
 // S-52, S-54, and Codex's final-round F3 interleaving), so a copy dropped before it's confirmed fails here.
 //   bun web/cocalc/test-drafts.mjs
-import { Drafts, RECOVERY_KEEP_MS, DRAFT_EXPIRY_MS, draftKey } from "./drafts.js";
+import { Drafts, RECOVERY_KEEP_MS, DRAFT_EXPIRY_MS, SESSION_MARKER, draftKey } from "./drafts.js";
 
 let checks = 0;
 const fails = [];
@@ -11,9 +11,11 @@ const ok = (cond, what) => {
   if (!cond) { fails.push(what); console.log("FAIL " + what); }
 };
 function memKv() {
-  const m = new Map();
+  // (a signed-in origin: the session marker there)
+  const m = new Map([[SESSION_MARKER, { at: 0 }]]);
   return {
     m,
+    entries: () => [...m.keys()].filter((k) => k !== SESSION_MARKER).length,
     get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined),
     put: async (k, v) => { m.set(k, structuredClone(v)); },
     del: async (k) => { m.delete(k); },
@@ -103,9 +105,54 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   ok(!(await d.unconfirmed("rev1")), "once confirmed (and deleted), nothing unconfirmed");
   await d.writeDraft(doc("w"), "sQ", 9);
   ok(await d.unconfirmed("rev1"), "an unsaved draft counts");
-  ok((await d.clearAll("rev1")) === 1 && kv.m.size === 1, "clearAll keeps an unsaved draft (and says so)");
+  ok((await d.clearAll("rev1")) === 1 && kv.entries() === 1, "clearAll keeps an unsaved draft (and says so)");
   clock.now += DRAFT_EXPIRY_MS + 1;
-  ok(!(await d.unconfirmed("rev1")) && (await d.clearAll("rev1")) === 0 && kv.m.size === 0, "an expired draft no longer blocks sign-out; clearAll empties the origin");
+  ok(!(await d.unconfirmed("rev1")) && (await d.clearAll("rev1")) === 0 && kv.entries() === 0, "an expired draft no longer blocks sign-out; clearAll empties the origin");
+}
+
+// the session marker (coordinator ruling at 0b01a3f0): sign-out deletes it first, and from then on no write of a draft
+// or recovery copy is kept, not even one already queued; a signed-in notebook opening writes it again
+{
+  const { d, kv } = setup();
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  await d.writeDraft({ cells: [] }, "s", 1);
+  ok(kv.entries() === 1, "signed in: a draft is kept");
+  // (an autosave queued behind a slow operation of this tab, then sign-out from another tab)
+  let release; const slow = d.run(() => new Promise((r) => (release = r)));
+  const queued = code(d.writeDraft({ cells: [{ id: "q" }] }, "s", 2));
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t2", now: () => 0 });
+  await other.endSession();
+  release(); await slow;
+  ok((await queued) === "SIGNED_OUT" && (await kv.get(d.key)).editGen === 1, "an autosave queued before sign-out and run after it: refused (SIGNED_OUT), nothing new kept");
+  ok((await code(other.writeDraft({ cells: [] }, "s", 1))) === "SIGNED_OUT" && (await code(other.saved({ cells: [] }, "s", "r1"))) === "SIGNED_OUT" && kv.entries() === 1, "…and another tab's draft or recovery copy after it: refused too");
+  await d.startSession();
+  ok((await code(d.writeDraft({ cells: [] }, "s", 3))) === "kept", "a signed-in notebook opening again: drafts kept again");
+}
+{
+  // (with a store that checks and writes in one transaction, putIf, as idbKv: the guard read there, never apart)
+  const { d, kv } = setup();
+  let guarded = 0;
+  kv.putIf = async (g, k, v) => { guarded++; const m = kv.m.get(g); if (!m || m.out !== undefined) return false; kv.m.set(k, structuredClone(v)); return true; };
+  await d.writeDraft({ cells: [] }, "s", 1);
+  await d.endSession();
+  const after = await d.writeDraft({ cells: [] }, "s", 2).then(() => "kept", (e) => e.code);
+  ok(guarded === 2 && after === "SIGNED_OUT" && (await kv.get(d.key)).editGen === 1, "putIf: each write checks the marker in its own transaction");
+}
+
+// #6318: sign-out leaves its record in the marker; a notebook opening in another tab whose session began before it
+// never writes the marker back (checked in the write's own transaction), so its drafts stay refused
+{
+  const { d, kv } = setup();
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t2", now: () => 50 });
+  await other.endSession(); // (signed out at 50, by another tab)
+  ok(kv.m.get(SESSION_MARKER)?.out === 50, "sign-out leaves its record in the marker ({out})");
+  const began = await d.startSession(40); // (a session begun at 40, before the sign-out: opening as it happens)
+  ok(began === false && kv.m.get(SESSION_MARKER).out === 50 && (await code(d.writeDraft({ cells: [] }, "s", 1))) === "SIGNED_OUT", "a notebook opening whose session began before the sign-out: the marker not written back, its draft refused");
+  ok((await d.startSession(50)) === false, "…one begun at the sign-out's own moment too");
+  ok((await d.startSession(60)) === true && (await code(d.writeDraft({ cells: [] }, "s", 2))) === "kept", "a session begun after it (signed in again): drafts kept");
+  await other.endSession();
+  ok((await d.startSession()) === true && (await code(d.writeDraft({ cells: [] }, "s", 3))) === "kept", "no `since` (a refused sign-out putting its marker back): written as it is");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

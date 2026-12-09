@@ -107,7 +107,9 @@ export function filterPlan(plan, jobs) {
   const have = new Set(plan.jobs.filter((j) => !C.EXCLUDE.includes(j.name)).map((j) => j.name));
   const odd = jobs.find((n) => !have.has(n));
   if (odd) return { why: `Train-Jobs names a job not in the plan: ${odd}` };
-  return { ...plan, jobs: plan.jobs.filter((j) => jobs.includes(j.name)) };
+  // (engine-wasm's own entry kept aside: a shard of the train that builds the engine counts its build's time)
+  const wasm = plan.jobs.find((j) => j.name === "engine-wasm");
+  return { ...plan, jobs: plan.jobs.filter((j) => jobs.includes(j.name)), ...(wasm ? { engineWasm: wasm } : {}) };
 }
 
 // One train, one line (appended to a.out, as the controller's are), its check run kept up to date when check is
@@ -120,7 +122,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   // (the VMs' run id: lowercase, at most 31 characters, so the train's own id is hashed into it)
   const run = `t${createHash("sha256").update(id).digest("hex").slice(0, 10)}-${now().toString(36)}`;
-  let line, got = {}, runId = null;
+  let line, got = {}, runId = null, measured = null;
   const infra = (why) => ({ v: 1, run, train: id, pr: null, master: got.base ?? null, head: got.head, tree: null, outcome: "infra", why });
   try {
     got = fetchTrain(a.bare, a.repo, id);
@@ -144,13 +146,14 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
           const plan = filterPlan(C.masterPlan(a.masterCheckout, a.bare, t.base, true), t.jobs);
           if (plan.why) line = infra(`request: ${plan.why}`);
           else {
-            const shards = C.planShards(plan, a.shards);
+            const shards = C.planShards(plan, a.shards, { units: true, engineBuild: true });
             if (check) runId = await check(null, { head_sha: got.head, status: "in_progress", started_at: new Date(now()).toISOString(), output: text(id, null, { done: 0, of: shards.length }) });
             // (each lane's update after the one before: GitHub sees them in order)
             let chain = Promise.resolve();
             const progress = (done, of) => { if (check && runId != null) chain = chain.then(() => check(runId, { output: text(id, null, { done, of }) })); };
             // (a Train-Jobs run is partial, its jobs named: its green covers only them, never the whole plan)
-            line = { ...(await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress }, now)), train: id,
+            measured = await C.measurePr(vm, { pr: null, master: t.base, head: got.head, tree: m.tree, shards, repo: a.repo, long: true, run, progress, alarm: C.shardAlarm(log, `train ${id}`), started: a.runStarted, budgetNow: a.budgetNow, budgetStart: a.budgetStart }, now);
+            line = { ...measured, train: id,
               partial: !!t.jobs, ...(t.jobs ? { requested: t.jobs } : {}) };
             await chain;
           }
@@ -174,7 +177,9 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
     }
     if (!ok) line.posted = false;
   }
-  appendFileSync(a.out, JSON.stringify(line) + "\n");
+  // (with the workers' details and diagnostics, which only runs.jsonl keeps: never in the line a check posts)
+  const rec = measured ? C.recorded(measured) : {};
+  appendFileSync(a.out, JSON.stringify({ ...line, ...(rec.worker_details ? { worker_details: rec.worker_details } : {}), ...(rec.worker_diag ? { worker_diag: rec.worker_diag } : {}) }) + "\n");
   log(`train ${id}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
   if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (train ${id}): stopped`);
   return line;
