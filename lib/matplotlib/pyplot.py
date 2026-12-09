@@ -2554,7 +2554,13 @@ class Axes:
         else:
             _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
         e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
-        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+        # (integer edges given: each dataset counted over them as integers, as NumPy's bin edges keep them)
+        given = edges
+        if not isinstance(bins, (int, str)):
+            raw = bins.tolist() if hasattr(bins, "tolist") else list(bins)
+            if raw and all(isinstance(b, int) for b in raw):
+                given = raw
+        tops = [self._hist_counts(xi, given, None, density and not stacked, False, wi, edges32=e32)[0]
                 for xi, wi in zip(sets, wsets)]
         nb = len(edges) - 1
         widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
@@ -2663,6 +2669,9 @@ class Axes:
                 raise ValueError("`bins` must increase monotonically, when an array")
             edges = [float(b) for b in raw]
             first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
+            # (integer edges: a density's widths are NumPy's integer differences, so edges 2**53 and 2**53 + 1,
+            # equal as doubles, still make a bin 1 wide)
+            iedges = raw if cmp is raw else None
         nb = max(len(edges) - 1, 0)
 
         def place(v):
@@ -2695,6 +2704,8 @@ class Axes:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
             w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
+            if not isinstance(bins, int) and iedges is not None:
+                width = lambda i: float(iedges[i + 1] - iedges[i])
             counts = _hist_divide([float(c) for c in counts], [width(i) for i in builtin_range(nb)])
             counts = _hist_divide(counts, [float(total)] * nb)
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
@@ -5245,7 +5256,10 @@ def _hist_divide(nums, dens):
     out, div, inv = [], False, False
     for a, b in zip(nums, dens):
         if b:
-            out.append(a / b)
+            q = a / b
+            out.append(q)
+            if q != q and a == a and b == b:  # (inf over inf)
+                inv = True
         elif a != a or math.isinf(a):
             out.append(a * math.copysign(1.0, b))
         elif a == 0:
@@ -5262,7 +5276,7 @@ def _hist_divide(nums, dens):
                 raise FloatingPointError(msg)
             if mode == "warn":
                 import warnings
-                warnings.warn(msg, RuntimeWarning, stacklevel=4)
+                warnings.warn(msg, RuntimeWarning, stacklevel=2)  # (from matplotlib, not its caller, as NumPy's)
             elif mode == "print":
                 import sys
                 print("Warning: " + msg, file=sys.stderr)

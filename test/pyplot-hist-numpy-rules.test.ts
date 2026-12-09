@@ -141,3 +141,21 @@ test("hist's density divisions report a zero total or width under np.errstate as
     "stacked warn [nan, nan, nan, nan] ['invalid value encountered in divide']\n" +
     "ok [1.0, 0.0]\n");
 });
+
+test("hist's density under np.errstate, review round 1 (#4024): integer edges' widths are integer differences (2**53 and 2**53 + 1 make a bin 1 wide), the warning comes from matplotlib, not its caller, inf / inf is an invalid value, and divide='print' prints NumPy's line", () => {
+  // (rows 1, 3 and 4 are NumPy 2.5.1's np.histogram(..., density=True) and divide under the same state, which
+  // matplotlib's hist calls; row 2 is matplotlib 3.11.1's warning, raised inside NumPy, so a filter on __main__ misses it)
+  const out = run("import sys, warnings\nimport numpy as np, matplotlib.pyplot as plt\nwith np.errstate(all='raise'):\n    print(1, [float(v) for v in plt.hist([2**53], bins=[2**53, 2**53+1], density=True, histtype='step')[0]])\n    print(1, [float(v) for v in np.ravel(plt.hist([[2**53], [2**53]], bins=[2**53, 2**53+1], density=True)[0])])\nplt.close('all')\nfig, ax = plt.subplots()\nwith np.errstate(invalid='warn'), warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    warnings.filterwarnings('error', category=RuntimeWarning, module=r'^__main__$')\n    print(2, [float(v) for v in ax.hist([], bins=[0, 1, 2], density=True)[0]], [str(x.message) for x in w])\nplt.close('all')\nfor m in ('raise', 'warn'):\n    with np.errstate(divide='ignore', over='ignore', invalid=m), warnings.catch_warnings(record=True) as w:\n        warnings.simplefilter('always')\n        for kw in (dict(stacked=True), dict()):\n            try: print(3, m, [float(v) for v in np.ravel(plt.hist([[1.], [1.]], bins=[1, 1], weights=[[1e308], [1e308]], density=True, histtype='step', **kw)[0])])\n            except Exception as e: print(3, m, type(e).__name__, e)\n            plt.close('all')\n    print(3, m, [str(x.message) for x in w])\nsys.stderr = sys.stdout\nwith np.errstate(divide='print', invalid='ignore'):\n    print(4, [float(v) for v in plt.hist([.5, 1.0], bins=[0, 1, 1], density=True)[0]])");
+  assert.equal(out,
+    "1 [1.0]\n" +
+    "1 [1.0, 1.0]\n" +
+    "2 [nan, nan] ['invalid value encountered in divide']\n" +
+    "3 raise FloatingPointError invalid value encountered in divide\n" +
+    "3 raise [inf, inf]\n" +
+    "3 raise []\n" +
+    "3 warn [nan, nan]\n" +
+    "3 warn [inf, inf]\n" +
+    "3 warn ['invalid value encountered in divide']\n" +
+    "Warning: divide by zero encountered in divide\n" +
+    "4 [0.5, inf]\n");
+});
