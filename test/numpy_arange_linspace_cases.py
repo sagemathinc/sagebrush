@@ -3,6 +3,8 @@
 # as start + i * delta in the dtype's arithmetic); linspace in float64,
 # floored for an integer dtype (test/numpy-arange-linspace.test.ts).
 import random
+from decimal import Decimal
+from fractions import Fraction
 import numpy as np
 
 
@@ -88,6 +90,20 @@ print("linspace float32 endpoints dtype float64 owndata", a.flags.owndata, a.bas
 a = np.linspace(0, 1, 3, retstep=True)[0]
 a[0] = 7
 print("linspace retstep view written", a.flags.owndata, a.flags.writeable, a.tolist())
+# (num through its index: an __index__ object, and an unsigned 0 or 1 without wrapping round, no warning)
+_Count = type("_Count", (), {"__index__": lambda self: 3})
+for ep in (True, False):
+    a = np.linspace(0, 1, _Count(), endpoint=ep)
+    print("linspace num __index__ endpoint %s" % ep, a.tolist(), a.flags.owndata, a.base is None)
+for v in (np.uint8(0), np.uint64(0), np.uint8(1), np.uint8(3)):
+    for ep in (True, False):
+        a = np.linspace(0, 1, v, endpoint=ep)
+        print("linspace num %r endpoint %s" % (v, ep), a.tolist(), a.flags.owndata, a.base is None)
+# (Fraction and Decimal endpoints are computed in object: a dtype given is a cast, the result its own)
+for e in ((Fraction(0), Fraction(1)), (Decimal(0), Decimal(1)), (Fraction(0), 1), (0, Decimal(1))):
+    for dt in (float, np.float64, np.float32, int):
+        a = np.linspace(e[0], e[1], 3, dtype=dt)
+        print("linspace %s %s endpoints dtype %s" % (type(e[0]).__name__, type(e[1]).__name__, dt), a.tolist(), a.dtype, a.flags.owndata, a.base is None)
 
 
 class _LastAxis:

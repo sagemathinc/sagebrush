@@ -768,7 +768,12 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
     # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
     # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one
     # is a cast, and the result its own)
-    view = ((num - 1 if endpoint else num) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == result_type(start, stop, float(num)))
+    # (num taken through its index, as NumPy's: an __index__ object, or an unsigned 0 without wrapping round; endpoints
+    # other than numbers, a Fraction or a Decimal, are computed in object, so any dtype given is a cast)
+    n = _operator.index(num)
+    numbers = (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex, generic, ndarray)
+    computed = result_type(start, stop, float(n)) if isinstance(start, numbers) and isinstance(stop, numbers) else _dtype_of(object)
+    view = ((n - 1 if endpoint else n) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
     # (an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move that leaves the
     # layout as it was, the samples' own axis by another name, keeps an array that is not a view its own)
     if axis != 0:
