@@ -24,7 +24,8 @@ function open(): Promise<IDBDatabase> {
   return (db ??= new Promise((ok, no) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => r.result.createObjectStore("keys");
-    r.onsuccess = () => ok(r.result);
+    // (sign-out deletes the database: this tab lets go at once, so the deletion isn't held up by an open page)
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); db = undefined; }; ok(r.result); };
     r.onerror = () => no(r.error);
   }));
 }
