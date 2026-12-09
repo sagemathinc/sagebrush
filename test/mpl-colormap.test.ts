@@ -19,6 +19,43 @@ test("colormap extremes as matplotlib's: with_extremes, set_bad/under/over, the 
   assert.equal(run([TEST + "mpl_cmap_extremes_cases.py"]), oracle["mpl_cmap_extremes_cases.py"]);
 });
 
+test("colormap extremes kept as matplotlib's table: empty maps, getters past an overridden __call__, the base class, the constructor and re-initialization, a color pair with alpha (#6852 review)", () => {
+  // (the expected values are what matplotlib 3.11.1 gave the review of #6852 for each input)
+  const out = run(["-c", `import numpy as np
+from matplotlib.colors import ListedColormap, Colormap
+def s(f):
+    try:
+        print(np.round(np.asarray(f(), dtype=float), 6).tolist())
+    except Exception as e:
+        print(type(e).__name__)
+s(lambda: ListedColormap([], over="cyan").get_over())
+c = ListedColormap([], bad="red"); c(0); c.set_under("yellow"); s(lambda: c(0))
+class K(ListedColormap):
+    def __call__(self, x, alpha=None, bytes=False):
+        return super().__call__(np.clip(x, 0, 1), alpha, bytes)
+k = K(["red", "blue"], under="yellow", over="cyan"); s(lambda: [k.get_under(), k.get_over()])
+s(lambda: Colormap("custom", 2, bad="magenta").get_bad())
+class B(ListedColormap):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.bad_writes = 0
+    def set_bad(self, *a, **kw):
+        self.bad_writes += 1
+        super().set_bad(*a, **kw)
+print(B(["red"], bad="magenta").bad_writes)
+c = ListedColormap(["red"]); c.set_bad("magenta"); c.__init__(["blue"]); s(lambda: c(float("nan")))
+for m in ("set_bad", "set_under", "set_over"):
+    s(lambda: getattr(ListedColormap(["red"]), m)(("blue", 0.2), alpha=0.6))`]);
+  assert.equal(out, [
+    "[0.0, 1.0, 1.0, 1.0]",
+    "[1.0, 0.0, 0.0, 1.0]",
+    "[[1.0, 1.0, 0.0, 1.0], [0.0, 1.0, 1.0, 1.0]]",
+    "NotImplementedError",
+    "0",
+    "[0.0, 0.0, 0.0, 0.0]",
+    "ValueError", "ValueError", "ValueError", ""].join("\n"));
+});
+
 test("points drawn with a custom colormap of named colors take its table's colors", () => {
   const out = run(["-c", `import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, LinearSegmentedColormap

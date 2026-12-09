@@ -15,12 +15,18 @@ _LISTED_BUILTINS = frozenset(n + r for n in (
 
 class Colormap:
     # (the colors set for NaN ("bad"), below the range ("under") and above it ("over"); None: matplotlib's defaults,
-    # transparent black, the first entry and the last)
-    _rgba_bad = _rgba_under = _rgba_over = None
+    # the first entry and the last; and the table with its extremes, made at the first use (None: not yet))
+    _rgba_bad = (0.0, 0.0, 0.0, 0.0)
+    _rgba_under = _rgba_over = _xlut = None
 
     def __init__(self, name="custom", N=256, *, bad=None, under=None, over=None):
         self.name, self.N = name, N
-        self._set_extremes(bad, under, over)
+        # (as matplotlib's constructor: the colors stored as given, no setter called, and set anew when the map is
+        # made again, the ones set before dropped)
+        self._rgba_bad = (0.0, 0.0, 0.0, 0.0) if bad is None else to_rgba(bad)
+        self._rgba_under = None if under is None else to_rgba(under)
+        self._rgba_over = None if over is None else to_rgba(over)
+        self._xlut = None
         if type(self) is Colormap and isinstance(name, str):
             # (matplotlib's own colormap by name: its N, its table made only when used)
             from _graphics import cmap_size
@@ -42,8 +48,7 @@ class Colormap:
         if tab is None:
             tab = self._table()
         if tab is not None:
-            return _lookup(tab, x, alpha, bytes, self._empty_under(),
-                           (self._rgba_bad, self._rgba_under, self._rgba_over))
+            return _lookup(tab, x, alpha, bytes, lut=self._ext_lut(tab))
         scalar = isinstance(x, (int, float))
         xs = [float(x)] if scalar else [float(v) for v in np.asarray(x).ravel().tolist()]
         out = []
@@ -56,6 +61,25 @@ class Colormap:
     def _color(self, t):
         return _colormap(t, self.name)
 
+    def _ext_lut(self, tab=None):
+        """matplotlib's _lut: the table of N colors, then its under, over and bad entries, made at the first use and
+        kept (made again only when the table is), the extremes set since applied to it; a map without a table
+        (the base class) has none, matplotlib's NotImplementedError"""
+        if tab is None:
+            tab = self._exact()
+            if tab is None:
+                tab = self._table()
+            if tab is None:
+                raise NotImplementedError("Abstract class only")
+        if self._xlut is None or self._xlut[0] is not tab:
+            self._xlut = (tab, _ext_table(tab, self._empty_under()))
+            self._apply_extremes()
+        return self._xlut[1]
+
+    def _apply_extremes(self):
+        if self._xlut is not None:
+            _set_extremes(self._xlut[1], self._rgba_bad, self._rgba_under, self._rgba_over)
+
     def _set_extremes(self, bad=None, under=None, over=None):
         if bad is not None:
             self.set_bad(bad)
@@ -64,28 +88,34 @@ class Colormap:
         if over is not None:
             self.set_over(over)
 
-    # (matplotlib's extremes: a color (and alpha) as to_rgba takes it; get_* its RGBA as an array, the default's when
-    # none was set)
+    # (matplotlib's extremes: a color (and alpha) as to_rgba takes it, applied to the table made already; get_* its
+    # entry of the table, as an array)
     def set_bad(self, color="k", alpha=None):
-        self._rgba_bad = to_rgba(color, alpha)
+        self._rgba_bad = _extreme_rgba(color, alpha)
+        self._apply_extremes()
 
     def set_under(self, color="k", alpha=None):
-        self._rgba_under = to_rgba(color, alpha)
+        self._rgba_under = _extreme_rgba(color, alpha)
+        self._apply_extremes()
 
     def set_over(self, color="k", alpha=None):
-        self._rgba_over = to_rgba(color, alpha)
+        self._rgba_over = _extreme_rgba(color, alpha)
+        self._apply_extremes()
 
     def get_bad(self):
         import numpy as np
-        return np.array(self(float("nan")), dtype=float)
+        lut = self._ext_lut()
+        return np.array(lut[-1], dtype=float)
 
     def get_under(self):
         import numpy as np
-        return np.array(self(-1.0), dtype=float)
+        lut = self._ext_lut()
+        return np.array(lut[-3], dtype=float)
 
     def get_over(self):
         import numpy as np
-        return np.array(self(float("inf")), dtype=float)
+        lut = self._ext_lut()
+        return np.array(lut[-2], dtype=float)
 
     def with_extremes(self, *, bad=None, under=None, over=None):
         # (a copy with the extremes given set, as matplotlib's)
@@ -95,7 +125,11 @@ class Colormap:
 
     def copy(self):
         import copy
-        return copy.copy(self)
+        new = copy.copy(self)
+        # (its own table, as matplotlib's copy: one set on the copy leaves this one as it was)
+        if self._xlut is not None:
+            new._xlut = (self._xlut[0], self._xlut[1].copy())
+        return new
 
     def _table(self):
         """a custom colormap's table of N colors, RGBA (None: none)"""
@@ -138,7 +172,37 @@ class Colormap:
         return "#%02x%02x%02x" % v
 
 
-def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0), extremes=(None, None, None)):
+def _extreme_rgba(color, alpha):
+    # (a color pair with an alpha given too is refused, as matplotlib's set_bad, set_under and set_over)
+    if alpha is not None and isinstance(color, tuple) and len(color) == 2 and isinstance(color[1], _Real):
+        raise ValueError("'alpha' cannot be given together with a (color, alpha) pair %r" % (color,))
+    return to_rgba(color, alpha)
+
+
+def _ext_table(tab, fill):
+    """the table of N colors (RGB, or RGBA with each color's own alpha) as matplotlib's lut, N + 3 rows: the
+    colors, then the under, over and bad entries, those still the table's starting fill"""
+    import numpy as np
+    n = len(tab)
+    lut = np.empty((n + 3, 4))
+    lut[:] = fill
+    if n:
+        t = np.array(tab, dtype=float)
+        lut[:n, :3] = t[:, :3]
+        lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
+    return lut
+
+
+def _set_extremes(lut, bad, under, over):
+    """matplotlib's extremes into its lut, in its order: under (None: the first entry), over (None: the last), then
+    bad; an empty table's first and last entries are its under entry and its bad one as they were"""
+    n = len(lut) - 3
+    lut[n] = lut[0] if under is None else under
+    lut[n + 1] = lut[n - 1] if over is None else over
+    lut[n + 2] = bad
+
+
+def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0), lut=None):
     """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha), as its
     _get_rgba_and_mask: an integer is an index, a float t the entry floor(N t), N t computed in t's own dtype (1
     itself the last entry); below the range the first, at or above N the last, both found before any cast to an
@@ -146,22 +210,13 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0), extremes=(None, No
     array of the input's shape) clipped to [0, 1], NaN kept, replaces every entry's but NaN's, else the table's;
     bytes: each value times 255, truncated, as uint8; the result of the input's shape (a scalar's a tuple).  An
     empty table (N 0) has only matplotlib's extremes: its "under" and "over" colors are the table's starting fill
-    (under), copied before the "bad" color is set, so every value but NaN takes it.  extremes: the colors set for
-    NaN, below the range and above it (None: those defaults), as matplotlib's table's last three entries"""
+    (under), copied before the "bad" color is set, so every value but NaN takes it.  lut: the table with its
+    extremes (_ext_table, _set_extremes) when a colormap keeps one"""
     import numpy as np
-    n = len(tab)
-    # (the table, then matplotlib's under, over and bad entries)
-    lut = np.zeros((n + 3, 4))
-    if n == 0:
-        lut[0] = lut[1] = under
-    else:
-        t = np.array(tab, dtype=float)
-        lut[:n, :3] = t[:, :3]
-        lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
-        lut[n], lut[n + 1] = lut[0], lut[n - 1]
-    for j, c in enumerate(extremes):
-        if c is not None:
-            lut[(n + 2, n, n + 1)[j]] = c
+    if lut is None:
+        lut = _ext_table(tab, under)
+        _set_extremes(lut, (0.0, 0.0, 0.0, 0.0), None, None)
+    n = len(lut) - 3
     arr = np.asarray(x)
     if arr.dtype.kind == "f":
         xa = arr * arr.dtype.type(n)
