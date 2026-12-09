@@ -49,3 +49,22 @@ for name, x, s in (("two for three", [1, 2, 3], [64, -1]), ("three for two", [1,
     + ["two for three", "three for two", "two for three positive", "strings"].map((n) =>
       `${n} s must be a scalar, or float array-like with the same size as x and y True 0\n`).join(""));
 });
+
+test("scatter's sizes from any sequence, and a one-item size not finite leaving its points out, as matplotlib's", () => {
+  // (Matplotlib 3.11.1, black-box: a deque or UserList of sizes is taken as numbers, get_sizes [64, 9], both drawn; a
+  // single point whose one size is inf or NaN, colors mapped, is masked: x limits (-0.055, 0.055), clim (0, 0), no marker)
+  const out = run(["-c", `import matplotlib.pyplot as plt, numpy as np, io
+from collections import deque, UserList
+def svg(fig):
+    b = io.StringIO(); fig.savefig(b, format="svg"); fig.savefig(io.BytesIO(), format="png"); return b.getvalue()
+for s in (deque([64, 9]), UserList([64, 9])):
+    fig, ax = plt.subplots(); p = ax.scatter([1, 10], [4, 5], s=s, c=["r", "b"])
+    print(type(s).__name__, p.get_sizes().tolist(), svg(fig).count("<circle"))
+for s in ([float("inf")], np.array([np.nan])):
+    fig, ax = plt.subplots(); p = ax.scatter([10], [4], s=s, c=[7])
+    v = svg(fig)
+    print([round(float(t), 3) for t in ax.get_xlim()], [float(t) for t in p.get_clim()], v.count("<circle"), "inf" in v)
+`]);
+  assert.equal(out, "deque [64, 9] 2\nUserList [64, 9] 2\n[-0.055, 0.055] [0.0, 0.0] 0 False\n"
+    + "[-0.055, 0.055] [0.0, 0.0] 0 False\n");
+});

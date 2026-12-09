@@ -2234,11 +2234,16 @@ class Axes:
             # (the sizes as matplotlib checks them, before anything is drawn: numbers, one per point or a single one (a
             # one-item list, a 0-d array), which is every point's)
             raw = s.tolist() if hasattr(s, "tolist") else s
-            raw = list(raw) if isinstance(raw, (list, tuple, range)) else [raw]
+            # (any sequence of numbers (a deque, a UserList), as numpy's asarray takes it; a string is one value)
+            raw = [raw] if isinstance(raw, (str, bytes)) or not hasattr(raw, "__iter__") else list(raw)
+            if not isinstance(s, (list, tuple, str, bytes)) and not hasattr(s, "tolist"):
+                given_s = raw  # (its items, as numpy's asarray reads them, for get_sizes)
             if len(raw) not in (1, n) or any(isinstance(v, (str, bytes)) for v in raw):
                 raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
             if len(raw) == 1 and not isinstance(raw[0], (list, tuple)):
-                s = float(raw[0])
+                # (broadcast to each point, so a size not finite still leaves its points out of the limits and the
+                # norm, as matplotlib's masked offsets)
+                s = [float(raw[0])] * n
         if marker is None:
             marker = rcParams["scatter.marker"]
         if edgecolors is not None and _unfilled(marker):
