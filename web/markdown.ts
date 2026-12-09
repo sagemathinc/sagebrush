@@ -6,7 +6,7 @@
 // typesets with KaTeX (web/math.ts).  Images may refer to a cell's
 // attachments (attachment:name), as in Jupyter.
 import type { PixelBudget } from "./image-size";
-import { Marked, type Tokens } from "marked";
+import { Marked, Tokenizer, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -76,18 +76,40 @@ function mathExtension() {
   };
 }
 
-// (blockquote levels the renderer reads one by one; Marked recurses per level, so thousands of ">" overflow the stack:
-// past this many, a line's further markers are dropped, its text kept, as Jupyter Book bounds the nesting)
+// (blockquote levels read one by one; Marked recurses per level, so thousands of ">" overflow the stack: a quote this
+// deep or deeper is read with all its lines' markers at once, drawn without a box of its own, as Jupyter Book bounds
+// the nesting. Counted on Marked's tokens, so a ">" in code, in a paragraph or after a list marker is read as Marked
+// reads it)
 const MAX_QUOTES = 64;
-// (a marker's optional space and the next one's indent read as one gap, so the match never backtracks per level)
-const deepQuote = new RegExp(`^( {0,3}>(?:(?:\\t {0,3}| {0,4})>){${MAX_QUOTES - 1}})(?:(?:\\t {0,3}| {0,4})>)+`, "gm");
+const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
 export function render(src: string, opts: Options = {}): string {
-  src = src.replace(deepQuote, "$1");
   const md = new Marked({ gfm: true, breaks: false });
   md.use(mathExtension());
+  let quotes = 0;
   md.use({
+    tokenizer: {
+      blockquote(src: string) {
+        quotes++;
+        try {
+          if (quotes <= MAX_QUOTES) return Tokenizer.prototype.blockquote.call(this, src);
+          const m = this.rules.block.blockquote.exec(src);
+          if (!m) return undefined;
+          const text = m[0].replace(quoteMarkers, "");
+          const top = this.lexer.state.top;
+          this.lexer.state.top = true;
+          const tokens = this.lexer.blockTokens(text, []);
+          this.lexer.state.top = top;
+          return { type: "blockquote", raw: m[0], text, tokens, flat: true } as Tokens.Blockquote;
+        } finally {
+          quotes--;
+        }
+      },
+    },
     renderer: {
+      blockquote(t: Tokens.Blockquote) {
+        return (t as { flat?: boolean }).flat ? this.parser.parse(t.tokens) : false;
+      },
       html(t: Tokens.HTML | Tokens.Tag) {
         return safeHtml(t.text, opts);
       },

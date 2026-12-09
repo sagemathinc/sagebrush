@@ -432,3 +432,20 @@ test("#5504: thousands of nested quotes render, their nesting bounded, instead o
   assert.equal((render("> ".repeat(64) + "y\n").match(/<blockquote>/g) ?? []).length, 64);
   assert.equal((render(">".repeat(3) + " z\n").match(/<blockquote>/g) ?? []).length, 3);
 });
+
+test("#5504 (review): the bound counts Marked's quotes, so a deep quote after a list marker is bounded and literal \">\" elsewhere is kept", () => {
+  const quotes = (h: string) => (h.match(/<blockquote>/g) ?? []).length;
+  const gts = (h: string) => (h.match(/&gt;/g) ?? []).length;
+  // (literal ">" in fenced code, in fenced code in a quote, and after U+2028 in a paragraph: all 65 kept)
+  for (const s of ["~~~text\n" + ">".repeat(65) + " x\n~~~\n", "> ~~~text\n> " + ">".repeat(65) + " x\n> ~~~\n", "middle\u2028" + ">".repeat(65) + " x\n"]) {
+    const h = render(s);
+    assert.equal(gts(h), 65, s);
+    assert.ok(quotes(h) <= 1, s);
+  }
+  // (quotes in a list item, or in an ordered list's indented continuation: bounded at 64, text kept)
+  for (const s of ["- " + ">".repeat(5000) + " x\n", "- " + ">".repeat(65) + " x\n", "1. a\n\n   " + ">".repeat(5000) + " x\n"]) {
+    const h = render(s);
+    assert.equal(quotes(h), 64, s);
+    assert.match(h, /<p>x<\/p>/);
+  }
+});
