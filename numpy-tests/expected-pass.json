@@ -53,6 +53,7 @@
   "test_quantile_shapes.py",
   "test_random.py",
   "test_random_gamma.py",
+  "test_random_mtrand.py",
   "test_random_size.py",
   "test_random_small_fills.py",
   "test_reduce.py",

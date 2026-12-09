@@ -321,6 +321,26 @@ permutation = _global.permutation
 choice = _global.choice
 
 
+def _mtrand_module():
+    # (numpy.random.mtrand, NumPy's legacy module: its RandomState is numpy.random's, and its _rand is the global
+    # RandomState behind numpy.random's legacy functions, which libraries draw from when given no seed, e.g.
+    # networkx's create_random_state; registered in sys.modules so that `import numpy.random.mtrand` finds it too)
+    import sys
+    import types
+    m = types.ModuleType("numpy.random.mtrand")
+    m.RandomState = RandomState
+    m._rand = _global
+    for name in ("seed", "get_state", "set_state", "random_sample", "random", "ranf", "sample", "rand", "randn",
+                 "standard_normal", "normal", "uniform", "exponential", "standard_exponential", "poisson", "binomial",
+                 "gamma", "standard_gamma", "randint", "random_integers", "shuffle", "permutation", "choice"):
+        setattr(m, name, globals()[name])
+    sys.modules["numpy.random.mtrand"] = m
+    return m
+
+
+mtrand = _mtrand_module()
+
+
 def _osize(size, out):
     """The size of the draw: out's shape when an output array is given."""
     if out is None:
