@@ -589,15 +589,11 @@ function deepLevel(e) {
 export function unboundArgs(api, use) {
   const b = use.bound;
   if (!b || b === "any" || b.unpack || use.target.startsWith("*.")) return [];
-  let params = entryFor(api, use.target)?.params;
+  const params = entryFor(api, use.target)?.params;
   if (!Array.isArray(params)) return [];
-  // (Python supplies the receiver of a bound method: a module-level name whose first parameter is self or cls, such as
-  // random.random, a method of the module's hidden instance, or a class's classmethod, whose first is cls. The
-  // surface records the underlying function, receiver included, so it is dropped here. A class's plain method, as
-  // Cls.method(obj, ...), takes its self from the caller.)
-  const moduleLevel = Object.hasOwn(api.modules, use.target.slice(0, use.target.lastIndexOf(".")));
-  const first = params[0];
-  if (first && (first.kind === "pos" || first.kind === "posonly") && (first.name === "cls" || (moduleLevel && first.name === "self"))) params = params.slice(1);
+  // (a leading self or cls parameter may be filled by Python, for a bound method or a classmethod, or by the
+  // caller, for a plain function or Cls.method(obj, ...): the surface doesn't say which, so it counts as the
+  // caller's, and a call one positional argument over through a bound receiver isn't caught)
   const out = [];
   const positional = params.filter((p) => p.kind === "posonly" || p.kind === "pos");
   if (b.npos > positional.length && !params.some((p) => p.kind === "varargs")) out.push(`${use.target} takes at most ${positional.length} positional argument${positional.length === 1 ? "" : "s"}, not ${b.npos}`);

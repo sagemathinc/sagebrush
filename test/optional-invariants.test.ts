@@ -114,12 +114,11 @@ test("the contract lint flags a call that no recorded signature accepts (#6259)"
   assert.deepEqual(messages(dc + "print(replace(Item(1), obj=2))\n"), []);
   // (obj is positional-only: a keyword obj goes to **changes)
   assert.deepEqual(messages(dc + "print(replace(Item(1), 2))\n"), ["dataclasses.replace takes at most 1 positional argument, not 2"]);
-  // Python supplies the receiver of a classmethod and of a module-level bound method; a plain method called through
-  // its class takes self from the caller
-  assert.deepEqual(messages("from fractions import Fraction\nFraction.from_float(0.5, 0.25)\n"), ["fractions.Fraction.from_float takes at most 1 positional argument, not 2"]);
-  assert.deepEqual(messages("from fractions import Fraction\nFraction.from_float(0.5)\nFraction.limit_denominator(Fraction(1, 3), 10)\n"), []);
-  assert.deepEqual(messages("from random import random\nrandom(1)\n"), ["random.random takes at most 0 positional arguments, not 1"]);
-  assert.deepEqual(messages("from random import random\nrandom()\n"), []);
+  // a leading self or cls may be the caller's (the surface doesn't say when Python supplies it): valid calls pass
+  assert.deepEqual(messages("from dataclasses import dataclass\nclass Item:\n    value: int\nprint(dataclass(Item)(7))\n"), []);
+  assert.deepEqual(messages("from enum import Enum, global_str\nclass Marker(Enum):\n    ITEM = 1\nprint(global_str(Marker.ITEM))\n"), []);
+  assert.deepEqual(messages("from abc import ABCMeta\nclass Parent(metaclass=ABCMeta):\n    pass\nclass Child:\n    pass\nprint(ABCMeta.register(Parent, Child))\n"), []);
+  assert.deepEqual(messages("from fractions import Fraction\nFraction.from_float(0.5)\nFraction.limit_denominator(Fraction(1, 3), 10)\nfrom random import random\nrandom()\n"), []);
   // a name rebound in the file (a parameter, an assignment) may be a local callable there: its calls aren't checked
   const shadow = "from statistics import mean\ndef invoke(mean):\n    return mean(value=4)\nprint(invoke(lambda value: value))\n";
   assert.deepEqual(messages(shadow), []);
