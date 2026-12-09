@@ -178,6 +178,20 @@ def string_mean():
     return err, g.random(), str(b.dtype), b.tolist()
 
 
+def tied_diagonal():
+    # LAPACK's order of tied eigenvalues and its singular-vector signs (#4144),
+    # below and above dgesdd's divide-and-conquer size (25)
+    big = [2., 0., 1., 3., 1., -2., 0., 3., 2., 1., 0.5, 1., 3., 0., 2., 1., 3., 2., 0., 1., 2., 3., 1., 0., 2., 1.,
+           3., -1., 2., 0.75]
+    out = []
+    for cov in ([1, 1, 2], [2, 1, 1, 0, 3, 3], [3., -1., 1., 2., -2., 1., 0.], [-1.], [0., 0.], big, big[:-1] + [-1.]):
+        for method in ('eigh', 'svd'):
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                out.append(rng().multivariate_normal(np.zeros(len(cov)), np.diag(cov), method=method).tolist())
+    return out
+
+
 CASES = [
     ("01-shared-bit-generator", shared),
     ("02-permuted-order", permuted_order),
@@ -207,6 +221,7 @@ CASES = [
                                                  result(lambda: rng().hypergeometric(-1, 5, -1)))),
     ("25-multivariate-string-mean", string_mean),
     ("26-generator-keyword", lambda: np.random.Generator(bit_generator=np.random.PCG64(0)).random()),
+    ("27-multivariate-tied-diagonal", tied_diagonal),
 ]
 
 for name, f in CASES:
