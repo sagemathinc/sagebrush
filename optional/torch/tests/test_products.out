@@ -1,0 +1,27 @@
+tensor(32.)
+tensor(11)
+RuntimeError dot : expected both vectors to have same dtype, but found Long and Float
+RuntimeError 1D tensors expected, but got 2D and 2D tensors
+RuntimeError inconsistent tensor size, expected tensor [3] and src [4] to have the same number of elements, but got 3 and 4 elements respectively
+tensor([-2., -2.])
+tensor([[ 6.,  6.],
+        [15., 15.]])
+tensor([ 6., 15.])
+tensor([ 6., 15.])
+tensor([[3., 4.],
+        [6., 8.]])
+tensor([5., 7., 9.])
+tensor([[14., 32.],
+        [32., 77.]])
+RuntimeError size mismatch, got input (2), mat (2x3), vec (2)
+RuntimeError expected m1 and m2 to have the same dtype, but got: long int != float
+tensor([[ 7, 10],
+        [15, 22]])
+RuntimeError addmv input tensors must have the same dtype, but got Float, Long, and Float
+tensor(11.)
+RuntimeError inconsistent tensor size, expected tensor [3] and src [4] to have the same number of elements, but got 3 and 4 elements respectively
+torch.Size([2, 3, 5])
+tensor([[1., 2., 3.],
+        [4., 5., 6.]])
+tensor(32.)
+tensor(0.1000)
