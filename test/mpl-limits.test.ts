@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 
 // matplotlib's axis limits (test/mpl_limits_cases.py, against what CPython with matplotlib printed: test/mpl-oracle.json):
 // set_xlim/set_ylim's xmin/xmax/ymin/ymax aliases and errors, auto=True/None/False, NaN and infinite limits refused, the
-// limits returned, and data without a finite point (-0.055 to 0.055, or the view set before).
+// limits returned, data without a finite point (-0.055 to 0.055, or the view set before), and rcParams["axes.autolimit_mode"]
+// "round_numbers".
 const TEST = __dirname + "/../../test/";
 const oracle = JSON.parse(readFileSync(TEST + "mpl-oracle.json", "utf8"));
 

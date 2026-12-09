@@ -1865,6 +1865,16 @@ def _mpl_decade_greater(x, warn=None):
     return greater * 10.0 if greater == x else greater
 
 
+def _mpl_decade_le(x):
+    # (matplotlib.ticker._decade_less_equal, base 10, for x > 0: x if a decade, else the decade below it)
+    return 10.0 ** math.floor(math.log(x) / math.log(10.0))
+
+
+def _mpl_decade_ge(x):
+    # (matplotlib.ticker._decade_greater_equal, base 10, for x > 0: x if a decade, else the decade above it)
+    return 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+
+
 def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
     """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
     data 1 to 10; a single value the decades around it, the data's smallest where the decade below underflows),
@@ -1996,13 +2006,16 @@ def _mpl_set_lim(lo, hi):
 _MPL_STEPS = (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20)
 
 
-def mpl_ticks(vmin, vmax, nbins, three_d=False):
+def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
     """The ticks matplotlib's AutoLocator puts on an axis from vmin to vmax
     with room for `nbins` intervals (MaxNLocator.tick_values with at least
     two ticks in range; ported from matplotlib.ticker, NOTICE.md), including
     the ticks just outside the range, as its get_xticks() lists them.  three_d:
     an axis of a 3-D Axes, whose raw step matplotlib takes 23/24 of (ported from
-    Matplotlib 3.11.1's tick locator, matplotlib License, PSF-based)."""
+    Matplotlib 3.11.1's tick locator, matplotlib License, PSF-based).  round_numbers:
+    rcParams["axes.autolimit_mode"] "round_numbers", where the step is the
+    smallest whose nbins intervals from the first tick reach vmax, as
+    matplotlib's."""
     vmin, vmax = _mpl_nonsingular(min(vmin, vmax), max(vmin, vmax), 1e-13, 1e-14)
     dv = vmax - vmin
     if not math.isfinite(dv):  # (a span past the doubles: matplotlib's numpy.arange fails)
@@ -2017,6 +2030,9 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False):
         raw = raw * 23 / 24
     large = [i for i, s in enumerate(steps) if s >= raw]
     istep = large[0] if large else len(steps) - 1
+    if round_numbers:
+        while istep < len(steps) - 1 and (_vmin // steps[istep]) * steps[istep] + steps[istep] * nbins < _vmax:
+            istep += 1
     if offset:  # (more slop when the offset is large for the step)
         tol = lambda step: min(0.4999, max(1e-10, 10 ** (math.log10(abs(offset) / step) - 12)))
     else:
@@ -2377,6 +2393,21 @@ class Panel:
             if o.get("ymin") is None or o.get("ymax") is None:
                 ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
             m_y = 0.0
+        if o.get("autolimit_mode") == "round_numbers":
+            # (rcParams["axes.autolimit_mode"] "round_numbers": the autoscaled view widened out to its locator's ticks
+            # just outside it, as matplotlib's MaxNLocator.view_limits, or to the decades around it on a log axis, as
+            # its LogLocator.view_limits; an axis whose limits are set keeps them, below)
+            bins = o.get("tick_bins") or {}
+            if mx and bins.get("x") and math.isfinite(xhi - xlo):
+                t = mpl_ticks(xlo, xhi, bins["x"], round_numbers=True)
+                xlo, xhi = t[0], t[-1]
+            if my and bins.get("y") and math.isfinite(yhi - ylo):
+                t = mpl_ticks(ylo, yhi, bins["y"], round_numbers=True)
+                ylo, yhi = t[0], t[-1]
+            if mlog and xlog and xlo is not None and 0 < xlo <= xhi < math.inf:
+                xlo, xhi = _mpl_decade_le(xlo), _mpl_decade_ge(xhi)
+            if mlog and ylog and ylo is not None and 0 < ylo <= yhi < math.inf:
+                ylo, yhi = _mpl_decade_le(ylo), _mpl_decade_ge(yhi)
         if m_x and xlo is not None and not mx:
             if xlog:
                 f = (xhi / xlo) ** m_x
@@ -2494,7 +2525,7 @@ class Panel:
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
-            every = mpl_ticks(lo, hi, bins)
+            every = mpl_ticks(lo, hi, bins, round_numbers=self.options.get("autolimit_mode") == "round_numbers")
             self._majors[axis] = every
             if mpl and seq is not None:
                 # (labels set without ticks: by position among the locator's ticks, as matplotlib's FixedFormatter)

@@ -4181,7 +4181,8 @@ class Axes:
             raise NotImplementedError("get_%sticks of a log axis is not supported by sagebrush's matplotlib" % axis)
         r = p.ranges(500, 400)
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
-        return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
+        return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis],
+                                  round_numbers=p.options.get("autolimit_mode") == "round_numbers"))
 
     def _panel(self):
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
@@ -4220,6 +4221,8 @@ class Axes:
         # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
         o["text_measure"] = _tick_text_extent
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
+        # (read when the axes autoscale, as matplotlib's locator reads it)
+        o.setdefault("autolimit_mode", rcParams.get("axes.autolimit_mode", "data"))
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
         # (an aspect with adjustable 'box': the limits stay and the box

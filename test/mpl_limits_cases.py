@@ -277,3 +277,24 @@ def shared_empty_log(a, b):
     return t(a.get_xlim()), t(b.get_xlim())
 runw("shared empty autoscaled, then log", shared_empty_log, 2, sharex=True)
 runw("NaN-only bar, auto True view, log", lambda ax: (ax.bar([3], [float("nan")]), ax.set_xlim(2, 4, auto=True), ax.set_xscale("log"), t(ax.get_xlim()))[3])
+# rcParams["axes.autolimit_mode"] "round_numbers": the autoscaled view out to the locator's ticks around it (a larger
+# step where nbins intervals don't reach the data), kept by axis("scaled"); decades on a log axis; limits set kept;
+# the ticks listed (issue #4136)
+import matplotlib
+matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"
+r("round plot", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])
+r("round scaled", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.axis("scaled"))[-1])
+r("round larger step", lambda ax: (ax.plot([-3.7, 12.2], [-0.013, 0.047]), tuple(ax.get_xticks()))[-1])
+r("round offset", lambda ax: (ax.plot([1000.21, 1000.83], [123456.1, 123459.7]), None)[-1])
+r("round bar", lambda ax: (ax.bar([1, 2, 3], [2.3, 4.1, 3.7]), None)[-1])
+r("round xlim set", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), ax.set_xlim(left=0.25))[-1])
+r("round point", lambda ax: (ax.plot([2.5], [3.5], "o"), None)[-1])
+r("round empty", lambda ax: None)
+r("round log", lambda ax: (ax.plot([0.21, 0.83], [1.3, 86]), ax.set_yscale("log"), None)[-1])
+def round_shared(ax):
+    b = ax.figure.add_subplot(1, 2, 2, sharey=ax)
+    ax.plot([0, 1], [1.3, 2.2]); b.plot([0, 1], [0.7, 8.6])
+    return t(b.get_ylim())
+r("round shared", round_shared)
+matplotlib.rcParams["axes.autolimit_mode"] = "data"
+r("data again", lambda ax: (ax.plot([0.21, 0.83], [1.3, 8.6]), None)[-1])

@@ -391,7 +391,8 @@ def ticklabels(ax, a):
     bins = (p.options.get("tick_bins") or {}).get(a)
     seq = None
     if pos is None and bins and not log:
-        pos = mpl_ticks(min(lo, hi), max(lo, hi), bins)
+        pos = mpl_ticks(min(lo, hi), max(lo, hi), bins,
+                        round_numbers=p.options.get("autolimit_mode") == "round_numbers")
         # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
         seq = ax._opts.get(a + "ticklabels_pos")
         if seq is not None:
