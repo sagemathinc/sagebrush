@@ -1,5 +1,5 @@
-"""Long numeric vectors on the runtime's native kernels (_numpy): exp and log on NumPy's unary route, and orderings on
-its stable argsort.  The same values as the Python paths, element for element (each checked bit for bit against them):
+"""Long numeric vectors on the runtime's native kernels (_numpy): exp and log of a packed vector on NumPy's unary
+route, and orderings on its stable argsort.  The same values as the Python paths, element for element (each checked bit for bit against them):
 only faster.  Imported when a vector of KERNEL_MIN elements or more is used, so it isn't in the start modules.
 The callers reserve the scratch (scratch(n)) with their own reservation."""
 import array
@@ -62,29 +62,24 @@ def stable_sorted(vals):
     return [vals[k] for k in stable_order(vals)]
 
 
+def packed_double(data):
+    """Whether data is a packed double vector: exp and log run on the kernels only then, since a list's conversion to
+    an array and back costs what the kernel saves."""
+    return ON and isinstance(data, Packed) and data.kind == "d"
+
+
 def unary(op, xs):
-    """exp or log ("exp", "log") of floats (None for NA), and whether it made a NaN of a number (log's "NaNs
-    produced"), or None when the caller is to check: NA stays NA, as mathfn's _map; log of a zero is -Inf and of a
-    negative number NaN, as mathfn's _lg.  (A NaN's own bits aren't kept: R shows every NaN alike, and NA is None here,
-    never a NaN.)  A packed double vector is read and its result made without unpacking: a packed result, its NA mask
-    the operand's."""
+    """exp or log ("exp", "log") of a packed double vector (packed_double), read and made without unpacking: a packed
+    result, its NA mask the operand's; and whether it made a NaN of a number (log's "NaNs produced").  The values are
+    mathfn's own (_map, _lg), bit for bit: log of a zero is -Inf and of a negative number NaN.  (A NaN's own bits
+    aren't kept: R shows every NaN alike, and NA is in the mask, never a NaN.)"""
     f = getattr(_numpy, "u_" + op)
-    if isinstance(xs, Packed) and xs.kind == "d":
-        values, na = xs.buffers()
-        a = _numpy.frombuffer(values, "float64")
-        r = f(a)
-        made = _numpy.u_logical_and(_numpy.u_isnan(r), _numpy.u_logical_not(_numpy.u_isnan(a)))
-        if na is not None:
-            made = _numpy.u_logical_and(made, _numpy.u_equal(_numpy.frombuffer(na, "uint8"), 0))
-        out = array.array("d")
-        out.frombytes(_numpy._tobytes(r))
-        return Packed("d", out, None if na is None else bytearray(na)), bool(_numpy.any(made))
-    try:
-        return f(_floats(xs)).tolist(), None
-    except TypeError:
-        pass
-    out = f(_floats([0.0 if e is None else e for e in xs])).tolist()
-    for k, e in enumerate(xs):
-        if e is None:
-            out[k] = None
-    return out, None
+    values, na = xs.buffers()
+    a = _numpy.frombuffer(values, "float64")
+    r = f(a)
+    made = _numpy.u_logical_and(_numpy.u_isnan(r), _numpy.u_logical_not(_numpy.u_isnan(a)))
+    if na is not None:
+        made = _numpy.u_logical_and(made, _numpy.u_equal(_numpy.frombuffer(na, "uint8"), 0))
+    out = array.array("d")
+    out.frombytes(_numpy._tobytes(r))
+    return Packed("d", out, None if na is None else bytearray(na)), bool(_numpy.any(made))
