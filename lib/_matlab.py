@@ -978,10 +978,10 @@ def _rcond_estimate(A):
     anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
-    e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, True)
+    e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
     if e is not None:
         # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
-        # estimate, bit for bit, below 256 rows; from 256, engine/nd's blocked factors)
+        # estimate, bit for bit, at every size; never the blocked route)
         import _nplinalg
         LU, _perm, _sign, info = e
         if info:
@@ -7870,8 +7870,9 @@ def det_(x):
         return 1.0
     if M.dtype.kind == "c":
         return complex(np.linalg.det(M))
-    # (the engine's factors: P's sign, then U's diagonal multiplied in order, as below; 0 at a zero pivot)
-    f = _lu_engine(M.astype(np.float64), np.float64)
+    # (the engine's factors, this elimination's own: P's sign, then U's diagonal multiplied in order, as below; 0 at
+    # the first zero pivot, where the elimination stops)
+    f = _lu_engine(M.astype(np.float64), np.float64, stop=True)
     if f is not None:
         LU, _perm, sign, info = f
         if info:
@@ -7881,7 +7882,10 @@ def det_(x):
             d = d * LU[k, k]
         return float(d)
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
-    # as LAPACK computes them: det(magic(3)) is -360 exactly)
+    # as LAPACK computes them: det(magic(3)) is -360 exactly; and, as dgetf2,
+    # by division for a pivot below the smallest normal number, sfmin, whose
+    # reciprocal overflows: det of a triangular A with a 1e-309 pivot is
+    # 1e-309, not 0 * Inf = NaN)
     U = M.astype(np.float64).copy()
     n = U.shape[0]
     d = 1.0
@@ -7893,7 +7897,10 @@ def det_(x):
             U[[k, p], :] = U[[p, k], :]
             d = -d
         if k + 1 < n:
-            l = U[k + 1:, k] * (1.0 / U[k, k])
+            if abs(U[k, k]) >= 2.2250738585072014e-308:
+                l = U[k + 1:, k] * (1.0 / U[k, k])
+            else:
+                l = U[k + 1:, k] / U[k, k]
             U[k + 1:, k + 1:] = U[k + 1:, k + 1:] - l.reshape((-1, 1)) * U[k, k + 1:].reshape((1, -1))
     for k in range(n):
         d = d * U[k, k]
@@ -8116,16 +8123,17 @@ def svd_(nargout, x, *args):
     return [_unmat(U), _unmat(S), _unmat(np.conj(Vh.T))]
 
 
-def _lu_engine(A, dt, divide=False):
-    """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors: the factors lu_ forms,
-    bit for bit, below 256 rows; engine/nd's blocked dgetrf for a square A from 256, within about 1e-15) as (LU,
-    perm, sign, info), or None where lu_'s own elimination runs: single, complex, an Inf or NaN (whose pivots
-    are the elimination's own), or fewer than 16 rows or columns (the engine audit's crossover, Dec 8).  With
-    `divide`, every multiplier by division below 256 rows, as _lu_factors forms them"""
+def _lu_engine(A, dt, divide=False, blocked=False, stop=False):
+    """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors) as (LU, perm, sign,
+    info), each caller's own elimination bit for bit: lu_'s (dgetf2's reciprocal rule), with `divide` every
+    multiplier by division (rcond's _lu_factors, eigs' _dense_lu), with `stop` done at the first zero pivot
+    (det, rcond, eigs).  With `blocked` (lu_ only), a square A from 256 rows on engine/nd's blocked dgetrf
+    (@sagebrush's ruling, Dec 8).  None where the caller's own Python runs: single, complex, an Inf or NaN, or
+    fewer than 16 rows or columns (the engine audit's crossover, Dec 8)"""
     if dt is not np.float64 or min(A.shape) < 16 or not np.all(np.isfinite(A)):
         return None
     import _nplinalg
-    LU, perm, sign, info = _nplinalg.lu_factors(np.ascontiguousarray(A, dtype=np.float64), divide)
+    LU, perm, sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(A, dtype=np.float64), divide, blocked, stop)
     return LU, perm.astype(np.intp), int(sign), int(info)
 
 
@@ -8157,7 +8165,7 @@ def lu_(nargout, x, *args):
     sfmin = 1.1754943508222875e-38 if single else 2.2250738585072014e-308
     m, n = A.shape
     k = min(m, n)
-    f = _lu_engine(A, dt)
+    f = _lu_engine(A, dt, blocked=True)
     if f is not None:
         # (the packed factors split as the elimination below leaves them: below an exactly zero pivot, U keeps
         # its column's zeros, signed as they were, and L has +0)

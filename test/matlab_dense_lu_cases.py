@@ -42,12 +42,15 @@ def matrix(m, n, kind):
 
 
 def bits(a):
-    a = np.asarray(a, dtype=np.float64).ravel()
+    # (bit for bit, but a NaN's sign: an overflow's Inf - Inf is NaN of either sign by the arithmetic that formed it,
+    # and MATLAB shows every NaN alike)
+    a = np.array(a, dtype=np.float64).ravel()
+    a[np.isnan(a)] = np.nan
     return a.shape, struct.pack("%dd" % a.size, *a.tolist())
 
 
 def outputs(M, engine):
-    _matlab._lu_engine = ENGINE if engine else (lambda A, dt: None)
+    _matlab._lu_engine = ENGINE if engine else (lambda *a, **k: None)
     try:
         x = np.ascontiguousarray(M.T)  # (MATLAB's M as the runtime stores it)
         out = [_matlab.lu_(1, x)] + list(_matlab.lu_(2, x)) + list(_matlab.lu_(3, x)) + list(_matlab.lu_(3, x, _matlab.Char("vector")))
@@ -93,7 +96,7 @@ worst = 0.0
 for n in (256, 300):
     M = matrix(n, n, "uniform")
     x = np.ascontiguousarray(M.T)
-    _matlab._lu_engine = lambda A, dt: None
+    _matlab._lu_engine = lambda *a, **k: None
     L0, U0, P0 = [np.asarray(v) for v in _matlab.lu_(3, x, _matlab.Char("vector"))]
     d0 = _matlab.det_(x)
     _matlab._lu_engine = ENGINE
@@ -121,3 +124,57 @@ want = np.sort(np.linalg.eigvalsh(T)[np.argsort(np.abs(np.linalg.eigvalsh(T) - 0
 got = np.sort(np.real(np.asarray(__import__("_matlab_eigs").eigs_(1, np.ascontiguousarray(T.T), 3.0, 0.5))).ravel())
 assert np.max(np.abs(got - want)) <= 1e-10, (got, want)
 print("ok eigs shift-invert: the engine's factors and substitutions, the 3 eigenvalues nearest sigma")
+
+# the Codex review's cases (round 1 on #6690), each as the old elimination gives it, bit for bit: det, rcond and
+# eigs keep their own elimination at every size (only lu itself goes blocked from 256)
+import _nplinalg
+import _matlab_eigs as E
+
+
+def old(f, *a):
+    _matlab._lu_engine = lambda *x, **k: None
+    try:
+        return f(*a)
+    finally:
+        _matlab._lu_engine = ENGINE
+
+
+# (eigs' singular-shift decision and its solve: d = 49 is exactly singular, 49 - eps(49) is not)
+for d in (49.0, 49.0 - 2.0 ** -47):
+    M = np.diag(np.arange(1.0, 25.0))
+    M[0:2, 0:2] = [[49, 49], [49, d]]
+    f0, f1 = old(E._dense_lu, M), E._dense_lu(M)
+    assert (f0 is None) == (f1 is None), d
+    if f1 is not None:
+        b = np.arange(1.0, 25.0)
+        assert bits(E._lu_solve(f1, b)) == bits(old(E._lu_solve, f0, b)), d
+# (an overflowing substitution with a finite solution)
+M = np.eye(16)
+M[0, 1:3] = [1e308, -1e308]
+b = np.ones(16)
+b[0] = -1e308
+x = E._lu_solve(E._dense_lu(M), b)
+assert bits(x) == bits(old(E._lu_solve, old(E._dense_lu, M), b)) and x[0] == -1e308, x[:3]
+# (lu's pivot after an intermediate overflow: numpy's argmax, the first NaN)
+M = np.eye(16)
+M[0:4, 0:4] = [[1, 1e308, 0, 0], [-1, 1e308, 1, 0], [0, 0, 1, 0], [-1, 1e308, 1, 1]]
+assert outputs(M, True) == outputs(M, False)
+# (det at 256 rows with extreme pivots: the unblocked elimination's 0 and -1)
+for top, piv, want in (([2.0 ** 53, 1, -1], 2.0 ** 53, 0.0), ([2.0 ** 54, 1], 2.0 ** 54, -1.0)):
+    M = np.eye(256)
+    M[0:len(top), 128] = top
+    M[128, 0:len(top)] = 1
+    M[128, 128] = piv
+    x = np.ascontiguousarray(M.T)
+    assert _matlab.det_(x) == old(_matlab.det_, x) == want, (top, _matlab.det_(x))
+# (det stops at the first zero pivot: nothing after it is factored)
+M = np.eye(255)
+M[:, 0] = 0
+LU, _p, _s, info, blocked = _nplinalg.lu_factors(M, False, False, True)
+assert info == 1 and np.array_equal(LU, M) and not blocked
+# (only lu itself takes engine/nd's blocked route, from 256 rows)
+R = matrix(256, 256, "uniform")
+assert _nplinalg.lu_factors(R, False, True)[4] is True
+assert _nplinalg.lu_factors(R[:255, :255], False, True)[4] is False
+assert _nplinalg.lu_factors(R, False, False)[4] is False and _nplinalg.lu_factors(R, True, False, True)[4] is False
+print("ok the review's cases: eigs' shift decision and solve, an overflowing solve, NaN pivots, det at 256 and its early stop, the blocked route lu's only")

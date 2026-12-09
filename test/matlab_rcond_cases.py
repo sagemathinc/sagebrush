@@ -1,7 +1,7 @@
 # MATLAB's rcond and the "close to singular" warning (inv, and A \ B's fallbacks) on the engine's LU
-# (engine-bypass audit, Dec 8): lib/_matlab.py _rcond_estimate with _lu_engine(..., divide=True) and
-# src/runtime/numpy_linalg.ts lu_tri.  Below 256 rows the estimate is the Python estimator's, bit for
-# bit; the warning's decision (0 < rcond < eps) is the same at every size, near eps included.  Run
+# (engine-bypass audit, Dec 8): lib/_matlab.py _rcond_estimate with _lu_engine(..., divide=True,
+# stop=True) and src/runtime/numpy_linalg.ts lu_tri.  The estimate is the Python estimator's, bit for
+# bit, at every size (never engine/nd's blocked factors), so the warning's decision is too.  Run
 # under the engine by test/matlab-lu.test.ts: each check prints one "ok ..." line, any failure raises.
 import struct
 import numpy as np
@@ -19,7 +19,7 @@ def rnd():
 
 
 def rc(M, engine):
-    _matlab._lu_engine = ENGINE if engine else (lambda A, dt, divide=False: None)
+    _matlab._lu_engine = ENGINE if engine else (lambda *a, **k: None)
     try:
         return _matlab._rcond_estimate(M)
     finally:
@@ -44,7 +44,7 @@ for n in (16, 17, 25, 40, 64, 100):
             M = M * np.logspace(0, -16 - rnd() * 2, n)
         if kind == 4:
             M = np.array([[float(int(rnd() * 5) - 2) for _ in range(n)] for _ in range(n)])
-        assert ENGINE(M, np.float64, True) is not None
+        assert ENGINE(M, np.float64, divide=True, stop=True) is not None
         assert bits(rc(M, True)) == bits(rc(M, False)), (n, kind)
         cases += 1
 print("ok rcond below 256 rows: %d matrices, the estimate bit for bit" % cases)
@@ -59,10 +59,14 @@ for n in (16, 33, 128, 256, 300):
         a, b = rc(M, True), rc(M, False)
         window += EPS / 4 <= b <= 4 * EPS
         assert (0 < a < EPS) == (0 < b < EPS), (n, c, a, b)
-        if n < 256:
-            assert bits(a) == bits(b), (n, c)
+        assert bits(a) == bits(b), (n, c)
 assert window >= 60, window
-print("ok the warning's decision near eps: %d matrices with rcond in [eps/4, 4 eps], the same at every size" % window)
+# (the Codex review's 256-row cases, round 1 on #6699: the estimate, and so the warning, as before, never engine/nd's)
+for block in (([6, 1.4654943925052095e-14], [5, 1.4654943925052095e-14]), ([10, 5.960144658514002e-15], [7, 7.946859544685336e-15]), ([10, 10], [7, 7]), ([10, 10], [7, 7.000000000000001])):
+    M = np.eye(256)
+    M[0:2, 0:2] = block
+    assert bits(rc(M, True)) == bits(rc(M, False)), block
+print("ok the warning's decision near eps: %d matrices with rcond in [eps/4, 4 eps], the estimate bit for bit at every size" % window)
 
 # MATLAB's own: rcond of a singular A is 0, inv warns for a nearly singular 20-by-20 A and not for a well
 # conditioned one

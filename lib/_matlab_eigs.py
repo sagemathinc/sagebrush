@@ -111,9 +111,10 @@ def _dense_lu(M):
     of tiny but nonzero numbers is not singular"""
     n = M.shape[0]
     if M.dtype.kind == "f":
-        # (the engine's factors from 16 rows, solved by its own substitutions: lib/_matlab.py _lu_engine)
+        # (the engine's factors from 16 rows, this elimination's own (division, done at a zero pivot), and _lu_solve's
+        # substitutions: lib/_matlab.py _lu_engine)
         from _matlab import _lu_engine
-        f = _lu_engine(M, np.float64)
+        f = _lu_engine(M, np.float64, divide=True, stop=True)
         if f is not None:
             LU, perm, _sign, info = f
             return None if info else ("engine", LU, perm.astype(np.float64))
