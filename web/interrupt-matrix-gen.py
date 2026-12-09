@@ -85,6 +85,8 @@ FAMILY = [  # (name test, family, owner)
     (lambda n: n in ("galois_group", "transitive_group"), "E10 Galois", "groups/Galois"),
     (lambda n: n in ("prime_pi", "primes", "zeta_zeros", "siegel"), "E14 primes", "the primes engine"),
     (lambda n: n.startswith("series_") or n == "sigma_table", "E15 series", "series ops"),
+    # (integer gcd, xgcd and inverse: the half-gcd polls for Stop at each level)
+    (lambda n: n.startswith("zz_"), "E16 integer gcd", "integer arithmetic"),
 ]
 entries = list(CASES)
 def add(transport, name):

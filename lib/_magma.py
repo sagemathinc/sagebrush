@@ -8832,7 +8832,7 @@ def _gcd(name, args):
     # Python error, as Magma's)
     g = 0
     for a in args:
-        g = _math.gcd(g, int(a))
+        g = int(_sa.gcd(g, int(a)))      # (the engine's from its crossover)
     return g
 
 
@@ -8992,9 +8992,10 @@ def Modinv(a, m):
         raise _arg_error("Modinv", "Argument 2 (%d) should be >= 1" % m)
     if m == 1:
         return 0
-    if _math.gcd(a, m) != 1:
-        raise _arg_error("Modinv", "Argument 1 is not a unit mod argument 2")
-    return pow(a, -1, m)
+    try:
+        return int(_sa.inverse_mod(a, m))   # (the engine's from its crossover)
+    except ZeroDivisionError:
+        raise _arg_error("Modinv", "Argument 1 is not a unit mod argument 2") from None
 
 
 InverseMod = Modinv

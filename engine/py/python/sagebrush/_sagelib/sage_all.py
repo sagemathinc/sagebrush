@@ -2972,6 +2972,12 @@ def gcd(*args):
 
         sage: gcd(12, 18), gcd([12, 18, 27]), gcd(2/3, 4/9)
         (6, 3, 2/9)
+
+    Two large integers go to the engine (its half-gcd; from 2^15 bits under
+    CPython, 2^11 in the browser)::
+
+        sage: gcd(3^50000 * 2^10, 6^41300) == 2^10 * 3^41300
+        True
     """
     if len(args) == 1:
         args = tuple(args[0])
@@ -2986,6 +2992,8 @@ def gcd(*args):
             a = _Fraction(a)
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
+    if len(args) == 2 and isinstance(args[0], int) and isinstance(args[1], int) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
+        return int(_zz("zz_gcd", int(args[0]), int(args[1]))["g"], 16)
     return _math.gcd(*args)
 
 
@@ -3012,6 +3020,35 @@ def lcm(*args):
     return _math.lcm(*args)
 
 
+# Integer gcd, xgcd and inverse_mod in the engine (engine/bigint: its
+# half-gcd, dashu's Lehmer below it) once the smaller operand has this many
+# bits: the crossovers measured through the engine's JSON call (its own cost
+# included) against the pure-Python Euclid of _xgcd_int, pow(a, -1, m) and
+# math.gcd.  CPython: xgcd and inverse_mod from 2^9 bits (2^9: 105 against
+# 43 us, 43 against 36 us), gcd from 2^15 (CPython's math.gcd is C: 1.29
+# against 1.02 ms, slower at 2^14); pyjs, whose call costs more and whose
+# math.gcd is slower: xgcd and inverse_mod from 2^10, gcd from 2^11 (it ties
+# at 2^10, 4 times faster at 2^12).  Python's own math.gcd and pow stay as
+# they are.
+_PYJS = _sys0.implementation.name == "pyjs"
+_ENGINE_XGCD_MIN_BITS = 1 << (10 if _PYJS else 9)       # xgcd and inverse_mod
+_ENGINE_GCD_MIN_BITS = 1 << (11 if _PYJS else 15)
+
+
+def _engine_size(a, b, bits):
+    """Whether both of the ints a and b have at least `bits` bits."""
+    return min(abs(a).bit_length(), abs(b).bit_length()) >= bits
+
+
+def _zz(fn, a, b):
+    """The engine's integer op fn ("zz_gcd", "zz_xgcd" or "zz_invmod") on the
+    ints a and b: its reply, every integer in hexadecimal (never decimal:
+    linear on both sides, whatever the size).  Its memory reservation
+    refused, SagebrushMemoryError (a MemoryError)."""
+    from _sagebrush_lib._engine import call
+    return call(fn, **{"a": "%x" % a, ("m" if fn == "zz_invmod" else "b"): "%x" % b})
+
+
 def _sgn(n):
     return (n > 0) - (n < 0)
 
@@ -3023,14 +3060,20 @@ def _xgcd_int(a, b):
     t = sgn(b) when a = 0 or |a| = 2g)."""
     if a == 0 and b == 0:
         return (0, 0, 0)
-    x0, x1, y0, y1 = 1, 0, 0, 1
-    u, v = a, b
-    while v:
-        q = u // v
-        u, v = v, u - q * v
-        x0, x1 = x1, x0 - q * x1
-        y0, y1 = y1, y0 - q * y1
-    g, s = abs(u), (x0 if u > 0 else -x0)
+    if _engine_size(a, b, _ENGINE_XGCD_MIN_BITS):
+        # (the engine's half-gcd: Euclid's cofactors, normalized below as
+        # the loop's are)
+        r = _zz("zz_xgcd", a, b)
+        g, s = int(r["g"], 16), int(r["s"], 16)
+    else:
+        x0, x1, y0, y1 = 1, 0, 0, 1
+        u, v = a, b
+        while v:
+            q = u // v
+            u, v = v, u - q * v
+            x0, x1 = x1, x0 - q * x1
+            y0, y1 = y1, y0 - q * y1
+        g, s = abs(u), (x0 if u > 0 else -x0)
     if abs(a) == abs(b) or a == 0:
         return (g, 0, _sgn(b))
     if b == 0 or abs(b) == 2 * g:
@@ -3056,6 +3099,15 @@ def xgcd(a, b=None):
         ((2, -9, 47), (1/3, 1, 0))
         sage: xgcd([30, 42, 70]), xgcd([12, 18]), xgcd([6])
         ((2, 36, -24, -1), (6, -1, 1), (6, 1))
+
+    Large integers (from 2^9 bits of the smaller one under CPython, 2^10
+    in the browser) go to the engine (its half-gcd), with the same
+    cofactors::
+
+        sage: g, s, t = xgcd(3^700, 2^1200 + 1); g, s % 10^9, t % 10^9
+        (1, 443480982, 105071947)
+        sage: g, s, t = xgcd(-3^700 * 5^9, (2^1200 + 1) * 5^9); g, s % 10^9, t % 10^9
+        (1953125, 556519018, 105071947)
     """
     if b is None:
         v = list(a)
@@ -3299,10 +3351,21 @@ def inverse_mod(a, m):
 
         sage: inverse_mod(3, -7), inverse_mod(5, -1)
         (5, 0)
+
+    For large integers (from 2^9 bits of the smaller of a and m under
+    CPython, 2^10 in the browser), the engine's::
+
+        sage: inverse_mod(3^700, 2^1200 + 1) % 10^9
+        443480982
     """
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
             return 0
+        if m and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
+            x = _zz("zz_invmod", a, abs(m))["inv"]
+            if x is None:
+                raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+            return int(x, 16)
         try:
             return pow(a, -1, abs(m))
         except ValueError:

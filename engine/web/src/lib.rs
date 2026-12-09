@@ -1238,6 +1238,65 @@ fn with_rounds<T>(v: &Value, f: impl FnOnce() -> Result<T, String>) -> Result<T,
     }
 }
 
+/// The bytes `zz_gcd_op` reserves for operands of `hex_a` and `hex_b`
+/// hexadecimal digits (a sign aside): the decoded operands (dashu's heap
+/// words, `wire::bigint_heap_words`), the facade call's peak
+/// (`sagebrush_bigint::gcd_call_peak_bytes`, its results included), the
+/// reply (three results of at most the larger operand's digits, each in the
+/// reply's Value and again in its text), then an eighth more and 64 KiB for
+/// the allocator's own overhead (headers, alignment, the rounding of each
+/// block).  None on an overflow.
+fn zz_gcd_reservation(hex_a: u64, hex_b: u64) -> Option<u64> {
+    let (bits_a, bits_b) = (hex_a.checked_mul(4)?, hex_b.checked_mul(4)?);
+    let limbs = |bits: u64| bits.div_ceil(64);
+    let heap = |bits: u64| sagebrush_wire::bigint_heap_words(limbs(bits))?.checked_mul(8);
+    let inputs = heap(bits_a)?.checked_add(heap(bits_b)?)?;
+    let call = sagebrush_bigint::gcd_call_peak_bytes(bits_a, bits_b)?;
+    let reply = hex_a.max(hex_b).checked_add(2)?.checked_mul(3 * 2)?.checked_add(1024)?;
+    let total = inputs.checked_add(call)?.checked_add(reply)?;
+    total.checked_add(total / 8)?.checked_add(64 << 10)
+}
+
+/// "zz_gcd" (a, b), "zz_xgcd" (a, b) and "zz_invmod" (a, m > 0): the gcd,
+/// the extended gcd (Euclid's cofactors, checked: g = s a + t b) and the
+/// inverse of a modulo m in [0, m) (null when there is none), every integer
+/// as signed hexadecimal, never decimal (no quadratic conversion, whatever
+/// the size).  The call's bytes are reserved before any integer is decoded
+/// (`zz_gcd_reservation`); refused, the typed memory reply.
+fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
+    let k2 = if f == "zz_invmod" { "m" } else { "b" };
+    let text = |k: &str| v.get(k).and_then(Value::as_str).ok_or_else(|| format!("{}: '{}' must be a hexadecimal integer", f, k));
+    let (ta, tb) = (text("a")?, text(k2)?);
+    let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX);
+    let need = zz_gcd_reservation(digits(ta), digits(tb)).ok_or_else(|| format!("{}: operands too large to bound", f))?;
+    let _r = match sagebrush_ledger::reserve(f, need) {
+        Ok(r) => r,
+        Err(sagebrush_ledger::EngineError::Memory(r)) => {
+            let m = format!("{}: the call's memory reservation was refused", f);
+            REFUSED.with(|c| *c.borrow_mut() = Some(r));
+            return Err(m);
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    let parse = |k: &str, t: &str| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("{}: '{}' is not a hexadecimal integer", f, k));
+    let (a, b) = (parse("a", ta)?, parse(k2, tb)?);
+    let hex = |x: &BigInt| x.to_str_radix(16);
+    match f {
+        "zz_gcd" => Ok(json!({ "g": hex(&sagebrush_bigint::gcd(&a, &b)) })),
+        "zz_xgcd" => {
+            let (e, _) = sagebrush_bigint::extended_gcd_metered(&a, &b);
+            Ok(json!({ "g": hex(&e.gcd), "s": hex(&e.x), "t": hex(&e.y) }))
+        }
+        _ => {
+            if b.sign() != sagebrush_bigint::Sign::Plus {
+                return Err(format!("{}: the modulus must be positive", f));
+            }
+            let (x, _) = sagebrush_bigint::modinv_metered(&a, &b);
+            Ok(json!({ "inv": x.as_ref().map(hex) }))
+        }
+    }
+}
+
 /// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
 /// conversion on either side, whatever the size).
 fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
@@ -1795,6 +1854,8 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!({ "units": units.to_string(), "bits": bits }))
         }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
+        // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
+        "zz_gcd" | "zz_xgcd" | "zz_invmod" => zz_gcd_op(f, v),
         "nf_data" => {
             let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),

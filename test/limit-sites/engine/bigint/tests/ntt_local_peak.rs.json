@@ -1,4 +1,9 @@
 {
+ "engine/bigint/tests/ntt_local_peak.rs :: facade_gcd_calls_within_their_bound :: assert_eq!(gcd_call_peak_bytes(u64::MAX, 1), None); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the bound functions refuse an overflowing size (None); refuses nothing itself"
+ },
  "engine/bigint/tests/ntt_local_peak.rs :: gcd_and_xgcd_peaks_within_their_bounds :: assert_eq!(gcd_peak_bytes(u64::MAX, 1), None); #0": {
   "class": "none",
   "owner": "bigint",

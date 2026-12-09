@@ -1,0 +1,147 @@
+"""Sage's and Magma's integer xgcd, gcd and inverse_mod in the engine (its
+half-gcd) above their crossovers, in the CPython package:
+
+- the same results as the pure-Python routes, to the last sign: Sage's
+  cofactor normalization (lib/sage_all.py _xgcd_int) applied to the engine's
+  Euclidean cofactors; every sign of a and b, the special cases (|a| = |b|,
+  a or b 0, |a| or |b| = 2g, a large common factor, coprime), at the
+  crossover's edge (one bit short of it: the Python route) and from 2^10 to
+  2^18 bits; inverse_mod with a negative modulus, a negative a, no inverse;
+  Magma's Gcd, Xgcd and Modinv, its errors included;
+- the routes: each threshold's sizes reach the engine (counted), one bit
+  fewer doesn't;
+- under a 32 MiB memory total for the engine (a stand-in total, as in
+  test_engine_errors.py: the engine's ledger sees 32 MiB), an xgcd, gcd or
+  inverse_mod of 2^22-bit operands is refused before it allocates, as
+  SagebrushMemoryError (a MemoryError), and a 2^11-bit one still answers;
+  with the real total again, the 2^22-bit xgcd answers.
+
+    python engine/py/test_zz_gcd.py
+"""
+import os
+import random
+import tempfile
+import time
+
+import sagebrush
+import sagebrush.sage  # noqa: F401  (the Sage layer's names: sage_all, _memguard)
+from sagebrush import _engine
+import _memguard
+import sage_all as S
+
+calls = []
+_real_call = _engine.call
+
+
+def _counting(fn, **args):
+    calls.append(fn)
+    return _real_call(fn, **args)
+
+
+_engine.call = _counting
+
+
+def python_route(f, *args):
+    """f(*args) with both thresholds out of reach: the pure-Python routes."""
+    saved = S._ENGINE_XGCD_MIN_BITS, S._ENGINE_GCD_MIN_BITS
+    S._ENGINE_XGCD_MIN_BITS = S._ENGINE_GCD_MIN_BITS = 1 << 62
+    try:
+        return f(*args)
+    finally:
+        S._ENGINE_XGCD_MIN_BITS, S._ENGINE_GCD_MIN_BITS = saved
+
+
+def engine_route(f, *args):
+    """f(*args) with both thresholds at 1 bit: the engine for every nonzero operand."""
+    saved = S._ENGINE_XGCD_MIN_BITS, S._ENGINE_GCD_MIN_BITS
+    S._ENGINE_XGCD_MIN_BITS = S._ENGINE_GCD_MIN_BITS = 1
+    try:
+        return f(*args)
+    finally:
+        S._ENGINE_XGCD_MIN_BITS, S._ENGINE_GCD_MIN_BITS = saved
+
+
+def outcome(f, *args):
+    try:
+        return ("ok", f(*args))
+    except Exception as e:  # noqa: BLE001  (the error is part of the result compared)
+        return (type(e).__name__, str(e))
+
+
+def pairs(rng):
+    """(a, b) pairs: every sign, the special cases, sizes from small to 2^18 bits."""
+    out = [(0, 5), (5, 0), (7, 7), (-7, 7), (7, -7), (6, 3), (3, 6), (-6, 3), (4, 2), (2, 4), (12, 18), (240, 46), (1, 1),
+           (0, -5), (-5, 0)]
+    for bits in [64, 1000, 1023, 1024, 1025, 2048, 1 << 14, 1 << 16, 1 << 18]:
+        for _ in range(3 if bits <= 1 << 14 else 1):
+            g = rng.getrandbits(bits // 3) | 1
+            a, b = rng.getrandbits(bits) | (1 << (bits - 1)), rng.getrandbits(bits) | 1
+            for x, y in [(a, b), (a * g, b * g), (a, 2 * a), (2 * a, a), (a, a), (a, a + 1)]:
+                for sa in (1, -1):
+                    for sb in (1, -1):
+                        out.append((sa * x, sb * y))
+    return out
+
+
+def agreement():
+    rng = random.Random(20261208)
+    n = 0
+    for a, b in pairs(rng):
+        for f in (S.xgcd, S.gcd, S.inverse_mod):
+            want = outcome(python_route, f, a, b)
+            got = outcome(engine_route, f, a, b)
+            assert got == want, (f.__name__, a.bit_length(), b.bit_length(), a < 0, b < 0, want, got)
+            n += 1
+        if a and b:
+            g, s, t = S.xgcd(a, b)
+            assert g == s * a + t * b and g > 0, (a, b)
+    print("agreement: ok (%d comparisons)" % n)
+
+
+def routes():
+    rng = random.Random(7)
+    for f, edge in [(S.xgcd, S._ENGINE_XGCD_MIN_BITS), (S.inverse_mod, S._ENGINE_XGCD_MIN_BITS), (S.gcd, S._ENGINE_GCD_MIN_BITS)]:
+        for bits, engine in [(edge - 1, False), (edge, True)]:
+            a = rng.getrandbits(bits) | (1 << (bits - 1)) | 1
+            b = rng.getrandbits(bits + 5) | (1 << (bits + 4)) | 2
+            del calls[:]
+            outcome(f, a, b)
+            assert bool(calls) == engine, (f.__name__, bits, calls)
+    print("routes: ok")
+
+
+def refusals():
+    rng = random.Random(32)
+    big = [rng.getrandbits(1 << 22) | (1 << ((1 << 22) - 1)) | 1 for _ in range(2)]
+    small = [rng.getrandbits(1 << 11) | (1 << ((1 << 11) - 1)) | 1 for _ in range(2)]
+    source = sagebrush._capacity_total
+    with tempfile.TemporaryDirectory() as d:
+        usage = os.path.join(d, "memory.current")
+        with open(usage, "w") as f:
+            f.write("1000000\n")
+        # (the engine's total: 32 MiB, joint, its cgroup row's usage 1 MB; the
+        # ledger asks again when its total is 100 ms old)
+        sagebrush._capacity_total = lambda: (32 << 20, 0, True, [("cgroup", usage, 32 << 20)])
+        time.sleep(0.15)
+        try:
+            for f in (S.xgcd, S.gcd, S.inverse_mod):
+                try:
+                    f(*big)
+                    raise AssertionError("%s of 2^22-bit operands under a 32 MiB total: no refusal" % f.__name__)
+                except _memguard.SagebrushMemoryError as e:
+                    assert isinstance(e, MemoryError) and e.record["total"] == 32 << 20, e.record
+                    assert e.record["what"] in ("zz_xgcd", "zz_gcd", "zz_invmod"), e.record
+            g, s, t = S.xgcd(*small)
+            assert g == s * small[0] + t * small[1], "a 2^11-bit xgcd answers under 32 MiB"
+        finally:
+            sagebrush._capacity_total = source
+            time.sleep(0.15)
+    g, s, t = S.xgcd(*big)
+    assert g == s * big[0] + t * big[1], "the real total: the 2^22-bit xgcd answers"
+    print("refusals: ok")
+
+
+if __name__ == "__main__":
+    agreement()
+    routes()
+    refusals()

@@ -2974,6 +2974,28 @@ const MAGMA_ROW_FILES: string[] = require("node:fs").readdirSync(MAGMA_ROW_DIR)
   .filter((f: string) => f.endsWith(".js") && !f.startsWith("_")).sort();
 for (const f of MAGMA_ROW_FILES) require(require("node:path").join(MAGMA_ROW_DIR, f));
 
+test("Gcd, Xgcd and Modinv of large integers take the engine's half-gcd, with the same values and errors", () => {
+  // (from 2^10 bits of the smaller operand for Xgcd and Modinv and 2^11 for Gcd, in pyjs: lib/sage_all.py's
+  // crossovers; the values are the pure-Python routes', which Sage's agree with)
+  const { join } = require("node:path");
+  const { spawnSync } = require("node:child_process");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const src = [
+    "print Modinv(3^700, 2^1200 + 1) mod 10^9;",
+    "print Modinv(-3^700, 2^1200 + 1) mod 10^9;",
+    "g, s, t := Xgcd(3^700, 2^1200 + 1); print g; print s mod 10^9; print t mod 10^9;",
+    "print Gcd(3^50000 * 2^10, 6^41300) eq 2^10 * 3^41300;",
+    "print Gcd([3^5000 * 2^10, 6^4130, 12^2000]) eq 2^10 * 3^2000;",
+    "Modinv(2^1200, 3 * 2^1100);",
+  ].join("\n") + "\n";
+  const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
+  const lines = out.split("\n");
+  assert.deepEqual(lines.slice(0, 7), [
+    "443480982", "592780395", "1", "443480982", "105071947", "true", "true",
+  ], out);
+  assert.match(out.replace(/\s+/g, " "), /Runtime error in 'Modinv': Argument 1 is not a unit mod argument 2/, out);
+});
+
 test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
   const { readFileSync, readdirSync } = require("node:fs");
   const { join } = require("node:path");
