@@ -2232,12 +2232,14 @@ _NO_ARRAY_METHOD = object()
 
 def _where_array_method(where):
     # (a where= mask's __array__, as NumPy takes it (#3941), or _NO_ARRAY_METHOD: never for an array, a NumPy scalar,
-    # a type, a Python scalar or a subclass of one, or a buffer; nor for an object with __array_struct__ or
-    # __array_interface__, which NumPy reads ahead of __array__ (not read here: such an object keeps its truth value).
+    # a type, a Python scalar or a subclass of one, or a buffer (a bytearray, a memoryview, or any type with __buffer__);
+    # nor for an object with __array_struct__ or __array_interface__: NumPy reads those and buffers ahead of __array__
+    # (not read here: such an object keeps its truth value).
     # Looked up on the object itself, so an __array__ of None is called, and refused, as NumPy's)
     if isinstance(where, (ndarray, generic, type, _builtins.int, _builtins.float, _builtins.complex, _builtins.str,
                           _builtins.bytes, _builtins.bytearray, _builtins.memoryview)) \
-            or hasattr(where, "__array_struct__") or hasattr(where, "__array_interface__"):
+            or hasattr(where, "__array_struct__") or hasattr(where, "__array_interface__") \
+            or hasattr(type(where), "__buffer__"):
         return _NO_ARRAY_METHOD
     return getattr(where, "__array__", _NO_ARRAY_METHOD)
 

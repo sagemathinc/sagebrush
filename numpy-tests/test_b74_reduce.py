@@ -769,6 +769,16 @@ class _InterfaceMask:  # (NumPy reads the interface ahead of __array__; Sagebrus
 show("sum where __array_interface__ and __array__", lambda: np.sum([2, 9], where=_InterfaceMask()))
 
 
+class _BufferMask:  # (NumPy reads a bool buffer ahead of __array__; Sagebrush reads no buffer, the mask's truth: 11 both)
+    def __buffer__(self, flags):
+        return memoryview(b"\x01\x01").cast("?")
+
+    __array__ = _arr_ft
+
+
+show("sum where __buffer__ and __array__", lambda: np.sum([2, 9], where=_BufferMask()))
+
+
 class _NoneMask:
     __array__ = None
 
