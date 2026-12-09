@@ -224,6 +224,30 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   e.store.close?.();
 }
 {
+  // (#6278) another notebook opened while the sign-in was being renewed (File → New): the reconnect leaves it shown
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div");
+  let current = null;
+  const opens = [];
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, shown: (path) => current === "cocalc:" + path,
+    open: async (store, path, how) => { opens.push(how ?? null); current = "cocalc:" + path; await store.load(); } });
+  ok(e.store.state === "refused" && current === "cocalc:hw/lab1.ipynb", "the first read refused (a lapsed sign-in), the project file shown", e.store.state);
+  current = "browser:new-workspace-notebook";
+  f.emit("reconnected");
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opens.length === 1 && current === "browser:new-workspace-notebook", "reconnected after File → New: the later notebook stays shown, the project file not reopened", { opens, current });
+  // (still shown: reopened, and the page told it is a reopen, to check again holding its navigation lease)
+  current = "cocalc:hw/lab1.ipynb";
+  f.fail("AUTH_LAPSED", { times: 1 });
+  await e.store.load().catch(() => {});
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && opens.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opens.length === 2 && opens[1]?.reopen === true, "…while it is still shown, reconnected reopens it (as a reopen)", opens);
+  e.store.close?.();
+}
+{
   // (9) a malformed answer (a path that isn't a string): said in the status, never thrown
   const w = fakeWin();
   const real = w.fetch;
@@ -249,7 +273,7 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const start = src.indexOf("const ENTRY = startCocalcEntry();"), hashRead = src.indexOf("if (!pairLink() && !location.search && !location.hash)");
   ok(start > 0 && hashRead > start, "index.html starts the entry before the page first reads location.hash");
   ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
-  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path\) => open\(store, "cocalc:" \+ path, "cocalc"\)[\s\S]{0,1200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
+  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path, how\) => open\(store, "cocalc:" \+ path, "cocalc", null, how\?\.reopen \? \{ attach: attachSeq, current: \(\) => entryShown\(path\) \} : null\),\s+shown: \(path\) => entryShown\(path\)[\s\S]{0,1200}\n  \}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
   ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
