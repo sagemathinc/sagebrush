@@ -54,6 +54,19 @@ def _union(indexes):
     return Index(labels)
 
 
+def _promoted(ds, floats_first=False):
+    """numpy's promotion of the dtypes ds, one after another; floats_first:
+    the float dtypes first, as NumPy's result_type of them all (int16,
+    uint16 and float32 give float32, not int32 then float64).  int64 with
+    uint64 is float64."""
+    if floats_first:
+        ds = [d for d in ds if d in FLOATS] + [d for d in ds if d not in FLOATS]
+    r = ds[0]
+    for d in ds[1:]:
+        r = "float64" if {r, d} == {"int64", "uint64"} else r if d == r else str(np.result_type(r, d))
+    return r
+
+
 def _common_dtype(cols):
     """The dtype of a row (or a transposed column) across columns."""
     ds = [c.dtype for c in cols]
@@ -560,10 +573,16 @@ class DataFrame(object):
     def _pd_reduce_rows(self, op, skipna, sel):
         """A reduction of each row (axis=1) of the columns sel, on the frame's
         index, as pandas 3.1.0 gives it (measured on the oracle): each row in
-        numpy's common dtype of its columns (bool with int64 int64, with
-        float64 float64; no columns float64), reduced as a Series of it is,
-        so sum is int64 (uint64) or the float dtype, mean float64 (float32
-        stays float32), min/max the common dtype, count int64."""
+        a common dtype of its columns, reduced as a Series of it is, so sum is
+        int64 or the float dtype, mean float64 (float32 stays float32),
+        min/max the common dtype, count int64; no columns float64.  The common
+        dtype is NumPy's result_type of all the columns for sum and mean
+        (int16, uint16 and float32: float32), but numpy's promotion of each
+        column in turn for min and max (int16 with uint16 int32, then with
+        float32 float64).  With no rows: sum the promotion of each column's
+        sum dtype (int8 with uint8: int64 with uint64, float64), the others
+        float64.  An unsigned sum is uint64 in pandas, a dtype not in the
+        subset: refused."""
         n = len(self)
         if op == "count":
             counts = np.zeros(n, dtype=np.int64)
@@ -573,14 +592,24 @@ class DataFrame(object):
         ds = [c.dtype for c in sel]
         if not all(d in INTS or d in FLOATS or d == "bool" for d in ds):
             raise _unsupported("DataFrame.%s(axis=1) of a frame with non-numeric columns" % op)
-        d = str(np.result_type(*ds)) if ds else "float64"
+        if not ds:
+            d = "float64"
+        elif not n:
+            d = _promoted([d if d in FLOATS else "uint64" if d.startswith("uint") else "int64" for d in ds]) \
+                if op == "sum" else "float64"
+        elif op in ("sum", "mean"):
+            d = _promoted(ds, True)
+        else:
+            d = _promoted(ds)
+        if op == "sum" and d.startswith("uint"):
+            raise _unsupported("DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64)")
         vals = [R.reduce_column(Column(d, np.array([c._pd_values[i] for c in sel], dtype=d)), op, skipna) for i in range(n)]
         if d in FLOATS:
             rd = d if d == "float32" or op != "mean" else "float64"
         elif op == "mean":
             rd = "float64"
         elif op == "sum":
-            rd = "uint64" if d.startswith("uint") else "int64"
+            rd = "int64"
         else:
             rd = d
         return Series._pd_new(Column(rd, np.array([float(v) if rd in FLOATS else v for v in vals], dtype=rd)), self._pd_index.copy())

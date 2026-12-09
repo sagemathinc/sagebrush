@@ -83,7 +83,15 @@ def reduce_column(col, op, skipna):
         if op == "sum":
             if d.startswith("uint"):
                 return np.uint64(int(_scalar(v.astype("uint64").sum())) if len(v) else 0)
-            return np.int64(int(_scalar(v.astype("int64").sum())) if len(v) else 0)
+            try:
+                return np.int64(int(_scalar(v.astype("int64").sum())) if len(v) else 0)
+            except NotImplementedError:
+                # (Sagebrush's numpy refuses an int64 sum passing 2**53 on the way: summed exactly, as numpy's int64
+                # sum is when it doesn't wrap, so [2**53, 1, -2**53] gives 1; a sum itself beyond 2**53 still refuses)
+                r = sum(int(x) for x in v.tolist())
+                if abs(r) > 2 ** 53:
+                    raise
+                return np.int64(r)
         if op == "mean":
             return float("nan") if not len(v) else np.float64(float(_scalar(v.astype("float64").mean())))
         if not len(v):
@@ -96,20 +104,27 @@ def reduce_column(col, op, skipna):
         v = col._pd_values
         if not len(v):
             return np.float64(0.0) if op == "sum" else float("nan")
-        if skipna:
-            v = v[~(v != v)]
-            if not len(v):
+        mask = v != v
+        nmissing = int(_scalar(mask.sum()))
+        if skipna and nmissing:
+            if nmissing == len(v):
                 # (all missing: the sum 0.0 and min/max NaN are NumPy's; the
                 # mean is a Python float, as for no values)
                 if op == "mean":
                     return float("nan")
                 return np.float64(0.0 if op == "sum" else float("nan"))
-        elif len(v) and bool(_scalar((v != v).any())):
+            if op in ("sum", "mean"):
+                # (pandas' nanops: the missing values filled with 0 in place, then numpy's pairwise sum of them all
+                # (over the count for the mean), so the order of the additions is the row's, NaN or not)
+                filled = v.copy()
+                filled[mask] = 0.0
+                r = float(_scalar(filled.sum()))
+                return np.float64(r if op == "sum" else r / (len(v) - nmissing))
+            v = v[~mask]
+        elif nmissing:
             return np.float64(float("nan"))
         if op == "sum":
-            return np.float64(float(_scalar(v.sum())) if len(v) else 0.0)
-        if not len(v):
-            return float("nan")
+            return np.float64(float(_scalar(v.sum())))
         r = v.mean() if op == "mean" else (v.min() if op == "min" else v.max())
         return np.float64(float(_scalar(r)))
     # (str and object: Python values)

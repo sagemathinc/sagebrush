@@ -439,3 +439,151 @@ dtype: float64)
 0    2.0
 1    3.0
 dtype: float32
+== rows.sum-int16-uint16-float32
+
+0    1235.0
+dtype: float32
+== rows.sum-float32-int16-uint16
+
+0    1235.0
+dtype: float32
+== rows.sum-no-rows-int64
+
+Series([], dtype: int64)
+== rows.sum-no-rows-float32
+
+Series([], dtype: float32)
+== rows.sum-no-rows-int8
+
+Series([], dtype: int64)
+== rows.sum-no-rows-bool
+
+Series([], dtype: int64)
+== rows.sum-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.sum-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.sum-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.sum-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.mean-int16-uint16-float32
+
+0    411.666656
+dtype: float32
+== rows.mean-float32-int16-uint16
+
+0    411.666656
+dtype: float32
+== rows.mean-no-rows-int64
+
+Series([], dtype: float64)
+== rows.mean-no-rows-float32
+
+Series([], dtype: float64)
+== rows.mean-no-rows-int8
+
+Series([], dtype: float64)
+== rows.mean-no-rows-bool
+
+Series([], dtype: float64)
+== rows.mean-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.mean-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.mean-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.mean-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.min-int16-uint16-float32
+
+0    0.0
+dtype: float64
+== rows.min-float32-int16-uint16
+
+0    0.0
+dtype: float32
+== rows.min-no-rows-int64
+
+Series([], dtype: float64)
+== rows.min-no-rows-float32
+
+Series([], dtype: float64)
+== rows.min-no-rows-int8
+
+Series([], dtype: float64)
+== rows.min-no-rows-bool
+
+Series([], dtype: float64)
+== rows.min-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.min-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.min-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.min-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.max-int16-uint16-float32
+
+0    1234.0
+dtype: float64
+== rows.max-float32-int16-uint16
+
+0    1234.0
+dtype: float32
+== rows.max-no-rows-int64
+
+Series([], dtype: float64)
+== rows.max-no-rows-float32
+
+Series([], dtype: float64)
+== rows.max-no-rows-int8
+
+Series([], dtype: float64)
+== rows.max-no-rows-bool
+
+Series([], dtype: float64)
+== rows.max-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.max-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.max-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.max-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.cancel-nan
+(0    2.0
+dtype: float64, 0    0.25
+dtype: float64)
+== cancel-nan.sum-mean
+(('float64', 'np.float64(2.0)'), ('float64', 'np.float64(0.25)'))
+== rows.int-past-2-53
+
+0    1
+dtype: int64
+== past-2-53.sum
+('int64', 'np.int64(1)')
+== rows.count-object-nan
+(0    0
+1    2
+dtype: int64, x    1
+y    1
+dtype: int64, 0     True
+1    False
+Name: y, dtype: bool)
