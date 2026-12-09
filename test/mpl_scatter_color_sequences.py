@@ -55,7 +55,8 @@ def tried(label, f):
 
 def strokes(**kw):
     fig, ax = plt.subplots()
-    ax.scatter([1, 2, 3, 4][:kw.pop("n", 2)], [1, 2, 3, 4][:len(kw.get("c", [0, 0])) if "c" in kw else 2], **kw)
+    xs = [1, 2, 3, 4][:kw.pop("n", 2)]
+    ax.scatter(xs, xs, **kw)
     b = io.StringIO()
     fig.savefig(b, format="svg")
     plt.close(fig)
@@ -94,3 +95,19 @@ fig.canvas.draw()
 print("every point left out", rows(m.get_edgecolors()))
 print("UserList color", rows(ax.scatter([1, 2], [1, 2], color=collections.UserList(["r", "b"])).get_facecolors()))
 print("UserList edges", strokes(color="w", edgecolors=collections.UserList(["r", "b"])))
+
+# review round 2 (the Matplotlib 3.11.1 results its review reports): one RGB(A) list as the edges, a single edge
+# color kept when every point is left out, rcParams["scatter.edgecolors"] 'none' with a width, 'none' entries under
+# an alpha per point black at it
+print("edge rgb list", strokes(color="w", edgecolors=[1, 0, 0]))
+print("edge rgba list", strokes(color="w", edgecolors=[1, 0, 0, .4]))
+for e in ("r", "none"):
+    fig, ax = plt.subplots()
+    m = ax.scatter([1, 2], [1, 2], c=[nan, nan], edgecolors=e)
+    fig.canvas.draw()
+    print("every point left out, edge", e, rows(m.get_edgecolors()))
+with matplotlib.rc_context({"scatter.edgecolors": "none"}):
+    print("rc edges none with a width", strokes(c="r", linewidths=4))
+print("alpha per point none edge", strokes(c=[0, 1], cmap="gray", edgecolors=["none", "r"], alpha=[.25, .75]))
+print("alpha per point none face", strokes(color=["none", "r"], edgecolors=["g", "b"], alpha=[.25, .75]))
+print("alpha per point no colors", strokes(c=[], edgecolors=["g", "b"], alpha=[.25, .75]))

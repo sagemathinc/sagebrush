@@ -1450,7 +1450,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
 
     def edge():
         # (every point left out: the edges the transparent "bad" color too, as matplotlib's read after drawing)
-        if edge_now is None or (mapped is not None and vals0.size and (dropped | ~np.isfinite(vals0)).all()):
+        if edge_now is None or (isinstance(edgecolors, list) and not _one_color(edgecolors) and mapped is not None
+                                and vals0.size and (dropped | ~np.isfinite(vals0)).all()):
             return face()
         return edge_now().copy()
 
@@ -2286,8 +2287,10 @@ class Axes:
             # values, as matplotlib's _parse_scatter_color_args takes it; its edges those colors too, as the getters
             # read them)
             c, color = _color_seq(color), None
-        if edgecolors is not None and not isinstance(edgecolors, str) and not _one_color(edgecolors):
+        edge_seq = edgecolors is not None and not isinstance(edgecolors, str) and not _one_color(edgecolors)
+        if edge_seq:
             edgecolors = _color_seq(edgecolors)
+        unpainted = False
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2350,6 +2353,7 @@ class Axes:
                     # still outlines each, unfilled)
                     colors = [None if edgecolors is None or (isinstance(edgecolors, str) and edgecolors in ("face", "none"))
                               else "none"] * len(xs)
+                    unpainted = True
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:
@@ -2364,15 +2368,18 @@ class Axes:
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
         lw = _scalar_lw(kw.get("linewidths", kw.get("linewidth")))
         if edgecolors is None or (isinstance(edgecolors, str) and edgecolors in ("none", "face")):
-            # (edges in the face colors when a width is given, as matplotlib draws them (a marker of lines only is
-            # its face color already); none drawn otherwise)
-            edge = (list(colors) if colors else col) if lw and edgecolors != "none" and not _unfilled(marker) else None
-        elif isinstance(edgecolors, list):
+            # (edges in the face colors when a width is given and they are the face's (rcParams["scatter.edgecolors"]
+            # when none are given), as matplotlib draws them (a marker of lines only is its face color already); none
+            # drawn otherwise)
+            face_edges = (edgecolors or rcParams.get("scatter.edgecolors", "face")) == "face"
+            edge = (list(colors) if colors else col) if lw and face_edges and not _unfilled(marker) else None
+        elif edge_seq:
             # (an edge color for each point, cycled over the points as given, as matplotlib's; those of points left
             # out dropped with them; a cycle color 'C1' the axes' cycle's; alpha= replacing each one's own, a 'none'
             # black then)
-            edge = [("#000000" if alpha is not None else "none") if v == "none" or v == "None"
-                    else _opaque(_css_own_alpha(v)) if alpha is not None else _css_own_alpha(v) for v in edgecolors] or None
+            edge = [("#000000" if given_alpha is not None else "none") if v == "none" or v == "None"
+                    else _opaque(_css_own_alpha(v)) if given_alpha is not None else _css_own_alpha(v)
+                    for v in edgecolors] or None
             if edge and keep is not None:
                 edge = [edge[i % len(edge)] for i, k in enumerate(keep) if k]
         else:
@@ -2392,9 +2399,11 @@ class Axes:
                                  "one of each.")
 
             def each(v, i):
-                if v is None or v == "none":
+                # (a 'none' entry black at its alpha, as matplotlib's; the faces of no colors at all (c=[]) left
+                # unfilled)
+                if v is None or (v == "none" and unpainted):
                     return v
-                rgba = _to_rgba(_css_rgba(v))
+                rgba = (0.0, 0.0, 0.0) if v == "none" else _to_rgba(_css_rgba(v))
                 return to_color((rgba[0], rgba[1], rgba[2], float(a[i % a.size])))
             if alpha is not None:
                 colors = [each(v, i) for i, v in enumerate(colors if colors is not None else [col] * len(xs))]
