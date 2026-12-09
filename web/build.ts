@@ -878,6 +878,13 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     for (const l of fr.logs) console.error(l);
     process.exit(1);
   }
+  // (one host's channel for the notebook page's "Runs on: your machine" (?host=<id>): host.js, loaded by index.html only
+  //  on that choice, so no fleet code loads in a notebook otherwise)
+  const hr = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "fleet", "host-session.ts")], outdir: join(here, "dist", "agents", "fleet"), naming: "host.js", target: "browser", format: "esm", minify: true });
+  if (!hr.success) {
+    for (const l of hr.logs) console.error(l);
+    process.exit(1);
+  }
   copyFileSync(join(here, "agents", "fleet", "index.html"), join(here, "dist", "agents", "fleet", "index.html"));
   // (the site's copy: the pages and the script; the help box points at the reviewed tarball's own immutable URL, so
   // no tarball is served from the site)
@@ -885,7 +892,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js"]) copyFileSync(join(here, "dist", "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(here, "dist", "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

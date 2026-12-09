@@ -1526,12 +1526,17 @@ const PAIR_PREFILL = (() => {
   history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
   return /^[A-Za-z2-7]{26}$/.test(code ?? "") && /^[1-9]\d{0,4}$/.test(port ?? "") && Number(port) <= 65535 ? { code: code.toUpperCase(), port: Number(port) } : null;
 })();
-const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null;
+// One of your fleet's hosts (Dec 12 GPU path): the hosts page's "Open notebook" opens this page with ?host=<host id>.
+// Only the id is read from the address (a fleet id's shape); the host's channel, its key and its way in come from the
+// fleet page's own verification (agents/fleet/host-session.ts, its own script, loaded on the choice), never from here.
+const HOST_OPEN = (() => { const h = new URLSearchParams(location.search).get("host"); return /^[a-z2-7]{25}[aeimquy4]$/.test(h ?? "") ? h : null; })();
+const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null || HOST_OPEN !== null;
 const kernelPick = $("#kernelpick");
 let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
 // (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
 let relayedSw = null, relayedStart = null;
-const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value);
+let hostSw = null, hostStart = null, hostLoad = null;
+const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
 function remoteActions(list) {
@@ -1563,6 +1568,7 @@ function leaveRemote() {
   remoteSw?.leave();
   pairedSw?.leave();
   relayedSw?.leave();
+  hostSw?.leave();
   kernelPick.value = "local";
   syncRunsIn();
 }
@@ -1591,13 +1597,14 @@ function restoreLocal() {
 async function useRemote() {
   // (This browser: the notebook's own interpreter; useKernel ends remote compute and any pending attempt)
   const kind = pickedKind();
-  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed") return useKernel(current.id);
+  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") return useKernel(current.id);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
   nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
   const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
   relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
+  hostSw?.leave();
   try {
     remoteLoad ??= import(new URL("sagebrush-remote.js", location.href).href);
     const mod = await remoteLoad;
@@ -1620,6 +1627,29 @@ async function useRemote() {
         sheet: () => { const p = pairPrefill; pairPrefill = null; return mod.pairSheet(document, p); },
       });
       await pairedSw.connect(id);
+      return;
+    }
+    if (kind === "host") {
+      hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
+      const hostMod = await hostLoad;
+      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+      hostStart ??= mod.hostStarter({ openKernelSocket: (target) => hostMod.openHostKernelSocket(target.host) });
+      hostSw ??= mod.remoteSwitch({
+        currentId: () => current.id,
+        picked: pickedKind,
+        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
+        status: (t) => { statusEl.textContent = t; },
+        reactive: () => REACTIVE,
+        makeLocal: () => makeKernel(null).kernel,
+        setKernel: (k) => nb.setKernel(k),
+        actions: remoteActions,
+        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
+      }, {
+        kind: "host", label: "Your machine", noLocal: true, start: hostStart,
+        // (no sheet: the address named the host; the channel verifies everything about it)
+        sheet: async () => (kernelPick.value.startsWith("host:") ? { host: kernelPick.value.slice(5), name: "your machine" } : null),
+      });
+      await hostSw.connect(id);
       return;
     }
     if (kind === "relayed") {
@@ -1669,6 +1699,7 @@ async function useRemote() {
   }
 }
 if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
+if (HOST_OPEN) kernelPick.append(Object.assign(document.createElement("option"), { value: `host:${HOST_OPEN}`, textContent: "Your machine (from your hosts page)" }));
 if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
   kernelPick.addEventListener("change", useRemote);
