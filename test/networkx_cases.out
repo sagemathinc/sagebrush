@@ -31,5 +31,6 @@ numerical_edge_match (attr, default, rtol=1e-05, atol=1e-08)
 categorical_edge_match (attr, default)
 generic_edge_match (attr, default, op)
 numerical_multiedge_match (attr, default, rtol=1e-05, atol=1e-08)
+(*args, **kwargs) c 2 3
 True True
 networkx.classes.tests.dispatch_interface:backend_interface LoopbackBackendInterface []

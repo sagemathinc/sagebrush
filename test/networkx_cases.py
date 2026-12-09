@@ -74,6 +74,20 @@ print(g(), g(1, y=0))
 from networkx.algorithms import isomorphism as iso
 for fn in (iso.numerical_edge_match, iso.categorical_edge_match, iso.generic_edge_match, iso.numerical_multiedge_match):
     print(fn.__name__, inspect.signature(fn))
+from networkx.algorithms.isomorphism.matchhelpers import copyfunc
+
+
+def target(value, increment=1):
+    return value + increment
+
+
+@functools.wraps(target)
+def forwarding(*args, **kwargs):
+    return target(*args, **kwargs)
+
+
+cf = copyfunc(forwarding, "c")
+print(inspect.signature(cf), cf.__name__, cf(1), cf(1, 2))
 em = iso.numerical_edge_match("weight", 1)
 print(em({"weight": 1.0}, {"weight": 1.0}), nx.is_isomorphic(nx.Graph([(0, 1, {"weight": 2})]), nx.Graph([(0, 1, {"weight": 2})]), edge_match=em))
 # (entry points: nx_loopback, which networkx's own backend discovery drops, loads)

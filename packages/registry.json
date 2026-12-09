@@ -119,7 +119,7 @@
     "@sagebrush/pypi-networkx@3.6.1": {
       "dir": "pypi-networkx",
       "root": "py",
-      "manifest_sha256": "2b98c0cd665664f51f3d3d6a94abff668cca44a65f10c4f87d1fc3c258d8f579",
+      "manifest_sha256": "c080bb189337c2dd309806f85f0b7fdc04655a2c4a74e8ca8f349699e7936c31",
       "files": {
         "py/networkx/__init__.py": "39537c0bec78e0b81e25629c6fbeeff96c1f315ec462a89e69f92841d9409791",
         "py/networkx/algorithms/__init__.py": "b177600440c6d2a96c380ca65a5f73c93f9cfe5bb03903a15aebaceaababa340",
@@ -256,7 +256,7 @@
         "py/networkx/algorithms/isomorphism/ismags.py": "03024aabde1de5efd15343d9b391a6ec3ef7bfe78e0413fc4039293f152871dd",
         "py/networkx/algorithms/isomorphism/isomorph.py": "3b64d9b543def3d0ac671a0d721bfa17262c194efd916af0cb018505ea2792c1",
         "py/networkx/algorithms/isomorphism/isomorphvf2.py": "35373db829b646747d471b8ab004bfef44560f5cc960224d3e179f7096548b95",
-        "py/networkx/algorithms/isomorphism/matchhelpers.py": "8ddb459b248e5c0f66745788c8c59e19b775a121aa5b1c307c8d5991d4a03a7c",
+        "py/networkx/algorithms/isomorphism/matchhelpers.py": "e378fe34dea2a5c17c06b5cee972135b8d09b387f9631fbccb1bce54a34cb387",
         "py/networkx/algorithms/isomorphism/temporalisomorphvf2.py": "fb5356f3597c90cf68ad0da78bdb5c362cd0cc484e504f416812578d45aa8622",
         "py/networkx/algorithms/isomorphism/tree_isomorphism.py": "27845f3293b92df2f9cffc08df13f6c1c6cadaf30512cc4042a05d74f770dd80",
         "py/networkx/algorithms/isomorphism/vf2pp.py": "8ccde6cc9342d04bad5870e60e428887525fb01f576e94e4cc40baa970f42e9a",
