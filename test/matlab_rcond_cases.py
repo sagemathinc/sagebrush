@@ -124,3 +124,20 @@ for n in (2, 20):
     a, b = rc(D, True), rc(D, False)
     assert bits(a) == bits(b) and abs(a - 0.25) < 1e-15, (n, a, b)
 print("ok rcond of a scaled identity near realmax is 1, not Inf")
+
+# a 1-norm whose floating-point column sum overflows though the entries are finite (Codex round 1 on #7716):
+# ||A||_1 is taken scaled by a power of two, so rcond is the estimate of A scaled to unit size, never 0 or NaN
+t = 2.0 ** 970
+R = 1.7976931348623157e308
+A1 = np.eye(4) * R
+A1[0, 0] = R - 4 * t
+A1[1:4, 0] = [t, t + 2.0 ** 918, t]  # (2^918 is eps(t))
+A2 = np.array([[R, 0.0], [1e292, R]])
+for M in (A1, A2, np.array([[R, 0.0], [R, R]])):
+    a, b = rc(M, True), rc(M, False)
+    u = rc(M * 2.0 ** -1000, False)
+    # (near realmax the estimate of ||A^-1||_1 is subnormal, so it agrees with unit scale to a few ulps only)
+    assert bits(a) == bits(b) and abs(a - u) < 1e-14 and 0 < a <= 1, (M, a, b, u)
+a, b = rc(np.array([[1e308, 0.0], [1e308, 1e308]]), True), rc(np.array([[1e308, 0.0], [1e308, 1e308]]), False)
+assert bits(a) == bits(b) and abs(a - rc(np.array([[1.0, 0.0], [1.0, 1.0]]), False)) < 1e-15, (a, b)
+print("ok rcond where the 1-norm's column sum overflows: the estimate at unit scale, not 0 or NaN")
