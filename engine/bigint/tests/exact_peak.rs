@@ -96,7 +96,7 @@ fn measure(first: usize, n: usize) -> (u64, u64, usize) {
 
 #[test]
 fn bernoulli_table_within_its_bounds() {
-    for n in [2usize, 32, 40, 100, 255, 256, 258, 600, 1000, 1366, 2048, 2050, 3000] {
+    for n in [2usize, 32, 40, 100, 254, 256, 258, 600, 1000, 1366, 2048, 2050, 3000] {
         let (peak, kept, t) = measure(0, n);
         let (table, extra) = (table_bytes(t).unwrap(), make_extra_bytes(t).unwrap());
         println!("n {n}: peak {peak} bound {} kept {kept} table bound {table}", table + extra);
