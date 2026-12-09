@@ -1375,9 +1375,10 @@ async def test_output_kind_carried():
     h({"id": 1, "display": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True})
     h({"id": 1, "display": {"text/plain": "N"}, "metadata": ["not", "an", "object"]})
     h({"id": 1, "display": {"text/plain": "E"}, "metadata": {}})
+    h({"id": 1, "clear": True})  # (a kernel's clear_output: the page's clear event, as src/local-gateway.ts's)
     h({"id": 1, "done": True, "ms": 2})
     await settle()
-    ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display")]
+    ev = [{k: v for k, v in e.items() if k != "seq"} for e in events_of(gw, "r1") if e["type"] in ("stream", "display", "clear")]
     assert ev == [
         {"type": "stream", "name": "stderr", "text": "Traceback...\n", "exception": {"ename": "ValueError", "evalue": "bad"}, "mark": 3},
         {"type": "stream", "name": "stdout", "text": "2\n", "result": True, "mark": 4},
@@ -1391,6 +1392,7 @@ async def test_output_kind_carried():
         {"type": "display", "data": {"text/html": "<b>H</b>"}, "metadata": {"text/html": {"isolated": True}}, "result": True},
         {"type": "display", "data": {"text/plain": "N"}},
         {"type": "display", "data": {"text/plain": "E"}},
+        {"type": "clear"},
     ], ev
 
 

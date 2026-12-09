@@ -16,6 +16,8 @@ What it maps (Jupyter's iopub, for the run's own request only):
     display_data, update_display_data,
     execute_result                          -> {id, display: bundle, metadata?, result: true}   (the bundle at most
                                                child.DISPLAY_MAX; its metadata, if small, METADATA_MAX)
+    clear_output                            -> {id, clear: true}   (with wait, held until just before the run's
+                                               next output; none comes after it: the outputs stay, as Jupyter's)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
                                                evalue}, mark} (child.py's tag: the ename and evalue in the first
                                                piece, "" in the rest; the pieces as untagged ones), then
@@ -315,6 +317,7 @@ class JupyterKernel:
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
         error, ename = False, None
+        wait = False  # (a clear_output(wait=True) not yet sent: it goes just before the run's next output)
         while True:
             st = self._exited()
             if st is not None:
@@ -332,6 +335,16 @@ class JupyterKernel:
                 error, ename = True, c.get("ename") or "Exception"
             if rid is None:
                 continue
+            if t == "clear_output":
+                if c.get("wait"):
+                    wait = True
+                else:
+                    wait = False
+                    self.send({"id": rid, "clear": True})
+                continue
+            if wait and t in ("stream", "display_data", "update_display_data", "execute_result", "error"):
+                wait = False
+                self.send({"id": rid, "clear": True})
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):

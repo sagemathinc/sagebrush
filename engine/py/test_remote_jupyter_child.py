@@ -683,9 +683,50 @@ def check_take_jupyter():
         raise AssertionError("taken: %r" % bad)
 
 
+def check_clear_output():
+    """A kernel's clear_output reaches the page as {id, clear}; with wait, just before the run's next output, and
+    not at all when none follows (#6201, #6214).  Its iopub replayed by a stub (no kernel needed: run even when
+    skipped)."""
+    from sagebrush.remote.jupyter_child import JupyterKernel
+
+    def drain(*iopub):
+        class KC:
+            def __init__(self):
+                self.q = [{"parent_header": {"msg_id": "m"}, "msg_type": t, "content": c} for t, c in iopub]
+                self.q.append({"parent_header": {"msg_id": "m"}, "msg_type": "status", "content": {"execution_state": "idle"}})
+
+            def get_iopub_msg(self, timeout=None):
+                return self.q.pop(0)
+
+            def get_shell_msg(self, timeout=None):
+                return {"parent_header": {"msg_id": "m"}, "content": {"status": "ok"}}
+
+        sent = []
+        k = JupyterKernel.__new__(JupyterKernel)
+        k.kc, k.send, k.marks, k._exited = KC(), sent.append, 0, lambda: None
+        assert k._drain("m", "r1") == (False, None)
+        return [{x: v for x, v in m.items() if x != "id"} for m in sent]
+
+    before, after = ("display_data", {"data": {"text/plain": "'before'"}}), ("display_data", {"data": {"text/plain": "'after'"}})
+    # (Sage's display("before"); clear_output(wait=True); display("after"))
+    assert drain(before, ("clear_output", {"wait": True}), after) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"display": {"text/plain": "'after'"}}]
+    # (held through a second deferred clear, sent once, before printed text too)
+    assert drain(before, ("clear_output", {"wait": True}), ("clear_output", {"wait": True}), ("stream", {"name": "stdout", "text": "x\n"})) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"out": "x\n", "stream": "stdout"}]
+    # (nothing after it: the earlier output stays)
+    assert drain(before, ("clear_output", {"wait": True})) == [{"display": {"text/plain": "'before'"}}]
+    # (an immediate clear is sent at once)
+    assert drain(before, ("clear_output", {"wait": False}), after) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"display": {"text/plain": "'after'"}}]
+    assert drain(before, ("clear_output", {})) == [{"display": {"text/plain": "'before'"}}, {"clear": True}]
+
+
 if __name__ == "__main__":
     check_take_jupyter()
     print("ok take_jupyter")
+    check_clear_output()
+    print("ok clear_output")
     why = available()
     if why is not None:
         print("skipped: this Python can't start a python3 Jupyter kernel (%s)" % why)

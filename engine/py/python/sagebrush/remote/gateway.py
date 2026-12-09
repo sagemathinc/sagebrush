@@ -895,6 +895,8 @@ class Gateway:
                 return on_event({"type": "display", "data": m["display"],
                                  **({"metadata": m["metadata"]} if isinstance(m.get("metadata"), dict) and m["metadata"] else {}),
                                  **({"result": True} if m.get("result") is True else {})})
+            if m.get("clear") is True:
+                return on_event({"type": "clear"})
             if m.get("done"):
                 self.worker_runs.pop(wid, None)  # (resolved just below: not dropped)
                 ms = m.get("ms") if isinstance(m.get("ms"), (int, float)) and not isinstance(m.get("ms"), bool) else 0
