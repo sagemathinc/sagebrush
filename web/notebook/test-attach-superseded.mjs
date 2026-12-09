@@ -2,7 +2,8 @@
 // An attach overtaken by a later one (sagebrush#6278), in headless Chromium through the real notebook component
 // (createNotebook): a slow read (the CoCalc entry's project file read again on reconnect) that comes back after another
 // notebook was attached (File → New) or after a detach is never shown: the attach rejects (navWon), the later notebook
-// stays shown and keeps its store. An attach not overtaken shows its document as before.
+// stays shown and keeps its store; a journal's store so overtaken is let go (its writer lock), unless it is the store
+// attached again. An attach not overtaken shows its document as before.
 //   CHROME=google-chrome bun web/notebook/test-attach-superseded.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +19,7 @@ const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
 // (the page: stores whose read is released by the test, attached to one notebook in an overtaking order)
 const PAGE = `import { createNotebook } from "./all.js";
-const store = (name, code) => { let release; const s = { name, gate: new Promise((r) => (release = r)), release: () => release(),
+const store = (name, code) => { let release; const s = { name, gate: new Promise((r) => (release = r)), letRead: () => release(),
   async load() { await s.gate; return { name, mode: "python", cells: [{ id: name, code }] }; }, async save() {} }; return s; };
 const settle = () => new Promise((r) => setTimeout(r, 20));
 window.run = async () => {
@@ -29,22 +30,35 @@ window.run = async () => {
   const lab = store("lab", "Project cell"), untitled = store("untitled", "");
   const late = nb.attach(lab).then(() => "attached", (e) => (e?.navWon ? "navWon" : "error: " + e?.message));
   await settle();
-  nb.detach(); untitled.release(); await nb.attach(untitled);
+  nb.detach(); untitled.letRead(); await nb.attach(untitled);
   const before = codes();
-  lab.release();
+  lab.letRead();
   const lateResult = await late; await settle();
   const r1 = { before, after: codes(), late: lateResult, store: nb.store?.name ?? null, name: nb.meta?.name ?? null };
   // (2) a detach while a read is out: nothing shown when it comes back
   const slow = store("slow", "slow cell");
   const p2 = nb.attach(slow).then(() => "attached", (e) => (e?.navWon ? "navWon" : "error: " + e?.message));
-  await settle(); nb.detach(); slow.release();
+  await settle(); nb.detach(); slow.letRead();
   const r2 = { late: await p2, after: codes(), store: nb.store?.name ?? null };
   // (3) an attach not overtaken: shown, its store kept
-  const ok = store("ok", "x = 1"); ok.release();
+  const ok = store("ok", "x = 1"); ok.letRead();
   await nb.attach(ok);
   const r3 = { after: codes(), store: nb.store?.name ?? null };
+  // (4) two File → New's at once, their stores a journal's: the first, overtaken, is let go (its writer lock), the
+  //  second kept (review round 2)
+  const journal = (name) => Object.assign(store(name, ""), { journaled: true, releases: 0, release() { this.releases++; return Promise.resolve(); } });
+  const first = journal("first"), second = journal("second");
+  const p4 = nb.attach(first).then(() => "attached", (e) => (e?.navWon ? "navWon" : "error: " + e?.message));
+  await settle(); nb.detach(); second.letRead(); first.letRead();
+  await nb.attach(second);
+  const r4 = { late: await p4, first: first.releases, second: second.releases, store: nb.store?.name ?? null };
+  // (5) the same journal's store attached again while its first attach is out (a takeover's reload): not let go
+  const same = journal("same");
+  const p5 = nb.attach(same).then(() => "attached", (e) => (e?.navWon ? "navWon" : "error: " + e?.message));
+  await settle(); nb.detach(); const again = nb.attach(same); same.letRead();
+  const r5 = { late: await p5, again: await again.then(() => "attached"), releases: same.releases, store: nb.store?.name ?? null };
   nb.destroy(); root.remove();
-  return { r1, r2, r3 };
+  return { r1, r2, r3, r4, r5 };
 };
 window.ready = true;
 `;
@@ -83,6 +97,8 @@ try {
   check(r?.r1?.late === "navWon", "…and the overtaken attach rejects as superseded (navWon)", r?.r1?.late);
   check(r?.r2?.late === "navWon" && r?.r2?.store === null && !r?.r2?.after.includes("slow cell"), "a read overtaken by a detach: nothing shown, no store", r?.r2);
   check(J(r?.r3?.after) === J(["x = 1"]) && r?.r3?.store === "ok", "an attach not overtaken: shown, its store kept", r?.r3);
+  check(r?.r4?.late === "navWon" && r?.r4?.first === 1 && r?.r4?.second === 0 && r?.r4?.store === "second", "two File → New's at once (a journal's stores): the overtaken one's store let go (its writer lock), the one shown kept", r?.r4);
+  check(r?.r5?.late === "navWon" && r?.r5?.again === "attached" && r?.r5?.releases === 0 && r?.r5?.store === "same", "the same store attached again while its first attach is out: shown, never let go", r?.r5);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
