@@ -20,7 +20,7 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "4b69b825e0d9438161aee3c2e0761f04e9b0d384";
+const UPSTREAM = "b3fdb60084d583dd22e3ebd8ab9aaf55fc16a72b";
 const PINS = {
   "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "a74ea70c01581f2d0d5e3a09e98307d9ff6fcd96464d8a87888afc6a99314d50"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
