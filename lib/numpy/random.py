@@ -507,7 +507,7 @@ def _mvn_diagonal(cov, method):
         a = _lascl(anrm, scl, diag) if scl else diag
         s = [abs(x) for x in a]
         if n == 1:
-            sign[0] = _math.copysign(1.0, a[0])  # dbdsdc puts a 1x1's sign in U
+            sign[0] = -1.0 if a[0] < 0 else 1.0  # dbdsdc puts a 1x1's sign in U (a -0.0 gives +1)
         elif n <= 25:
             d = list(s)  # dbdsqr: each last minimum to the end, then an ascending selection sort
             for e in range(n - 1, 0, -1):

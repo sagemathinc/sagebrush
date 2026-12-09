@@ -209,6 +209,16 @@ def extreme_diagonal():
     return out
 
 
+def scalar_signed_zero():
+    # a 1x1 svd of -0.0 keeps a +0.0 draw (#4144 review round 2)
+    out = []
+    for mean, cov in (([-0.0], [[-0.0]]), ([0.0], [[-0.0]]), ([-0.0], [[0.0]])):
+        for method in ('svd', 'eigh'):
+            v = rng().multivariate_normal(mean, cov, method=method)[0]
+            out.append((repr(float(v)), math.copysign(1.0, v)))
+    return out
+
+
 CASES = [
     ("01-shared-bit-generator", shared),
     ("02-permuted-order", permuted_order),
@@ -240,6 +250,7 @@ CASES = [
     ("26-generator-keyword", lambda: np.random.Generator(bit_generator=np.random.PCG64(0)).random()),
     ("27-multivariate-tied-diagonal", tied_diagonal),
     ("28-multivariate-extreme-diagonal", extreme_diagonal),
+    ("29-multivariate-scalar-signed-zero", scalar_signed_zero),
 ]
 
 for name, f in CASES:
