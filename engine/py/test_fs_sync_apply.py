@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import stat
 import tempfile
+import time
 
 from sagebrush.fs_sync import apply as A
 from sagebrush.fs_sync import holding as H
@@ -21,6 +22,21 @@ from sagebrush.fs_sync import state as St
 from sagebrush.fs_sync import workspace as W
 
 NOW = 1_794_200_000                 # a fixed "now" (November 2026, UTC)
+
+
+class later:
+    """The scan's and read-back's clock (scan._now) `s` seconds ahead: files written now are read as if long after,
+    so their keys aren't racy and are recorded."""
+
+    def __init__(self, s=10):
+        self.s = s
+
+    def __enter__(self):
+        self.real = S._now
+        S._now = lambda: time.time_ns() + self.s * 10**9
+
+    def __exit__(self, *exc):
+        S._now = self.real
 RID = H.run_id_at(NOW)
 COMPUTER = "laptop"
 
@@ -192,7 +208,8 @@ def test_first_sync_both_ways():
     p = Pair({"a.txt": b"here", "same.txt": b"same", "n/m/deep.txt": b"deep"},
              {"b.txt": b"there", "same.txt": b"same", "x/y/z.txt": b"zz"})
     try:
-        r = p.sync()
+        with later():
+            r = p.sync()
         assert sorted(p.kinds()) == sorted([
             (P.UPLOAD, "a.txt", A.DONE, None), (P.DOWNLOAD, "b.txt", A.DONE, None),
             (P.UPLOAD, "n/m/deep.txt", A.DONE, None), (P.RECORD, "same.txt", A.DONE, None),
@@ -1042,7 +1059,8 @@ def test_snapshot_new_written_and_recorded():
     p = Pair({"a": b"a"})
     try:
         p.ws.put_doc("Notes.ipynb", b'{"cells": []}')
-        p.sync()
+        with later():
+            p.sync()
         assert p.kinds() == [(P.SNAPSHOT, "Notes.ipynb", A.DONE, None), (P.UPLOAD, "a", A.DONE, None)]
         assert p.read("Notes.ipynb") == b'{"cells": []}'
         fid = p.ws.files["Notes.ipynb"][0]
@@ -1339,9 +1357,42 @@ def test_row_key_only_for_bytes_read_back():
         assert p.kinds() == [(P.DOWNLOAD, "gone.txt", A.DONE, None)]          # (done: it can't be read back, no key)
         assert p.base.rows()["gone.txt"].ino == 0
         p.ws.put("s.txt", b"plain")                                 # (and an untouched download keeps its key)
-        p.sync(now=NOW + 120)
+        with later():
+            p.sync(now=NOW + 120)
         st = os.stat(p.path("s.txt"))
         assert p.base.rows()["s.txt"].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+    finally:
+        p.close()
+
+
+def test_racy_rows_have_no_key_and_are_refreshed():
+    # (the racy-clean rule, scan.racy) a file written or hashed within RACY_NS of its timestamps gets no key, so a
+    # same-tick, same-size edit after the read (its key unchanged on a filesystem with coarse timestamps) is still
+    # hashed and uploaded, never left out; a later run records the key once it is safe, and the run after it reads
+    # nothing
+    p = Pair({"up.txt": b"mine"}, {"down.txt": b"theirs"})
+    try:
+        p.sync()
+        rows = p.base.rows()
+        assert rows["up.txt"].key == rows["down.txt"].key == (0, 0, 0, 0, 0), rows
+        for name, new in (("up.txt", b"MINE"), ("down.txt", b"THEIRS")):
+            f = p.path(name)
+            st = os.stat(f)
+            with open(f, "r+b") as fh:
+                fh.write(new)
+            os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+        p.sync(now=NOW + 60)
+        assert sorted(p.kinds()) == [(P.UPLOAD, "down.txt", A.DONE, None), (P.UPLOAD, "up.txt", A.DONE, None)]
+        assert p.ws.files["up.txt"][1] == b"MINE" and p.ws.files["down.txt"][1] == b"THEIRS" and in_sync(p)
+        assert all(r.ino == 0 for r in p.base.rows().values())     # (uploaded at once: still racy)
+        with later():
+            p.sync(now=NOW + 90)                                    # (nothing to move: the keys refreshed)
+        assert p.kinds() == []
+        for name in ("up.txt", "down.txt"):
+            st = os.stat(p.path(name))
+            assert p.base.rows()[name].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+        p.plan()
+        assert p.scan.hashed == 0
     finally:
         p.close()
 

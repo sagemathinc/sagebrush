@@ -12,6 +12,12 @@ It returns the files (by NFC relative path) with their stat key, SHA-256 and on-
 and why. A file whose stat key equals the one in `known` (the base) keeps the known hash and isn't read: a planning
 shortcut only, never what allows a local file to be replaced or deleted (§2.2, §4.1).
 
+A stat key is only kept (recorded in the base) once it is safe to: a file whose mtime or ctime is within RACY_NS of the
+moment its bytes were read (`racy`) may still be edited within the same timestamp tick, keeping its key while its
+bytes change, and filesystems with coarse timestamps (ext4's ctime at the kernel's tick, FAT's 2 s, an NFS server's)
+make that tick long. Such a file's row has no key, so the next scan hashes it, and a later run records its key once its
+timestamps are old enough (apply's key refresh). Git's index has the same "racy clean" rule.
+
 Bounds (§4.5): past 200,000 entries visited or 100,000 files, the scan stops before planning (TooMany, exit 1). A
 path deeper than 64 folders or longer than 1,024 bytes is skipped and listed (§4.5's "a deeper or longer path is
 skipped and listed"; @sagebrush's ruling on #882), as is a file over 95 MiB (from its stat, never opened).
@@ -25,6 +31,7 @@ import os
 import re
 import stat
 import sys
+import time
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -38,6 +45,16 @@ MAX_IGNORE_BYTES = 2**20    # .sagebrushignore: larger stops the run
 MAX_IGNORE_LINES = 10_000   # and more lines than this
 WS_MAX_PATH, WS_MAX_DEPTH, WS_MAX_NAME = 1024, 32, 255      # a workspace path (UTF-16 units, names, units)
 HASH_CHUNK = 2**20
+RACY_NS = 2 * 10**9         # a key with a timestamp this close to its hash isn't kept (FAT's 2 s granularity)
+
+_now = time.time_ns         # (a seam for tests)
+
+
+def racy(mtime_ns, ctime_ns, t0):
+    """Whether a stat key with these timestamps, taken from a file whose bytes were read after `t0` (time_ns), may
+    belong to a later edit too: one within RACY_NS of t0 (or after it) may share its timestamps with an edit made in the
+    same tick, after the read."""
+    return max(mtime_ns, ctime_ns) >= t0 - RACY_NS
 
 #: ignored both ways and never deleted (§4.4); a `!` line in .sagebrushignore can't un-ignore these
 DEFAULT_IGNORES = (".git/", "node_modules/", "__pycache__/", ".DS_Store", "Thumbs.db", "desktop.ini", "*.swp", "*~",
@@ -86,10 +103,16 @@ class LocalFile:
     ino: int
     dev: int
     raw: str = None             # the relative path as spelled on disk (it may differ from its NFC key)
+    racy: bool = False          # its timestamps too close to its hash for its key to be recorded (`racy`)
 
     @property
     def key(self):
         return (self.size, self.mtime_ns, self.ctime_ns, self.ino, self.dev)
+
+    @property
+    def recorded_key(self):
+        """The key to record in the base: none (ino 0 matches no file) while it is racy."""
+        return (0, 0, 0, 0, 0) if self.racy else self.key
 
 
 @dataclass
@@ -409,6 +432,7 @@ def scan(root, workspace_path="/", known=None, limits=None):
                file_bytes=MAX_FILE_BYTES)
     lim.update(limits or {})
     known = known or {}
+    t0 = _now()                     # (before any file is read: see `racy`)
     out = ScanResult()
     visited = [0]
     top_names = []
@@ -525,7 +549,7 @@ def scan(root, workspace_path="/", known=None, limits=None):
                 out.skipped.append((rel, CHANGED if err.errno == errno.ESTALE else UNREADABLE))
                 return
             out.hashed += 1
-        out.files[rel] = LocalFile(sha, *key, raw=raw)
+        out.files[rel] = LocalFile(sha, *key, raw=raw, racy=racy(st.st_mtime_ns, st.st_ctime_ns, t0))
 
     root_fd = open_root(root)
     try:
