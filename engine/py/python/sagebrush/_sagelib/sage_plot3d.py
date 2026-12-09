@@ -637,11 +637,9 @@ class Graphics3d:
             # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too,
             # with the options only the picture reads (a mesh's edge_color, a line's svg=False), which the scene lacks)
             key = _page_key(self._options)
-            svg_only = [[i, k, p.options[k]] for i, p in enumerate(self._primitives)
-                        for k in (("edge_color",) if isinstance(p, Mesh) else ("svg",) if isinstance(p, Lines) else ())
-                        if p.options.get(k) is not None]
+            svg_only = _svg_only_key(self._primitives)
             if svg_only:
-                key += ";" + _page_key({"svg_only": svg_only})
+                key += ";svg_only:" + svg_only
             out = jupyter_bundle(scene, picture, title, page, key)
             out["text/plain"] = repr(self)
             return out
@@ -794,6 +792,30 @@ def _page_key(options):
         except Exception:
             return type(v).__name__
     return canon(options, frozenset(), 0)
+
+
+def _svg_only_key(primitives):
+    """What the SVG picture reads of the primitives and the scene lacks, as
+    _render_svg resolves it now: each edged mesh's edge color (its hex, so a
+    color object whose rgb() changed gives another key) and each line left
+    out of the picture, by the primitive's index, every one of them; "" when
+    there is none.
+
+    EXAMPLES::
+
+        sage: from sage_plot3d import _svg_only_key, Mesh  # sagebrush only
+        sage: _svg_only_key([Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)], edge_color=(0, 0, 1))])  # sagebrush only
+        '0:#00f'
+    """
+    out = []
+    for i, p in enumerate(primitives):
+        if isinstance(p, Mesh):
+            edge = p.options.get("edge_color")
+            if edge:
+                out.append("%d:%s" % (i, _hex3(_rgb(edge))))
+        elif isinstance(p, Lines) and p.options.get("svg") is False:
+            out.append("%d:hidden" % i)
+    return ",".join(out)
 
 
 def jupyter_bundle(scene_json, svg, title, page, key=""):
