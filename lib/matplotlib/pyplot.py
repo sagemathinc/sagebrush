@@ -1394,7 +1394,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         else given(edgecolors)
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
-        sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)
+        sz = None if s is None or not hasattr(s, "__len__") or getattr(s, "ndim", 1) == 0 or len(s) != len(vals0) \
+            else list(s)
         dropped = np.array([not plotnonfinite and not (math.isfinite(float(x)) and math.isfinite(float(y)))
                             for x, y in xy] +
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
@@ -2229,6 +2230,20 @@ class Axes:
         n = len(xs)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
+        if s is not None and not isinstance(s, (int, float)):
+            # (the sizes as matplotlib checks them, before anything is drawn: numbers, one per point or a single one (a
+            # one-item list, a 0-d array), which is every point's)
+            raw = s.tolist() if hasattr(s, "tolist") else s
+            # (any sequence of numbers (a deque, a UserList), as numpy's asarray takes it; a string is one value)
+            raw = [raw] if isinstance(raw, (str, bytes)) or not hasattr(raw, "__iter__") else list(raw)
+            if not isinstance(s, (list, tuple, str, bytes)) and not hasattr(s, "tolist"):
+                given_s = raw  # (its items, as numpy's asarray reads them, for get_sizes)
+            if len(raw) not in (1, n) or any(isinstance(v, (str, bytes)) for v in raw):
+                raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
+            if len(raw) == 1 and not isinstance(raw[0], (list, tuple)):
+                # (broadcast to each point, so a size not finite still leaves its points out of the limits and the
+                # norm, as matplotlib's masked offsets)
+                s = [float(raw[0])] * n
         if marker is None:
             marker = rcParams["scatter.marker"]
         if edgecolors is not None and _unfilled(marker):
@@ -2315,10 +2330,15 @@ class Axes:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
+        # (a negative size is kept as given (get_sizes) but its point not drawn: its radius NaN, as numpy's sqrt
+        # gives matplotlib)
+        def rad(v):
+            v = float(v)
+            return math.sqrt(v) * PT / 2 if v >= 0 else math.nan
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
-            sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
-        r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+            sizes = [rad(v) for v in _list(s)]
+        r = rad(36 if s is None or sizes is not None else s)
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))

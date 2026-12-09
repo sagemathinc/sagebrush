@@ -817,6 +817,9 @@ class Points(Primitive):
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None):
     # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
     ew = 0.8 if ew is None else abs(ew)
+    if sizes is None and r != r:
+        # (a size not a number, or negative: no point drawn, as matplotlib's)
+        return ""
     out = []
     many = isinstance(color, list)
     plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
@@ -872,6 +875,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None)
             if p is None:
                 continue
             rr = sizes[i] if sizes is not None else r
+            if rr != rr:  # (its size not a number, or negative: not drawn)
+                continue
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
