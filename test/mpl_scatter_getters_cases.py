@@ -282,3 +282,30 @@ fig.canvas.draw()
 print("colormap own call masked kept", rows(fw.get_facecolors()[1:3]), rows(fw.get_edgecolors()[1:3]),
       rows(nn.get_facecolors()[:1]), rows(nn.get_edgecolors()[:1]), rows(big.get_facecolors()[1:]),
       rows(big.get_edgecolors()[1:]))
+# a colormap forwarding a slice or a copy (the mask kept in matplotlib): the "bad" color; a LogNorm subclass's own call
+# returning NaN for a finite value: NaN, unmasked (red here)
+
+
+class ForwardSlice(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X[:], alpha=alpha, bytes=bytes)
+
+
+class ForwardCopy(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X.copy(), alpha=alpha, bytes=bytes)
+
+
+class LogNanBelow2(LogNorm):
+    def __call__(self, X, clip=None):
+        return np.where(np.asarray(X) < 2, np.nan, super().__call__(X, clip=clip))
+
+
+fig, ax = plt.subplots()
+fs = ax.scatter(range(5), range(5), c=[1, 0, -2, 10, 100], norm=LogNorm(1, 100), cmap=ForwardSlice(["black", "white"]))
+fc = ax.scatter(range(5), range(5), c=[1, 0, -2, 10, 100], norm=LogNorm(1, 100), cmap=ForwardCopy(["black", "white"]))
+ls = ax.scatter(range(3), range(3), c=[1, 10, 100], norm=LogNanBelow2(1, 100), cmap=ValueGray(["k"]))
+fig.canvas.draw()
+print("colormap own call masked forwarded", rows(fs.get_facecolors()[1:3]), rows(fs.get_edgecolors()[1:3]),
+      rows(fc.get_facecolors()[1:3]), rows(fc.get_edgecolors()[1:3]), rows(ls.get_facecolors()[:1]),
+      rows(ls.get_edgecolors()[:1]))
