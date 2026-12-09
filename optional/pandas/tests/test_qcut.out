@@ -179,6 +179,12 @@ Interval(-0.001, 8.0, closed='right')
 (np.float64(-0.001), np.float64(8.0), 'right', np.float64(3.9995), np.float64(8.001), False, True, True, False)
 == interval-contains
 (False, True, True, False)
+== interval-contains-bool
+(True, False, True, False, True)
+== interval-contains-interval
+[True, False, True, False, True, True, True, True, True, False, False, False, False, True, True]
+== interval-contains-str
+!! TypeError: '<' not supported between instances of 'int' and 'str'
 == interval-eq
 True
 == interval-hash

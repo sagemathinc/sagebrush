@@ -80,6 +80,18 @@ case("interval", lambda: pd.qcut(data, 4)[0])
 case("interval-str", lambda: str(pd.qcut(data, 4)[0]))
 case("interval-fields", lambda: (lambda i: (i.left, i.right, i.closed, i.mid, i.length, i.closed_left, i.closed_right, i.open_left, i.open_right))(pd.qcut(data, 4)[1]))
 case("interval-contains", lambda: (lambda i: (8.0 in i, 16 in i, 12 in i, 17 in i))(pd.qcut(data, 4)[3]))
+# (bools as the numbers 0 and 1; an interval inside another, its ends' closedness counting; a non-number refused)
+case("interval-contains-bool", lambda: (True in pd.Interval(0, 2), False in pd.Interval(0, 2), np.True_ in pd.Interval(0, 2),
+                                        True in pd.Interval(1, 2), np.False_ in pd.Interval(0, 2, closed="both")))
+case("interval-contains-interval", lambda: [k in i for k, i in [
+    (pd.Interval(1, 2), pd.Interval(0, 3)), (pd.Interval(0, 1, closed="both"), pd.Interval(0, 3)),
+    (pd.Interval(0, 1, closed="neither"), pd.Interval(0, 3)), (pd.Interval(0, 3, closed="left"), pd.Interval(0, 3)),
+    (pd.Interval(0, 3), pd.Interval(0, 3)), (pd.Interval(0, 3, closed="both"), pd.Interval(0, 3, closed="both")),
+    (pd.Interval(0, 3, closed="neither"), pd.Interval(0, 3, closed="neither")), (pd.Interval(1, 1), pd.Interval(1, 2)),
+    (pd.Interval(0, 0, closed="neither"), pd.Interval(0, 3)), (pd.Interval(1, 1, closed="neither"), pd.Interval(5, 6)),
+    (pd.Interval(-1, 1), pd.Interval(0, 3)), (pd.Interval(0, 4), pd.Interval(0, 3)), (pd.Interval(5, 6), pd.Interval(0, 3)),
+    (pd.Interval(0.5, 1.5), pd.Interval(0, 3)), (pd.Interval(1, 2), pd.Interval(0, 3, closed="neither"))]])
+case("interval-contains-str", lambda: "a" in pd.Interval(0, 2))
 case("interval-eq", lambda: pd.qcut(data, 4)[3] == pd.Interval(8.0, 16.0))
 case("interval-hash", lambda: hash(pd.qcut(data, 4)[3]) == hash(pd.Interval(8.0, 16.0, closed="right")))
 case("interval-new", lambda: pd.Interval(0, 5, closed="both"))

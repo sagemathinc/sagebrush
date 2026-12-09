@@ -92,8 +92,15 @@ class Interval(object):
         return self._pd_left == self._pd_right and self._pd_closed != "both"
 
     def __contains__(self, key):
-        if isinstance(key, Interval) or not _number(key):
-            raise TypeError("__contains__ not defined for two intervals")
+        if isinstance(key, Interval):
+            # (an interval inside another: each end inside, where an end shared with this one is inside only if
+            # this interval is closed there or the key is open there, as pandas 3.1 tests it)
+            lo = self._pd_left < key._pd_left or (self._pd_left == key._pd_left
+                                                   and (self.closed_left or key.open_left))
+            hi = key._pd_right < self._pd_right or (key._pd_right == self._pd_right
+                                                     and (self.closed_right or key.open_right))
+            return bool(lo and hi)
+        # (a number, a bool as 0 or 1; anything else raises the comparison's TypeError, as in pandas)
         lo = self._pd_left <= key if self.closed_left else self._pd_left < key
         hi = key <= self._pd_right if self.closed_right else key < self._pd_right
         return bool(lo and hi)
