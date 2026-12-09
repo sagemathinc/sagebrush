@@ -99,7 +99,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   // (no new train either once a lane failed: Codex #1)
   const stop = () => failed != null || deployWaiting(dirname(a.out), now);
   // (a failure looking at the trains is logged, never the end of the PRs' pass)
-  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: stop }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: stop, beforeTrain: async () => { if (!active.size) return false; await Promise.allSettled([...active]); return true; } }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
   const room = async () => {
     if (active.size >= lanes) return false;
     if (active.size === 0 || !budget) return true;
@@ -128,10 +128,20 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
       if (failed || (i > 0 && waiting())) break;
       if (trains && i > 0) await trainsLook(readDone(a));
       if (failed || (i > 0 && waiting())) break;
+      // (the head re-read, then the lane's budget read again; if the budget made it wait for a run to end, the head is
+      //  re-read once more, so neither is stale when it starts (Codex on #6431 and on #6537))
       let now = null;
-      try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
-      // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
-      if (failed) break;
+      for (;;) {
+        now = null;
+        try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
+        // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
+        if (failed) break;
+        if (!active.size || (await room())) break;
+        await slot();
+        if (failed || waiting()) break;
+      }
+      // (a lane that failed during the budget read: nothing new starts (Codex on #6537))
+      if (failed || waiting()) break;
       if (!eligible(now) || now.head.sha !== p.head.sha) {
         log(`PR ${p.number}: changed since this pass listed it: skipped`);
         continue;
@@ -172,7 +182,7 @@ const asks = [];
 export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
 // (a branch never asked about is a moment ahead of one asked when it was first seen)
 const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
-export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now, waiting = () => false }) {
+export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now, waiting = () => false, beforeTrain = null }) {
   const listed = await trains();
   // (branches gone since are forgotten)
   for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
@@ -197,7 +207,30 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
     }
     unguarded.delete(t.id);
     // (a deploy waiting: no train starts, as no PR does)
-    if (waiting()) { log("service: a deploy of master is waiting: no new train until it's done"); break; }
+    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+    // (with lanes, a train runs alone: the PR runs in flight end first, and none starts while it runs, so it never holds
+    //  a lane's shared steps while that lane's budget runs (Codex on #6431))
+    // (beforeTrain answers true only when it waited for runs in flight: with none, the first answer is fresh and the
+    //  rules API isn't asked twice (Codex's final round on #6537))
+    if (beforeTrain && (await beforeTrain()) === true) {
+      if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+      // (the guard asked again after the wait: a rule removed meanwhile means the train isn't run (Codex on #6537)); the
+      //  second ask counts against the same hourly budget, and over it the train waits for a later look, unmarked
+      while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
+      if (asks.length >= RULES_PER_HOUR) {
+        log(`train ${t.id}: the rules API's hourly budget is spent: looked at later`);
+        continue;
+      }
+      asks.push(now());
+      let still = false;
+      try { still = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
+      if (!still) {
+        unguarded.set(t.id, now());
+        log(`train ${t.id}: no active rule restricts who can create and update train/${t.id}: not run`);
+        continue;
+      }
+    }
+    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
     await measureTrain(t);
   }
 }

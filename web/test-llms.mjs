@@ -38,6 +38,8 @@ function served(path) {
   const p = decodeURIComponent(path.replace(/[?#].*$/, ""));
   // the atlas's pages are rendered by the site's Worker (web/site/src/index.ts)
   if (p === "/atlas" || p.startsWith("/atlas/")) return existsSync(join(pub, "atlas", "llms.txt"));
+  // (and so are the deploys' changes, /changes and /changes.json, from the site's /deploys.json: web/changes.ts handleChanges)
+  if (p === "/changes" || p === "/changes/" || p === "/changes.json") return existsSync(join(here, "changes.ts"));
   if (p === "" || p === "/") return existsSync(join(pub, "index.html"));
   if (p.endsWith("/")) return existsSync(join(pub, p, "index.html"));
   // (an article's page, and a docs topic's, is served at its name without .html, as they are linked: web/build-articles.ts's
