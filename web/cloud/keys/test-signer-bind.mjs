@@ -278,10 +278,11 @@ try {
     const Q = await openAllow();
     const before = chainPosts();
     S.account = "acct-test-2";
+    await Q.ev(`(() => { if (!window.__signCount) { const o = SubtleCrypto.prototype.sign; window.__signs = 0; SubtleCrypto.prototype.sign = function (...a) { window.__signs++; return o.apply(this, a); }; window.__signCount = true; } window.__signs = 0; return true; })()`);
     await Q.click("Allow");
     await W.until(`heard.some((m) => m.type === "sagebrush.bind.refused")`);
     const r = (await W.ev(`heard`)).find((m) => m.type === "sagebrush.bind.refused");
-    ok(chainPosts() === before && r?.reason === "failed" && /no longer signed in/.test(await Q.ev(`document.getElementById("status").textContent`)), "B-17/#6802: another account at the Allow click: nothing signed or sent; the site hears refused", { r });
+    ok(chainPosts() === before && (await Q.ev(`window.__signs`)) === 0 && r?.reason === "failed" && /no longer signed in/.test(await Q.ev(`document.getElementById("status").textContent`)), "B-17/#6802: another account at the Allow click: nothing signed (no signing call) or sent; the site hears refused", { r });
     S.account = undefined;
   }
   // ---- "Don't allow": refused, nothing sent

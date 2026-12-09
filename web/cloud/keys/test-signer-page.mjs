@@ -44,7 +44,7 @@ const S = {
   // (the service's own rule, before it compares a genesis: an entry's auth_time_ms is exactly the session's reauth_ms)
   strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined,
   // (the cookie switched to another account (account), whose own fleet's chain (otherChain) the chain read then serves)
-  account: undefined, otherChain: [], switchAfterPost: undefined,
+  account: undefined, otherChain: [], lookupDelay: 0, approveFailBefore: false, dupAnswers: [], switchAfterPost: undefined,
 };
 async function fakeHost() {
   const k = await core.keyFromSeed(core.random(32));
@@ -94,7 +94,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
       // (the sign-in ran out between the page's check and the POST: refused, nothing applied)
       if (S.mode === "stale-once" && !S.failed) { S.failed = true; return json(403, { error: "stale_auth" }); }
       // (an identical genesis again: the server's answer, applied)
-      if (S.chain.length && S.chain[0] === td.decode(body)) return S.dup409 ? json(409, { error: "chain_fork" }) : json(200, { seq: 0 });
+      if (S.chain.length && S.chain[0] === td.decode(body)) { S.dupAnswers.push(S.dup409 ? 409 : 200); return S.dup409 ? json(409, { error: "chain_fork" }) : json(200, { seq: 0 }); }
       const env = core.parseCanonical(body);
       const fleet = env?.body?.fleet;
       try {
@@ -117,6 +117,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     }
     case "/api/fleet/v1/pairings/lookup": {
       const code = String(JSON.parse(td.decode(body)).code ?? "").toLowerCase().replace(/[\s-]/g, "");
+      if (S.lookupDelay) await sleep(S.lookupDelay);
       if (code !== S.code || !S.host || S.paired.has(S.host.pairing)) return json(404, { error: "not_found" });
       const h = S.host;
       return json(200, { pairing: h.pairing, host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: S.tamper ? core.b64(core.random(32)) : h.fingerprint, name: h.name, expires_at_ms: S.expired ? Date.now() - 1000 : Date.now() + 15 * 60_000 });
@@ -125,6 +126,8 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
       if (!expectOk()) return json(409, { error: "session_changed" });
       const b = JSON.parse(td.decode(body)), h = S.host, now = Date.now();
       if (S.paired.has(b.pairing)) return json(404, { error: "not_found" });
+      // (no answer, and nothing applied: the service failed before the approval)
+      if (S.approveFailBefore) return json(503, {});
       const subject = { host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: h.fingerprint, name: h.name };
       try {
         const a = await core.verifyApproval(core.enc(b.approval), { aud: AUD, fleet: S.fleet, chain: S.state, now, expect: { kind: "host-pair", subject, requester: { pairing: h.pairing } }, current: null, used: (id) => S.approvals.some((x) => x.approval === id) });
@@ -285,9 +288,10 @@ try {
     await showNew();
     S.account = "acct-test-2";
     const n = approveCount();
+    await P.ev(`(() => { if (!window.__signCount) { const o = SubtleCrypto.prototype.sign; window.__signs = 0; SubtleCrypto.prototype.sign = function (...a) { window.__signs++; return o.apply(this, a); }; window.__signCount = true; } window.__signs = 0; return true; })()`);
     await P.click("Approve this machine");
     await P.until(`/no longer signed in/.test(document.getElementById("status").textContent)`, 15000);
-    ok(approveCount() === n, "P-33/#6802: another account at the Approve click: nothing signed or sent", await P.status());
+    ok(approveCount() === n && (await P.ev(`window.__signs`)) === 0, "P-33/#6802: another account at the Approve click: nothing signed (no signing call) or sent", await P.status());
     S.account = undefined;
   }
   // ---- #7: the approval went through but its answer was lost: unconfirmed, then a retry's 404 is said as likely done
@@ -303,7 +307,7 @@ try {
     ok(/Look at the machine/.test(first) && !/^Not approved/.test(await P.status()), "P-21/#7: an approval whose answer was lost: Not confirmed, look at the machine; the retry's not found says it most likely went through", { first, then: await P.status() });
     // (#6851: a lookup of another code that finds nothing is just "no machine waiting"; the same code, most likely done)
     await P.ev(`(document.getElementById("status").textContent = "", true)`);
-    await type("zzzz-9999"); await P.click("Find the machine");
+    await type("wxyz-2345"); await P.click("Find the machine");
     await P.until(`document.getElementById("status").textContent !== ""`);
     const other = await P.status();
     await P.ev(`(document.getElementById("status").textContent = "", true)`);
@@ -311,6 +315,52 @@ try {
     await P.until(`document.getElementById("status").textContent !== ""`);
     const same = await P.status();
     ok(/No machine is waiting/.test(other) && /most likely went through/.test(same), "P-21/#6851: after an unconfirmed approval, a lookup of another code says no machine is waiting; the same code (any case, spacing) says it most likely went through", { other, same });
+    // (the Codex review, #1: the code is the one sent, even if the field is edited while the lookup runs; both directions)
+    {
+      const A = "abcd2345", B = "wxyz2345";
+      S.host = await fakeHost(); S.code = A; S.lookupDelay = 600;
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(A); await P.click("Find the machine"); await type(B);
+      await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+      S.lookupDelay = 0; S.approveLost = true;
+      await P.click("Approve this machine");
+      await P.until(`/^Not confirmed/.test(document.getElementById("status").textContent)`, 15000);
+      S.approveLost = false;
+      const look = async (c, delayEdit) => {
+        await P.ev(`(document.getElementById("status").textContent = "", true)`);
+        S.lookupDelay = delayEdit ? 600 : 0;
+        await type(c); await P.click("Find the machine"); if (delayEdit) await type(delayEdit);
+        await P.until(`document.getElementById("status").textContent !== ""`, 15000);
+        S.lookupDelay = 0;
+        return P.status();
+      };
+      const forA = await look(A), forB = await look(B), bThenA = await look(B, A);
+      ok(/most likely went through/.test(forA) && /No machine is waiting/.test(forB) && /No machine is waiting/.test(bThenA), "P-34/Codex #1: the code edited while the lookup ran: the approval is A's (the code sent); B, even with A typed while it ran, is just not waiting", { forA, forB, bThenA });
+    }
+    // (#2: an attempt that never applied (503 before it), the same pairing then approved under a new code: no code stays
+    // "unconfirmed")
+    {
+      const A = "cdef4567", B = "defg5672"; // (codes of its own: P-34 left its code A unconfirmed, rightly)
+      S.host = await fakeHost(); S.code = A;
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(A); await P.click("Find the machine");
+      await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+      S.approveFailBefore = true;
+      await P.click("Approve this machine");
+      await P.until(`/^Not confirmed/.test(document.getElementById("status").textContent)`, 15000);
+      S.approveFailBefore = false; S.code = B; // (the same pairing, its code rotated)
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(B); await P.click("Find the machine");
+      await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+      await P.click("Approve this machine");
+      await P.until(`/^Approved/.test(document.getElementById("status").textContent)`, 15000);
+      await P.ev(`(document.getElementById("status").textContent = "", true)`);
+      await type(A); await P.click("Find the machine");
+      await P.until(`document.getElementById("status").textContent !== ""`, 15000);
+      const after = await P.status();
+      S.code = "abcd2345";
+      ok(/No machine is waiting/.test(after), "P-35/Codex #2: a pairing approved (200) after an unconfirmed attempt under another code: that code's lookup is just not waiting", after);
+    }
   }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;
@@ -358,18 +408,19 @@ try {
   // ---- #6851: the service's own answer to an identical genesis (same session, same sign-in) is 200: the answer to the
   // first send lost and the chain unreadable, "Try again" resends the same entry, and the 200 alone is taken as created
   {
-    fresh("lost-once"); S.strictAuth = true; S.chainReadFail = 1;
+    fresh("lost-once"); S.strictAuth = true; S.chainReadFail = 2; S.dupAnswers = [];
     const Q = await page();
     await Q.go(`${site}/fleet/`); await Q.wipe();
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
     await Q.click("Create my fleet");
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    // (the chain still unreadable on the retry (one read left failing): only the 200 itself can show it was created)
     const posts = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain");
     await Q.click("Try again");
     await Q.until(`!!document.querySelector(".recovery")`);
     const after = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain");
     const k = await kept(Q);
-    ok(after.length === posts.length + 1 && after[after.length - 1].body === posts[posts.length - 1].body && S.chain.length === 1 && k.keys === 1, "P-31/#6851: an identical genesis resent under the same sign-in: the service's 200, the code shown, the key kept", { k });
+    ok(after.length === posts.length + 1 && after[after.length - 1].body === posts[posts.length - 1].body && JSON.stringify(S.dupAnswers) === "[200]" && S.chainReadFail === 1 && S.chain.length === 1 && k.keys === 1, "P-31/#6851: an identical genesis resent under the same sign-in: the service's 200, the code shown, the key kept", { k });
   }
   // ---- #6802: signed in with another account between the screen and the click: Create sends and keeps nothing
   {

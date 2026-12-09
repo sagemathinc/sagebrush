@@ -293,10 +293,12 @@ function showRecovery(code: string) {
 
 /** Pairings this page approved without hearing back: a later "not found" for one most likely means it went through. */
 const unconfirmed = new Set<string>();
-/** The codes of those pairings (as typed, normalized: case, spaces and dashes ignored), so only a lookup of the same
- * code that finds nothing waiting is said to have most likely gone through; any other code's "not found" is just that
- * (#6851). */
-const unconfirmedCodes = new Set<string>();
+/** The codes looked up for each of those pairings (normalized: case, spaces and dashes ignored), so that only a lookup
+ * of one of them that finds nothing waiting is said to have most likely gone through; any other code's "not found" is
+ * just that (#6851). A pairing confirmed approved (200) drops all its codes: none of its earlier attempts stays
+ * "unconfirmed" (the Codex review, #2). */
+const unconfirmedCodes = new Map<string, Set<string>>();
+const isUnconfirmedCode = (code: string) => [...unconfirmedCodes.values()].some((codes) => codes.has(code));
 const normCode = (code: string) => code.toLowerCase().replace(/[\s-]/g, "");
 const UNCONFIRMED = "Not confirmed: Sagebrush didn't answer. Look at the machine: if it says it's paired, you're done. Otherwise, approve again.";
 const PROBABLY_DONE = "That pairing is no longer waiting: the approval you sent most likely went through. Look at the machine: it says whether it's paired.";
@@ -323,10 +325,12 @@ function approveScreen(s: Session, f: Fleet) {
     while (found.firstChild) found.firstChild.remove();
     try {
       // (the code in the POST body only, never in a URL)
-      const r = await fetch("/api/fleet/v1/pairings/lookup", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: input.value }) });
-      if (r.status === 404) { say(unconfirmedCodes.has(normCode(input.value)) ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine."); return; }
+      // (the code as sent, read once before the lookup: the field may be edited while it runs (the Codex review, #1))
+      const typed = input.value, code = normCode(typed);
+      const r = await fetch("/api/fleet/v1/pairings/lookup", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: typed }) });
+      if (r.status === 404) { say(isUnconfirmedCode(code) ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine."); return; }
       if (!r.ok) { say(`The lookup failed (${r.status}).`); return; }
-      await showHost(s, f, (await r.json()) as PairLookup, found, normCode(input.value));
+      await showHost(s, f, (await r.json()) as PairLookup, found, code);
     } catch (e) {
       say(`The lookup failed: ${msg(e)}`);
     } finally { find.disabled = false; }
@@ -360,9 +364,9 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
       const td = new TextDecoder();
       let r: { status: number; error: string | null };
       try { r = await post("/api/fleet/v1/pairings/approve", s, JSON.stringify({ pairing: lookup.pairing, approval: td.decode(a.approval), cert: td.decode(a.cert) })); } catch { r = { status: 0, error: null }; }
-      if (r.status === 200) { unconfirmed.delete(lookup.pairing); unconfirmedCodes.delete(code); say(`Approved: ${a.name} is now one of your machines.`); return; }
+      if (r.status === 200) { unconfirmed.delete(lookup.pairing); unconfirmedCodes.delete(lookup.pairing); say(`Approved: ${a.name} is now one of your machines.`); return; }
       // (no answer: the server may have paired it (the Codex review, #7); the machine's own screen says)
-      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); unconfirmedCodes.add(code); say(UNCONFIRMED); ok.disabled = false; return; }
+      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); (unconfirmedCodes.get(lookup.pairing) ?? unconfirmedCodes.set(lookup.pairing, new Set()).get(lookup.pairing)!).add(code); say(UNCONFIRMED); ok.disabled = false; return; }
       if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); return; }
       say(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false;
     } catch (e) {
