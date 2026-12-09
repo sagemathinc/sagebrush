@@ -81,8 +81,18 @@ test("a legend title's size, as matplotlib's (#3965): set_title(prop={'size': ..
     "[] 10.0\n[('title_fontsize', 14)] 14.0\n[('title_fontsize', 'small')] 8.33\n" +
     "[('title_fontproperties', {'size': 20})] 20.0\n[('title_fontproperties', {})] 10.0\n" +
     "ValueError title_fontsize and title_fontproperties can't be specified at the same time. Only use one of them. \n" +
-    // (font properties other than the size refused, the title left as it was)
+    // (font properties other than the size refused; set_title's text set first, as matplotlib's)
     "NotImplementedError a legend title's font properties weight are not in Sagebrush yet\n" +
     "NotImplementedError a legend title's font properties weight are not in Sagebrush yet\n" +
-    "N3\n16.0 7.0\n");
+    "x\n16.0 7.0\n");
+});
+
+test("rcParams['legend.title_fontsize'] as matplotlib's validator keeps it (a name in any case, 'None', a bad value refused at assignment), set by a style without a warning; a title size that can't be drawn keeps the legend; a refused set_title prop leaves the new title (#6940 review)", () => {
+  const out = run("import io, warnings\nimport matplotlib.pyplot as plt\nfig, ax = plt.subplots(); ax.plot([0, 1], label='a')\nfor v in ('LARGE', 'None', None, 14):\n    plt.rcParams['legend.title_fontsize'] = v\n    print(repr(plt.rcParams['legend.title_fontsize']), ax.legend(title='T').get_title().get_fontsize())\ntry: plt.rcParams['legend.title_fontsize'] = 'bad'\nexcept Exception as e: print(type(e).__name__, e)\nprint(repr(plt.rcParams['legend.title_fontsize']))\nfor v in (float('inf'), float('nan'), 1e304):\n    plt.rcParams['legend.title_fontsize'] = v\n    for t in (None, 'T'):\n        ax.legend(title=t); b = io.StringIO(); fig.savefig(b, format='svg'); s = b.getvalue()\n        print(v, t, 'sb-legend' in s, '>a</text>' in s)\nplt.rcParams['legend.title_fontsize'] = None\nwith warnings.catch_warnings():\n    warnings.simplefilter('error'); plt.style.use({'legend.title_fontsize': 20})\nprint(ax.legend(title='T').get_title().get_fontsize())\nleg = ax.legend(title='Before'); leg.set_title('Before', prop={'size': 13})\ntry: leg.set_title('After', prop={'size': 'bad'})\nexcept ValueError: print('ValueError')\nprint(leg.get_title().get_text(), leg.get_title().get_fontsize())");
+  assert.equal(out,
+    "'large' 12.0\nNone 10.0\nNone 10.0\n14.0 14.0\n" +
+    "ValueError Key legend.title_fontsize: bad is not a valid font size. Valid font sizes are xx-small, x-small, small, medium, large, x-large, xx-large, smaller, larger.\n" +
+    "14.0\n" +
+    "inf None True True\ninf T True True\nnan None True True\nnan T True True\n1e+304 None True True\n1e+304 T True True\n" +
+    "20.0\nValueError\nAfter 13.0\n");
 });

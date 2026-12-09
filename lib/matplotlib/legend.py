@@ -68,10 +68,10 @@ class Legend:
         """Set the title ('' or None for none); prop, a dict of its font
         properties ({'size': ...}: points or a named size; a prop without one
         the default size, as matplotlib's FontProperties)."""
-        size = _title_size(prop, None) if prop is not None else None
+        # (the title set before prop is read: a prop refused leaves the new title at the size it had, as matplotlib's)
         self._title = None if title is None or title == "" else str(title)
-        if size is not None:
-            self._title_text._size = size
+        if prop is not None:
+            self._title_text._size = _title_size(prop, None)
 
     def get_visible(self):
         return self._visible

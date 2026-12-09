@@ -3189,7 +3189,7 @@ class Panel:
         # (the title at its own size, legend(title_fontsize=...): 11 and its line 18 at 10 points, as the entries)
         kt = float(o.get("legend_title_fontsize") or 10) / 10
         if not math.isfinite(kt * 1e6):
-            return ""
+            title = None  # (a title size that isn't finite, or so large its geometry overflows: the entries without it)
         th = 18 * kt if title else 0  # (a title's line above the entries)
         # (the entries scaled by their font size, legend(fontsize=...): their text, rows, swatches and gaps, as
         # matplotlib's legend measures them in its font size; the title at its own)
