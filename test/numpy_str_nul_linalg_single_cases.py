@@ -205,7 +205,17 @@ for n_ in (1.5, 2.0, np.float64(2), np.float32(-1), "2", None, True, False, np.i
 class _NoIndex: pass
 for n_ in (np.float32(2), np.float64(2), np.str_("2"), np.complex64(2), np.bool_(True), 2.0, "2", _NoIndex()):
     try: L.matrix_power(np.eye(2), n_)
-    except TypeError as e: print(f"matrix_power n={type(n_).__name__} cause | {type(e.__cause__).__name__} {e.__cause__}")
+    except TypeError as e: print(f"matrix_power n={type(n_).__name__} cause | {type(e.__cause__).__name__} {e.__cause__} | context is cause: {e.__context__ is e.__cause__}")
+# (only NumPy's own scalar types: not its other classes, a subclass claiming its module, or a class whose metaclass refuses __module__)
+class _F32Sub(np.float32): __module__ = "numpy"
+class _RefusesModule(type):
+    @property
+    def __module__(cls): raise RuntimeError("module lookup")
+class _WithMetaclass(metaclass=_RefusesModule): pass
+for lab, n_ in (("poly1d", lambda: np.poly1d([1, 2])), ("finfo", lambda: np.finfo("float32")), ("iinfo", lambda: np.iinfo("int64")),
+                ("errstate", lambda: np.errstate()), ("float32 subclass", lambda: _F32Sub(2)), ("metaclass", lambda: _WithMetaclass())):
+    try: L.matrix_power(np.eye(2), n_())
+    except Exception as e: print(f"matrix_power n={lab} | {type(e).__name__} {e} | cause {type(e.__cause__).__name__} {e.__cause__}")
 show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.5))
 # an array exponent: only a zero-dimensional integer one is an index (one element of rank 1 or 2 is not)
 for lab, n_ in (("array(2)", np.array(2)), ("array([2])", np.array([2])), ("array([[2]])", np.array([[2]])),
