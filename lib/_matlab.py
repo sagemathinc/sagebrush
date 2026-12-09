@@ -1051,7 +1051,13 @@ def _rcond_estimate(A):
         return 0.0
     with np.errstate(all="ignore"):
         if ex:
-            rc = 1.0 / (_math.ldexp(est, ex) * anorm)
+            # (1/(est * anorm * 2^ex) through frexp: est * 2^ex itself can overflow, as can 1/(est * anorm))
+            p = est * anorm
+            if np.isinf(p):
+                rc = 0.0
+            else:
+                m, k = _math.frexp(p)
+                rc = _math.ldexp(1.0 / m, -(k + ex))
         else:
             rc = 1.0 / est
             # (for ||A||_1 near realmax, est is near 1/realmax and 1/est overflows: est*anorm doesn't then)

@@ -140,4 +140,23 @@ for M in (A1, A2, np.array([[R, 0.0], [R, R]])):
     assert bits(a) == bits(b) and abs(a - u) < 1e-14 and 0 < a <= 1, (M, a, b, u)
 a, b = rc(np.array([[1e308, 0.0], [1e308, 1e308]]), True), rc(np.array([[1e308, 0.0], [1e308, 1e308]]), False)
 assert bits(a) == bits(b) and abs(a - rc(np.array([[1.0, 0.0], [1.0, 1.0]]), False)) < 1e-15, (a, b)
+# (Codex round 2 on #7716: est * 2^ex past realmax raised OverflowError, in rcond and in inv's warning; the
+# exact rcond of [R 0 0; R R 0; 0 0 1], R = 2^1023, is 2^-1024, and with R = realmax and 1.5 it rounds to
+# 4.172013484701003e-309, both subnormal)
+P = 2.0 ** 1023
+for M, want in ((np.array([[P, 0, 0], [P, P, 0], [0, 0, 1.0]]), 2.0 ** -1024),
+                (np.array([[R, 0, 0], [R, R, 0], [0, 0, 1.5]]), 4.172013484701003e-309)):
+    pad = np.eye(16)
+    pad[:3, :3] = M
+    for big in (M, pad):
+        a, b = rc(big, True), rc(big, False)
+        # (padded, the realmax case's subnormal LU entries leave only an estimate of the same order)
+        assert bits(a) == bits(b) and (a == want if big is M or want == 2.0 ** -1024 else want / 2 < a < 2 * want), (big.shape, a, b, want)
+orig = _matlab.warning_
+_matlab.warning_ = lambda *a: None
+try:
+    V = _matlab.inv_(np.ascontiguousarray(np.array([[P, 0, 0], [P, P, 0], [0, 0, 1.0]]).T))
+finally:
+    _matlab.warning_ = orig
+assert np.array_equal(np.asarray(V).T, [[1 / P, 0, 0], [-1 / P, 1 / P, 0], [0, 0, 1]]), V
 print("ok rcond where the 1-norm's column sum overflows: the estimate at unit scale, not 0 or NaN")
