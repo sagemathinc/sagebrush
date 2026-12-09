@@ -430,3 +430,32 @@ test("#5511: a target indented under a list item's text is read there, and the n
   assert.deepEqual([...n.idx.labels].map(([k, v]) => [k, v.display]), [["r", "R"], ["s", "S"]]);
   assert.match(n.html, new RegExp(`data-myst-anchor="${n.idx.labels.get("s")!.anchor}"></span>\\n<h2>S</h2>`));
 });
+
+test("#5511 review: list items read as the renderer reads them (empty items, tabs, dedented targets, fences, later items)", () => {
+  const out = "\n\n(q)=\n## Outside\n\nSee {ref}`p` and {ref}`q`.\n";
+  // [input, p's display (none: unresolved), whether its anchor is right above Inside]: q is always Outside's, its anchor
+  // on the Outside heading
+  const cases: [string, string | null, boolean?][] = [
+    ["-\n\n    (p)=\n    ## Code", null], // an empty item ends at the blank line: an indented code block after it
+    ["1.\tItem\n\n        (p)=\n        ## Code", null], // a tab after "1." reaches column 4: 8 columns is code in it
+    ["- Item\n(p)=\n## Inside", "Inside", false], // a dedented target names the heading after it (drawn, as before, at the item's end)
+    ["- Item\n(p)=\n```{figure} x.png\nCap\n```\n", "Cap"], // or the figure after it
+    ["- ```\nText\n(p)=\n## Inside", "Inside"], // a fence in an item ends with the item
+    ["1.  First\n2.  Second\n\n    (p)=\n    ## Inside", "Inside"], // the second item of a list
+    ["***\n2.  Item\n\n    (p)=\n    ## Inside", "Inside"], // a list after a rule
+    ["```\nx\n```\n2.  Item\n\n    (p)=\n    ## Inside", "Inside"], // a list after a fence
+    ["1.  Item\n\n\t(p)=\n\t## Inside", "Inside"], // tab-indented lines in an item
+    ["1.\tItem\n\n    (p)=\n    ## Inside", "Inside"], // a tab after "1.", 4 spaces in the item
+    ["1.  Item\n\n    (p)=\n    Inside\n    ------", "Inside"], // a Setext heading
+    ["(p)=\nInside\n------", "Inside"],
+  ];
+  for (const [text, p, above = true] of cases) {
+    const { idx, html } = one(text + out);
+    assert.equal(idx.labels.get("p")?.display ?? null, p, text);
+    assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("q")!.anchor}"></span>\\n<h2>Outside</h2>`), text);
+    if (p === "Inside" && above) assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("p")!.anchor}"></span>\\n<h2>Inside</h2>`), text);
+  }
+  // (a lemma sample in the code block after an empty item isn't counted: the next lemma is Lemma 1)
+  const { idx } = one("-\n\n    ```{prf:lemma}\n    :label: lp\n    L.\n    ```\n\n" + lemma("lq"));
+  assert.deepEqual([...idx.labels].map(([k, v]) => [k, v.display]), [["lq", "Lemma 1"]]);
+});
