@@ -278,6 +278,11 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _call :: keeps a plain call's brackets, src/magma.ts MAX_PY_NEST).  Only #0": {
+  "class": "none",
+  "owner": "Magma compatibility/runtime",
+  "reason": "a docstring naming the translator's nesting bound: refuses nothing"
+ },
  "lib/_magma.py :: _cat :: for s in (a, b)) > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
@@ -497,6 +502,21 @@
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
+ },
+ "lib/_magma.py :: _order_tuple :: \"\"\"Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds #0": {
+  "class": "none",
+  "owner": "Magma compatibility/printing",
+  "reason": "the order-tuple layout's walk: at the print depth it hands the tuple to the general printer, whose own depth guard (_PRINT_DEPTH_MAX) refuses; the docstrings refuse nothing"
+ },
+ "lib/_magma.py :: _order_tuple :: if depth >= _PRINT_DEPTH_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility/printing",
+  "reason": "the order-tuple layout's walk: at the print depth it hands the tuple to the general printer, whose own depth guard (_PRINT_DEPTH_MAX) refuses; the docstrings refuse nothing"
+ },
+ "lib/_magma.py :: _order_tuple_str :: \"\"\"A tuple holding maximal orders laid out as Magma 2.18-5 prints it (#1760): its words by the output stream #0": {
+  "class": "none",
+  "owner": "Magma compatibility/printing",
+  "reason": "the order-tuple layout's walk: at the print depth it hands the tuple to the general printer, whose own depth guard (_PRINT_DEPTH_MAX) refuses; the docstrings refuse nothing"
  },
  "lib/_magma.py :: _own_refusal :: \"A copy of a value of more than %d sequences, sets, tuples and records (a record counting as %d)\" % (_OWN_CONTAINERS_MAX, _OWN_RECORD_WEIGHT), #0": {
   "class": "2",
