@@ -141,7 +141,7 @@ try {
   await A3.click("Sign out of Sagebrush");
   await A3.until(`/^Not signed out/.test(${STATUS})`, 15000, "A3's sign-out refused while S sleeps");
   const refused = { ms: Date.now() - t0, status: await A3.status(), rec: await A3.ev(RECORD(P(3))) };
-  ok(refused.ms < 10000 && /history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were cleared, and its history will finish deleting once no other tab has it open/.test(refused.status) && refused.rec === null, `3. a tab asleep through the sign-out: refused within the wait, said why, nothing recorded (${JSON.stringify(refused)})`);
+  ok(refused.ms < 10000 && /history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were cleared\. Its history will finish deleting once no other tab has it open/.test(refused.status) && refused.rec === null, `3. a tab asleep through the sign-out: refused within the wait, said why, nothing recorded (${JSON.stringify(refused)})`);
   // (R's session as a discarded tab keeps it, to come back with)
   const rSession = await R.ev(`sessionStorage.getItem("sb-cocalc-session")`);
   // (S wakes: it lets the history go; the sign-out, tried again, is done, and S, awake, hears it)

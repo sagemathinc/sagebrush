@@ -233,13 +233,31 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const doc2 = fakeDoc(), root2 = doc2.createElement("div"), h2 = session();
   trustBar({ session: h2.s, store: store(h2.calls), clearLocal: async () => { throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY" }); }, root: root2, doc: doc2 });
   await byText(root2, "Sign out of Sagebrush").onclick();
-  ok(!h2.calls.includes("signOut") && /history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were cleared, and its history will finish deleting once no other tab has it open; try again to finish\./.test(all(root2).find((e) => e.className === "sb-trust-status").textContent), "the history held open by another tab: not signed out, said why");
+  ok(!h2.calls.includes("signOut") && /history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were cleared\. Its history will finish deleting once no other tab has it open \(keep this tab open, or try again to finish\)\./.test(all(root2).find((e) => e.className === "sb-trust-status").textContent), "the history held open by another tab: not signed out, said why");
   // (deleteLocalHistory: each database deleted; one blocked past the wait rejects LOCAL_HISTORY_BUSY)
   const asked = [];
   const idb = (block) => ({ deleteDatabase(name) { asked.push(name); const r = {}; setTimeout(() => (block && name === "sagebrush-history" ? r.onblocked?.() : r.onsuccess?.()), 1); return r; } });
   await deleteLocalHistory(idb(false), LOCAL_HISTORY_DBS, 50);
   ok(asked.join(",") === "sagebrush-history,sagebrush-board-history", "deleteLocalHistory deletes the history databases, and only them");
   ok(await deleteLocalHistory(idb(true), LOCAL_HISTORY_DBS, 30).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY", "…and a database still held open past the wait is LOCAL_HISTORY_BUSY");
+  // (#6698: a refusal carries how the deletion still asked for ends; the trust bar corrects its words if it fails late)
+  {
+    const lateIdb = (outcome) => ({ deleteDatabase() { const r = {}; setTimeout(() => (outcome === "fail" ? r.onerror?.() : r.onsuccess?.()), 60); return r; } });
+    const ef = await deleteLocalHistory(lateIdb("fail"), LOCAL_HISTORY_DBS, 20).then(() => null, (e) => e);
+    ok(ef?.code === "LOCAL_HISTORY_BUSY" && (await ef.late) === "failed", "…a deletion that fails after the wait: refused BUSY, and its late end says failed");
+    const eo = await deleteLocalHistory(lateIdb("ok"), LOCAL_HISTORY_DBS, 20).then(() => null, (e) => e);
+    ok(eo?.code === "LOCAL_HISTORY_BUSY" && (await eo.late) === "deleted", "…and one that finishes after the wait: its late end says deleted");
+    const quick = { deleteDatabase(name) { const r = {}; setTimeout(() => (name === "sagebrush-history" ? r.onerror?.() : undefined), 1); return r; } };
+    ok(await deleteLocalHistory(quick, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED", "…an error within the wait is FAILED at once, whatever the other deletion is doing");
+    for (const [outcome, expect] of [["failed", /^Not signed out: this computer's Sagebrush history couldn't be deleted\. This computer's drafts were cleared; try again to finish\.$/], ["deleted", /Its history will finish deleting/]]) {
+      const d3 = fakeDoc(), r3 = d3.createElement("div"), h3 = session();
+      let end; const late = new Promise((res) => (end = res));
+      trustBar({ session: h3.s, store: store(h3.calls), clearLocal: async () => { throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY", late }); }, root: r3, doc: d3 });
+      await byText(r3, "Sign out of Sagebrush").onclick();
+      end(outcome); await new Promise((res) => setTimeout(res, 0));
+      ok(expect.test(all(r3).find((e) => e.className === "sb-trust-status").textContent), `…the status after a late "${outcome}": ${outcome === "failed" ? "corrected to say the history couldn't be deleted" : "left as it was"}`);
+    }
+  }
   // (#6461: a tab the browser froze holds its connection and the browser never says "blocked": the wait still ends)
   const silent = { deleteDatabase() { return {}; } };
   const t0 = Date.now();

@@ -56,24 +56,36 @@ export const lapseFor = (reason) => (typeof reason === "string" && Object.hasOwn
 export const LOCAL_HISTORY_DBS = ["sagebrush-history", "sagebrush-board-history"];
 /** How long sign-out waits for another tab to let go of the local history before it refuses (ms). */
 export const LOCAL_HISTORY_WAIT_MS = 5000;
-/** Delete the local history databases: resolves once all are gone; rejects (LOCAL_HISTORY_BUSY) if one is still held
- *  open after `ms` (another tab: its deletion goes on once that tab lets go), or on an error. */
+/** Delete the local history databases: resolves once all are gone; rejects LOCAL_HISTORY_FAILED on an error, or
+ *  LOCAL_HISTORY_BUSY if they aren't all gone after `ms` (another tab holding one: its deletion goes on once that tab
+ *  lets go). A BUSY refusal carries `late`, a promise of how the deletions still asked for end ("deleted" or
+ *  "failed"), so the page can correct what it said when one fails after the wait (#6698's review). */
 export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HISTORY_DBS, ms = LOCAL_HISTORY_WAIT_MS) {
   if (!idb) return Promise.resolve();
-  return Promise.all(names.map((name) => new Promise((resolve, reject) => {
+  // (each deletion's own end, however long it takes: it stays asked for after the wait)
+  const ends = names.map((name) => new Promise((resolve) => {
+    const r = idb.deleteDatabase(name);
+    r.onsuccess = () => resolve("deleted");
+    r.onerror = () => resolve("failed");
+  }));
+  const late = Promise.all(ends).then((rs) => (rs.includes("failed") ? "failed" : "deleted"));
+  return new Promise((resolve, reject) => {
     // (the wait runs from the request, not from a "blocked" event: a tab the browser froze (asleep in the background)
-    //  holds its connection without ever answering, and the browser may never say "blocked", #6461. The deletion
-    //  stays asked for, and happens once that tab lets go)
+    //  holds its connection without ever answering, and the browser may never say "blocked", #6461)
     // (said as what is known: the deletion hasn't finished within the wait. Most often another tab holds the history
     //  open, but a deletion that is merely slow ends here too, #6506)
-    const timer = setTimeout(() => reject(Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY" })), ms);
-    const r = idb.deleteDatabase(name);
-    r.onsuccess = () => { clearTimeout(timer); resolve(); };
-    r.onerror = () => { clearTimeout(timer); reject(Object.assign(new Error("this computer's Sagebrush history couldn't be deleted"), { code: "LOCAL_HISTORY_FAILED" })); };
-  })));
+    const timer = setTimeout(() => reject(Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY", late })), ms);
+    const failed = () => { clearTimeout(timer); reject(Object.assign(new Error("this computer's Sagebrush history couldn't be deleted"), { code: "LOCAL_HISTORY_FAILED" })); };
+    // (an error within the wait is said at once, whatever the other deletions are doing)
+    for (const e of ends) e.then((r) => { if (r === "failed") failed(); });
+    late.then((r) => { if (r === "deleted") { clearTimeout(timer); resolve(); } });
+  });
 }
 
 const fault = (code, message) => Object.assign(new Error(message), { code });
+// (a refusal for history still held open: what happens next, as far as it can be known, #6698)
+const HISTORY_PENDING = "This computer's drafts were cleared. Its history will finish deleting once no other tab has it open (keep this tab open, or try again to finish).";
+const HISTORY_FAILED_LATE = "Not signed out: this computer's Sagebrush history couldn't be deleted. This computer's drafts were cleared; try again to finish.";
 const EDITS_WAIT_MS = 3000;
 const DISCARD_LABEL = "Sign out and discard what isn't saved";
 const DISCARD_CONFIRM = "Click again to discard: changes not saved to CoCalc are lost";
@@ -320,9 +332,15 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         const kept = e?.code === "UNCONFIRMED_RECOVERY" ? " Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "";
         const left = stage === "save" || stage === "check" || (stage === "clear" && e?.code === "UNSYNCED") ? " Nothing was cleared."
           : stage === "clear" ? (kept ? "" : " Some of this computer's drafts may have been cleared; the rest were kept.")
-          : e?.code === "LOCAL_HISTORY_BUSY" ? " This computer's drafts were cleared, and its history will finish deleting once no other tab has it open; try again to finish."
+          : e?.code === "LOCAL_HISTORY_BUSY" ? ` ${HISTORY_PENDING}`
           : " This computer's drafts were cleared; try again to finish.";
         status.textContent = `Not signed out: ${why}.${kept}${left}`;
+        // (the deletion still asked for: if it fails after all, what was said is corrected, unless the status has
+        //  moved on since, a new attempt's)
+        if (e?.code === "LOCAL_HISTORY_BUSY" && e.late?.then) {
+          const said = status.textContent;
+          e.late.then((r) => { if (r === "failed" && status.textContent === said) status.textContent = HISTORY_FAILED_LATE; }, () => {});
+        }
         signOut.disabled = false;
         // (the open notebook has edits that aren't saved (read-only here, they can't be): the way out is to download
         //  them, or to sign out and discard them, confirmed; else nothing changes and the edits stay)
