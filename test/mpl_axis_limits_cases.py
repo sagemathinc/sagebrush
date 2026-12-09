@@ -44,6 +44,20 @@ case("unknown string", lambda ax: ax.axis("middle"))
 case("unknown keyword", lambda ax: ax.axis(zmin=1))
 case("list and keyword", lambda ax: ax.axis([0, 1, 0, 1], xmin=3))
 case("two positional", lambda ax: ax.axis("off", "on"))
+case("two positional and emit", lambda ax: ax.axis("off", "on", emit=False))
+case("three positional", lambda ax: ax.axis("off", "on", 1))
+case("two positional, emit and xmin", lambda ax: ax.axis("off", "on", emit=False, xmin=0))
+case("two positional and self", lambda ax: ax.axis("off", "on", self=None))
+case("arg keyword", lambda ax: ax.axis(arg=[0, 1, 0, 1]))
+case("list and arg keyword", lambda ax: ax.axis([0, 1, 0, 1], arg=None))
+
+
+def bind_two(ax):
+    import inspect
+    return inspect.signature(ax.axis).bind("off", "on")
+
+
+case("signature bind two", bind_two)
 
 
 def tight_then_plot(ax):
