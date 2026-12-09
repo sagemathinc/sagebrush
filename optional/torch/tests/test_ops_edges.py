@@ -71,3 +71,8 @@ print(torch.linspace(-3, 3, 7, dtype=torch.uint8).tolist(), torch.linspace(250, 
 print(torch.linspace(-3, 3, 100, dtype=torch.int64).tolist()[30:36], torch.linspace(-3.0, 3.0, 100, dtype=torch.int8)[66].item())
 print(torch.linspace(-10, 10, 61, dtype=torch.int64).tolist()[18:43:3], torch.linspace(3, -3, 100, dtype=torch.int32)[33].item())
 print(torch.linspace(-2 ** 31, 2 ** 31 - 1, 9, dtype=torch.int32).tolist())
+# alpha products near underflow: one rounding of the exact a + alpha * b, signed zeros included
+u = 2.0 ** -1074
+for x in (u, -u, 0.0, 3 * u):
+    print([torch.tensor([x], dtype=torch.float64).add(torch.tensor([y], dtype=torch.float64), alpha=al).item().hex()
+           for y, al in ((u, 0.5), (u, 1.5), (u, 1e-300), (2.0 ** -1000, 2.0 ** -60), (1e-310, -0.5))])

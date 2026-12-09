@@ -221,7 +221,11 @@ def _torch_fma_add(xa, alpha, ya, w):
             ah, al = split(np.float64(alpha))
             yh, yl = split(ya)
             err = ((ah * yh - p) + ah * yl + al * yh) + al * yl
-            exact = np.isfinite(p) & (err == 0) & (np.abs(ya) < 1e300) & (abs(alpha) < 1e300)
+            # (Dekker's error is itself exact only while the product is far from underflow: below 2^-969 a
+            # rounded or flushed product can show a zero error, so those, zeros of a nonzero product included,
+            # go through fractions)
+            exact = np.isfinite(p) & (err == 0) & (np.abs(ya) < 1e300) & (abs(alpha) < 1e300) & \
+                ((np.abs(p) >= 2.0 ** -969) | (ya == 0) | (alpha == 0))
     s = xa + p
     if w == np.float32:
         # (s rounded once to double, then to float32: a second rounding only matters when s is a float32 midpoint
