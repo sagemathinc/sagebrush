@@ -154,12 +154,20 @@ test("the answers' edges (review round 1): C1 controls, the JSON past the buffer
     assert.equal(datasetText(new TextEncoder().encode(`a,"x${c}y"\n`)), null, c.codePointAt(0)!.toString(16));
     assert.deepEqual(checkAnswer({ ok: { text: `a${c}` } }, "seaborn.dataset"), { error: "unavailable" });
   }
-  // (a file within the byte cap whose escapes make its JSON larger than the bridge's buffer: unavailable, on every side)
+  // (a file at the byte cap whose every byte escapes to two in JSON still fits the bridge's buffer, on every side:
+  // pandas reads "x\n" and 4_194_302 quotes as a (1, 1) frame, #5822)
+  for (const fill of ['"', "\\", "\n", "\t", "\r"]) {
+    const t = "x\n" + fill.repeat(SEABORN_MAX_BYTES - 2);
+    assert.equal(new TextEncoder().encode(t).length, SEABORN_MAX_BYTES);
+    assert.ok(datasetText(new TextEncoder().encode(t)) !== null);
+    assert.ok(new TextEncoder().encode(JSON.stringify({ ok: { text: t } })).length <= LIVE_MAX_BYTES);
+    assert.deepEqual(checkAnswer({ ok: { text: t } }, "seaborn.dataset"), { ok: { text: t } }, JSON.stringify(fill));
+    const b = new SharedArrayBuffer(8 + LIVE_MAX_BYTES);
+    assert.ok(writeAnswer(b, { ok: { text: t } }));
+    assert.deepEqual(waitForAnswer(b, intr(), 1000, undefined, undefined, "seaborn.dataset"), { ok: { text: t } });
+  }
   const quotes = "x\n" + '"'.repeat(SEABORN_MAX_BYTES - 2);
-  assert.equal(new TextEncoder().encode(quotes).length, SEABORN_MAX_BYTES);
-  assert.ok(datasetText(new TextEncoder().encode(quotes)) !== null);
-  assert.deepEqual(checkAnswer({ ok: { text: quotes } }, "seaborn.dataset"), { error: "unavailable" });
-  assert.deepEqual(nodeLiveData("seaborn.dataset", { name: "q_" + Math.random().toString(36).slice(2) }, () => new TextEncoder().encode(quotes)), { error: "unavailable" });
+  assert.deepEqual(nodeLiveData("seaborn.dataset", { name: "q_" + Math.random().toString(36).slice(2) }, () => new TextEncoder().encode(quotes)), { ok: { text: quotes } });
   // (FRED's answers never say not_found)
   assert.deepEqual(checkAnswer({ error: "not_found" }), { error: "unavailable" });
   assert.deepEqual(checkAnswer({ error: "not_found" }, "fred.series_observations"), { error: "unavailable" });
