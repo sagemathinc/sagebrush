@@ -64,7 +64,9 @@ export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HIS
   if (!idb) return Promise.resolve();
   // (each deletion's own end, however long it takes: it stays asked for after the wait)
   const ends = names.map((name) => new Promise((resolve) => {
-    const r = idb.deleteDatabase(name);
+    // (a request the browser refuses outright (a storage-denied context) has failed, said at once as before)
+    let r;
+    try { r = idb.deleteDatabase(name); } catch { resolve("failed"); return; }
     r.onsuccess = () => resolve("deleted");
     r.onerror = () => resolve("failed");
   }));

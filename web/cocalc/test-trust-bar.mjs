@@ -249,6 +249,9 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
     ok(eo?.code === "LOCAL_HISTORY_BUSY" && (await eo.late) === "deleted", "…and one that finishes after the wait: its late end says deleted");
     const quick = { deleteDatabase(name) { const r = {}; setTimeout(() => (name === "sagebrush-history" ? r.onerror?.() : undefined), 1); return r; } };
     ok(await deleteLocalHistory(quick, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED", "…an error within the wait is FAILED at once, whatever the other deletion is doing");
+    const throws = { deleteDatabase() { throw new DOMException("denied", "SecurityError"); } };
+    const t0 = Date.now();
+    ok(await deleteLocalHistory(throws, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED" && Date.now() - t0 < 400, "…a request the browser refuses outright (it throws): FAILED at once, not BUSY after the wait");
     for (const [outcome, expect] of [["failed", /^Not signed out: this computer's Sagebrush history couldn't be deleted\. This computer's drafts were cleared; try again to finish\.$/], ["deleted", /Its history will finish deleting/]]) {
       const d3 = fakeDoc(), r3 = d3.createElement("div"), h3 = session();
       let end; const late = new Promise((res) => (end = res));
