@@ -1320,8 +1320,11 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     short = type(t) in (list,tuple) and len(t) <= 8 and all(type(v) in (float,int) for v in t)
     if short:
         tt = [float(v) for v in t]
+        # An all-int grid is an integer array to SciPy, whose np.diff is
+        # exact: compare the ints, since float() can merge 2**53 and 2**53+1.
+        tc = t if all(type(v) is int for v in t) else tt
         inc = dec = True
-        for a,b in zip(tt[:-1],tt[1:]):
+        for a,b in zip(tc[:-1],tc[1:]):
             delta = b-a
             inc,dec = inc and delta >= 0,dec and delta <= 0
         monotone = inc or dec

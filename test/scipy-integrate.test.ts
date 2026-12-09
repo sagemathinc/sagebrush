@@ -77,6 +77,19 @@ for kind,times,options in cases:
 `), "(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n");
 });
 
+test("odeint: an all-int grid is checked for direction before float conversion (#5013)", () => {
+  // SciPy diffs an int grid exactly; a mixed grid is float64, where 2**53+1 == 2**53.
+  assert.equal(py(`
+from scipy.integrate import odeint
+for times in ([0,2**53+1,2**53],(2**53,2**53+1,0)):
+    try:
+        odeint(lambda y,t:[0.],[1.],times)
+    except ValueError as exc:
+        print(type(exc).__name__,str(exc))
+print(odeint(lambda y,t:[0.],[1.],[0,2**53+1,2.**53]).tolist())
+`), "ValueError The values in t must be monotonically increasing or monotonically decreasing; repeated values are allowed.\n".repeat(2) + "[[1.0], [1.0], [1.0]]\n");
+});
+
 test("odeint: each critical time is reached before the next output", () => {
   assert.equal(py(`
 import numpy as np
