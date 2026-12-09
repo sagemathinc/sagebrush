@@ -708,6 +708,26 @@ impl Mid {
 /// their leading bits); 24n - 1 < 2^63 and C < 2^40.
 const INV_SHIFT: i64 = 63;
 
+/// An upper bound for the bytes a call holds at once, from n alone (None
+/// outside [N_MIN, N_MAX]): PEAK_PER_BYTE times the first term's bytes (its
+/// binary-splitting trees, balls and roots: measured in the web crate's
+/// series_alloc test), the sieve, and a fixed slack.
+pub fn peak_bytes(n: u64) -> Option<u64> {
+    if !(N_MIN..=N_MAX).contains(&n) {
+        return None;
+    }
+    // the first term's bits: C / log 2 plus the guard bits, C = (pi/6) sqrt(24n - 1)
+    let c = std::f64::consts::PI / 6.0 * ((24 * n - 1) as f64).sqrt();
+    let bits = (c / std::f64::consts::LN_2) as u64 + 256;
+    // N <= 4 sqrt(n) + 16 (the bisection's range), 4 bytes a sieve entry
+    let nn = 4 * (n as f64).sqrt() as u64 + 16;
+    bits.checked_div(8)?.checked_mul(PEAK_PER_BYTE)?.checked_add(nn.checked_mul(4)?)?.checked_add(PEAK_SLACK)
+}
+
+/// The peak's factor on the first term's bytes, and its fixed part.
+const PEAK_PER_BYTE: u64 = 48;
+const PEAK_SLACK: u64 = 4 << 20;
+
 /// p(n) for N_MIN <= n <= N_MAX, certified.  Polls Stop between terms.
 pub fn partitions_hrr(n: u64) -> Result<BigInt, HrrError> {
     partitions_hrr_with(n, true)

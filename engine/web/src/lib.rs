@@ -1295,6 +1295,23 @@ fn bernoulli_op(v: &Value) -> Result<Value, String> {
     Ok(json!({ "num": b.numer().to_str_radix(16), "den": b.denom().to_str_radix(16) }))
 }
 
+/// "partitions_p" (n): p(n) in hexadecimal, by the Hardy-Ramanujan-Rademacher
+/// formula (sagebrush_arith::partitions_hrr: every term's error proven, the
+/// integer certified).  The call's peak (partitions_hrr::peak_bytes, a
+/// closed form in n) is reserved first; n outside the route's range is a
+/// cap refusal.
+fn partitions_p_op(v: &Value) -> Result<Value, String> {
+    use sagebrush_arith::partitions_hrr as hrr;
+    let n = v.get("n").and_then(Value::as_u64).ok_or("partitions_p: 'n' must be a nonnegative integer")?;
+    let peak = hrr::peak_bytes(n).ok_or_else(|| format!("partitions_p: n = {} is outside [{}, {}]", n, hrr::N_MIN, hrr::N_MAX))?;
+    let _held = op_reserve("partitions_p", peak)?;
+    match hrr::partitions_hrr(n) {
+        Ok(p) => Ok(json!(p.to_str_radix(16))),
+        // (never a value: the sum is recomputed with more guard bits first)
+        Err(e) => Err(format!("partitions_p: internal error, the sum did not certify ({:?})", e)),
+    }
+}
+
 /// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
 /// conversion on either side, whatever the size).
 fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
@@ -1854,6 +1871,8 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         // ---- Sage's bernoulli from its crossover: the shared table (engine/bigint exact.rs), admitted ----
         "bernoulli" => bernoulli_op(v),
+        // ---- Sage's number_of_partitions from its crossover: Hardy-Ramanujan-Rademacher, certified ----
+        "partitions_p" => partitions_p_op(v),
         "nf_data" => {
             let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),
