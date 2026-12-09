@@ -160,3 +160,54 @@ def shared_other_first(opt):
 
 for opt in ("tight", "image", "scaled"):
     print("shared", opt, "other read first", shared_other_first(opt))
+
+
+# the review of #4198 (Matplotlib 3.11.1's values, read in the order given): the first Axes to read a shared view
+# that more data made stale autoscales it once, with its own flag, margins and sticky edges, and the view itself is
+# shared, whichever Axes inverts it, joins it or sets its scale
+def lazy(setup, after, read, sharey=False):
+    res = []
+    for opt in ("tight", "image", "scaled"):
+        fig = plt.figure()
+        a = fig.add_subplot(3, 1, 1)
+        b = fig.add_subplot(3, 1, 2, sharey=a) if sharey else fig.add_subplot(3, 1, 2, sharex=a)
+        setup(a, b)
+        a.axis(opt)
+        c = after(fig, a, b)
+        res.append(tuple(r(f()) for f in read(a, b, c)))
+        plt.close(fig)
+    return res[0] if res[1:] == res[:-1] else res
+
+
+def pts(a, b, ax=None):
+    a.plot([0, 2], [0, 4]) if ax is None else a.plot([1, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+
+
+def more(ax, **kw):
+    ax.plot([1, 10], [1, 10], **kw)
+
+
+print("lazy scalex False other read first", lazy(pts, lambda f, a, b: more(b, scalex=False),
+                                                 lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy scalex False read first", lazy(pts, lambda f, a, b: more(b, scalex=False),
+                                           lambda a, b, c: (a.get_xlim, b.get_xlim)))
+print("lazy both off", lazy(lambda a, b: (pts(a, b), b.set_xlim(-2, 3)), lambda f, a, b: more(b),
+                            lambda a, b, c: (b.get_xlim, a.get_xlim, lambda: "%s %s" % (a.get_autoscalex_on(), b.get_autoscalex_on()))))
+print("lazy reader's margins", lazy(lambda a, b: (pts(a, b), b.autoscale(True, tight=True)), lambda f, a, b: more(a),
+                                    lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy reader's sticky edges", lazy(lambda a, b: (a.bar([0, 2], [2, 4]), b.bar([1, 5], [1, 5])),
+                                         lambda f, a, b: (setattr(a, "use_sticky_edges", False), b.bar([1, 10], [1, 10])),
+                                         lambda a, b, c: (b.get_ylim, a.get_ylim), sharey=True))
+pts1 = lambda a, b: pts(a, b, 1)
+print("lazy other inverted read first", lazy(pts1, lambda f, a, b: (b.invert_xaxis(), more(b)),
+                                             lambda a, b, c: (a.get_xlim, b.get_xlim)))
+print("lazy other inverted other read first", lazy(pts1, lambda f, a, b: (b.invert_xaxis(), more(b)),
+                                                   lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy joining other", lazy(pts1, lambda f, a, b: (f.add_subplot(3, 1, 3, sharex=b), more(b))[0],
+                                 lambda a, b, c: (a.get_xlim, b.get_xlim, c.get_xlim)))
+print("lazy inverted", lazy(pts1, lambda f, a, b: (a.invert_xaxis(), more(b)), lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy log", lazy(pts1, lambda f, a, b: (a.set_xscale("log"), more(b)), lambda a, b, c: (b.get_xlim, a.get_xlim)))
+print("lazy joining", lazy(pts1, lambda f, a, b: (f.add_subplot(3, 1, 3, sharex=a), more(b))[0],
+                           lambda a, b, c: (b.get_xlim, a.get_xlim, c.get_xlim)))
+print("lazy other log", lazy(pts1, lambda f, a, b: (b.set_xscale("log"), more(b)), lambda a, b, c: (a.get_xlim, b.get_xlim)))
