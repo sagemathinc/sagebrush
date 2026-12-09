@@ -308,6 +308,14 @@ def _v_fontsize(key, v):
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
 
+def _v_fontsize_none(key, v):
+    """A font size or None (also the string 'None'), as matplotlib's validate_fontsize_None reads
+    legend.title_fontsize."""
+    if v is None or v == "None":
+        return None
+    return _v_fontsize(key, v)
+
+
 _LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower right", "right", "center left",
                      "center right", "lower center", "upper center", "center")
 
@@ -367,7 +375,7 @@ def _v_legend_loc(key, v):
 
 
 _VALIDATE = {
-    "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc,
+    "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc, "legend.title_fontsize": _v_fontsize_none,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,
     "ytick.color": _v_color, "grid.color": _v_color, "figure.facecolor": _v_color,
@@ -381,7 +389,7 @@ _VALIDATE = {
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
 _DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
-    "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi",
+    "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }
 
 _DEFAULTS = []

@@ -20,7 +20,8 @@
 // job names from its own plan (C4).  A worker's result.json is believed only about its own shard's jobs, by name
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { Worker } from "node:worker_threads";
 import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -530,16 +531,60 @@ export function makeVm(vmModule, a) {
 }
 
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
-export function runPreflight(log = console.log) {
-  const r = spawnSync(process.execPath, [new URL("./preflight.mjs", import.meta.url).pathname], { encoding: "utf8", timeout: 15 * 60_000 });
-  // (600: a check's own text and GCP's message, itself clipped at 200 by vm.mjs clean, both fit)
-  for (const l of String(r.stdout ?? "").split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 600)}`);
-  return r.status === 0;
+// (a child process, awaited, never spawnSync: with lanes, another lane's deadlines and cleanup keep running while it does:
+//  Codex on #6430; its 15-minute bound and its PASS/FAIL/INFO lines as before)
+export function runPreflight(log = console.log, { file = new URL("./preflight.mjs", import.meta.url).pathname, timeoutMs = 15 * 60_000 } = {}) {
+  return new Promise((resolveP) => {
+    let out = "", done = false;
+    const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "ignore"] });
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      // (600: a check's own text and GCP's message, itself clipped at 200 by vm.mjs clean, both fit)
+      for (const l of out.split("\n")) if (/^(PASS|FAIL|INFO) /.test(l)) log(`preflight: ${l.slice(0, 600)}`);
+      resolveP(ok);
+    };
+    const t = setTimeout(() => { child.kill("SIGTERM"); finish(false); }, timeoutMs);
+    child.stdout.setEncoding("utf8");
+    // (its output kept to 1 MB: the lines that matter are short)
+    child.stdout.on("data", (d) => { if (out.length < 1 << 20) out += d; });
+    child.on("error", () => finish(false));
+    child.on("close", (code) => finish(code === 0));
+  });
+}
+
+// The fetch, merge and plan of one PR, in a worker thread (the same functions, synchronous there): -> { got, m, shards }
+// or { got, moved: true } (the head isn't the one chosen) or { got, error }
+const PREP_THREAD = `const { parentPort, workerData: w } = require("node:worker_threads");
+import(w.url).then((C) => {
+  let got = {};
+  try {
+    got = C.fetchPr(w.bare, w.repo, w.pr);
+    if (w.expect && w.expect !== got.head) { parentPort.postMessage({ got, moved: true }); return; }
+    const m = C.mergeTree(w.bare, got.master, got.head);
+    const shards = m.conflict ? null : C.planShards(C.masterPlan(w.masterCheckout, w.bare, got.master, w.long), w.shards ?? undefined, { units: true, engineBuild: true });
+    parentPort.postMessage({ got, m, shards });
+  } catch (e) { parentPort.postMessage({ got, error: String(e && e.message ? e.message : e) }); }
+}, (e) => parentPort.postMessage({ got: {}, error: "the prep thread couldn't load the controller: " + String(e && e.message) }));`;
+export function prepareInThread(work) {
+  return new Promise((resolveP) => {
+    const t = new Worker(PREP_THREAD, { eval: true, workerData: { ...work, url: import.meta.url } });
+    let done = false;
+    const end = (r) => { if (!done) { done = true; resolveP(r); t.terminate().catch(() => {}); } };
+    t.on("message", end);
+    t.on("error", (e) => end({ got: {}, error: `the prep thread failed: ${String(e?.message ?? e)}` }));
+    t.on("exit", () => end({ got: {}, error: "the prep thread ended without an answer" }));
+  });
 }
 
 // ---- step 1: the PRs one after another, each line appended as it's done (and, with post, its check posted)
+// (a.prep: the service's lock when it runs several PRs at once (lanes): the preflight, and each PR's fetch, merge and
+//  plan, which share the bare repository, master's checkout and the preflight's VM name, run one lane at a time; only
+//  the shards' measurement runs side by side. Without it, as before)
 export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
-  if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
+  const prep = typeof a.prep === "function" ? a.prep : (fn) => fn();
+  if ((await prep(() => preflight(log))) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
   let wrote = 0;
   for (const pr of a.prs) {
     const run = `${pr}-${now().toString(36)}`;
@@ -547,18 +592,31 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     // (what was resolved before a failure stays on the error line, so its check still goes to that head: Codex on #3717)
     let got = {};
     try {
-      const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
-      // (a head chosen by the service is measured only if the PR still points at it: else nothing is run or posted,
-      //  and the next pass picks up the new head)
-      if (a.expect?.has(pr) && a.expect.get(pr) !== head) {
+      // (with the service's lanes (a.prep given) the fetch, merge and plan run in a worker thread: their git and python
+      //  are synchronous, and on this thread they'd hold up another lane's deadlines and cleanup (Codex on #6431))
+      const prepared = await prep(async () => {
+        if (typeof a.prep === "function") {
+          const r = await prepareInThread({ bare: a.bare, repo: a.repo, masterCheckout: a.masterCheckout, long: a.long === true, shards: a.shards ?? null, pr, expect: a.expect?.get(pr) ?? null });
+          got = r.got ?? {};
+          if (r.error) throw new Error(r.error);
+          return r.moved ? null : { master: got.master, head: got.head, m: r.m, shards: r.shards };
+        }
+        const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
+        // (a head chosen by the service is measured only if the PR still points at it: else nothing is run or posted,
+        //  and the next pass picks up the new head)
+        if (a.expect?.has(pr) && a.expect.get(pr) !== head) return null;
+        const m = mergeTree(a.bare, master, head);
+        const shards = m.conflict ? null : planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards, { units: true, engineBuild: true });
+        return { master, head, m, shards };
+      });
+      if (prepared == null) {
         log(`PR ${pr}: its head moved since it was chosen: not measured`);
         continue;
       }
-      const m = mergeTree(a.bare, master, head);
+      const { master, head, m, shards } = prepared;
       if (m.conflict) {
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
       } else {
-        const shards = planShards(masterPlan(a.masterCheckout, a.bare, master, a.long), a.shards, { units: true, engineBuild: true });
         line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run, alarm: shardAlarm(log, `PR ${pr}`), started: a.runStarted, budgetNow: a.budgetNow, budgetStart: a.budgetStart }, now, sleep);
       }
     } catch (e) {

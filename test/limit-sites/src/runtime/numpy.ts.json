@@ -224,6 +224,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
+ "src/runtime/numpy.ts :: getitem :: && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && (key.ndim === 1 || key.isC())) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
+ },
  "src/runtime/numpy.ts :: indexIntp :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.ValueError, \"Maximum allowed dimension exceeded\"); #0": {
   "class": "none",
   "owner": "NumPy shim",

@@ -38,6 +38,7 @@ import { Reactive, SCOPE_SEP, type Analysis, type CellState, type RunReport } fr
 import type { CellError } from "./notebook-graph";
 import { analyzeCell, ImportStarError } from "./dataflow";
 import { renameRedefinitions } from "./rename";
+import { matlabSpellings } from "./rename-matlab";
 import { oneLine, textLines } from "./terminal-text";
 import { CLI_READER, pictureWarning, previewsPath } from "./board-cli";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
@@ -393,6 +394,7 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
         return { ok: !r.error, ms: r.ms, ...(r.timedOut ? { stopped: true, interrupted: true } : r.dead ? { stopped: true } : {}) };
       },
       forget: (names) => send({ code: "", opts: { forget: names } }, () => {}).then(() => {}),
+      spellings: (code, name) => (mode === "matlab" ? matlabSpellings(code, name) : null),
       rename: async (q) => {
         try {
           const r = renameRedefinitions(q.cells, q.name, new Set(q.taken), mode, SCOPE_SEP);
