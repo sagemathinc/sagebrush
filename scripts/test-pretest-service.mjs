@@ -241,6 +241,37 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       ok(st.join() === "60", `a cooldown ending mid-pass doesn't drop the head (${st}; ${logs.find((l) => l.startsWith("pass:"))})`);
       S.resetSkips();
     }
+    // (Codex round 2 on #7889: a cooldown ending while the list is read is over: the newest head, recovered, starts)
+    {
+      S.resetSkips();
+      const ten = Array.from({ length: 10 }, (_, i) => pr(i + 1, { updated_at: `2026-12-09T0${i}:00:00Z` }));
+      await S.pass({ out: join(dK, "l0.jsonl"), max: 1 }, { list: async () => [ten[9]], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const real = Date.now, base = real();
+      let late = false;
+      Date.now = () => base + S.SKIP_COOLDOWN_MS + (late ? 5000 : -1000);
+      const st = [], seen = [];
+      try {
+        await S.pass({ out: join(dK, "l1.jsonl"), max: 1 }, { list: async () => { late = true; return ten; }, get: async (n) => { seen.push(n); if (n === 10) return ten[9]; throw new Error("503"); }, measure: async (n) => { st.push(n); return true; }, log: () => {} });
+      } finally { Date.now = real; }
+      ok(st.join() === "10", `a cooldown ending during the list: the recovered newest head starts (re-checks ${seen}; started ${st})`);
+      S.resetSkips();
+    }
+    // (and expired cooldowns are forgotten, not kept per head)
+    {
+      S.resetSkips();
+      const real = Date.now; let t = real();
+      try {
+        Date.now = () => t;
+        for (let k = 0; k < 5; k++) {
+          const h = pr(90, { head: { sha: sha(String(k)), repo: repo(S.SAME_REPO) } });
+          await S.pass({ out: join(dK, "x.jsonl"), max: 1 }, { list: async () => [h], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+          t += S.SKIP_COOLDOWN_MS + 1;
+        }
+        await S.pass({ out: join(dK, "x.jsonl"), max: 1 }, { list: async () => [], get: async () => null, measure: async () => false, log: () => {} });
+      } finally { Date.now = real; }
+      ok(S.skipCount() === 0, `expired cooldowns are forgotten (${S.skipCount()} left)`);
+      S.resetSkips();
+    }
     // (#3: a deploy that stops the pass before a head's re-read doesn't count it)
     {
       S.resetSkips();

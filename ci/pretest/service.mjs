@@ -95,6 +95,7 @@ export const SKIP_COOLDOWN_MS = 30 * 60_000;
 const skippedAt = new Map();
 const now0 = () => Date.now();
 export function resetSkips() { skippedAt.clear(); }
+export const skipCount = () => skippedAt.size;
 // (keyed by PR and head: a new push isn't held back by its old head's skip (Codex's backlog on #7889))
 const skipKey = (p) => `${p?.number}:${p?.head?.sha}`;
 export function cooling(p, now = Date.now()) { const t = skippedAt.get(skipKey(p)); return t != null && now - t < SKIP_COOLDOWN_MS; }
@@ -137,9 +138,13 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   let started = 0, checked = 0, skips = 0;
   try {
     if (trains) await trainsLook(done);
-    // (one clock reading for the whole pass: a cooldown ending mid-pass can't drop a head between two looks (Codex on #7889))
+    // (one clock reading for the whole pass, taken after the list arrives: a cooldown ending mid-pass can't drop a head
+    //  between two looks, and one ending while the list is read is already over (Codex's rounds 1 and 2 on #7889))
+    const listed = await list();
     const t0 = now0();
-    todo = pick(await list(), done, Infinity, t0);
+    // (expired cooldowns forgotten, so skips of many heads don't pile up: Codex's round-2 backlog on #7889)
+    for (const [k, t] of skippedAt) if (t0 - t >= SKIP_COOLDOWN_MS) skippedAt.delete(k);
+    todo = pick(listed, done, Infinity, t0);
     // (the heads cooling after a recent skip come last, after both ends of the others: the newest-first fallback starts
     //  at the newest head NOT recently skipped (the coordinator's follow-up on #7873))
     // (each group walked the same way: oldest first, newest first once SKIP_SLACK heads were skipped, so a recovered
