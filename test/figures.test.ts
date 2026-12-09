@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assertNodeSees } from "./node-env";
 
 // Figures from the command line (agent-UX R0-7): a run leaves no files
 // behind unless asked (--figures DIR), and board run and board check say what
@@ -77,6 +78,7 @@ function waitFor(p: any, re: RegExp, ms = 60000): Promise<RegExpExecArray> {
 const exited = (p: any) => new Promise<[number | null, string | null]>((resolve) => p.on("exit", (code: number | null, sig: string | null) => resolve([code, sig])));
 
 test("figures of a process a signal ends: the prompt removes its own; a script's go with the next run, and the script still dies at once (HARD-191-1)", async () => {
+  assertNodeSees("TMPDIR");
   const { spawn } = require("node:child_process");
   const { dirname } = require("node:path");
   // (a temporary directory of the test's own, TMPDIR: in a shared one, the sweep's bounds, HARD-260-1, can stop
@@ -116,6 +118,7 @@ test("figures of a process a signal ends: the prompt removes its own; a script's
 });
 
 test("the sweep removes only a directory it can tell is a sagebrush's: never another one of the same prefix (HARD-B98-1)", () => {
+  assertNodeSees("TMPDIR");
   // (a temporary directory of the test's own, TMPDIR, where node takes it;
   // else the system's, with names of this run's own)
   const env = { ...process.env, TMPDIR: mkdtempSync(join(dir, "tmp-")) };
@@ -158,6 +161,7 @@ test("the sweep removes only a directory it can tell is a sagebrush's: never ano
 });
 
 test("the sweep's work is bounded: a stale directory with more entries than a run leaves is left alone, at once (HARD-260-1)", () => {
+  assertNodeSees("TMPDIR");
   const env = { ...process.env, TMPDIR: mkdtempSync(join(dir, "tmp-")) };
   const tmp = spawnSync(process.execPath, ["-p", "require('os').tmpdir()"], { encoding: "utf8", env }).stdout.trim();
   const tag = Math.random().toString(36).slice(2, 5).padEnd(3, "0");
