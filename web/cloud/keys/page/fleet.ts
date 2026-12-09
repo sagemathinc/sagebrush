@@ -10,11 +10,14 @@
 // x-fleet-expect-* headers, and offers a fresh sign-in when it has run out.
 //   - Everything shown is set as text (textContent); the CSP requires Trusted Types, so an HTML sink would throw.
 //   - It reads nothing from its URL, and talks only to its own origin (connect-src 'self').
-import { advancePinOnChain, approveHostPair, createFleet, deviceKey, pin, type PairLookup } from "../../../workspace/fleet-device.ts";
+import { advancePinOnChain, approveHostPair, createFleet, deviceKey, fleetsHere, pin, resetDevice, type PairLookup } from "../../../workspace/fleet-device.ts";
 import { fleetCore } from "../../../workspace/fleet/install.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const status = $("status"), signin = $("signin"), app = $("app");
+
+/** Each signer origin's audience, exactly; any other host creates nothing. */
+const AUDIENCE: Readonly<Record<string, string>> = Object.freeze({ "keys.sagebrush.space": "https://sagebrush.space", "keys-dev.sagebrush.space": "https://dev.sagebrush.space" });
 
 type Session = { account: string; reauth_ms: number | null; now_ms: number; fresh_ms: number };
 type Fleet = { fleet: string; aud: string };
@@ -90,10 +93,11 @@ async function syncChain(f: Fleet): Promise<{ seq: number; hash: string }> {
 
 // ---- create
 
-function createScreen(s: Session, aud: string) {
+function createScreen(s: Session, aud: string | null) {
   clear();
   app.append(el("h2", "Create your fleet"));
   app.append(el("p", "Your fleet is the set of machines you can open from Sagebrush. Creating it makes a key in this browser that never leaves it, and a recovery code for you to keep."));
+  if (!aud) { app.append(el("p", "Fleets are created only at keys.sagebrush.space (or keys-dev.sagebrush.space for testing).")); return; }
   if (!fresh(s)) { app.append(reauthLink("Creating a fleet needs a recent sign-in.")); return; }
   const label = el("label", "This browser's name ");
   const name = el("input");
@@ -108,8 +112,8 @@ function createScreen(s: Session, aud: string) {
       const fleet = fleetCore().newId() as string;
       say("Creating your fleet…");
       const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value });
-      if (await sendGenesis(s, { fleet, aud }, made.entry)) showRecovery(made.recoveryCode);
-      else go.disabled = false;
+      label.remove(); go.remove();
+      await finishCreate(s, { fleet, aud }, made.entry, made.recoveryCode);
     } catch (e) {
       say(`Not created: ${msg(e)}`);
       go.disabled = false;
@@ -117,23 +121,58 @@ function createScreen(s: Session, aud: string) {
   };
 }
 
-/** POST the genesis. On a conflict (the fleet already has a chain), the server's own chain is verified from genesis
- * against this device's pin (the security review's (1b)): only if its seq 0 is this device's genesis is the fleet ours;
- * otherwise the person is told and offered nothing automatic (a reset is theirs to choose). */
-async function sendGenesis(s: Session, f: Fleet, entry: Uint8Array): Promise<boolean> {
-  const r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry));
-  if (r.status === 200) return true;
-  if (r.status === 409) {
+/** Send the genesis until the server has it (the security review's H1): the entry and the recovery code stay in this
+ * function's hands, never stored, so a failed POST (network, 5xx, a lost answer) offers "Try again" with the SAME entry
+ * (the server takes an identical genesis as applied), and the code is shown only once the server has the fleet. */
+async function finishCreate(s: Session, f: Fleet, entry: Uint8Array, code: string) {
+  const outcome = await sendGenesis(s, f, entry);
+  if (outcome === "ok") return showRecovery(code);
+  if (outcome === "refused") return;
+  const again = el("button", "Try again");
+  app.append(again);
+  again.onclick = async () => { again.remove(); say("Sending your fleet again…"); await finishCreate(s, f, entry, code); };
+}
+
+/** POST the genesis: "ok" once the server has it; "refused" when it never will (it holds another fleet under the id,
+ * or refuses the entry); "retry" when it may yet (no answer, a server error, the session changed). On a conflict, the
+ * server's chain is verified from genesis against this device's pin (the security review's (1b)): only this device's
+ * own genesis is taken as ours, and nothing is reset automatically. */
+async function sendGenesis(s: Session, f: Fleet, entry: Uint8Array): Promise<"ok" | "refused" | "retry"> {
+  let r: { status: number; error: string | null };
+  try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry)); } catch (e) { say(`Not created yet: Sagebrush didn't answer (${msg(e)}).`); return "retry"; }
+  if (r.status === 200) return "ok";
+  if (r.status === 409 && r.error !== "session_changed") {
     try {
       await syncChain(f);
-      return true;
+      return "ok";
     } catch {
-      say("Not created: the server holds another fleet under this id. Reset this browser's key for it, then try again.");
-      return false;
+      say("Not created: the server holds another fleet under this id. Reset this browser's unfinished fleet, then try again.");
+      return "refused";
     }
   }
+  if (r.status >= 500 || r.status === 408 || r.status === 429 || r.error === "session_changed") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}.`); return "retry"; }
   say(`Not created: the server refused the fleet (${r.error ?? r.status}).`);
-  return false;
+  return "refused";
+}
+
+/** This browser holds a key or a pin for a fleet the server doesn't have (a create that never finished): offered a
+ * reset, two clicks, never automatic (the security review's H1 (b)). */
+function unfinishedScreen(fleets: string[]) {
+  clear();
+  app.append(el("h2", "An unfinished fleet"));
+  app.append(el("p", "This browser began creating a fleet that Sagebrush doesn't have. Reset it to start again. Nothing else in this browser changes."));
+  const reset = el("button", "Reset this browser's unfinished fleet");
+  app.append(reset);
+  let armed = false;
+  reset.onclick = async () => {
+    if (!armed) { armed = true; reset.textContent = "Click again to reset"; return; }
+    reset.disabled = true;
+    try {
+      for (const f of fleets) await resetDevice(f);
+      say("Reset.");
+      await main();
+    } catch (e) { say(`Not reset: ${msg(e)}`); reset.disabled = false; }
+  };
 }
 
 function showRecovery(code: string) {
@@ -221,8 +260,11 @@ async function main() {
     say("Signed in.");
     const f = await getJson<Fleet>("/api/fleet/v1/fleet");
     if (f.status === 404) {
-      // (the audience is this signer's own: keys.sagebrush.space signs for PROD, any other (keys-dev) for DEV)
-      createScreen(s, location.hostname === "keys.sagebrush.space" ? "https://sagebrush.space" : "https://dev.sagebrush.space");
+      // (a fleet this browser began and the server never took: the reset is offered first)
+      const here = await fleetsHere();
+      if (here.length) { unfinishedScreen(here); return; }
+      // (the audience is this signer's own, exactly: no other host creates a fleet, the security review's (1))
+      createScreen(s, AUDIENCE[location.hostname] ?? null);
       return;
     }
     if (f.status !== 200 || typeof f.body?.fleet !== "string") throw new Error(`the fleet couldn't be read (${f.status})`);

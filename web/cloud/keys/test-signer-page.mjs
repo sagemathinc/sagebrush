@@ -10,8 +10,16 @@
 //     approval and certificate the core verifies; a tampered lookup, an expired code, and a server chain that isn't
 //     this device's all approve nothing.
 //   - a stale sign-in offers "Sign in again" and no button; the page can't be framed by another origin.
+//   - a genesis whose POST fails or whose answer is lost: "Try again" sends the SAME entry, and the code is shown only
+//     once the server has it; a reload after a failed create offers the two-click reset; only keys(-dev).sagebrush.space
+//     creates a fleet (the page runs as keys-dev.sagebrush.space here: Chromium maps that name to loopback, and treats
+//     its plain-http origin as secure, so WebCrypto and the exact audience map are the page's own).
 //   CHROME=chromium bun web/cloud/keys/test-signer-page.mjs
-import { browser } from "../../agents/a14-cases.mjs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devtoolsPort } from "../../test-port.mjs";
 import { PAGE_CSS, PAGE_HTML, PAGE_JS } from "./page.gen.ts";
 import { PAGE_CSP } from "./keys.ts";
 
@@ -53,6 +61,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   S.requests.push({ method: req.method, url: url.pathname + url.search, body: body ? td.decode(body) : "" });
   const page = { "/fleet/": [PAGE_HTML, "text/html; charset=utf-8"], "/fleet/fleet.js": [PAGE_JS, "text/javascript"], "/fleet/fleet.css": [PAGE_CSS, "text/css"] }[url.pathname];
   if (page) return new Response(page[0], { headers: { ...PAGE_HEADERS, "content-type": page[1] } });
+  if (url.pathname === "/blank") return new Response("<!doctype html><title>blank</title>", { headers: { "content-type": "text/html" } });
   const expectOk = () => req.headers.get("x-fleet-expect-account") === ACCOUNT && /^\d+$/.test(req.headers.get("x-fleet-expect-reauth-ms") ?? "");
   switch (url.pathname) {
     case "/api/fleet/v1/session": return json(200, session());
@@ -64,6 +73,9 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         return new Response(core.chainPageBody({ head: S.chain.length - 1, entries: rows }, after), { headers: { "content-type": "application/json" } });
       }
       if (!expectOk()) return json(409, { error: "session_changed" });
+      if (S.mode === "fail" || (S.mode === "fail-once" && !S.failed)) { S.failed = true; return json(503, {}); }
+      // (an identical genesis again: the server's answer, applied)
+      if (S.chain.length && S.chain[0] === td.decode(body)) return json(200, { seq: 0 });
       const env = core.parseCanonical(body);
       const fleet = env?.body?.fleet;
       try {
@@ -79,6 +91,8 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         }
         S.state = (await core.applyChainEntry(S.state, body, { aud: AUD, fleet })).state;
         S.chain.push(td.decode(body)); S.fleet ??= fleet;
+        // (applied, but the answer lost on the way back)
+        if (S.mode === "lost-once" && !S.failed) { S.failed = true; return json(503, {}); }
         return json(200, { seq: S.state.seq });
       } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
     }
@@ -103,22 +117,52 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   }
   return new Response("", { status: 404 });
 } });
-const site = `http://127.0.0.1:${server.port}`;
-// (a second origin, for the framing case: localhost, not 127.0.0.1)
+// (the page as keys-dev.sagebrush.space: Chromium maps the name to loopback and treats this origin as secure)
+const site = `http://keys-dev.sagebrush.space:${server.port}`;
+// (a second origin, for the framing case)
 const framer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(`<!doctype html><iframe id="f" src="${site}/fleet/"></iframe>`, { headers: { "content-type": "text/html" } }) });
-
-const B = await browser();
-// (every request's URL and body the page sends, from the network log)
-const sent = [];
-B.handlers.add((m) => { if (m.method === "Network.requestWillBeSent") sent.push((m.params.request.url ?? "") + " " + (m.params.request.postData ?? "")); });
+const profile = mkdtempSync(join(tmpdir(), "sb-signer-page-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+  "--host-resolver-rules=MAP keys-dev.sagebrush.space 127.0.0.1, MAP framer.test 127.0.0.1", `--unsafely-treat-insecure-origin-as-secure=${site}`, "about:blank"], { stdio: "ignore" });
+const cdp = await devtoolsPort(profile, undefined, { child: chrome });
+// (every request's URL and body the pages send, from the network log)
+const sent = [], tabs = [];
 const page = async () => {
-  const P = await B.tab();
-  await P.send("Network.enable", { maxPostDataSize: 1 << 20 });
-  P.go = async (url) => { const n = P.loads; await P.send("Page.navigate", { url }); for (const t = Date.now(); P.loads === n && Date.now() - t < 15000; ) await sleep(50); };
+  const t = await (await fetch(`http://127.0.0.1:${cdp}/json/new?about:blank`, { method: "PUT" })).json();
+  tabs.push(t.id);
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let n = 0; const waiting = new Map();
+  const P = { loads: 0, errors: [] };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
+    if (m.method === "Page.loadEventFired") P.loads++;
+    else if (m.method === "Runtime.exceptionThrown") P.errors.push(String(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
+    else if (m.method === "Network.requestWillBeSent") sent.push((m.params.request.url ?? "") + " " + (m.params.request.postData ?? ""));
+  };
+  P.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  await P.send("Page.enable"); await P.send("Runtime.enable"); await P.send("Network.enable", { maxPostDataSize: 1 << 20 });
+  P.ev = async (expression) => { const r = await P.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
+  P.until = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await P.ev(expr).catch(() => false)) return; await sleep(100); } throw new Error(`timeout: ${expr}`); };
+  P.go = async (url) => { const k = P.loads; await P.send("Page.navigate", { url }); for (const t0 = Date.now(); P.loads === k && Date.now() - t0 < 15000; ) await sleep(50); };
+  P.reload = async () => { const k = P.loads; await P.send("Page.reload", {}); for (const t0 = Date.now(); P.loads === k && Date.now() - t0 < 15000; ) await sleep(50); };
   P.click = (text) => P.ev(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
   P.status = () => P.ev(`document.getElementById("status").textContent`);
+  P.buttons = () => P.ev(`[...document.querySelectorAll("#app button")].map((b) => b.textContent)`);
+  // (this origin's fleet storage wiped between cases: each starts as a browser that never made a key)
+  P.wipe = async () => {
+    // (every other tab closed first: one holding the fleet's database would block its deletion, and every later open)
+    for (const id of tabs.splice(0)) if (id !== t.id) await fetch(`http://127.0.0.1:${cdp}/json/close/${id}`).catch(() => {});
+    tabs.push(t.id);
+    // (and this tab on a page of the same origin that opens nothing, so its own connection is gone too)
+    await P.go(`${site}/blank`);
+    await P.ev(`new Promise((ok) => { const r = indexedDB.deleteDatabase("sagebrush-fleet-v1"); r.onsuccess = r.onerror = () => ok(true); })`);
+    await P.go(`${site}/fleet/`);
+  };
   return P;
 };
+const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false });
 
 try {
   // ---- a stale sign-in: "Sign in again", no Create button
@@ -188,28 +232,70 @@ try {
   S.chain = mine; S.state = mineState;
   // ---- the genesis's answer lost (409, the server has exactly it): taken as ours; another fleet under the id: refused
   for (const [mode, expect] of [["conflict-same", true], ["conflict-other", false]]) {
-    Object.assign(S, { fleet: null, chain: [], state: null, mode });
+    fresh(mode);
     const Q = await page();
-    await Q.go(`${site}/fleet/`);
+    await Q.go(`${site}/fleet/`); await Q.wipe();
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`, 15000);
     await Q.click("Create my fleet");
     await Q.until(`!!document.querySelector(".recovery") || /^Not created/.test(document.getElementById("status").textContent)`, 20000);
     const shown = await Q.ev(`!!document.querySelector(".recovery")`);
     ok(shown === expect, expect ? "P-11/(1b): a conflict where the server holds this device's own genesis: taken as ours, the code shown" : "P-11/(1b): a conflict where the server holds another genesis: Not created, the code not shown", await Q.status());
   }
+  // ---- H1: a failed POST, then "Try again" with the same entry; a lost answer; a reload after a failed create
+  for (const [mode, what] of [["fail-once", "a genesis POST that fails"], ["lost-once", "a genesis the server applied whose answer was lost"]]) {
+    fresh(mode);
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    const first = { code: await Q.ev(`!!document.querySelector(".recovery")`), status: await Q.status() };
+    const posts = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").slice(-1)[0]?.body;
+    await Q.click("Try again");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const again = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").slice(-1)[0]?.body;
+    ok(first.code === false && /^Not created yet/.test(first.status) && again === posts && S.chain.length === 1 && S.chain[0] === again, `P-13/H1: ${what}: no code shown, "Try again" sends the same entry, then the code`, first);
+  }
+  {
+    fresh("fail");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
+    ok(JSON.stringify(await Q.buttons()) === JSON.stringify(["Reset this browser's unfinished fleet"]), "P-14/H1: a reload after a create the server never took: only the reset is offered", await Q.buttons());
+    await Q.click("Reset this browser's unfinished fleet");
+    const armed = await Q.buttons();
+    fresh("ok");
+    await Q.click("Click again to reset");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    ok(JSON.stringify(armed) === JSON.stringify(["Click again to reset"]), "P-14/H1: the reset takes a second click, then the create screen is back", armed);
+  }
+  // ---- only the signer's own hosts create a fleet (the exact audience map): 127.0.0.1 isn't one
+  {
+    fresh();
+    const Q = await page();
+    await Q.go(`http://127.0.0.1:${server.port}/fleet/`);
+    await Q.until(`!!document.querySelector("#app h2")`);
+    ok((await Q.buttons()).length === 0 && /created only at keys\.sagebrush\.space/.test(await Q.ev(`document.getElementById("app").textContent`)), "P-15/(1): on any other host the page creates nothing", await Q.buttons());
+  }
   S.mode = "ok";
   // ---- framing by another origin: refused (frame-ancestors 'none', X-Frame-Options DENY): the page's script never runs
   {
     const n = S.requests.filter((r) => r.url === "/api/fleet/v1/session").length;
     const F = await page();
-    await F.go(`http://localhost:${framer.port}/`);
+    await F.go(`http://framer.test:${framer.port}/`);
     await sleep(2000);
     ok(S.requests.filter((r) => r.url === "/api/fleet/v1/session").length === n, "P-12/R4: framed by another origin, the page doesn't run (no request from it)");
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {
-  await B.close();
+  chrome.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
   server.stop(true); framer.stop(true);
 }
 console.log(failures ? `${failures} FAILED` : "all passed");

@@ -309,6 +309,15 @@ export async function approveHostPair(fleet: string, lookup: PairLookup, opts: {
   return { approval, cert, fingerprint: c.showFingerprint(full), host: L.host as string, name };
 }
 
+/** The fleets this install holds a key or a pin for (the signer page's "unfinished fleet" check: a key made, its
+ * genesis never accepted by the server). */
+export async function fleetsHere(): Promise<string[]> {
+  const tx = (await open()).transaction(["keys", "pins"], "readonly");
+  const keys = (await req(tx.objectStore("keys").getAllKeys())) as IDBValidKey[];
+  const pins = (await req(tx.objectStore("pins").getAllKeys())) as IDBValidKey[];
+  return [...new Set([...keys, ...pins].map(String))].filter((f) => FLEET_ID.test(f)).sort();
+}
+
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is
  * then a new device, enrolled again from another device or with the recovery code. */
 export async function resetDevice(fleet: string): Promise<void> {

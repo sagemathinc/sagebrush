@@ -381,7 +381,7 @@ try {
   {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,createFleet,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
+    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
