@@ -1,0 +1,51 @@
+# np.linalg.eig of complex matrices (#3883): eigenvalues and right eigenvectors as NumPy's (LAPACK's zgeev: unit
+# 2-norm columns, each with its largest entry real), stacks, complex64, empty and refused input.
+# (Values are rounded: they are not computed by LAPACK here.)
+import numpy as np
+
+
+def r(a, n=8):
+    # (rounded, -0.0 made 0.0)
+    a = np.asarray(a)
+    return repr(np.round(a.real, n) + 0 + 1j * (np.round(a.imag, n) + 0))
+
+
+def show(a):
+    try:
+        w, v = np.linalg.eig(a)
+    except Exception as e:
+        print("  %s: %s" % (type(e).__name__, e))
+        return
+    print(" ", w.dtype, v.dtype, w.shape, v.shape)
+    print(" ", r(w))
+    print(" ", r(v))
+    a = np.asarray(a)
+    if a.size:
+        # (A v = v diag(w))
+        print("  residual small:", bool(np.max(np.abs(a @ v - v * w[..., None, :])) < 1e-6 * max(1.0, np.max(np.abs(a)))))
+
+
+rng = np.random.default_rng(3883)
+cases = [
+    np.array([[1j, 0], [0, 2j]]),
+    np.array([[1 + 2j, 3 - 1j, 0.5], [2j, -1, 4 + 1j], [1, 1j, 2 - 3j]]),
+    np.array([[1j, 1], [0, 1j]]),
+    np.array([[2 + 0j, 1], [1, 2]]),
+    np.array([[1 + 1j, 2], [3, 4]], dtype=np.complex64),
+    # (upper triangular, and one whose balancing isolates eigenvalues and scales)
+    np.array([[1j, 2, 3], [0, 2, 1 - 1j], [0, 0, -1j]]),
+    np.array([[1 + 1j, 0, 0, 0], [5, 2j, 1e4, 0], [3, 1e-4, 3, 0], [1, 2, 3, 4 - 1j]]),
+    # (a matrix scaled out of range, and a stack)
+    np.array([[1 + 2j, 3], [4j, 5]]) * 1e290,
+    rng.standard_normal((6, 6)) + 1j * rng.standard_normal((6, 6)),
+    rng.standard_normal((2, 3, 3)) + 1j * rng.standard_normal((2, 3, 3)),
+    np.zeros((0, 0), dtype=complex),
+    np.zeros((2, 0, 0), dtype=complex),
+    np.array([1j, 2j]),
+    np.array([[1j, 2, 3], [4, 5, 6]]),
+    np.array([[1j, np.nan], [0, 1]]),
+]
+for a in cases:
+    print(np.asarray(a).shape, np.asarray(a).dtype)
+    show(a)
+print(r(np.linalg.eigvals(cases[1])))
