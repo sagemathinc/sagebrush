@@ -156,3 +156,19 @@ for a in (None, .5):
   assert.equal(out, "[('#ff0000', '0.5'), ('#ff0000', '0.5')]\nFalse\n" +
     '="1"/>\n="1" stroke-opacity="0.5"/>\n');
 });
+
+test("rcParams['patch.facecolor'] the face of a patch made under it, as matplotlib's (#3966)", () => {
+  // (matplotlib 3.11.2: (1.0, 0.0, 0.0, 1.0) under 'red'; the face kept from when the patch was made, also drawn;
+  // the default C0 as before)
+  const out = run(["-c", `import re
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+with mpl.rc_context({"patch.facecolor": "red"}):
+    p = Rectangle((0, 0), 1, 1, label="R"); print(p.get_facecolor())
+fig, ax = plt.subplots(); ax.add_patch(p); ax.legend(); print(p.get_facecolor())
+print(re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))
+print(Rectangle((0, 0), 1, 1).get_facecolor())`]);
+  assert.equal(out, "(1.0, 0.0, 0.0, 1.0)\n(1.0, 0.0, 0.0, 1.0)\n" + ' fill="#ff0000"\n' +
+    "(0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)\n");
+});

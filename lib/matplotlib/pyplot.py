@@ -1167,7 +1167,7 @@ def _patch_prim(p, face_default):
                 if hasattr(c, "__len__") and len(c) == 4:
                     c = tuple(c[i] for i in range(3))
         return to_color(c)
-    face = css(p._face) if p._face is not None else face_default
+    face = css(p._face) if p._face is not None else to_color(face_default)
     edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
@@ -2744,7 +2744,8 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
-        p._face_default = self._cycle()[0]
+        if not getattr(p, "_face_rc", False):
+            p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self

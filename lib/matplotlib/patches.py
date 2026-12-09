@@ -77,8 +77,22 @@ class Patch:
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
-        self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
+        self._rc_face()
         self.axes = None
+
+    def _rc_face(self):
+        # (matplotlib's patch.facecolor, read when the patch is made or its face reset to None: its default C0
+        # add_patch's own (the Axes' color cycle's first), another value that color)
+        from matplotlib import rcParams
+        from matplotlib.colors import to_rgba
+        fd = rcParams["patch.facecolor"]
+        self._face_rc = fd != "C0"
+        if self._face_rc:
+            self._face_default = to_rgba(fd)
+        elif getattr(self, "axes", None) is None:
+            self._face_default = "#1f77b4"
+        else:
+            self._face_default = self.axes._cycle()[0]
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -130,6 +144,8 @@ class Patch:
     def set_facecolor(self, c):
         _check_color(c, self._alpha)
         self._face = _frozen(c)
+        if c is None:
+            self._rc_face()
         self._restyle()
 
     def set_edgecolor(self, c):
@@ -171,7 +187,7 @@ class Patch:
         f = self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4")
         # (an RGBA tuple as stored, as matplotlib keeps the one it made when the color was set)
         c = f if isinstance(f, tuple) and len(f) == 4 and self._alpha is None else to_rgba(f, self._alpha)
-        if self._face is None and self._alpha is None and c[3] == 1:
+        if self._face is None and self._alpha is None and c[3] == 1 and not getattr(self, "_face_rc", False):
             c = c[:3] + (1,)  # (the default, 'C0', as matplotlib reads it: an int 1)
         return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
 
