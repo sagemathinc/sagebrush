@@ -530,7 +530,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   v.visit(tree);
   const top = v.blocks[0];
   // (a cell that binds var or function itself calls its own, which binds nothing)
-  const injectedAt = opts.mode === "sage" ? sageInjected(tree) : new Map<string, number>();
+  const injectEnds = new Map<string, [number, number]>();
+  const injectedAt = opts.mode === "sage" ? sageInjected(tree, injectEnds) : new Map<string, number>();
   const injected = [...injectedAt.keys()];
   const defs = new Set([...top.defs].filter((n) => !isLocal(n)));
   // (the names only var() or function() binds: soft definitions, which yield to an ordinary one in another cell and
@@ -554,8 +555,10 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     for (let i = 0; i <= last; i++) {
       const sv = new Visitor("cell_" + cellId, !!opts.strict);
       sv.visit({ _type: "Module", body: [tree.body[i]], type_ignores: [] });
+      // (in the var() statement itself, only a read before the call's end: its arguments, or left of it;
+      // `a = (var("u"), u)` reads its own u, #7564)
+      for (const n of at.get(i) ?? []) if (seen.has(n) || (sv.refs.has(n) && readBefore(tree.body[i], n, injectEnds.get(n)!))) readEarly.add(n);
       for (const n of sv.refs.keys()) seen.add(n);
-      for (const n of at.get(i) ?? []) if (seen.has(n)) readEarly.add(n);
     }
   }
   const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
@@ -762,6 +765,18 @@ function privateVars(tree: Node): void {
   });
 }
 
+// Whether a statement reads the name n (a Name loaded) at a place before `end` (line, column) in its source.
+function readBefore(st: Node, n: string, end: [number, number]): boolean {
+  const walk = (e: any): boolean => {
+    if (Array.isArray(e)) return e.some(walk);
+    if (!e || typeof e !== "object" || typeof e._type !== "string") return false;
+    if (e._type === "Name" && e.id === n && e.ctx?._type !== "Store" && (e.lineno < end[0] || (e.lineno === end[0] && e.col_offset < end[1]))) return true;
+    for (const k in e) if (k !== "_type" && walk(e[k])) return true;
+    return false;
+  };
+  return walk(st);
+}
+
 // The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
 // or function, from the statement that binds it on.
 function topBinds(st: Node): Set<string> {
@@ -785,7 +800,7 @@ function topBinds(st: Node): Set<string> {
 // value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`), or the call
 // inside such a statement's larger expression (`a = 1 + var("u")`); not a var or
 // function the cell has bound itself in an earlier statement.
-function sageInjected(tree: Node): Map<string, number> {
+function sageInjected(tree: Node, ends?: Map<string, [number, number]>): Map<string, number> {
   const out = new Map<string, number>();
   // (a var or function the cell binds itself, from that statement on: its own, binding nothing)
   const shadowed = new Set<string>();
@@ -793,16 +808,39 @@ function sageInjected(tree: Node): Map<string, number> {
     const value = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
     const was = new Set(shadowed);
     for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
-    // (the call anywhere in the statement's value, `a = 1 + var("u")` or `print(var("u"))` too, #5465; not in a
-    // lambda or comprehension, which has its own scope and may never run)
+    // (`(var := f)` anywhere in the statement binds it too, as the cell's own from there on, #7564)
+    const walrus = (e: any): void => {
+      if (Array.isArray(e)) return e.forEach(walrus);
+      if (!e || typeof e !== "object" || typeof e._type !== "string" || NO_WALRUS_SCOPES.has(e._type)) return;
+      if (e._type === "NamedExpr" && (e.target.id === "var" || e.target.id === "function")) shadowed.add(e.target.id);
+      for (const k in e) if (k !== "_type") walrus(e[k]);
+    };
+    walrus(st);
+    // (the call anywhere in the statement's value, `a = 1 + var("u")` or `print(var("u"))` too, #5465, where it
+    // always runs: not in a lambda or comprehension, which has its own scope and may never run, nor in the operands
+    // `and`, `or`, `x if c else y` or a chained comparison may skip, #7564)
     const visit = (e: any): void => {
       if (Array.isArray(e)) return e.forEach(visit);
       if (!e || typeof e !== "object" || typeof e._type !== "string" || NO_INJECT_SCOPES.has(e._type)) return;
+      if (e._type === "BoolOp") return visit(e.values[0]);
+      if (e._type === "IfExp") return visit(e.test);
+      if (e._type === "Compare") return visit([e.left, e.comparators[0]]);
+      // (a walrus binding var or function: the calls after it are its, #7564)
+      if (e._type === "NamedExpr" && (e.target.id === "var" || e.target.id === "function")) was.add(e.target.id);
       if (e._type === "Call" && e.func._type === "Name" && (e.func.id === "var" || e.func.id === "function") && !was.has(e.func.id)) {
-        const strs = e.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
-        for (const a of strs) {
-          if (a._type !== "Constant" || typeof a.value !== "string") continue;
-          for (const n of a.value.split(/[\s,]+/)) if (IDENT.test(n) && !out.has(n)) out.set(n, i);
+        const names: string[] = [];
+        let bad = false;
+        for (const a of e.args) {
+          if (a._type === "List" || a._type === "Tuple") {
+            // (each entry of a list is one name: Sage raises ValueError for 'u v', binding nothing, #7564)
+            for (const x of a.elts) if (x._type === "Constant" && typeof x.value === "string") (IDENT.test(x.value) ? names.push(x.value) : (bad = true));
+          } else if (a._type === "Constant" && typeof a.value === "string") names.push(...a.value.split(/[\s,]+/).filter((n: string) => IDENT.test(n)));
+        }
+        if (!bad) {
+          for (const n of names) if (!out.has(n)) {
+            out.set(n, i);
+            ends?.set(n, [e.end_lineno, e.end_col_offset]);
+          }
         }
       }
       for (const k in e) if (k !== "_type") visit(e[k]);
@@ -812,3 +850,4 @@ function sageInjected(tree: Node): Map<string, number> {
   return out;
 }
 const NO_INJECT_SCOPES = new Set(["Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);
+const NO_WALRUS_SCOPES = new Set(["Lambda", "FunctionDef", "AsyncFunctionDef", "ClassDef"]);

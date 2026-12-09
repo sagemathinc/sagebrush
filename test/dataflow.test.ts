@@ -274,6 +274,32 @@ test("Sage var(): a var() or function() call inside a larger expression binds it
   assert.ok(g.parents("c1").has("c0"));
 });
 
+test("Sage var() inside an expression: only a call that runs, of Sage's var, with valid names, provides; a read after it is its own (Codex #7564 1-4)", () => {
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  const provider = (cells: string[]) => {
+    const x = g(cells);
+    assert.deepEqual([...x.errors.keys()], [], JSON.stringify(cells));
+    return [...x.parents(`c${cells.length - 1}`)];
+  };
+  // (1: an operand `and`, `or`, `if ... else` or a chained comparison may skip binds nothing; the one that runs does)
+  for (const mid of ["a = False and var('u')", "a = True or var('u')", "a = 0 if True else var('u')", "a = 2 < 1 < var('u')", "a = [lambda: var('u')]"]) assert.deepEqual(provider(["u = 42", mid, "print(u)"]), ["c0"], mid);
+  for (const mid of ["a = var('u') and 0", "a = 0 if var('u') else 1", "a = var('u') < 1 < 2", "a = 1 < var('u') < 2"]) assert.deepEqual(provider(["u = 42", mid, "print(u)"]), ["c1"], mid);
+  // (2: a read after the call in its own statement is the cell's own u: no false cycle; one in its arguments isn't)
+  assert.deepEqual(provider(["a = (var('u'), u)", "b = (var('u'), a)", "print(b)"]), ["c1"]);
+  assert.ok(!analyzeCell("a = (var('u'), u)", "c", { mode: "sage" }).refs.has("u"));
+  assert.ok(analyzeCell("a = (u, var('u'))", "c", { mode: "sage" }).refs.has("u"));
+  assert.ok(analyzeCell("a = 1 + var('u', domain=u)", "c", { mode: "sage" }).refs.has("u"));
+  // (3: a var bound by a walrus, in the cell or in another cell, isn't Sage's)
+  assert.deepEqual(provider(["u = 42", "a = ((var := str.upper), var('u'))", "print(u)"]), ["c0"]);
+  assert.ok(!analyzeCell("(var := str.upper)\na = var('u')", "c", { mode: "sage" }).defs.has("u"));
+  assert.deepEqual(provider(["u = 42", "var = str.upper", "a = (var('u'),)", "print(u)"]), ["c0"]);
+  assert.deepEqual(provider(["u = 42", "var = str.upper", "a = var('u')", "print(u)"]), ["c0"]);
+  // (4: a list entry is one name: Sage raises ValueError for 'u v', binding nothing)
+  assert.deepEqual(provider(["u = 42", "a = (var(['u v']),)", "print(u)"]), ["c0"]);
+  assert.deepEqual(provider(["u = 42", "a = var(['u v'])", "print(u)"]), ["c0"]);
+  assert.deepEqual([...analyzeCell("a = (var(['u', 'v']),)", "c", { mode: "sage" }).defs].sort(), ["a", "u", "v"]);
+});
+
 test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
   const tree: any = parse("a = var('_u')", "exec");
   mangleLocals(tree, "abc", { sage: true });

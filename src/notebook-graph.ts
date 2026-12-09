@@ -310,11 +310,15 @@ export class NotebookGraph {
       if (l) l.push(v);
       else m.set(k, [v]);
     };
+    // (ours: a cell reading a var or function another cell defines calls that one, and its var() binds nothing, #7564)
+    const ownFns = new Set<string>();
+    if (!this.strict) for (const node of this.nodes.values()) for (const f of ["var", "function"]) if (node.analysis?.defs.has(f) && !node.analysis.injects?.has(f)) ownFns.add(f);
     for (const [id, node] of this.nodes) {
       if (node.error) errorsOf.set(id, [node.error]);
       const a = node.analysis;
       if (!a) continue;
-      for (const n of a.defs) push(definers, n, id);
+      const callsOwn = a.injects && [...ownFns].some((f) => a.refs.has(f));
+      for (const n of a.defs) if (!(callsOwn && a.injects!.has(n))) push(definers, n, id);
       // (ours: `except E as x` binds x, then deletes it: a definition, after
       // which x is gone, as in plain Python)
       if (!this.strict) for (const n of a.unbinds ?? []) if (!a.defs.has(n)) push(definers, n, id);
