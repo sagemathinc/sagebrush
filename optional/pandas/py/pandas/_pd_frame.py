@@ -539,9 +539,11 @@ class DataFrame(object):
     # --- reductions --------------------------------------------------------
 
     def _pd_reduce(self, op, axis, skipna, numeric_only, kwargs, min_count=0):
-        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count)
+        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count, (None, 0, "index", 1, "columns"))
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
+        if axis in (1, "columns"):
+            return self._pd_reduce_rows(op, skipna, [self._pd_cols[j] for j in keep])
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]
         labels = self._pd_columns._pd_take(keep)
         if op == "count":
@@ -554,6 +556,34 @@ class DataFrame(object):
         else:
             col = column_from(vals) if vals else Column("float64" if op != "count" else "int64", np.array([], dtype=np.float64))
         return Series._pd_new(col, labels)
+
+    def _pd_reduce_rows(self, op, skipna, sel):
+        """A reduction of each row (axis=1) of the columns sel, on the frame's
+        index, as pandas 3.1.0 gives it (measured on the oracle): each row in
+        numpy's common dtype of its columns (bool with int64 int64, with
+        float64 float64; no columns float64), reduced as a Series of it is,
+        so sum is int64 (uint64) or the float dtype, mean float64 (float32
+        stays float32), min/max the common dtype, count int64."""
+        n = len(self)
+        if op == "count":
+            counts = np.zeros(n, dtype=np.int64)
+            for c in sel:
+                counts = counts + (~c.isna()).astype("int64")
+            return Series._pd_new(Column("int64", counts), self._pd_index.copy())
+        ds = [c.dtype for c in sel]
+        if not all(d in INTS or d in FLOATS or d == "bool" for d in ds):
+            raise _unsupported("DataFrame.%s(axis=1) of a frame with non-numeric columns" % op)
+        d = str(np.result_type(*ds)) if ds else "float64"
+        vals = [R.reduce_column(Column(d, np.array([c._pd_values[i] for c in sel], dtype=d)), op, skipna) for i in range(n)]
+        if d in FLOATS:
+            rd = d if d == "float32" or op != "mean" else "float64"
+        elif op == "mean":
+            rd = "float64"
+        elif op == "sum":
+            rd = "uint64" if d.startswith("uint") else "int64"
+        else:
+            rd = d
+        return Series._pd_new(Column(rd, np.array([float(v) if rd in FLOATS else v for v in vals], dtype=rd)), self._pd_index.copy())
 
     def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
         return self._pd_reduce("sum", axis, skipna, numeric_only, kwargs, min_count)

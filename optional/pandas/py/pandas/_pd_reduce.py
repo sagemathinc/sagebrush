@@ -30,10 +30,10 @@ def _unsupported(what):
     return NotImplementedError("pandas.%s is not in Sagebrush's pandas 0.x subset" % what)
 
 
-def check_args(name, axis, kwargs, min_count=0):
+def check_args(name, axis, kwargs, min_count=0, axes=(None, 0, "index")):
     if kwargs:
         raise _unsupported("%s(%s=)" % (name, ", ".join(sorted(kwargs))))
-    if axis not in (None, 0, "index"):
+    if axis not in axes:
         raise _unsupported("%s(axis=%r)" % (name, axis))
     if min_count != 0:
         raise _unsupported("%s(min_count=)" % name)

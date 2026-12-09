@@ -211,7 +211,7 @@ case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
 case("param.Series.sum-axis", lambda: s.sum(axis=1))
-case("param.DataFrame.sum-axis1", lambda: df.sum(axis=1))
+case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
 case("param.sample-frac", lambda: s.sample(frac=0.5))
 case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.random.RandomState(0)))
 case("param.to_string", lambda: df.to_string(index=False))

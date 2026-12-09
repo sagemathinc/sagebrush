@@ -43,3 +43,22 @@ case("df.sum-noskip", lambda: df[["i", "f"]].sum(skipna=False))
 case("df.big", lambda: pd.DataFrame({"a": np.arange(100000, dtype="float64") * 0.1, "b": np.arange(100000)}).sum())
 case("df.big-mean", lambda: pd.DataFrame({"a": np.arange(100000, dtype="float64") * 0.1}).mean())
 case("df.empty-sum", lambda: pd.DataFrame({"a": []}, dtype="float64").sum())
+
+# Row-wise reductions (axis=1 or "columns", #3885): each row in numpy's common
+# dtype of the frame's (numeric) columns, on the frame's index.
+rows = pd.DataFrame({"i": [1, 2], "f": [1.5, np.nan], "b": [True, False]}, index=["x", "y"])
+case("rows.float-sum", lambda: pd.DataFrame({"u": [2.0, 4.0, 6.0], "v": [1.0, 3.0, 5.0]}).sum(axis=1))
+for op in ("sum", "mean", "min", "max", "count"):
+    case("rows.%s" % op, lambda op=op: getattr_op(rows, op)(axis=1))
+    case("rows.%s-columns" % op, lambda op=op: getattr_op(rows[["i", "f"]], op)(axis="columns"))
+    case("rows.%s-int" % op, lambda op=op: getattr_op(rows[["i"]], op)(axis=1))
+    case("rows.%s-bool" % op, lambda op=op: getattr_op(rows[["b"]], op)(axis=1))
+    case("rows.%s-int-bool" % op, lambda op=op: getattr_op(rows[["i", "b"]], op)(axis=1))
+    case("rows.%s-no-columns" % op, lambda op=op: getattr_op(pd.DataFrame(index=[0, 1]), op)(axis=1))
+case("rows.sum-numeric", lambda: df.sum(axis=1, numeric_only=True))
+case("rows.count-str", lambda: df.count(axis=1))
+case("rows.sum-noskip", lambda: rows.sum(axis=1, skipna=False))
+case("rows.mean-noskip", lambda: rows[["i", "f"]].mean(axis=1, skipna=False))
+case("rows.all-nan", lambda: (pd.DataFrame({"a": [np.nan], "b": [np.nan]}).sum(axis=1), pd.DataFrame({"a": [np.nan], "b": [np.nan]}).min(axis=1)))
+case("rows.empty", lambda: (pd.DataFrame({"a": []}, dtype="float64").sum(axis=1), pd.DataFrame({"a": []}, dtype="float64").count(axis=1)))
+case("rows.float32", lambda: pd.DataFrame({"a": np.array([1, 2], dtype="float32"), "b": np.array([3, 4], dtype="float32")}).mean(axis=1))

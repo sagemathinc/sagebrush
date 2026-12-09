@@ -252,3 +252,190 @@ dtype: float64
 
 a    0.0
 dtype: float64
+== rows.float-sum
+
+0     3.0
+1     7.0
+2    11.0
+dtype: float64
+== rows.sum
+
+x    3.5
+y    2.0
+dtype: float64
+== rows.sum-columns
+
+x    2.5
+y    2.0
+dtype: float64
+== rows.sum-int
+
+x    1
+y    2
+dtype: int64
+== rows.sum-bool
+
+x    1
+y    0
+dtype: int64
+== rows.sum-int-bool
+
+x    2
+y    2
+dtype: int64
+== rows.sum-no-columns
+
+0    0.0
+1    0.0
+dtype: float64
+== rows.mean
+
+x    1.166667
+y    1.000000
+dtype: float64
+== rows.mean-columns
+
+x    1.25
+y    2.00
+dtype: float64
+== rows.mean-int
+
+x    1.0
+y    2.0
+dtype: float64
+== rows.mean-bool
+
+x    1.0
+y    0.0
+dtype: float64
+== rows.mean-int-bool
+
+x    1.0
+y    1.0
+dtype: float64
+== rows.mean-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== rows.min
+
+x    1.0
+y    0.0
+dtype: float64
+== rows.min-columns
+
+x    1.0
+y    2.0
+dtype: float64
+== rows.min-int
+
+x    1
+y    2
+dtype: int64
+== rows.min-bool
+
+x     True
+y    False
+dtype: bool
+== rows.min-int-bool
+
+x    1
+y    0
+dtype: int64
+== rows.min-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== rows.max
+
+x    1.5
+y    2.0
+dtype: float64
+== rows.max-columns
+
+x    1.5
+y    2.0
+dtype: float64
+== rows.max-int
+
+x    1
+y    2
+dtype: int64
+== rows.max-bool
+
+x     True
+y    False
+dtype: bool
+== rows.max-int-bool
+
+x    1
+y    2
+dtype: int64
+== rows.max-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== rows.count
+
+x    3
+y    2
+dtype: int64
+== rows.count-columns
+
+x    2
+y    1
+dtype: int64
+== rows.count-int
+
+x    1
+y    1
+dtype: int64
+== rows.count-bool
+
+x    1
+y    1
+dtype: int64
+== rows.count-int-bool
+
+x    2
+y    2
+dtype: int64
+== rows.count-no-columns
+
+0    0
+1    0
+dtype: int64
+== rows.sum-numeric
+
+0    3.5
+1    2.0
+dtype: float64
+== rows.count-str
+
+0    4
+1    3
+dtype: int64
+== rows.sum-noskip
+
+x    3.5
+y    NaN
+dtype: float64
+== rows.mean-noskip
+
+x    1.25
+y     NaN
+dtype: float64
+== rows.all-nan
+(0    0.0
+dtype: float64, 0   NaN
+dtype: float64)
+== rows.empty
+(Series([], dtype: float64), Series([], dtype: int64))
+== rows.float32
+
+0    2.0
+1    3.0
+dtype: float32
