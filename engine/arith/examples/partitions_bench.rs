@@ -7,6 +7,15 @@ use std::time::Instant;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // "cold N": one call to p(N) in this process, timed (the first call: nothing computed before it)
+    if args.get(1).map(String::as_str) == Some("cold") {
+        let n: u64 = args[2].parse().unwrap();
+        let t = Instant::now();
+        let v = sagebrush_arith::partitions_hrr::partitions_hrr(n).expect("certified");
+        let s = t.elapsed().as_secs_f64();
+        println!("{{\"n\": {n}, \"cold_sec\": {s:.6}, \"bits\": {}}}", v.bits());
+        return;
+    }
     let max: u32 = args.get(1).map(|s| s.parse().unwrap()).unwrap_or(10);
     let dir = args.get(2).cloned();
     for e in 4..=max {
