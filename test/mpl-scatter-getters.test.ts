@@ -13,3 +13,27 @@ const expected = "default ('float64', [[1.0, 3.0], [2.0, 4.0]], [36.0], None, [[
 test("scatter's PathCollection getters as Matplotlib's: offsets, sizes, mapped values, face and edge colors", () => {
   assert.equal(run([TEST + "mpl_scatter_getters_cases.py"]), expected);
 });
+
+test("scatter takes the Collection color aliases: facecolor(s) and fc for the face, edgecolor and ec for the edge", () => {
+  // (#4049: Matplotlib's scatter normalizes these, as its documentation lists them; they were dropped before)
+  const { mkdtempSync, writeFileSync } = require("node:fs");
+  const file = mkdtempSync(require("node:os").tmpdir() + "/scatter-aliases-") + "/t.py";
+  writeFileSync(file, [
+    "import matplotlib.pyplot as plt",
+    "for kw in ({'facecolors': 'orange'}, {'facecolor': 'orange'}, {'fc': 'orange'}, {'edgecolor': 'orange'}, {'ec': 'orange'}):",
+    "    plt.figure(); s = plt.scatter([1, 2], [3, 4], **kw)",
+    "    print(list(kw)[0], s.get_facecolor().round(3).tolist(), s.get_edgecolor().round(3).tolist())",
+    "for kw in ({'fc': 'r', 'facecolor': 'b'}, {'ec': 'r', 'edgecolor': 'b'}):",
+    "    try:",
+    "        plt.scatter([1], [2], **kw)",
+    "    except TypeError as e:",
+    "        print(e)",
+  ].join("\n") + "\n");
+  const orange = "[[1.0, 0.647, 0.0, 1.0]]", c0 = "[[0.122, 0.467, 0.706, 1.0]]";
+  assert.equal(run([file]), [
+    `facecolors ${orange} ${orange}`, `facecolor ${orange} ${orange}`, `fc ${orange} ${orange}`,
+    `edgecolor ${c0} ${orange}`, `ec ${c0} ${orange}`,
+    "Got both 'fc' and 'facecolor', which are aliases of one another",
+    "Got both 'ec' and 'edgecolor', which are aliases of one another",
+  ].join("\n") + "\n");
+});

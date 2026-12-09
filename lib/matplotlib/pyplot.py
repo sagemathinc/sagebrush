@@ -2231,6 +2231,16 @@ class Axes:
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
             marker = rcParams["scatter.marker"]
+        # (the Collection aliases, as matplotlib's normalize_kwargs: facecolors and fc for facecolor, ec for edgecolor,
+        # two names of one an error; an edgecolor given takes the place of edgecolors)
+        aliased = {}
+        for canon, names in (("facecolor", ("facecolor", "facecolors", "fc")), ("edgecolor", ("edgecolor", "ec"))):
+            for k in [k for k in kw if k in names]:
+                if canon in aliased:
+                    raise TypeError("Got both %r and %r, which are aliases of one another" % (aliased[canon][0], k))
+                aliased[canon] = (k, kw.pop(k))
+        if "edgecolor" in aliased:
+            edgecolors = aliased["edgecolor"][1]
         if edgecolors is not None and _unfilled(marker):
             # (as matplotlib's: a marker of lines only takes the face color as its edge; the rule and the warning's text
             # ported from Matplotlib 3.11.1's Axes.scatter, matplotlib License)
@@ -2245,6 +2255,12 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
+        # (a face color given is the points' colors when c isn't, as matplotlib's _parse_scatter_color_args: color then
+        # the edge's only)
+        if aliased.get("facecolor", (None, None))[1] is not None and c is None:
+            if color is not None and edgecolors is None and not _unfilled(marker):
+                edgecolors = color
+            c, color = aliased["facecolor"][1], None
         colors = clim = None
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
