@@ -4642,6 +4642,11 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     w = asarray(weights).ravel().tolist() if weights is not None else None
     lo, hi = e[0], e[-1]
     uniform = isinstance(bins, int)
+    if weights is not None:
+        hist = _weighted_histogram(a, asarray(weights).ravel(), e, uniform)
+        if density:
+            hist = hist / diff(edges) / sum(hist)
+        return hist, edges
     for i, v in enumerate(a.tolist()):
         if v < lo or v > hi or v != v:
             continue
@@ -4662,6 +4667,53 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
     if density:
         hist = hist / diff(edges) / sum(hist)
     return hist, edges
+
+
+def _weighted_histogram(a, wa, e, uniform):
+    """NumPy's weighted histogram, in the weights' dtype: for a number of bins, each bin's weights summed in
+    float64 in order (its bincount) and cast back; for edges, blocks of 65536 values sorted by value, their weights'
+    running sums in the weights' dtype read at each edge and added up, then differenced, so a sum rounds as NumPy's
+    (a weight of 1.0 after 1e16 is lost) and an infinite weight makes NaN in later bins. Bool weights with edges
+    raise NumPy's UFuncTypeError, its running sum being int64."""
+    import bisect
+    if wa.shape != a.shape:
+        raise ValueError("weights should have the same shape as a.")
+    nb, lo, hi, kind = len(e) - 1, e[0], e[-1], wa.dtype.kind
+    av, wv = a.tolist(), wa.tolist()
+    if uniform:
+        sums = [0.0] * nb
+        for v, x in zip(av, wv):
+            if not lo <= v <= hi:
+                continue
+            k = _builtins.min(int((v - lo) / (hi - lo) * nb), nb - 1)
+            if v < e[k]:
+                k -= 1
+            elif k < nb - 1 and v >= e[k + 1]:
+                k += 1
+            sums[k] += complex(x) if kind == "c" else float(x)
+        return array(sums).astype(wa.dtype)
+    if kind == "b":
+        raise _UFuncTypeError("Cannot cast ufunc 'add' output from dtype('int64') to dtype('bool') with casting rule "
+                              "'same_kind'")
+    exact = kind in "iu"
+    cum = [0] * (nb + 1) if exact else zeros(nb + 1, dtype=wa.dtype)
+    for s in _builtins.range(0, len(av), 65536):
+        pairs = sorted(((v, x) for v, x in zip(av[s:s + 65536], wv[s:s + 65536]) if v == v), key=lambda p: p[0])
+        sa = [p[0] for p in pairs]
+        if exact:
+            cw = [0]
+            for p in pairs:
+                cw.append(cw[-1] + p[1])
+        else:
+            cw = concatenate((zeros(1, dtype=wa.dtype), cumsum(array([p[1] for p in pairs], dtype=wa.dtype))))
+        idx = [bisect.bisect_left(sa, x) for x in e[:-1]] + [bisect.bisect_right(sa, hi)]
+        if exact:
+            cum = [c + cw[i] for c, i in zip(cum, idx)]
+        else:
+            cum = cum + cw[array(idx, dtype=int64)]
+    if exact:
+        return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=int64).astype(wa.dtype)
+    return diff(cum)
 
 
 def histogram_bin_edges(a, bins=10, range=None, weights=None):

@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 // lib/seaborn, the subset a course's labs call, against seaborn 0.13.2: each case file's .out is what CPython prints
 // with seaborn 0.13.2 and matplotlib 3.11.2 (python3 -I); under Sagebrush the same program reads what its seaborn
@@ -70,10 +71,13 @@ for stat in ("probability", "percent", "density", "frequency"):
 h(x=x, bins=b, cumulative=True)
 h({"a": [0, 1, float("nan"), 3, 7], "w": [2, 1, 5, float("nan"), 8]}, x="a", weights="w", bins=b, cumulative=True)
 print(np.round(sns.displot(x=x, weights=w, bins=b, cumulative=True).ax._sns_layers[0]["h"], 9).tolist())
-try:
-    sns.histplot(x=x, weights=w)
-except TypeError as e:
-    print("TypeError", e)
+import warnings
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    h(x=x, weights=w)
+    print(np.round(sns.displot(x=x, weights=w).ax._sns_layers[0]["h"], 9).tolist())
+for c in caught:
+    print(type(c.message).__name__, c.message)
 `], { encoding: "utf8" });
   assert.equal(out, [
     "[3.0, 7.0, 15.0]",
@@ -85,9 +89,111 @@ except TypeError as e:
     "[2.0, 3.0, 4.0]",
     "[3.0, 3.0, 11.0]",
     "[3.0, 7.0, 15.0]",
-    "TypeError Automated estimation of the number of bins is not supported for weighted data",
+    // (the automatic bins with weights: seaborn's warning, and 10 bins)
+    "[2.0, 1.0, 0.0, 4.0, 0.0, 0.0, 0.0, 8.0, 0.0, 16.0]",
+    "[2.0, 1.0, 0.0, 4.0, 0.0, 0.0, 0.0, 8.0, 0.0, 16.0]",
+    "UserWarning `bins` cannot be 'auto' when using weights. Setting `bins=10`, but you will likely want to adjust.",
+    "UserWarning `bins` cannot be 'auto' when using weights. Setting `bins=10`, but you will likely want to adjust.",
     "",
   ].join("\n"));
+});
+
+test("seaborn: histplot's weights and cumulative edge cases, as seaborn 0.13.2 (Codex review of #7145)", () => {
+  // (each line's expected value measured with seaborn 0.13.2, NumPy 2.5.1, pandas 3.1.0 and matplotlib 3.11.1)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, seaborn as sns, matplotlib.pyplot as plt
+def h(*a, **kw):
+    fig, ax = plt.subplots()
+    try:
+        sns.histplot(*a, ax=ax, **kw)
+        L = getattr(ax, "_sns_layers", [])
+        print([round(float(v), 9) for v in L[0]["h"]] if L else [])
+    except Exception as e:
+        print(type(e).__name__ + ":", e)
+    plt.close(fig)
+# (a zero-width bin's NaN stays NaN and is skipped by the running total)
+h(x=[0, 2], weights=[2, 3], bins=[0, 1, 1, 2], stat="frequency", cumulative=True)
+h(x=[0, 2], bins=[0, 1, 1, 2], stat="density", cumulative=True)
+# (weights cancelling: common_norm's share is NaN; without it, NumPy's division)
+h(x=[0, 2, 10], weights=[1, 2, -3], bins=[0, 1, 3], stat="probability", cumulative=True)
+h(x=[0, 2], weights=[1, -1], bins=[0, 1, 3], stat="probability", common_norm=False)
+h(x=[0, 2, 10], weights=[1, 2, -3], bins=[0, 1, 3])
+# (NumPy's sums in the weights' dtype)
+h(x=[0, 0, 0, 2], weights=[2**53, 1, -2**53, 2], bins=[0, 1, 3])
+h(x=[0, 0, 2], weights=np.array([2**24, 1, 1], dtype="float32"), bins=2)
+h(x=[0, 2], weights=[1e16, 1.0], bins=[0, 1, 3])
+h(x=[0, 1, 2], weights=[1, float("inf"), 2], bins=[0, 1, 2, 3])
+h(x=[0.0], weights=[1e308], bins=[0.0, 1e-300], stat="density", cumulative=True)
+# (no values: no bars)
+h(x=[], weights=[], bins=[0, 1, 3])
+h(x=[], weights=[])
+h(x=[], bins=[0, 1, 3], cumulative=True)
+# (weights by key, and seaborn's errors)
+h({"x": [0, 2], 1: [2, 3]}, x="x", weights=1, bins=[0, 1, 3])
+h({"x": [0, 2]}, x="x", weights="missing", bins=[0, 1, 3])
+h(x=[0, 2], weights=np.array([[2], [3]]), bins=[0, 1, 3])
+h(x=[0, 2], weights=["2", "3"], bins=[0, 1, 3])
+h(x=[0, 0, 2], weights=[True, True, False], bins=[0, 1, 3])
+h([0, 2, 4], weights=[2, 3, 5], bins=[0, 1, 3, 5])
+h(x=[0, 2, 4], weights=[2, 3], bins=[0, 1, 3, 5])
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "[2.0, nan, 5.0]",
+    "[0.5, nan, 1.0]",
+    "[nan, nan]",
+    "[inf, -inf]",
+    "[1.0, 2.0]",
+    "[1.0, 2.0]",
+    "[16777216.0, 1.0]",
+    "[1e+16, 0.0]",
+    "[1.0, inf, nan]",
+    "[inf]",
+    "[]",
+    "[]",
+    "[]",
+    "[2.0, 3.0]",
+    "ValueError: Could not interpret value `missing` for `weights`. An entry with this name does not appear in `data`.",
+    "ValueError: Per-column arrays must each be 1-dimensional",
+    "TypeError: unsupported operand type(s) for +: 'int' and 'str'",
+    "UFuncTypeError: Cannot cast ufunc 'add' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'",
+    "ValueError: The following variable cannot be assigned with wide-form data: `weights`",
+    "ValueError: All arrays must be of the same length",
+    "",
+  ].join("\n"));
+});
+
+test("seaborn: histplot pairs Series weights with x by their labels, as seaborn 0.13.2 (Codex review of #7145)", async () => {
+  // (seaborn puts x and the weights in one frame: two Series align on their labels, a label one lacks missing)
+  const own = mkdtempSync(join(ROOT, ".seaborn-weights-fixture-"));
+  try {
+    const esm = new Function("url", "return import(url)");
+    const packages = await esm(pathToFileURL(join(ROOT, "scripts/optional-packages.mjs")).href);
+    const id = await packages.buildSet(packages.readOptional(ROOT, ["pandas"]), packages.loadApi(ROOT), own);
+    const out = execFileSync(process.execPath, [CLI, "--pkgset", join(own, "pkgset", id + ".json"), "-c", `
+import pandas as pd, seaborn as sns, matplotlib.pyplot as plt
+S = pd.Series
+def h(**kw):
+    fig, ax = plt.subplots()
+    try:
+        sns.histplot(ax=ax, **kw)
+        print([float(v) for v in ax._sns_layers[0]["h"]])
+    except Exception as e:
+        print(type(e).__name__ + ":", e)
+h(x=S([0, 2], index=["a", "b"]), weights=S([10, 20], index=["b", "a"]), bins=[0, 1, 3])
+h(x=S([0, 2, 4], index=["a", "b", "c"]), weights=S([10, 20], index=["c", "a"]), bins=[0, 1, 3, 5])
+h(x=S([0, 2], index=[5, 6]), weights=[10, 20], bins=[0, 1, 3])
+h(x=S([0, 2], index=["a", "a"]), weights=S([1, 5], index=["a", "b"]), bins=[0, 1, 3])
+`], { encoding: "utf8", timeout: 120000 });
+    assert.equal(out, [
+      "[20.0, 10.0]",
+      "[20.0, 0.0, 10.0]",
+      "[10.0, 20.0]",
+      "ValueError: cannot reindex on an axis with duplicate labels",
+      "",
+    ].join("\n"));
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
 });
 
 test("seaborn: bar edges, marker edges, filled and unfilled shapes and line colors are drawn as seaborn's (final-round review)", () => {
