@@ -14,13 +14,15 @@
 // function's parameter, or declared global or persistent; and a cell using
 // eval, evalin, evalc, assignin, exist, clear, clearvars, save, load, who,
 // whos, inputname or isvarname where a string or a command's word names it
-// (not a string that is another function's argument, `isfield(s, 'x')`, unless the cell uses eval, evalin or evalc)
+// (not a string that is an argument of isfield, strcmp, fprintf and the like, unless the cell uses eval, evalin or evalc)
 // (they reach the workspace by name, which renaming the code does not change).
 import { lex, matlabToPython } from "./matlab";
 
 type Tok = ReturnType<typeof lex>[number];
 
 const DYNAMIC = new Set(["eval", "evalin", "evalc", "assignin", "exist", "clear", "clearvars", "save", "load", "who", "whos", "inputname", "isvarname"]);
+// (functions whose result cannot carry a string argument on as a name: a logical, a count or nothing)
+const FIELD_ONLY = new Set(["isfield", "isprop", "ismethod", "strcmp", "strcmpi", "strncmp", "strncmpi", "fprintf", "disp"]);
 const OPENERS = new Set(["if", "for", "parfor", "while", "switch", "try"]);
 
 interface Occ {
@@ -36,22 +38,26 @@ const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace
 
 /**
  * Whether a string in a cell using a DYNAMIC function may name the variable: with eval, evalin or evalc in the
- * cell, any string naming it (code may be built from it); otherwise one naming it that is not an argument of a
- * call outside DYNAMIC (`isfield(s, 'x')`, `struct('x', 3)` name a field, not the variable), or that is inside a
- * DYNAMIC call's arguments at any depth.
+ * cell, any string naming it (code may be built from it); otherwise one naming it unless it is inside a
+ * FIELD_ONLY call's arguments, at any depth (`isfield(s, ('x'))`, `isfield(struct('x', 3), 'x')`: nothing in them
+ * reaches further than its result), and in no DYNAMIC call's.  Any other function may hand the string on to one
+ * (strcat('x'), or struct('x', 3) and then fieldnames: the Codex review of #7560).
  */
 function namedByString(toks: Tok[], named: RegExp): boolean {
-  const evals = toks.some((t) => (t.t === "id" || t.t === "cmd") && (t.v === "eval" || t.v === "evalin" || t.v === "evalc"));
-  // (the open brackets around each token: the function a ( calls, if any)
-  const open: { fn: string | null }[] = [];
+  // (a call, not a field s.eval)
+  const called = (k: number) => toks[k]?.t === "id" && !(toks[k - 1]?.t === "op" && toks[k - 1].v === ".");
+  const evals = toks.some((t, k) => (called(k) || t.t === "cmd") && (t.v === "eval" || t.v === "evalin" || t.v === "evalc"));
+  // (the open brackets around each token: the function a ( calls, if any, or null; a ( after a space is a call only
+  // outside [ ] and { }, where `[p ('x')]` is two elements)
+  const open: { v: string; fn: string | null }[] = [];
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k];
-    if (t.t === "op" && "([{".includes(t.v)) open.push({ fn: t.v === "(" && toks[k - 1]?.t === "id" ? toks[k - 1].v : null });
-    else if (t.t === "op" && ")]}".includes(t.v)) open.pop();
+    if (t.t === "op" && "([{".includes(t.v)) {
+      const inRow = open.length > 0 && open[open.length - 1].v !== "(";
+      open.push({ v: t.v, fn: t.v === "(" && called(k - 1) && !(inRow && t.sp) ? toks[k - 1].v : null });
+    } else if (t.t === "op" && ")]}".includes(t.v)) open.pop();
     else if ((t.t === "str" || t.t === "dqstr") && named.test(t.v)) {
-      if (evals || open.length === 0 || open.some((o) => o.fn !== null && DYNAMIC.has(o.fn))) return true;
-      const inner = open[open.length - 1].fn;
-      if (inner === null) return true;
+      if (evals || open.some((o) => o.fn !== null && DYNAMIC.has(o.fn)) || !open.some((o) => o.fn !== null && FIELD_ONLY.has(o.fn))) return true;
     }
   }
   return false;
