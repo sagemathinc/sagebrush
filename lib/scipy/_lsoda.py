@@ -817,6 +817,10 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 return _mark_error(st, t)
             if h0 != 0.0 and (t + h0 - tcrit) * h0 > 0.0:
                 h0 = tcrit - t
+                # t + (tcrit - t) can round past tcrit (1 + (0.1 - 1) ==
+                # 0.09999999999999998); then shrink as the in-step clamps do.
+                if (t + h0 - tcrit) * h0 > 0.0:
+                    h0 *= 1.0 - 4.0 * _EPS
         st.jstart = 0
         st.nhnil = 0
         st.nst = 0

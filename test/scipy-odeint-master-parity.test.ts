@@ -23,6 +23,21 @@ for grid,y0,critical in (([1.6,1.2,0.],[1.6],[0.]),([0.,.4,1.6],[0.],[1.6])):
 `), "True True True\nTrue True True\n");
 });
 
+test("odeint: an h0 clamped to tcrit does not round past it (#5014)", () => {
+  // 1 + (0.1 - 1) == 0.09999999999999998, just beyond tcrit=0.1.
+  assert.equal(py(`
+from scipy.integrate import odeint
+for grid,h0,critical in (([1.,.1],-2.,[.1]),([0.,.9],2.,[.9])):
+    calls=[]
+    def rhs(y,t):
+        calls.append(t)
+        return [1.]
+    result=odeint(rhs,[1.],grid,h0=h0,tcrit=critical)
+    lo,hi=sorted(grid)
+    print(all(lo <= t <= hi for t in calls),abs(float(result[-1,0])-(1.+grid[1]-grid[0])) < 1e-12)
+`), "True True\nTrue True\n");
+});
+
 test("odeint: float, NumPy scalar and zero-dimensional y0 normalize before callbacks", () => {
   assert.equal(py(`
 import numpy as np
