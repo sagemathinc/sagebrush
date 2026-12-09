@@ -254,11 +254,45 @@ impl From<BigUint> for BigInt {
 
 // ---- operators
 
-/// Operands with at least this many 64-bit words (on both sides) are
-/// multiplied by the 3-prime NTT (crate::ntt), 1.4-1.9x faster than
-/// dashu's from 256K bits (bench: sagebrush-arith example nttbench).
+/// Operands with at least this many 64-bit words on both sides always go to the 3-prime NTT (crate::ntt):
+/// from here dashu's own route is its slower NTT, or Toom-3 at a size where ours is faster.  (hgcd's shared
+/// transforms of sums of products are gated on it too.)
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_MUL_WORDS: usize = 4096;
+
+/// Below this many 64-bit words on the shorter side, a product is never the NTT's.
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub const NTT_MIN_WORDS: usize = 1024;
+
+/// From this many 64-bit words on the shorter side, dashu's own route would be its NTT (its threshold), which
+/// ours beats at every shape measured: the NTT is chosen.
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub const NTT_ALWAYS_WORDS: usize = 4000;
+
+/// Whether a product of `la` by `lb` 64-bit words is the 3-prime NTT's (64-bit targets), chosen from the two
+/// lengths alone: never below NTT_MIN_WORDS, always from NTT_ALWAYS_WORDS on the shorter side, and between them by
+/// the two routes' cost models.  dashu's route there is Toom-3 on chunks of the shorter operand's length, about
+/// 10.2 lo^1.465 ns per chunk; the NTT's cost follows its transform length n (the power of two at or above
+/// la + lb - 1), about 12.5 n log2 n ns.  The constants were fitted on one core of an n2-standard-16 against
+/// both routes, timed separately (balanced and 2:1 to 64:1, short side 1024 to 6000 words); on every shape
+/// measured the route chosen was within 5% of the faster one.  The model holds the doubling of the
+/// transform length just past each power of two, which is why the choice is not a single threshold.
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub fn ntt_route(la: usize, lb: usize) -> bool {
+    let (lo, hi) = (la.min(lb), la.max(lb));
+    if lo < NTT_MIN_WORDS {
+        return false;
+    }
+    if lo >= NTT_ALWAYS_WORDS {
+        return true;
+    }
+    // (lo < 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
+    // the lengths only)
+    let n = (la + lb - 1).next_power_of_two() as f64;
+    let ntt = 12.5 * n * n.log2();
+    let toom = 10.2 * (hi as f64 / lo as f64) * (lo as f64).powf(1.465);
+    ntt < toom
+}
 
 /// The wasm32 threshold is in 32-bit Dashu words.  It is kept separate
 /// from the native threshold and is renewed from wasm measurements.
@@ -274,7 +308,7 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
     {
         let (x, y) = (a.as_words(), b.as_words());
-        if x.len().min(y.len()) >= NTT_MUL_WORDS {
+        if ntt_route(x.len(), y.len()) {
             // (dashu's Word is u64 on 64-bit targets)
             let (x, y): (&[u64], &[u64]) = (x, y);
             let z = if std::ptr::eq(a, b) { crate::ntt::mul_words(x, x) } else { crate::ntt::mul_words(x, y) };
@@ -301,7 +335,7 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
 #[inline(never)]
 pub fn sqr_ubig(a: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= (NTT_MUL_WORDS - 1) * 64 {
+    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
         return a.sqr();
     }
     #[cfg(target_pointer_width = "32")]
@@ -311,7 +345,7 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
     {
         let x: &[u64] = a.as_words();
-        if x.len() >= NTT_MUL_WORDS {
+        if ntt_route(x.len(), x.len()) {
             return UBig::from_words(&crate::ntt::mul_words(x, x));
         }
     }
@@ -330,7 +364,7 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
 pub fn sqr_ibig(a: &IBig) -> IBig {
     // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= (NTT_MUL_WORDS - 1) * 64 {
+    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
         return IBig::from(a.sqr());
     }
     #[cfg(target_pointer_width = "32")]
@@ -340,7 +374,7 @@ pub fn sqr_ibig(a: &IBig) -> IBig {
     // (the NTT straight from the magnitude's words, no copy of them; a size it doesn't take is the kernel's)
     let (_, w) = a.as_sign_words();
     #[cfg(target_pointer_width = "64")]
-    if w.len() >= NTT_MUL_WORDS {
+    if ntt_route(w.len(), w.len()) {
         let w: &[u64] = w;
         return IBig::from(UBig::from_words(&crate::ntt::mul_words(w, w)));
     }
@@ -361,7 +395,7 @@ pub fn mul_ibig(a: &IBig, b: &IBig) -> IBig {
     {
         let (sa, wa) = a.as_sign_words();
         let (sb, wb) = b.as_sign_words();
-        if wa.len().min(wb.len()) >= NTT_MUL_WORDS {
+        if ntt_route(wa.len(), wb.len()) {
             let mag = mul_ubig(&UBig::from_words(wa), &UBig::from_words(wb));
             let neg = (sa == dashu_int::Sign::Negative) != (sb == dashu_int::Sign::Negative);
             return IBig::from_parts(if neg { dashu_int::Sign::Negative } else { dashu_int::Sign::Positive }, mag);

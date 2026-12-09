@@ -1,7 +1,8 @@
 //! A square by the squaring kernel (`&x * &x`, the same value by reference, and `square`) equals the general
 //! product of x with a copy of itself (another value, so the general multiply), at the kernels' edges: one and two
 //! words (inline), dashu's simple / Karatsuba / Toom-3 square thresholds (30 and 96 words), the multiply's own
-//! thresholds (24 and 96 native words; 32 and 192 on wasm32's 32-bit words) and the NTT's (4096), signed and not.
+//! thresholds (24 and 96 native words; 32 and 192 on wasm32's 32-bit words) and the NTT's route (from 1024 words by
+//! the transform's fill, always from 4000; 4096 on wasm32), signed and not.
 
 use sagebrush_bigint::{from_limbs, square, BigInt, BigUint};
 
@@ -16,7 +17,8 @@ fn words(n: usize, seed: &mut u64) -> Vec<u64> {
         .collect()
 }
 
-const SIZES: [usize; 21] = [1, 2, 3, 4, 23, 24, 25, 29, 30, 31, 32, 33, 95, 96, 97, 191, 192, 193, 300, 4096, 4101];
+const SIZES: [usize; 27] =
+    [1, 2, 3, 4, 23, 24, 25, 29, 30, 31, 32, 33, 95, 96, 97, 191, 192, 193, 300, 1023, 1024, 2048, 2176, 3999, 4000, 4096, 4101];
 
 #[test]
 fn squares_equal_the_general_product() {
@@ -57,18 +59,19 @@ fn squares_of_small_values() {
     assert_eq!(&u * &u, &u * &u.clone());
 }
 
-// (the NTT takes a square exactly where it takes the product: from 4096 words, however high the top word's bit is;
+// (the NTT takes a square exactly where it takes the product (`ntt_route`), however high the top word's bit is;
 // the per-thread units count the transform's work. The dashu backend's routing: num-backend never uses this NTT)
 #[cfg(all(target_pointer_width = "64", not(feature = "num-backend")))]
 #[test]
 fn squares_take_the_ntt_where_products_do() {
     use sagebrush_bigint::ntt::units;
+    use sagebrush_bigint::ntt_route;
     let ntt = |f: &dyn Fn() -> BigInt| {
         let u0 = units();
         let z = f();
         (units()[0].wrapping_sub(u0[0]) > 0, z)
     };
-    for (n, top) in [(4095usize, 1u64), (4096, 1), (4096, u64::MAX), (4097, 1)] {
+    let check = |n: usize, top: u64| {
         let mut w = vec![0x5555_5555_5555_5555u64; n];
         w[n - 1] = top;
         let x = from_limbs(false, &w);
@@ -78,8 +81,15 @@ fn squares_take_the_ntt_where_products_do() {
         let (by_fn, sf) = ntt(&|| square(&x));
         assert_eq!(sq, pr, "{n} words");
         assert_eq!(sf, pr, "{n} words");
-        assert_eq!(by_square, n >= 4096, "&x * &x at {n} words, top word {top:#x}: the NTT {by_square}");
+        assert_eq!(by_square, ntt_route(n, n), "&x * &x at {n} words, top word {top:#x}: the NTT {by_square}");
         assert_eq!(by_fn, by_square, "square at {n} words");
         assert_eq!(by_product, by_square, "the product at {n} words");
+    };
+    for (n, top) in [(4095usize, 1u64), (4096, 1), (4096, u64::MAX), (4097, 1)] {
+        check(n, top);
+    }
+    // (the route between the thresholds: by the transform's fill; !0 is the all-ones top word)
+    for (n, top) in [(1023usize, !0u64), (1024, 1), (2048, 1), (2176, !0), (3999, 1), (4000, 1)] {
+        check(n, top);
     }
 }

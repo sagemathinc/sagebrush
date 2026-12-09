@@ -47,6 +47,8 @@ pub(crate) fn check_interrupt() {
 }
 #[cfg(not(feature = "num-backend"))]
 pub use dashu_impl::{modinv_certified, xgcd_certified, xgcd_euclid, BigInt, BigUint, Sign};
+#[cfg(all(not(feature = "num-backend"), target_pointer_width = "64"))]
+pub use dashu_impl::ntt_route;
 #[cfg(all(not(feature = "num-backend"), feature = "test-hooks"))]
 pub use dashu_impl::{with_xgcd_fallback_forced, with_xgcd_fallback_recorded};
 
@@ -194,7 +196,7 @@ pub fn from_limbs(neg: bool, limbs: &[u64]) -> BigInt {
 fn ntt_sized(a: &BigInt, b: &BigInt) -> bool {
     let (la, lb) = (a.0.as_sign_words().1.len(), b.0.as_sign_words().1.len());
     #[cfg(target_pointer_width = "64")]
-    return la.min(lb) >= dashu_impl::NTT_MUL_WORDS;
+    return dashu_impl::ntt_route(la, lb);
     #[cfg(target_pointer_width = "32")]
     return la.min(lb) >= dashu_impl::NTT_MUL_WORDS32 && ntt32::supports_words(la, lb);
 }
