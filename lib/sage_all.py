@@ -2993,7 +2993,9 @@ def gcd(*args):
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
     if len(args) == 2 and isinstance(args[0], int) and isinstance(args[1], int) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
-        return int(_zz("zz_gcd", int(args[0]), int(args[1]))["g"], 16)
+        # (the arguments' own values, as math.gcd reads them: no __int__ or
+        # __abs__ of a subclass)
+        return int(_zz("zz_gcd", args[0], args[1])["g"], 16)
     return _math.gcd(*args)
 
 
@@ -3036,8 +3038,9 @@ _ENGINE_GCD_MIN_BITS = 1 << (11 if _PYJS else 15)
 
 
 def _engine_size(a, b, bits):
-    """Whether both of the ints a and b have at least `bits` bits."""
-    return min(abs(a).bit_length(), abs(b).bit_length()) >= bits
+    """Whether both of the ints a and b have at least `bits` bits (int's own
+    bit_length, |x|'s for a negative x: never a subclass's __abs__)."""
+    return min(int.bit_length(a), int.bit_length(b)) >= bits
 
 
 def _zz(fn, a, b):
@@ -3046,6 +3049,8 @@ def _zz(fn, a, b):
     linear on both sides, whatever the size).  Its memory reservation
     refused, SagebrushMemoryError (a MemoryError)."""
     from _sagebrush_lib._engine import call
+    # (int.__index__: the ints' own values, whatever a subclass overrides)
+    a, b = int.__index__(a), int.__index__(b)
     return call(fn, **{"a": "%x" % a, ("m" if fn == "zz_invmod" else "b"): "%x" % b})
 
 
@@ -3365,7 +3370,11 @@ def inverse_mod(a, m):
             x = _zz("zz_invmod", a, abs(m))["inv"]
             if x is None:
                 raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
-            return int(x, 16)
+            # (the type pow(a, -1, |m|) gives: an Integer for an Integer a,
+            # whose __pow__ wraps its result, else int)
+            t = type(pow(a, 1, 2))
+            x = int(x, 16)
+            return x if t is int else t(x)
         try:
             return pow(a, -1, abs(m))
         except ValueError:
