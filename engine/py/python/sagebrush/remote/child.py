@@ -37,11 +37,30 @@ import threading
 import time
 
 DISPLAY_MAX = 768 * 1024  # (one display's JSON: a relay frame is at most 1 MiB, with its envelope)
+# (and one display event as the gateway's frame finally carries it (_wire: its JSON again as a string, so each quote
+# or backslash is escaped twice), at most this: the relay's 1 MiB frame less room for the frame's own fields; a bundle
+# within DISPLAY_MAX but past this (quote-heavy text) is replaced by its note, never sent to close the relay)
+DISPLAY_FRAME_MAX = 1024 * 1024 - 64 * 1024
 FLUSH_S = 0.05            # (printed output goes out at most every 50 ms while code runs)
 EVALUE_MAX = 4096         # (an error's str() as its evalue, clipped: it goes with each chunk of its traceback)
 _NAME = re.compile(r"^[^\W\d]\w*$")
 _SEED = re.compile(r"^[0-9a-fA-F]{64}$")
 _CELL = re.compile(r"^[A-Za-z0-9]+$")
+
+
+def _wire(obj):
+    """obj's bytes as the gateway's frame finally carries them: its compact JSON (the gateway's frame_text), that
+    text again as a JSON string, in UTF-8."""
+    text = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    return len(json.dumps(text, ensure_ascii=False).encode("utf-8", "surrogatepass"))
+
+
+def _too_big(text, bundle):
+    """A display's size against the limits, or None when it fits: (its size, the limit it is over).  text: its JSON."""
+    if len(text) > DISPLAY_MAX:
+        return len(text), DISPLAY_MAX
+    n = _wire({"type": "display", "data": bundle, "result": True})
+    return (n, DISPLAY_FRAME_MAX) if n > DISPLAY_FRAME_MAX else None
 
 
 def _bundle(v):
@@ -123,9 +142,10 @@ class _Kernel:
         except (TypeError, ValueError):
             bundle = {"text/plain": str(bundle.get("text/plain", "(an output that could not be sent)"))}
             text = json.dumps(bundle)
-        if len(text) > DISPLAY_MAX:
+        over = _too_big(text, bundle)
+        if over:
             plain = bundle.get("text/plain")
-            note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text), DISPLAY_MAX)
+            note = "(an output of %d bytes, over this remote's limit of %d for one output)" % over
             bundle = {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}
         if self.out is not None:
             self.out.flush()

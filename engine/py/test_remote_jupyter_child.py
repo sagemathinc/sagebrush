@@ -185,6 +185,11 @@ def test_display_metadata_kept():
     quoted = {"text/plain": '"' * 200000}
     b, md = J._cap(quoted, {"text/plain": {"isolated": True}})
     assert b == quoted and md is None and J._wire({"type": "display", "data": quoted}) > J.DISPLAY_WIRE_MAX, md
+    # (#6199: a bundle within DISPLAY_MAX once encoded whose frame would be over the relay's (300,000 quotes: about
+    #  1.2 MB) is replaced by its note, so the connection stays open)
+    b, md = J._cap({"text/plain": '"' * 300000}, {"text/plain": {"isolated": True}})
+    assert md is None and "over this remote's limit of %d" % J.DISPLAY_FRAME_MAX in b["text/plain"], b["text/plain"][-120:]
+    assert b["text/plain"].startswith('"' * 4096 + "\n") and J._wire({"type": "display", "data": b, "result": True}) <= J.DISPLAY_FRAME_MAX
     plain = {"text/plain": "x" * 700000}
     b, md = J._cap(plain, {"text/plain": {"isolated": True}})
     assert b == plain and md == {"text/plain": {"isolated": True}}, md

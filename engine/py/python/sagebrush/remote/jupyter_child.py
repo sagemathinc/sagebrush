@@ -44,7 +44,7 @@ import threading
 import time
 import tokenize
 
-from sagebrush.remote.child import DISPLAY_MAX, _CELL, _NAME, _SEED
+from sagebrush.remote.child import DISPLAY_FRAME_MAX, DISPLAY_MAX, _CELL, _NAME, _SEED, _too_big, _wire  # noqa: F401
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
 OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
@@ -75,26 +75,20 @@ METADATA_MAX = 2048
 DISPLAY_WIRE_MAX = DISPLAY_MAX - 4096
 
 
-def _wire(obj):
-    """obj's bytes as the gateway's frame finally carries them: its compact JSON (the gateway's frame_text), that
-    text again as a JSON string, in UTF-8."""
-    text = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
-    return len(json.dumps(text, ensure_ascii=False).encode("utf-8", "surrogatepass"))
-
-
 def _cap(bundle, metadata=None):
     """A display's bundle and its metadata as the page takes them: (bundle, metadata or None).  The bundle as before:
-    strings and JSON values, at most DISPLAY_MAX as JSON, else its note.  The metadata only when it is a JSON object
-    of at most METADATA_MAX as the relay carries it and the display event with it stays within DISPLAY_WIRE_MAX as
-    the frame finally carries it; else left out, the bundle kept whole."""
+    strings and JSON values, at most DISPLAY_MAX as JSON and DISPLAY_FRAME_MAX as the frame carries it, else its
+    note.  The metadata only when it is a JSON object of at most METADATA_MAX as the relay carries it and the display
+    event with it stays within DISPLAY_WIRE_MAX as the frame finally carries it; else left out, the bundle kept whole."""
     b = {k: v for k, v in bundle.items() if isinstance(k, str)} if isinstance(bundle, dict) else {}
     try:
         text = json.dumps(b)
     except (TypeError, ValueError):
         return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}, None
-    if len(text) > DISPLAY_MAX:
+    over = _too_big(text, b)
+    if over:
         plain = b.get("text/plain")
-        note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text), DISPLAY_MAX)
+        note = "(an output of %d bytes, over this remote's limit of %d for one output)" % over
         return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}, None
     md = {k: v for k, v in metadata.items() if isinstance(k, str)} if isinstance(metadata, dict) and metadata else None
     if md is not None:
