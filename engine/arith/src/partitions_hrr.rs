@@ -490,8 +490,10 @@ fn term(f: &Factored, k: u64, c: &Ball, pi_top: &Ball, e1: Option<&Ball>, n: u64
     if !f.cos.is_empty() {
         let pi = pi_top.rounded(w2);
         for &(p, q) in &f.cos {
-            let a = pi.mul_i64(p as i64, w2).div_i64(q as i64, w2);
-            t = t.mul(&timed("ball cos", || bs::cos(&a, w2)), w2);
+            let c = timed("ball cos", || {
+                bs::cos_pi(p, q, pi_top, w2).unwrap_or_else(|| bs::cos(&pi.mul_i64(p as i64, w2).div_i64(q as i64, w2), w2))
+            });
+            t = t.mul(&c, w2);
         }
     }
     let t = t.mul_2exp(f.twos as i64 + 2);

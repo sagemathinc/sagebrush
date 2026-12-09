@@ -238,6 +238,65 @@ pub fn cos(x: &Ball, prec: u64) -> Ball {
     c.add_error(err).rounded(prec)
 }
 
+/// (T_q(x), U_(q-1)(x)) at wp bits, by the doubling formulas
+/// T_2m = 2 T_m^2 - 1, U_(2m-1) = 2 T_m U_(m-1) and the steps
+/// T_(m+1) = x T_m - (1 - x^2) U_(m-1), U_m = x U_(m-1) + T_m.
+fn cheb(x: &Ball, q: u64, wp: u64) -> (Ball, Ball) {
+    let omx2 = Ball::one().sub(&x.sqr(wp), wp);
+    let (mut t, mut v) = (x.clone(), Ball::one());
+    for i in (0..63 - q.leading_zeros()).rev() {
+        let t2 = t.sqr(wp).mul_2exp(1).sub(&Ball::one(), wp);
+        v = t.mul(&v, wp).mul_2exp(1);
+        t = t2;
+        if (q >> i) & 1 == 1 {
+            let nt = x.mul(&t, wp).sub(&omx2.mul(&v, wp), wp);
+            v = x.mul(&v, wp).add(&t, wp);
+            t = nt;
+        }
+    }
+    (t, v)
+}
+
+/// cos(pi p / q) for 0 < p/q < 1/2 at prec bits: a simple root of
+/// U_(q-1) (sin(q theta) = 0, sin theta != 0), by Newton from a 64-bit
+/// enclosure, certified by a sign change of U_(q-1) across [x - r, x + r]
+/// inside that enclosure (whose width is far below the roots' spacing, so
+/// the root found is this one).  None if the certificate fails.
+pub fn cos_pi(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
+    let lb = cos(&pi.rounded(128).mul_i64(p as i64, 128).div_i64(q as i64, 128), 64);
+    let guard = 2 * (64 - q.leading_zeros() as u64) + 32;
+    let wp = prec + guard;
+    let mut precs = vec![wp];
+    while *precs.last().unwrap() > 120 {
+        let p2 = precs.last().unwrap() / 2 + 16;
+        precs.push(p2);
+    }
+    let (m0, e0) = lb.mid();
+    let mut x = Ball::exact(m0, e0);
+    for &w in precs.iter().rev() {
+        let (t, v) = cheb(&x, q, w);
+        // f = U_(q-1)(x), f' = (q T_q - x U_(q-1)) / (x^2 - 1)
+        let fp = t.mul_i64(q as i64, w).sub(&x.mul(&v, w), w).div(&x.sqr(w).sub(&Ball::one(), w), w)?;
+        let nx = x.sub(&v.div(&fp, w)?, w);
+        let (m, e) = nx.mid();
+        x = Ball::exact(m, e).rounded(w);
+    }
+    // the certificate
+    let (m, e) = x.mid();
+    let r_exp = e + m.bits() as i64 - prec as i64 - 4;
+    let r = BigInt::one();
+    let a = Ball::exact(m.clone(), e).sub(&Ball::exact(r.clone(), r_exp), wp + 64);
+    let b = Ball::exact(m.clone(), e).add(&Ball::exact(r, r_exp), wp + 64);
+    let ok_inside = lb.contains(&a) && lb.contains(&b);
+    let (_, fa) = cheb(&a, q, wp + 64);
+    let (_, fb) = cheb(&b, q, wp + 64);
+    let signs = (fa.is_positive() && fb.is_negative()) || (fa.is_negative() && fb.is_positive());
+    if !(ok_inside && signs) {
+        return None;
+    }
+    Some(Ball::exact(m, e).add_error(Mag::pow2(r_exp)).rounded(prec))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,6 +341,18 @@ mod tests {
                 let y0 = want.rounded(60);
                 let got = root(&a, k, &y0, p).expect("certified");
                 agree(&got, &want, p as i64 - 12);
+            }
+        }
+    }
+
+    #[test]
+    fn cos_pi_against_series() {
+        let pp = pi(6000);
+        for prec in [100u64, 1000, 5000] {
+            for (p, q) in [(1u64, 3u64), (1, 18), (5, 18), (7, 64), (31, 64), (2, 5), (3, 7), (13, 61), (100, 1024), (1, 9), (4, 9)] {
+                let want = cos(&pp.rounded(prec + 64).mul_i64(p as i64, prec + 64).div_i64(q as i64, prec + 64), prec);
+                let got = cos_pi(p, q, &pp, prec).expect("certified");
+                agree(&got, &want, prec as i64 - 8);
             }
         }
     }
