@@ -75,8 +75,14 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOC: Counting = Counting;
 
+/// Held by the tests that poll Stop while another arms it: the interrupt hooks
+/// (hooks::arm_at) are process-wide, so a test polling in parallel could take
+/// the Stop another test armed for itself.
+static INTERRUPT_HOOKS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn peak_within_64n_plus_8m() {
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = 11u64;
     let mut words = |n: usize| -> Vec<u64> {
         (0..n)
@@ -206,6 +212,8 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
 #[cfg(not(feature = "num-backend"))]
 #[test]
 fn gcd_and_xgcd_peaks_within_their_bounds() {
+    // (gcd and xgcd poll Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     use dashu_base::BitTest;
     use dashu_int::UBig;
     use sagebrush_bigint::hgcd::{gcd, gcd_peak_bytes, xgcd, xgcd_peak_bytes};
@@ -293,6 +301,8 @@ fn gcd_and_xgcd_peaks_within_their_bounds() {
 #[cfg(not(feature = "num-backend"))]
 #[test]
 fn facade_gcd_calls_within_their_bound() {
+    // (gcd and xgcd poll Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     use num_integer::Integer;
     use sagebrush_bigint::{extended_gcd_metered, gcd_call_peak_bytes, modinv_metered, BigInt, Sign};
     let mut s = 0x6763_6463_616c_6cu64;
@@ -371,6 +381,8 @@ fn facade_gcd_calls_within_their_bound() {
 #[test]
 #[ignore]
 fn gcd_peaks_sweep() {
+    // (gcd and xgcd poll Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     use num_integer::Integer;
     use sagebrush_bigint::{extended_gcd_metered, modinv_metered, BigInt, Sign};
     use dashu_int::UBig;
