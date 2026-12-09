@@ -223,9 +223,9 @@ def column_from(data, dtype=None):
 
 
 def _cast_list(values, want):
-    if want == "int64":
+    if want == "int64" or want in SMALL_INTS:
         # (pandas 3.1's errors, in its order: None, NaN, a fractional
-        # float, then the range)
+        # float, then the target dtype's range)
         out = []
         fractional = False
         for v in values:
@@ -240,9 +240,10 @@ def _cast_list(values, want):
             out.append(int(v))
         if fractional:
             raise ValueError("Trying to coerce float values to integers")
-        if out and (min(out) < -(2 ** 63) or max(out) > 2 ** 63 - 1):
-            raise OverflowError("The elements provided in the data cannot all be casted to the dtype int64")
-        return Column("int64", np.array(out, dtype=np.int64))
+        info = np.iinfo(want)
+        if out and (min(out) < int(info.min) or max(out) > int(info.max)):
+            raise OverflowError("The elements provided in the data cannot all be casted to the dtype %s" % want)
+        return Column(want, np.array(out, dtype=want))
     if want in FLOATS:
         return Column(want, np.array([float("nan") if v is None else float(v) for v in values], dtype=want))
     if want == "bool":
@@ -251,8 +252,6 @@ def _cast_list(values, want):
         return Column(STR, [float("nan") if is_missing(v) else str(v) for v in values])
     if want is DT:
         return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
-    if want in SMALL_INTS:
-        raise NotImplementedError("pandas: dtype %s from values is not in Sagebrush's pandas 0.x subset (astype gives one)" % want)
     return Column("object", list(values))
 
 

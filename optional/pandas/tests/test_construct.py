@@ -83,3 +83,12 @@ for i, (v, d) in enumerate([
         ([1, None], str), ([1.5, True], str)]):
     case("series.cast-%d-%s" % (i, d if isinstance(d, str) else d.__name__),
          lambda v=v, d=d: pd.Series(v, dtype=d).tolist())
+
+# (a smaller integer dtype from values: pandas' range check names the dtype; #3888)
+case("index.int32-iloc", lambda: pd.DataFrame({"u": [11, 22, 33]}, index=pd.Index([1, 2, 3], dtype="int32")).iloc[[2, 0]].index)
+case("index.int8-overflow", lambda: pd.Index([300], dtype="int8"))
+case("series.uint8", lambda: pd.Series([1, 2], dtype="uint8"))
+case("series.uint32-negative", lambda: pd.Series([-1], dtype="uint32"))
+case("series.int32-floats", lambda: pd.Series([1.0, 2.0], dtype="int32").tolist())
+case("series.int8-fractional", lambda: pd.Series([1.5], dtype="int8"))
+case("frame.int16", lambda: dtypes(pd.DataFrame({"a": [1, 2]}, dtype="int16")))

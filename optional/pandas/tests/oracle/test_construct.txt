@@ -344,3 +344,20 @@ RangeIndex(start=0, stop=10, step=2, name='r')
 ['1', nan]
 == series.cast-18-str
 ['1.5', 'True']
+== index.int32-iloc
+Index([3, 1], dtype='int32')
+== index.int8-overflow
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== series.uint8
+
+0    1
+1    2
+dtype: uint8
+== series.uint32-negative
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype uint32
+== series.int32-floats
+[1, 2]
+== series.int8-fractional
+!! ValueError: Trying to coerce float values to integers
+== frame.int16
+[('a', 'int16')]
