@@ -76,23 +76,24 @@ function mathExtension() {
   };
 }
 
-// (blockquote levels read one by one; Marked recurses per level, so thousands of ">" overflow the stack: a quote this
-// deep or deeper is read with all its lines' markers at once, drawn without a box of its own, as Jupyter Book bounds
-// the nesting. Counted on Marked's tokens, so a ">" in code, in a paragraph or after a list marker is read as Marked
-// reads it)
+// (blockquote levels read one by one; Marked recurses per level, so thousands of ">" overflow the stack. A source that
+// does is read again with its quotes bounded: a quote this deep or deeper is read with all its lines' markers at once,
+// drawn without a box of its own, as Jupyter Book bounds the nesting (so whatever Marked can read is read exactly as it
+// reads it). Counted on Marked's tokens, so a ">" in code, in a paragraph or after a list marker is read as Marked
+// reads it. Too deep even then (lists in quotes in lists...): the source, escaped)
 const MAX_QUOTES = 64;
 const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   md.use(mathExtension());
-  let quotes = 0;
+  let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
       blockquote(src: string) {
         quotes++;
         try {
-          if (quotes <= MAX_QUOTES) return Tokenizer.prototype.blockquote.call(this, src);
+          if (!bounded || quotes <= MAX_QUOTES) return Tokenizer.prototype.blockquote.call(this, src);
           const m = this.rules.block.blockquote.exec(src);
           if (!m) return undefined;
           const text = m[0].replace(quoteMarkers, "");
@@ -145,5 +146,27 @@ export function render(src: string, opts: Options = {}): string {
       depth,
     }) as any);
   }
-  return md.parse(src, { async: false }) as string;
+  // (a stack overflow: RangeError in V8 and JavaScriptCore, InternalError in SpiderMonkey)
+  const tooDeep = (e: unknown) => e instanceof RangeError || (e as Error)?.name === "InternalError";
+  const refused = () => `<p><em>This Markdown is nested too deeply to show.</em></p>\n<pre><code>${esc(src)}</code></pre>\n`;
+  let tokens;
+  try {
+    tokens = md.lexer(src);
+  } catch (e) {
+    if (!tooDeep(e)) throw e;
+    bounded = true;
+    quotes = 0;
+    try {
+      tokens = md.lexer(src);
+    } catch (e2) {
+      if (!tooDeep(e2)) throw e2;
+      return refused();
+    }
+  }
+  try {
+    return md.parser(tokens);
+  } catch (e) {
+    if (!tooDeep(e)) throw e;
+    return refused();
+  }
 }

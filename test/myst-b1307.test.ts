@@ -442,10 +442,27 @@ test("#5504 (review): the bound counts Marked's quotes, so a deep quote after a 
     assert.equal(gts(h), 65, s);
     assert.ok(quotes(h) <= 1, s);
   }
-  // (quotes in a list item, or in an ordered list's indented continuation: bounded at 64, text kept)
-  for (const s of ["- " + ">".repeat(5000) + " x\n", "- " + ">".repeat(65) + " x\n", "1. a\n\n   " + ">".repeat(5000) + " x\n"]) {
+  // (quotes in a list item, or in an ordered list's indented continuation, too deep to read: bounded at 64, text kept)
+  for (const s of ["- " + ">".repeat(5000) + " x\n", "1. a\n\n   " + ">".repeat(5000) + " x\n"]) {
     const h = render(s);
     assert.equal(quotes(h), 64, s);
     assert.match(h, /<p>x<\/p>/);
   }
+});
+
+test("#5504 (final review): a source Marked can read is read as it reads it; one too deep even bounded is shown escaped", () => {
+  const quotes = (h: string) => (h.match(/<blockquote>/g) ?? []).length;
+  const listQuote = (rows: [number, string][]) => "10. item\n\n" + rows.map(([d, t]) => "    " + "> ".repeat(d) + t + "\n").join("");
+  // (65 levels: no bound, so a fence's ">>>" and a lazy "===" past level 64 stay as written)
+  let h = render(listQuote([[65, "~~~text"], [65, ">>> literal"], [65, "~~~"]]));
+  assert.equal(quotes(h), 65);
+  assert.match(h, /<code data-lang="text">&gt;&gt;&gt; literal<\/code>/);
+  h = render(listQuote([[65, "text"], [64, "==="]]));
+  assert.match(h, /<p>text\n===<\/p>/);
+  assert.doesNotMatch(h, /<h1>/);
+  assert.equal(quotes(render("- " + ">".repeat(65) + " x\n")), 65);
+  // (quotes and list items alternating 2000 deep: no stack overflow, the source shown escaped)
+  h = render("> ".repeat(64) + "> - ".repeat(2000) + "x\n");
+  assert.match(h, /nested too deeply/);
+  assert.match(h, /<pre><code>&gt; &gt; /);
 });
