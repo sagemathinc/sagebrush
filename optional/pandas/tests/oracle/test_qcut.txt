@@ -203,6 +203,22 @@ Interval(-0.001, 8.0, closed='right')
 [True, False, True, False, True, True, True, True, True, False, False, False, False, True, True]
 == interval-contains-str
 !! TypeError: '<' not supported between instances of 'int' and 'str'
+== interval-contains-array
+(True, False)
+== interval-contains-array-1
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== interval-contains-array-1-out
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== interval-contains-array-2
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== interval-contains-short-circuit
+False
+== interval-contains-subclass
+True
+== interval-contains-le
+True
+== interval-contains-open-right
+[False, True, False, True]
 == interval-eq
 True
 == interval-hash

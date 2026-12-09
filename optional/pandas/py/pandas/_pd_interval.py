@@ -93,17 +93,20 @@ class Interval(object):
 
     def __contains__(self, key):
         if isinstance(key, Interval):
-            # (an interval inside another: each end inside, where an end shared with this one is inside only if
-            # this interval is closed there or the key is open there, as pandas 3.1 tests it)
-            lo = self._pd_left < key._pd_left or (self._pd_left == key._pd_left
-                                                   and (self.closed_left or key.open_left))
-            hi = key._pd_right < self._pd_right or (key._pd_right == self._pd_right
-                                                     and (self.closed_right or key.open_right))
-            return bool(lo and hi)
-        # (a number, a bool as 0 or 1; anything else raises the comparison's TypeError, as in pandas)
-        lo = self._pd_left <= key if self.closed_left else self._pd_left < key
-        hi = key <= self._pd_right if self.closed_right else key < self._pd_right
-        return bool(lo and hi)
+            # (an interval inside another, through the key's left, right and closed as a subclass may define them:
+            # each end inside, strictly only where this interval is open and the key closed, as pandas 3.1 tests it)
+            closed = key.closed
+            strict_left = self.open_left and closed in ("left", "both")
+            strict_right = self.open_right and closed in ("right", "both")
+            return bool((self._pd_left < key.left if strict_left else self._pd_left <= key.left)
+                        and (key.right < self._pd_right if strict_right else key.right <= self._pd_right))
+        if isinstance(key, np.ndarray) and key.ndim > 0 and key.size == 1:
+            # (pandas takes the truth of an array's comparison as a scalar's: an empty or longer array's is ambiguous)
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        # (a number, a bool as 0 or 1; anything else raises the comparison's TypeError, as in pandas; the right end
+        # compared only when the key is past the left one)
+        return bool((self._pd_left <= key if self.closed_left else self._pd_left < key)
+                    and (key <= self._pd_right if self.closed_right else key < self._pd_right))
 
     def __eq__(self, other):
         if not isinstance(other, Interval):

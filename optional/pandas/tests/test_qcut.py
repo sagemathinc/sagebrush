@@ -92,6 +92,20 @@ case("interval-contains-interval", lambda: [k in i for k, i in [
     (pd.Interval(-1, 1), pd.Interval(0, 3)), (pd.Interval(0, 4), pd.Interval(0, 3)), (pd.Interval(5, 6), pd.Interval(0, 3)),
     (pd.Interval(0.5, 1.5), pd.Interval(0, 3)), (pd.Interval(1, 2), pd.Interval(0, 3, closed="neither"))]])
 case("interval-contains-str", lambda: "a" in pd.Interval(0, 2))
+# (an array key: its comparison's truth as a scalar's, so only a 0-d array is a key; the right end compared only
+# when the key is past the left one; an Interval subclass's own ends; inclusive ends compared with <=)
+case("interval-contains-array", lambda: (np.array(1) in pd.Interval(0, 2), np.array(5.0) in pd.Interval(0, 2)))
+case("interval-contains-array-1", lambda: np.array([1]) in pd.Interval(0, 2))
+case("interval-contains-array-1-out", lambda: np.array([-5]) in pd.Interval(0.0, 2.0, closed="both"))
+case("interval-contains-array-2", lambda: np.array([1, 2]) in pd.Interval(0, 2))
+case("interval-contains-short-circuit", lambda: type("BelowOnly", (), {"__gt__": lambda s, o: False})() in pd.Interval(0, 2))
+case("interval-contains-subclass", lambda: type("InteriorView", (pd.Interval,), {"left": property(lambda s: 1)})(-1, 2)
+     in pd.Interval(0, 3))
+case("interval-contains-le", lambda: pd.Interval(type("TaggedInt", (int,), {"__eq__": lambda s, o: False,
+                                                                            "__hash__": int.__hash__})(0), 1)
+     in pd.Interval(0, 2, "both"))
+case("interval-contains-open-right", lambda: [pd.Interval(1, 3, closed=c) in pd.Interval(0, 3, "left")
+                                              for c in ("right", "left", "both", "neither")])
 case("interval-eq", lambda: pd.qcut(data, 4)[3] == pd.Interval(8.0, 16.0))
 case("interval-hash", lambda: hash(pd.qcut(data, 4)[3]) == hash(pd.Interval(8.0, 16.0, closed="right")))
 case("interval-new", lambda: pd.Interval(0, 5, closed="both"))
