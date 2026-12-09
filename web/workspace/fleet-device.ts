@@ -236,19 +236,31 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   // (the chain state's own position: seq, and head, the entry's hash)
   const head: Pin = { seq: state.seq, hash: state.head };
   if (head.seq !== 0 || typeof head.hash !== "string" || !HASH.test(head.hash)) throw new Error("the genesis didn't verify");
-  let committed = false;
+  // (one commit at a time, and none after one succeeded; a commit that failed (storage full, the database closed) kept
+  //  nothing, all or nothing in its transaction, so it may run again: the server may already hold this genesis, and
+  //  this key is then the fleet's only device key (the Codex review's final round))
+  let phase: "open" | "running" | "kept" = "open";
   const commit = async () => {
-    if (committed) throw new Error("this fleet's key is already kept");
-    committed = true;
-    const tx = (await open()).transaction(["keys", "pins"], "readwrite");
-    const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
-    if ((await req(ks.getKey(fleet))) !== undefined || (await req(ps.getKey(fleet))) !== undefined) {
-      tx.abort();
-      throw new Error("this install already has a device key for the fleet");
+    if (phase === "kept") throw new Error("this fleet's key is already kept");
+    if (phase === "running") throw new Error("this fleet's key is being kept");
+    phase = "running";
+    try {
+      const tx = (await open()).transaction(["keys", "pins"], "readwrite");
+      const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
+      if ((await req(ks.getKey(fleet))) !== undefined || (await req(ps.getKey(fleet))) !== undefined) {
+        tx.abort();
+        throw new Error("this install already has a device key for the fleet");
+      }
+      // (both or neither: a request that throws aborts the transaction, so no key is kept without its pin)
+      try {
+        ks.add({ keys, publicRaw, created: Date.now(), device } satisfies KeyRecord, fleet);
+        ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
+      } catch (e) { try { tx.abort(); } catch { /* (already ended) */ } throw e; }
+      await done(tx);
+      phase = "kept";
+    } finally {
+      if (phase === "running") phase = "open";
     }
-    ks.add({ keys, publicRaw, created: Date.now(), device } satisfies KeyRecord, fleet);
-    ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
-    await done(tx);
   };
   return { entry, recoveryCode: c.showCode(code), device, commit };
 }
@@ -324,6 +336,15 @@ export async function approveHostPair(fleet: string, lookup: PairLookup, opts: {
   const cert: Uint8Array = await c.seal("sb.host-cert.v1", signer, certBody, key);
   await check();
   return { approval, cert, fingerprint: c.showFingerprint(full), host: L.host as string, name };
+}
+
+/** The fleets this install holds a key or a pin for (the signer page's "unfinished fleet" check: a key made, its
+ * genesis never accepted by the server). */
+export async function fleetsHere(): Promise<string[]> {
+  const tx = (await open()).transaction(["keys", "pins"], "readonly");
+  const keys = (await req(tx.objectStore("keys").getAllKeys())) as IDBValidKey[];
+  const pins = (await req(tx.objectStore("pins").getAllKeys())) as IDBValidKey[];
+  return [...new Set([...keys, ...pins].map(String))].filter((f) => FLEET_ID.test(f)).sort();
 }
 
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is
