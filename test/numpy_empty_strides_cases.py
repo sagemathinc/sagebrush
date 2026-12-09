@@ -35,6 +35,26 @@ cases = [
     ("int8 reshape(-1)", lambda: np.empty(0, "int8").reshape(-1)),
     ("U2 reshape(-1)", lambda: np.empty(0, "U2").reshape(-1)),
     ("object reshape(-1)", lambda: np.empty(0, object).reshape(-1)),
+    # views of a buffer, index arrays: never a 0 stride (review of #7079)
+    ("frombuffer int64", lambda: np.frombuffer(b'', dtype='int64')),
+    ("frombuffer uint64", lambda: np.frombuffer(b'', dtype='uint64')),
+    ("frombuffer >i8", lambda: np.frombuffer(b'', dtype='>i8')),
+    ("frombuffer count=0", lambda: np.frombuffer(b'abcdefgh', dtype='int64', count=0)),
+    ("frombuffer float64", lambda: np.frombuffer(b'', dtype='float64')),
+    ("nonzero", lambda: np.nonzero([0, 0])[0]),
+    ("flatnonzero", lambda: np.flatnonzero([0, 0])),
+    ("where", lambda: np.where([False, False])[0]),
+    # results allocated in their final shape: all-zero strides
+    ("matmul (3, 4) @ (4, 0)", lambda: np.matmul(np.ones((3, 4)), np.ones((4, 0)))),
+    ("dot (3, 4) (4, 0)", lambda: np.dot(np.ones((3, 4)), np.ones((4, 0)))),
+    ("matmul batched", lambda: np.matmul(np.ones((2, 3, 4)), np.ones((4, 0)))),
+    ("matmul complex", lambda: np.matmul(np.ones((3, 4), complex), np.ones((4, 0)))),
+    ("sum keepdims", lambda: np.sum(np.zeros((2, 0, 3)), axis=0, keepdims=True)),
+    ("prod keepdims", lambda: np.prod(np.zeros((2, 0, 3)), axis=0, keepdims=True)),
+    ("min keepdims", lambda: np.min(np.zeros((2, 0, 3)), axis=0, keepdims=True)),
+    ("max keepdims", lambda: np.max(np.zeros((2, 0, 3)), axis=0, keepdims=True)),
+    ("mean keepdims", lambda: np.mean(np.zeros((2, 0, 3)), axis=0, keepdims=True)),
+    ("complex sum keepdims", lambda: np.sum(np.zeros((2, 0, 3), complex), axis=0, keepdims=True)),
     ("zeros(3)", lambda: np.zeros(3)),
     ("zeros((2, 3))", lambda: np.zeros((2, 3))),
 ]
@@ -47,3 +67,13 @@ def set_shape(a, shape):
 for shape in ((0,), (-1,), (0, 2)):
     a = set_shape(np.empty(0, "int8"), shape)
     print("set shape", shape, a.shape, a.strides)
+# an array with no elements is already C and F contiguous: returned itself
+def layout(a):
+    c, f = np.ascontiguousarray(a), np.asfortranarray(a)
+    return c is a, f is a, c.strides, f.strides
+ro = np.empty(0)
+ro.setflags(write=False)
+print("read-only empty", layout(ro), ro.flags.writeable)
+print("U1 empty", layout(np.empty(0, dtype='U1')))
+print("object empty", layout(np.empty(0, dtype=object)))
+print("empty slice", layout(np.zeros((3, 4))[:, :0]))

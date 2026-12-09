@@ -307,6 +307,9 @@ const cStrides = (shape: number[]): number[] => {
 // (a freshly allocated array's strides: C order, or all 0 when it has no elements, as NumPy's np.empty(0) and
 // np.zeros((0, 3)); a view or a reshape keeps its own)
 const allocStrides = (shape: number[]): number[] => (prod(shape) === 0 ? shape.map(() => 0) : cStrides(shape));
+// (a result NumPy allocates in its final shape, which the runtime made by reshaping its own: a reduction's keepdims
+// result, a matrix product's squeezed one; an empty one gets a fresh array's all-zero strides, not the reshape's)
+const freshResult = (r: NDArray): NDArray => (r.size === 0 && r.ndim ? new NDArray(r.dt, r.data, r.shape.slice(), allocStrides(r.shape)) : r);
 // Strides past 2**53 (an array with no elements can have them: np.zeros(0).reshape((0, d, d)) has d * d) may not be a
 // double's integers: their exact values, in BigInt, are kept on the strides array (its `exact`) for the strides
 // attribute, which refuses a stride past 2**53 without them, never rounding it. f: Fortran order; skipZero: a
@@ -3368,7 +3371,7 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
 }
 function finish(r: NDArray, axis: any, keepdims: boolean): any {
   // (a 0-d result is NumPy's scalar, keepdims or not: a 0-d array's reduction kept as 0-d, #1907)
-  return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
+  return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : freshResult(r);
 }
 // (a complex array's components are views of it, read-only where it is,
 // as NumPy's; a real array's imag is a new read-only array of zeros)
@@ -4034,7 +4037,12 @@ export function nonzero(a: NDArray): NDArray[] {
     if (isNz(p)) count++;
   });
   admitWork(nd * count * 8, "nonzero");
-  const outs = Array.from({ length: nd }, () => empty([count], D.int64));
+  // (NumPy's index arrays are views of its (count, nd) result: their stride is never 0, even with no matches)
+  const outs = Array.from({ length: nd }, () => {
+    const o = empty([count], D.int64);
+    o.strides = [1];
+    return o;
+  });
   let j = 0;
   loop1(shape, strides, a.offset, (p, k) => {
     if (isNz(p)) {
@@ -4193,7 +4201,7 @@ function squeezeMatmul(out: NDArray, a: NDArray, b: NDArray, ct: DType): any {
   const rs = out.shape.slice();
   if (a.ndim === 1) rs.splice(rs.length - 2, 1);
   if (b.ndim === 1) rs.splice(rs.length - 1, 1);
-  const res = reshape(out, rs);
+  const res = freshResult(reshape(out, rs));
   return res.ndim === 0 ? pyScalarOf(ct, res.data, res.offset) : res;
 }
 
@@ -6735,6 +6743,8 @@ newBuiltinModule("_numpy", (m) => {
     // exactly (admitWide), never rounded)
     if (isWide(dt)) {
       const out = empty([n], dt);
+      // (an array over the buffer: its stride the itemsize, even with no elements, as NumPy's; not a fresh array's 0)
+      out.strides = [1];
       const dv = new DataView(raw.buffer, raw.byteOffset + off, n * isz);
       for (let i = 0; i < n; i++) out.data[i] = admitWide(dt.name === "int64" ? dv.getBigInt64(8 * i, !big) : dv.getBigUint64(8 * i, !big), dt);
       return fromBytes(out, buffer);
