@@ -43,14 +43,13 @@
     "examples": [
       {
         "code": "import pickle\npickle.dumps(int | str)",
-        "expected": "NotImplementedError: pickle reducers backed by typing.Union are unavailable\n"
+        "expected": "b'\\x80\\x05\\x95O\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x8c\\t_operator\\x94\\x8c\\x07getitem\\x94\\x93\\x94\\x8c\\x06typing\\x94\\x8c\\x05Union\\x94\\x93\\x94\\x8c\\x08builtins\\x94\\x8c\\x03int\\x94\\x93\\x94h\\x06\\x8c\\x03str\\x94\\x93\\x94\\x86\\x94\\x86\\x94R\\x94.'\n"
       }
     ],
     "differs": [
-      "Pickling type unions and loading their typing.Union reducers raise NotImplementedError."
+      "None known: a union pickles to CPython 3.14.10's bytes through copyreg.pickle_union, and loads back as an equal union (test/typing_cases.py)."
     ],
-    "status": "stub-error",
-    "alternative": "For a union of built-in types, pickle its member types and combine them with | after loading.",
+    "status": "full",
     "upstream_version": "Python 3.14.10"
   }
 ]
