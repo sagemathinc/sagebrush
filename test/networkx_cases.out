@@ -24,3 +24,12 @@
 True False
 NetworkXNoPath No path between a and z.
 NetworkXUnfeasible Graph contains a cycle or graph changed during iteration
+3 30 21 3
+(4, 3) (8, 3)
+(10, 7) (2, 0)
+numerical_edge_match (attr, default, rtol=1e-05, atol=1e-08)
+categorical_edge_match (attr, default)
+generic_edge_match (attr, default, op)
+numerical_multiedge_match (attr, default, rtol=1e-05, atol=1e-08)
+True True
+networkx.classes.tests.dispatch_interface:backend_interface LoopbackBackendInterface []

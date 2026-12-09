@@ -8,7 +8,8 @@
 //
 //   node scripts/pypi-import.mjs PROJECT VERSION [SPDX] [--exclude=tests/,path,...]   import (or re-import) one,
 //   from PyPI; --exclude leaves out every directory of a name ("tests/": an upstream test suite) or one file (a data
-//   file the package can't carry), recorded in its sagebrush.json
+//   file the package can't carry), and "!path" keeps one file a directory pattern would leave out (a module an entry
+//   point names); recorded in its sagebrush.json
 //   (SPDX: its license, when PyPI's metadata does not say it exactly; the
 //   license file is read before it is given)
 //   node scripts/pypi-import.mjs --check           re-derive every packages/pypi-*/ and compare
@@ -296,10 +297,18 @@ export function derive(source, wheel, patch = null) {
   for (const t of top) if (!IDENT.test(t)) throw new Error(`${source.filename}: top-level name ${JSON.stringify(t)}`);
   // (what the package leaves out of the wheel, recorded in its sagebrush.json: "name/" every directory of that name
   // (an upstream test suite: "tests/"), else one file by its path; each pattern must leave out something)
+  // ("!path": one file kept that a "dir/" pattern would leave out, a module an entry point names)
   const exclude = source.exclude ?? [];
-  if (!Array.isArray(exclude) || exclude.some((e) => typeof e !== "string" || !e || e.startsWith("/") || e.includes(".."))) throw new Error(`${source.project}: exclude must be a list of "dir/" names and file paths`);
-  const excluded = (n) => exclude.some((e) => (e.endsWith("/") ? ("/" + n).includes("/" + e) : n === e));
-  for (const e of exclude) if (!others.some((n) => excluded(n) && (e.endsWith("/") ? ("/" + n).includes("/" + e) : n === e))) throw new Error(`${source.project}: exclude ${JSON.stringify(e)} leaves out nothing`);
+  if (!Array.isArray(exclude) || exclude.some((e) => typeof e !== "string" || !e || e.replace(/^!/, "").startsWith("/") || e.includes("..") || e === "!" || (e.startsWith("!") && e.endsWith("/")))) throw new Error(`${source.project}: exclude must be a list of "dir/" names, file paths and "!file" paths kept`);
+  const keep = new Set(exclude.filter((e) => e.startsWith("!")).map((e) => e.slice(1)));
+  const leaves = (e, n) => (e.endsWith("/") ? ("/" + n).includes("/" + e) : n === e);
+  const matched = (n) => exclude.some((e) => !e.startsWith("!") && leaves(e, n));
+  const excluded = (n) => matched(n) && !keep.has(n);
+  for (const e of exclude) {
+    if (e.startsWith("!")) {
+      if (!others.includes(e.slice(1)) || !matched(e.slice(1))) throw new Error(`${source.project}: exclude ${JSON.stringify(e)} keeps no file a pattern leaves out`);
+    } else if (!others.some((n) => excluded(n) && leaves(e, n))) throw new Error(`${source.project}: exclude ${JSON.stringify(e)} leaves out nothing`);
+  }
   const files = new Map(), skipped = [];
   for (const n of others.sort()) {
     const t = n.split("/")[0].replace(/\.py$/, "");

@@ -23,13 +23,16 @@ def copyfunc(f, name=None):
     """Returns a deepcopy of a function."""
     # Sagebrush (packages/pypi-networkx/overlay.patch): types.FunctionType can't make a
     # function from another's code there (its functions are compiled), so the copy is a
-    # function calling f, with f's docstring and module, under its own name.
+    # function calling f, with f's docstring, module and signature, under its own name.
+    import inspect
+
     def copy(*args, **kwargs):
         return f(*args, **kwargs)
 
     copy.__name__ = copy.__qualname__ = name or f.__name__
     copy.__doc__ = f.__doc__
     copy.__module__ = f.__module__
+    copy.__signature__ = inspect.signature(f)
     return copy
 
 

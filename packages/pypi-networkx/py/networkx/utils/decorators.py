@@ -755,14 +755,20 @@ class argmap:
         """
         # Sagebrush (packages/pypi-networkx/overlay.patch): a function's __code__ can't be
         # replaced there (its functions are compiled), so the compiled function is kept on
-        # the wrapper, with the wrapper's defaults, and called in its place.
+        # the wrapper, marked as this wrapper's (an argmap that wraps this one copies the
+        # wrapper's __dict__, and must compile its own), and called in its place with the
+        # wrapper's defaults as they are at each call, as the replaced __code__ would read them.
         real_func = func.__dict__.get("_sagebrush_compiled")
-        if real_func is None:
+        if real_func is None or real_func._sagebrush_wrapper is not func:
             real_func = func.__argmap__.compile(func.__wrapped__)
+            real_func._sagebrush_wrapper = func
             func.__globals__.update(real_func.__globals__)
-            real_func.__defaults__ = func.__defaults__
-            real_func.__kwdefaults__ = func.__kwdefaults__
+            func.__dict__.update(
+                (k, v) for k, v in real_func.__dict__.items() if not k.startswith("_sagebrush")
+            )
             func._sagebrush_compiled = real_func
+        real_func.__defaults__ = func.__defaults__
+        real_func.__kwdefaults__ = func.__kwdefaults__
         return real_func
 
     def __call__(self, f):

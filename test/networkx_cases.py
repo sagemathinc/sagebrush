@@ -54,3 +54,28 @@ try:
     list(nx.topological_sort(C))
 except nx.NetworkXUnfeasible as e:
     print("NetworkXUnfeasible", e)
+# (argmap, overlay.patch: a decorator added after the first call, defaults changed after it; copyfunc's signature)
+from networkx.utils.decorators import argmap
+import functools, inspect
+
+f = argmap(lambda x: x + 1, 0)(lambda x: x)
+print(f(2), argmap(lambda x: x * 10, 0)(f)(2), argmap(lambda x: x * 10, 0)(functools.wraps(f)(lambda *a: f(*a)))(2), f(2))
+
+
+@argmap(lambda x: x * 2, 0)
+def g(x=2, *, y=3):
+    return (x, y)
+
+
+print(g(), g(4))
+g.__defaults__ = (5,)
+g.__kwdefaults__["y"] = 7
+print(g(), g(1, y=0))
+from networkx.algorithms import isomorphism as iso
+for fn in (iso.numerical_edge_match, iso.categorical_edge_match, iso.generic_edge_match, iso.numerical_multiedge_match):
+    print(fn.__name__, inspect.signature(fn))
+em = iso.numerical_edge_match("weight", 1)
+print(em({"weight": 1.0}, {"weight": 1.0}), nx.is_isomorphic(nx.Graph([(0, 1, {"weight": 2})]), nx.Graph([(0, 1, {"weight": 2})]), edge_match=em))
+# (entry points: nx_loopback, which networkx's own backend discovery drops, loads)
+ep = entry_points(group="networkx.backends")["nx_loopback"]
+print(ep.value, type(ep.load()).__name__, sorted(nx.utils.backends.backends))

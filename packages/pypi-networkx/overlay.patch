@@ -1,6 +1,6 @@
 --- a/py/networkx/utils/decorators.py
 +++ b/py/networkx/utils/decorators.py
-@@ -753,11 +753,17 @@
+@@ -753,11 +753,23 @@
          [1] https://github.com/networkx/networkx/issues/4732
  
          """
@@ -11,21 +11,27 @@
 -        return func
 +        # Sagebrush (packages/pypi-networkx/overlay.patch): a function's __code__ can't be
 +        # replaced there (its functions are compiled), so the compiled function is kept on
-+        # the wrapper, with the wrapper's defaults, and called in its place.
++        # the wrapper, marked as this wrapper's (an argmap that wraps this one copies the
++        # wrapper's __dict__, and must compile its own), and called in its place with the
++        # wrapper's defaults as they are at each call, as the replaced __code__ would read them.
 +        real_func = func.__dict__.get("_sagebrush_compiled")
-+        if real_func is None:
++        if real_func is None or real_func._sagebrush_wrapper is not func:
 +            real_func = func.__argmap__.compile(func.__wrapped__)
++            real_func._sagebrush_wrapper = func
 +            func.__globals__.update(real_func.__globals__)
-+            real_func.__defaults__ = func.__defaults__
-+            real_func.__kwdefaults__ = func.__kwdefaults__
++            func.__dict__.update(
++                (k, v) for k, v in real_func.__dict__.items() if not k.startswith("_sagebrush")
++            )
 +            func._sagebrush_compiled = real_func
++        real_func.__defaults__ = func.__defaults__
++        real_func.__kwdefaults__ = func.__kwdefaults__
 +        return real_func
  
      def __call__(self, f):
          """Construct a lazily decorated wrapper of f.
 --- a/py/networkx/algorithms/isomorphism/matchhelpers.py
 +++ b/py/networkx/algorithms/isomorphism/matchhelpers.py
-@@ -21,9 +21,16 @@
+@@ -21,9 +21,19 @@
  
  def copyfunc(f, name=None):
      """Returns a deepcopy of a function."""
@@ -34,13 +40,16 @@
 -    )
 +    # Sagebrush (packages/pypi-networkx/overlay.patch): types.FunctionType can't make a
 +    # function from another's code there (its functions are compiled), so the copy is a
-+    # function calling f, with f's docstring and module, under its own name.
++    # function calling f, with f's docstring, module and signature, under its own name.
++    import inspect
++
 +    def copy(*args, **kwargs):
 +        return f(*args, **kwargs)
 +
 +    copy.__name__ = copy.__qualname__ = name or f.__name__
 +    copy.__doc__ = f.__doc__
 +    copy.__module__ = f.__module__
++    copy.__signature__ = inspect.signature(f)
 +    return copy
  
  
