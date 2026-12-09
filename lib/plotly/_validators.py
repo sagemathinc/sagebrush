@@ -30,6 +30,14 @@ def _is_homogeneous_array(v):
     return False
 
 
+def _numpy_scalar(v, *names):
+    """Whether v is a NumPy scalar named one of names (any NumPy scalar when none is given). Sagebrush's NumPy
+    scalars subclass int or float, but in NumPy only float64 subclasses a builtin and bool is not a Number."""
+    t = type(v)
+    return t.__module__ == "numpy" and any(b.__name__ == "generic" for b in t.__mro__) and (
+        not names or t.__name__ in names)
+
+
 def _is_array(v):
     return isinstance(v, (list, tuple)) or _is_homogeneous_array(v)
 
@@ -103,7 +111,7 @@ class Number(_Validator):
         if v is None:
             return v
         self.refuse_array(v)
-        if not isinstance(v, numbers.Number):
+        if not isinstance(v, numbers.Number) or _numpy_scalar(v, "bool", "bool_"):
             self.raise_invalid_val(v)
         if self.has_min_max and not (self.min_val <= v <= self.max_val):
             self.raise_invalid_val(v)
@@ -136,7 +144,7 @@ class String(_Validator):
         if v is None or isinstance(v, str):
             return v
         self.refuse_array(v)
-        if isinstance(v, (int, float)):
+        if isinstance(v, (int, float)) and (not _numpy_scalar(v) or type(v).__name__ == "float64"):
             return str(v)
         self.raise_invalid_val(v)
 

@@ -70,3 +70,27 @@ print([p.options.get("legend_label") or type(p).__name__ for p in g._scene()._pr
     "",
   ].join("\n"));
 });
+
+test("update_traces: NumPy scalars are checked by NumPy's own class hierarchy (#5152)", () => {
+  // (only np.float64 subclasses a builtin in NumPy, and np.bool_ is not a numbers.Number: plotly 7.1.0 refuses
+  // the first three)
+  const out = py(`
+import numpy as np, plotly.express as px
+for kw in [dict(name=np.int64(3)), dict(name=np.float32(3.5)), dict(marker_opacity=np.bool_(True)),
+           dict(name=np.float64(2.5)), dict(marker_opacity=np.float32(0.5))]:
+    f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+    try:
+        f.update_traces(**kw)
+        print("set", repr(f.data[0].name), repr(f.data[0].marker.opacity))
+    except ValueError as e:
+        print(str(e).strip().splitlines()[0])
+`);
+  assert.equal(out, [
+    "Invalid value of type 'numpy.int64' received for the 'name' property of scatter3d",
+    "Invalid value of type 'numpy.float32' received for the 'name' property of scatter3d",
+    "Invalid value of type 'numpy.bool' received for the 'opacity' property of scatter3d.marker",
+    "set '2.5' None",
+    "set '' np.float32(0.5)",
+    "",
+  ].join("\n"));
+});
