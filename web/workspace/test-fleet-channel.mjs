@@ -128,7 +128,7 @@ const html = `<!doctype html><script type="module">
 window.withSigner = async (c) => {
   const priv = await crypto.subtle.importKey("pkcs8", Uint8Array.from(c.device.pk8), { name: "Ed25519" }, false, ["sign"]);
   if (priv.extractable !== false) throw new Error("the test's device key must be non-extractable, as production's");
-  return { ...c, device: { id: c.device.id, signer: { publicRaw: Uint8Array.from(c.device.pub), sign: async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", priv, m)) } } };
+  return { ...c, device: { id: c.device.id, signer: { type: c.device.type ?? "sb.browser-session.v1", publicRaw: Uint8Array.from(c.device.pub), sign: async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", priv, m)) } } };
 };
 window.ready = true;</script>`;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
@@ -173,6 +173,8 @@ try {
     ok(otherLang.error === "bad_form" && seen.length === before3, "E-3: a language no host runs is refused here, before any socket", otherLang);
     const declined = await P.ev(run(channel, "magma", ["x"]));
     ok(declined.error === "forbidden", "E-3: a kernel the host's accept hook declines is refused with its reason", declined);
+    const wrongSigner = await P.ev(run({ ...channel, device: { ...channel.device, type: "sb.device-chain.v1" } }, "python", ["x"]));
+    ok(wrongSigner.error === "bad_form", "E-3: a device signer that isn't a session-record signer is bad_form before any socket", wrongSigner);
     const badUrl = await P.ev(run({ ...channel, url: channel.url + "?x=1" }, "python", ["x"]));
     ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
     // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)

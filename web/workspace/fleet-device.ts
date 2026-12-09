@@ -1,6 +1,7 @@
 // This browser's device key and chain pin for an Autonomous fleet (design: agent-autonomous-app-pairing r4 §1-§2;
-// schemas r2.3 §1.4, §2.4). Storage, and one signer: deviceSigner gives the fleet's modules (the host channel's
-// sessions) a sign(bytes) over the stored key, refused when the fleet is forked here. No verifying and no protocol here.
+// schemas r2.3 §1.4, §2.4). Storage, and narrow signers: deviceSigner gives the fleet's modules a signer for ONE
+// envelope type over the stored key (the host channel's sessions: sb.browser-session.v1), refused when the fleet is
+// forked here. No verifying and no protocol here.
 //
 // - The key: Ed25519, made by WebCrypto with `extractable: false`, kept as its CryptoKey pair in this origin's
 //   IndexedDB (PROD and DEV are separate origins, so separate keys). Its private half never leaves WebCrypto: this
@@ -72,12 +73,22 @@ export async function makeDeviceKey(fleet: string): Promise<Uint8Array> {
   return new Uint8Array(publicRaw);
 }
 
-/** A signer over this install's device key for `fleet`, for the fleet's own modules (fleet core asKey's shape: the public
- * key's raw bytes and sign(bytes) -> 64 bytes). The signature is WebCrypto's, over the non-extractable private key; the
- * key itself is never handed out. Refused when there's no key, when the fleet is forked here, or when the key was reset,
- * both now and at each sign (another tab may fork or reset meanwhile): a forked device signs nothing. */
-export async function deviceSigner(fleet: string): Promise<{ publicRaw: Uint8Array; sign(msg: Uint8Array): Promise<Uint8Array> }> {
+/** The envelope types a signer may be asked for. The same key signs chain entries (sb.device-chain.v1: adding a device is
+ * lasting access to the fleet), repo keys and agent messages: each of those gets its own signer, from its own
+ * person-started flow, and none is given here yet. */
+export const SIGNER_TYPES = Object.freeze(["sb.browser-session.v1"] as const);
+export type SignerType = (typeof SIGNER_TYPES)[number];
+
+/** A signer over this install's device key for `fleet`, for ONE envelope type (fleet core asKey's shape: the public key's
+ * raw bytes and sign(bytes) -> 64 bytes, plus its type). It signs only bytes that are that type's envelope (envelope.mjs
+ * signedBytes: they begin "sagebrush.sig.v1\n<type>\n"), so a caller can't get any other kind of statement signed. The
+ * signature is WebCrypto's, over the non-extractable private key; the key itself is never handed out. Refused when there's
+ * no key, when the fleet is forked here, or when the key was reset, both now and at each sign (another tab may fork or
+ * reset meanwhile): a forked device signs nothing. */
+export async function deviceSigner(fleet: string, type: SignerType): Promise<{ type: SignerType; publicRaw: Uint8Array; sign(msg: Uint8Array): Promise<Uint8Array> }> {
   fleetOk(fleet);
+  if (!(SIGNER_TYPES as readonly string[]).includes(type)) throw new Error("no device signer for that kind of statement");
+  const prefix = new TextEncoder().encode(`sagebrush.sig.v1\n${type}\n`);
   const tx = (await open()).transaction("keys", "readonly");
   const k = (await req(tx.objectStore("keys").get(fleet))) as KeyRecord | undefined;
   if (!k) throw new Error("this install has no device key for the fleet");
@@ -90,8 +101,13 @@ export async function deviceSigner(fleet: string): Promise<{ publicRaw: Uint8Arr
   };
   await check();
   return Object.freeze({
+    type,
     publicRaw: new Uint8Array(publicRaw),
-    sign: async (msg: Uint8Array) => { await check(); return new Uint8Array(await crypto.subtle.sign("Ed25519", priv, msg)); },
+    sign: async (msg: Uint8Array) => {
+      if (!(msg instanceof Uint8Array) || msg.length <= prefix.length || prefix.some((b, i) => msg[i] !== b)) throw new Error(`this signer signs ${type} envelopes only`);
+      await check();
+      return new Uint8Array(await crypto.subtle.sign("Ed25519", priv, msg));
+    },
   });
 }
 
