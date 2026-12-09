@@ -75,3 +75,23 @@ for kw in ({"color": "red"}, {"c": [1]}):
     "",
   ].join("\n"));
 });
+
+// (review round 2 of #6843: the check sees a NumPy alpha as a Python float, but the colormap still gets the alpha as
+// given, a np.float32; Matplotlib 3.11.1 draws both markers in the colormap's first color, #12ab34)
+test("scatter hands a NumPy scalar alpha to the colormap unchanged", () => {
+  const out = py(`
+import io
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap
+class DtypeMap(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        X = np.zeros(np.shape(X)) if isinstance(alpha, np.float32) else np.ones(np.shape(X))
+        return super().__call__(X, alpha=alpha, bytes=bytes)
+plt.scatter([1, 2], [3, 4], c=[1, 2], cmap=DtypeMap(["#12ab34", "#cd5678"]), alpha=np.float32(.5))
+b = io.StringIO()
+plt.savefig(b, format="svg")
+print(b.getvalue().count("#12ab34") >= 2, "#cd5678" in b.getvalue())
+`);
+  assert.equal(out, "True False\n");
+});

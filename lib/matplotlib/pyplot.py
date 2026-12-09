@@ -2231,12 +2231,14 @@ class Axes:
 
         def check_alpha(a):
             # (a single alpha, checked as matplotlib's set_alpha: within [0, 1]; a numpy float reported as a Python
-            # float, as matplotlib reports it. Checked where matplotlib makes the collection: after c is parsed, the
-            # marker's warnings and the cycle's color taken)
+            # float, as matplotlib reports it, but the alpha itself kept as given, so a colormap still gets its type.
+            # Checked where matplotlib makes the collection: after c is parsed, the marker's warnings and the cycle's
+            # color taken)
             if a is None or _iterable(a):
                 return a
             import numpy as np
-            return _alpha_checked(float(a) if isinstance(a, np.floating) else a)
+            _alpha_checked(float(a) if isinstance(a, np.floating) else a)
+            return a
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
