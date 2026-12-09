@@ -15,6 +15,10 @@ test("custom colormaps as matplotlib's: named colors, table lookup, bytes, alpha
   assert.equal(run([TEST + "mpl_colormap_cases.py"]), oracle["mpl_colormap_cases.py"]);
 });
 
+test("colormap extremes as matplotlib's: with_extremes, set_bad/under/over, the constructors' bad/under/over, get_* (test/mpl_cmap_extremes_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_cmap_extremes_cases.py"]), oracle["mpl_cmap_extremes_cases.py"]);
+});
+
 test("points drawn with a custom colormap of named colors take its table's colors", () => {
   const out = run(["-c", `import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, LinearSegmentedColormap
