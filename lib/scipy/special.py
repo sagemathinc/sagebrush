@@ -1112,11 +1112,13 @@ xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) 
 
 
 def _expit(x):
-    # (xsf's expit, 1 / (1 + exp(-x)), for every x)
+    # (xsf's expit, 1 / (1 + exp(-x)), wherever exp(-x) is finite, so SciPy's values to the last bit; below about
+    # -709.78, where xsf's 1 / inf is 0, exp(x) / (1 + exp(x)) = exp(x) to the last bit: the subnormal tail down to
+    # -745.13, which SciPy flushes to 0 (correctness over cloning))
     try:
         e = _math.exp(-x)
     except OverflowError:
-        e = _INF
+        return _math.exp(x)
     return 1.0 / (1.0 + e)
 
 
