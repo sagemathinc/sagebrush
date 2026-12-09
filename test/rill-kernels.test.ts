@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 // Rill's kernels (lib/_rill/kernels.py: sort, order, median and quantile of 256 or more numbers on the runtime's
-// stable argsort; exp and log of a packed vector on its unary route) give exactly what the Python paths give, reserve
-// their own scratch while they run, and never refuse or fail where the Python path wouldn't: a refused reservation or
-// the kernel's own MemoryError, or a NaN to order, takes the Python path instead.
+// stable argsort; exp and log of a packed vector on its unary route) give exactly what the Python paths give, and
+// reserve their own scratch while they run.  The route is chosen from the input alone (a NaN to order takes the Python
+// path); free memory decides only whether a call runs: a refused reservation or the kernel's own working-memory limit
+// is Rill's allocation error, never another path or a Python traceback.
 
 const CLI = __dirname + "/../src/cli.js";
 const py = (src: string) => {
@@ -82,12 +83,28 @@ test("every caller's kernel call is reserved, IQR, mad and summary too", { timeo
   assert.ok(calls >= progs.length - 1, `the kernels ran (${calls})`);
 });
 
-test("a kernel's MemoryError takes the Python path, not a traceback", { timeout: 300000 }, () => {
+test("a kernel's own memory limit is Rill's allocation error, not a traceback nor another path", { timeout: 300000 }, () => {
   const out = py(RUN + PROXY + "P.fail = True\n" +
     "print(json.dumps([R('head(sort(40000:1), 1L)'), R('order(c(3, 1, 2, rep(5, 300)))[1:3]'), R('median(as.numeric(40000:1))'), P.calls > 0]))\n");
   const [s, o, m, ran] = JSON.parse(out);
-  assert.deepEqual(s, ["[1] 1\n", "", 0]);
-  assert.deepEqual(o, ["[1] 2 3 1\n", "", 0]);
-  assert.deepEqual(m, ["[1] 20000.5\n", "", 0]);
+  for (const [r, n] of [[s, 40000], [o, 303], [m, 40000]] as const) {
+    assert.equal(r[0], "");
+    assert.equal(r[2], 1);
+    assert.match(r[1], new RegExp(`^Error: cannot allocate vector of size [0-9.]+ Kb\\nargsort needs more working memory than the limit\\n$`));
+    assert.ok(r[1].includes(`${(n * 8 / 1024).toFixed(1)} Kb`), r[1]);
+  }
   assert.equal(ran, true);
+});
+
+test("a refused kernel reservation is Rill's allocation error, not another path", { timeout: 300000 }, () => {
+  // (the kernel's scratch made larger than any allowance, so its own reservation, and only it, is refused; the same
+  // call with kernels off runs)
+  const out = py(RUN + "import _rill.kernels as k\nk.scratch_bytes = lambda n: 1 << 50\n" +
+    "a = R('o <- order(as.numeric(65536:1)); o[1]')\nk.ON = False\nb = R('o <- order(as.numeric(65536:1)); o[1]')\n" +
+    "print(json.dumps([a, b]))\n");
+  const [a, b] = JSON.parse(out);
+  assert.equal(a[0], "");
+  assert.equal(a[2], 1);
+  assert.match(a[1], /^Error: cannot allocate vector of size 512\.0 Kb\nNot enough memory for this computation\.\nA vector of 65536 numbers needs about /);
+  assert.deepEqual(b, ["[1] 65536\n", "", 0]);
 });

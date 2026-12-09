@@ -1,9 +1,9 @@
 """Long numeric vectors on the runtime's native kernels (_numpy): exp and log of a packed vector on NumPy's unary
 route, and orderings on its stable argsort.  The same values as the Python paths, element for element (each checked bit for bit against them):
 only faster.  Imported when a vector of KERNEL_MIN elements or more is used, so it isn't in the start modules.
-Each call reserves its own scratch (scratch_bytes(n)) while it runs; a call refused that, or the kernel's own memory, or
-given a NaN to order, returns None, and its caller takes its Python path, so a kernel never refuses what that path
-would do, nor fails with a Python error."""
+Each call reserves its own scratch (scratch_bytes(n)) while it runs: refused, or past the kernel's own working-memory
+limit, it is Rill's allocation error (free memory decides only whether a call runs, never which path).  Given a NaN to
+order, a call returns None and its caller takes its Python path: chosen by the input."""
 import array
 
 try:
@@ -30,13 +30,21 @@ def scratch_bytes(n):
 
 
 def _admitted(n, run):
-    """run() with its scratch for n elements reserved; None if the reservation or the kernel ran out of memory."""
+    """run() with its scratch for n elements reserved.  Free memory decides only whether it runs (the algorithm is
+    chosen from the input alone): a refused reservation is Rill's allocation error, and so is the kernel's own
+    working-memory limit, never another path or a Python traceback."""
+    import _memguard
     from . import mem
-    try:
-        with mem.reserve(0, "double", extra_bytes=scratch_bytes(n)):
+    with mem.Reservation(scratch_bytes(n), n * mem.R_ELEMENT_BYTES["double"], "A vector of %d numbers" % n):
+        try:
             return run()
-    except MemoryError:
-        return None
+        except _memguard.SagebrushMemoryError:
+            raise
+        except MemoryError as e:
+            err = _memguard.SagebrushMemoryError(str(e), "A vector of %d numbers" % n, scratch_bytes(n), 0, "one array",
+                                                 fixed=True)
+            err.r_bytes = n * mem.R_ELEMENT_BYTES["double"]
+            raise err from None
 
 
 def _floats(vals):
@@ -60,16 +68,19 @@ def _packed_numbers(data):
 
 def stable_order(keys, decreasing=False):
     """The positions of keys (numbers, no NA) in increasing order, or decreasing, equal keys in their own order (so 0
-    and -0 too): as Python's sorted(range(n), key=keys.__getitem__, reverse=decreasing); None if one is NaN (Python's
-    order of a NaN isn't a sort's) or the kernel wasn't admitted."""
+    and -0 too): as Python's sorted(range(n), key=keys.__getitem__, reverse=decreasing); None, before anything is
+    reserved, if one is NaN (Python's order of a NaN isn't a sort's)."""
+    p = _packed_numbers(keys)
+    if p is not None and p[1]:
+        p = None
+    if p is None and any(e != e for e in keys):
+        return None
+
     def run():
-        p = _packed_numbers(keys)
-        if p is not None and not p[1]:
+        if p is not None:
             a = _numpy.u_negative(p[0]) if decreasing else p[0]
         else:
             a = _floats([-e for e in keys] if decreasing else keys)
-            if bool(_numpy.any(_numpy.u_isnan(a))):
-                return None
         return _numpy.argsort(a, -1, True).tolist()
     return _admitted(len(keys), run)
 
@@ -91,7 +102,7 @@ def unary(op, xs):
     """exp or log ("exp", "log") of a packed double vector (packed_double), read and made without unpacking: a packed
     result, its NA mask the operand's; and whether it made a NaN of a number (log's "NaNs produced").  The values are
     mathfn's own (_map, _lg), bit for bit: log of a zero is -Inf and of a negative number NaN.  (A NaN's own bits
-    aren't kept: R shows every NaN alike, and NA is in the mask, never a NaN.)  None if the kernel wasn't admitted."""
+    aren't kept: R shows every NaN alike, and NA is in the mask, never a NaN.)"""
     return _admitted(len(xs), lambda: _unary(op, xs))
 
 
