@@ -16,7 +16,8 @@ import _nprandom as _r
 __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample", "randint", "random_integers",
            "uniform", "normal", "standard_normal", "exponential", "standard_exponential", "poisson", "binomial",
            "gamma", "standard_gamma",
-           "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
+           "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state",
+           "bytes"]
 
 
 def _dim(d):
@@ -287,7 +288,10 @@ class RandomState:
         return pop[idx] if not isinstance(a, int) or isinstance(idx, _np.ndarray) else idx
 
     def bytes(self, length):
-        return bytes(self.randint(0, 256, length).tolist())
+        # (as NumPy's: whole uint32 draws, ceil(length / 4) of them, their little-endian bytes cut to length)
+        n = (length - 1) // 4 + 1 if length > 0 else 0
+        words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist() if n else []
+        return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 
 def _cell_seed():
@@ -319,6 +323,7 @@ random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+bytes = _global.bytes
 
 
 def _mtrand_module():
@@ -328,9 +333,10 @@ def _mtrand_module():
     import sys
     import types
     m = types.ModuleType("numpy.random.mtrand")
+    m.__package__ = "numpy.random"
     m.RandomState = RandomState
     m._rand = _global
-    for name in ("seed", "get_state", "set_state", "random_sample", "random", "ranf", "sample", "rand", "randn",
+    for name in ("seed", "get_state", "set_state", "random_sample", "random", "ranf", "sample", "rand", "randn", "bytes",
                  "standard_normal", "normal", "uniform", "exponential", "standard_exponential", "poisson", "binomial",
                  "gamma", "standard_gamma", "randint", "random_integers", "shuffle", "permutation", "choice"):
         setattr(m, name, globals()[name])
@@ -799,7 +805,10 @@ class Generator:
         return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
-        return bytes(self.integers(0, 256, length).tolist())
+        # (as NumPy's: whole uint32 draws, ceil(length / 4) of them, their little-endian bytes cut to length)
+        n = (length - 1) // 4 + 1 if length > 0 else 0
+        words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist() if n else []
+        return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 
 def default_rng(seed=None):

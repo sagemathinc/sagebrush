@@ -1,4 +1,5 @@
 # numpy.random.mtrand: the legacy module; its _rand is the global RandomState behind np.random's legacy functions
+import importlib
 import numpy as np
 import numpy.random.mtrand as mt
 from numpy.random import mtrand
@@ -18,3 +19,9 @@ print(x == y, x)
 mt.seed(3)
 print(mt.randint(0, 10, 5), mt.choice(5, 3), mt.normal(size=2))
 print(mt._rand.get_state()[0], np.random.get_state()[1][:3])
+import numpy.random.mtrand as mt
+print(mt.__package__, importlib.import_module(".mtrand", mt.__package__) is mt)
+print(list(np.random.RandomState(0).bytes(10)), list(np.random.RandomState(0).bytes(0)), list(np.random.RandomState(1).bytes(4)))
+print(list(np.random.default_rng(0).bytes(8)), list(np.random.default_rng(3).bytes(5)))
+mt.seed(0); print(list(mt.bytes(8)))
+np.random.seed(0); print(list(np.random.bytes(3)), np.random.randint(100))
