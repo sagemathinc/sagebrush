@@ -265,3 +265,11 @@ for x, kw in (([0], dict(c=["red"], alpha=Fraction(1, 2))), ([0, 1], dict(c=np.a
     except (TypeError, ValueError) as e:
         # (an iterator's refusal by its type alone)
         print("alpha checked", type(e).__name__, "" if type(kw["alpha"]) is type(iter([])) else str(e)[:24])
+# a buffer's alphas (array('d'), bytearray) read as numbers; a 0-d string array of a number is the point's value, mapped
+from array import array
+for a in (array("d", [0.25, 0.75]), bytearray([0, 1])):
+    print("alpha buffer", rows(ax.scatter([0, 1], [0, 1], c=["red", "blue"], alpha=a).get_facecolors()))
+for kw in (dict(alpha=[0.25]), dict()):
+    zs = ax.scatter([0], [0], c=np.array("0.25"), **kw)
+    fig.canvas.draw()
+    print("c 0-d number string", zs.get_array().tolist(), rows(zs.get_facecolors()))

@@ -859,6 +859,12 @@ def _scatter_c(c, n):
         # one value, matplotlib's count error for more points)
         if c.ndim == 0 and n != 1:
             raise ValueError("'c' argument has 1 elements, which is inconsistent with 'x' and 'y' with size %d." % n)
+        if c.ndim == 0:
+            # (a 0-d one isn't a sequence of strings to matplotlib: a number in it is the point's value, mapped)
+            try:
+                return True, np.array([float(c.item())])
+            except (TypeError, ValueError):
+                pass
         c = c.tolist()
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
@@ -1618,6 +1624,10 @@ def _alpha_checked(alpha):
         if not 0 <= alpha <= 1:
             raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
         return alpha
+    from array import array
+    if isinstance(alpha, (memoryview, array, bytearray)):
+        # (a buffer's numbers, as numpy reads them: array('d'), bytearray, memoryview)
+        alpha = alpha.tolist() if isinstance(alpha, (memoryview, array)) else list(alpha)
     A = np.asarray(alpha)
     if A.dtype == object:
         # (not numbers, an iterator or None among them: Python's own comparison refuses them, as numpy's min does)
@@ -2319,7 +2329,7 @@ class Axes:
                 # against the colors: 'none' is none of them, a string array its names or gray levels one by one)
                 from numbers import Real
                 if alpha is not None and not isinstance(alpha, Real):
-                    a_n = np.asarray(_alpha_checked(alpha.tolist() if isinstance(alpha, memoryview) else alpha)).size
+                    a_n = np.asarray(_alpha_checked(alpha)).size
                     k = 0 if isinstance(c, str) and c.lower() == "none" else len(_rgba_list(c))
                     if k != 1 and a_n != k:
                         raise ValueError("The number of colors must match the number of alpha values if there are more "
