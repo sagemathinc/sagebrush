@@ -65,6 +65,24 @@
    "status": 1,
    "stderr": "Error in chol2inv(outer(1:64, 1:64, \"<=\") * 1, size = 65) : \n  'size' cannot exceed ncol(x) = 64\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "chol2inv-engine-huge-entries",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0  3 -1 67\n[1]  0  3 -1 68\n[1]  0  3 -1 69\n[1]  0  3 -1 84\n"
+  },
+  {
+   "id": "chol2inv-engine-extreme-scale",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0\n[1] 0.25994150 0.01617315 0.24937340\n[1] 0 0\n[1] 0.25994150 0.01617315 0.24937340\n[1]    0 4096\n[1] NaN NaN NaN\n[1] 4096   NA\n[1] NaN NaN NaN\n"
+  },
+  {
+   "id": "chol2inv-engine-overflowing-inverse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0\n[1]     Inf -1e+200 -1e+200   1e+00   1e+00\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",

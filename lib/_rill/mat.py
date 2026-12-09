@@ -1079,13 +1079,18 @@ def chol2inv(sess, call, args):
         for i in range(k):
             if block[i * k + i] == 0:
                 raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
+        w = None
         if k >= _CHOL2INV_ENGINE_MIN:
             # (engine/nd's triangular solve of R X = I: mldivide's structure pass sees the upper triangle; its
             # diagonal has no zero, and no entry is NA, NaN or Inf, so it solves)
             import _nplinalg
             upper = _array([block[j * k + i] if i <= j else 0.0 for j in range(k) for i in range(k)], k, k)
             w = _nplinalg.mldivide(upper, _numpy.eye(k))[0]
-        else:
+            if not _numpy.all(_numpy.u_isfinite(w)):
+                # (its blocked updates can overflow where the column-by-column substitution below stays finite,
+                # R 4.5.3: a factor with entries near 1e308 has a finite inverse; then the substitution, as below 64)
+                w = None
+        if w is None:
             u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
             inv = [[0.0] * k for _ in range(k)]
             for c in range(k):

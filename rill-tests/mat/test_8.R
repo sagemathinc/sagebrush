@@ -31,3 +31,16 @@ n <- 80; M <- crossprod(matrix(((1:(n * n) * 37) %% 101) / 50 - 1, n)) + diag(n)
 R[69 * 80 + 70] <- 0; chol2inv(matrix(R, 80))
 #-- chol2inv-engine-size-past-ncol
 chol2inv(outer(1:64, 1:64, "<=") * 1, size = 65)
+#-- chol2inv-engine-huge-entries
+for (n in c(63, 64, 65, 80)) {
+  u <- as.vector(diag(n)); u[1 + (0:3) * n] <- c(1e308, -1e308, 1e308, 1e308); u[3 * n + 2:3] <- -1
+  x <- as.vector(chol2inv(matrix(u, n))); print(c(sum(!is.finite(x)), x[1], x[1 + 3 * n], sum(x)))
+}
+#-- chol2inv-engine-extreme-scale
+n <- 64; M <- crossprod(matrix(((1:(n * n) * 37) %% 101) / 50 - 1, n)) + diag(n); R <- chol(M)
+for (s in c(1e150, 1e-150, 1e300, 1e-300)) {
+  x <- as.vector(chol2inv(R * s)); print(c(sum(!is.finite(x)), sum(x == 0)), digits = 3); print(signif(x[c(1, 2, 4096)] * s^2, 8))
+}
+#-- chol2inv-engine-overflowing-inverse
+u <- as.vector(diag(64)); u[1] <- 1e-200; u[65] <- 1
+x <- as.vector(chol2inv(matrix(u, 64))); print(c(sum(!is.finite(x)), sum(is.nan(x)))); print(x[c(1, 2, 65, 66, 4096)])
