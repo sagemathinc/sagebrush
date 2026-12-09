@@ -588,5 +588,41 @@ function session(opts = {}) {
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
 }
 
+// ---- #5439: a change File > Permissions refuses names itself to `allowed` (the page's prompt for it) only where a grant
+// could let it happen: not for a folder's move or removal (never from Python here), a folder that is there already (as
+// CPython's: FileExistsError, or nothing for makedirs, before any permission), or a new folder the service can't make
+{
+  const asked = [];
+  const deny = (p, what) => (asked.push([p, what ?? null]), "not allowed");
+  const s = session({ allowed: deny });
+  s.fs.withMkdir();
+  s.fs.put("/course/hw1/f.txt", "f");
+  s.fs.put("/course/hw1/data/x.txt", "x");
+  s.fs.addFolder("/course/hw1/empty");
+  const refused = async (label, r, want, what) => {
+    const n = asked.length, res = await r;
+    const got = asked.slice(n).map(([, w]) => w);
+    ok(res?.error === want && JSON.stringify(got) === JSON.stringify(what), `${label}: ${want}, asking ${JSON.stringify(what)} (${res?.error ?? JSON.stringify(res)}, ${JSON.stringify(got)})`);
+  };
+  await refused("open(f, 'w') refused", s.req("openw", { path: "/course/hw1/new.txt", create: true, trunc: true, excl: false }), "EACCES", ["open"]);
+  await refused("os.remove(file) refused", s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false }), "EACCES", ["unlink"]);
+  await refused("os.rename(file) refused", s.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" }), "EACCES", ["rename"]);
+  await refused("os.mkdir(new) refused", s.req("mkdir", { path: "/course/hw1/new", recursive: false }), "EACCES", ["mkdir"]);
+  await refused("os.rmdir(empty folder)", s.req("remove", { path: "/course/hw1/empty", folder: true, recursive: false }), "EACCES", [null]);
+  await refused("os.rename(folder)", s.req("rename", { from: "/course/hw1/data", to: "/course/hw1/renamed" }), "EACCES", [null]);
+  await refused("shutil.rmtree(folder)", s.req("remove", { path: "/course/hw1/data", folder: null, recursive: true }), "EACCES", [null]);
+  await refused("os.mkdir(a folder that is there)", s.req("mkdir", { path: "/course/hw1/data", recursive: false }), "EEXIST", []);
+  await refused("os.mkdir('/')", s.req("mkdir", { path: "/", recursive: false }), "EEXIST", []);
+  const n = asked.length;
+  ok((await s.req("mkdir", { path: "/course/hw1/data", recursive: true })) === true && asked.length === n, "os.makedirs(a folder that is there, exist_ok=True): fine, nothing asked");
+  ok(s.fs.get("/course/hw1/f.txt") && s.fs.get("/course/hw1/data/x.txt") && !s.fs.calls.mkdir, "…nothing changed in the project");
+  // (a service without mkdir: a new folder is refused as unsupported, nothing asked)
+  const asked2 = [];
+  const t = session({ allowed: (p, what) => (asked2.push(what ?? null), "not allowed") });
+  t.fs.addFolder("/course/hw1");
+  const r = await t.req("mkdir", { path: "/course/hw1/new", recursive: false });
+  ok(r.error === "EACCES" && JSON.stringify(asked2) === "[null]", `os.mkdir(new) where the service can't make folders: EACCES, nothing asked (${r.error}, ${JSON.stringify(asked2)})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

@@ -149,7 +149,7 @@ try {
   check((await projText("/course/hw1/out.csv")) === null, "…and nothing reached the project");
   // (#5439: and it opens the permission prompt for that path, as a refused write of a notebook outside a project does)
   const prompt = await ev("document.querySelector('#filesbar')?.open ? document.querySelector('#fbtext').textContent : null");
-  check(/trying to save out\.csv in /.test(prompt ?? ""), `…and the permission prompt opens for it (${prompt})`);
+  check(/trying to save out\.csv in \/course\/hw1 in the project\./.test(prompt ?? "") && !/browser|workspace/.test(prompt), `…and the permission prompt opens for it, naming the project as where it goes (${prompt})`);
   await allowFiles(send, ev);
   const w = out((await runAll())[1]);
   const [size, outside, notebook, makedirs] = w.split("|");

@@ -196,7 +196,7 @@ export function fileHandler(port: FilePort) {
             await port.turn(p, async () => {
               const q = p;
               if (a.folder !== null) {
-                port.mutating(q, a.folder ? "rmdir" : "unlink");
+                port.mutating(q, a.folder ? undefined : "unlink");
                 await port.flush(q);
                 const e = await stat(q);
                 if (!e) throw port.refuse("ENOENT", q);

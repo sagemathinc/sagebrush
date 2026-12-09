@@ -29,7 +29,7 @@ export interface ProjectPortOptions {
   writable: string;
   /** the person's permission for this notebook to change `path` (File > Permissions): true, or why not in words;
    * asked at every change, after the folder's own rule (default: allowed); `what` the change, as web/shims/fs.ts names
-   * it (open, write, mkdir, unlink, rmdir, rename) */
+   * it (open, write, mkdir, unlink, rename), only where a grant could let it happen (a refusal to prompt for) */
   allowed?: (path: string, what?: string) => true | string;
   bounds?: Partial<ProjectBounds>;
   /** how long a folder's listing is reused before it is asked again, in ms (default 2 s) */
@@ -295,6 +295,11 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (e.kind === "folder") throw refuse("EACCES", p, `a folder isn't ${what} from Python in the project: use the file browser`);
     return e;
   }
+  // (the change, for the person's prompt, only where a grant could let it happen: a file that is there; a folder isn't
+  // moved or removed from Python (noFolder), so its refusal asks nothing)
+  async function fileWhat(p: string, what: string): Promise<string | undefined> {
+    return (await stat(p).catch(() => undefined))?.kind === "file" ? what : undefined;
+  }
   // The change itself, conditional on the version just looked up (the service checks it with the change, under the
   // path's lock): one that finds something else there is refused, said by what is there now
   async function ifStill<T>(p: string, what: string, e: Entry, change: (version?: string) => Promise<T>): Promise<T> {
@@ -485,10 +490,12 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       return { fid: fidOf(pp, "file"), rev };
     },
     async mkdir(p: string, recursive: boolean) {
-      mutating(p, "mkdir");
+      // (what is there first, as CPython's mkdir: FileExistsError, or nothing for makedirs, whatever may be changed; the
+      // person is asked (the prompt) only for a folder a grant would let Python make)
       const e = await stat(p, true);
       if (e && (!recursive || e.kind !== "folder")) throw refuse("EEXIST", p);
       if (e) return;
+      mutating(p, service.mkdir ? "mkdir" : undefined);
       // (PermissionError in Python, with these words)
       if (!service.mkdir) throw refuse("EACCES", p, "making folders in the project isn't supported yet: write into an existing folder");
       // (one folder at a time, its parents first: the service makes no parent folders)
@@ -511,7 +518,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       used.ops++;
     },
     async rm(p: string, _recursive: boolean, _empty = false) {
-      mutating(p, "unlink");
+      mutating(p, await fileWhat(p, "unlink"));
       await barrier(p, "removed");
       const e = await noFolder(p, "removed");
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
@@ -522,8 +529,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       o.wrote?.(p);
     },
     async mv(a: string, b: string) {
-      mutating(a, "rename");
-      mutating(b, "rename");
+      const what = await fileWhat(a, "rename");
+      mutating(a, what);
+      mutating(b, what);
       const mark = pushesDone;
       await barrier(a, "moved", mark);
       await barrier(b, "moved", mark);
