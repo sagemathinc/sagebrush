@@ -14,3 +14,43 @@ const expected = "no argument (-0.1, 2.1, -0.2, 4.2) (-0.1, 2.1, -0.2, 4.2)\nlis
 test("Axes.axis returns the limits as Matplotlib's: no argument, a list, keywords, the string options, errors", () => {
   assert.equal(run([TEST + "mpl_axis_limits_cases.py"]), expected);
 });
+
+// A string limit: Matplotlib converts it through the axis's units (a category's position: set_xlim("1", "10") gives
+// (0.0, 1.0)), never parsing it as a number. Sagebrush has no category units on an axis, so it refuses the limit
+// rather than read "10" as 10.0, and leaves the limits as they were (#4137).
+test("a string limit to set_xlim, set_ylim or axis is refused, not parsed as a number", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+for label, f in [("axis", lambda ax: ax.axis(["1", "10", "2", "20"])),
+                 ("set_xlim", lambda ax: ax.set_xlim("1", "10")),
+                 ("set_xlim pair", lambda ax: ax.set_xlim(("1", 10))),
+                 ("set_ylim top", lambda ax: ax.set_ylim(top="20")),
+                 ("set_ylim bytes", lambda ax: ax.set_ylim(0, b"20")),
+                 ("set_xlim numpy str", lambda ax: ax.set_xlim(0, np.str_("10"))),
+                 ("pyplot xlim", lambda ax: plt.xlim(xmax="10"))]:
+    fig, ax = plt.subplots()
+    ax.plot([0, 2], [0, 4])
+    try:
+        out = f(ax)
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, tuple(round(float(v), 6) for v in ax.get_xlim() + ax.get_ylim()))
+    plt.close(fig)
+`], { encoding: "utf8" });
+  const lims = "(-0.1, 2.1, -0.2, 4.2)";
+  const refused = (a: string, t: string) =>
+    `NotImplementedError: set_${a}lim: a limit of ${t} (matplotlib's unit conversion: categories) is not supported by Sagebrush's matplotlib ${lims}`;
+  assert.equal(out, [
+    "axis " + refused("x", "str"),
+    "set_xlim " + refused("x", "str"),
+    "set_xlim pair " + refused("x", "str"),
+    "set_ylim top " + refused("y", "str"),
+    "set_ylim bytes " + refused("y", "bytes"),
+    "set_xlim numpy str " + refused("x", "str_"),
+    "pyplot xlim " + refused("x", "str"),
+    "",
+  ].join("\n"));
+});

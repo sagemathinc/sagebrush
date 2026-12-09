@@ -1218,6 +1218,11 @@ def _lim_args(axis, lo, hi, kw):
             raise TypeError("Cannot pass both '%s' and '%s'" % (names[1], names[3]))
         hi = vmax
     for v in (lo, hi):
+        if isinstance(v, (str, bytes)):
+            # (matplotlib converts a string limit through the axis's units, a category's position, never parsing it
+            # as a number; refused rather than read as one)
+            raise NotImplementedError("set_%slim: a limit of %s (matplotlib's unit conversion: categories) is not "
+                                      "supported by Sagebrush's matplotlib" % (axis, type(v).__name__))
         if isinstance(v, Real) and not math.isfinite(v):
             raise ValueError("Axis limits cannot be NaN or Inf")
     return lo, hi, auto, emit
