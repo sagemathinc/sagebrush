@@ -72,20 +72,64 @@ print([p.options.get("legend_label") or type(p).__name__ for p in g._scene()._pr
 });
 
 test("update_traces: a 0-d or N-d NumPy array of numbers as marker_color is plotly's typed array (#5310)", () => {
-  // (plotly 7.1.0 writes a 0-d array as one element, and an N-d one in C order with its shape)
+  // (plotly 7.1.0 keeps a 0-d array of numbers as a one-element array, writes an N-d one in C order with its
+  // shape, NaN and infinities as they are, int64/uint64 narrowed to 32 bits or as nested lists; the values below
+  // are plotly 7.1.0's, from the review of #7571)
   const out = py(`
 import json
 import numpy as np
 import plotly.express as px
-for a in (np.array(3), np.array([[1, 2], [3, 4]]), np.array([[1.5, 2], [3, 4]], dtype=np.float32)):
+nan, inf = float("nan"), float("inf")
+for a in (np.array(3), np.array([[1, 2], [3, 4]]), np.array([[1.5, 2], [3, 4]], dtype=np.float32),
+          np.array([[0., nan], [1., inf]], dtype="float32"), np.array(inf), np.array([[2147483648]], dtype="int64"),
+          np.array([[128]], dtype="uint64"), np.empty((2, 0), dtype="float32"), np.array([[1, 2]], dtype=object),
+          np.array([[1, "red"]], dtype=object), np.array([["red", "blue"]])):
     f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
     f.update_traces(marker_color=a)
     print(f.data[0].marker.color.shape, json.dumps(json.loads(json.dumps(f._figure()))["data"][0]["marker"]["color"], sort_keys=True))
 `);
   assert.equal(out, [
-    '() {"bdata": "Aw==", "dtype": "i1"}',
+    '(1,) {"bdata": "Aw==", "dtype": "i1"}',
     '(2, 2) {"bdata": "AQIDBA==", "dtype": "i1", "shape": "2, 2"}',
     '(2, 2) {"bdata": "AADAPwAAAEAAAEBAAACAQA==", "dtype": "f4", "shape": "2, 2"}',
+    '(2, 2) {"bdata": "AAAAAAAAwH8AAIA/AACAfw==", "dtype": "f4", "shape": "2, 2"}',
+    '(1,) {"bdata": "AAAAAAAA8H8=", "dtype": "f8"}',
+    "(1, 1) [[2147483648]]",
+    '(1, 1) {"bdata": "gA==", "dtype": "u1", "shape": "1, 1"}',
+    "(2, 0) [[], []]",
+    "(1, 2) [[1, 2]]",
+    '(1, 2) [[1, "red"]]',
+    '(1, 2) [["red", "blue"]]',
+    "",
+  ].join("\n"));
+});
+
+test("update_traces: a 0-d array other than numbers as a color is refused, 0-d scalar properties stay scalars (#5310)", () => {
+  // (plotly 7.1.0 raises TypeError for these colors, and writes visible and line.dash as the value)
+  const out = py(`
+import json
+import numpy as np
+import plotly.express as px
+for a in (np.array("red"), np.array(True), np.array(3, dtype=object), np.array(3 + 1j)):
+    try:
+        px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3]).update_traces(marker_color=a)
+        print("set", a)
+    except TypeError:
+        print("TypeError")
+f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+f.update_traces(visible=np.array(False), line_dash=np.array("dash"))
+t = json.loads(json.dumps(f._figure()))["data"][0]
+print(json.dumps([t["visible"], t["line"]["dash"]]))
+for x in (np.array([[1, 4294967296]], dtype="int64"), np.array([["a", "b"]]), np.array([[True, False]])):
+    f.data[0].x = x
+    print(json.dumps(json.loads(json.dumps(f._figure()))["data"][0]["x"]))
+`);
+  assert.equal(out, [
+    "TypeError", "TypeError", "TypeError", "TypeError",
+    '[false, "dash"]',
+    "[[1, 4294967296]]",
+    '[["a", "b"]]',
+    "[[true, false]]",
     "",
   ].join("\n"));
 });
