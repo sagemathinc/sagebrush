@@ -102,6 +102,20 @@ test("notebook: a long cell of finished try blocks ending in an error is answere
   assert.equal((await run("try:\n    pass\nexcept Exception:\n    pass\n".repeat(250) + "try:\n    pass")).ename, "_IncompleteInputError");
 });
 
+test("notebook: incomplete input in %time and %timeit, line or cell magic, is _IncompleteInputError on the snippet's line (IPython 9)", async () => {
+  const run = await session();
+  for (const [code, where] of [["%time def f():", "<timed eval>, line 1"], ["%%time\ndef f():", "<cell>, line 1"], ["%timeit def f():", "<magic-timeit>, line 1"],
+    ["%%timeit\ndef f():", "<cell>, line 1"], ["%timeit x = (", "<magic-timeit>, line 1"], ["%%timeit -n1 -r1\nx = 1\nif x:", "<cell>, line 2"], ["\n%%time\nfor i in x:", "<cell>, line 1"]] as const) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, r.evalue], ["_IncompleteInputError", `incomplete input (${where})`], JSON.stringify(code));
+    assert.match(r.text, /\n_IncompleteInputError: incomplete input\n*$/, JSON.stringify(code));
+  }
+  // (code wrong in itself keeps its error, and a complete statement is timed)
+  assert.deepEqual([(await run("%time x = 1 +")).ename, (await run("%%time\nx = 1 +")).ename], ["SyntaxError", "SyntaxError"]);
+  assert.equal((await run("%time y = 1")).ename, null);
+  assert.equal((await run("%timeit -n1 -r1 y = 1")).ename, null);
+});
+
 test("a script and -c keep CPython's own IndentationError (incomplete input is only a cell's)", () => {
   const cli = join(__dirname, "..", "src", "cli.js");
   const r = spawnSync(process.execPath, [cli, "-c", "def f():"], { encoding: "utf8" });

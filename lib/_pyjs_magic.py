@@ -224,6 +224,7 @@ def _time(line, body=None):
     code = line if body is None else body
     if not code.strip():
         raise UsageError("%time needs a statement to time" if body is None else "%%time needs a cell body")
+    __pyjs_check_incomplete__(code, "<timed eval>" if body is None else "<cell>")
     obj, is_expr = _compile_either(code, "<timed eval>" if body is None else "<cell>")
     ns = _user_ns()
     with _Timer():
@@ -236,6 +237,7 @@ def _timeit(line, body=None):
     setup, stmt = ("pass", rest) if body is None else (rest or "pass", body)
     if not stmt.strip():
         raise UsageError("%timeit needs a statement to time" if body is None else "%%timeit needs a cell body")
+    __pyjs_check_incomplete__(stmt, "<magic-timeit>")
     lines = ["def _pyjs_timeit(_pyjs_it, _pyjs_clock):"]
     lines += ["    " + l for l in setup.split("\n")]
     lines += ["    _pyjs_t0 = _pyjs_clock()", "    for _pyjs_i in _pyjs_it:"]
