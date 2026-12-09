@@ -109,7 +109,9 @@ test("MATLAB page-order scoping: a name-value label is not a spelling of the nam
       return out;
     };
     // (x is never read: no rename is kept, and the workspace has x and s, as a plain run of the cells has)
-    assert.equal((await run(["x=1;", "x=2; s=struct(x=3);", "fprintf('%d %d\\n', s.x, numel(who()));"])).get("c2"), "3 2\n");
+    // (and after a continuation, or a ) in a string or a comment, as the MATLAB lexer reads them (Codex round 2))
+    for (const second of ["x=2; s=struct(x=3);", "x=2; s=struct( ...\n  x=3);", "x=2; s=struct(y=')', x=3);", "x=2; % )\ns=struct(x=3);"])
+      assert.equal((await run(["x=1;", second, "fprintf('%d %d\\n', s.x, numel(who()));"])).get("c2"), "3 2\n", second);
     const out = await run(["x=5;", "parfor (x=1:2, 0)\n  y = x;\nend", "disp(x)"]);
     assert.equal(out.get("c2"), "     2\n");
   } finally { await interp.close(); }

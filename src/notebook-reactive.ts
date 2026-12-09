@@ -94,6 +94,11 @@ export interface ReactiveHost {
    */
   rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
   /**
+   * How many spellings of `name` (x, xʹ2, ...) the code has (optional: a language's own count; else a count of
+   * whole words). MATLAB's leaves out a name-value argument's label, struct(x=3), which renaming keeps.
+   */
+  spellings?(code: string, name: string): number | null;
+  /**
    * Remote approval (optional; web/notebook/remote-gate.js): a person's run
    * carries their consent (opaque here), checked before registration
    * ("beforeRegistration") and after it ("registered"); the host keeps
@@ -223,25 +228,11 @@ export function renameTaken(cells: { code: string; analysis?: CellAnalysis }[]):
 export const SCOPE_SEP = "\u02b9";
 /** A name as written (without page-order scoping's suffix). */
 export const written = (name: string) => name.replace(/\u02b9\d+$/, "");
-// A keyword argument's or name-value argument's name inside brackets, f(x=3)
-// or f(a, x=3): a label, never renamed, not the variable (audit B1303); but
-// a parfor (x = 1:n, m) loop's variable.  (`depth`: the bracket depth at each index)
-function nameValueLabel(code: string, depth: number[], m: RegExpMatchArray): boolean {
-  const at = m.index!, before = code.slice(0, at);
-  return depth[at] > 0 && /[(,]\s*$/.test(before) && !/\b(?:par)?for\s*\(\s*$/.test(before) && /^\s*=(?!=)/.test(code.slice(at + m[0].length));
-}
 // How many spellings of `name` (x, xʹ2, xʹ3, ...) appear in code as whole
-// words (strings and attributes too: an overcount only keeps a rename), but
-// labels.
+// words (strings and attributes too: an overcount only keeps a rename).
 function spellings(code: string, name: string): number {
   const re = new RegExp(`(?<![\\p{L}\\p{N}_\u02b9])${name}(\u02b9\\d+)?(?![\\p{L}\\p{N}_\u02b9])`, "gu");
-  const depth: number[] = [];
-  for (let i = 0, d = 0; i <= code.length; i++) {
-    depth.push(d);
-    if ("([{".includes(code[i])) d++;
-    else if (")]}".includes(code[i])) d--;
-  }
-  return new Set([...code.matchAll(re)].filter((m) => !nameValueLabel(code, depth, m)).map((m) => m[0])).size;
+  return new Set([...code.matchAll(re)].map((m) => m[0])).size;
 }
 
 export interface RunReport {
@@ -706,7 +697,7 @@ export class Reactive {
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
       // has two of the name's spellings, x and xʹ2, or xʹ2 and xʹ3)
-      if (unread.has(name) && !r.some(([, code]) => spellings(code, name) > 1)) continue;
+      if (unread.has(name) && !r.some(([, code]) => (this.host.spellings?.(code, name) ?? spellings(code, name)) > 1)) continue;
       for (const [id, code] of r) {
         eff.set(id, code);
       }
