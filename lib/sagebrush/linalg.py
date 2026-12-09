@@ -234,12 +234,13 @@ def matmul_qq(a, b, limit=None):
     ta, ds = _scaled_rows(a)
     tb, es = _scaled_rows([list(c) for c in zip(*b)])
     if limit is not None:
-        # (each entry of the product has about as many digits as the longest
-        # of a's scaled rows' entries plus b's columns', plus k's: its text,
-        # the parsed integers and the quotients, three times over)
-        da = max(len(r) for r in ta.split(";")) // max(len(b), 1) + 1
-        db = max(len(r) for r in tb.split(";")) // max(len(b), 1) + 1
-        if 3 * n * m * (da + db + len(str(len(b))) + 2) > limit:
+        # (entry (i, j) of the integer product has at most as many digits as
+        # the longest entry of a's scaled row i plus the longest of b's scaled
+        # column j, plus k's: summed over the entries, its text, the parsed
+        # integers and the quotients, three times over)
+        ra = [max(map(len, r.split(","))) for r in ta.split(";")]
+        cb = [max(map(len, r.split(","))) for r in tb.split(";")]
+        if 3 * (m * sum(ra) + n * sum(cb) + n * m * (len(str(len(b))) + 2)) > limit:
             return None
     cols = [list(map(int, r.split(","))) for r in tb.split(";")]
     tb = ";".join(",".join(str(c[k]) for c in cols) for k in range(len(b)))
