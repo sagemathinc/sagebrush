@@ -148,6 +148,10 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   const four = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 4) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page * 1000 + i)) }; }, S.LIST_PAGES, (l) => pageLogs.push(l));
   ok(four.length === 300, `a 503 on page 4 keeps pages 1-3 (${four.length})`);
   ok(pageLogs.some((l) => /PR list page 4 unreadable \(GitHub API 503\): using the 300 PRs of pages 1-3/.test(l)), `...and says so (${pageLogs.join(" | ")})`);
+  // (Codex on #7889 #4: the count said is of distinct PRs: pages 1-2 sharing one, page 3 a 503: 199)
+  const dupLogs = [];
+  const dup2 = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 3) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page === 1 ? 7000 + i : 7099 + i)) }; }, S.LIST_PAGES, (l) => dupLogs.push(l));
+  ok(dup2.length === 199 && dupLogs.some((l) => /using the 199 PRs of pages 1-2/.test(l)), `a PR on two pages is counted once in the warning (${dup2.length}; ${dupLogs.join(" | ")})`);
 }
 
 // ---- Codex on #7873 #1: heads skipped at their launch re-check don't use the pass's runs
@@ -207,6 +211,58 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
         measure: async (n) => { st.push(n); return true; }, log: () => {},
       });
       ok(st.join() === "50" && !order.slice(0, order.indexOf(50)).includes(900), `the fallback takes the newest head not recently skipped (re-checks ${order}; started ${st})`);
+      S.resetSkips();
+    }
+    // (Codex on #7889 #1: every head cooling, the oldest nine still unreadable, the newest recovered: it is still reached)
+    {
+      S.resetSkips();
+      const ten = Array.from({ length: 10 }, (_, k) => pr(k + 1, { updated_at: `2026-12-09T0${k}:00:00Z` }));
+      for (const h of ten) await S.pass({ out: join(dK, `c${h.number}.jsonl`), max: 1 }, { list: async () => [h], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      ok(ten.every((h) => S.cooling(h)), "all ten heads cooling");
+      const st = [], seen = [];
+      await S.pass({ out: join(dK, "c10.jsonl"), max: 1 }, { list: async () => ten, get: async (n) => { seen.push(n); if (n === 10) return ten[9]; throw new Error("503"); }, measure: async (n) => { st.push(n); return true; }, log: () => {} });
+      ok(st.join() === "10", `every head cooling, the newest recovered: it starts (re-checks ${seen}; started ${st})`);
+      S.resetSkips();
+    }
+    // (#2: a cooldown ending between two looks of the same pass doesn't drop the head: one clock reading per pass)
+    {
+      S.resetSkips();
+      const h = pr(60, { updated_at: "2026-12-09T05:00:00Z" });
+      await S.pass({ out: join(dK, "e0.jsonl"), max: 1 }, { list: async () => [h], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const real = Date.now, base = real();
+      let calls = 0;
+      // (the first two readings still inside the cooldown, every later one past it: two looks of one pass that read
+      // the clock apart would put the head in neither group)
+      Date.now = () => base + S.SKIP_COOLDOWN_MS - 1000 + (calls++ < 2 ? 0 : 5000);
+      const st = []; const logs = [];
+      try {
+        await S.pass({ out: join(dK, "e1.jsonl"), max: 1 }, { list: async () => [h], get: async () => h, measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l) });
+      } finally { Date.now = real; }
+      ok(st.join() === "60", `a cooldown ending mid-pass doesn't drop the head (${st}; ${logs.find((l) => l.startsWith("pass:"))})`);
+      S.resetSkips();
+    }
+    // (#3: a deploy that stops the pass before a head's re-read doesn't count it)
+    {
+      S.resetSkips();
+      const dD = mkdtempSync(join(tmpdir(), "pretest-dep-"));
+      const hs = [pr(70, { updated_at: "2026-12-09T01:00:00Z" }), pr(71, { updated_at: "2026-12-09T02:00:00Z" })];
+      const logs = [];
+      await S.pass({ out: join(dD, "runs.jsonl"), max: 2 }, {
+        list: async () => hs, get: async (n) => hs.find((x) => x.number === n),
+        measure: async () => { writeFileSync(join(dD, S.DEPLOY_PENDING), ""); return true; }, log: (l) => logs.push(l),
+      });
+      const line = logs.find((l) => l.startsWith("pass:")) ?? "";
+      ok(/pass: 1 re-checked of 2 waiting/.test(line), `a deploy waiting after the first head: 1 re-checked ("${line}")`);
+      rmSync(dD, { recursive: true, force: true });
+      S.resetSkips();
+    }
+    // (backlog on #7889: the cooldown is the skipped head's, not the PR's: a new push isn't held back)
+    {
+      S.resetSkips();
+      const a1 = pr(80, { updated_at: "2026-12-09T01:00:00Z", head: { sha: sha("1"), repo: repo(S.SAME_REPO) } });
+      await S.pass({ out: join(dK, "k.jsonl"), max: 1 }, { list: async () => [a1], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const a2 = { ...a1, head: { sha: sha("2"), repo: repo(S.SAME_REPO) } }, b = pr(81, { updated_at: "2026-12-09T02:00:00Z" });
+      ok(S.cooling(a1) && !S.cooling(a2) && S.pick([b, a2], new Map(), 2).map((p) => p.number).join() === "80,81", "a new head of a skipped PR isn't cooling");
       S.resetSkips();
     }
     // (and "re-checked" counts heads, not the budget wait's re-reads)
