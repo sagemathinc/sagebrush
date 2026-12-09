@@ -66,8 +66,10 @@ test("magic syntax: %line, %%cell and !shell lines at a statement's start become
   assert.equal(magicSyntax("a[1:] = %time [6]"), 'a[1:] = __pyjs_magic__("time", "[6]")');
   for (const src of ["x += %y", "x //= %y", "f(a = %y)", "x != !y"]) assert.equal(magicSyntax(src), src);
   // a magic line continued with a backslash is one magic, its other lines left blank
-  assert.equal(magicSyntax("x = %time 1 + \\\n 2\ny"), 'x = __pyjs_magic__("time", "1 +  2")\n\ny');
-  assert.equal(magicSyntax("%time 1 + \\\n 2"), '__pyjs_magic__("time", "1 +  2")\n');
+  assert.equal(magicSyntax("x = %time 1 + \\\n 2\ny"), 'x = __pyjs_magic__("time", "1 +   2")\n\ny');
+  assert.equal(magicSyntax("%time 1 + \\\n 2"), '__pyjs_magic__("time", "1 +   2")\n');
+  // (joined with a space, as IPython: x = %time 'ab\ / cd' is 'ab cd')
+  assert.equal(magicSyntax("x = %time 'ab\\\ncd'"), 'x = __pyjs_magic__("time", "\'ab cd\'")\n');
   // one scan of a line: a long run of spaces is quick
   const long = "print(5 % 2)\n" + " ".repeat(64000) + "# comment\n" + " ".repeat(64000) + "x = 1";
   const t0 = Date.now();
@@ -218,6 +220,18 @@ test("notebook session: the supported magics run; every other is an error", asyn
   assert.equal((await s.run("x = %time 1 + \\\n 2\nprint(x)\n%time 3 + \\\n 4")).out, "WALL\n3\nWALL\n7\n");
   assert.equal((await s.run("def f():\n    def __pyjs_magic__(name, arg):\n        return 10\n    x = __pyjs_magic__('time', '6*7')\n    return x\nprint(f())")).out, "10\n");
   assert.equal((await s.run("def f():\n    def __pyjs_magic__(name):\n        return 11\n    x = __pyjs_magic__('time')\n    __pyjs_magic__('timeit')\n    return x\nprint(f())")).out, "11\n");
+  // (round 2) a name bound elsewhere in the cell changes no bare %time; a continued magic of a million lines runs and
+  // the worker lives on; x: T = %time binds the value; assigned %time in Sage mode
+  assert.equal((await s.run("value = 4\ndef helper(__pyjs_magic__): pass\ndef f():\n    value = 7\n    %time print(value)\nf()")).out, "7\nWALL\n");
+  assert.equal((await s.run("%time print(" + "\\\n".repeat(1_000_000) + "7)")).out, "7\nWALL\n");
+  assert.equal((await s.run("print(9)")).out, "9\n");
+  assert.equal((await s.run("x = %time 'ab\\\ncd'\nprint(repr(x))")).out, "WALL\n'ab cd'\n");
+  assert.equal((await s.run("x: int = %time 1; 2\nprint(x)")).out, "WALL\n2\n");
+  assert.equal((await s.run("y = %time 2^3\nprint(y)", { sage: true })).out, "WALL\n8\n");
+  // only the lines magicSyntax made are magics: a __pyjs_magic__ of a cell before is called
+  assert.equal((await s.run("def __pyjs_magic__(name, arg): return 10")).failed, false);
+  assert.equal((await s.run("x = __pyjs_magic__('time', '6*7')\nprint(x)")).out, "10\n");
+  assert.equal((await s.run("del __pyjs_magic__\nx = %time 6*7\nprint(x)")).out, "WALL\n42\n");
   for (const code of ["def g():\n    r = %time return 7\n    return 9\ng()", "def g():\n    r = %timeit -q -o -n1 -r1 return 7\n    return 9\ng()", "%timeit -q -n1 -r1 break", "%time yield 1"]) {
     const r = await s.run(code);
     assert.ok(r.failed, code);

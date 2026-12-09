@@ -712,7 +712,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
           }
         };
         // (the code of %time and %timeit in the cell's tree first, so the rest applies to it too)
-        const magics = magicTransform(!!m.sage);
+        const magics = magicTransform(!!m.sage, code);
         const transform = (t: any) => { magics(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
         run(MAGIC_PRE, host, "exec", "<autoreload>");
         if (m.repl && !quitters) quitters = run(QUITTERS, host, "exec", "<site>");
