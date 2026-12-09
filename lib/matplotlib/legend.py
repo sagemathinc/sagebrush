@@ -19,7 +19,27 @@ from matplotlib.text import Text
 class Legend:
     """The legend of an Axes."""
 
-    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None):
+    def __init__(self, parent, handles, labels, *, loc=None, title=None, fontsize=None):
+        """Legend(parent, handles, labels), as matplotlib's: an entry for each handle (what plot, bar... returned)
+        with its label, each artist as it is now.  As matplotlib's, it isn't the Axes' legend (get_legend())."""
+        from matplotlib.pyplot import _handle_prim, _snapshot, _LEGEND_LOCS, rcParams
+        from matplotlib.text import _font_size
+        entries = [(_snapshot(_handle_prim(h)), str(s)) for h, s in zip(handles, labels)]
+        if loc is None:
+            loc = rcParams.get("legend.loc", "best")
+        if isinstance(loc, str) and loc not in _LEGEND_LOCS:
+            raise ValueError("%r is not a valid value for loc." % loc)
+        size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
+        self._init(parent, entries, None if title is None else str(title), loc, None, None, size)
+
+    @classmethod
+    def _make(cls, ax, entries, title=None, loc=None, anchor=None, pad=None, fontsize=None):
+        # (the Legend Axes.legend makes, from (primitive, label) pairs it has checked)
+        leg = cls.__new__(cls)
+        leg._init(ax, entries, title, loc, anchor, pad, fontsize)
+        return leg
+
+    def _init(self, ax, entries, title, loc, anchor, pad, fontsize):
         self._ax = ax
         self._fontsize = fontsize  # (the entries' size in points; None the default)
         self._entries = [list(e) for e in entries]

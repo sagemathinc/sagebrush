@@ -14,6 +14,17 @@ test("legends as matplotlib's: refused calls, the Legend object and its texts, p
   assert.equal(run([TEST + "mpl_legend_state_cases.py"]), oracle["mpl_legend_state_cases.py"]);
 });
 
+test("Legend(parent, handles, labels) made directly, as matplotlib's (#3969)", () => {
+  // (matplotlib 3.11.2: its own entries and title, and not the Axes' legend until added)
+  const out = run(["-c", `import matplotlib.pyplot as plt, matplotlib.legend
+fig, ax = plt.subplots()
+line, = ax.plot([0, 1], label="a")
+leg = matplotlib.legend.Legend(ax, [line], ["custom"], title="T", fontsize=8)
+print(leg.get_texts()[0].get_text(), leg.get_title().get_text(), leg.get_texts()[0].get_fontsize(), ax.get_legend())
+print(type(leg.legend_handles[0]).__name__, [t.get_text() for t in ax.legend().get_texts()])`]);
+  assert.equal(out, "custom T 8.0 None\nLine2D ['a']\n");
+});
+
 test("a legend's swatch keeps the color its artist had when the legend was made, as matplotlib's", () => {
   const out = run(["-c", `import re
 import matplotlib.pyplot as plt

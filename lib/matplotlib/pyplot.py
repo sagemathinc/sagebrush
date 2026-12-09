@@ -3936,7 +3936,7 @@ class Axes:
         pad = None if pad is None else float(pad) * size * PT  # (in font sizes: the legend's own)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
-        leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
+        leg = Legend._make(self, [(_snapshot(p), s) for p, s in entries], title, loc,
                      None if anchor is None else tuple(anchor), pad, size)
         self.__dict__["_legend_obj"] = leg
         return leg
