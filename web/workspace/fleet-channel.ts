@@ -8,6 +8,12 @@ import { fleetCore } from "./fleet/install";
 import { openWebChannel, streamSocket } from "./fleet/client/web-channel.mjs";
 import { CAPS } from "./fleet/channel/streams.mjs";
 
+/** Signs for this browser's device: fleet-device.ts deviceSigner (the non-extractable WebCrypto key). */
+export interface DeviceSigner {
+  publicRaw: Uint8Array;
+  sign(msg: Uint8Array): Promise<Uint8Array>;
+}
+
 /** One host, as the person's fleet names it. Every key is base64url; hostKey is the host certificate's enc_key. */
 export interface HostChannel {
   url: string;
@@ -17,7 +23,7 @@ export interface HostChannel {
   hostKey: string;
   host_gen: number;
   chain_seq?: number;
-  device: { id: string; seed: string };
+  device: { id: string; signer: DeviceSigner };
   suite?: "aesgcm" | "chachapoly";
 }
 
@@ -30,12 +36,10 @@ export interface KernelSocket {
   close(code?: number): void;
 }
 
-/** A scope-host session on the host, signed with the device key made from its seed (the seed's bytes wiped after). */
+/** A scope-host session on the host, its record signed by the device's signer (no key material passes through here). */
 async function openSession(h: HostChannel) {
   const core = fleetCore();
-  const seed = core.unb64(h.device.seed, 32);
-  let key;
-  try { key = await core.keyFromSeed(seed); } finally { seed.fill(0); }
+  const key = await core.asKey(h.device.signer.publicRaw, (m: Uint8Array) => h.device.signer.sign(m));
   return openWebChannel({
     url: h.url, aud: h.aud, fleet: h.fleet, host: h.host, hostKey: core.unb64(h.hostKey, 32), host_gen: h.host_gen,
     chain_seq: h.chain_seq ?? 0, device: { id: h.device.id, key }, scope: "host", suite: h.suite ?? "aesgcm",

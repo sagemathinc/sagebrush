@@ -23,7 +23,10 @@ const core = fleetCore();
 const AUD = "https://dev.sagebrush.space";
 const seed = Uint8Array.from({ length: 32 }, (_, i) => i + 7);
 const deviceKey = await core.keyFromSeed(Uint8Array.from(seed));
-const device = { id: core.newId(), seed: core.b64(seed) };
+// (the page holds the device key as production does, a non-extractable WebCrypto Ed25519 key, imported here from the
+//  fixed test seed as PKCS#8; the channel's device is { id, signer } over it, built in the page by withSigner)
+const PKCS8_ED25519 = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
+const device = { id: core.newId(), pk8: [...PKCS8_ED25519, ...seed], pub: [...deviceKey.raw] };
 const hostKey = x25519GenerateNoble(), fleet = core.newId(), host = core.newId();
 const { responder } = makeNoise(nobleCrypto);
 const seen = [];
@@ -121,7 +124,13 @@ ok(built.outputs.length === 1 && /x25519|chacha|gcm/i.test(js), "B-1: fleet-chan
 const CEILING = 256_000;
 ok(js.length <= CEILING, `B-2: the chunk is within its ceiling (${js.length} of ${CEILING} bytes minified)`, js.length);
 
-const html = `<!doctype html><script type="module">window.ready = true;</script>`;
+const html = `<!doctype html><script type="module">
+window.withSigner = async (c) => {
+  const priv = await crypto.subtle.importKey("pkcs8", Uint8Array.from(c.device.pk8), { name: "Ed25519" }, false, ["sign"]);
+  if (priv.extractable !== false) throw new Error("the test's device key must be non-extractable, as production's");
+  return { ...c, device: { id: c.device.id, signer: { publicRaw: Uint8Array.from(c.device.pub), sign: async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", priv, m)) } } };
+};
+window.ready = true;</script>`;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
   const p = new URL(r.url).pathname;
   if (p === "/fleet-channel.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
@@ -134,7 +143,7 @@ const page = async () => { const P = await B.tab(); const n = P.loads; await P.s
 const run = (cfg, lang, lines) => `(async () => {
   const { openHostKernel } = await import("/fleet-channel.js");
   let k;
-  try { k = await openHostKernel(${JSON.stringify(cfg)}, ${JSON.stringify(lang)}); } catch (e) { return { error: e.code ?? String(e.message ?? e) }; }
+  try { k = await openHostKernel(await withSigner(${JSON.stringify(cfg)}), ${JSON.stringify(lang)}); } catch (e) { return { error: e.code ?? String(e.message ?? e) }; }
   const got = [], closed = new Promise((r) => { k.socket.onclose = (ev) => r({ code: ev.code, reason: ev.reason }); });
   for (const l of ${JSON.stringify(lines)}) {
     const answer = l === "bye" ? null : new Promise((r) => { k.socket.onmessage = (ev) => r(ev.data); });
@@ -173,7 +182,7 @@ try {
   {
     // ---- the host's files (a remote view: sagebrush-agent's files provider protocol), from the page
     const P = await page();
-    const fx = (body) => P.ev(`(async () => { const { openHostFiles } = await import("/fleet-channel.js"); const f = await openHostFiles(${JSON.stringify(channel)}); try { ${body} } finally { f.close(); } })()`);
+    const fx = (body) => P.ev(`(async () => { const { openHostFiles } = await import("/fleet-channel.js"); const f = await openHostFiles(await withSigner(${JSON.stringify(channel)})); try { ${body} } finally { f.close(); } })()`);
     const r1 = await fx(`const w = await f.call("workspace.write", { path: "/a.txt", content: { text: "hello" } });
       const r = await f.call("workspace.read", { path: "/a.txt" }); const l = await f.call("workspace.list", { folder: "/" });
       return { w: w.revision, text: r.content.text, n: l.entries.length };`);
@@ -206,7 +215,7 @@ try {
       // (a fault ends the session too: the host's socket closes though the page never calls close())
       files.mode = "bad-ok";
       const sid = files.sockets + 1;
-      const r = await P.ev(`(async () => { const { openHostFiles } = await import("/fleet-channel.js"); const f = await openHostFiles(${JSON.stringify(channel)}); return f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); })()`);
+      const r = await P.ev(`(async () => { const { openHostFiles } = await import("/fleet-channel.js"); const f = await openHostFiles(await withSigner(${JSON.stringify(channel)})); return f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); })()`);
       for (const t = Date.now(); !files.socketsClosed.has(sid) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
       ok(r === "protocol" && files.sockets === sid && files.socketsClosed.has(sid), "F-6: a protocol fault closes the session as well as the stream: THIS row's socket on the host closes without the page's close()", { r, sid, opened: files.sockets, closed: files.socketsClosed.has(sid) });
     }

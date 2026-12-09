@@ -1,11 +1,11 @@
 // This browser's device key and chain pin for an Autonomous fleet (design: agent-autonomous-app-pairing r4 §1-§2;
-// schemas r2.3 §1.4, §2.4). Storage only: no signing, no verifying and no protocol here. Those come from the fleet
-// package's own modules once they are mirrored into the page, and nothing signs until they are cleared.
+// schemas r2.3 §1.4, §2.4). Storage, and one signer: deviceSigner gives the fleet's modules (the host channel's
+// sessions) a sign(bytes) over the stored key, refused when the fleet is forked here. No verifying and no protocol here.
 //
 // - The key: Ed25519, made by WebCrypto with `extractable: false`, kept as its CryptoKey pair in this origin's
 //   IndexedDB (PROD and DEV are separate origins, so separate keys). Its private half never leaves WebCrypto: this
-//   module only gives out the public key's 32 raw bytes, and has no way to read the private half. One key per fleet
-//   per install.
+//   module gives out the public key's 32 raw bytes and signatures made by WebCrypto, and has no way to read the
+//   private half. One key per fleet per install.
 // - A browser without WebCrypto Ed25519 gets no key and no fallback (no JavaScript-library key): ed25519Available()
 //   says so, and makeDeviceKey refuses.
 // - The pin: (seq, hash) of the newest chain entry this device has verified. It only moves forward. An equal seq with
@@ -70,6 +70,29 @@ export async function makeDeviceKey(fleet: string): Promise<Uint8Array> {
   s.add({ keys, publicRaw, created: Date.now() } satisfies KeyRecord, fleet);
   await done(tx);
   return new Uint8Array(publicRaw);
+}
+
+/** A signer over this install's device key for `fleet`, for the fleet's own modules (fleet core asKey's shape: the public
+ * key's raw bytes and sign(bytes) -> 64 bytes). The signature is WebCrypto's, over the non-extractable private key; the
+ * key itself is never handed out. Refused when there's no key, when the fleet is forked here, or when the key was reset,
+ * both now and at each sign (another tab may fork or reset meanwhile): a forked device signs nothing. */
+export async function deviceSigner(fleet: string): Promise<{ publicRaw: Uint8Array; sign(msg: Uint8Array): Promise<Uint8Array> }> {
+  fleetOk(fleet);
+  const tx = (await open()).transaction("keys", "readonly");
+  const k = (await req(tx.objectStore("keys").get(fleet))) as KeyRecord | undefined;
+  if (!k) throw new Error("this install has no device key for the fleet");
+  const priv = k.keys.privateKey, publicRaw = new Uint8Array(k.publicRaw);
+  // (and the key still the one stored: after resetDevice, a signer handed out before it signs nothing)
+  const check = async () => {
+    if ((await pin(fleet))?.forked) throw new Error("this device's view of the fleet is forked: it signs nothing until it is reset");
+    const now = await deviceKey(fleet);
+    if (!now || now.publicRaw.length !== 32 || now.publicRaw.some((b, i) => b !== publicRaw[i])) throw new Error("this install's device key for the fleet changed");
+  };
+  await check();
+  return Object.freeze({
+    publicRaw: new Uint8Array(publicRaw),
+    sign: async (msg: Uint8Array) => { await check(); return new Uint8Array(await crypto.subtle.sign("Ed25519", priv, msg)); },
+  });
 }
 
 /** The pin for `fleet`: the newest verified chain entry, and whether the fleet is forked here; null if none. */
