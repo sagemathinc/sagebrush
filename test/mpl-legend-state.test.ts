@@ -156,3 +156,17 @@ for a in (None, .5):
   assert.equal(out, "[('#ff0000', '0.5'), ('#ff0000', '0.5')]\nFalse\n" +
     '="1"/>\n="1" stroke-opacity="0.5"/>\n');
 });
+
+test("a patch's default linewidth is rcParams['patch.linewidth'] when made or reset with set_linewidth(None), drawn at it (#3967)", () => {
+  // (matplotlib 3.11.1: 3.5, 3.5, the width kept after the rc_context, the edge drawn at 3.5; 1.0 by default)
+  const out = run(["-c", `import re
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+with mpl.rc_context({"patch.linewidth": 3.5}):
+    r = Rectangle((0, 0), 1, 1, linewidth=2); r.set_linewidth(None); q = Rectangle((0, 0), 1, 1)
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red"))
+print(r.get_linewidth(), q.get_linewidth(), Rectangle((0, 0), 1, 1).get_linewidth())
+print(re.findall(r'<path [^>]*stroke="red" stroke-width="([^"]+)"', fig._svg()))`]);
+  assert.equal(out, "3.5 3.5 1.0\n['3.5']\n");
+});

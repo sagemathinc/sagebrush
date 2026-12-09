@@ -59,6 +59,11 @@ def _frozen(c):
     return c
 
 
+def _default_lw():
+    from matplotlib.pyplot import _patch_lw
+    return _patch_lw()
+
+
 class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
@@ -76,7 +81,9 @@ class Patch:
         _check_color(edge)
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
-        self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        self._alpha, self._label = alpha, label
+        # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
 
@@ -158,8 +165,8 @@ class Patch:
         return self._fill
 
     def set_linewidth(self, w):
-        # (None: matplotlib's default width, 1)
-        self._lw = None if w is None else float(w)
+        # (None: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
+        self._lw = _default_lw() if w is None else float(w)
         self._restyle()
 
     def get_linewidth(self):
