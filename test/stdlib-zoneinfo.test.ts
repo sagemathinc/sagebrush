@@ -76,7 +76,7 @@ for (const [mode, sb, py] of [
     // (every zone the mode's zone files have, as CPython lists them over the same TZPATH (-S: no tzdata package):
     //  the host's own count, or the pinned tzdata's; not a fixed number, which a host's slimmed zoneinfo (486 zones
     //  on a project box, without the legacy ones) fell under. A host with none is skipped, saying so)
-    const available = Number(execFileSync("python3", [...PY, "-c", "import zoneinfo; print(len(zoneinfo.available_timezones()))"], { encoding: "utf8", env: { ...process.env, ...py } }).trim());
+    const available = Number(execFileSync("python3", [...PY, "-c", "import zoneinfo; print(len(zoneinfo.available_timezones()))"], { encoding: "utf8", env: { ...PYBASE, ...py } }).trim());
     if (!(available > 0)) return t.skip(`no zone files on this host's TZPATH (${py.PYTHONTZPATH ?? process.env.PYTHONTZPATH ?? "the default"}): nothing to sweep`);
     const { execFile } = await import("node:child_process");
     const go = (cmd: string, args: string[], env: Record<string, string>, base: NodeJS.ProcessEnv = process.env) =>
