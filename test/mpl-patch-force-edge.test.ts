@@ -74,12 +74,56 @@ print(r.get_linewidth(), stroke(r), Rectangle((0, 0), 1, 1).get_linewidth())
     "false (0.0, 0.0, 0.0, 0.0) []",
     "0 (0.0, 0.0, 0.0, 0.0) []",
     "(1.0, 0.0, 1.0, 1.0) ['stroke=\"#ff00ff\" stroke-width=\"1\"']",
-    "(1.0, 0.0, 0.0, 1.0)",
+    "(1.0, 0.0, 0.0, 1)",
     "(0.07058823529411765, 0.7803921568627451, 0.6431372549019608, 1.0)",
-    "(0.1, 0.3, 0.7, 1.0)",
+    "(0.1, 0.3, 0.7, 1)",
     "True (1.0, 0.0, 0.0, 1.0) (1.0, 0.0, 0.0, 1.0)",
     "False (1.0, 0.0, 0.0, 1.0) (1.0, 0.0, 0.0, 1.0)",
     "(0.0, 0.0, 0.0, 1.0) (0.0, 0.0, 0.0, 1.0)",
     "(0.0, 0.0, 0.0, 0.0) (0.0, 0.0, 0.0, 0.0)",
     "0.0 ['stroke=\"red\" stroke-width=\"0\"'] 1.0", ""].join("\n"));
+});
+
+test("review round 2: numeric bools, rc color strings, a ('none', alpha) default, negative widths, legend widths", () => {
+  const out = py(`
+import matplotlib; matplotlib.use('Agg')
+import matplotlib.pyplot as plt, io, re
+from matplotlib.patches import Rectangle
+def svg(p):
+    fig, ax = plt.subplots(); ax.add_patch(p)
+    b = io.StringIO(); fig.savefig(b, format='svg'); s = b.getvalue(); plt.close(fig)
+    return re.findall(r'<path d="M[^"]*Z"([^>]*)/>', s)
+for f in (0.0, 1.0):
+    with matplotlib.rc_context({'patch.force_edgecolor': f}):
+        print(f, Rectangle((0, 0), 1, 1, ec='lime').get_edgecolor(), Rectangle((0, 0), 1, 1).get_edgecolor())
+for e in ('(0.1, 0.3, 0.7)', '[0.1, 0.3, 0.7]', 'xkcd:sky blue'):
+    with matplotlib.rc_context({'patch.edgecolor': e}):
+        print(repr(matplotlib.rcParams['patch.edgecolor']), Rectangle((0, 0), 1, 1, ec='lime').get_edgecolor())
+with matplotlib.rc_context({'patch.force_edgecolor': True, 'patch.edgecolor': ('none', 0.4), 'patch.linewidth': 5}):
+    r = Rectangle((0.2, 0.2), .5, .5, fc='white', alpha=0.5)
+print(r.get_edgecolor(), svg(r))
+with matplotlib.rc_context({'patch.linewidth': -5}):
+    r = Rectangle((0.2, 0.2), .5, .5, fc='white', ec='red')
+print(r.get_linewidth(), svg(r))
+for e in ('001', 'C00'):
+    with matplotlib.rc_context({'patch.force_edgecolor': True, 'patch.edgecolor': e}):
+        print(e, Rectangle((0, 0), 1, 1).get_edgecolor())
+fig, ax = plt.subplots()
+with matplotlib.rc_context({'patch.linewidth': 4}):
+    r = Rectangle((0, 0), 1, 1, label='r'); ax.add_patch(r)
+with matplotlib.rc_context({'patch.linewidth': 7}):
+    h = ax.legend().legend_handles[0]
+print(r.get_linewidth(), h.get_linewidth(), (h.set_edgecolor('blue'), h.get_linewidth())[1])
+`);
+  assert.equal(out, [
+    "0.0 (0.0, 1.0, 0.0, 1.0) (0.0, 0.0, 0.0, 0.0)",
+    "1.0 (0.0, 1.0, 0.0, 1.0) (0.0, 0.0, 0.0, 1.0)",
+    "(0.1, 0.3, 0.7) (0.0, 1.0, 0.0, 1.0)",
+    "(0.1, 0.3, 0.7) (0.0, 1.0, 0.0, 1.0)",
+    "'xkcd:sky blue' (0.0, 1.0, 0.0, 1.0)",
+    "(0.0, 0.0, 0.0, 0.0) [' fill=\"white\" fill-opacity=\"0.5\" stroke=\"none\" stroke-width=\"5\" stroke-opacity=\"0.5\"']",
+    "-5.0 [' fill=\"white\" stroke=\"red\" stroke-width=\"5\"']",
+    "001 (1.0, 1.0, 1.0, 1.0)",
+    "C00 (0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1.0)",
+    "4.0 4.0 4.0", ""].join("\n"));
 });

@@ -1110,8 +1110,8 @@ def _handle_artist(p):
         # (the defaults the patch had when drawn, not those in rcParams now: a shape drawn without an edge has none)
         if edge is None:
             r._edge_rc = None
-        if o.get("thickness") is not None:
-            r._lw_rc = float(o["thickness"])
+        if o.get("lw_rc") is not None:
+            r._lw_rc = o["lw_rc"]
         r._prim = p
         return r
     if p.kind == "axline":
@@ -1182,10 +1182,11 @@ def _patch_prim(p, face_default):
             "linewidth": p._lw, "face_given": _given_rgba(p._face), "edge_given": _given_rgba(p._edge),
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
-            "box_patch": isinstance(p, _PRect)}
+            "box_patch": isinstance(p, _PRect), "lw_rc": getattr(p, "_lw_rc", None)}
     if edge is not None:
         opts["edgecolor"] = edge
-        opts["thickness"] = p.get_linewidth()
+        # (a negative width drawn as its size, as matplotlib's renderers draw it)
+        opts["thickness"] = abs(p.get_linewidth())
         if p._alpha is not None:
             opts["edge_alpha"] = p._alpha
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)

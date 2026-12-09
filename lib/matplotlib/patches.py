@@ -88,14 +88,18 @@ class Patch:
     def _edge_rc_now(self):
         # (the edge used when none is given: rcParams["patch.edgecolor"] when patch.force_edgecolor is set or the
         # patch isn't filled, else none; read when the edge, fill or alpha is set, as matplotlib's _set_edgecolor,
-        # and kept as it was then: a name as given, a 'C0' or a sequence as its RGBA then (from the color cycle of
-        # the time; a list copied))
+        # and kept as it was then: a name as given, a 'C0' as its RGBA then (from the color cycle of the time), a
+        # sequence copied as a tuple (a ('none', alpha) pair still none under the patch's alpha))
         import re
         from matplotlib import rcParams
         from matplotlib.colors import to_rgba
         force = rcParams["patch.force_edgecolor"] or self._edge_default or not self._fill
         e = rcParams["patch.edgecolor"] if force else None
-        self._edge_rc = e if e is None or isinstance(e, str) and not re.fullmatch(r"C[0-9]+", e) else to_rgba(e)
+        if isinstance(e, str) and re.fullmatch(r"C[0-9]+", e):
+            e = to_rgba(e)
+        elif e is not None and not isinstance(e, str):
+            e = tuple(e.tolist() if hasattr(e, "tolist") else e)
+        self._edge_rc = e
 
     def _lw_rc_now(self):
         # (the width used when none is given: rcParams["patch.linewidth"] when the patch is made or its width set
@@ -145,7 +149,7 @@ class Patch:
         from matplotlib.pyplot import _patch_prim
         o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
         for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given",
-                  "edge_alpha"):
+                  "edge_alpha", "lw_rc"):
             pr.options.pop(k, None)
             if k in o:
                 pr.options[k] = o[k]

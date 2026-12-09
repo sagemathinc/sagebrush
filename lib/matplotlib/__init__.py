@@ -179,17 +179,21 @@ def _v_color(key, v):
 
 
 def _v_color_rc(key, v):
-    # (a color as an rc value, as matplotlib's validate_color reads one: hex digits without the '#', or the
-    # numbers of an RGB(A) tuple in one string, comma separated)
+    # (a color as an rc value, as matplotlib's validate_color reads one: a color as it is ('001' a gray, 'C00' the
+    # cycle's first), else hex digits without the '#', else the numbers of an RGB(A) tuple in one string, comma
+    # separated, in parentheses or brackets or not; a color Sagebrush doesn't read (xkcd) kept as given)
     if isinstance(v, str):
         from matplotlib.colors import to_rgba
-        for c in ("#" + v, v.split(",") if "," in v else None):
+        t = v.strip().lstrip("([").rstrip(")]")
+        for c in (v, "#" + v, t.split(",") if "," in t else None):
             try:
                 c = c if isinstance(c, str) else tuple(float(f) for f in c)
                 to_rgba(c)
                 return c
             except (ValueError, TypeError):
                 pass
+            except NotImplementedError:
+                return v
     return _v_color(key, v)
 
 
@@ -220,6 +224,8 @@ def _to_bool(v):
 
 def _v_bool(key, v):
     b = _to_bool(v)
+    if b is None and key == "patch.force_edgecolor" and isinstance(v, float) and v in (0.0, 1.0):
+        b = bool(v)  # (a float 0.0 or 1.0, as matplotlib's validate_bool reads it)
     if b is None:
         _bad(key, "Cannot convert %r to bool" % (v,))
     return b
