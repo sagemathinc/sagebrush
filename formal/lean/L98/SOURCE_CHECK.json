@@ -88,5 +88,29 @@
       "accepted_sha256": "f6462fa6e72f9eec85a2d12b46c9dac47b9b6f6c242ab288d7e15d3d26784fbf",
       "published_sha256": "f6462fa6e72f9eec85a2d12b46c9dac47b9b6f6c242ab288d7e15d3d26784fbf"
     }
-  }
+  },
+  "extraction_target": {
+    "rust_target": "x86_64-unknown-linux-gnu",
+    "cfg": "Default host library build; no additional --features or --target flags",
+    "profiles": [
+      "dev",
+      "release"
+    ],
+    "wasm32_extraction_performed": false
+  },
+  "extraction_commands": {
+    "charon": "$CHARON cargo --preset aeneas --start-from sagebrush_arith::nmod_poly::gcd_frame_bytes --dest-file <profile>/source.llbc --format json -- --lib --locked --offline -p sagebrush-arith --profile <dev|release>",
+    "aeneas": "$AENEAS -backend lean -namespace L98 -dest <profile> -subdir Engine -split-files -emit-json <profile>/source.llbc"
+  },
+  "emitted_program_items": [
+    "nmod_poly.GCD_CUTOFF",
+    "nmod_poly.gcd_frame_bytes"
+  ],
+  "external_templates": [],
+  "existing_backend_models_used": [
+    "Usize comparisons and supported 32/64-bit bounds",
+    "UScalar.cast .U64",
+    "U64.checked_mul",
+    "Result total WP"
+  ]
 }
