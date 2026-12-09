@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "solve-tol-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.03986429 0.16963528 0.85920271\n             [,1]        [,2]        [,3]\n[1,]  0.296861747 -0.04580153 -0.05513147\n[2,] -0.077184054  0.25190840 -0.08566582\n[3,] -0.005937235 -0.01908397  0.30110263\n[1] 0.03986429 0.16963528 0.85920271\n              b           \n[1,] 0.03986429 0.07972858\n[2,] 0.16963528 0.33927057\n[3,] 0.85920271 1.71840543\n"
+  },
+  {
+   "id": "solve-tol-zero-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.03986429 0.16963528 0.85920271\n              u           v\n[1,] 0.03986429 -0.03986429\n[2,] 0.16963528 -0.16963528\n[3,] 0.85920271 -0.85920271\n"
+  },
+  {
+   "id": "solve-tol-zero-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 2, 2, 4), 2), c(1, 1), tol = 0) : \n  Lapack routine dgesv: system is exactly singular: U[2,2] = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-tol-zero-singular-first",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(0, 0, 0, 1, 0, 0, 0, 0, 1), 3), c(1, 1,  : \n  Lapack routine dgesv: system is exactly singular: U[1,1] = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-tol-zero-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n[1] 2 0\n"
+  },
+  {
+   "id": "solve-tol-tiny-refused",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 1e-309)), c(1, 1e-309), tol = 9.99999999999997e-311) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-tol-zero-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -12.3027128  -4.4578538  -0.2314894   1.8186925   2.7080401   2.4193371\n[7]   2.6391809  -1.2320300\n[1] TRUE\n"
+  },
+  {
+   "id": "chol2inv-engine",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 0.570465644 0.007855858 0.008822374 0.007855858 0.304307952 0.008314102\n[7] 0.252410190\n[1] 70 70\n[1] 0.011688414 0.010178114 0.009657673 0.010332419 0.248672404\n"
+  },
+  {
+   "id": "chol2inv-engine-unit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2 -1  0 -1  2 -1 -1  1\n[1] 1\n"
+  },
+  {
+   "id": "chol2inv-engine-zero-pivot",
+   "status": 1,
+   "stderr": "Error in chol2inv(matrix(R, 80)) : \n  element (70, 70) is zero, so the inverse cannot be computed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol2inv-engine-size-past-ncol",
+   "status": 1,
+   "stderr": "Error in chol2inv(outer(1:64, 1:64, \"<=\") * 1, size = 65) : \n  'size' cannot exceed ncol(x) = 64\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/mat/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

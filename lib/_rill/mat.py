@@ -470,6 +470,18 @@ def solve(sess, call, args):
         if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in b.data):
             raise NotSupported("solve() with NA, NaN or Inf in b")
     m = n if b is None else (dims(b) or (len(b.data), 1))[1]
+    if tol <= 0 and b is not None:
+        # (no reciprocal condition number is below a tol of 0 or less, so R checks only for an exactly singular
+        # system: engine/nd's solve alone, with no inverse; the result, a and b as arrays)
+        with mem.reserve(n * m, "double", (n * n, "double"), (n * m, "double")):
+            try:
+                out = _nplinalg.solve(_array(data, n, n), _array(b.data, n, m)).T.ravel().tolist()
+            except ValueError:
+                k = _first_zero_pivot(data, n)
+                raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+            if dims(b) is None:
+                return RVector("double", out, {"names": cn} if cn is not None else None)
+            return _make("double", out, n, m, cn, dimnames(b)[1])
     # (the result; a as an array, its inverse, which the condition check needs even with b, and b as an array)
     with mem.reserve(n * m, "double", (n * n, "double"), (n * n, "double"), (n * m, "double")):
         try:
@@ -477,6 +489,8 @@ def solve(sess, call, args):
         except ValueError:
             k = _first_zero_pivot(data, n)
             raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+        if tol <= 0:
+            return _make("double", inv, n, n, cn, rn)
         # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
         # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
@@ -1023,6 +1037,11 @@ def chol(sess, call, args):
         return _make("double", out, n, n, rn, cn)
 
 
+# (the size from which chol2inv inverts its factor on engine/nd: the engine-bypass audit's trial, 0.79 ms vs
+# 18.5 at 64, 0.32 vs 0.82 at 16 but with the module's first-call cost there)
+_CHOL2INV_ENGINE_MIN = 64
+
+
 def chol2inv(sess, call, args):
     """chol2inv(x, size): the inverse of t(R) %*% R, R the leading size x size block of x's upper triangle (size
     ncol(x) by default; a vector is one column)."""
@@ -1060,15 +1079,22 @@ def chol2inv(sess, call, args):
         for i in range(k):
             if block[i * k + i] == 0:
                 raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
-        u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
-        inv = [[0.0] * k for _ in range(k)]
-        for c in range(k):
-            for i in range(c, -1, -1):
-                acc = 1.0 if i == c else 0.0
-                for j in range(i + 1, c + 1):
-                    acc -= u[i][j] * inv[j][c]
-                inv[i][c] = acc / u[i][i]
-        w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
+        if k >= _CHOL2INV_ENGINE_MIN:
+            # (engine/nd's triangular solve of R X = I: mldivide's structure pass sees the upper triangle; its
+            # diagonal has no zero, and no entry is NA, NaN or Inf, so it solves)
+            import _nplinalg
+            upper = _array([block[j * k + i] if i <= j else 0.0 for j in range(k) for i in range(k)], k, k)
+            w = _nplinalg.mldivide(upper, _numpy.eye(k))[0]
+        else:
+            u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
+            inv = [[0.0] * k for _ in range(k)]
+            for c in range(k):
+                for i in range(c, -1, -1):
+                    acc = 1.0 if i == c else 0.0
+                    for j in range(i + 1, c + 1):
+                        acc -= u[i][j] * inv[j][c]
+                    inv[i][c] = acc / u[i][i]
+            w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
         # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)))
         out = _numpy.matmul(w, w.T).T.ravel().tolist()
         return _make("double", out, k, k)
