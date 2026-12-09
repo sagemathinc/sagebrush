@@ -94,6 +94,7 @@ export const REVIEWED = {
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
   "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
   "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
+  "web/cloud/deploy/dev-rollback.mjs": "cloud-dev-rollback.yml record (report): GETs of DEV's /api/version or the keys Worker's /healthz, the job summary, and one comment on the open auto-dev issue (issue.mjs note, never a new issue); its roll subcommand runs only in the rollback job, which can't write to the repository; runs and fetches no code",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
@@ -243,6 +244,13 @@ export const ENV_REVIEWED = {
   APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
   HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
+  // (cloud-dev-rollback.yml: the dispatch's inputs and the rollback job's result, read only by dev-rollback.mjs, which
+  // checks the inputs itself and prints them only as plain text)
+  ROLLBACK_WORKER: "cloud-dev-rollback.yml: the input worker, checked by dev-rollback.mjs to be one of the two DEV Workers",
+  ROLLBACK_VERSION: "cloud-dev-rollback.yml: the input version, checked by dev-rollback.mjs to be a full lowercase version id",
+  ROLLBACK_REASON: "cloud-dev-rollback.yml: the input reason, free text, written into the summary and the issue comment by dev-rollback.mjs only",
+  ROLLBACK_RESULT: "cloud-dev-rollback.yml record: the rollback job's result (one line of JSON), read by dev-rollback.mjs report",
+  ROLLBACK_JOB: "cloud-dev-rollback.yml record: the rollback job's outcome, read by dev-rollback.mjs report",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)

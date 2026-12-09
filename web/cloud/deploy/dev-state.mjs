@@ -66,7 +66,8 @@ export function artifactStamp(dir) {
 
 /** Cloudflare's API for the one Worker: its active version, a rollback to a version, its secret names.  `worker` is the
  * site's unless named: keys-dev.mjs reads the keys Worker's versions (activeVersion, ownedBy) the same way, and never
- * calls anything else; every call here for the site passes no name. */
+ * calls anything else; dev-rollback.mjs (a person's dispatch, Dec 9 2026) reads and rolls back either Worker by name
+ * (activeVersion, rollbackTo); every call here for the site passes no name. */
 export function cfApi({ token, account, fetchImpl = fetch, worker = WORKER }) {
   if (worker !== WORKER && worker !== "sagebrush-keys-dev") throw new Error(`not a Worker this deploy reads: ${worker}`);
   if (!token || !/^[0-9a-f]{32}$/.test(account ?? "")) throw new Error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (32 hex) are needed");
