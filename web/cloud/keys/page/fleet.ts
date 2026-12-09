@@ -353,6 +353,9 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
   app.append(el("p", "Key fingerprint: " + shown, "fingerprint"));
   // (the end shown is the end signed: the binding is made at the time shown (the Codex review, #3))
   let shownAt = Date.now();
+  // (a sign-in since the end was shown: told by the service's own reauth_ms changing, never by comparing the service's
+  //  clock with this browser's, which may differ by minutes (the Codex review's final round))
+  let shownReauth = s.reauth_ms;
   const until = el("p", "Until: " + new Date(shownAt + BIND_LIFE_MS).toLocaleString());
   until.dataset.end = String(shownAt + BIND_LIFE_MS);
   app.append(until);
@@ -377,8 +380,9 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
       if (!fresh(now)) { reauth.hidden = false; say("Sign in again first, then click Allow."); allow.disabled = deny.disabled = false; return; }
       s = now;
       // (more than a minute since the end was shown, or a sign-in since: the end is shown anew before anything is signed)
-      if (Date.now() - shownAt > 60_000 || (s.reauth_ms as number) > shownAt) {
+      if (Date.now() - shownAt > 60_000 || s.reauth_ms !== shownReauth) {
         shownAt = Date.now();
+        shownReauth = s.reauth_ms;
         until.textContent = "Until: " + new Date(shownAt + BIND_LIFE_MS).toLocaleString();
         until.dataset.end = String(shownAt + BIND_LIFE_MS);
         say("The end time was updated. Check it, then click Allow again.");

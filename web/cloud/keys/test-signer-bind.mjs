@@ -38,7 +38,8 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramg
   "-subj", "/CN=keys-dev.sagebrush.space", "-addext", "subjectAltName=DNS:keys-dev.sagebrush.space,DNS:dev.sagebrush.space,DNS:evil.test"], { stdio: "ignore" });
 
 // ---- the signer's stand-in API, and the two other origins' pages
-const S = { fleet: null, chain: [], state: null, requests: [], reauthAge: 1000 };
+// (a sign-in time stays put between reads, as the service's does: signedInAt, or reauthAt once the test signs in again)
+const S = { fleet: null, chain: [], state: null, requests: [], reauthAge: 1000, signedInAt: Date.now() };
 const json = (status, v) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 // (the site's hosts page, as a stand-in for fleet2's: opens the signer, keeps what it hears, sends what the test asks)
 const OPENER = `<!doctype html><script>
@@ -58,7 +59,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { cert: readFile
   if (page) return new Response(page[0], { headers: { "content-security-policy": PAGE_CSP, "x-frame-options": "DENY", "cache-control": "no-store", "content-type": page[1] } });
   if (url.pathname === "/blank") return new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
   switch (url.pathname) {
-    case "/api/fleet/v1/session": return json(200, { account: ACCOUNT, reauth_ms: S.reauthAt ?? Date.now() - S.reauthAge, now_ms: Date.now(), fresh_ms: 5 * 60_000 });
+    case "/api/fleet/v1/session": return json(200, { account: ACCOUNT, reauth_ms: S.reauthAt ?? (S.reauthAge > 60_000 ? Date.now() - S.reauthAge : S.signedInAt), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
     case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
@@ -248,6 +249,28 @@ try {
     await Q.click("Allow");
     await W.until(`heard.some((m) => m.type === "sagebrush.bind.done")`);
     ok(await doneMatchesShown(Q), "B-15/#3: the binding's not_after (signed and in 'done') is exactly the end shown");
+  }
+  // ---- the Codex review's final round: this browser's clock 280 s behind the service's (inside the 300 s skew it
+  // accepts): signing in again on the Allow screen still ends in a binding, never a loop of "updated"
+  {
+    await closePopups();
+    await W.ev(`(heard.length = 0, openSigner())`);
+    const Q = await popup();
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.ready")`);
+    await Q.ev(`(() => { const d = Date.now.bind(Date); Date.now = () => d() - 280_000; return true; })()`);
+    await W.ev(`send(${JSON.stringify({ type: "sagebrush.bind.request", fleet, ...(await W.ev(`newKey()`)) })})`);
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Allow")`);
+    const before = chainPosts();
+    S.reauthAge = 10 * 60_000;
+    await Q.click("Allow");
+    await Q.until(`/Sign in again first/.test(document.getElementById("status").textContent)`);
+    S.reauthAt = Date.now(); S.reauthAge = 1000; // (signed in again, in another tab)
+    await Q.click("Allow");
+    await Q.until(`/end time was updated/.test(document.getElementById("status").textContent)`);
+    await Q.click("Allow");
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.done")`, 10000);
+    S.reauthAt = undefined;
+    ok(chainPosts() === before + 1 && (await doneMatchesShown(Q)), "B-16: a browser clock 280 s behind the service's: after signing in again, the end is shown anew once, then Allow binds (no loop)");
   }
   // ---- "Don't allow": refused, nothing sent
   await closePopups();
