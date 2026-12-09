@@ -267,3 +267,20 @@ for label, args, kw in [("ragged x", ([[1, 2], [3]], [[4, 5, 6]]), {}), ("ragged
         print(label, "accepted")
     except ValueError:
         print(label, "ValueError")
+try:
+    ax.scatter([1, 2], [3, 4], s=iter([10, 20]))
+    print("s iterator", "accepted")
+except ValueError:
+    print("s iterator", "ValueError")
+# exported to SVG: one size given before set_offsets adds a point, and one size that isn't finite (a marker of no
+# size, its radius finite)
+import math, re
+fig, ax = plt.subplots()
+e1 = ax.scatter([], [], s=[10])
+e1.set_offsets([[1, 3]])
+ax.scatter([1, 2], [3, 4], s=[[float("nan")]], c=[0, 1], cmap="gray")
+ax.scatter([1, 2], [3, 4], s=[[float("inf")]], c=[0, 1], cmap="gray")
+svg = io.BytesIO()
+fig.savefig(svg, format="svg")
+radii = [float(r) for r in re.findall(r'\br="([^"]*)"', svg.getvalue().decode())]
+print("one size exported", len(radii), all(math.isfinite(r) for r in radii))

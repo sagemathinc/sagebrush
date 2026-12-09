@@ -449,6 +449,10 @@ def _scatter_s_check(s, n):
     """matplotlib's check of scatter's s: numbers, one or one per point"""
     if s is None or isinstance(s, (int, float)):
         return
+    if not hasattr(s, "__len__") and not hasattr(s, "tolist"):
+        # (an iterator or generator: one object to numpy, not numbers, refused as matplotlib's; read once, it would
+        # leave no sizes to draw)
+        raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
     items = getattr(_raveled(s), "tolist", lambda: list(s))()
     items = items if isinstance(items, list) else [items]
     if len(items) not in (1, n) or any(isinstance(t, (str, bytes)) for t in items):
@@ -2345,13 +2349,14 @@ class Axes:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
-        sizes = None
+        # (a size that isn't finite: a marker of no size, as matplotlib's degenerate path, never an r of nan or inf)
+        radius = lambda v: math.sqrt(float(v)) * PT / 2 if math.isfinite(float(v)) else 0.0
+        sizes, r = None, radius(36 if s is None else s if isinstance(s, (int, float)) else 36)
         if s is not None and not isinstance(s, (int, float)):
-            sizes = [math.sqrt(float(v)) * PT / 2 for v in _flat(s)]
+            sizes = [radius(v) for v in _flat(s)]
             if len(sizes) == 1:
-                # (one size for every point, as matplotlib's)
-                sizes = sizes * len(xs)
-        r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+                # (one size for every point, those set_offsets adds later too, as matplotlib's)
+                r, sizes = sizes[0], None
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
