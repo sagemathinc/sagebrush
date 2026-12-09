@@ -158,44 +158,54 @@ fn work_on_another_thread_is_not_counted() {
 }
 
 /// A region's progress is published at the kernels' Stop polls (every
-/// 2^16 units) and is readable from another thread while the region runs
-/// (a value strictly between 0 and the end, seen by a watcher thread: the
-/// call is repeated until the watcher runs during it, which a loaded
-/// machine may delay); at the end it equals the units charged.
+/// 2^16 units) and is readable from another thread while the region runs:
+/// after the work, still inside the region (whose final publish comes only
+/// when it ends), the region waits until a watcher thread has read a
+/// published value above 0, so that value is a mid-call one, strictly
+/// below the end's (no timing assumption: the wait ends when the watcher
+/// has run, however loaded the machine).  At the end the published value
+/// equals the units charged.
 #[test]
 fn progress_is_published_during_the_call() {
     use std::sync::atomic::AtomicBool;
     let m = Modulus::new(65537);
     let f = poly(2000, 11, &m);
-    let mut seen_mid = false;
-    for _ in 0..200 {
-        let progress = Progress::new();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let done = Arc::new(AtomicBool::new(false));
-        let watcher = {
-            let (p, seen, done) = (progress.clone(), seen.clone(), done.clone());
-            std::thread::spawn(move || {
-                while !done.load(Relaxed) {
-                    seen.lock().unwrap().push(p.units().total().unwrap_or(0));
-                    std::thread::yield_now();
+    let progress = Progress::new();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (saw, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let watcher = {
+        let (p, seen, saw, done) = (progress.clone(), seen.clone(), saw.clone(), done.clone());
+        std::thread::spawn(move || {
+            // (its first value above 0 only: read while the region waits for it, so before the end's publish)
+            while !done.load(Relaxed) {
+                let t = p.units().total().unwrap_or(0);
+                if t > 0 {
+                    seen.lock().unwrap().push(t);
+                    saw.store(true, Relaxed);
+                    break;
                 }
-            })
-        };
-        let mut meter = acct();
-        metered_with(&mut meter, Some(progress.clone()), || {
-            // a long schoolbook-dominated Euclid gcd (below GCD_CUTOFF)
-            drop(np::gcd(&f[..900], &f[1000..1800], &m));
-        });
-        done.store(true, Relaxed);
-        watcher.join().unwrap();
-        let total = meter.used();
-        assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
-        if seen.lock().unwrap().iter().any(|&t| 0 < t && t < total) {
-            seen_mid = true;
-            break;
+                std::thread::yield_now();
+            }
+        })
+    };
+    let mut meter = acct();
+    metered_with(&mut meter, Some(progress.clone()), || {
+        // a long schoolbook-dominated Euclid gcd (below GCD_CUTOFF): its
+        // polls publish the region's units as it goes
+        drop(np::gcd(&f[..900], &f[1000..1800], &m));
+        // (still inside the region: the watcher reads the polls' value)
+        let start = std::time::Instant::now();
+        while !saw.load(Relaxed) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(120), "the watcher read no published progress in 120 s");
+            std::thread::yield_now();
         }
-    }
-    assert!(seen_mid, "progress was seen mid-call");
+    });
+    done.store(true, Relaxed);
+    watcher.join().unwrap();
+    let total = meter.used();
+    assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
+    let seen = seen.lock().unwrap();
+    assert!(matches!(seen[..], [t] if 0 < t && t < total), "progress was seen mid-call, below the end's {total}: {seen:?}");
 }
 
 /// metered needs an accounting meter (it charges after the work).
