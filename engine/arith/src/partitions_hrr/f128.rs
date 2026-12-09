@@ -176,15 +176,6 @@ impl F {
         let (v, err) = self.align(-s);
         Some((v, err))
     }
-
-    /// The relative error bound as log2 (err / m), rounded up (an f64 only
-    /// to choose a route; never part of a bound).
-    pub fn rel_err_log2(self) -> f64 {
-        if self.err == 0 {
-            return -200.0;
-        }
-        (self.err as f64).log2() - 127.0
-    }
 }
 
 // ------------------------------------------------------------------ fixed point
@@ -276,6 +267,7 @@ pub fn sincos_fixed1(t: u128, et: u128, want_sin: bool) -> (u128, u128) {
 }
 
 /// (cos t, sin t) (both; for the tests).
+#[cfg(test)]
 pub fn sincos_fixed(t: u128, et: u128) -> ((u128, u128), (u128, u128)) {
     (sincos_fixed1(t, et, false), sincos_fixed1(t, et, true))
 }
