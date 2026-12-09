@@ -212,8 +212,11 @@ test("after (H1): ours is only the version id this run's own cf deploy reported;
     const r = await after({ priorState: P, cf: x.cf, message: MSG, deployLog: log });
     assert.deepEqual([r.ours, r.live, r.deployed], [null, V2, "unknown"], JSON.stringify(log));
   }
-  // (reported V1, but V2 is live: ours is known, deployed unknown)
-  assert.deepEqual([(await after({ priorState: P, cf: x.cf, message: MSG, deployLog: LOG(V1) })).ours, (await after({ priorState: P, cf: x.cf, message: MSG, deployLog: LOG(V1) })).deployed], [V1, "unknown"]);
+  // (reported V1, but V2 stays live through every re-read: ours is known, deployed unknown, after waitMs of re-reads)
+  { let t = 0; const ck = { now: () => t, sleep: async (ms) => { t += ms; } };
+    const ru = await after({ priorState: P, cf: x.cf, message: MSG, deployLog: LOG(V1), ...ck });
+    assert.deepEqual([ru.ours, ru.deployed, t], [V1, "unknown", 90000]);
+    assert.match(ru.reason, /still .*, not this run's .*, after 90 s of re-reads/); }
   // (a deployment carrying this run's message names another version than the one reported: refused)
   const c = fakeCf();
   c.deploy(V2, MSG);
@@ -624,4 +627,29 @@ test("DEV_SECRETS is exactly the reviewed DEV control data's secret bindings (de
   const expected = JSON.parse(readFileSync(new URL("./dev-output.expected.json", import.meta.url), "utf8"));
   const declared = Object.entries(expected.worker.env).filter(([, b]) => b.type === "secret").map(([k]) => k).sort();
   assert.deepEqual(DEV_SECRETS, declared);
+});
+
+test("after (Dec 9): a live read that lags the deploy is read again, every 5 s up to 90 s, before deployed is unknown", async () => {
+  const P = { version: V0 };
+  let t = 0, reads = 0;
+  const ck = { now: () => t, sleep: async (ms) => { t += ms; } };
+  // (the prior version reads live twice, then this run's: deployed true after 10 s, no reason)
+  const lag = { ownedBy: async () => null, activeVersion: async () => (++reads <= 2 ? V0 : V1) };
+  const r = await after({ priorState: P, cf: lag, message: MSG, deployLog: LOG(V1), ...ck });
+  assert.deepEqual([r.deployed, r.ours, r.live, t, reads], ["true", V1, V1, 10000, 3]);
+  assert.equal(r.reason, undefined);
+  // (a read that fails meanwhile is only another miss, and the next read decides)
+  t = 0; reads = 0;
+  const flaky = { ownedBy: async () => null, activeVersion: async () => { reads++; if (reads === 2) throw new Error("503"); return reads >= 3 ? V1 : V0; } };
+  assert.equal((await after({ priorState: P, cf: flaky, message: MSG, deployLog: LOG(V1), ...ck })).deployed, "true");
+  // (nothing identified as ours: no re-reads at all, deployed unknown at once)
+  t = 0; reads = 0;
+  const other = { ownedBy: async () => null, activeVersion: async () => { reads++; return V2; } };
+  const o = await after({ priorState: P, cf: other, message: MSG, deployLog: "", ...ck });
+  assert.deepEqual([o.deployed, o.ours, t, reads], ["unknown", null, 0, 1]);
+  // (live already ours: one read, no sleep)
+  t = 0; reads = 0;
+  const now1 = { ownedBy: async () => null, activeVersion: async () => { reads++; return V1; } };
+  const n1 = await after({ priorState: P, cf: now1, message: MSG, deployLog: LOG(V1), ...ck });
+  assert.deepEqual([n1.deployed, t, reads], ["true", 0, 1]);
 });
