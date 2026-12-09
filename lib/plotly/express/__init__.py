@@ -469,8 +469,8 @@ def _json_value(v):
     """A property's value as plotly's JSON writes it: a NumPy scalar or a Decimal as the number, a non-finite
     number as null."""
     import math
-    if hasattr(v, "item") and hasattr(v, "dtype") and not getattr(v, "shape", ()):
-        v = v.item()
+    if hasattr(v, "item") and hasattr(v, "dtype") and not getattr(v, "shape", ()) and type(v).__name__ != "ndarray":
+        v = v.item()  # (a NumPy scalar; a 0-d array is a one-element typed array, as plotly's JSON)
     elif hasattr(v, "dtype"):
         return _json_column(v)  # (a number per point: a typed array, as plotly's JSON)
     if type(v).__name__ == "Decimal":
@@ -556,7 +556,10 @@ def _json_column(values, dtype=None):
     import math
     import struct
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
-    values = values.tolist() if hasattr(values, "tolist") else list(values)
+    shape = tuple(getattr(values, "shape", ()) or ())
+    # (an N-d array's values in C order, with its shape as plotly's "2, 2"; a 0-d array is one value)
+    values = values.reshape(-1).tolist() if type(values).__name__ == "ndarray" else \
+        values.tolist() if hasattr(values, "tolist") else list(values)
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
     # including a column that mixes None with a non-finite floating-point value.
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
@@ -579,7 +582,10 @@ def _json_column(values, dtype=None):
     else:
         return values
     fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
-    return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+    out = dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+    if len(shape) > 1:
+        out["shape"] = ", ".join(str(n) for n in shape)
+    return out
 
 
 def _column(data, key, what):

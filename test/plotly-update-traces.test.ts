@@ -70,3 +70,22 @@ print([p.options.get("legend_label") or type(p).__name__ for p in g._scene()._pr
     "",
   ].join("\n"));
 });
+
+test("update_traces: a 0-d or N-d NumPy array of numbers as marker_color is plotly's typed array (#5310)", () => {
+  // (plotly 7.1.0 writes a 0-d array as one element, and an N-d one in C order with its shape)
+  const out = py(`
+import json
+import numpy as np
+import plotly.express as px
+for a in (np.array(3), np.array([[1, 2], [3, 4]]), np.array([[1.5, 2], [3, 4]], dtype=np.float32)):
+    f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+    f.update_traces(marker_color=a)
+    print(f.data[0].marker.color.shape, json.dumps(json.loads(json.dumps(f._figure()))["data"][0]["marker"]["color"], sort_keys=True))
+`);
+  assert.equal(out, [
+    '() {"bdata": "Aw==", "dtype": "i1"}',
+    '(2, 2) {"bdata": "AQIDBA==", "dtype": "i1", "shape": "2, 2"}',
+    '(2, 2) {"bdata": "AADAPwAAAEAAAEBAAACAQA==", "dtype": "f4", "shape": "2, 2"}',
+    "",
+  ].join("\n"));
+});

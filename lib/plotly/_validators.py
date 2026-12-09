@@ -262,7 +262,9 @@ class Color(_Validator):
             return v
         if self.array_ok and _is_array(v):
             # (a color per point, or a number per point through the colorscale: a list, as plotly's JSON has it)
-            items = v.tolist() if hasattr(v, "tolist") else list(v)
+            # (an ndarray's elements flattened: a 0-d array is one number, an N-d one its numbers)
+            items = v.reshape(-1).tolist() if type(v).__name__ == "ndarray" else \
+                v.tolist() if hasattr(v, "tolist") else list(v)
             if _is_homogeneous_array(v) and self.colorscale_path and all(
                     isinstance(e, numbers.Number) and not isinstance(e, bool) for e in items):
                 # (an array of numbers kept as the trace's own array: plotly's JSON writes it typed)
