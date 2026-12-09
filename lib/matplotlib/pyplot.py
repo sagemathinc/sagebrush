@@ -4878,6 +4878,10 @@ class Figure:
         _show(self, "figure")
 
     def clear(self):
+        # (each Axes it held is cleared too, as matplotlib's: one kept by the
+        # caller has no title, labels or artists left)
+        for ax in list(self.axes):
+            ax.cla()
         self.axes = []
         self._ca = None
         self._gci = None
