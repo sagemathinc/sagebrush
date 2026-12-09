@@ -142,3 +142,23 @@ for opt in ("scaled", "tight", "image"):
     print("shared", opt, "drawn", shared_drawn(opt), shared_drawn(opt, emit=False))
 for opt in ("tight", "image"):
     print("shared", opt, "read first", shared_first(opt))
+
+
+# ticks set on a pie are drawn (its frame still off), whether or not 'off' and 'on' come before or after (#4176)
+def custom_labels(*calls):
+    import io
+    fig, ax = plt.subplots()
+    ax.pie([1, 2])
+    for c in calls:
+        c(ax)
+    buf = io.StringIO()
+    with matplotlib.rc_context({"svg.fonttype": "none"}):
+        fig.savefig(buf, format="svg")
+    plt.close(fig)
+    return buf.getvalue().count(">custom<")
+
+
+xt = lambda ax: ax.set_xticks([0], ["custom"])
+print("pie set_xticks", custom_labels(xt))
+print("pie off set_xticks on", custom_labels(lambda ax: ax.axis("off"), xt, lambda ax: ax.axis("on")))
+print("pie set_xticks off on", custom_labels(xt, lambda ax: ax.axis("off"), lambda ax: ax.axis("on")))

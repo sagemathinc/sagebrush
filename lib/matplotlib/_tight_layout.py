@@ -303,7 +303,7 @@ def _layout_input(ax, dpi):
     xticks, yticks = [] if twin else _drawn_ticks(ax, "x", box), _drawn_ticks(ax, "y", box)
     lost = lambda a, rot, ticks: o.get(a + "tick_labels", True) is not False and not math.isfinite(rot) and any(t for _, t in ticks)
     return dict(
-        box=box, axison=o.get("axes", True) is not False, yright=twin,
+        box=box, axison=o.get("axes", True) is not False or ax._pie_ticks(), yright=twin,
         xticks=xticks, yticks=yticks,
         xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
         ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),

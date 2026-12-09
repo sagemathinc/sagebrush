@@ -3149,7 +3149,11 @@ class Axes:
                 self._add(Text(s, 0.6 * math.cos(mid), 0.6 * math.sin(mid), fontsize=10, color="#ffffff", no_bbox=True))
             a = b
         self._opts.pop("_axis_off", None)
-        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.3, "xmax": 1.3, "ymin": -1.3, "ymax": 1.3, "xinvert": False, "yinvert": False})
+        # (matplotlib's pie: the frame off and the ticks emptied; ticks set afterwards are drawn, frameless,
+        # _pie_ticks)
+        self._set_ticks("x", [], None, {})
+        self._set_ticks("y", [], None, {})
+        self._opts.update({"aspect_ratio": 1, "axes": False, "_frame_off": True, "xmin": -1.3, "xmax": 1.3, "ymin": -1.3, "ymax": 1.3, "xinvert": False, "yinvert": False})
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
@@ -3996,10 +4000,10 @@ class Axes:
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
             if arg == "on":
                 # (what 'off' hid shown again; a pie's own hidden ticks and frame stay hidden, as matplotlib's)
-                if self._opts.pop("_axis_off", False):
+                if self._opts.pop("_axis_off", False) and not self._opts.get("_frame_off"):
                     self._opts.pop("axes", None)
             elif arg == "off":
-                if self._opts.get("axes", True) is not False:
+                if self._opts.get("axes", True) is not False or (self._opts.get("_frame_off") and not self._opts.get("_axis_off")):
                     self._opts["axes"], self._opts["_axis_off"] = False, True
             elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
                 from matplotlib._axes_geometry import set_aspect
@@ -4183,6 +4187,11 @@ class Axes:
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
         return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
 
+    def _pie_ticks(self):
+        # (a pie's Axes, not turned off, with ticks set since: matplotlib draws them (its frame still off))
+        o = self._opts
+        return bool(o.get("_frame_off") and not o.get("_axis_off") and (o.get("xticks") or o.get("yticks")))
+
     def _panel(self):
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
         # matplotlib's text: sizes from rc as it was when the Axes was made
@@ -4192,6 +4201,8 @@ class Axes:
         o.setdefault("title_weight", "normal")
         o.setdefault("tick_format", "matplotlib")
         o.setdefault("frame", True)
+        if self._pie_ticks():
+            o["axes"], o["frame_hidden"] = True, True
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
         # (the minor ticks set, with their labels: drawn where no major tick is)
