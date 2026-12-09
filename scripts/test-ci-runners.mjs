@@ -4,7 +4,9 @@
 // GitHub reads it, and every job's runs-on evaluated for every event:
 // - with SB_CI_RUNNER set, exactly the jobs scripts/ci-runner-jobs.json names take it, and only for a merge-queue group
 //   or a push to master (not a track: track branches have no ruleset, SEC Nov 28 2026); the schedule and a dispatch stay
-//   on GitHub's runners; wasm-modules stays there on master's push (wasm-publish publishes its modules);
+//   on GitHub's runners; wasm-modules stays there on master's push (wasm-publish publishes its modules); records and
+//   engine-native take it on master's push alone (William, Dec 9 2026), their not_for naming merge_group and
+//   pull_request: every other event of theirs, a merge group, a pull request (own or a fork's) included, routes as before;
 // - with SB_CI_RUNNER_PR set (a second label, its own pool and budget: William, Dec 1 2026; the coordinator's
 //   approval, Dec 3 2026), the same jobs of a pull request whose head is this repository's take it; a fork's, a deleted fork's,
 //   and pull_request_target never do;
@@ -28,7 +30,12 @@ let n = 0;
 assert.equal(spec.repository, "sagemathinc/sagebrush");
 assert.equal(spec.workflow, ".github/workflows/ci.yml");
 assert.deepEqual(spec.events, ["merge_group", "push refs/heads/master", "pull_request"]);
-assert.deepEqual(spec.not_for, { "wasm-modules": ["push refs/heads/master"] });
+assert.deepEqual(spec.not_for, { "engine-native": ["merge_group", "pull_request"], records: ["merge_group", "pull_request"], "wasm-modules": ["push refs/heads/master"] });
+// (not_for names only the spec's events, for listed jobs, and leaves each job at least one event)
+for (const [name, evs] of Object.entries(spec.not_for)) {
+  assert.ok(spec.jobs.includes(name), `not_for ${name}: a listed job`);
+  assert.ok(evs.every((e) => spec.events.includes(e)) && new Set(evs).size === evs.length && evs.length < spec.events.length, `not_for ${name}: some of the events, once each`);
+}
 // (the runners' hook admits pull_request only for this repository's own pull requests, from the payload; ci.yml routes
 // them only under SB_CI_RUNNER_PR)
 assert.deepEqual(Object.keys(spec.workflows ?? {}), [".github/workflows/app.yml"], "policy v2: app.yml is the one further workflow");
@@ -43,7 +50,11 @@ const TW = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER !=
 const MW = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'ubuntu-24.04'";
 // (this repository's own pull request, under the second label; a fork's head repository isn't this one)
 const P = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR";
-const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
+// (records and engine-native: this repository's master push alone, Dec 9 2026; else exactly their old rule, CI_RUNNER or
+// GitHub's: no merge group, no pull request (own or a fork's), no SB_CI_RUNNER_PR)
+const TM = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && github.event_name == 'push' && github.ref == 'refs/heads/master'";
+const MASTER_ONLY = `\${{ ${TM} && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}`;
+const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, records: MASTER_ONLY, "engine-native": MASTER_ONLY };
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
 function runner(expr, ctx) {
@@ -187,10 +198,11 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       const ev = { ...ev0, repository };
       // (a fork running this workflow: every event, either switch set, its own CI_RUNNER or GitHub's, never a spot route)
       const fork = repository !== "sagemathinc/sagebrush";
-      const moves = !fork && (kind === "trusted" || (kind === "master" && !notFor.includes("push refs/heads/master")));
+      const moves = !fork && ((kind === "trusted" && !notFor.includes("merge_group")) || (kind === "master" && !notFor.includes("push refs/heads/master")));
       // (a job not for master's push stays on GitHub's runner there, whatever CI_RUNNER says)
       const hosted = !fork && kind === "master" && notFor.includes("push refs/heads/master");
-      const own = !fork && kind === "own";
+      // (a job not for pull_request: its own pull requests stay where a fork's do)
+      const own = !fork && kind === "own" && !notFor.includes("pull_request");
       assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "sagebrush-ci" } }), moves ? "sagebrush-ci" : "ubuntu-24.04", `${name}, ${label}, switch on`);
       assert.equal(runner(on, { ...ev }), "ubuntu-24.04", `${name}, ${label}, switch off`);
       assert.equal(runner(on, { ...ev, vars: { CI_RUNNER: "other" } }), hosted ? "ubuntu-24.04" : "other", `${name}, ${label}, CI_RUNNER alone`);
@@ -215,11 +227,22 @@ assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
 // (engine-cpython, for now: under a job container's memory limit the engine's memory guard counts reclaimable page
 // cache as live use; back on the list once the guard's ledger fix merges)
 assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
-// (records reads the pull request's comments for its acceptance, and runs on every pull request: GitHub's runners)
-assert.equal(ci.jobs.records["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
-// (engine-native, the native addon's CI (scripts/native-ci.sh: two addon builds and the corpora on the native engine):
-// GitHub's runners until it has passed a canary on the one-job spot VMs and is on the runner list)
-assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+// (records, which reads a pull request's comments for its acceptance, and engine-native, the native addon's CI, awaiting
+// its canary on the one-job spot VMs: SB_CI_RUNNER on this repository's master push alone (William, Dec 9 2026); every
+// other event, under every combination of the variables, evaluates exactly as their old rule did)
+const OLD = "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}";
+const VARSETS = [{}, { SB_CI_RUNNER: "sagebrush-ci" }, { SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, { CI_RUNNER: "other" }, { SB_CI_RUNNER: "sagebrush-ci", CI_RUNNER: "other" }, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, { SB_CI_RUNNER: "sagebrush-ci", SB_CI_RUNNER_PR: "sagebrush-spot-pr", CI_RUNNER: "other" }];
+for (const name of ["records", "engine-native"]) {
+  const on = String(ci.jobs[name]["runs-on"]);
+  assert.ok(spec.jobs.includes(name), `${name}: on the runner list (master's push only)`);
+  assert.deepEqual(spec.not_for[name], ["merge_group", "pull_request"], `${name}: not for a merge group or a pull request`);
+  for (const [label, [ev0]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) for (const vars of VARSETS) {
+    const ev = { ...ev0, repository, vars };
+    const master = repository === "sagemathinc/sagebrush" && ev0.event_name === "push" && ev0.ref === "refs/heads/master" && !!vars.SB_CI_RUNNER;
+    assert.equal(runner(on, ev), master ? vars.SB_CI_RUNNER : runner(OLD, ev), `${name}, ${label}, ${repository}, ${JSON.stringify(vars)}: ${master ? "the runners" : "as before"}`);
+    n++;
+  }
+}
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
 // they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (@sagebrush, Dec 1 2026); web-browser stays
@@ -232,7 +255,7 @@ for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 11 - NEWEST.length - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 9 - NEWEST.length - Q7_HOSTED.length);
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
 // (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
@@ -350,7 +373,7 @@ for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surfa
 }
 // (nightly-red writes an issue: GitHub's runner, never the pool)
 assert.equal(ci.jobs["nightly-red"]["runs-on"], "ubuntu-24.04");
-n += 11 + Q7_HOSTED.length;
+n += 9 + Q7_HOSTED.length;
 // (the pinned bytes are what master's push builds, publishes and commits, so that push never moves those three jobs to
 // the pool, whatever the variables: design/wasm-artifacts.md section 13; the SEC review of #2473, P2)
 const masterPush = { event_name: "push", ref: "refs/heads/master" };
