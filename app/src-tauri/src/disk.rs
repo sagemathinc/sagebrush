@@ -655,7 +655,7 @@ fn granted(app: &tauri::AppHandle, id: &str) -> Result<Grant, String> {
 }
 
 /// The app's Open dialog, over its window: the notebook picked, granted; None if the person cancelled. (Its extensions:
-/// the Import button's in web/index.html, with R both cases (GTK's filters are case-sensitive); scripts/test-open-filters.mjs.)
+/// the Import button's in web/index.html, with R both cases (GTK's filters are case-sensitive); web/test-open-filters.mjs.)
 #[tauri::command]
 pub async fn file_open_dialog(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
     use tauri_plugin_dialog::DialogExt;
