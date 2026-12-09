@@ -384,3 +384,17 @@ for kw in [{"vmax": 10}, {"vmin": -3}]:
     "-3.0 3.0 (-3.0, 3.0)",
   ]);
 });
+
+test("matplotlib.axes, matplotlib.figure and matplotlib.lines import Axes, Figure and Line2D, the classes pyplot's objects are (#4045)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
+import matplotlib.axes
+fig, ax = plt.subplots()
+line, = ax.plot([1, 2])
+print(isinstance(ax, Axes), isinstance(fig, Figure), isinstance(line, Line2D), matplotlib.axes.Axes is Axes)
+`);
+  assert.equal(out.trim(), "True True True True");
+});
