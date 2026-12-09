@@ -24,12 +24,12 @@ async function chainOf(src: Source, ctx: FleetCtx): Promise<Chain> {
 }
 
 /** The verified fleet and chain, and this page's live binding (null when the browser isn't allowed yet). */
-export async function fleetAndBinding(src: Source = serviceSource(readChainPage), now = Date.now()) {
+export async function fleetAndBinding(src: Source = serviceSource(readChainPage), now = Date.now(), keyOf: (fleet: string) => Promise<Uint8Array> = siteKey) {
   const f = await src.fleet();
   if (!f) throw new HostOpenError("no_fleet");
   const ctx: FleetCtx = { aud: f.aud, fleet: f.fleet };
   const chain = await chainOf(src, ctx);
-  const binding = bindingFor(chain, await siteKey(f.fleet), now);
+  const binding = bindingFor(chain, await keyOf(f.fleet), now);
   return { ctx, chain, binding };
 }
 
@@ -38,9 +38,9 @@ export const isHostRef = (ref: string) => /^[a-z2-7]{25}[aeimquy4]$/.test(ref) |
 const norm = (fp: string) => fp.toLowerCase();
 
 /** Host `ref` (an id, or the card's fingerprint) among the fleet's hosts whose certificate verifies: the newest such. */
-async function resolve(ref: string, src: Source, now: number) {
+async function resolve(ref: string, src: Source, now: number, keyOf?: (fleet: string) => Promise<Uint8Array>) {
   if (!isHostRef(ref)) throw new HostOpenError("no_host");
-  const fb = await fleetAndBinding(src, now);
+  const fb = await fleetAndBinding(src, now, keyOf);
   let found: { row: Awaited<ReturnType<Source["hosts"]>>[number]; cert: HostCert; id: string; name: string } | null = null;
   for (const row of await src.hosts()) {
     if (row.host !== ref && ref.includes("-") === false) continue;
@@ -76,11 +76,13 @@ export async function allowThisBrowser(fleet: string, src: Source = serviceSourc
 }
 
 /** The channel to host `ref` (its id, or the card's fingerprint), every field verified here (see the head of this file). */
-export async function hostChannelFor(ref: string, src: Source = serviceSource(readChainPage)): Promise<HostChannel> {
+export async function hostChannelFor(ref: string, src: Source = serviceSource(readChainPage), keyOf?: (fleet: string) => Promise<Uint8Array>): Promise<HostChannel> {
   const now = Date.now();
-  const { ctx, chain, binding, row, cert, id } = await resolve(ref, src, now);
+  const { ctx, chain, binding, row, cert, id } = await resolve(ref, src, now, keyOf);
   if (row.revocation) { await verifyHostRevocation(ctx, chain, id, row.revocation); throw new HostOpenError("revoked"); }
-  if (row.revoked) throw new HostOpenError("revoked");
+  // (gone by the service's own word, as the hosts page greys it: revoked, revoked itself at stop, or expired after 24 h
+  //  silent. The service can only take a host away this way, never vouch for one)
+  if (row.revoked || row.stopped_ms !== null || row.expired_ms !== null) throw new HostOpenError("revoked");
   const list = await src.candidates(id);
   if (!list) throw new HostOpenError("no_way_in");
   const urls = await verifiedWayIns(list, ctx, cert, false, now);
