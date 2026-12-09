@@ -307,6 +307,26 @@ try {
       ok(/already kept/.test(r.again) && /already has a device key/.test(r.stale), "C-7: a commit runs once, and the uncommitted first one can't overwrite the kept key", r);
       await P.ev(`fd.resetDevice(${JSON.stringify(C9)}).then(() => true)`);
     }
+    // (the Codex review's final round: a commit that fails (storage full) keeps nothing and may run again; two at once
+    //  can't both run; after one succeeds, no other)
+    {
+      const C10 = "k".repeat(25) + "u";
+      const r = await P.ev(`(async () => {
+        const made = await fd.createFleet(${JSON.stringify(C10)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Full disk" });
+        const add = IDBObjectStore.prototype.add; let fail = 1;
+        IDBObjectStore.prototype.add = function (...a) { if (this.name === "pins" && fail-- > 0) throw new DOMException("full", "QuotaExceededError"); return add.apply(this, a); };
+        let first; try { await made.commit(); first = "committed"; } catch (e) { first = String(e.name || e.message); }
+        IDBObjectStore.prototype.add = add;
+        const between = { key: await fd.deviceKey(${JSON.stringify(C10)}), pin: await fd.pin(${JSON.stringify(C10)}) };
+        const both = await Promise.allSettled([made.commit(), made.commit()]);
+        let after; try { await made.commit(); after = "committed"; } catch (e) { after = String(e.message); }
+        const kept = await fd.deviceKey(${JSON.stringify(C10)});
+        return { first, between: between.key === null && between.pin === null, both: both.map((x) => x.status === "fulfilled" ? "ok" : String(x.reason?.message)), after, kept: !!kept && !!(await fd.pin(${JSON.stringify(C10)})) };
+      })()`);
+      ok(/Quota/.test(r.first) && r.between === true, "C-8: a commit that fails on storage (the key's pin refused) keeps nothing: no key without its pin", r);
+      ok(r.both.filter((x) => x === "ok").length === 1 && r.both.some((x) => /being kept/.test(x)) && /already kept/.test(r.after) && r.kept, "C-8: after the failure the commit runs again and keeps the key and pin; two at once can't both run; after it, no other", r);
+      await P.ev(`fd.resetDevice(${JSON.stringify(C10)}).then(() => true)`);
+    }
     // (G1/G2: a caller can't put anything in the body: extra options are ignored, and bad ones refused with nothing kept)
     const C5 = "c".repeat(25) + "q";
     const extra = await P.ev(mk(C5, `, body: { op: "add" }, device: "aaaaaaaaaaaaaaaaaaaaaaaaaa", tier: "native", recovery_key: { alg: "ed25519", key: "AAAA" }, seq: 7`));
@@ -415,7 +435,7 @@ try {
   {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,createFleet,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
+    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
