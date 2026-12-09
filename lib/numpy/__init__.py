@@ -731,10 +731,11 @@ def _fortran(order):
     Fortran order."""
     if order is None:
         return False
+    # (its own characters, not a subclass's methods: str's and bytes' own)
     if isinstance(order, bytes):
-        o = order.decode("latin-1")
+        o = bytes.decode(order, "latin-1")
     elif isinstance(order, str):
-        o = str(order)  # (its own characters, not a subclass's methods)
+        o = str.__str__(order)
     else:
         t = type(order)
         # (NumPy's types by their full names, numpy.int64, as NumPy's message)
@@ -760,7 +761,7 @@ def _ordered(make, shape, dtype, order):
     order: the shape read (each dimension once), then the dtype, then the
     order, and only then the array made (a negative or too large shape)."""
     dims = _np.shape_dims(shape)
-    _np.empty((0,), dtype)
+    dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
     f = _fortran(order)
     a = make(dims, dtype)
     return _as_fortran(a, dims) if f else a
@@ -779,26 +780,39 @@ def empty(shape, dtype=float, order="C", *, like=None):
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
+    if dtype is None:
+        # (NumPy reads the fill value first, and once, when it gives the
+        # dtype; a 0-d fill as its scalar, an object one as its list)
+        fill_value = asarray(fill_value)
+        if fill_value.ndim == 0:
+            fill_value = fill_value[()]
+        elif fill_value.dtype == object:
+            fill_value = fill_value.tolist()
     dims = _np.shape_dims(shape)
     if dtype is not None:
-        _np.empty((0,), dtype)
+        dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
+    if not _fortran(order):
+        return _np.full(dims, fill_value, dtype)
     try:
-        f = _fortran(order)
-    except (TypeError, ValueError):
-        # (NumPy reads the fill value first when it gives the dtype)
-        if dtype is None:
-            asarray(fill_value)
-        raise
-    a = _np.full(dims, fill_value, dtype)
-    if not f:
-        return a
-    try:
-        alike = ndim(fill_value) == 0
+        k = ndim(fill_value)
     except Exception:
-        alike = False
-    # (a fill that broadcasts against the shape as given: the C array's copy
-    # in F order, as asfortranarray makes it)
-    return _as_fortran(a, dims) if alike else _np._own(a.T.copy().T, True)
+        k = None
+    if k == 0:
+        return _as_fortran(_np.full(dims, fill_value, dtype), dims)
+    if k is not None and k <= len(dims):
+        v = asarray(fill_value)
+        p = (1,) * (len(dims) - k) + v.shape
+        if _builtins.all(m in (1, n) for m, n in zip(p, dims)):
+            # (a fill that broadcasts against the shape as given: filled
+            # straight into the F buffer, the C array of the reversed dims
+            # with the fill's axes, padded to the shape's, reversed too; one
+            # buffer, as NumPy's)
+            v = v.reshape(p).T
+            v = v.tolist() if v.dtype == object else v
+            return _np._own(_np.full(dims[::-1], v, dtype).T, True)
+    # (anything else, an error or NumPy's other broadcasting: as the C array
+    # does, and its copy)
+    return _np._own(_np.full(dims, fill_value, dtype).T.copy().T, True)
 
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):

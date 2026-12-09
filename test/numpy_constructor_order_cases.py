@@ -70,3 +70,21 @@ try:
     np.full(2, [[1], [2, 3]], order="z")
 except Exception as e:
     print(type(e).__name__, str(e)[:40])
+# (#6829's review, round 2) a str or bytes subclass's own characters, not its __str__ or decode; the dtype read
+# once; the fill read before the shape when it gives the dtype; fills that broadcast, in F order.
+S = type("S", (str,), {"__str__": lambda self: "F"})
+B = type("B", (bytes,), {"decode": lambda self, *a: "F"})
+for make in (np.zeros, np.ones, np.empty, lambda s, **k: np.full(s, 2, **k)):
+    print(desc(make((2, 3), order=S("C")), False), desc(make((2, 3), order=B(b"C")), False))
+    dtypes = iter((np.dtype("int32"), np.dtype("float64")))
+    Dt = type("Dt", (), {"dtype": property(lambda self: next(dtypes))})
+    print(desc(make((2, 3), dtype=Dt(), order="F"), False))
+for o in ("C", "F"):
+    try:
+        np.full(1.5, [[1], [2, 3]], order=o)
+    except Exception as e:
+        print(o, type(e).__name__, str(e)[:40])
+for s, v in (((4, 3), np.arange(3.0)), ((2, 3, 4), np.arange(12).reshape(3, 4)), ((2, 3, 4), [[1], [2], [3]]),
+             ((2, 3), [[5, 6, 7]]), ((3, 2), [1.5, 2])):
+    for dt in (None, "i4", "U3", object):
+        print(s, dt, desc(np.full(s, v, dtype=dt, order="F")))
