@@ -119,6 +119,21 @@
   "owner": "partitions (HRR)",
   "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
  },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_with :: slack(\"f128\", e as f64, budget as f64, 128); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_with :: slack(\"mid\", e as f64, budget as f64, 64 * l as u64); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: partitions_hrr_with :: slack(bucket, used, budget as f64, wp); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
  "engine/arith/src/partitions_hrr.rs :: peak_bytes :: if !(N_MIN..=N_MAX).contains(&n) { #0": {
   "class": "none",
   "owner": "partitions (HRR)",
@@ -128,6 +143,16 @@
   "class": "none",
   "owner": "partitions (HRR)",
   "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
+ "engine/arith/src/partitions_hrr.rs :: slack :: fn slack(name: &'static str, used_units: f64, budget_units: f64, prec: u64) { #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr.rs :: slack :: prof::slack(name, (budget_units / used_units.max(1e-300)).log2(), prec as f64); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the benchmarks' profile of the certificate's slack (feature test-hooks; a no-op otherwise): budget is the error allowance being measured, nothing is refused"
  },
  "engine/arith/src/partitions_hrr.rs :: term :: Some(e1) if k <= ROOT_MAX => timed(\"ball root\", || { #0": {
   "class": "none",
