@@ -1,0 +1,550 @@
+// ci: web-sync.11 order=44
+// DEV's state around a deploy and the recovery (dev-state.mjs), the engine's presence before it (engine-check.mjs),
+// and the one auto-dev issue (issue.mjs), on a fake Cloudflare API and a fake site: no network, no credential.
+//   node --test web/cloud/deploy/test-dev-state.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { cfApi, siteState, prior, after, verify, recover, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
+import { engineProblems } from "./engine-check.mjs";
+import { note, noteText, LABEL } from "./issue.mjs";
+import { attemptPayload, start as startAttempt, finish as finishAttempt } from "./attempt.mjs";
+import { haltOf, baselineOf } from "./gates.mjs";
+import { makeManifest } from "./artifact.mjs";
+
+const V0 = "00000000-0000-4000-8000-000000000000", V1 = "11111111-1111-4111-8111-111111111111", V2 = "22222222-2222-4222-8222-222222222222";
+const CORE0 = "a".repeat(40), CORE1 = "b".repeat(40), ACCT = "c".repeat(32);
+const MSG = "auto-dev run 77 attempt 1";
+const T0 = "2026-11-21T20:00:00.000Z", T1 = "2026-11-21T21:40:12.345Z";
+
+// ---- a fake Cloudflare: the Worker's deployments (newest by created_on, in any order, each with its annotations),
+// rollbacks, secret names
+function fakeCf({ active = V0, names = DEV_SECRETS, fail = {}, split = false } = {}) {
+  const state = { active, deployments: [{ id: "d0", created_on: "2026-11-21T10:00:00Z", versions: [{ version_id: active, percentage: 100 }], annotations: {} }], posts: [] };
+  const at = () => new Date(Date.parse("2026-11-21T10:00:00Z") + state.deployments.length * 60000).toISOString();
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url), m = init.method ?? "GET";
+    assert.equal(init.headers.authorization, "Bearer tok");
+    assert.ok(u.pathname.startsWith(`/client/v4/accounts/${ACCT}/workers/scripts/${WORKER}/`), u.pathname);
+    const part = u.pathname.split("/").at(-1);
+    const json = (status, result) => ({ status, json: async () => ({ success: status === 200, result }) });
+    if (fail[`${m} ${part}`]) return json(fail[`${m} ${part}`], null);
+    if (m === "GET" && part === "deployments") {
+      const ds = [...state.deployments].reverse();
+      if (split) ds[0] = { ...ds[0], created_on: "2099-01-01T00:00:00Z", versions: [{ version_id: V1, percentage: 50 }, { version_id: V0, percentage: 50 }] };
+      return json(200, { deployments: ds });
+    }
+    if (m === "POST" && part === "deployments") {
+      const b = JSON.parse(init.body);
+      state.posts.push(b);
+      state.active = b.versions[0].version_id;
+      state.deployments.push({ id: `d${state.deployments.length}`, created_on: at(), versions: b.versions, annotations: {} });
+      return json(200, {});
+    }
+    if (m === "GET" && part === "secrets") return json(200, names.map((name) => ({ name, type: "secret_text" })));
+    return json(404, null);
+  };
+  // (a deploy: by this run, with its message; or by anyone else, without it)
+  const deploy = (v, message) => { state.active = v; state.deployments.push({ id: `d${state.deployments.length}`, created_on: at(), versions: [{ version_id: v, percentage: 100 }], annotations: message ? { "workers/message": message } : {} }); };
+  return { cf: cfApi({ token: "tok", account: ACCT, fetchImpl }), state, deploy };
+}
+
+// ---- a fake site: the floors (served n) and the stamp, by the active version
+function fakeSite(byVersion, cfState) {
+  return async (url) => {
+    const u = new URL(String(url));
+    assert.equal(u.origin, SITE);
+    const s = byVersion[cfState.active];
+    if (u.pathname === "/api/client-floor") return new Response(JSON.stringify({ compat: 0, reload: 0, reload_effective: 0, served: s.n }), { status: 200 });
+    if (u.pathname === "/api/version") return s.stamp === false ? new Response("no", { status: 404 }) : new Response(JSON.stringify(s.body ?? { core: s.core, n: s.n, built: s.built }), { status: 200 });
+    return new Response("?", { status: 404 });
+  };
+}
+const SITES = { [V0]: { n: 37, core: CORE0, built: T0 }, [V1]: { n: 38, core: CORE1, built: T1 }, [V2]: { n: 99, core: "e".repeat(40), built: T1 } };
+const STAMP0 = { core: CORE0, n: 37, built: T0 }, STAMP1 = { core: CORE1, n: 38, built: T1 };
+const decision = (b = {}, d = {}) => ({ deploy: { versionRoute: true, baseline: { cloud: "f".repeat(40), core: CORE0, n: 37, worker_version: V0, stamp: true, ...b }, ...d } });
+
+test("cfApi: the newest deployment's one version at 100%; a split or a failed call refuses; the token is never in a message", async () => {
+  const { cf } = fakeCf();
+  assert.equal(await cf.activeVersion(), V0);
+  await assert.rejects(fakeCf({ split: true }).cf.activeVersion(), /isn't one version at 100%/);
+  await assert.rejects(fakeCf({ fail: { "GET deployments": 403 } }).cf.activeVersion(), (e) => /403/.test(e.message) && !/tok/.test(e.message));
+  assert.throws(() => cfApi({ token: "", account: ACCT }), /needed/);
+  assert.throws(() => cfApi({ token: "t", account: "x" }), /32 hex/);
+  await assert.rejects(fakeCf().cf.rollbackTo("not-a-uuid"), /not a version id/);
+});
+
+test("stamp (T1): exactly {core, n, built}; built missing, null or malformed refused; equality is all three", () => {
+  assert.deepEqual(parseStamp(STAMP1), STAMP1);
+  for (const bad of [{ core: CORE1, n: 38 }, { ...STAMP1, built: null }, { ...STAMP1, built: "2026-11-21" }, { ...STAMP1, built: "2026-13-45T99:99:99.999Z" }, { ...STAMP1, n: 0 }, { ...STAMP1, n: "38" }, { ...STAMP1, x: 1 }, null, [STAMP1]]) assert.equal(parseStamp(bad), null, JSON.stringify(bad));
+  assert.ok(sameStamp(STAMP1, { ...STAMP1 }));
+  for (const other of [{ ...STAMP1, built: T0 }, { ...STAMP1, n: 39 }, { ...STAMP1, core: CORE0 }]) assert.equal(sameStamp(STAMP1, other), false);
+});
+
+test("prior: the baseline's version, served n and stamp (core and n) pass; anything else is DEV not being the baseline", async () => {
+  const w = fakeCf();
+  const fetchImpl = fakeSite(SITES, w.state);
+  assert.deepEqual(await prior({ decision: decision(), cf: w.cf, fetchImpl }), { version: V0, served: 37, stamp: STAMP0 });
+  await assert.rejects(prior({ decision: decision({ worker_version: V2 }), cf: w.cf, fetchImpl }), /DEV isn't the baseline \(version/);
+  await assert.rejects(prior({ decision: decision({ n: 36 }), cf: w.cf, fetchImpl }), /served n37, the baseline's n36/);
+  await assert.rejects(prior({ decision: decision({ core: CORE1 }), cf: w.cf, fetchImpl }), /stamp core/);
+  await assert.rejects(prior({ decision: decision(), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], body: { core: CORE0, n: 99, built: T0 } } }, w.state) }), /stamp n99/);
+  await assert.rejects(prior({ decision: decision(), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], body: { core: CORE0, n: 37, built: null } } }, w.state) }), /isn't \{core, n, built\}/, "a malformed stamp is never 'no stamp'");
+  assert.equal((await prior({ decision: decision({ worker_version: null, stamp: false }), cf: w.cf, fetchImpl })).version, V0);
+  await assert.rejects(prior({ decision: { deploy: {} }, cf: w.cf, fetchImpl }), /no baseline/);
+});
+
+test("prior, ack_version (this run's decision.deploy.ack_version): the exact live id stands in for the baseline's only while DEV serves the baseline's n and stamp", async () => {
+  const w = fakeCf();
+  const fetchImpl = fakeSite(SITES, w.state);
+  // (the baseline recorded V2; a person set a secret by hand, so V0, the same code, is live)
+  const stale = { worker_version: V2 };
+  await assert.rejects(prior({ decision: decision(stale), cf: w.cf, fetchImpl }), /version .*, the baseline's/, "without the ack: refused as before");
+  // (3) recorded: the run log and the step summary name the acked id, the baseline's id, and that only the id differs
+  const summary = join(mkdtempSync(join(tmpdir(), "ack-")), "summary.md");
+  wfs(summary, "");
+  const logged = [];
+  const { log } = console;
+  const saved = process.env.GITHUB_STEP_SUMMARY;
+  process.env.GITHUB_STEP_SUMMARY = summary;
+  console.log = (...a) => logged.push(a.join(" "));
+  let ok;
+  try {
+    ok = await prior({ decision: decision(stale, { ack_version: V0 }), cf: w.cf, fetchImpl });
+  } finally {
+    console.log = log;
+    if (saved === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = saved;
+  }
+  assert.deepEqual(ok, { version: V0, served: 37, stamp: STAMP0, acked_version: V0 });
+  const recorded = new RegExp(`the live version ${V0} is acked by this run's ack_version in place of the baseline's ${V2}; only the version id differs`);
+  assert.equal(logged.filter((l) => recorded.test(l)).length, 1, "the run log");
+  const lines = readFileSync(summary, "utf8").split("\n").filter(Boolean);
+  assert.equal(lines.length, 1, "the step summary: one line");
+  assert.match(lines[0], recorded, "the step summary");
+  // (1) exact only, compared with the live id
+  for (const bad of [V0.slice(0, 8), V0.replace(/0$/, "A"), `${V0} `, "*"]) await assert.rejects(prior({ decision: decision(stale, { ack_version: bad }), cf: w.cf, fetchImpl }), /ack_version isn't a full version id/, bad);
+  await assert.rejects(prior({ decision: decision(stale, { ack_version: V1 }), cf: w.cf, fetchImpl }), new RegExp(`ack_version ${V1} isn't the live version ${V0}`));
+  // (2) served n, stamp core and stamp n must all be the baseline's
+  await assert.rejects(prior({ decision: decision({ ...stale, n: 36 }, { ack_version: V0 }), cf: w.cf, fetchImpl }), /served n37, the baseline's n36/);
+  await assert.rejects(prior({ decision: decision({ ...stale, core: CORE1 }, { ack_version: V0 }), cf: w.cf, fetchImpl }), /stamp core/);
+  await assert.rejects(prior({ decision: decision(stale, { ack_version: V0 }), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], body: { core: CORE0, n: 99, built: T0 } } }, w.state) }), /stamp n99/);
+  await assert.rejects(prior({ decision: decision({ ...stale, stamp: false }, { ack_version: V0 }), cf: w.cf, fetchImpl: fakeSite({ [V0]: { ...SITES[V0], stamp: false } }, w.state) }), /ack_version needs DEV's stamp/);
+  await assert.rejects(prior({ decision: decision({ ...stale, n: null }, { ack_version: V0 }), cf: w.cf, fetchImpl }), /ack_version needs the baseline's n/);
+  // (an ack of the baseline's own live id: nothing to stand in for, the same checks pass, and the record says nothing differs)
+  wfs(summary, "");
+  process.env.GITHUB_STEP_SUMMARY = summary;
+  console.log = () => {};
+  let own;
+  try {
+    own = await prior({ decision: decision({ worker_version: V0 }, { ack_version: V0 }), cf: w.cf, fetchImpl });
+  } finally {
+    console.log = log;
+    if (saved === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = saved;
+  }
+  assert.equal(own.acked_version, V0);
+  const ownLine = readFileSync(summary, "utf8");
+  assert.match(ownLine, new RegExp(`the live version ${V0} is acked by this run's ack_version and is the baseline's own: nothing differs`));
+  assert.doesNotMatch(ownLine, /only the version id differs/);
+});
+
+test("prior, adopt_run (this run's decision.deploy.adoption): the live version is the adopted run's own, serving its n and a stamp with its core; else refused", async () => {
+  // (plan.mjs adoptionFor's facts; the baseline stays the real one, here V0's, which the adoption check never consults)
+  const AD = { run_id: "77", run_attempt: "1", message: MSG, cloud: "1".repeat(40), core: CORE1, outcome: "rollback failed", n: 38, version: V1, version_from: "log" };
+  const adopted = (a = {}) => decision({}, { adoption: { ...AD, ...a } });
+  const live = (...ds) => { const w = fakeCf(); for (const [v, m] of ds) w.deploy(v, m); return { cf: w.cf, fetchImpl: fakeSite(SITES, w.state) }; };
+  // (a classic upload: no deployment carries the message, the version is the one the run itself recorded)
+  for (const w of [live([V1]), live([V1, MSG])]) assert.deepEqual(await prior({ decision: adopted(), cf: w.cf, fetchImpl: w.fetchImpl }), { version: V1, served: 38, stamp: STAMP1 });
+  const refused = async (w, d, re) => assert.rejects(prior({ decision: d, cf: w.cf, fetchImpl: w.fetchImpl }), (e) => re.test(e.message) && /DEV isn't run 77's adopted deploy .*this workflow never overwrites what it didn't make/.test(e.message), String(re));
+  // (another version live: the prior one, a person's, or one deployed with another run's message)
+  await refused(live(), adopted(), /version 0000.*, not run 77's 1111/);
+  await refused(live([V1], [V2]), adopted(), /version 2222.*, not run 77's 1111/);
+  await refused(live([V2, "auto-dev run 78 attempt 1"]), adopted(), /not run 77's/);
+  // (the run's message on another version than the live one: refused, as `after` refuses)
+  await refused(live([V2, MSG], [V1]), adopted(), /the deployment carrying "auto-dev run 77 attempt 1" is 2222.*, not the live 1111/);
+  await refused(live([V2, MSG], [V1, MSG]), adopted(), /cross-check against run 77's message failed: 2 deployments carry/);
+  // (served n, the stamp's core or n, or no stamp)
+  const ok = live([V1]);
+  await refused(ok, adopted({ n: 39 }), /served n38, run 77's n39/);
+  await refused(ok, adopted({ core: CORE0 }), /stamp core bbbbbbbb n38, run 77's aaaaaaaa n38/);
+  const w = fakeCf(); w.deploy(V1);
+  await refused({ cf: w.cf, fetchImpl: fakeSite({ ...SITES, [V1]: { ...SITES[V1], stamp: false } }, w.state) }, adopted(), /no stamp: an adopted version is identified by its stamp too/);
+  await refused({ cf: w.cf, fetchImpl: fakeSite({ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 99, built: T1 } } }, w.state) }, adopted(), /stamp core bbbbbbbb n99/);
+  for (const bad of [{ version: null }, { version: "x" }, { n: null }, { core: "x" }, { message: "x" }]) await refused(ok, adopted(bad), /the adoption isn't \{version, n, core, message\}/);
+  // (without the adoption, the baseline check exactly as before: V1 live isn't V0's baseline)
+  await assert.rejects(prior({ decision: decision(), cf: ok.cf, fetchImpl: ok.fetchImpl }), /DEV isn't the baseline \(version 1111/);
+});
+
+test("prior (finding 1): the adopting deploy's success record, audit note and all, is the next baseline as any other: an ordinary deploy over it passes prior", async () => {
+  const BOT = "github-actions[bot]", C = "1".repeat(40);
+  // (the record the adopting run wrote (payload.mjs successPayload's shape), over the adopted run's records and the seed)
+  const rec = { cloud: C, core: CORE1, n: 38, engine: "0123456789abcdef0123", worker_version: V1, stamp: true, migrations_applied: [], run_id: "78", manifest_sha256: "0".repeat(64), adopted_run: "77", state: "success", creator: BOT };
+  const seed = { cloud: "3".repeat(40), core: CORE0, n: 37, state: "success", seed: true, creator: "wstein-agents", migrations_applied: [] };
+  const base = baselineOf([rec, { attempt: true, run_id: "77", state: "failure", creator: BOT }, seed]);
+  assert.equal(base, rec);
+  // (the next cycle's decision, its baseline as plan.mjs builds it, with no adopt_run: no adoption in it)
+  const d = { deploy: { versionRoute: true, baseline: { cloud: base.cloud, core: base.core, seed: !!base.seed, n: base.n, worker_version: base.worker_version, stamp: base.stamp === true } } };
+  const w = fakeCf(); w.deploy(V1, "auto-dev run 78 attempt 1");
+  assert.deepEqual(await prior({ decision: d, cf: w.cf, fetchImpl: fakeSite(SITES, w.state) }), { version: V1, served: 38, stamp: STAMP1 });
+  // (a record's audit note never turns the adoption check on, even copied into the baseline)
+  assert.deepEqual(await prior({ decision: { deploy: { ...d.deploy, baseline: { ...d.deploy.baseline, adopted_run: "77", adopted: { run_id: "77" } } } }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state) }), { version: V1, served: 38, stamp: STAMP1 });
+});
+
+const LOG = (v) => `Uploaded sagebrush-site-dev (3.2 sec)\nDeployed sagebrush-site-dev triggers (0.4 sec)\nCurrent Version ID: ${v}\n`;
+test("after (H1): ours is only the version id this run's own cf deploy reported; the message annotation is a cross-check, never the proof", async () => {
+  const P = { version: V0 };
+  // (reported and live, no annotation: the DEV site's classic upload path may carry none)
+  const w = fakeCf();
+  w.deploy(V1);
+  assert.deepEqual(await after({ priorState: P, cf: w.cf, message: MSG, deployLog: LOG(V1) }), { deployed: "true", ours: V1, live: V1, message: MSG, annotated: null });
+  // (reported and annotated alike: the same)
+  const a = fakeCf();
+  a.deploy(V1, MSG);
+  assert.equal((await after({ priorState: P, cf: a.cf, message: MSG, deployLog: LOG(V1) })).ours, V1);
+  // (an external version live first, and this run's log reports nothing: never ours)
+  const x = fakeCf();
+  x.deploy(V2);
+  for (const log of ["", "Uploaded sagebrush-site-dev\nerror: timed out\n", "Current Version ID: undefined\n", LOG(V1) + LOG(V2), "Current Version ID: ABCDEF01-2345-4678-89AB-CDEF01234567\n"]) {
+    const r = await after({ priorState: P, cf: x.cf, message: MSG, deployLog: log });
+    assert.deepEqual([r.ours, r.live, r.deployed], [null, V2, "unknown"], JSON.stringify(log));
+  }
+  // (reported V1, but V2 is live: ours is known, deployed unknown)
+  assert.deepEqual([(await after({ priorState: P, cf: x.cf, message: MSG, deployLog: LOG(V1) })).ours, (await after({ priorState: P, cf: x.cf, message: MSG, deployLog: LOG(V1) })).deployed], [V1, "unknown"]);
+  // (a deployment carrying this run's message names another version than the one reported: refused)
+  const c = fakeCf();
+  c.deploy(V2, MSG);
+  const r = await after({ priorState: P, cf: c.cf, message: MSG, deployLog: LOG(V1) });
+  assert.equal(r.ours, null);
+  assert.match(r.reason, /carrying this run's message is .*, not the .* its cf deploy reported/);
+  // (the reported version is the prior one: never ours)
+  assert.equal((await after({ priorState: P, cf: fakeCf().cf, message: MSG, deployLog: LOG(V0) })).ours, null);
+  // (two deployments with this message, or one unreadable: the cross-check can't hold, so not ours unless it reads)
+  const z = fakeCf();
+  z.deploy(V2, MSG); z.deploy(V1, MSG);
+  const zr = await after({ priorState: P, cf: z.cf, message: MSG, deployLog: LOG(V1) });
+  assert.match(zr.reason, /2 deployments carry/);
+  assert.deepEqual([zr.ours, zr.deployed], [null, "unknown"], "a cross-check that finds the message twice leaves nothing ours, even with V1 live");
+  // (the annotation lookup fails but the live read succeeds, V1 live: still nothing ours)
+  let calls = 0;
+  const flaky = { ownedBy: async () => { throw new Error("GET deployments: 503"); }, activeVersion: async () => { calls++; return V1; } };
+  const fr = await after({ priorState: P, cf: flaky, message: MSG, deployLog: LOG(V1) });
+  assert.deepEqual([fr.ours, fr.deployed, fr.live, calls], [null, "unknown", V1, 1]);
+  assert.match(fr.reason, /cross-check against this run's message failed/);
+  // (a lookup that completes and finds no deployment with the message: the classic path, the reported id stands)
+  const ok2 = { ownedBy: async () => null, activeVersion: async () => V1 };
+  assert.deepEqual([(await after({ priorState: P, cf: ok2, message: MSG, deployLog: LOG(V1) })).ours, (await after({ priorState: P, cf: ok2, message: MSG, deployLog: LOG(V1) })).deployed], [V1, "true"]);
+  await assert.rejects(z.cf.ownedBy("x"), /not an auto-dev message/);
+  const u = await after({ priorState: P, cf: fakeCf({ fail: { "GET deployments": 500 } }).cf, message: MSG, deployLog: LOG(V1) });
+  assert.equal(u.deployed, "unknown");
+  assert.equal(reportedVersion(LOG(V1)), V1);
+  assert.equal(reportedVersion(LOG(V1) + LOG(V1)), null, "two lines, even the same id: not one");
+});
+
+test("reportedVersion: cf's real boxed output (run 45000733922: \"│  Current Version ID: …\"); that prefix or none, once", async () => {
+  const { readFileSync } = await import("node:fs");
+  const boxed = readFileSync(new URL("./fixtures/cf-deploy-boxed.log", import.meta.url), "utf8");
+  const REAL = "4b51ff35-c058-47b2-8029-aa7941a9280c";
+  assert.ok(boxed.includes(`\u2502  Current Version ID: ${REAL}\n`), "the fixture is cf's boxed line, as the run printed it");
+  assert.equal(reportedVersion(boxed), REAL);
+  assert.equal(reportedVersion(boxed.replace(/\r?\n/g, "\r\n").replace(/\r$/gm, "")), REAL, "(and with the line endings as written)");
+  // (the run's own outcome, had it parsed: ours, and live, so deployed)
+  const w = fakeCf({ active: V0 });
+  w.deploy(REAL, MSG);
+  const a = await after({ priorState: P, cf: w.cf, message: MSG, deployLog: boxed });
+  assert.equal(a.ours, REAL);
+  assert.equal(a.deployed, "true");
+  // (still exactly one, and only that prefix: anything else is no proof)
+  assert.equal(reportedVersion(boxed + boxed), null, "the boxed line twice: not one");
+  assert.equal(reportedVersion(boxed + LOG(V1)), null, "boxed and plain, two ids: not one");
+  for (const line of [`|  Current Version ID: ${V1}`, `x  Current Version ID: ${V1}`, `\u2502Current Version ID: ${V1}`, `\u2502  \u2502  Current Version ID: ${V1}`,
+    `\u2502  Current Version ID: ${V1} (and more)`, `\u2502  Previous Version ID: ${V1}`, `  Current Version ID: ${V1}`, `\u2502  Current Version ID: ${REAL.toUpperCase()}`])
+    assert.equal(reportedVersion(`\u2502  Uploaded x\n${line}\n`), null, JSON.stringify(line));
+});
+
+test("verify (T1): the live version is ours; the artifact's n; exactly its stamp, core, n and built; the declared secret names", async () => {
+  const w = fakeCf();
+  w.deploy(V1, MSG);
+  const fetchImpl = fakeSite(SITES, w.state);
+  const release = { n: 38, core: CORE1 };
+  const A = { ours: V1 };
+  assert.equal((await verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl })).served, 38);
+  await assert.rejects(verify({ decision: decision(), release: { n: 39, core: CORE1 }, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl }), /not the artifact's n39/);
+  for (const [served, why] of [[{ ...SITES, [V1]: { ...SITES[V1], built: T0 } }, "wrong built"], [{ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 99, built: T1 } } }, "wrong stamp n"], [{ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 38 } } }, "built missing"], [{ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 38, built: null } } }, "built null"]]) {
+    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: fakeSite(served, w.state) }), /stamp|\{core, n, built\}/, why);
+  }
+  await assert.rejects(verify({ decision: decision(), release, stamp: null, afterState: A, cf: w.cf, fetchImpl }), /the stamp is/, "no expected stamp with the route on");
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: V2 }, cf: w.cf, fetchImpl }), /isn't this run's own/);
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: null }, cf: w.cf, fetchImpl }), /isn't this run's own/);
+  const noStamp = fakeSite({ ...SITES, [V1]: { ...SITES[V1], stamp: false } }, w.state);
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: noStamp }), /doesn't answer a stamp/);
+  assert.equal((await verify({ decision: decision({}, { versionRoute: false }), release, stamp: null, afterState: A, cf: w.cf, fetchImpl: noStamp })).stamp, null);
+  for (const names of [DEV_SECRETS.slice(1), [...DEV_SECRETS, "UNREVIEWED_SECRET"]]) {
+    const v = fakeCf({ names });
+    v.deploy(V1, MSG);
+    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: v.cf, fetchImpl: fakeSite(SITES, v.state) }), /secret names aren't exactly the \d+ declared/);
+  }
+});
+
+test("artifactStamp: STAMP.json listed in the MANIFEST, exactly a stamp, equal to RELEASE.json", () => {
+  const root = mkdtempSync(join(tmpdir(), "stamp-"));
+  const put = (rel, text) => { mkdirSync(join(root, rel, ".."), { recursive: true }); wfs(join(root, rel), text); };
+  const man = () => wfs(join(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { cloud: "1".repeat(40), core: CORE1, engine: "0123456789abcdef0123", runId: 77 })));
+  put("RELEASE.json", JSON.stringify({ n: 38, core: CORE1 }));
+  put("STAMP.json", JSON.stringify(STAMP1));
+  put("engine/0123456789abcdef0123/manifest.json", "{}");
+  man();
+  assert.deepEqual(artifactStamp(root), { ok: true, stamp: STAMP1 });
+  put("STAMP.json", JSON.stringify({ ...STAMP1, n: 39 })); man();
+  assert.match(artifactStamp(root).reason, /isn't the artifact's release/);
+  put("STAMP.json", JSON.stringify({ core: CORE1, n: 38, built: null })); man();
+  assert.match(artifactStamp(root).reason, /isn't \{core, n, built\}/);
+  put("STAMP.json", JSON.stringify(STAMP1));
+  assert.match(artifactStamp(root).reason, /isn't the one the artifact's MANIFEST lists/, "changed after the MANIFEST");
+});
+
+const P = { version: V0, served: 37, stamp: STAMP0 };
+const ok = async () => true;
+test("recover (H2): the prior version still live after an attempt is unknown and halts, never 'nothing deployed'", async () => {
+  const w = fakeCf();
+  for (const a of [{ deployed: "unknown", ours: null }, null]) {
+    const r = await recover({ priorState: P, afterState: a, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+    assert.deepEqual([r.outcome, r.halt], ["unknown", true]);
+  }
+  assert.equal(w.state.posts.length, 0);
+});
+test("recover: this run's own version live: rolled back to the prior one, the restore verified (version, complete old stamp, smoke); halts", async () => {
+  const w = fakeCf();
+  w.deploy(V1, MSG);
+  const r = await recover({ priorState: P, afterState: { deployed: "true", ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+  assert.deepEqual(r, { outcome: "rolled back, restore verified", deployed: "true", halt: true, version: V1 });
+  assert.deepEqual(w.state.posts, [{ strategy: "percentage", versions: [{ version_id: V0, percentage: 100 }] }]);
+});
+test("recover (H1): an external version live with no proof it is ours: never rolled back; another version over ours: never touched", async () => {
+  const w = fakeCf();
+  w.deploy(V2);
+  for (const a of [{ deployed: "unknown", ours: null }, null, { ours: V0 }, { ours: "not-a-uuid" }]) {
+    const r = await recover({ priorState: P, afterState: a, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+    assert.deepEqual([r.outcome, r.halt], ["unknown", true], JSON.stringify(a));
+  }
+  const y = fakeCf();
+  y.deploy(V1, MSG);
+  y.deploy(V2);
+  const r = await recover({ priorState: P, afterState: { deployed: "unknown", ours: V1 }, cf: y.cf, fetchImpl: fakeSite(SITES, y.state), smoke: ok });
+  assert.deepEqual([r.outcome, r.halt], ["not ours", true]);
+  assert.equal(w.state.posts.length + y.state.posts.length, 0);
+  const u = await recover({ priorState: P, afterState: { ours: V1 }, cf: fakeCf({ fail: { "GET deployments": 503 } }).cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+  assert.deepEqual([u.outcome, u.deployed, u.halt], ["unknown", "unknown", true]);
+});
+test("recover (T1): the rollback refused, or the restore not verified (smoke, served n, wrong or missing built, wrong stamp n): each halted", async () => {
+  const w = fakeCf({ fail: { "POST deployments": 403 } });
+  w.deploy(V1, MSG);
+  const r = await recover({ priorState: P, afterState: { ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+  assert.deepEqual([r.outcome, r.halt, r.version], ["rollback failed", true, V1], "the version this run deployed, for its failure record (deployed_version)");
+  for (const [why, site, smoke] of [
+    ["the smoke checks failed", SITES, async () => false],
+    ["served n", { ...SITES, [V0]: { ...SITES[V0], n: 36, body: STAMP0 } }, ok],
+    ["the stamp isn't the old one", { ...SITES, [V0]: { ...SITES[V0], built: T1 } }, ok],
+    ["the stamp isn't the old one", { ...SITES, [V0]: { ...SITES[V0], body: { core: CORE0, n: 99, built: T0 } } }, ok],
+    ["isn't \\{core, n, built\\}", { ...SITES, [V0]: { ...SITES[V0], body: { core: CORE0, n: 37 } } }, ok],
+    ["the stamp isn't the old one", { ...SITES, [V0]: { ...SITES[V0], stamp: false } }, ok],
+  ]) {
+    const x = fakeCf();
+    x.deploy(V1, MSG);
+    const r2 = await recover({ priorState: P, afterState: { ours: V1 }, cf: x.cf, fetchImpl: fakeSite(site, x.state), smoke });
+    assert.equal(r2.outcome, "restore check failed", why);
+    assert.match(r2.reason, new RegExp(why));
+    assert.equal(r2.halt, true);
+  }
+});
+
+test("siteState: the floors must read; the stamp is optional unless needed; a malformed 200 is never 'no stamp'", async () => {
+  const w = fakeCf();
+  assert.deepEqual(await siteState({ fetchImpl: fakeSite({ [V0]: { n: 37, stamp: false } }, w.state) }), { served: 37, stamp: null });
+  await assert.rejects(siteState({ fetchImpl: fakeSite({ [V0]: { n: 37, stamp: false } }, w.state), needStamp: true }), /doesn't answer a stamp/);
+  await assert.rejects(siteState({ fetchImpl: fakeSite({ [V0]: { n: 37, body: { core: CORE0, n: 37, built: null } } }, w.state) }), /isn't \{core, n, built\}/);
+  await assert.rejects(siteState({ fetchImpl: async () => new Response("x", { status: 503 }) }), /503/);
+});
+
+// ---- the write-ahead attempt (attempt.mjs) and the halt it makes (gates.mjs)
+test("attempt (H2): in_progress before cf deploy; an attempt with no terminal status halts every cycle; attempts are never a baseline", async () => {
+  const d = { deploy: { main: "1".repeat(40), core: "2".repeat(40) } };
+  const p = attemptPayload({ decision: d, priorState: { version: V0 }, runId: "77", runAttempt: "1", message: MSG });
+  assert.deepEqual(p, { attempt: true, cloud: d.deploy.main, core: d.deploy.core, run_id: "77", run_attempt: "1", message: MSG, prior_version: V0 });
+  assert.throws(() => attemptPayload({ decision: d, priorState: { version: V0 }, runId: "77", runAttempt: "1", message: "auto-dev run 76 attempt 1" }), /isn't this run's/);
+  assert.throws(() => attemptPayload({ decision: d, priorState: {}, runId: "77", runAttempt: "1", message: MSG }), /no prior version/);
+  const calls = [];
+  const gh = { send: async (m, path, body) => { calls.push([m, path, body]); return { status: 201, data: { id: 9 } }; } };
+  assert.equal(await startAttempt({ gh, repo: "o/r", payload: p, logUrl: "u" }), 9);
+  assert.equal(calls[1][2].state, "in_progress");
+  await finishAttempt({ gh, repo: "o/r", id: 9, state: "failure", description: "x", logUrl: "u" });
+  await assert.rejects(finishAttempt({ gh, repo: "o/r", id: 9, state: "in_progress", description: "x" }), /success or failure/);
+  await assert.rejects(startAttempt({ gh: { send: async () => ({ status: 403 }) }, repo: "o/r", payload: p }), /no attempt record/);
+  // (the halt)
+  const seed = { cloud: "3".repeat(40), core: "4".repeat(40), state: "success", seed: true, creator: "wstein-agents", migrations_applied: [] };
+  const open = { ...p, state: "in_progress" };
+  assert.match(haltOf([open, seed]).outcome, /an attempt with no outcome \(in_progress\)/);
+  assert.match(haltOf([{ ...p, state: "pending" }, seed]).outcome, /no outcome/);
+  assert.equal(haltOf([{ ...p, state: "success" }, seed]), null);
+  assert.equal(haltOf([{ ...seed, cloud: "5".repeat(40) }, { ...p, state: "success" }, seed]), null);
+  assert.deepEqual(baselineOf([{ ...p, state: "success", creator: "github-actions[bot]", migrations_applied: [] }, seed]), seed);
+});
+
+// ---- the engine's presence before the deploy (engine-check.mjs --present): no credential, the site's own routes
+test("engine present: the manifest deep-equal and every object exact, with or without latest.json; anything else is a problem", async () => {
+  const body = Buffer.from("wasm bytes");
+  const man = { id: "0123456789abcdef0123", files: { "a.wasm": { size: body.length, sha256: createHash("sha256").update(body).digest("hex") } } };
+  const site = (over = {}) => async (url) => {
+    const p = new URL(url).pathname;
+    if (p in over) return over[p];
+    if (p === "/engine/latest.json") return new Response(JSON.stringify({ id: "ffffffffffffffffffff" }), { status: 200 });
+    if (p === `/engine/${man.id}/manifest.json`) return new Response(JSON.stringify(man), { status: 200 });
+    if (p === `/engine/${man.id}/a.wasm`) return new Response(body, { status: 200 });
+    return new Response("", { status: 404 });
+  };
+  assert.deepEqual(await engineProblems(SITE, man, { latest: false, fetchImpl: site() }), []);
+  assert.match((await engineProblems(SITE, man, { latest: true, fetchImpl: site() }))[0], /latest\.json names/, "deployed mode needs latest.json");
+  assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/manifest.json`]: new Response("", { status: 404 }) }) }))[0], /manifest: 404/);
+  assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/manifest.json`]: new Response(JSON.stringify({ ...man, x: 1 }), { status: 200 }) }) }))[0], /isn't this build's/);
+  assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/a.wasm`]: new Response("other", { status: 200 }) }) }))[0], /1 of 1 engine objects/);
+  assert.match((await engineProblems(SITE, { ...man, id: "x" }, { latest: false, fetchImpl: site() }))[0], /no engine id/);
+});
+
+// ---- the one auto-dev issue
+test("issue: comments on the oldest open auto-dev issue, else opens one; never a PR; the text defuses @ and backticks", async () => {
+  const calls = [];
+  const gh = (open) => ({
+    list: async (path) => { calls.push(["GET", path]); return { items: open, complete: true }; },
+    send: async (m, path, body) => { calls.push([m, path, body]); return { status: 201, data: { number: 12 } }; },
+  });
+  assert.equal(await note({ gh: gh([{ number: 9 }, { number: 4 }, { number: 3, pull_request: {} }]), repo: "o/r", title: "t", body: "b" }), "commented #4");
+  assert.ok(calls.some(([m, p]) => m === "POST" && p === "/repos/o/r/issues/4/comments"));
+  assert.equal(await note({ gh: gh([]), repo: "o/r", title: "t", body: "b" }), "opened #12");
+  assert.deepEqual(calls.at(-1)[2].labels, [LABEL]);
+  await assert.rejects(note({ gh: { list: async () => ({ items: [], complete: false }) }, repo: "o/r", title: "t", body: "b" }), /weren't all read/);
+  const text = noteText({ cloud: CORE0, core: CORE1, n: 38, step: "cf-deploy", deployed: "true", outcome: "rolled back, restore verified", halt: true, reason: "a `x` @someone" }, "The DEV deploy failed", "https://run");
+  assert.match(text, /\*\*halted\*\*/);
+  assert.doesNotMatch(text, /@someone|`x`/);
+  assert.match(text, /never what a failed version wrote/);
+});
+
+// ---- the PROD promotion's DEV evidence (dev-evidence.mjs): authoritative status and the artifact, never the payload's word
+import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
+{
+  const REPO = "o/cloud", C = "1".repeat(40), K = C, E = "0123456789abcdef0123";
+  const ENGMAN = Buffer.from(JSON.stringify({ id: E, files: {} }));
+  const art = (o = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "ev-"));
+    mkdirSync(join(dir, "engine", E), { recursive: true });
+    const eng = o.engineBytes ?? ENGMAN;
+    wfs(join(dir, "engine", E, "manifest.json"), eng);
+    const m = { cloud: C, core: K, runId: "77", engine: E, files: { [`engine/${E}/manifest.json`]: { size: eng.length, sha256: createHash("sha256").update(eng).digest("hex") } }, ...(o.manifest ?? {}) };
+    const bytes = Buffer.from(JSON.stringify(m));
+    wfs(join(dir, "MANIFEST.json"), bytes);
+    const prodMan = join(dir, "prod-engine.json");
+    wfs(prodMan, o.prodBytes ?? ENGMAN);
+    return { dir, prodMan, msha: createHash("sha256").update(bytes).digest("hex") };
+  };
+  const world = (o = {}) => {
+    const deps = o.deps ?? [{ id: 5, sha: C, environment: "dev-site", creator: { login: BOT }, payload: { run_id: 77, manifest_sha256: o.msha ?? "0".repeat(64), state: "success" } }];
+    const statuses = { 5: "success", ...(o.statuses ?? {}) };
+    const run = { path: WORKFLOW, repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master", head_sha: C, event: "schedule", status: "completed", conclusion: "success", ...(o.run ?? {}) };
+    return {
+      get: async (path) => {
+        const s = /\/deployments\/(\d+)\/statuses/.exec(path);
+        if (s) return [{ state: statuses[s[1]] }];
+        if (path === `/repos/${REPO}/actions/runs/77`) return run;
+        throw new Error(path);
+      },
+      list: async (path) => {
+        if (path.includes("/artifacts")) return { items: o.arts ?? [{ name: "release-77", expired: false }], complete: true };
+        if (path.includes("&sha=")) return { items: deps.filter((d) => d.sha === C), complete: true };
+        return { items: [...deps, ...(o.others ?? [])], complete: true };
+      },
+    };
+  };
+  const ev = (o = {}, a = art(o)) => evidence({ gh: world({ msha: a.msha, ...o }), repo: REPO, cloud: C, core: K, artifact: a.dir, engine: E, engineManifest: a.prodMan, ...(o.extra ?? {}) });
+  test("evidence: the workflow's own successful deployment, its run green on master at the commit (core and cloud one commit), the artifact and the PROD engine: ok", async () => {
+    assert.deepEqual(await ev(), { ok: true, run: "77", deployment: 5 });
+  });
+  test("evidence (H3): each authoritative fact refuses on its own; the payload's own state never counts", async () => {
+    for (const [o, re] of [
+      [{ statuses: { 5: "failure" } }, /no successful dev-site deployment/],
+      [{ deps: [{ id: 5, sha: C, environment: "dev-site", creator: { login: "someone" }, payload: { run_id: 77, state: "success" } }] }, /no successful/],
+      [{ deps: [{ id: 5, sha: C, environment: "dev-site", creator: { login: BOT }, payload: { attempt: true, run_id: 77 } }] }, /no successful/],
+      [{ extra: { core: "3".repeat(40) } }, /isn't the cloud commit/],
+      [{ run: { path: ".github/workflows/other.yml" } }, /not \.github\/workflows\/cloud-dev\.yml/],
+      [{ run: { head_branch: "feature" } }, /not master/],
+      [{ run: { head_sha: "9".repeat(40) } }, /not the cloud commit/],
+      [{ run: { conclusion: "failure" } }, /not completed\/success/],
+      [{ run: { event: "pull_request" } }, /pull_request event/],
+      [{ run: { head_repository: { full_name: "x/fork" } } }, /this repository's own/],
+      [{ arts: [] }, /artifact is missing/],
+      [{ arts: [{ name: "release-77", expired: true }] }, /expired/],
+      [{ others: [{ id: 6, sha: C, payload: { run_id: 77, outcome: "rolled back, restore verified" } }], statuses: { 6: "failure" } }, /also has a failure record/],
+    ]) {
+      const r = await ev(o);
+      assert.equal(r.ok, false, String(re));
+      assert.ok(r.reasons.some((x) => re.test(x)), `${re}: ${JSON.stringify(r.reasons)}`);
+    }
+  });
+  test("evidence (H3): the artifact and the PROD engine are required; the MANIFEST's sha, cloud, core, run and engine, and the engine manifest byte for byte", async () => {
+    const a = art();
+    for (const [extra, re] of [[{ artifact: null }, /artifact is required/], [{ engine: null }, /engine id and its manifest are required/], [{ engineManifest: null }, /required/]]) {
+      assert.match((await ev({ extra }, a)).reasons.join(), re);
+    }
+    assert.match((await ev({ msha: "0".repeat(64) }, a)).reasons.join(), /sha256 isn't the one recorded/);
+    for (const [o, re] of [
+      [{ manifest: { core: "3".repeat(40) } }, /isn't this cloud and core/],
+      [{ manifest: { runId: "78" } }, /from run 78/],
+      [{ manifest: { engine: "ffffffffffffffffffff" } }, /isn't the PROD build's/],
+      [{ prodBytes: Buffer.from("{}") }, /byte for byte/],
+    ]) {
+      assert.match((await ev(o)).reasons.join(), re);
+    }
+    const tampered = art();
+    wfs(join(tampered.dir, "engine", E, "manifest.json"), "{\"x\":1}");
+    assert.match((await ev({}, tampered)).reasons.join(), /isn't the one its MANIFEST lists/);
+  });
+  test("discover: names the run to download, and nothing else", async () => {
+    assert.equal(await discover({ gh: world(), repo: REPO, cloud: C }), "77");
+    await assert.rejects(discover({ gh: world({ statuses: { 5: "failure" } }), repo: REPO, cloud: C }), /no successful/);
+  });
+}
+
+import { ghCliFetch } from "./dev-evidence.mjs";
+test("evidence's gh transport: GET only, GitHub's API only, the status from gh's own message", async () => {
+  const seen = [];
+  const f = ghCliFetch({ run: (args) => { seen.push(args); return args.at(-1).includes("missing") ? { status: 1, stdout: '{"message":"Not Found"}', stderr: "gh: Not Found (HTTP 404)" } : { status: 0, stdout: '{"a":1}', stderr: "" }; } });
+  const ok = await f("https://api.github.com/repos/o/r/x?per_page=100");
+  assert.deepEqual([ok.status, await ok.text()], [200, '{"a":1}']);
+  assert.equal(seen[0].at(-1), "/repos/o/r/x?per_page=100");
+  assert.equal((await f("https://api.github.com/repos/o/r/missing")).status, 404);
+  await assert.rejects(f("https://api.github.com/x", { method: "POST" }), /reads only/);
+  await assert.rejects(f("https://example.com/x"), /not the GitHub API/);
+});
+test("gh transport, records mode: only POST to a repository's /deployments and /deployments/<id>/statuses, the body on stdin; GET still reads", async () => {
+  const seen = [];
+  const f = ghCliFetch({ records: true, run: (args, input) => { seen.push([args, input]); return { status: 0, stdout: '{"id":9}', stderr: "" }; } });
+  const r = await f("https://api.github.com/repos/o/cloud/deployments", { method: "POST", body: '{"ref":"x"}' });
+  assert.equal(r.status, 201);
+  assert.deepEqual(seen[0], [["api", "-X", "POST", "-H", "Accept: application/vnd.github+json", "/repos/o/cloud/deployments", "--input", "-"], '{"ref":"x"}']);
+  assert.equal((await f("https://api.github.com/repos/o/cloud/deployments/12/statuses", { method: "POST", body: "{}" })).status, 201);
+  assert.equal((await f("https://api.github.com/repos/o/cloud/deployments?environment=dev-site")).status, 200);
+  for (const [url, method] of [["https://api.github.com/repos/o/cloud/pulls/9/merge", "PUT"], ["https://api.github.com/repos/o/cloud/git/refs", "POST"], ["https://api.github.com/repos/o/cloud/deployments/12", "DELETE"], ["https://api.github.com/repos/o/cloud/deployments?x=1", "POST"], ["https://api.github.com/repos/o/cloud/issues", "POST"]]) {
+    await assert.rejects(f(url, { method, body: "{}" }), /writes only a dev-site record/, `${method} ${url}`);
+  }
+  await assert.rejects(ghCliFetch()("https://api.github.com/repos/o/cloud/deployments", { method: "POST", body: "{}" }), /reads only/, "the default stays read-only");
+  const failed = ghCliFetch({ records: true, run: () => ({ status: 1, stdout: "{}", stderr: "gh: Resource not accessible by integration (HTTP 403)" }) });
+  assert.equal((await failed("https://api.github.com/repos/o/cloud/deployments", { method: "POST", body: "{}" })).status, 403);
+});
+
+test("DEV_SECRETS is exactly the reviewed DEV control data's secret bindings (dev-output.expected.json), sorted", async () => {
+  const { readFileSync } = await import("node:fs");
+  const expected = JSON.parse(readFileSync(new URL("./dev-output.expected.json", import.meta.url), "utf8"));
+  const declared = Object.entries(expected.worker.env).filter(([, b]) => b.type === "secret").map(([k]) => k).sort();
+  assert.deepEqual(DEV_SECRETS, declared);
+});

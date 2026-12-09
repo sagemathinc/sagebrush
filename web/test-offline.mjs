@@ -162,7 +162,8 @@ ok(two[0].last?.done === true && two[0].last.items.length === inv.items.length, 
 const progress = two[0].got.filter((m) => m.filesDone !== undefined && !m.done && !m.failed);
 ok(progress.length >= 1 && progress.length <= Math.ceil((two[0].got.length + 4) / 1), "D: progress messages were sent (at most 4 a second)");
 st = (await api({ offline: "status", build }, 10000)).last;
-ok(st.present.length === inv.totals.files && st.verified.length >= inv.totals.files, `B: after download all, every LAZY file is present and verified: ${st.present.length}/${inv.totals.files}`);
+ok(st.present.length === inv.totals.files && st.verified.length >= inv.totals.files, `B: after download all, every LAZY file is present and verified: ${st.present.length}/${inv.totals.files}` + (st.present.length < inv.totals.files ? ` (not present: ${JSON.stringify((await (await fetch(`http://127.0.0.1:${port}/offline-inventory.json`)).json()).lazy?.filter?.((p) => !st.present.includes(p)) ?? "(no list)")})` : ""));
+ok(st.present.includes("sagebrush-plotly.js"), "Plotly: explicit download all fetches the lazy renderer");
 
 // (the MyST documents item, @sagebrush's ruling (a): download all fetched the renderer; removing the item removes
 // only it, and fetching it brings it back)

@@ -1,0 +1,12 @@
+{
+ "engine/ledger/src/audit.rs :: check_alloc :: if amount != u64::MAX && live.saturating_sub(began) > amount.saturating_add(SLACK.load(Relaxed)) { #0": {
+  "class": "none",
+  "owner": "memory ledger",
+  "reason": "the test-only audit's per-scope check: a scope's reservation amount, u64::MAX for a scope with none (a span's, a fence's, a resident's); matched text that refuses nothing"
+ },
+ "engine/ledger/src/audit.rs :: check_alloc :: let (amount, began) = crate::SCOPE_TOP.try_with(|t| t.get()).unwrap_or((u64::MAX, 0)); #0": {
+  "class": "none",
+  "owner": "memory ledger",
+  "reason": "the test-only audit's per-scope check: a scope's reservation amount, u64::MAX for a scope with none (a span's, a fence's, a resident's); matched text that refuses nothing"
+ }
+}

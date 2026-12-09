@@ -46,6 +46,32 @@ pub fn parse_int(t: &str) -> Option<BigInt> {
     Some(n)
 }
 
+/// A RealField(p) or ComplexField(p) number's wire form, out of line: enc and
+/// Dec::expr recurse once per level of the expression, and their frames stay
+/// as small as before these numbers (a 2000-deep sqrt chain fits the wasm stack).
+#[inline(never)]
+fn enc_mp(n: &Num, s: &mut String) {
+    match n {
+        Num::Mp(x) => {
+            let _ = write!(s, "m{};", x.wire());
+        }
+        Num::Mpc(x) => {
+            let _ = write!(s, "w{};", x.wire());
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// The number of an 'm' or 'w' wire form, out of line (as enc_mp).
+#[inline(never)]
+fn dec_mp(c: u8, h: &str) -> Num {
+    if c == b'm' {
+        Num::mp(crate::mpnum::Mp::from_wire(h).unwrap_or_else(|| bad()))
+    } else {
+        Num::mpc(crate::mpnum::Mpc::from_wire(h).unwrap_or_else(|| bad()))
+    }
+}
+
 fn enc(e: &Expr, s: &mut String) {
     match &e.kind {
         Kind::Num(Num::Exact(a, b)) => {
@@ -76,6 +102,9 @@ fn enc(e: &Expr, s: &mut String) {
                 let _ = write!(s, "h{:x},{:x};", a.to_bits(), b.to_bits());
             }
         },
+        // m: a real of RealField(p), p != 53 (mpnum's wire form); w: a number
+        // of ComplexField(p), p != 53 (its parts' wire forms)
+        Kind::Num(n @ (Num::Mp(_) | Num::Mpc(_))) => enc_mp(n, s),
         Kind::Sym(n) => {
             let _ = write!(s, "s{}:{}", n.len(), n);
         }
@@ -244,6 +273,10 @@ impl<'a> Dec<'a> {
                 let k = if c == b'g' { crate::num::Fk::CC } else { crate::num::Fk::CDF };
                 raw(Kind::Num(Num::Float(p(a), p(b), k)))
             }
+            c @ (b'm' | b'w') => {
+                let h = self.until(b';');
+                raw(Kind::Num(dec_mp(c, h)))
+            }
             b's' => raw(Kind::Sym(self.name().into())),
             b'c' => raw(Kind::Const(match self.next() {
                 b'p' => Const::Pi,
@@ -334,6 +367,9 @@ fn kind_name(e: &SymError) -> &'static str {
         SymError::Value(_) => "ValueError",
         SymError::NotImplemented(_) => "NotImplementedError",
         SymError::Internal(_) => "RuntimeError",
+        SymError::Type(_) => "TypeError",
+        SymError::Overflow(_) => "OverflowError",
+        SymError::Memory(_) => "MemoryError",
     }
 }
 
@@ -417,6 +453,8 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "operator" => {
             let e = d(arg(0));
             let (tag, ch): (String, Vec<Expr>) = match &e.kind {
+                Kind::Num(Num::Mp(_)) => ("mp".into(), vec![]),
+                Kind::Num(Num::Mpc(_)) => ("mpc".into(), vec![]),
                 Kind::Num(n) => (if n.is_exact() { if n.is_real() { "rational" } else { "complex" } } else { "float" }.into(), vec![]),
                 Kind::Sym(_) => ("symbol".into(), vec![]),
                 Kind::Const(_) => ("constant".into(), vec![]),
@@ -438,6 +476,9 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
                 Some(Num::Exact(a, b)) => vec!["z".into(), format!("{}/{}", a.numer(), a.denom()), format!("{}/{}", b.numer(), b.denom())],
                 // (the parent as a fourth field: RR, CC, RDF or CDF)
                 Some(Num::Float(x, y, k)) => vec!["f".into(), format!("{:e}", x), format!("{:e}", y), format!("{:?}", k)],
+                // (its wire form: the precision, then the value)
+                Some(Num::Mp(x)) => vec!["m".into(), x.wire()],
+                Some(Num::Mpc(x)) => vec!["w".into(), x.wire()],
                 None => vec!["".into()],
             }
         }
@@ -451,6 +492,14 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         // computes: mode "float", those with numeric arguments, a float among
         // them, that Sage evaluates at once (gamma(2.5), not psi(1, 2.5));
         // mode "const", the outermost ones without symbols (for n())
+        // the calls and powers of numbers with a real of RealField(p),
+        // p != 53, among them that Sage evaluates at once in that field
+        // (sin(a), a^(1/2), 2^a, e^a), innermost first, for the front end
+        "mp_calls" => {
+            let mut out = vec![];
+            mp_calls(&d(arg(0)), &mut out);
+            out.iter().map(encode).collect()
+        }
         "special_calls" => {
             let mut out = vec![];
             special_calls(&d(arg(0)), arg(1) == "const", &mut out);
@@ -470,7 +519,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             vec![crate::eval::eval_many(&e, arg(1), &xs).iter().map(|v| format!("{:e}", v)).collect::<Vec<_>>().join(",")]
         }
         // calculus
-        "diff" => one_(crate::diff::diff_n(&d(arg(0)), arg(1), a.get(2).map_or(1, |s| int_arg(s)) as usize)),
+        "diff" => one_(crate::diff::diff_n(&d(arg(0)), arg(1), a.get(2).map_or(1, |s| crate::diff::derivative_count(&crate::parse::parse(s))))),
         "expand" => one_(crate::expand::expand(&d(arg(0)))),
         "factor" => one_(crate::simplify::factor(&d(arg(0)))),
         "simplify_rational" => one_(crate::simplify::simplify_rational(&d(arg(0)))),
@@ -669,6 +718,28 @@ pub fn pysrc(e: &Expr) -> String {
     }
 }
 
+fn mp_calls(e: &Expr, out: &mut Vec<Expr>) {
+    let ch = e.children();
+    let hit = match &e.kind {
+        // (a symbolic function, a derivative, an integral or a limit stays as it is,
+        // as Sage keeps f(0.5); so does a call with NaN, Sage's sin(NaN) and e^NaN)
+        Kind::Fun(f, _) if matches!(f, Fun::User(_) | Fun::Deriv(..) | Fun::Integral | Fun::Limit) => false,
+        _ if ch.iter().any(|t| t.as_num().is_some_and(|n| n.mp_nan())) => false,
+        Kind::Fun(..) => ch.iter().all(|t| t.is_num()) && ch.iter().any(|t| t.is_mp()),
+        Kind::Pow(b, x) => (b.is_num() || b.is_const(Const::E)) && x.is_num() && (b.is_mp() || x.is_mp()),
+        _ => false,
+    };
+    if hit {
+        if !out.contains(e) {
+            out.push(e.clone());
+        }
+        return;
+    }
+    for c in ch {
+        mp_calls(&c, out);
+    }
+}
+
 fn special_calls(e: &Expr, konst: bool, out: &mut Vec<Expr>) {
     if let Kind::Fun(f, a) = &e.kind {
         if crate::special::is_special(f) || matches!(f, Fun::Gamma | Fun::Erf) {
@@ -679,6 +750,7 @@ fn special_calls(e: &Expr, konst: bool, out: &mut Vec<Expr>) {
                     && a.iter().any(|t| t.is_float())
                     && !(matches!(f, Fun::Psi) && a.len() == 2)
                     && !matches!(f, Fun::ZetaDeriv)
+                    && !a.iter().any(|t| t.is_mp())
             };
             if hit {
                 if !out.contains(e) {

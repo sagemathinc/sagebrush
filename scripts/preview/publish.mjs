@@ -9,6 +9,7 @@ import { MOCKS } from '../../web/preview/names.mjs';
 import { prepare } from './prepare.mjs';
 import { R2 } from './r2.mjs';
 import { upload } from './upload.mjs';
+import { agentsReleases } from './releases.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -86,11 +87,13 @@ async function main() {
       // (the examples gallery, which production's site has: built into web/dist with its page policy)
       step('bun', ['scripts/preview/examples.ts']);
       const output = prepare(join(root, 'web/dist'), host, mocks, source, { noStore });
+      // (the agents host serves the sagebrush-agent releases: every reviewed one stays there, scripts/preview/releases.mjs)
+      const releases = name === 'agents' ? agentsReleases(join(root, 'web/agents/release-sha256.json')) : undefined;
       // A single remote deadline covers listing, every PUT/DELETE, and body consumption.
       const remoteSignal = AbortSignal.timeout(20 * 60 * 1000);
       try {
-        const client = new R2(credentials(), name, remoteSignal);
-        const { uploaded, skipped } = await upload(client, name, output, remoteSignal);
+        const client = new R2(credentials(), name, remoteSignal, undefined, { keepsReleases: releases !== undefined });
+        const { uploaded, skipped } = await upload(client, name, output, remoteSignal, releases);
         remoteSignal.throwIfAborted();
         console.log(`Preview objects: ${uploaded} uploaded, ${skipped} unchanged`);
       } catch (error) {

@@ -1,0 +1,7 @@
+{
+ "engine/bigint/tests/ntt_layer_poll_gap.rs :: layer_poll_gap_at_two_to_the_19 :: let gap = hooks::max_gap_ns(); #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ }
+}

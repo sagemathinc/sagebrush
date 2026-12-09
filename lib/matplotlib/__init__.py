@@ -2,6 +2,11 @@
 renderer in _graphics.  Figures display inline in the notebook and save as
 SVG; see matplotlib.pyplot for what is supported."""
 
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 import re as _re
 
 __version__ = "3.10.0+sagebrush"
@@ -269,22 +274,112 @@ def _v_figsize(key, v):
         _bad(key, "Expected 2 values, not %r" % (v,))
 
 
+def _v_titleloc(key, v):
+    # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
+    # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
+    # ValidateInStrings, matplotlib License)
+    for loc in ("left", "center", "right"):
+        if v == loc:
+            return loc
+    _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
+
+
 class MatplotlibDeprecationWarning(DeprecationWarning):
     """matplotlib's warning for what it deprecated"""
 
 
+_FONTSIZES = ("xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "smaller", "larger")
+
+
+def _v_fontsize(key, v):
+    """A font size as matplotlib's validate_fontsize reads it: a name (any case: stored in lower case) or a
+    number (a float).  Ported from Matplotlib 3.11.1 (rcsetup.validate_fontsize), Matplotlib License
+    (PSF-based)."""
+    s = v.lower() if isinstance(v, str) else v
+    if s in _FONTSIZES:
+        return s
+    try:
+        # (as CPython's float(): a value's own __float__ first, a subclass of bytes too; then bytes-like values as
+        # their ASCII text, b'8' and memoryview(b'8') 8.0)
+        if isinstance(s, (bytes, bytearray, memoryview)) and not hasattr(type(s), "__float__"):
+            return float(bytes(s).decode("ascii"))
+        return float(s)
+    except ValueError:
+        _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
+
+
+_LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower right", "right", "center left",
+                     "center right", "lower center", "upper center", "center")
+
+
+# (ast.literal_eval of what a legend.loc string can be, which Sagebrush has no ast module for: a number (any base,
+# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not; anything else _NOT_LITERAL)
+_NOT_LITERAL = object()
+
+
+def _literal(text):
+    import re
+    num_int = r"[-+]?\s*(?:0[xX](?:_?[0-9a-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|[1-9](?:_?\d)*|0+(?:_?0)*)"
+    num_float = r"[-+]?\s*(?:(?:\d(?:_?\d)*)?\.\d(?:_?\d)*(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*\.(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*[eE][-+]?\d(?:_?\d)*)"
+
+    def atom(t):
+        t = t.strip()
+        if t in ("True", "False", "None"):
+            return {"True": True, "False": False, "None": None}[t]
+        if re.fullmatch(num_int, t):
+            return int(t.replace(" ", ""), 0)
+        if re.fullmatch(num_float, t):
+            return float(t.replace(" ", "").replace("_", ""))
+        return _NOT_LITERAL
+
+    t = text.strip()
+    paren = t.startswith("(") and t.endswith(")")
+    inner = t[1:-1] if paren else t
+    if paren and not inner.strip():
+        return ()
+    parts = inner.split(",")
+    if len(parts) == 1:
+        return atom(inner)
+    if not parts[-1].strip():
+        parts = parts[:-1]
+    items = [atom(x) for x in parts]
+    if any(x is _NOT_LITERAL for x in items) or not parts:
+        return _NOT_LITERAL
+    return tuple(items)
+
+
+def _v_legend_loc(key, v):
+    """rcParams' legend.loc as matplotlib's _validate_legend_loc: a location's name in any case (made lower case), a
+    code 0 to 10, a pair of numbers, or a string of a code or a pair; else ValueError, nothing set"""
+    from numbers import Real
+    if isinstance(v, str):
+        if v.lower() in _LEGEND_LOC_NAMES:
+            return v.lower()
+        # (any other string as matplotlib's ast.literal_eval reads it, kept as it is where that fails)
+        lit = _literal(v)
+        if lit is not _NOT_LITERAL:
+            v = lit
+    if isinstance(v, int) and 0 <= v <= 10:
+        return v
+    if isinstance(v, tuple) and len(v) == 2 and all(isinstance(e, Real) for e in v):
+        return v
+    raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
+
+
 _VALIDATE = {
+    "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,
     "ytick.color": _v_color, "grid.color": _v_color, "figure.facecolor": _v_color,
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
-    "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize,
+    "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
 }
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
-_DRAWN = frozenset(_VALIDATE) | {
+# (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi",
 }
@@ -374,4 +469,11 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
-    raise AttributeError("module 'matplotlib' has no attribute %r" % name)
+    msg = "module 'matplotlib' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__, "animation", "cm", "gridspec", "image", "legend", "patches", "pyplot", "text", "transforms", "style")
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

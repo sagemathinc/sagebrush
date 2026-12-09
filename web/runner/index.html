@@ -107,6 +107,31 @@ buffer staying here, and the page's answer is written to it.
       // live data (src/live-data.ts): open requests by key, {id: the run, buffer};
       // the page's answer is written once, to the one its key and run name,
       // and a request is over at its answer, its run's end or a Stop
+      // a notebook's file request onto a cocalc.ai project (web/file-relay.ts): the one open request, {id, buffer}; the
+      // worker asks one at a time.  The page's answer (its status and bytes) names the id: written once, to it, checked
+      // and bounded here; a newer request or a Stop cancels it (the worker raises KeyboardInterrupt). This frame
+      // relays; the page decides.
+      let fileReq = null, fileNext = 0;
+      const fileGive = (buffer, status, bytes) => {
+        const ctl = new Int32Array(buffer, 0, 4), enc = new TextEncoder();
+        if (Atomics.load(ctl, 0) !== 0) return;
+        if (!(bytes instanceof Uint8Array) || ![0, 1, 2].includes(status)) [status, bytes] = [2, enc.encode('{"code":"EIO","message":"unavailable"}')];
+        if (bytes.length > buffer.byteLength - 16) [status, bytes] = [2, enc.encode('{"code":"E2BIG","message":"the answer is larger than its request allowed"}')];
+        if (bytes.length > buffer.byteLength - 16) bytes = bytes.subarray(0, 0);
+        new Uint8Array(buffer, 16, bytes.length).set(bytes);
+        Atomics.store(ctl, 1, status);
+        Atomics.store(ctl, 2, bytes.length);
+        Atomics.store(ctl, 0, 1);
+        Atomics.notify(ctl, 0);
+      };
+      const fileCancel = () => {
+        if (!fileReq) return;
+        const ctl = new Int32Array(fileReq.buffer, 0, 4);
+        fileReq = null;
+        if (Atomics.load(ctl, 0) !== 0) return;
+        Atomics.store(ctl, 0, 2);
+        Atomics.notify(ctl, 0);
+      };
       const LIVE_BYTES = 8 + (8 << 20);
       const lives = new Map();
       const retireLive = (id) => {
@@ -144,6 +169,11 @@ buffer staying here, and the page's answer is written to it.
           askNo();
           if (typeof d.fsAsk.key === "string" && d.fsAsk.key.length <= 64) ask = { key: d.fsAsk.key, buffer: d.buffer };
           d = { ...d, buffer: null };
+        }
+        if (d && d.fileReq && d.buffer instanceof SharedArrayBuffer && d.buffer.byteLength >= 16) {
+          fileCancel();
+          fileReq = { id: ++fileNext, buffer: d.buffer };
+          d = { ...d, buffer: null, fileId: fileReq.id };
         }
         if (d && d.input && d.buffer instanceof SharedArrayBuffer && d.buffer.byteLength >= 8) {
           retire(d.id);
@@ -220,6 +250,14 @@ buffer staying here, and the page's answer is written to it.
               Atomics.store(writable, 0, d.epoch);
               giveInput(a.buffer, d.answer);
             } else giveInput(a.buffer, null);
+          }
+          return;
+        }
+        if (d && typeof d.fileAns === "number") {
+          if (fileReq && fileReq.id === d.fileAns) {
+            const r = fileReq;
+            fileReq = null;
+            fileGive(r.buffer, d.status, d.bytes);
           }
           return;
         }

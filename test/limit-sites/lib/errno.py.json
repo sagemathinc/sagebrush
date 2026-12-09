@@ -1,0 +1,12 @@
+{
+ "lib/errno.py ::  :: 82: 'ELIBMAX', #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "errno's name ELIBMAX (CPython's value, generated): a constant, not a cap"
+ },
+ "lib/errno.py ::  :: ELIBMAX = 82 #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "errno's name ELIBMAX (CPython's value, generated): a constant, not a cap"
+ }
+}

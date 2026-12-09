@@ -1,0 +1,7 @@
+{
+ "lib/_sbdata_live.py ::  :: ERRORS = (\"no_key\", \"not_in_catalog\", \"rate_limited\", \"unavailable\", \"timeout\", \"interrupted\", \"not_found\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
+ }
+}

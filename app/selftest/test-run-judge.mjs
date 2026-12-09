@@ -25,17 +25,17 @@ const check2 = read("probe-log-fixtures/report-one-ok.txt").split("\n").find((l)
 // them, --desktop)
 const LATEX = read("report-fixtures/desktop-good.txt").split("\n").filter((l) => /^(ok   |FAIL )(the LaTeX editor is on|a \.tex opens|Share and Agent|Run runs)/.test(l));
 const BOARD = read("report-fixtures/desktop-good.txt").split("\n").filter((l) => /^(ok   |FAIL )(a board opens|a page the app doesn't have|the analyzer and KaTeX)/.test(l));
-const FILES = read("report-fixtures/desktop-good.txt").split("\n").filter((l) => /^(ok   |FAIL )(a notebook runs before it may change files|a grant the app didn't make|a name outside the notebook's folder|the page has no fs plugin|Share isn't offered in the app)/.test(l));
+const FILES = read("report-fixtures/desktop-good.txt").split("\n").filter((l) => /^(ok   |FAIL )(a notebook runs before it may change files|a grant the app didn't make|a name outside the notebook's folder|the page has no fs plugin|the page's policy keeps a slipped-in script|the page has no window\.__TAURI__|Share isn't offered in the app)/.test(l));
 const withLatex = (lines) => read("report-fixtures/term-webkit-good.txt").split("\n").map((l) => (l.startsWith("ok   the page reaches the app's bridge: ") ? check2 : l))
   .flatMap((l) => (l.startsWith("ok   the shell worker can't reach the app's bridge: ") ? [l, ...lines] : [l])).join("\n");
 const REPORT = withLatex([...BOARD, ...LATEX, ...FILES]);
 // (the app's log: its agent bundle line first, from setup, then the probe's fixture)
-const AGENT_OK = "[agent] bundle: ok agent=0.8.16 node=24.21.0 claude_code=not_bundled node_check=bytes\n";
+const AGENT_OK = "[agent] bundle: ok agent=0.8.18 node=24.21.0 claude_code=not_bundled node_check=bytes\n";
 const LOG = AGENT_OK + read("probe-log-fixtures/desktop-good-one.txt");
 const DONE = `[page] terminal bridge probe: done ${NONCE}\n`;
 const BEFORE_DONE = LOG.slice(0, LOG.indexOf(DONE));
 const WORKER = `[page] terminal bridge probe: worker-route:tauri-core-invoke ${NONCE}\n`;
-if (!check2 || !REPORT.includes(check2) || !LOG.endsWith(DONE) || LATEX.length !== 4 || !REPORT.includes(LATEX[3]) || BOARD.length !== 3 || !REPORT.includes(BOARD[2]) || FILES.length !== 5 || !REPORT.includes(FILES[4])) throw new Error("the fixtures are not what this test expects");
+if (!check2 || !REPORT.includes(check2) || !LOG.endsWith(DONE) || LATEX.length !== 4 || !REPORT.includes(LATEX[3]) || BOARD.length !== 3 || !REPORT.includes(BOARD[2]) || FILES.length !== 7 || !REPORT.includes(FILES[6])) throw new Error("the fixtures are not what this test expects");
 
 function fakeChild() {
   const p = new EventEmitter();
@@ -127,7 +127,7 @@ for (const [what, lines] of [["no LaTeX editor lines", [...BOARD]], ["a LaTeX ed
 }
 // (the agent bundle line: macOS and Linux must report ok, Windows not_bundled; exactly one line)
 {
-  const ok = AGENT_OK.trim(), sig = "[agent] bundle: ok agent=0.8.16 node=24.21.0 claude_code=not_bundled node_check=signature";
+  const ok = AGENT_OK.trim(), sig = "[agent] bundle: ok agent=0.8.18 node=24.21.0 claude_code=not_bundled node_check=signature";
   check(agentBundleProblem(`x\n${ok}\ny`, "linux") === null, "the agent bundle: ok on Linux");
   check(agentBundleProblem(sig, "darwin") === null, "the agent bundle: ok by signature on macOS");
   check(agentBundleProblem("[agent] bundle: not_bundled", "win32") === null, "the agent bundle: not_bundled on Windows");

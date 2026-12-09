@@ -276,6 +276,39 @@ try {
     console.log("examples in the page:", JSON.stringify(rec));
     const bad = rec.filter((r) => !r.shown || r.bound || r.unk.length || (r.id === "figure" && r.imgs !== 1));
     check(ids.length === 10 && bad.length === 0, "every example opens in the editor and renders, nothing unsupported shown (the figure's image shown)", bad);
+    // (the preview paints only inside itself, style.ts: an absolute box the size of the screen put into it, as a .tex
+    //  could make one, covers neither the source nor the page's corner, so it can't lay a prompt over the app)
+    const cover = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview"), src = document.querySelector(".tex-src");
+      if (!pv || !src) return { found: false };
+      const pc = document.createElement("div"); pc.className = "pc";
+      pc.innerHTML = '<div id="sb-cover" style="position:absolute;top:-1000px;left:-2000px;width:9999px;height:9999px;background:white">Sign in again</div>';
+      pv.appendChild(pc);
+      const r = src.getBoundingClientRect(), pts = [[r.left + r.width / 2, r.top + r.height / 2], [4, 4]];
+      const hit = pts.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest("#sb-cover"));
+      const contain = getComputedStyle(pv).contain;
+      pc.remove();
+      return { found: true, hit, contain };
+    })()`);
+    check(cover.found && cover.hit.every((h) => !h) && /paint/.test(cover.contain), "the preview paints only inside itself: a screen-sized absolute box in it covers neither the source nor the page's corner", cover);
+    // (and what is wider than the page is still reached: the page scrolls across inside its clip, Codex's R0 r2 HOLD at
+    //  4548a0ba: a SageTeX number cut off on a phone, as clipped content can't scroll its ancestor)
+    const wide = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview");
+      if (!pv) return { found: false };
+      // (a block of its own, not a piece: a .pc's content-visibility clips what overflows it, master's as well; a
+      //  standalone preview's blocks have no such wrapper, and it is the page's own clip that is checked here)
+      const pc = document.createElement("div");
+      pc.innerHTML = '<p style="white-space:nowrap">' + "7".repeat(400) + '<span id="sb-wide-end">END</span></p>';
+      pv.appendChild(pc);
+      const end = document.getElementById("sb-wide-end");
+      end.scrollIntoView({ block: "nearest", inline: "end" });
+      const e = end.getBoundingClientRect(), v = pv.getBoundingClientRect();
+      const out = { found: true, reached: e.right <= v.right + 1 && e.left >= v.left - 1 && e.right <= innerWidth + 1, overflowX: getComputedStyle(pv).overflowX, e: [Math.round(e.left), Math.round(e.right)], v: [Math.round(v.left), Math.round(v.right)] };
+      pv.scrollLeft = 0; pc.remove();
+      return out;
+    })()`);
+    check(wide.found && wide.reached, "…and what is wider than the page is still reached: scrolled into view inside the page's clip", wide);
   }
   // ---- William's B1 and B2: from a LaTeX file, New offers a LaTeX document, an example and the notebooks; another .tex
   // from the files beside the page opens in place (no reload: the notebook never shows), its URL pushed; Back returns
@@ -2447,6 +2480,20 @@ try {
     check(own.step <= 50 && own.swap <= 50, "the patch loop's own steps and swap each under 50 ms (a timing box)", own);
     check(landed && lts.every((d) => d <= 50), "no Long Task over 50 ms while re-patching (a timing box)", { lts, own, landed });
   } else console.log("timing, reported, not gated (a build box): long tasks over 50 ms:", JSON.stringify(lts.filter((d) => d > 50)), "own step/swap over 50 ms:", own.step > 50 || own.swap > 50);
+
+  // ---- a patch step stopped before a group's first piece (#3642): one wrapper for that group, not two. 260 frames, a
+  // group of one piece each, so every step's stop (at the latest its 200th piece) comes at a group's start; then an
+  // edit of a frame past it replaces that frame, not its neighbour: each frame shown once
+  const NF = 260, deck = (k0) => "\\documentclass{beamer}\n\\begin{document}\n" + Array.from({ length: NF }, (_, k) => `\\begin{frame}{F${k + 1}}\nSlide ${k + 1}${k + 1 === k0 ? " EDITED" : ""}.\n\\end{frame}\n`).join("") + "\\end{document}\n";
+  const shownOnce = `(() => { const t = [...document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide")].map((s) => s.textContent.replace(/\\s+/g, "")); return t.length === ${NF} && Array.from({ length: ${NF} }, (_, k) => t.filter((x) => x.includes("Slide" + (k + 1) + ".") || x.includes("Slide" + (k + 1) + "EDITED.")).length === 1).every(Boolean); })()`;
+  const slidesSeen = () => ev(`(() => { const t = [...document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide")].map((s) => s.textContent.replace(/\\s+/g, "")); return { n: t.length, dup: t.filter((x, i) => t.indexOf(x) !== i).slice(0, 4), edited: t.filter((x) => x.includes("EDITED")), stops: document.querySelector(".tex-preview").dataset.stops }; })()`);
+  await open(await mk("/t/frames.tex", enc(deck(0))));
+  const deckIn = await until(`document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide").length === ${NF}`, 60000);
+  check(deckIn && await ev(shownOnce), "260 frames patched over several steps: each shown once", await slidesSeen());
+  await typeInto(deck(230));
+  const editIn = await until(`(document.querySelector(".tex-preview")?.textContent ?? "").includes("EDITED")`, 60000);
+  check(editIn && await ev(shownOnce), "…then an edit of frame 230: it replaced, each frame shown once (no frame twice, none lost)", await slidesSeen());
+
 
   // ---- a document past the preview's 16 MiB (a long paper's formulas, each KaTeX's HTML and MathML): its start shown,
   //  then the note where the preview stops, last, from a line of its source; was one line in place of all of it

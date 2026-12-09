@@ -1,4 +1,4 @@
-// SyncDoc: one notebook's, board's or chat's patch log (design/sync-server.md
+// SyncDoc: one notebook's, board's or chat's patch log (web/cloud/design/sync-server.md
 // §4).  Named idFromName("doc:" + owner_hash + ":" + doc), so two accounts
 // never name the same object.  Reached only from its owner's account object
 // (account.ts), which authenticates, pins blobs and admits grants' writes;
@@ -135,7 +135,7 @@ const live = (ws: WebSocket): boolean => {
   } catch {}
   return false;
 };
-/** A patch's pin reference (design/sync-server.md §4.3). */
+/** A patch's pin reference (web/cloud/design/sync-server.md §4.3). */
 export const patchRef = (e: Env) => `patch:${clientOf(e.id)}:${e.cseq}:${e.id}`;
 type SqlStorageValue = ArrayBuffer | string | number | null;
 

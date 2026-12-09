@@ -2,7 +2,8 @@
 // Optional packages (optional/<name>/; plan-modular-packages-r4): check them,
 // lint them against the Core API contract, and build package sets.  None of
 // this is part of the core's build: optional/ is outside the build id, the
-// worker's manifest and the CLI bundle, and its CI tier is optional.yml.
+// worker's manifest and the CLI bundle. optional.yml checks package changes,
+// and the Node conformance suite also checks pandas against core changes.
 //
 //   node scripts/optional-packages.mjs check [NAME...]
 //       each package's sagebrush.json, its pins, and the contract lint (§5)
@@ -17,12 +18,13 @@
 // parser (src/parse.ts), and checks every reference against
 // core-api-surface.json (scripts/core-api-surface.mjs).
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { expectedPass } from "./numeric-corpus.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -77,7 +79,7 @@ export function readOptional(rootDir = root, names = null) {
       out.push(readJsPackage(rootDir, dir, at, m, bad));
       continue;
     }
-    const known = new Set(["name", "version", "kind", "sagebrush", "modes", "python", "requires", "private_prefix", "provides", "distribution", "oracle", "files"]);
+    const known = new Set(["name", "version", "kind", "sagebrush", "modes", "python", "requires", "optional_requires", "private_prefix", "provides", "distribution", "oracle", "files"]);
     for (const k of Object.keys(m)) if (!known.has(k)) bad(`unknown field ${k}`);
     if (m.name !== `@sagebrush/${dir}`) bad(`name must be @sagebrush/${dir}`);
     if (typeof m.version !== "string" || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(m.version)) bad("version must be MAJOR.MINOR.PATCH");
@@ -88,6 +90,16 @@ export function readOptional(rootDir = root, names = null) {
     if (!py || !safePath(py.root)) bad("python.root must be a directory inside the package");
     if (!Array.isArray(py.modules) || !py.modules.length || !py.modules.every((x) => typeof x === "string" && x.split(".").every((s) => IDENT.test(s)))) bad("python.modules must be module names");
     if (!Array.isArray(m.requires) || !m.requires.every((r) => typeof r === "string" && /^@sagebrush\/[a-z0-9][a-z0-9-]*@\d+\.\d+\.\d+$/.test(r))) bad("requires lists exact package ids");
+    // (packages it imports only on some calls, as scikit-learn imports pandas: used as a required package's public
+    // names, but not in the set's requires, so they are fetched when imported, not with the package)
+    if (m.optional_requires !== undefined) {
+      if (!Array.isArray(m.optional_requires) || !m.optional_requires.every((r) => typeof r === "string" && /^@sagebrush\/[a-z0-9][a-z0-9-]*@\d+\.\d+\.\d+$/.test(r))) bad("optional_requires lists exact package ids");
+      if (new Set(m.optional_requires).size !== m.optional_requires.length) bad("optional_requires lists a package twice");
+      for (const r of m.optional_requires) {
+        if (m.requires.includes(r)) bad(`${r} is in both requires and optional_requires`);
+        if (r.slice(0, r.lastIndexOf("@")) === m.name) bad("optional_requires names the package itself");
+      }
+    }
     if (typeof m.private_prefix !== "string" || !/^_[a-z][a-z0-9]*_$/.test(m.private_prefix)) bad('private_prefix must look like "_name_"');
     if (m.provides !== undefined && (typeof m.provides !== "object" || Array.isArray(m.provides))) bad("provides must be {class: {method: [argument]}}");
     // (the distribution the package stands for, as PyPI names it: importlib.metadata.version(name) answers its version)
@@ -256,14 +268,16 @@ export function lintPackage(pkg, api, others = []) {
   const ownTop = new Set([...own].map((m) => m.split(".")[0]));
   // (the modules of the packages it requires, as their manifests list them)
   const required = new Set();
-  for (const r of pkg.manifest.requires ?? []) {
+  // (and of those it imports only on some calls, optional_requires: the same rules)
+  const deps = (pkg.manifest.requires ?? []).concat(pkg.manifest.optional_requires ?? []);
+  for (const r of deps) {
     const dep = others.find((o) => o.id === r && o.kind !== "js");
     if (dep) for (const m of dep.manifest.python.modules) required.add(m);
   }
   const requiredModule = (name) => required.has(name);
   // (the modules of every other package read with it: one it doesn't require is never its to import, declared or not)
   const foreign = new Set();
-  for (const o of others) if (o.kind !== "js" && o.id !== pkg.id && !(pkg.manifest.requires ?? []).includes(o.id)) for (const m of o.manifest.python.modules) foreign.add(m);
+  for (const o of others) if (o.kind !== "js" && o.id !== pkg.id && !deps.includes(o.id)) for (const m of o.manifest.python.modules) foreign.add(m);
   const foreignModule = (name) => foreign.has(name) && !own.has(name);
   const prefix = pkg.manifest.private_prefix;
   const coreModule = (name) => Object.hasOwn(api.modules, name);
@@ -609,6 +623,16 @@ export async function buildSet(pkgs, api, outDir, { pre = null, costs = null } =
   const ix = { format: "sagebrush-pkgset", v: pkgs.some((p) => p.kind === "js") ? 2 : 1, core_api: api.api, packages: {} };
   const meta = {};
   const jsChunks = new Map();
+  // (a package's optional_requires are linted as its requires are, whether or not this set holds them: read from
+  // optional/ when it doesn't)
+  const lintWith = [...pkgs];
+  for (const p of pkgs) {
+    for (const r of p.manifest?.optional_requires ?? []) {
+      if (lintWith.some((o) => o.id === r)) continue;
+      const dir = r.slice("@sagebrush/".length, r.lastIndexOf("@"));
+      if (existsSync(join(root, "optional", dir, "sagebrush.json"))) lintWith.push(...readOptional(root, [dir]).filter((o) => o.id === r));
+    }
+  }
   for (const p of pkgs) {
     if (p.kind === "js") {
       const m = await buildJsModule(p);
@@ -617,7 +641,7 @@ export async function buildSet(pkgs, api, outDir, { pre = null, costs = null } =
       ix.packages[p.id] = { dir: p.dir, js: { ...ref, host_req: m.host_req } };
       continue;
     }
-    const lint = lintPackage(p, api, pkgs);
+    const lint = lintPackage(p, api, lintWith);
     if (lint.findings.length) throw new Error(`${p.id}: the contract lint failed:\n` + lint.findings.map((f) => `  ${f.file}:${f.line} ${f.message}`).join("\n"));
     const files = {};
     for (const [f, text] of Object.entries(p.files)) files[f] = sha256(Buffer.from(text, "utf8"));
@@ -671,6 +695,35 @@ function recordPre(outDir, S, pkgs) {
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+// Each program gets timeoutMs (120 s by default; the slowest, test_budget_map.py,
+// takes about 12 s on an idle 4-vCPU machine). One that runs past it is killed
+// and counted as failing, so the ratchet names it instead of the run stopping.
+// (SIGKILL: spawnSync waits for the child to exit, so a SIGTERM the program
+// ignored would hang the run with no name)
+// (write: --write-expected; a pinned program that now fails or timed out keeps its pin and the write is refused,
+// unless allowDrop, --allow-drop)
+function testPandas(dir, cli, set, write, timeoutMs = 120_000, allowDrop = false) {
+  const rows = {};
+  for (const name of readdirSync(dir).filter(f => /^test_.*\.py$/.test(f)).sort()) {
+    const limits = name.replace(/\.py$/, ".limits.json");
+    const want = readFileSync(join(dir, name.replace(/\.py$/, ".out")), "utf8");
+    const run = spawnSync(process.execPath, [cli, ...(existsSync(join(dir, limits)) ? ["--limits", limits] : []),
+      "--pkgset", set, name], { cwd: dir, encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL" });
+    if (run.error?.code === "ETIMEDOUT") {
+      rows[name] = false;
+      console.log(`${name}: TIMEOUT (killed after ${timeoutMs / 1000} s)`);
+      continue;
+    }
+    if (run.error) throw new Error(`${name}: ${run.error.message}`);
+    if (run.signal) throw new Error(`${name}: Sagebrush killed by ${run.signal}`);
+    const pass = run.status === 0 && run.stdout === want;
+    rows[name] = pass;
+    if (!pass) console.log(`${name}: DIFF (exit ${run.status})\n--- expected\n${want}--- got\n${run.stdout}${run.stderr}`);
+  }
+  const update = 'node scripts/optional-packages.mjs test --pkgset "$PKGSET" --write-expected pandas';
+  console.log(`pandas: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, undefined, allowDrop)}`);
 }
 
 export function loadApi(rootDir = root) {
@@ -730,12 +783,29 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // test_<name>.limits.json, when present, is that test's --limits file
       const set = opt("--pkgset");
       if (!set) throw new Error("test needs --pkgset DIR/pkgset/<S>.json");
-      const cli = join(root, "build", "cli", "pyjs.cjs");
+      const cli = resolve(opt("--cli") ?? join(root, "build", "cli", "pyjs.cjs"));
+      const write = flag("--write-expected");
+      const allowDrop = flag("--allow-drop");
+      // (--timeout SECONDS: each pandas program's, 120 by default)
+      const timeout = opt("--timeout");
+      if (timeout !== null && !(Number(timeout) > 0)) throw new Error("--timeout needs a positive number of seconds");
+      // (checked once every option is taken out of rest, so that options come in any order)
+      if (write && (rest.length !== 1 || rest[0] !== "pandas")) throw new Error("--write-expected requires pandas");
+      if (allowDrop && !write) throw new Error("--allow-drop needs --write-expected");
       let bad = 0;
       for (const p of readOptional(root, rest)) {
         // (a js package's tests run in a browser: web/shell/test-shell.mjs)
         if (p.kind === "js") continue;
         const tdir = join(root, "optional", p.dir, "tests");
+        if (p.dir === "pandas") {
+          try {
+            testPandas(tdir, cli, set, write, timeout === null ? undefined : Number(timeout) * 1000, allowDrop);
+          } catch (e) {
+            console.error(e.message);
+            bad++;
+          }
+          continue;
+        }
         if (!existsSync(tdir)) continue;
         const known = existsSync(join(root, "optional", p.dir, "known.json")) ? JSON.parse(readFileSync(join(root, "optional", p.dir, "known.json"), "utf8")).tests ?? [] : [];
         for (const t of readdirSync(tdir).filter((f) => /^test_.*\.py$/.test(f)).sort()) {
@@ -764,7 +834,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
       process.exit(bad ? 1 : 0);
     } else {
-      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [NAME...]");
+      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected [--allow-drop]] [--timeout SECONDS] [NAME...]");
       process.exit(2);
     }
   } catch (e) {

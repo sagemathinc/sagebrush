@@ -1,0 +1,157 @@
+// A .bib read as BibTeX reads it, and the cited entries written as BibTeX's plain style writes them: the thebibliography
+// a .bbl would hold, for a document whose \bibliography names .bib files when no .bbl is beside the .tex (BibTeX not
+// run). inputs.ts gives it to the engine as that .bbl, so \cite's numbers and natbib's options apply as for one BibTeX
+// made. A chunk of its own (sagebrush-latex-bib.js), the worker's, fetched when a document has a .bib read; the CLI's
+// bundled. Plain's style only (sorted by author, year and title; numbered labels); fields it has no place for are left
+// out, but a doi, an eprint and a url are shown, simply. Pure: test-latex-units.mjs checks it.
+
+import { PLAIN_MACROS, nameParts, plainBbl, titleCase } from "./bib-plain";
+type Entry = import("./bib-plain").Entry;
+export type Bib = { entries: Map<string, Entry>; strings: Map<string, string> };
+
+export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS) });
+
+/** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
+ * order; an entry whose key is already there is left out, as BibTeX keeps the first). Text outside an entry is a
+ * comment, as in BibTeX; an entry that doesn't parse ends at the next "@". */
+export function parseBib(text: string, bib: Bib = newBib()): Bib {
+  const n = text.length;
+  let i = 0;
+  const ws = () => { while (i < n && /\s/.test(text[i])) i++; };
+  const ident = (): string | null => { const re = /[^\s"#%'(),={}]+/y; re.lastIndex = i; const m = re.exec(text); if (!m) return null; i = re.lastIndex; return m[0]; };
+  // (an unclosed value ends at a line that starts an entry, "@" and a letter: the entries after it are read)
+  const nextEntry = (j: number) => { const re = /\n[ \t]*@[A-Za-z]/y; re.lastIndex = j; return re.test(text); };
+  // (the index of the "}" closing the "{" at `at`, or where an unclosed one ends)
+  // (as BibTeX: an "@" inside braces is text; only a group that never closes ends at the next line starting an entry)
+  // (each "{"'s "}" found once for the whole text, so many unclosed groups cost one pass, not one each)
+  let match: Int32Array | null = null;
+  const balanced = (at: number) => {
+    if (!match) { match = new Int32Array(n).fill(-1); const st: number[] = []; for (let j = 0; j < n; j++) { if (text[j] === "{") st.push(j); else if (text[j] === "}" && st.length) match[st.pop()!] = j; } }
+    if (match[at] >= 0) return match[at];
+    const re = /\n[ \t]*@[A-Za-z]/g; re.lastIndex = at; const m = re.exec(text);
+    return m ? m.index : n;
+  };
+  const value = (): string => {
+    let out = "";
+    for (;;) {
+      ws();
+      const c = text[i];
+      if (c === "{") { const e = balanced(i); out += text.slice(i + 1, e); i = e + 1; }
+      else if (c === '"') { let d = 0, j = i + 1; for (; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; else if (text[j] === '"' && d <= 0) break; else if (nextEntry(j)) break; } out += text.slice(i + 1, j); i = j + 1; }
+      else if (c !== undefined && /[0-9]/.test(c)) { const re = /[0-9]+/y; re.lastIndex = i; out += re.exec(text)![0]; i = re.lastIndex; }
+      else { const id = ident(); if (id === null) break; out += bib.strings.get(id.toLowerCase()) ?? ""; }
+      ws();
+      if (text[i] === "#") { i++; continue; }
+      break;
+    }
+    return out.replace(/\s+/g, " ").trim();
+  };
+  while (i < n) {
+    const at = text.indexOf("@", i);
+    if (at < 0) break;
+    i = at + 1;
+    ws();
+    const type = ident()?.toLowerCase();
+    if (!type || type === "comment") continue;
+    ws();
+    const open = text[i];
+    if (open !== "{" && open !== "(") continue;
+    const close = open === "{" ? "}" : ")";
+    i++;
+    if (type === "preamble") { value(); ws(); if (text[i] === close) i++; continue; }
+    if (type === "string") {
+      ws(); const name = ident(); ws();
+      if (!name || text[i] !== "=") continue;
+      i++;
+      bib.strings.set(name.toLowerCase(), value());
+      ws(); if (text[i] === close) i++;
+      continue;
+    }
+    ws();
+    const kre = /[^,\s{}()]+/y; kre.lastIndex = i;
+    const km = kre.exec(text);
+    if (!km) continue;
+    i = kre.lastIndex;
+    const fields = new Map<string, string>();
+    for (;;) {
+      ws();
+      if (text[i] === ",") { i++; ws(); }
+      if (i >= n || text[i] === close) { i++; break; }
+      if (text[i] === "@") break;
+      const name = ident();
+      ws();
+      if (!name || text[i] !== "=") break;
+      i++;
+      fields.set(name.toLowerCase(), value());
+    }
+    const lk = km[0].toLowerCase();
+    if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key: km[0], fields });
+  }
+  return bib;
+}
+
+// (names, title case, sorting and the plain style's text: bib-plain.ts; nameParts and titleCase re-exported for tests)
+export { nameParts, titleCase };
+
+/** Strip TeX comments: "%" to the line's end, not "\%". */
+const uncomment = (s: string) => s.replace(/(^|[^\\])%.*$/gm, "$1");
+/** The keys a document cites (\cite, \citep, \nocite, ... in its own and its included texts), in order, and whether it
+ * has \nocite{*}. */
+export function citedKeys(texts: string[]): Cited {
+  const keys: string[] = []; let all = false, allAt: number | undefined;
+  for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no)?cite[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
+    for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
+  return allAt !== undefined ? { all, keys, allAt } : { all, keys };
+}
+/** The .bib names a document's \bibliography gives (".bib" added where it isn't written), in order. */
+export function bibNames(texts: string[]): string[] {
+  const out: string[] = [];
+  for (const t of texts) for (const m of uncomment(t).matchAll(/\\bibliography\s*\{([^}]*)\}/g))
+    for (const x of m[1].split(",").map((s) => s.trim()).filter(Boolean)) { const nm = /\.bib$/i.test(x) ? x : x + ".bib"; if (!out.includes(nm)) out.push(nm); }
+  return out;
+}
+
+/** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited: the entries BibTeX
+ * puts in the reference list, in the order it reads them, written by the plain style (bib-plain.ts). */
+export function bibToBbl(bibs: string[], cited: Cited): string {
+  const bib = newBib();
+  for (const b of bibs) parseBib(b, bib);
+  const asCited = new Map<string, string>();
+  for (const k of cited.keys) if (!asCited.has(k.toLowerCase())) asCited.set(k.toLowerCase(), k);
+  // (\nocite{*}: the entries cited before it, in the .aux's order, then all the .bib's in its order, each where it
+  //  first comes, as BibTeX reads them; entries that sort the same keep that order)
+  const inBib = (ks: string[]) => [...new Set(ks.map((k) => k.toLowerCase()))].filter((k) => bib.entries.has(k));
+  const chosen = cited.all ? [...new Set([...inBib(cited.keys.slice(0, cited.allAt ?? cited.keys.length)), ...bib.entries.keys()])] : inBib(cited.keys);
+  // (btxdoc §2.1 item 3: an entry cross-referenced by two or more of the entries cited is put in the reference list
+  //  too; how the entries then read is bib-plain.ts's)
+  const listed = new Set(chosen);
+  const position = new Map([...bib.entries.keys()].map((k, i) => [k, i]));
+  const refs = new Map<string, { count: number; firstChild: number }>();
+  const entries = chosen.map((lk) => {
+    const entry = bib.entries.get(lk)!;
+    const p = entry.fields.get("crossref")?.toLowerCase();
+    if (!p || listed.has(p)) return entry;
+    // SPEC.md §3.2: an unlisted parent is found only after a child refers to it.
+    const child = position.get(lk)!;
+    if ((position.get(p) ?? -1) <= child) return entry;
+    const previous = refs.get(p);
+    refs.set(p, { count: (previous?.count ?? 0) + 1, firstChild: Math.min(child, previous?.firstChild ?? child) });
+    return entry;
+  });
+  // When two automatically added parents sort alike, the first reference in database order wins.
+  const parents = [...refs].filter(([, ref]) => ref.count >= 2);
+  parents.sort(([, a], [, b]) => a.firstChild - b.firstChild);
+  for (const [p] of parents) entries.push(bib.entries.get(p)!);
+  return plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key);
+}
+
+/** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
+ * `read` (undefined for one not read): null if none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
+// (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
+export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
+/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
+export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
+  const bibs = bibNames(texts).map(read).filter((t): t is string => typeof t === "string");
+  const c = cited ?? citedKeys(texts);
+  return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
+}

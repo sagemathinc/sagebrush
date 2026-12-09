@@ -1,0 +1,54 @@
+16.0.0
+'Lu'
+'Na'
+'Lo'
+'W'
+'Nd'
+'N'
+'Cn'
+'N'
+'Cn'
+'N'
+'Mn'
+'A'
+'Po'
+'A'
+'Lu'
+'F'
+'Cs'
+'N'
+'So'
+'W'
+TypeError: category(): argument must be a unicode character, not a string of length 0
+TypeError: east_asian_width(): argument must be a unicode character, not a string of length 0
+TypeError: category(): argument must be a unicode character, not a string of length 2
+TypeError: east_asian_width(): argument must be a unicode character, not a string of length 2
+TypeError: category() argument must be a unicode character, not None
+TypeError: east_asian_width() argument must be a unicode character, not None
+'\xe9'
+'e\u0301'
+'1'
+'ffi'
+'a\u0300\u0315'
+'\u0300\u0315'
+'A\u030b\u030a'
+'\xc5\u0327'
+'\u0915\u093c'
+'\uac01'
+'\u1100\u1161\u11a8'
+'\U00016121'
+'\U0001611e\U0001611e'
+'\U00011b60\u0327\u0300'
+'\ud800e\u0301'
+'\u0315 \u0300'
+'\u0b4b'
+'x\u0b4by'
+'\uac01'
+'ffiff\xed'
+'d\u0323\u0307e\u0323\u0301'
+'\uac00\uac01'
+''
+ValueError: invalid normalization form
+ValueError: invalid normalization form
+TypeError: normalize() argument 1 must be str, not bool
+TypeError: normalize() argument 2 must be str, not int

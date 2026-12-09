@@ -1,0 +1,102 @@
+{
+ "engine/bigint/src/hgcd.rs :: common_factor_fuzz_against_euclid :: for e in [1u64, 12345, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: perturbations of a common-factor pair for the product check; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: gcd_from :: const XGCD_TAIL_MAX_BITS: usize = 1 << 20; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "where the half-gcd extended gcd hands over to dashu's (an algorithm choice from the operands' size, measured); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: proportional_decides_the_products_exactly :: assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(true), \"streamed, shifts {sp} {sq} {sg}\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the column sums run to the end (no prefix limit); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: proportional_decides_the_products_exactly :: assert_eq!(stream_eq(a.as_words(), q.as_words(), b.as_words(), p.as_words(), usize::MAX), Some(want), \"{what}: streamed\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the column sums run to the end (no prefix limit); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: stream_eq :: fn stream_eq<W: Copy + Into<u64>>(x: &[W], q: &[W], y: &[W], p: &[W], limit: usize) -> Option<bool> { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "how many columns of a multiword check are streamed before the products decide (an algorithm choice); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: stream_eq :: if k - s == limit { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "stops streaming a multiword check after the prefix, handing over to the exact products (an algorithm choice); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: stream_eq :: let mask = if bw == 64 { u64::MAX as u128 } else { (1u128 << bw) - 1 }; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "a word mask for the column sums (u64::MAX); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: XGCD_TAIL_USED.with(|c| c.set(Some(threshold))); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test-only record of the hand-over size xgcd passes; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "the half-gcd's crossover to dashu's extended gcd (an algorithm choice from the operands' size); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: if bits(b) >= threshold.max(CF_MIN_BITS) && bits(a) - bits(b) <= 64 { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "whether the common-factor shortcut is tried (an algorithm choice from the operands' sizes); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: if y.is_zero() || bits(&y) < threshold { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "the half-gcd's crossover to dashu's extended gcd (an algorithm choice from the operands' size); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: if y.is_zero() || bits(&y) < threshold { #1": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "the half-gcd's crossover to dashu's extended gcd (an algorithm choice from the operands' size); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_from :: let (g, y, x) = xgcd_from(b, a, threshold); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "the half-gcd's crossover to dashu's extended gcd (an algorithm choice from the operands' size); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_gives_dashus_cofactors :: assert_eq!((g.clone(), x.clone(), y.clone()), want, \"bits {} {}, threshold {threshold}\", a.bit_len(), b.bit_len()); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_gives_dashus_cofactors :: for threshold in [130usize, 200, 700] { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_gives_dashus_cofactors :: let (g, x, y) = xgcd_from(a, b, threshold); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_hands_over_at_half_the_size_up_to_2_20 :: assert_eq!(xgcd_tail(&p(1 << 26), &p(1 << 26)), XGCD_TAIL_MAX_BITS); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd's hand-over size; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_tail :: XGCD_TAIL_MAX_BITS.min(bits(a).min(bits(b)) / 2).max(1) #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "where the half-gcd extended gcd hands over to dashu's (an algorithm choice from the operands' size, measured); refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_tie_and_large_common_factor :: assert_eq!(xgcd_from(&a, &b, threshold), (g.clone(), IBig::ONE, IBig::from(-2)), \"bits {bits}, threshold {threshold}\"); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ },
+ "engine/bigint/src/hgcd.rs :: xgcd_tie_and_large_common_factor :: for threshold in [130usize, 1000] { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "test code: the half-gcd extended gcd at small thresholds; refuses nothing"
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "src/live-data-node.ts ::  :: import { checkAnswer, checkParams, datasetText, seabornDatasetUrl, waitForAnswer, writeAnswer, LIVE_DEADLINE_MS, LIVE_MAX_BYTES, SEABORN_MAX_BYTES, type LiveAnswer, type LiveOp, type LiveParams } from \"./live-data\"; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched words (LIVE_MAX_BYTES, SEABORN_MAX_BYTES) in an import: a line that bounds nothing itself"
+ },
+ "src/live-data-node.ts :: fetchWith :: const buffer = new SharedArrayBuffer(8 + LIVE_MAX_BYTES); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "seaborn.dataset's bounds (the 4 MB file, the bridge's 8 MB answer buffer its JSON must fit, the deadline): an oversized or late answer becomes the 'unavailable' or 'timeout' error; a protocol bound, not a cap on the user's computation"
+ },
+ "src/live-data-node.ts :: liveFetchWorker :: if (n > SEABORN_MAX_BYTES) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "seaborn.dataset's bounds (the 4 MB file, the bridge's 8 MB answer buffer its JSON must fit, the deadline): an oversized or late answer becomes the 'unavailable' or 'timeout' error; a protocol bound, not a cap on the user's computation"
+ }
+}

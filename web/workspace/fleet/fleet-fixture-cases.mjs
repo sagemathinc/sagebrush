@@ -125,6 +125,164 @@ export async function checkFixtures(core, F) {
     const got = await result(() => { first = core.checkTransferForHost(c.pair, hostOf(c.host)).first; });
     check("transfer_hosts", c.name, got === "ok" ? `ok first=${first}` : got, c.expect === "ok" ? `ok first=${c.first}` : c.expect);
   }
+
+  // bound browser-session records (device-binding-and-browser-channel-d1.md §2): each through openByBound against the
+  // chain state its case names (the bind chain rules themselves are chain cases above)
+  const W = F.bindings;
+  if (W) {
+    const bc = {};
+    for (const [k, v] of Object.entries(W.chains)) bc[k] = await core.replayChain(v.map(enc), ctx);
+    for (const c of W.records) {
+      const got = await result(() => core.openByBound(enc(c.bytes), { ...ctx, chain: bc[c.chain ?? "bound"], now: F.now_ms }, c.type ?? "sb.browser-session.v1", c.schema ?? "browser-session"));
+      check("bound_records", c.name, got, c.expect);
+    }
+    // browser-session records by device or binding: the result's mode, scope and session key when ok
+    for (const c of F.browser_sessions ?? []) {
+      let o = null;
+      const got = await result(async () => { o = await core.openBrowserSession(enc(c.bytes), c.suite ?? "aesgcm", { ...ctx, chain: bc.bound, now: F.now_ms }); });
+      check("browser_sessions", c.name, got === "ok" ? `ok ${o.mode} ${o.scope} ${o.key}` : got, c.expect === "ok" ? `ok ${c.opened}` : c.expect);
+    }
+  }
+  // a host's candidate list (fleet reachability r2 §4): each case opened as its ctx says, then the dialers' views
+  const C = F.host_candidates;
+  if (C) {
+    const hex = (h) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+    const cc = await core.replayChain(C.chain.map(enc), ctx);
+    const ccert = await core.verifyHostCert(enc(C.host_cert), { ...ctx, chain: cc });
+    const keys = {};
+    for (const [name, p] of Object.entries(C.peers)) keys[name] = await core.deriveKeyPair(hex(p.enc_ikm));
+    const selfOf = (s) => (s === null ? undefined : s === "p2-as-p1" ? { host: C.peers.p1.host, encKey: keys.p2 } : { host: C.peers[s].host, encKey: keys[s] });
+    const addrs = (l) => l.map((c) => c.addr).join(" ");
+    for (const c of C.cases) {
+      let r = null;
+      const x = c.ctx;
+      const got = await result(async () => {
+        r = await core.openHostCandidates(enc(c.bytes), {
+          ...ctx, cert: ccert, hostRevoked: () => x.revoked === true, now: F.now_ms, self: selfOf(x.self),
+          current: x.current ? { rev: x.current.rev, bytes: enc(x.current.bytes) } : null,
+        });
+      });
+      check("host_candidates", c.name, got, c.expect);
+      if (c.browser) check("host_candidates", `${c.name}: its browser entries`, r && addrs(r.browser), c.browser.join(" "));
+      if (c.host) check("host_candidates", `${c.name}: its host entries`, r && addrs(r.host), c.host.join(" "));
+    }
+    for (const c of C.usable) {
+      let out = null;
+      const got = await result(() => { out = core.usableCandidates(c.list, c.opts); });
+      check("usable_candidates", c.name, got === "ok" ? addrs(out) : got, Array.isArray(c.expect) ? c.expect.join(" ") : c.expect);
+    }
+    for (const c of C.dial ?? []) {
+      let ok = null;
+      const got = await result(() => { ok = core.dialAllowed(c.candidate, core.parseIp(c.ip), c.opts); });
+      check("dial_allowed", c.name, got === "ok" ? `ok ${ok}` : got, c.expect === "ok" ? `ok ${c.allowed}` : c.expect);
+    }
+    check("host_candidates", "the fleet listener's port", core.FLEET_LISTEN_PORT, C.listen_port);
+  }
+  // an agent's message to an agent on another host: the sending host's signature, then the receiving host's checks
+  const M = F.host_messages;
+  if (M) {
+    const mc = await core.replayChain(M.chain.map(enc), ctx);
+    const mcert = await core.verifyHostCert(enc(M.host_cert), { ...ctx, chain: mc });
+    // (the pair rule itself, over well-formed and malformed network definitions)
+    for (const c of M.pairs ?? []) check("network_pairs", c.name, core.pairAllowed(c.tag, c.from, c.to, c.grants), c.allowed);
+    for (const c of M.cases) {
+      const x = c.ctx;
+      let out = null;
+      const got = await result(async () => {
+        const { body } = await core.verifyHostMessage(enc(c.bytes), { ...ctx, cert: mcert, hostRevoked: () => x.revoked === true });
+        out = core.checkAgentMessage(body, {
+          host: x.host ?? M.host, channel: x.channel ?? M.channel, chain: mc, senderGrant: M.grants[x.sender ?? "sender"], recipientGrant: M.grants[x.recipient ?? "recipient"],
+          now: F.now_ms, seen: (from, id) => (x.seen ?? []).includes(id) && from === (x.seen_host ?? body.from_host), sentInWindow: () => x.sent ?? 0, active: () => x.active ?? true,
+        });
+      });
+      const shown = got !== "ok" ? got : out.deliver ? "deliver" : ["fetch", ...(out.fetch.chain ? ["chain"] : []), ...(out.fetch.grant ? ["grant"] : [])].join(" ");
+      check("host_messages", c.name, shown, c.expect === "ok" ? c.outcome : c.expect);
+    }
+  }
+  // the Worker's freshness receipt, then the host's freshness timer (each sequence one row: every step's outputs)
+  const FH = F.fleet_heads;
+  if (FH) {
+    const fc = await core.replayChain(FH.chain.map(enc), ctx);
+    for (const c of FH.cases) {
+      const x = c.ctx;
+      let out = null;
+      const got = await result(async () => {
+        out = await core.verifyFleetHead(enc(c.bytes), {
+          ...ctx, chain: fc, host: FH.host, nonce: x.nonce ?? FH.nonce, nonceSeen: (n) => (x.seen ?? []).includes(n), now: FH.now_ms, known: x.known ?? FH.known,
+        });
+      });
+      check("fleet_heads", c.name, got === "ok" ? out.status : got, c.expect === "ok" ? c.status : c.expect);
+    }
+    const shownStep = (o, e) => [o.admit, o.live, ...("fetch" in e ? [o.fetch] : []), ...("pins" in e ? [core.canonText(o.state.pins)] : [])].join(" ");
+    const wantStep = (e) => [e.admit, e.live, ...("fetch" in e ? [e.fetch] : []), ...("pins" in e ? [core.canonText(e.pins)] : [])].join(" ");
+    for (const c of FH.freshness) {
+      let st = core.freshInit(FH.known);
+      const got = [], want = [];
+      for (const s of c.steps) {
+        const o = core.freshness(st, s.event, s.mono);
+        got.push(shownStep(o, s.expect));
+        want.push(wantStep(s.expect));
+        st = o.state;
+      }
+      check("freshness", c.name, got.join(" | "), want.join(" | "));
+    }
+    // the second phase of an ahead receipt: verified at the honest pin, finalized against a fetched chain, then the timer
+    if (FH.finalize) {
+      const fetched = {};
+      for (const [k, v] of Object.entries(FH.finalize.chains)) fetched[k] = await core.replayChain(v.map(enc), ctx);
+      const grant = { gen: FH.known.grant_gen, digest: FH.known.grant_digest };
+      for (const c of FH.finalize.cases) {
+        let st = core.freshness(core.freshInit(FH.known), { kind: "poll-sent", nonce: FH.nonce }, 0).state;
+        let token = null;
+        const first = await result(async () => {
+          const r = await core.verifyFleetHead(enc(c.bytes), { ...ctx, chain: fc, host: FH.host, nonce: FH.nonce, nonceSeen: () => false, now: FH.now_ms, known: FH.known });
+          if (r.status !== "ahead") throw new Error("not ahead at the pin");
+        });
+        const got = await result(async () => {
+          token = await core.finalizeFleetHead(enc(c.bytes), fetched[c.fetched], { ...ctx, host: FH.host, nonce: FH.nonce, nonceSeen: () => c.nonce_seen === true, now: c.now_ms ?? FH.now_ms, grant: c.grant ?? grant });
+        });
+        const o = core.freshness(st, token ? { kind: "poll-ok-ahead-verified", receipt: token } : { kind: "poll-invalid" }, 1000);
+        check("fleet_head_finalize", c.name, `${first} ${got} ${o.admit}`, `ok ${c.expect} ${c.resumes}`);
+      }
+    }
+    check("freshness", "the deadline and the control events", `${core.FRESHNESS_DEADLINE_MS} ${core.FRESHNESS_CONTROL_EVENTS.join(",")}`, `${FH.deadline_ms} ${FH.control_events.join(",")}`);
+  }
+  // the repo statements (pod-e2e-backup.md K1, K2): a device's key release, checked by the host; a host's offer, by a device
+  const RS = F.repo_statements;
+  if (RS) {
+    const sc = await core.replayChain(RS.chain.map(enc), ctx);
+    const rcert = await core.verifyHostCert(enc(RS.host_cert), { ...ctx, chain: sc });
+    // (an accepted statement's returned body is the signed one, key for key: the release returns it, the offer returns
+    //  { body, bound })
+    const sorted = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+    const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+    for (const c of RS.keys) {
+      let out = null;
+      const got = await result(async () => { out = await core.verifyRepoKey(enc(c.bytes), core.unb64(c.key), { ...ctx, chain: sc, host: RS.host, now: F.now_ms }); });
+      check("repo_keys", c.name, got === "ok" ? `ok ${same(out, JSON.parse(c.bytes).body)}` : got, c.expect === "ok" ? "ok true" : c.expect);
+    }
+    for (const c of RS.offers) {
+      let out = null;
+      const got = await result(async () => { out = await core.verifyRepoOffer(enc(c.bytes), core.unb64(c.key), { ...ctx, chain: sc, cert: rcert, project: F.repo_bindings.project, machine: c.machine ?? "machine-c", now: F.now_ms }); });
+      check("repo_offers", c.name, got === "ok" ? `ok ${out.bound} ${same(out.body, JSON.parse(c.bytes).body)}` : got, c.expect === "ok" ? `ok ${c.bound} true` : c.expect);
+    }
+  }
+  // backup repo bindings (pod-e2e-backup.md K1): what a host's checkRepoKey answers, and each key's fingerprint
+  const RB = F.repo_bindings;
+  if (RB) {
+    const rc = {};
+    for (const [k, v] of Object.entries(RB.chains)) rc[k] = await core.replayChain(v.map(enc), ctx);
+    for (const c of RB.lookups) {
+      let out = null;
+      const got = await result(() => { out = core.checkRepoKey(rc[c.chain], RB.project, c.machine, c.offer); });
+      check("repo_bindings", c.name, got === "ok" ? out : got, c.expect === "ok" ? c.answer : c.expect);
+    }
+    for (const c of RB.fingerprints) {
+      let out = null;
+      const got = await result(async () => { out = await core.repoKeyFp(F.ids.fleet, c.project, c.machine, core.unb64(c.key)); });
+      check("repo_fingerprints", c.name, got === "ok" ? out : got, c.expect === "ok" ? c.fp : c.expect);
+    }
+  }
   return { bad, n };
 }
 

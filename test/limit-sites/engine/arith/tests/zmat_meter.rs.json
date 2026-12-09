@@ -1,0 +1,7 @@
+{
+ "engine/arith/tests/zmat_meter.rs :: zmat_units_and_stop_checks :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the metering test's accounting meter with no upper bound; refuses nothing"
+ }
+}

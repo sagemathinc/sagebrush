@@ -96,14 +96,38 @@ if record:
 else:
     print("python floor: no installed wheel to check (skipped; --wheel makes it required)")
 # 4. sagebrush/_compat.py: on 3.10 and 3.11 Fraction gains 3.12's _from_coprime_ints and is_integer; on
-# 3.12+ it sets nothing, the standard library's own methods are left in place (so their speed is theirs)
+# 3.12+ it sets nothing, the standard library's own methods are left in place (so their speed is theirs).
+# Nothing else of Fraction changes on any version: int() of a user's Fraction subclass is the standard
+# library's (on 3.10 it takes __index__, there being no Fraction.__int__ before 3.11); the Sage layer's
+# Rational defines its own __int__ (truncation, as 3.11+'s), so int() of a Sagebrush rational agrees on 3.10.
 import fractions
 from importlib import util as _util
 
+
+class ExactFraction(fractions.Fraction):
+    def __index__(self):
+        if self.denominator != 1:
+            raise TypeError("not an integer")
+        return self.numerator
+
+
+def int_of(x):
+    try:
+        return int(x)
+    except TypeError:
+        return "TypeError"
+
+
+# stock CPython: 3.10 has no Fraction.__int__ (int() takes __index__), 3.11+ truncates
+STOCK = "TypeError" if sys.version_info[:2] == (3, 10) else 1
+assert int_of(ExactFraction(3, 2)) == STOCK, int_of(ExactFraction(3, 2))
 spec = _util.spec_from_file_location("_sb_compat_test", os.path.join(HERE, "python", "sagebrush", "_compat.py"))
 before = dict(vars(fractions.Fraction))
 spec.loader.exec_module(_util.module_from_spec(spec))
 F = fractions.Fraction
+assert ("__int__" in vars(F)) == ("__int__" in before) and vars(F).get("__int__") is before.get("__int__")
+assert int_of(ExactFraction(3, 2)) == STOCK and int_of(ExactFraction(-6, 3)) == -2, "_compat changed int() of a Fraction subclass"
+print("python floor: int(ExactFraction(3, 2)) is %r, as stock CPython %d.%d" % ((int_of(ExactFraction(3, 2)),) + sys.version_info[:2]))
 if sys.version_info[:2] >= (3, 12):
     assert dict(vars(F)) == before, "_compat changed Fraction on Python 3.12+"
     assert F._from_coprime_ints.__func__.__module__ == "fractions" and F.is_integer.__module__ == "fractions"
@@ -114,6 +138,39 @@ else:
     q = Q._from_coprime_ints(3, 4)
     assert type(q) is Q and q == F(3, 4) and (q.numerator, q.denominator) == (3, 4), q
     assert F._from_coprime_ints(-5, 1) == -5 and F(6, 3).is_integer() and not F(1, 2).is_integer()
+    assert set(vars(F)) - set(before) == {"_from_coprime_ints", "is_integer"}, set(vars(F)) - set(before)
     print("python floor: on %d.%d _compat adds Fraction._from_coprime_ints and is_integer" % sys.version_info[:2])
+# 5. the installed package (with a wheel): importing it leaves int() of a Fraction subclass as stock, and
+# int() of the Sage layer's Rational truncates toward zero on every version
+if record:
+    import sagebrush.sage as _sa  # (the Sage layer: its Rational)
+    assert int_of(ExactFraction(3, 2)) == STOCK, "importing sagebrush changed int() of a Fraction subclass"
+    R = _sa.Rational
+    got = [int(R((n, 3))) for n in (7, -7, 1, -1, 6, -6)]
+    assert got == [2, -2, 0, 0, 2, -2] and all(type(v) is int for v in got), got
+    print("python floor: after import sagebrush, int(ExactFraction(3, 2)) is %r; int(Rational(-7/3)) is %d" % (int_of(ExactFraction(3, 2)), int(R((-7, 3)))))
+# 6. the Sage preparser's f-string debug fields: before Python 3.12 a field can't reuse its string's quote, yet
+# f'{1j=}' shows the field's text, which must be Sage's (ComplexNumber(0, '1')=) whichever quote the string uses
+# (v0.10.6's floor run: test_preparser_lines printed False on 3.10 and 3.11)
+import importlib.util as _iu
+_spec = _iu.spec_from_file_location("_sb_preparse", os.path.join(HERE, "..", "..", "lib", "sagebrush", "preparse.py"))
+_pp = _iu.module_from_spec(_spec)
+_spec.loader.exec_module(_pp)
+
+
+class _Stubs(dict):
+    # (every name a callable giving its own text, so a field's value shows what was called)
+    def __missing__(self, k):
+        return lambda *a: "%s%r" % (k, a)
+
+
+for _src, _want in [("f'{1j=}'", "ComplexNumber(0, '1')="), ('f"{1j=}"', "ComplexNumber(0, '1')="),
+                     ("f'{1.5=}'", "RealNumber('1.5')="), ("f'{ 1j = }'", " ComplexNumber(0, '1') = "),
+                     ("f'{1j=!s}'", "ComplexNumber(0, '1')="), ("f'{1j=:>4}'", "ComplexNumber(0, '1')=")]:
+    _got = eval(compile(_pp.preparse(_src), "<f>", "eval"), _Stubs())
+    assert _got.startswith(_want), (_src, _pp.preparse(_src), _got)
+_both = eval(compile(_pp.preparse("""(f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}")"""), "<f>", "eval"), _Stubs())
+assert _both == (True, True), _both
+print("python floor: on %d.%d the preparser's f-string debug fields show Sage's text in either quote" % sys.version_info[:2])
 assert sys.version_info[:2] >= FLOOR
 print("python floor: ok")

@@ -1,0 +1,208 @@
+== object-numeric
+('float64', (1, 2), [[1.0, 2.0]])
+== object-numbers
+('float64', (2, 2), [[1.0, 2.5], [3.0, 4.0]])
+== object-nan-numeric
+!! ValueError: Input contains NaN.
+== object-nan-allowed
+('float64', (1, 2), [[1.0, nan]])
+== object-kept
+('object', (1, 2), [['a', 'b']])
+== object-kept-nan
+!! ValueError: Input contains NaN
+== object-text-numeric
+!! ValueError: could not convert string to float: 'a'
+== y-numeric-object
+[('int64', (2, 1), [[1], [2]]), ('float64', (2,), [1.0, 2.0])]
+== y-object-kept
+('object', (2,), ['a', 'b'])
+== finite-object-nan
+!! ValueError: Input contains NaN
+== finite-object-nan-allowed
+None
+== finite-object-text
+None
+== type_of_target [None]
+'unknown'
+== type_of_target [None, None]
+'unknown'
+== type_of_target array([1, 'a'], dtype=object)
+'unknown'
+== type_of_target array(['a', 'b'], dtype=object)
+'binary'
+== type_of_target array(['a', 'b', 'c'], dtype=object)
+'multiclass'
+== type_of_target-raise
+!! ValueError: Unknown label type for data: array([None], dtype=object)
+== cm-weight-empty-int
+!! ValueError: all index and data arrays must have the same length
+== cm-weight-empty-list
+!! ValueError: all index and data arrays must have the same length
+== cm-weight-short
+!! ValueError: Found input variables with inconsistent numbers of samples: [3, 3, 2]
+== cm-weight-ok
+[[1, 0], [3, 2]]
+== tts-stratify-nan
+!! ValueError: Input contains NaN
+== sss-nan
+!! ValueError: Input contains NaN
+== resample-stratify-nan
+!! ValueError: Input contains NaN
+== tts-stratify-text
+[[1, 2], [3, 0]]
+== r2-divide-warning
+(-inf, [('RuntimeWarning', 'divide by zero encountered in divide')])
+== r2-invalid-warning
+(nan, [('RuntimeWarning', 'invalid value encountered in divide')])
+== r2-divide-ignored
+(-inf, [])
+== r2-divide-raise
+!! FloatingPointError: divide by zero encountered in divide
+== r2-multioutput
+(-inf, [('RuntimeWarning', 'divide by zero encountered in divide')])
+== prfs-weighted-no-support zd=1
+(1.0, 1.0, 1.0, None)
+== prfs-weighted-no-support zd=0
+(0.0, 0.0, 0.0, None)
+== prfs-weighted-no-support zd='warn'
+(0.0, 0.0, 0.0, None)
+== prfs-weighted-some-support
+(1.0, 1.0, 1.0, None)
+== f1-weighted-no-support
+1.0
+== report-weighted-no-support
+{'precision': 1.0, 'recall': 1.0, 'f1-score': 1.0, 'support': 0.0}
+== report-text-no-support
+'              precision    recall  f1-score   support\n\n           2       1.00      1.00      1.00         0\n\n   micro avg       1.00      1.00      1.00         0\n   macro avg       1.00      1.00      1.00         0\nweighted avg       1.00      1.00      1.00         0\n'
+== accuracy-zero-weights
+!! ValueError: Sample weights must contain at least one non-zero number.
+== mae-zero-weights
+!! ValueError: Sample weights must contain at least one non-zero number.
+== dummy-constant-list
+[0, 1, 0, 1]
+== resample-empty
+[]
+== resample-empty-array
+(0, 2)
+== resample-empty-no-replace
+[]
+== resample-weight-scalar
+!! InvalidParameterError: The 'sample_weight' parameter of resample must be an array-like or None. Got 2 instead.
+== resample-replace-str
+!! InvalidParameterError: The 'replace' parameter of resample must be an instance of 'bool' or an instance of 'numpy.bool'. Got 'no' instead.
+== resample-replace-int
+!! InvalidParameterError: The 'replace' parameter of resample must be an instance of 'bool' or an instance of 'numpy.bool'. Got 1 instead.
+== resample-random-state-str
+!! InvalidParameterError: The 'random_state' parameter of resample must be an int in the range [0, 4294967295], an instance of 'numpy.random.mtrand.RandomState' or None. Got 'x' instead.
+== resample-stratify-scalar
+!! InvalidParameterError: The 'stratify' parameter of resample must be an array-like, a sparse array or matrix or None. Got 1 instead.
+== resample-replace-np-bool
+[0, 2, 1]
+== shuffle-random-state-negative
+!! InvalidParameterError: The 'random_state' parameter of resample must be an int in the range [0, 4294967295], an instance of 'numpy.random.mtrand.RandomState' or None. Got -1 instead.
+== safe-indexing-columns-reversed
+['b', 'a']
+== safe-indexing-rows-reversed
+[1, 0]
+== safe-indexing-columns-step
+['a']
+== safe-indexing-series-reversed
+[2, 1]
+== safe-indexing-columns-int-slice
+['b']
+== check_scalar np.int32(3) <class 'int'>
+!! TypeError: x must be an instance of int, not int32.
+== check_scalar np.int64(3) <class 'int'>
+!! TypeError: x must be an instance of int, not int64.
+== check_scalar np.int32(3) <class 'numbers.Integral'>
+np.int32(3)
+== check_scalar np.uint8(3) (<class 'int'>, <class 'float'>)
+!! TypeError: x must be an instance of {int, float}, not uint8.
+== check_scalar np.float64(1.5) <class 'float'>
+np.float64(1.5)
+== check_scalar np.float32(1.5) <class 'float'>
+!! TypeError: x must be an instance of float, not float32.
+== check_scalar np.float32(1.5) <class 'numbers.Real'>
+np.float32(1.5)
+== check_scalar np.True_ <class 'int'>
+!! TypeError: x must be an instance of int, not bool.
+== check_scalar np.True_ <class 'bool'>
+!! TypeError: x must be an instance of bool, not bool.
+== check_scalar np.True_ <class 'numbers.Integral'>
+!! TypeError: x must be an instance of int, not bool.
+== check_scalar True <class 'int'>
+True
+== check_scalar 3 <class 'int'>
+3
+== check_scalar np.complex128(1+0j) <class 'complex'>
+np.complex128(1+0j)
+== check_scalar np.str_('a') <class 'str'>
+np.str_('a')
+== r2-overflow-warning
+(-inf, [('RuntimeWarning', 'overflow encountered in divide')])
+== r2-overflow-raise
+!! FloatingPointError: overflow encountered in divide
+== r2-overflow-ignored
+(-inf, [])
+== r2-finite-overflow-warning
+(-inf, [('RuntimeWarning', 'overflow encountered in divide')])
+== r2-finite-overflow-raise
+!! FloatingPointError: overflow encountered in divide
+== import-experimental
+('sklearn.experimental', True)
+== r2-weights-cancel
+!! ZeroDivisionError: Weights sum to zero, can't be normalized
+== prfs-weighted-weights-cancel
+(1.0, 1.0, 1.0, None)
+== accuracy-uint64-weights
+0.5
+== mae-uint64-multioutput
+0.5
+== accuracy-weights-cancel
+!! ZeroDivisionError: Weights sum to zero, can't be normalized
+== prfs-weighted-uint64-weights
+(1.0, 1.0, 1.0, None)
+== resample-replace-int-skip-validation
+[1, 0, 0]
+== accuracy-uint64-weights-all-correct
+1.0
+== accuracy-int64-weights-half
+0.5
+== accuracy-uint64-max-3-of-5
+0.6
+== accuracy-int64-max-3-of-5
+0.6
+== accuracy-int64-mixed
+1.0
+== mae-int64-multioutput-half
+0.5
+== mae-uint64-max-multioutput
+0.6
+== r2-int64-multioutput
+0.8125
+== prfs-uint64-max-micro
+(0.8, 0.8, 0.8, None)
+== prfs-int64-max-micro
+(0.8, 0.8, 0.8, None)
+== prfs-uint64-max-macro
+(0.888888888888889, 0.8333333333333334, 0.8222222222222223, None)
+== prfs-int64-max-macro
+(0.888888888888889, 0.8333333333333334, 0.8222222222222223, None)
+== prfs-uint64-max-weighted
+(0.8666666666666668, 0.8, 0.7866666666666667, None)
+== prfs-int64-max-weighted
+(0.8666666666666668, 0.8, 0.7866666666666667, None)
+== f1-int64-max-binary
+0.8571428571428571
+== report-uint64-max-avgs
+{'macro avg': {'precision': 0.888888888888889, 'recall': 0.8333333333333334, 'f1-score': 0.8222222222222223, 'support': 9.223372036854774e+19}, 'weighted avg': {'precision': 0.8666666666666668, 'recall': 0.8, 'f1-score': 0.7866666666666667, 'support': 9.223372036854774e+19}}
+== resample-n0-negative-weight
+!! ValueError: probabilities are not non-negative
+== resample-n0-weights-cancel
+!! ValueError: probabilities contain NaN
+== resample-n2-weights-cancel
+!! ValueError: probabilities contain NaN
+== resample-n0-weights-overflow
+!! ValueError: probabilities do not sum to 1
+== resample-n0-weights-ok
+[]
