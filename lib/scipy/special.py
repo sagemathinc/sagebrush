@@ -1144,9 +1144,34 @@ def _log_expit(x):
     return -_math.log1p(_math.exp(-x))
 
 
-_expit_guarded = _guard("expit", _expit)
-# (a NaN x: xsf's exp(-x) carries -x's NaN through, so SciPy's NaN has x's sign bit flipped)
-expit = _ufunc("expit", 1, lambda x: -x if x != x else _expit_guarded(x))
+_expit_values = _ufunc("expit", 1, _guard("expit", _expit))
+
+
+def expit(*args, **kw):
+    # (a NaN x: xsf's exp(-x) carries -x's NaN through, quieted, so SciPy's NaN is x's payload with its sign bit
+    # flipped and its quiet bit set. Done on the bytes: a NaN carried as a JavaScript number may lose its sign or
+    # payload)
+    y = _expit_values(*args, **kw)
+    r = np.asarray(y)
+    if r.dtype.kind != "f":
+        return y
+    x = np.broadcast_to(np.asarray(args[0]), r.shape).astype(r.dtype)
+    nans = np.flatnonzero(np.isnan(x)).tolist()
+    if not nans:
+        return y
+    w = r.dtype.itemsize
+    q = 0x08 if w == 8 else 0x40
+    xb = x.tobytes()
+    out = bytearray(r.tobytes())
+    for i in nans:
+        b = bytearray(xb[i * w:(i + 1) * w])
+        b[w - 1] ^= 0x80
+        b[w - 2] |= q
+        out[i * w:(i + 1) * w] = b
+    res = np.frombuffer(bytes(out), dtype=r.dtype).reshape(r.shape)
+    return res[()] if r.shape == () else res
+
+
 logit = _ufunc("logit", 1, _guard("logit", _logit))
 log_expit = _ufunc("log_expit", 1, _guard("log_expit", _log_expit))
 

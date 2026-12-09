@@ -251,6 +251,31 @@ print(expit(np.array([0.0, 1.0])).tolist(), logit(np.array([0.25, 1.0])).tolist(
   ].join("\n"));
 });
 
+test("scipy.special.expit of a NaN: x's payload, sign bit flipped and quiet bit set, in any call order (SciPy, x86-64)", () => {
+  // (xsf's exp(-x) carries -x's NaN through, quieted: a signaling NaN comes back quiet with its payload; scalar calls
+  // first, as a NaN carried as a JavaScript number may lose its sign or payload)
+  const out = py(`
+import struct
+import numpy as np
+from scipy.special import expit
+h = lambda v: struct.pack(">d", float(v)).hex()
+d = lambda s: struct.unpack(">d", bytes.fromhex(s))[0]
+n = float("nan")
+print([h(expit(x)) for x in [n, -n, n, -n]])
+xs = ["fff0000000001234", "7ff0000000001234", "fff8000000001234", "7ff8000000001234"]
+print([h(expit(d(s))) for s in xs])
+print(expit(np.array([d(s) for s in xs])).tobytes().hex())
+print(expit(np.array([n, -n, 0.0], dtype=np.float32)).tobytes().hex())
+`);
+  assert.equal(out, [
+    "['fff8000000000000', '7ff8000000000000', 'fff8000000000000', '7ff8000000000000']",
+    "['7ff8000000001234', 'fff8000000001234', '7ff8000000001234', 'fff8000000001234']",
+    "341200000000f87f341200000000f8ff341200000000f87f341200000000f8ff",
+    "0000c0ff0000c07f0000003f",
+    "",
+  ].join("\n"));
+});
+
 test("scipy.special.expit: the subnormal tail below -709.78 is exp(x), where SciPy's 1 / (1 + inf) flushes it to 0", () => {
   // (the correctly rounded value there: 1 + exp(x) rounds to 1, so expit(x) = exp(x) / (1 + exp(x)) = exp(x) exactly)
   const out = py(`
