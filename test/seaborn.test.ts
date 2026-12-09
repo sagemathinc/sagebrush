@@ -136,6 +136,15 @@ h(x=[0, 2], weights=["2", "3"], bins=[0, 1, 3])
 h(x=[0, 0, 2], weights=[True, True, False], bins=[0, 1, 3])
 h([0, 2, 4], weights=[2, 3, 5], bins=[0, 1, 3, 5])
 h(x=[0, 2, 4], weights=[2, 3], bins=[0, 1, 3, 5])
+# (review round 2: a binwidth goes to NumPy as a count and range; common_norm's total in float32)
+h(x=[0, 2], weights=[1e16, 1.0], binwidth=1)
+h(x=[0, 2, 10], weights=np.array([2**24, 1, -2**24], dtype="float32"), bins=[0, 1, 3], stat="frequency")
+# (numpy.histogram: object weights summed exactly, as Python objects; a number of bins summed per 65536 values)
+for b in ([0, 1, 3], 2):
+    r = np.histogram([0, 0, 2], bins=b, weights=np.array([10**20, 1, 3], dtype=object))[0]
+    print(r.dtype, r.tolist())
+print(np.histogram([0] * 65538, bins=2, weights=[2**53] + [0] * 65535 + [1, -2**53])[0].tolist())
+print(np.histogram([0] * 65538, bins=2, weights=np.array([2**24] + [0] * 65535 + [1, 1], dtype="float32"))[0].tolist())
 `], { encoding: "utf8" });
   assert.equal(out, [
     "[2.0, nan, 5.0]",
@@ -158,6 +167,12 @@ h(x=[0, 2, 4], weights=[2, 3], bins=[0, 1, 3, 5])
     "UFuncTypeError: Cannot cast ufunc 'add' output from dtype('int64') to dtype('bool') with casting rule 'same_kind'",
     "ValueError: The following variable cannot be assigned with wide-form data: `weights`",
     "ValueError: All arrays must be of the same length",
+    "[1e+16, 1.0]",
+    "[nan, nan]",
+    "object [100000000000000000001, 3]",
+    "object [100000000000000000001, 3]",
+    "[0, 1]",
+    "[0.0, 16777218.0]",
     "",
   ].join("\n"));
 });
@@ -183,12 +198,15 @@ h(x=S([0, 2], index=["a", "b"]), weights=S([10, 20], index=["b", "a"]), bins=[0,
 h(x=S([0, 2, 4], index=["a", "b", "c"]), weights=S([10, 20], index=["c", "a"]), bins=[0, 1, 3, 5])
 h(x=S([0, 2], index=[5, 6]), weights=[10, 20], bins=[0, 1, 3])
 h(x=S([0, 2], index=["a", "a"]), weights=S([1, 5], index=["a", "b"]), bins=[0, 1, 3])
+h(x=S([0, 0, 0, 2], index=list("abcd")), weights=S([2, 2**53, 1, -2**53], index=list("dabc")), bins=[0, 1, 3],
+  cumulative=True)
 `], { encoding: "utf8", timeout: 120000 });
     assert.equal(out, [
       "[20.0, 10.0]",
       "[20.0, 0.0, 10.0]",
       "[10.0, 20.0]",
       "ValueError: cannot reindex on an axis with duplicate labels",
+      "[1.0, 3.0]",
       "",
     ].join("\n"));
   } finally {

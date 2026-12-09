@@ -499,6 +499,9 @@ def _weighted(data, x, weights):
         if len(_builtins.set(xl)) < len(xl) or len(_builtins.set(wl)) < len(wl):
             raise ValueError("cannot reindex on an axis with duplicate labels")
         at = {k: i for i, k in enumerate(wl)}
+        if all(k in at for k in xl):
+            # (every label found: pandas' reindex keeps the weights' dtype, int64 exact)
+            return v, wa[np.array([at[k] for k in xl], dtype=int)]
         wv = wa.tolist()
         return v, np.array([float(wv[at[k]]) if k in at else np.nan for k in xl])
     if v.size != wa.size:
@@ -681,7 +684,8 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
         keep = np.isfinite(v) & (~np.isnan(wv) if wv.dtype.kind in "fc" else True)
         v, wv = v[keep], wv[keep]
         if common_norm:
-            t = float(_builtins.sum(wv.tolist()))  # (exact for int64 weights, as pandas' sum)
+            # (pandas' sum: exact for int64 weights, in the weights' own dtype for floats, float32 rounding)
+            t = float(_builtins.sum(wv.tolist()) if wv.dtype.kind in "iu" else wv.sum())
             wnorm = 1.0 if t != 0 and _math.isfinite(t) else np.nan
     if ax is None:
         ax = plt.gca()
@@ -696,7 +700,8 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
         warnings.warn("`bins` cannot be 'auto' when using weights. Setting `bins=10`, but you will likely want to "
                       "adjust.", UserWarning, stacklevel=2)
         bins = 10
-    uniform = binwidth is None and not discrete and (isinstance(bins, str) or np.ndim(bins) == 0)
+    # (seaborn decides by bins alone: a binwidth or discrete bins with bins a rule go to NumPy as a count and range)
+    uniform = isinstance(bins, str) or np.ndim(bins) == 0
     edges = _edges(v, bins, binwidth, binrange, bool(discrete))
     h, widths = _hist(v, edges, stat, wv, bool(cumulative), uniform, wnorm)
     left = edges[:-1] + (1 - shrink) / 2 * widths

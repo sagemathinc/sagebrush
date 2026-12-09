@@ -4680,22 +4680,28 @@ def _weighted_histogram(a, wa, e, uniform):
         raise ValueError("weights should have the same shape as a.")
     nb, lo, hi, kind = len(e) - 1, e[0], e[-1], wa.dtype.kind
     av, wv = a.tolist(), wa.tolist()
-    if uniform:
-        sums = [0.0] * nb
-        for v, x in zip(av, wv):
-            if not lo <= v <= hi:
-                continue
-            k = _builtins.min(int((v - lo) / (hi - lo) * nb), nb - 1)
-            if v < e[k]:
-                k -= 1
-            elif k < nb - 1 and v >= e[k + 1]:
-                k += 1
-            sums[k] += complex(x) if kind == "c" else float(x)
-        return array(sums).astype(wa.dtype)
+    if uniform and kind != "O":
+        # (NumPy's bincount, a block of 65536 values at a time, each block's sums cast to the weights' dtype and
+        # added up in it)
+        total = zeros(nb, dtype=wa.dtype)
+        for s in _builtins.range(0, len(av), 65536):
+            sums = [0.0] * nb
+            for v, x in zip(av[s:s + 65536], wv[s:s + 65536]):
+                if not lo <= v <= hi:
+                    continue
+                k = _builtins.min(int((v - lo) / (hi - lo) * nb), nb - 1)
+                if v < e[k]:
+                    k -= 1
+                elif k < nb - 1 and v >= e[k + 1]:
+                    k += 1
+                sums[k] += complex(x) if kind == "c" else float(x)
+            total = total + array(sums).astype(wa.dtype)
+        return total
     if kind == "b":
         raise _UFuncTypeError("Cannot cast ufunc 'add' output from dtype('int64') to dtype('bool') with casting rule "
                               "'same_kind'")
-    exact = kind in "iu"
+    # (object weights, for a number of bins too, take this path in NumPy, summed as Python sums them)
+    exact = kind in "iuO"
     cum = [0] * (nb + 1) if exact else zeros(nb + 1, dtype=wa.dtype)
     for s in _builtins.range(0, len(av), 65536):
         pairs = sorted(((v, x) for v, x in zip(av[s:s + 65536], wv[s:s + 65536]) if v == v), key=lambda p: p[0])
@@ -4711,6 +4717,8 @@ def _weighted_histogram(a, wa, e, uniform):
             cum = [c + cw[i] for c, i in zip(cum, idx)]
         else:
             cum = cum + cw[array(idx, dtype=int64)]
+    if kind == "O":
+        return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=object)
     if exact:
         return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=int64).astype(wa.dtype)
     return diff(cum)
