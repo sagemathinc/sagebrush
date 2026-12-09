@@ -39,6 +39,11 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py ::  :: _PRIME_PI_ENGINE_MIN, _PRIME_PI_ENGINE_MAX = 1000, 10**16 #0": {
+  "class": "none",
+  "owner": "sage layer (prime_pi engine route)",
+  "reason": "prime_pi's routing range: inside it the engine counts, outside it the sieve answers as before; refuses nothing"
+ },
  "lib/sage_all.py ::  :: _SIMPLEST_MAX_PREC = 1 << 14 #0": {
   "class": "3",
   "owner": "real/rational arithmetic",
@@ -309,5 +314,50 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: prime_pi :: \"than the %d its heap allows\" % (n, need, cap)) #0": {
+  "class": "2",
+  "owner": "sage layer (prime_pi engine route)",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "reason": "prime_pi's engine tables admitted against the prime sieve's share of the heap figure (_prime_cells), as _admit_prime_sieve: a MemoryError with need_bytes before the call"
+ },
+ "lib/sage_all.py :: prime_pi :: cap = _prime_cells() #0": {
+  "class": "2",
+  "owner": "sage layer (prime_pi engine route)",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "reason": "prime_pi's engine tables admitted against the prime sieve's share of the heap figure (_prime_cells), as _admit_prime_sieve: a MemoryError with need_bytes before the call"
+ },
+ "lib/sage_all.py :: prime_pi :: e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity() #0": {
+  "class": "2",
+  "owner": "sage layer (prime_pi engine route)",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "reason": "prime_pi's engine tables admitted against the prime sieve's share of the heap figure (_prime_cells), as _admit_prime_sieve: a MemoryError with need_bytes before the call"
+ },
+ "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX: #0": {
+  "class": "none",
+  "owner": "sage layer (prime_pi engine route)",
+  "reason": "the routing test for the range above; refuses nothing"
+ },
+ "lib/sage_all.py :: prime_pi :: if need > cap: #0": {
+  "class": "2",
+  "owner": "sage layer (prime_pi engine route)",
+  "disposition": {
+   "2": {
+    "route": "admit-heap"
+   }
+  },
+  "reason": "prime_pi's engine tables admitted against the prime sieve's share of the heap figure (_prime_cells), as _admit_prime_sieve: a MemoryError with need_bytes before the call"
  }
 }
