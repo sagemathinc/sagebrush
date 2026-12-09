@@ -54,3 +54,30 @@ for label, f in [("axis", lambda ax: ax.axis(["1", "10", "2", "20"])),
     "",
   ].join("\n"));
 });
+
+// Numeric x limits with text y limits given to axis(): refused before either axis changes, so the x limits, both
+// autoscale flags and an Axes sharing x stay as they were (review of #7077: x had been set before y was refused).
+test("axis() with numeric x and text y limits changes neither axis", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+for label, f in [("list", lambda ax: ax.axis([1, 10, "2", "20"])),
+                 ("keywords", lambda ax: ax.axis(xmin=1, xmax=10, ymax="20")),
+                 ("pyplot", lambda ax: plt.axis([1, 10, 2, b"20"]))]:
+    fig, (ax, other) = plt.subplots(2, sharex=True)
+    ax.plot([0, 2], [0, 4])
+    other.plot([0, 2], [0, 4])
+    plt.sca(ax)
+    try:
+        out = f(ax)
+    except Exception as e:
+        out = type(e).__name__
+    print(label, out, tuple(round(float(v), 6) for v in ax.get_xlim() + ax.get_ylim()),
+          ax.get_autoscalex_on(), ax.get_autoscaley_on(), tuple(round(float(v), 6) for v in other.get_xlim()),
+          other.get_autoscalex_on())
+    plt.close(fig)
+`], { encoding: "utf8" });
+  const kept = "NotImplementedError (-0.1, 2.1, -0.2, 4.2) True True (-0.1, 2.1) True";
+  assert.equal(out, ["list " + kept, "keywords " + kept, "pyplot " + kept, ""].join("\n"));
+});
