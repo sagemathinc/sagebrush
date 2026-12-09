@@ -6,6 +6,7 @@ copyright, BSD license and ODEPACK attribution. The floating-point order is
 pinned by design/odeint-lsoda.md. Banded Jacobians are not implemented.
 """
 import math
+import warnings
 from bisect import bisect_right
 import numpy as np
 
@@ -1013,6 +1014,13 @@ class _State:
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
 
 
+def _complex_real(v):
+    if isinstance(v, np.complexfloating):
+        warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=2)
+        return v.real
+    return v
+
+
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
 # ode_function_thunk. A fresh array deliberately isolates solver state.
 def _rhs_thunk(func, args, n, tfirst):
@@ -1036,6 +1044,17 @@ def _rhs_thunk(func, args, n, tfirst):
         if n == 1 and isinstance(r, (float, int)):
             out[0] = float(r)
             return
+        # As SciPy's conversion (NumPy's, without forced casting): an array
+        # result is cast safely, so a complex or object one is refused; a
+        # NumPy complex scalar, alone or in a list or tuple, gives its real
+        # part with ComplexWarning (a Python complex stays refused).
+        if isinstance(r, np.ndarray):
+            if r.dtype.kind not in "biuf":
+                raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
+        elif isinstance(r, np.complexfloating):
+            r = _complex_real(r)
+        elif type(r) in (list, tuple):
+            r = [_complex_real(v) for v in r]
         a = np.asarray(r, dtype=float)
         if a.ndim > 1:
             raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)

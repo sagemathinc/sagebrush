@@ -151,6 +151,18 @@ def wrapper_checks():
             print('wrapper rejects',kw,type(exc).__name__,str(exc))
         else:
             raise RuntimeError('Invalid wrapper input accepted: '+str(kw))
+    # A complex RHS: an ndarray is refused, NumPy complex scalars (alone or
+    # in a list) are cast with ComplexWarning, Python complex is refused.
+    for name,f in (('ndarray',lambda y,t:np.array([1+2j])),('np list',lambda y,t:[np.complex128(1+2j)]),
+                   ('np scalar',lambda y,t:np.complex128(1+2j)),('py list',lambda y,t:[1+2j])):
+        with warnings.catch_warnings(record=True) as ws:
+            warnings.simplefilter('always')
+            try:
+                sol=odeint(f,[1.],[0.,1.])
+            except TypeError as exc:
+                print('complex RHS',name,'TypeError',str(exc) if name == 'ndarray' else '')
+            else:
+                print('complex RHS',name,sol.tolist(),sorted({w.category.__name__ for w in ws}))
 
 
 def analytic_checks():
