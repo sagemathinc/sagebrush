@@ -1507,9 +1507,9 @@
       "reason": "qcut of a list or tuple holding None: numpy makes an object array of it, and pandas' result (a TypeError comparing None, or bins of object dtype) depends on the other values' types; NaN works; it raises before any work"
     },
     {
-      "case": "interval.str-ends",
-      "message": "pandas.Interval of str and str ends (numbers only) is not in Sagebrush's pandas 0.x subset",
-      "reason": "an Interval of non-numbers (strings, Timestamps, Timedeltas): the subset's Interval holds numbers only, as qcut makes them; it raises before any work"
+      "case": "interval.timestamp-ends",
+      "message": "pandas.Interval of Timestamp and Timestamp ends (numbers only) is not in Sagebrush's pandas 0.x subset",
+      "reason": "an Interval of Timestamps: the subset's Interval holds numbers only, as qcut makes them; other ends that are not numbers raise pandas' ValueError; it raises before any work"
     },
     {
       "case": "interval.dtype-new",

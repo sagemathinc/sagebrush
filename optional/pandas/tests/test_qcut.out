@@ -191,6 +191,30 @@ Interval(0, 5, closed='both')
 !! ValueError: left side of interval must be <= right side
 == interval-new-closed
 !! ValueError: invalid option for 'closed': up
+== interval-new-bools
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-int-bool
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-bool-float
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-np-bool
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-strs
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-none
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-complex
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-timestamp-str
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-bool-closed-bad
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-strs-closed-bad
+!! ValueError: Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.
+== interval-new-reversed-closed-bad
+!! ValueError: invalid option for 'closed': up
+== interval-new-timestamps-closed-bad
+!! ValueError: invalid option for 'closed': up
 == interval-isinstance
 True
 == intervalindex
