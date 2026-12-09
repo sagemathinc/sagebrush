@@ -529,8 +529,18 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const v = new Visitor("cell_" + cellId, !!opts.strict);
   v.visit(tree);
   const top = v.blocks[0];
-  // (a cell that binds var or function itself calls its own, which binds nothing)
-  const injectedAt = opts.mode === "sage" ? sageInjected(tree) : new Map<string, number>();
+  // (a cell that binds var or function itself calls its own, which binds nothing.  Each module-level statement read
+  // on its own, as Python scopes it (a comprehension's own u isn't a read): linear)
+  const units = opts.mode === "sage" && /\b(var|function)\b/.test(source) ? sageUnits(tree) : [];
+  const unitRefs: Set<string>[] = [], unitBinds: Set<string>[] = [];
+  for (const u of units) {
+    const sv = new Visitor("cell_" + cellId, !!opts.strict);
+    sv.visit({ _type: "Module", body: [u.st], type_ignores: [] });
+    unitRefs.push(new Set(sv.refs.keys()));
+    // (a bare annotation, `var: str`, binds nothing)
+    unitBinds.push(u.st._type === "AnnAssign" && !u.st.value ? new Set() : sv.blocks[0].defs);
+  }
+  const injectedAt = sageInjected(units, unitBinds);
   const injected = [...injectedAt.keys()];
   const defs = new Set([...top.defs].filter((n) => !isLocal(n)));
   // (the names only var() or function() binds: soft definitions, which yield to an ordinary one in another cell and
@@ -542,23 +552,16 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     if (!defs.has(n)) injects.add(n);
     defs.add(n);
   }
-  // (an injected name is the cell's own only after its var() runs: a read before it, or in the var() statement
-  // itself (its arguments), is the earlier provider's.  Each statement up to the last var() read on its own, as
-  // Python scopes it (a comprehension's own u isn't a read): linear)
+  // (an injected name is the cell's own only where its var() has surely run: in a later statement of the same block
+  // or of a block inside it (#5466).  A read anywhere else (before it, in the var() statement itself (its arguments),
+  // in another branch, a handler, after the block) is the earlier provider's)
   const readEarly = new Set<string>();
-  if (injectedAt.size) {
-    // (a loop, not a spread: a cell may bind any number of names)
-    let last = 0;
-    const seen = new Set<string>(), at = new Map<number, string[]>();
-    for (const [n, i] of injectedAt) { (at.get(i) ?? at.set(i, []).get(i)!).push(n); if (i > last) last = i; }
-    const units = sageUnits(tree);
-    for (let i = 0; i <= last; i++) {
-      const sv = new Visitor("cell_" + cellId, !!opts.strict);
-      sv.visit({ _type: "Module", body: [units[i]], type_ignores: [] });
-      for (const n of sv.refs.keys()) seen.add(n);
-      for (const n of at.get(i) ?? []) if (seen.has(n)) readEarly.add(n);
+  units.forEach((u, j) => {
+    for (const n of unitRefs[j]) {
+      const at = injectedAt.get(n);
+      if (at && !at.some((i) => i < j && u.path.startsWith(units[i].path))) readEarly.add(n);
     }
-  }
+  });
   const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
@@ -732,35 +735,48 @@ const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 // the global _x, shared by every cell; as `_x, ... = SR.var('_x ...')` (which
 // sets no global) it binds the cell's own _x, renamed as the cell's other
 // private names are.  In place, in pyparse's tree.
+// Also in the blocks of if, for, while, try, with and match (#5466), not in a def's or class's.
 function privateVars(tree: Node): void {
-  // (a var the cell binds itself, from that statement on, is the cell's own: not rewritten)
-  let shadowed = false;
-  tree.body = tree.body.flatMap((st: any) => {
-    const was = shadowed;
-    if (topBinds(st).has("var")) shadowed = true;
-    // (the call alone, or its value assigned: the private names bound too, as the cell's own)
-    const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
-    if (was || call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return [st];
-    if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
-    const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
-    if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
-    const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
-    const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
-    const target = names.length === 1 ? name(names[0]) : { _type: "Tuple", elts: names.map(name), ctx: { _type: "Store" }, ...pos };
-    const func = { _type: "Attribute", value: { _type: "Name", id: "SR", ctx: { _type: "Load" }, ...pos }, attr: "var", ctx: { _type: "Load" }, ...pos };
-    // (one string: SR.var('a b') gives a tuple for several names; keywords
-    // such as domain= kept)
-    const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
-    const value = { ...call, func, args: [arg] };
-    // (annotated: the names bound first, then the annotated target from them, its annotation kept)
-    if (st._type === "AnnAssign") {
-      const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
-      const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
-      return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
-    }
-    const targets = st._type === "Assign" ? [...st.targets, target] : [target];
-    return [{ _type: "Assign", targets, value, type_comment: null, ...pos }];
-  });
+  const COMPOUND = ["If", "While", "For", "AsyncFor", "With", "AsyncWith", "Try", "TryStar", "Match"];
+  // (a var the cell binds itself, from that statement on, is the cell's own: not rewritten; in a block, from there to
+  // its end)
+  const rewrite = (body: any[], inherited: boolean): any[] => {
+    let shadowed = inherited;
+    return body.flatMap((st: any) => {
+      const was = shadowed;
+      if (topBinds(st).has("var")) shadowed = true;
+      if (COMPOUND.includes(st._type)) {
+        // (a loop's target binds var in its blocks, which may not run: not after them, as in sageInjected)
+        for (const k of ["body", "orelse", "finalbody"]) if (st[k]) st[k] = rewrite(st[k], shadowed);
+        for (const h of [...(st.handlers ?? []), ...(st.cases ?? [])]) h.body = rewrite(h.body, was);
+        shadowed = was;
+        return [st];
+      }
+      // (the call alone, or its value assigned: the private names bound too, as the cell's own)
+      const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
+      if (was || call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return [st];
+      if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
+      const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
+      if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
+      const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
+      const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
+      const target = names.length === 1 ? name(names[0]) : { _type: "Tuple", elts: names.map(name), ctx: { _type: "Store" }, ...pos };
+      const func = { _type: "Attribute", value: { _type: "Name", id: "SR", ctx: { _type: "Load" }, ...pos }, attr: "var", ctx: { _type: "Load" }, ...pos };
+      // (one string: SR.var('a b') gives a tuple for several names; keywords
+      // such as domain= kept)
+      const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
+      const value = { ...call, func, args: [arg] };
+      // (annotated: the names bound first, then the annotated target from them, its annotation kept)
+      if (st._type === "AnnAssign") {
+        const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
+        const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
+        return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
+      }
+      const targets = st._type === "Assign" ? [...st.targets, target] : [target];
+      return [{ _type: "Assign", targets, value, type_comment: null, ...pos }];
+    });
+  };
+  tree.body = rewrite(tree.body, false);
 }
 
 // The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
@@ -774,7 +790,7 @@ function topBinds(st: Node): Set<string> {
     else if (t._type === "Starred") target(t.value);
   };
   if (st._type === "Assign") st.targets.forEach(target);
-  else if (st._type === "AnnAssign" || st._type === "AugAssign") target(st.target);
+  else if ((st._type === "AnnAssign" && st.value) || st._type === "AugAssign") target(st.target);
   else if (st._type === "FunctionDef" || st._type === "AsyncFunctionDef" || st._type === "ClassDef") out.add(st.name);
   else if (st._type === "Import" || st._type === "ImportFrom") for (const a of st.names) out.add(a.asname ?? a.name.split(".")[0]);
   else if (st._type === "For" || st._type === "AsyncFor") target(st.target);
@@ -782,54 +798,79 @@ function topBinds(st: Node): Set<string> {
 }
 
 // A Sage cell's module-level statements in the order they run (#5466): a compound statement (if, for, while, try,
-// with, match) as its header's expressions, then the statements of its blocks, at any depth; a def's, class's or
-// lambda's body is not module level. A loop's or with's target is bound by an assignment from its iterable or context.
-function sageUnits(tree: Node): Node[] {
-  const out: Node[] = [];
+// with, match) as its header (its expressions, a loop's, with's or except's target bound by an assignment from its
+// iterable, context or type, a case's pattern), then the statements of its blocks, at any depth; a def's, class's or
+// lambda's body is not module level.  Each with its path, the blocks it is in ("/3/7/"): a statement whose path starts
+// with an earlier one's runs whenever that one has run (a later statement of its block, or of a block inside it).
+interface SageUnit { st: Node; path: string }
+function sageUnits(tree: Node): SageUnit[] {
+  const out: SageUnit[] = [];
+  let blocks = 0;
   const pos = (n: Node) => ({ lineno: n.lineno, col_offset: n.col_offset, end_lineno: n.end_lineno, end_col_offset: n.end_col_offset });
-  const expr = (e: Node | null | undefined) => { if (e) out.push({ _type: "Expr", value: e, ...pos(e) }); };
-  const assign = (t: Node, value: Node) => out.push({ _type: "Assign", targets: [t], value, type_comment: null, ...pos(value) });
-  const walk = (body: Node[] | undefined): void => {
+  const expr = (e: Node | null | undefined, path: string) => { if (e) out.push({ st: { _type: "Expr", value: e, ...pos(e) }, path }); };
+  const assign = (t: Node, value: Node, path: string) => out.push({ st: { _type: "Assign", targets: [t], value, type_comment: null, ...pos(value) }, path });
+  const walk = (body: Node[] | undefined, path: string): void => {
     for (const st of body ?? []) {
+      const block = () => `${path}${++blocks}/`;
       switch (st._type) {
-        case "If": case "While": expr(st.test); walk(st.body); walk(st.orelse); break;
-        case "For": case "AsyncFor": assign(st.target, st.iter); walk(st.body); walk(st.orelse); break;
-        case "With": case "AsyncWith":
-          for (const it of st.items) it.optional_vars ? assign(it.optional_vars, it.context_expr) : expr(it.context_expr);
-          walk(st.body);
+        case "If": case "While": expr(st.test, path); walk(st.body, block()); walk(st.orelse, block()); break;
+        case "For": case "AsyncFor": { const b = block(); assign(st.target, st.iter, b); walk(st.body, b); walk(st.orelse, block()); break; }
+        case "With": case "AsyncWith": {
+          const b = block();
+          for (const it of st.items) it.optional_vars ? assign(it.optional_vars, it.context_expr, b) : expr(it.context_expr, b);
+          walk(st.body, b);
           break;
+        }
         case "Try": case "TryStar":
-          walk(st.body);
-          for (const h of st.handlers) { expr(h.type); walk(h.body); }
-          walk(st.orelse); walk(st.finalbody);
+          walk(st.body, block());
+          for (const h of st.handlers) {
+            const b = block();
+            if (h.name && h.type) assign({ _type: "Name", id: h.name, ctx: { _type: "Store" }, ...pos(h) }, h.type, b);
+            else expr(h.type, b);
+            walk(h.body, b);
+          }
+          walk(st.orelse, block()); walk(st.finalbody, block());
           break;
-        case "Match": expr(st.subject); for (const c of st.cases) { expr(c.guard); walk(c.body); } break;
-        default: out.push(st);
+        case "Match": {
+          expr(st.subject, path);
+          for (const c of st.cases) {
+            // (the pattern's reads and captures, and the guard, with a case of its own: the subject is read above)
+            const b = block(), pass = { _type: "Pass", ...pos(st) };
+            out.push({ st: { ...st, subject: { _type: "Constant", value: null, kind: null, ...pos(st) }, cases: [{ ...c, body: [pass] }] }, path: b });
+            walk(c.body, b);
+          }
+          break;
+        }
+        default: out.push({ st, path });
       }
     }
   };
-  walk(tree.body);
+  walk(tree.body, "/");
   return out;
 }
 
 // The names a Sage cell's module-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
-// bind in the notebook's namespace, also inside if, for, while, try, with or match blocks (#5466), with the index in
-// sageUnits of the first statement that binds each: the call alone, or its
-// value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or
-// function the cell has bound itself in an earlier statement.
-function sageInjected(tree: Node): Map<string, number> {
-  const out = new Map<string, number>();
-  // (a var or function the cell binds itself, from that statement on: its own, binding nothing)
-  const shadowed = new Set<string>();
-  sageUnits(tree).forEach((st: Node, i: number) => {
+// bind in the notebook's namespace, also inside if, for, while, try, with or match blocks (#5466), with the indices in
+// sageUnits of the statements that bind each: the call alone, or its value assigned (`a = var("u")`, `a: T = var("u")`,
+// and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or function the cell has surely bound itself (`binds`,
+// each unit's) in an earlier statement, nor after a var("var").
+function sageInjected(units: SageUnit[], binds: Set<string>[]): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  // (the statements binding var or function: a later statement they surely ran before calls the cell's own)
+  const shadows: { name: string; at: number }[] = [];
+  const shadowed = (name: string, k: number) => shadows.some((s) => s.name === name && s.at < k && units[k].path.startsWith(units[s.at].path));
+  units.forEach(({ st }, i) => {
+    for (const n of binds[i]) if (n === "var" || n === "function") shadows.push({ name: n, at: i });
     const call = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
-    const was = new Set(shadowed);
-    for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
-    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || was.has(call.func.id)) return;
+    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || shadowed(call.func.id, i)) return;
     const strs = call.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
     for (const a of strs) {
       if (a._type !== "Constant" || typeof a.value !== "string") continue;
-      for (const n of a.value.split(/[\s,]+/)) if (IDENT.test(n) && !out.has(n)) out.set(n, i);
+      for (const n of a.value.split(/[\s,]+/)) {
+        if (!IDENT.test(n)) continue;
+        (out.get(n) ?? out.set(n, []).get(n)!).push(i);
+        if (n === "var" || n === "function") shadows.push({ name: n, at: i });
+      }
     }
   });
   return out;

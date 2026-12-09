@@ -279,11 +279,61 @@ test("Sage var(): a var() or function() inside an if, for, while, try, with or m
   assert.ok(sa("if True:\n    print(u)\n    var('u')").refs.includes("u"));
   // (a var bound by a loop target or inside a block shadows from there on)
   assert.deepEqual(sa("for var in [str]:\n    var('u')").injects, []);
-  assert.deepEqual(sa("if True:\n    var = str\nvar('u')").injects, []);
+  assert.deepEqual(sa("if True:\n    var = str\n    var('u')").injects, []);
   // (the page: a reader below the nested var() runs after it)
   const g = new NotebookGraph(["if True:\n    var('u')", "print(u)"].map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
   assert.deepEqual([...g.errors.keys()], []);
   assert.ok(g.parents("c1").has("c0"));
+});
+
+test("Sage var() in a block: only what surely ran before shadows var or owns a read; a provider below a reader makes no cycle (Codex on #7565)", () => {
+  const sa = (code: string) => {
+    const r = analyzeCell(code, "c", { mode: "sage" });
+    return { refs: [...r.refs].sort(), injects: [...(r.injects ?? [])].sort() };
+  };
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  // (1, 5: a var() below its reader that may not run, or calls a shadowed var: the reader above takes what is there)
+  for (const c1 of ["print(y)\nif False:\n    var('x')", "print(y)\nfor i in range(1):\n    break\n    var('x')", "print(y)\nif True:\n    var('x')\n    del x",
+    "print(y)\nmatch str:\n    case var:\n        var('x')", "print(y)\nif (var := str):\n    var('x')"]) {
+    const a = g(["y = x + 1", c1]);
+    assert.deepEqual([...a.errors.keys()], [], c1);
+    assert.ok(a.parents("c1").has("c0"), c1);
+  }
+  assert.deepEqual([...g(["var = str", "y = x + 1", "print(y)\nif True:\n    var('x')"]).errors.keys()], []);
+  // (5: a var bound by a case capture, a walrus, an except alias or var('var') shadows what runs after it)
+  assert.deepEqual(sa("match str:\n    case var:\n        var('x')").injects, []);
+  assert.deepEqual(sa("if (var := str):\n    var('x')").injects, []);
+  assert.deepEqual(sa("try:\n    pass\nexcept Exception as var:\n    var('x')").injects, []);
+  assert.deepEqual(sa("var('var')\nif True:\n    var('x')").injects, ["var"]);
+  // (2: a skipped assignment or a bare annotation shadows nothing after its block)
+  assert.deepEqual(sa("if False:\n    var = str\nvar('u')").injects, ["u"]);
+  assert.deepEqual(sa("try:\n    pass\nexcept Exception:\n    var = str\nvar('u')").injects, ["u"]);
+  assert.deepEqual(sa("if True:\n    var: str\nvar('u')").injects, ["u"]);
+  assert.deepEqual(sa("var: str\nvar('u')").injects, ["u"]);
+  assert.ok(g(["print(u)", "if False:\n    var = str\nvar('u')"]).parents("c0").has("c1"));
+  // (3: a read in another branch, a handler or after the block is the earlier provider's)
+  assert.ok(sa("if False:\n    var('u')\nelse:\n    print(u)").refs.includes("u"));
+  assert.ok(sa("try:\n    var('u')\nexcept Exception:\n    print(u)").refs.includes("u"));
+  assert.ok(sa("if c:\n    var('u')\nprint(u)").refs.includes("u"));
+  assert.ok(!sa("if c:\n    var('u')\n    if d:\n        print(u)").refs.includes("u"));
+  assert.ok(g(["if False:\n    var('u')\nelse:\n    print(u)", "u = 7"]).parents("c0").has("c1"));
+  // (4: a case pattern's reads come before its body's var())
+  assert.ok(sa("match True:\n    case u.value:\n        var('u')\n        print(u)").refs.includes("u"));
+  assert.ok(g(["match True:\n    case u.value:\n        var('u')\n        print(u)", "from types import SimpleNamespace\nu = SimpleNamespace(value=True)"]).parents("c0").has("c1"));
+});
+
+test("Sage var(): a private var() in a block binds the cell's own name (Codex on #7565, 6)", () => {
+  const tree: any = parse("if True:\n    var('_u')\n    print(_u)\ndef g():\n    var('_v')", "exec");
+  mangleLocals(tree, "abc", { sage: true });
+  const st = tree.body[0].body[0];
+  assert.equal(st._type, "Assign");
+  assert.deepEqual(st.targets.map((t: any) => t.id), ["_cell_abc_u"]);
+  assert.equal(tree.body[0].body[1].value.args[0].id, "_cell_abc_u");
+  // (not in a def, nor where the block has bound var)
+  assert.equal(tree.body[1].body[0]._type, "Expr");
+  const t2: any = parse("if True:\n    var = str\n    var('_u')", "exec");
+  mangleLocals(t2, "abc", { sage: true });
+  assert.equal(t2.body[0].body[1]._type, "Expr");
 });
 
 test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
