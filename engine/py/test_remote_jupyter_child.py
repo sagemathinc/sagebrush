@@ -687,6 +687,12 @@ def test_clear_output_with_a_real_kernel():
     rid = "r%d" % k.n
     with k.cv:
         assert not any(m.get("clear") for m in k.msgs if m.get("id") == rid), k.msgs[-8:]
+    # (a Label with a synced msg_id trait set to the run's own is no Output widget: the cell's clear clears it)
+    k.run("from ipywidgets import Label\nfrom traitlets import Unicode\nclass TrackedLabel(Label):\n"
+          "    msg_id = Unicode().tag(sync=True)\nlabel = TrackedLabel(value='status')\n"
+          "label.msg_id = get_ipython().kernel.get_parent()['header']['msg_id']\n"
+          "display('before')\nclear_output()\ndisplay('after')")
+    assert seen("r%d" % k.n) == ["'before'", "clear", "'after'"], seen("r%d" % k.n)
 
 
 def check_take_jupyter():
@@ -728,7 +734,7 @@ def check_clear_output():
 
         sent = []
         k = JupyterKernel.__new__(JupyterKernel)
-        k.kc, k.send, k.marks, k._exited = KC(), sent.append, 0, lambda: None
+        k.kc, k.send, k.marks, k._exited, k.outputs = KC(), sent.append, 0, lambda: None, set()
         assert k._drain("m", "r1") == (False, None)
         return [{x: v for x, v in m.items() if x != "id"} for m in sent]
 
@@ -755,18 +761,31 @@ def check_clear_output():
         {"display": {"text/plain": "'last'"}}]
 
     # (a clear inside an ipywidgets Output widget's capture is the widget's: the cell's output stays)
+    output = ("comm_open", {"comm_id": "w", "target_name": "jupyter.widget", "data": {"state": {"_model_name": "OutputModel"}}})
+
     def capture(on):
         return ("comm_msg", {"comm_id": "w", "data": {"method": "update", "state": {"msg_id": "m" if on else ""}, "buffer_paths": []}})
     inside = ("stream", {"name": "stdout", "text": "inside\n"})
-    assert drain(before, capture(True), inside, ("clear_output", {"wait": False}), capture(False)) == [
+    assert drain(output, before, capture(True), inside, ("clear_output", {"wait": False}), capture(False)) == [
         {"display": {"text/plain": "'before'"}}, {"out": "inside\n", "stream": "stdout"}]
-    assert drain(before, capture(True), ("clear_output", {"wait": True}), inside, capture(False), after) == [
+    assert drain(output, before, capture(True), ("clear_output", {"wait": True}), inside, capture(False), after) == [
         {"display": {"text/plain": "'before'"}}, {"out": "inside\n", "stream": "stdout"}, {"display": {"text/plain": "'after'"}}]
     # (after the capture, the cell's own clears again; another run's capture or another state change is no capture)
-    assert drain(capture(True), capture(False), ("clear_output", {}), after) == [{"clear": True}, {"display": {"text/plain": "'after'"}}]
+    assert drain(output, capture(True), capture(False), ("clear_output", {}), after) == [{"clear": True}, {"display": {"text/plain": "'after'"}}]
     other = ("comm_msg", {"comm_id": "w", "data": {"method": "update", "state": {"msg_id": "another"}}})
     value = ("comm_msg", {"comm_id": "s", "data": {"method": "update", "state": {"value": 3}}})
     assert drain(other, value, ("clear_output", {}), after) == [{"clear": True}, {"display": {"text/plain": "'after'"}}]
+    # (another widget's synced msg_id trait is no capture: the cell's clears, immediate or deferred, still clear it
+    #  (#7673's review); nor is an Output widget's once closed)
+    label = ("comm_open", {"comm_id": "s", "target_name": "jupyter.widget", "data": {"state": {"_model_name": "LabelModel"}}})
+    tracked = ("comm_msg", {"comm_id": "s", "data": {"method": "update", "state": {"msg_id": "m"}}})
+    assert drain(label, tracked, before, ("clear_output", {}), after) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"display": {"text/plain": "'after'"}}]
+    assert drain(label, tracked, before, ("clear_output", {"wait": True}), inside) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"out": "inside\n", "stream": "stdout"}]
+    assert drain(capture(True), ("clear_output", {}), after) == [{"clear": True}, {"display": {"text/plain": "'after'"}}]
+    assert drain(output, ("comm_close", {"comm_id": "w"}), capture(True), ("clear_output", {}), after) == [
+        {"clear": True}, {"display": {"text/plain": "'after'"}}]
 
 
 if __name__ == "__main__":

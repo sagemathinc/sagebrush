@@ -130,6 +130,7 @@ class JupyterKernel:
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
         self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
+        self.outputs = set()  # (the comm ids of the kernel's ipywidgets Output widgets, whichever run made them)
         self.start()
 
     def start(self):
@@ -329,9 +330,17 @@ class JupyterKernel:
                 m = self.kc.get_iopub_msg(timeout=0.5)
             except Exception:  # (queue.Empty: nothing yet)
                 continue
+            t, c = m.get("msg_type"), m.get("content", {})
+            if t == "comm_open":
+                # (an Output widget, by its model's name: only its msg_id is a capture, never another widget's)
+                d = c.get("data") if isinstance(c.get("data"), dict) else {}
+                state = d.get("state") if isinstance(d.get("state"), dict) else {}
+                if state.get("_model_name") == "OutputModel":
+                    self.outputs.add(c.get("comm_id"))
+            elif t == "comm_close":
+                self.outputs.discard(c.get("comm_id"))
             if m.get("parent_header", {}).get("msg_id") != mid:
                 continue
-            t, c = m.get("msg_type"), m.get("content", {})
             if t == "status" and c.get("execution_state") == "idle":
                 break
             if t == "error":
@@ -341,7 +350,7 @@ class JupyterKernel:
                 #  clear then is the widget's, never the cell's; what it captures is still shown in the cell)
                 d = c.get("data") if isinstance(c.get("data"), dict) else {}
                 state = d.get("state") if d.get("method") == "update" and isinstance(d.get("state"), dict) else {}
-                if "msg_id" in state:
+                if "msg_id" in state and c.get("comm_id") in self.outputs:
                     (widgets.add if state["msg_id"] == mid else widgets.discard)(c.get("comm_id"))
                 continue
             if rid is None:
