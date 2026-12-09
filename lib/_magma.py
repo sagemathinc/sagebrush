@@ -8615,14 +8615,13 @@ def PreviousPrime(n, *, Proof=None):
 # Prime enumeration is the engine's sieve (engine/primes sieve.rs, the
 # "primes" op) in windows of _PRIMES_WINDOW integers, with stops below
 # _PRIMES_ENGINE_STOP; NthPrime counts with its prime_pi (prime_pi.rs,
-# up to _PRIME_PI_MAX) and sieves one window.  An enumeration is admitted
+# up to 10^16; NthPrime stays far below) and sieves one window.  An enumeration is admitted
 # before it starts by its result, at most _PRIME_BYTES bytes a prime (an int
 # and its list slot) for a bound on how many there are, within the heap's
 # share _PRIME_RESULT_SHARE.  Past the engine's stop, sage_all.prime_range
 # and its own admission by the sieve (HARD-3BE-1).
 _PRIMES_WINDOW = 1 << 20
 _PRIMES_ENGINE_STOP = 1 << 53
-_PRIME_PI_MAX = 10 ** 16
 _PRIME_BYTES = 48
 _PRIME_RESULT_SHARE = 8
 # Magma 2.18's own limits: NthPrime(n) for n at most pi(10^10), and
