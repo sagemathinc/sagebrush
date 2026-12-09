@@ -206,6 +206,24 @@ for name in ("dopri5", "dop853"):
   assert.equal(out, ["dopri5 True True .kkkkk.kk.kk.kk", "dop853 True True .kkkkk.kk.kk.kk", ""].join("\n"));
 });
 
+test("the kept solver at the rtol floor: kept at exactly 100 eps, not kept (warning at every call) below it", () => {
+  // (an rtol of 100 eps is not raised, so no warning and the solver is kept, as above it; one below is raised to
+  // 100 eps with a warning, and that solver is never kept, so each call warns again)
+  const out = py(`
+import math, warnings
+from scipy.integrate import ode
+for k in (99, 100, 101):
+    r = ode(lambda t, y: [1.0]).set_integrator("dopri5", rtol=[k * math.ulp(1.0)]).set_initial_value([0.0])
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        r.integrate(0.1)
+        a = r._solver is not None
+        r.integrate(0.2)
+    print(k, len(w), a, r._solver is not None, round(r.y[0], 12))
+`);
+  assert.equal(out, ["99 2 False False 0.2", "100 0 True True 0.2", "101 0 True True 0.2", ""].join("\n"));
+});
+
 test("the kept solver: an option array changed in place, a copy, a nested call and pickling, each as a new ode per call", () => {
   // (an rtol, atol or max_step array changed in place is a change; a copy or a deep copy never shares the solver;
   // a call made from inside f, on the object or a copy of it, never restarts the solver the outer call is using;

@@ -1234,8 +1234,9 @@ class ode:
                 cls = DOP853 if it["name"] == "dop853" else RK45
                 solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
                              rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
-                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call)
-                if not busy and all(v > 100 * _EPS for v in solver._rtol):
+                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. The given
+                # rtol is checked, as _tolerances does: one of exactly 100 eps is not raised, so it is kept)
+                if not busy and not np.any(np.asarray(it["rtol"], dtype=float) < 100 * _EPS):
                     self._solver = (key, shape, solver)
             steps = 0
             while solver.status == "running":
