@@ -48,7 +48,7 @@ pub(crate) fn check_interrupt() {
 #[cfg(not(feature = "num-backend"))]
 pub use dashu_impl::{modinv_certified, xgcd_certified, xgcd_euclid, BigInt, BigUint, Sign};
 #[cfg(all(not(feature = "num-backend"), target_pointer_width = "64"))]
-pub use dashu_impl::ntt_route;
+pub use dashu_impl::{ntt_route, ntt_route_sqr};
 #[cfg(all(not(feature = "num-backend"), feature = "test-hooks"))]
 pub use dashu_impl::{with_xgcd_fallback_forced, with_xgcd_fallback_recorded};
 

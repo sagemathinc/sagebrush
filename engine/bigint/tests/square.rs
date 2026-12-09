@@ -1,8 +1,8 @@
 //! A square by the squaring kernel (`&x * &x`, the same value by reference, and `square`) equals the general
 //! product of x with a copy of itself (another value, so the general multiply), at the kernels' edges: one and two
 //! words (inline), dashu's simple / Karatsuba / Toom-3 square thresholds (30 and 96 words), the multiply's own
-//! thresholds (24 and 96 native words; 32 and 192 on wasm32's 32-bit words) and the NTT's route (from 1024 words by
-//! the transform's fill, always from 4000; 4096 on wasm32), signed and not.
+//! thresholds (24 and 96 native words; 32 and 192 on wasm32's 32-bit words) and the NTT's routes (a square's above
+//! 4000 words; a product's from 1024 words by the transform's fill; 4096 on wasm32), signed and not.
 
 use sagebrush_bigint::{from_limbs, square, BigInt, BigUint};
 
@@ -59,13 +59,14 @@ fn squares_of_small_values() {
     assert_eq!(&u * &u, &u * &u.clone());
 }
 
-// (the NTT takes a square exactly where it takes the product (`ntt_route`), however high the top word's bit is;
+// (the NTT takes a square where `ntt_route_sqr` says, and the general product of x with a copy where `ntt_route`
+// says, however high the top word's bit is;
 // the per-thread units count the transform's work. The dashu backend's routing: num-backend never uses this NTT)
 #[cfg(all(target_pointer_width = "64", not(feature = "num-backend")))]
 #[test]
 fn squares_take_the_ntt_where_products_do() {
     use sagebrush_bigint::ntt::units;
-    use sagebrush_bigint::ntt_route;
+    use sagebrush_bigint::ntt_route_sqr;
     let ntt = |f: &dyn Fn() -> BigInt| {
         let u0 = units();
         let z = f();
@@ -81,9 +82,9 @@ fn squares_take_the_ntt_where_products_do() {
         let (by_fn, sf) = ntt(&|| square(&x));
         assert_eq!(sq, pr, "{n} words");
         assert_eq!(sf, pr, "{n} words");
-        assert_eq!(by_square, ntt_route(n, n), "&x * &x at {n} words, top word {top:#x}: the NTT {by_square}");
+        assert_eq!(by_square, ntt_route_sqr(n), "&x * &x at {n} words, top word {top:#x}: the NTT {by_square}");
         assert_eq!(by_fn, by_square, "square at {n} words");
-        assert_eq!(by_product, by_square, "the product at {n} words");
+        assert_eq!(by_product, sagebrush_bigint::ntt_route(n, n), "the product at {n} words");
     };
     for (n, top) in [(4095usize, 1u64), (4096, 1), (4096, u64::MAX), (4097, 1)] {
         check(n, top);

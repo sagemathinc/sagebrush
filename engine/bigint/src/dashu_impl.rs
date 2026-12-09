@@ -264,34 +264,58 @@ pub const NTT_MUL_WORDS: usize = 4096;
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_MIN_WORDS: usize = 1024;
 
-/// From this many 64-bit words on the shorter side, dashu's own route would be its NTT (its threshold), which
-/// ours beats at every shape measured: the NTT is chosen.
+/// Above this many 64-bit words on the shorter side, dashu's own route is its NTT (its threshold), which ours beats
+/// unless the product is highly unbalanced (see NTT_MAX_RATIO).
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_ALWAYS_WORDS: usize = 4000;
 
-/// Whether a product of `la` by `lb` 64-bit words is the 3-prime NTT's (64-bit targets), chosen from the two
-/// lengths alone: never below NTT_MIN_WORDS, always from NTT_ALWAYS_WORDS on the shorter side, and between them by
-/// the two routes' cost models.  dashu's route there is Toom-3 on chunks of the shorter operand's length, about
-/// 10.2 lo^1.465 ns per chunk; the NTT's cost follows its transform length n (the power of two at or above
-/// la + lb - 1), about 12.5 n log2 n ns.  The constants were fitted on one core of an n2-standard-16 against
-/// both routes, timed separately (balanced and 2:1 to 64:1, short side 1024 to 6000 words); on every shape
-/// measured the route chosen was within 5% of the faster one.  The model holds the doubling of the
-/// transform length just past each power of two, which is why the choice is not a single threshold.
+/// Between dashu's NTT threshold and NTT_MUL_WORDS, a longer operand more than this many times the shorter keeps
+/// dashu's route: its NTT cuts the longer operand into pieces and transforms the shorter once, where ours transforms
+/// the whole product (measured: ours 0.92 of dashu's time at 16:1, 1.07 at 32:1 and 1.17 at 65:1 with 4001 words).
+/// From NTT_MUL_WORDS on, every product is ours, as before.
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub const NTT_MAX_RATIO: usize = 16;
+
+/// Whether a product of `la` by `lb` 64-bit words (not a square: see [`ntt_route_sqr`]) is the 3-prime NTT's
+/// (64-bit targets), chosen from the two lengths alone:
+/// - never below NTT_MIN_WORDS on the shorter side, and always from NTT_MUL_WORDS;
+/// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT unless the longer side is more than NTT_MAX_RATIO times the
+///   shorter;
+/// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, by the two routes' cost models, with a margin.  dashu's route there is
+///   Toom-3 on chunks of the shorter operand's length, about 10.2 lo^1.465 ns per chunk; the NTT's cost follows its
+///   transform length n (the power of two at or above la + lb - 1), about 12.5 n log2 n ns.  The NTT is chosen only
+///   when that is at most 0.65 of Toom-3's, so that a first product, whose transform tables are built inside it, is
+///   not slower either (measured cold and warm, in fresh processes).
+/// The constants were fitted on one core of an n2-standard-16 against both routes, timed separately (balanced and
+/// 2:1 to 64:1, short side 1024 to 6000 words).  The model holds the doubling of the transform length just past
+/// each power of two, which is why the choice is not a single threshold.
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub fn ntt_route(la: usize, lb: usize) -> bool {
     let (lo, hi) = (la.min(lb), la.max(lb));
     if lo < NTT_MIN_WORDS {
         return false;
     }
-    if lo >= NTT_ALWAYS_WORDS {
+    if lo >= NTT_MUL_WORDS {
         return true;
     }
-    // (lo < 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
+    if lo > NTT_ALWAYS_WORDS {
+        return hi / NTT_MAX_RATIO <= lo;
+    }
+    // (lo <= 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
     // the lengths only)
     let n = (la + lb - 1).next_power_of_two() as f64;
     let ntt = 12.5 * n * n.log2();
     let toom = 10.2 * (hi as f64 / lo as f64) * (lo as f64).powf(1.465);
-    ntt < toom
+    ntt <= 0.65 * toom
+}
+
+/// Whether the square of an `l`-word integer is the NTT's (64-bit targets): above NTT_ALWAYS_WORDS, where dashu's
+/// own square would be its NTT.  Below, dashu's Toom-3 square: a square takes two transforms per prime where a
+/// product takes three, so building the tables weighs more, and a first square at 3968-4000 words came out about
+/// 1.2 times Toom-3's (warm, 0.8).
+#[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+pub fn ntt_route_sqr(l: usize) -> bool {
+    l > NTT_ALWAYS_WORDS
 }
 
 /// The wasm32 threshold is in 32-bit Dashu words.  It is kept separate
@@ -335,7 +359,7 @@ pub fn mul_ubig(a: &UBig, b: &UBig) -> UBig {
 #[inline(never)]
 pub fn sqr_ubig(a: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
+    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
         return a.sqr();
     }
     #[cfg(target_pointer_width = "32")]
@@ -345,7 +369,7 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
     #[cfg(target_pointer_width = "64")]
     {
         let x: &[u64] = a.as_words();
-        if ntt_route(x.len(), x.len()) {
+        if ntt_route_sqr(x.len()) {
             return UBig::from_words(&crate::ntt::mul_words(x, x));
         }
     }
@@ -364,7 +388,7 @@ pub fn sqr_ubig(a: &UBig) -> UBig {
 pub fn sqr_ibig(a: &IBig) -> IBig {
     // (fewer words than the NTT takes, exactly as mul_ibig counts them, straight to the kernel)
     #[cfg(target_pointer_width = "64")]
-    if a.bit_len() <= (NTT_MIN_WORDS - 1) * 64 {
+    if a.bit_len() <= NTT_ALWAYS_WORDS * 64 {
         return IBig::from(a.sqr());
     }
     #[cfg(target_pointer_width = "32")]
@@ -374,7 +398,7 @@ pub fn sqr_ibig(a: &IBig) -> IBig {
     // (the NTT straight from the magnitude's words, no copy of them; a size it doesn't take is the kernel's)
     let (_, w) = a.as_sign_words();
     #[cfg(target_pointer_width = "64")]
-    if ntt_route(w.len(), w.len()) {
+    if ntt_route_sqr(w.len()) {
         let w: &[u64] = w;
         return IBig::from(UBig::from_words(&crate::ntt::mul_words(w, w)));
     }
