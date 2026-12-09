@@ -1,7 +1,7 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, tuple, isinstance, table } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
 import { PyArray, SIZES } from "./array";
@@ -166,7 +166,12 @@ M("__ne__", (m: PyMemoryView, o: any) => {
   return r === NotImplemented ? r : !r;
 });
 M("__hash__", (m: PyMemoryView) => {
+  if (m.released) raise(T.ValueError, "operation forbidden on released memoryview object");
   if (!m.readonly) raise(T.ValueError, "cannot hash writable memoryview object");
+  // (the exporter hashed first, as CPython's memory_hash: a read-only view of a bytearray is unhashable as it is;
+  // an exact bytes always hashes, so a view of one skips it: rehashing a large exporter for each small view was quadratic)
+  const o = m.obj;
+  if (o !== null && o !== undefined && !(o instanceof PyBytes && typeOf(o) === T.bytes)) O.hashAny(o);
   return O.hashAny(new PyBytes(m.bytes()));
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);

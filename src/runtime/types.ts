@@ -3720,6 +3720,7 @@ method(sliceType, "indices", (s: O.PySlice, n: any) => {
   if (len < 0n) raise(T.ValueError, "length should not be negative");
   return tuple(O.sliceLongIndices(s, len).map(O.normBig));
 });
+method(sliceType, "__hash__", (s: O.PySlice) => O.hashSliceOf(s));
 method(sliceType, "__repr__", (s: O.PySlice) => `slice(${repr(s.start)}, ${repr(s.stop)}, ${repr(s.step)})`);
 
 // ------------------------------------------------------------------ bytes, bytearray

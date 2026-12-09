@@ -755,3 +755,40 @@ class DescriptorNext:
 
 
 show("sorted(an iterator whose __next__ is a descriptor)", lambda: sorted(DescriptorNext()))
+
+
+# a slice's hash is its start, stop and step's (an unhashable one a TypeError); a read-only memoryview's hashes its
+# exporter first (a bytearray's view unhashable), a released one refused before a writable one
+def msg(f):
+    try:
+        return repr(f())
+    except BaseException as e:
+        return "!! %s: %s" % (type(e).__name__, e)
+
+
+rmv = memoryview(bytearray(b"r"))
+rmv.release()
+for label, v in (("slice(1, 2, 3)", slice(1, 2, 3)), ("slice(0, -1, 2.5)", slice(0, -1, 2.5)),
+                 ("slice([], 2)", slice([], 2)), ("slice(1, {})", slice(1, {})), ("slice(1, 2, [])", slice(1, 2, [])),
+                 ("read-only view of a bytearray", memoryview(bytearray(b"r")).toreadonly()),
+                 ("released writable view", rmv)):
+    print("hash(%s) | %s | in {} %s" % (label, msg(lambda: hash(v)), msg(lambda: v in {})))
+print("hash(slice(1, 'a')) == hash(slice(1, 'a')) |", hash(slice(1, "a")) == hash(slice(1, "a")))
+print("hash(read-only view of bytes) == hash(bytes) |", hash(memoryview(b"rr").toreadonly()) == hash(b"rr"))
+
+
+# a slice nested in slices thousands deep hashes (no RecursionError) and works as a dict key; small views of a large
+# bytes hash without rehashing the exporter each time (was about 4 s for these 2048, CPython about 1 ms)
+deep = slice(1, 2, 3)
+for _ in range(2000):
+    deep = slice(1, deep, 3)
+print("deep nested slice as a dict key |", msg(lambda: {deep: "ok"}[deep]))
+print("hash(slice(1, slice(2, 3, 4), 5)) |", hash(slice(1, slice(2, 3, 4), 5)))
+print("hash(slice(slice(1, 2, 0), (3, slice(4, 9, 8)), slice(0, slice(5, 6, 7), 1))) |",
+      hash(slice(slice(1, 2, 0), (3, slice(4, 9, 8)), slice(0, slice(5, 6, 7), 1))))
+print("hash(slice(1, slice(2, [], 3))) |", msg(lambda: hash(slice(1, slice(2, [], 3)))))
+big = memoryview(b"x" * 1048576)
+import time
+t0 = time.perf_counter()
+n = sum(hash(big[i:i + 1]) == hash(b"x") for i in range(2048))
+print("2048 one-byte views of 1 MiB bytes hash as b'x' under 1 s |", n, time.perf_counter() - t0 < 1.0)
