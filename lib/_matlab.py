@@ -6530,14 +6530,18 @@ def mean_(x, *args):
 
 def _ckeys():
     """the keys of MATLAB's order of complex numbers, least significant first, for stable passes: phase
-    angle in (-pi, pi], then magnitude, then NaN (in either part) last"""
+    angle in (-pi, pi], then magnitude, then NaN (in either part) last; a NaN's phase and magnitude keys are
+    0, so NaNs are equal and a later sort column decides between them"""
     def phase(z):
         a = np.angle(z)
-        return np.where(a == -_math.pi, _math.pi, a)
+        return np.where(np.isnan(z), 0.0, np.where(a == -_math.pi, _math.pi, a))
+
+    def mag(z):
+        return np.where(np.isnan(z), 0.0, np.abs(z))
 
     def nan(z):
-        return np.isnan(z).astype(np.int8)
-    return (phase, np.abs, nan)
+        return np.isnan(z).astype(np.float64)
+    return (phase, mag, nan)
 
 
 def _stable_order(k, desc=False):
@@ -6552,23 +6556,18 @@ def _stable_order(k, desc=False):
 
 def _csort(A, ax):
     """complex A sorted along ax as MATLAB's sort orders complex numbers: by magnitude, then by
-    phase angle in (-pi, pi]; NaN last (_ckeys' stable passes)"""
+    phase angle in (-pi, pi]; NaN last (_ckeys' stable passes, over the slices flattened, then by slice: each
+    pass one-dimensional, argsort's radix path)"""
     B = np.moveaxis(np.asarray(A, dtype=np.complex128), ax, -1)
     shp = B.shape
-    flat = B.reshape((-1, shp[-1]))
-    idx = np.broadcast_to(np.arange(shp[-1]), flat.shape).copy()
+    flat = np.ascontiguousarray(B).reshape(-1)
+    m = shp[-1] if shp else 1
+    idx = np.arange(flat.shape[0])
     for key in _ckeys():
-        k = key(np.take_along_axis(flat, idx, -1))
-        idx = np.take_along_axis(idx, np.argsort(k, axis=-1, kind="stable"), -1)
-    out = np.take_along_axis(flat, idx, -1).reshape(shp)
-    return np.moveaxis(out, -1, ax)
-
-    def key(z):
-        if z != z:
-            return (1, 0.0, 0.0)
-        ph = _cm.phase(z)
-        return (0, abs(z), _math.pi if ph == -_math.pi else ph)
-    out = np.array([sorted((complex(z) for z in row), key=key) for row in flat], dtype=np.complex128).reshape(shp)
+        idx = idx[np.argsort(key(flat[idx]), kind="stable")]
+    if m:
+        idx = idx[np.argsort((idx // m).astype(np.float64), kind="stable")]
+    out = flat[idx].reshape(shp)
     return np.moveaxis(out, -1, ax)
 
 
