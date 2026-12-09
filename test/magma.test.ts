@@ -1073,8 +1073,9 @@ test("prime enumeration is admitted by the heap before any sieve, and a narrow w
   const out = r.stdout.replace(/\s+/g, " ");
   for (const name of ["PrimesUpTo", "PrimesInInterval"])
     assert.equal(out.split(`Runtime error in '${name}': ${name} up to `).length - 1, name === "PrimesUpTo" ? 1 : 2, out);
-  assert.equal(out.split("needs more memory than Sagebrush has: not supported yet").length - 1, 4, out);
-  assert.ok(out.includes("Runtime error in 'NthPrime': NthPrime(1000000000) needs more memory"), out);
+  assert.equal(out.split("needs more memory than Sagebrush has: not supported yet").length - 1, 3, out);
+  // (NthPrime counts with the engine's prime_pi and sieves one window: past pi(10^10) it is Magma 2.18's own refusal)
+  assert.ok(out.includes("Runtime error in 'NthPrime': Integer is too large"), out);
   assert.match(r.stdout, /\[ 1000000000039, 1000000000061, 1000000000063, 1000000000091 \]\nend\n$/);
   // (the shared sieve: Sage mode's prime_range too)
   const sage = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "-c",

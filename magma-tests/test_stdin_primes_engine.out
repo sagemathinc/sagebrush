@@ -1,0 +1,67 @@
+2
+3
+11
+13
+541
+104729
+15485863
+2543568463
+9999999967
+
+>> NthPrime(455052512);
+           ^
+Runtime error in 'NthPrime': Integer is too large
+
+
+>> NthPrime(2^70);
+           ^
+Runtime error in 'NthPrime': Integer is too large
+
+[]
+[ 2 ]
+[ 2, 3, 5, 7, 11, 13, 17, 19, 23, 29 ]
+664579
+142913828922
+[]
+[ 2 ]
+[]
+[ 1000000000039, 1000000000061, 1000000000063, 1000000000091 ]
+606028 10000019 19999999
+73591 115436670989
+92761 100000000000031 100000002999983
+[ 562949953421231 ]
+
+>> PrimesInInterval(562949953421312-100,562949953421312);
+                   ^
+Runtime error in 'PrimesInInterval': Limits are too large
+
+
+>> PrimesInInterval(10^15, 10^15+200);
+                   ^
+Runtime error in 'PrimesInInterval': Limits are too large
+
+
+>> NthPrime(-1);
+           ^
+Runtime error in 'NthPrime': Argument 1 (-1) should be >= 0
+
+
+>> PrimesInInterval(10,5);
+                   ^
+Runtime error in 'PrimesInInterval': Upper limit < Lower Limit !
+
+
+>> PrimesUpTo(0);
+             ^
+Runtime error in 'PrimesUpTo': Limit must be positive
+
+
+>> PrimesInInterval(0,5);
+                   ^
+Runtime error in 'PrimesInInterval': Lower limit must be positive
+
+
+>> x:=3; NthPrime(x-4);
+                 ^
+Runtime error in 'NthPrime': Argument 1 (-1) should be >= 0
+
