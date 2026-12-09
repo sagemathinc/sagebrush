@@ -849,10 +849,10 @@ def _cmap_object(cmap):
     return cmap if isinstance(cmap, _Colormap) else _colormaps[cmap]
 
 
-def _scatter_c(c, n):
+def _scatter_c(c, n, colors_only=False):
     """(mapped, values) for scatter's c, as matplotlib's _parse_scatter_color_args: numbers as many as the points
     (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
-    errors otherwise)"""
+    errors otherwise); colors_only (a face color given, not c), never mapped"""
     import numpy as np
     if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
         # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's; a 0-d one is
@@ -862,7 +862,7 @@ def _scatter_c(c, n):
         c = c.tolist()
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
-    if not strings:
+    if not strings and not colors_only:
         try:
             arr = np.asarray(c, dtype=float)
         except (ValueError, TypeError):
@@ -893,14 +893,50 @@ def _scatter_c(c, n):
     if len(cols) not in (0, 1, n):
         raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d." % (len(cols), n))
     # (the colors as given, names kept ('none' an unfilled marker), checked as RGBA above)
-    specs = [c] if isinstance(c, str) else list(c) if strings else cols
+    specs = [c] if isinstance(c, str) or _color_alpha_pair(c) else list(c) if strings else cols
     return False, specs * n if len(specs) == 1 else specs
 
 
+def _color_alpha_pair(c):
+    """a (color, alpha) tuple, one color, as matplotlib's to_rgba_array takes it"""
+    from numbers import Real as _Real
+    return isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real)
+
+
+def _none_pair(c):
+    """'none' for a ('none', alpha) pair, no color at all as matplotlib's to_rgba_array makes it; else c"""
+    return "none" if _color_alpha_pair(c) and isinstance(c[0], str) and c[0].lower() == "none" else c
+
+
+def _scatter_edge_given(e):
+    """scatter's edgecolors as given, read as matplotlib's: an array of strings a list of names ("0.1" a gray level),
+    a ('none', alpha) pair none, and names and numbers together names, as numpy's array of them makes them
+    (('red', 0.4) a red edge and a 0.4 gray one)"""
+    from numbers import Real as _Real
+    if getattr(e, "dtype", None) is not None and e.dtype.kind in "US":
+        e = e.tolist()
+    e = _none_pair(e)
+    if isinstance(e, (list, tuple)) and any(isinstance(v, str) for v in e):
+        e = [str(v) if isinstance(v, _Real) else v for v in e]
+    return e
+
+
+def _scatter_edge_css(e):
+    """scatter's edgecolors as drawn: None for the face's ('face') or none; one CSS color, or a list, one per point in
+    turn (a sequence of colors, as matplotlib's)"""
+    if e is None or isinstance(e, str) and e in ("none", "face"):
+        return None
+    if isinstance(e, str) or _color_alpha_pair(e):
+        return to_color(e)
+    rows = _rgba_list(e)
+    return to_color(rows[0]) if len(rows) == 1 else [to_color(r) for r in rows]
+
+
 def _rgba_list(c):
-    """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple) or a sequence of them, as RGBA tuples"""
+    """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple, a (color, alpha) pair) or a sequence of them,
+    as RGBA tuples"""
     import numpy as np
-    if isinstance(c, str):
+    if isinstance(c, str) or _color_alpha_pair(c):
         return [_to_rgba(c)]
     try:
         # (a sequence with a string in it is colors one by one: "0.5" a gray level, not a number)
@@ -2231,6 +2267,18 @@ class Axes:
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
             marker = rcParams["scatter.marker"]
+        # (the Collection aliases, as matplotlib's normalize_kwargs: facecolors and fc for facecolor, ec and edgecolors
+        # for edgecolor, two names of one an error, the first pair in the keywords' order, edgecolors= last)
+        aliased, canon_of = {}, {"facecolor": "facecolor", "facecolors": "facecolor", "fc": "facecolor",
+                                 "edgecolor": "edgecolor", "ec": "edgecolor"}
+        for k in [k for k in kw if k in canon_of] + (["edgecolors"] if edgecolors is not None else []):
+            canon = canon_of.get(k, "edgecolor")
+            if canon in aliased:
+                raise TypeError("Got both %r and %r, which are aliases of one another" % (aliased[canon][0], k))
+            aliased[canon] = (k, edgecolors if k == "edgecolors" else kw.pop(k))
+        if "edgecolor" in aliased:
+            edgecolors = aliased["edgecolor"][1]
+        edgecolors = _scatter_edge_given(edgecolors)
         if edgecolors is not None and _unfilled(marker):
             # (as matplotlib's: a marker of lines only takes the face color as its edge; the rule and the warning's text
             # ported from Matplotlib 3.11.1's Axes.scatter, matplotlib License)
@@ -2245,19 +2293,39 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
-        colors = clim = None
+        # (a face color given is the points' colors when c isn't, never values mapped, as matplotlib's
+        # _parse_scatter_color_args: color, checked as its colors, then the edge's only; c given takes precedence,
+        # with matplotlib's warning)
+        face_only = False
+        if aliased.get("facecolor", (None, None))[1] is not None:
+            if c is not None:
+                import warnings
+                warnings.warn("You passed both c and facecolor/facecolors for the markers. c has precedence over "
+                              "facecolor/facecolors. This behavior may change in the future.", UserWarning, stacklevel=2)
+            else:
+                if color is not None:
+                    try:
+                        _rgba_list(color)
+                    except (TypeError, ValueError) as err:
+                        raise ValueError("'color' kwarg must be a color or sequence of color specs.  For a sequence of "
+                                         "values to be color-mapped, use the 'c' argument instead.") from err
+                    if edgecolors is None and not _unfilled(marker):
+                        edgecolors = _scatter_edge_given(color)
+                c, color, face_only = _none_pair(aliased["facecolor"][1]), None, True
+        colors = clim = kept = None
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
             # finite is left out, of the drawing, the data limits and the norm's autoscaling)
             import numpy as np
-            mapped, carr = _scatter_c(c, n)
+            mapped, carr = _scatter_c(c, n, face_only)
             if mapped:
                 keep = [math.isfinite(float(a)) and math.isfinite(float(b)) and math.isfinite(v)
                         for a, b, v in zip(xs, ys, carr.tolist())]
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
                     s = [v for v, k in zip(_list(s), keep) if k]
+                kept = keep
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
@@ -2319,8 +2387,15 @@ class Axes:
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+        # (the edges as drawn: each point's in turn, a point left out taking its own with it, alpha= replacing theirs,
+        # as matplotlib's)
+        edge_css = _scatter_edge_css(edgecolors)
+        if isinstance(edge_css, list) and edge_css and kept is not None:
+            edge_css = [edge_css[i % len(edge_css)] for i, k in enumerate(kept) if k]
+        if alpha is not None:
+            edge_css = [_opaque(v) for v in edge_css] if isinstance(edge_css, list) else _opaque(edge_css)
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
+                   label=label, edgecolor=edge_css,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
