@@ -6,6 +6,7 @@ copyright, BSD license and ODEPACK attribution. The floating-point order is
 pinned by design/odeint-lsoda.md. Banded Jacobians are not implemented.
 """
 import math
+import sys
 import warnings
 from bisect import bisect_right
 import numpy as np
@@ -1014,11 +1015,40 @@ class _State:
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
 
 
-def _complex_real(v):
+def _complex_warning():
+    # (attributed to odeint's frame in scipy.integrate, as SciPy's cast warns
+    # from its odeint wrapper: one location, whatever the RHS's container)
+    level, fr = 2, sys._getframe(1)
+    while fr is not None and fr.f_globals.get("__name__") != "scipy.integrate":
+        level, fr = level + 1, fr.f_back
+    warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
+                  stacklevel=level if fr is not None else 2)
+
+
+def _has_complex(v):
     if isinstance(v, np.complexfloating):
-        warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=2)
-        return v.real
-    return v
+        return True
+    return _is_seq(v) and any(_has_complex(v[i]) for i in range(len(v)))
+
+
+def _is_seq(v):
+    # (a sequence as NumPy discovers one; str and bytes are scalars)
+    t = type(v)
+    return (not isinstance(v, (str, bytes, bytearray, dict, np.ndarray, np.generic))
+            and hasattr(t, "__len__") and hasattr(t, "__getitem__"))
+
+
+def _real_values(v):
+    # Each element in order, as NumPy's float64 conversion: a NumPy complex
+    # scalar by its real part (complex's own, not an overridden .real or
+    # __float__) with ComplexWarning, anything else by NumPy's conversion,
+    # so an earlier bad element raises before a later warning.
+    if isinstance(v, np.complexfloating):
+        _complex_warning()
+        return complex.real.__get__(v)
+    if _is_seq(v):
+        return [_real_values(v[i]) for i in range(len(v))]
+    return v if isinstance(v, np.ndarray) else np.asarray(v, dtype=float).item()
 
 
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
@@ -1032,7 +1062,9 @@ def _rhs_thunk(func, args, n, tfirst):
         # The common small-RHS list and scalar cases need no temporary
         # ndarray. Convert each original result after checking its container;
         # the general path retains shape and safe-scalar error behavior.
-        if type(r) is list and len(r) == n:
+        # (not a complex element: a NumPy complex subclass's __float__ is
+        # not its value)
+        if type(r) is list and len(r) == n and not any(isinstance(v, complex) for v in r):
             try:
                 values = [float(v) for v in r]
             except (TypeError, ValueError):
@@ -1044,17 +1076,19 @@ def _rhs_thunk(func, args, n, tfirst):
         if n == 1 and isinstance(r, (float, int)):
             out[0] = float(r)
             return
-        # As SciPy's conversion (NumPy's, without forced casting): an array
-        # result is cast safely, so a complex or object one is refused; a
-        # NumPy complex scalar, alone or in a list or tuple, gives its real
-        # part with ComplexWarning (a Python complex stays refused).
+        # As SciPy's conversion (NumPy's, without forced casting): an array,
+        # or an object's __array__, is cast safely, so a complex or object
+        # one is refused; NumPy complex scalars, alone or in any sequence,
+        # give their real parts with ComplexWarning (a Python complex stays
+        # refused).
+        if not isinstance(r, np.ndarray) and hasattr(type(r), "__array__"):
+            r = np.asarray(r)
         if isinstance(r, np.ndarray):
             if r.dtype.kind not in "biuf":
-                raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
-        elif isinstance(r, np.complexfloating):
-            r = _complex_real(r)
-        elif type(r) in (list, tuple):
-            r = [_complex_real(v) for v in r]
+                raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                                % ("scalar" if r.ndim == 0 else "array data", r.dtype))
+        elif _has_complex(r):
+            r = _real_values(r)
         a = np.asarray(r, dtype=float)
         if a.ndim > 1:
             raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
