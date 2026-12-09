@@ -3,8 +3,9 @@
 // stand-in for the host's `files` stream with the provider's verb shapes (sagebrush-agent files-provider.mjs). Folders
 // list page by page, folders first, dot-names hidden until asked; a .py opens highlighted as text only; Save writes over
 // the revision read (base); a change on the host meanwhile is a conflict (Reload, Overwrite over the new revision, Save
-// as a copy, never over a file); a file over 512 KiB or not UTF-8 opens read-only; New file never writes over one; a
-// stream that ended is opened again; a host's error is shown as text.
+// as a copy, never over a file); a file over one request's bound is read in ranges and saved staged; one over the host's
+// advertised stage bound, or not UTF-8, opens read-only; New file never writes over one; a stream that ended is opened
+// again; a host's error is shown as text.
 //   CHROME=google-chrome bun web/agents/fleet/test-host-files.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -42,6 +43,9 @@ window.opens = 0;
 window.endNext = false;
 window.failVerb = null;
 const PAGE = 2000;
+const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+const stages = new Map();
+window.stageLog = [];
 const call = async (verb, params) => {
   calls.push({ verb, params });
   if (window.endNext) { window.endNext = false; fail("closed"); }
@@ -57,15 +61,40 @@ const call = async (verb, params) => {
     const v = disk.get(params.path);
     if (v === undefined) fail("not_found");
     if (v !== null && typeof v === "object") return { entry: entry(params.path), content: { base64: v.base64 }, offset: 0, eof: true };
-    if (sizeOf(v) > 512 * 1024) return { entry: entry(params.path), content: { base64: "eA==" }, offset: 0, eof: false };
+    const bytes = new TextEncoder().encode(v), R = 512 * 1024;
+    if ("offset" in params) {
+      if (params.length > R) fail("too_large");
+      window.ranged = (window.ranged ?? 0) + 1;
+      if (window.onRange) window.onRange(params);
+      const part = bytes.subarray(params.offset, params.offset + params.length);
+      return { entry: entry(params.path), content: { base64: b64(part) }, offset: params.offset, eof: params.offset + part.length >= bytes.length };
+    }
+    if (bytes.length > R) return { entry: entry(params.path), content: { base64: b64(bytes.subarray(0, R)) }, offset: 0, eof: false };
     return { entry: entry(params.path), content: { text: v }, offset: 0, eof: true };
   }
   if (verb === "workspace.write") {
-    const p = params.path, has = disk.has(p);
-    if (!("base" in params) && has) fail("conflict", entry(p));
-    if ("base" in params && (!has || rev(p) !== params.base)) fail("conflict", has ? entry(p) : null);
-    if (!disk.has(parentOf(p)) && parentOf(p) !== "/") fail("not_found");
-    disk.set(p, params.content.text); revs.set(p, "r" + tick++);
+    const p = params.path, has = disk.has(p), st = params.stage;
+    const bytesOf = (c) => (typeof c.text === "string" ? new TextEncoder().encode(c.text) : Uint8Array.from(atob(c.base64), (x) => x.charCodeAt(0)));
+    const check = () => {
+      if (!("base" in params) && has) fail("conflict", entry(p));
+      if ("base" in params && (!has || rev(p) !== params.base)) fail("conflict", has ? entry(p) : null);
+      if (!disk.has(parentOf(p)) && parentOf(p) !== "/") fail("not_found");
+    };
+    const u = bytesOf(params.content);
+    if (u.length > 512 * 1024) fail("too_large");
+    if (st) {
+      stageLog.push({ part: st.part, last: !!st.last, base: params.base, path: p, n: u.length });
+      if (st.part === 0) { if (stages.has(st.id)) fail("bad_form"); check(); stages.set(st.id, { path: p, base: params.base, parts: [u] }); }
+      else { const g = stages.get(st.id); if (!g || g.path !== p || "base" in params || g.parts.length !== st.part) fail("bad_form", "no such stage"); g.parts.push(u); }
+      if (!st.last) return { stage: st.id, size: 0, next: st.part + 1 };
+      const g = stages.get(st.id); stages.delete(st.id);
+      if (g.base !== undefined && rev(p) !== g.base) fail("conflict", entry(p));
+      const all = new Uint8Array(g.parts.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of g.parts) { all.set(x, at); at += x.length; }
+      disk.set(p, new TextDecoder().decode(all)); revs.set(p, "r" + tick++);
+      return entry(p);
+    }
+    check();
+    disk.set(p, new TextDecoder().decode(u)); revs.set(p, "r" + tick++);
     return entry(p);
   }
   fail("bad_form");
@@ -224,6 +253,33 @@ try {
   await ev("row('/train.py').click()");
   await until(() => ev("ta()?.value === 'theirs4\\n'"));
 
+  // (deleted on the host while edited: Save is a conflict, and the bar's write recreates it as a new file, mine kept)
+  await ev("(type('kept\\n'), disk.delete('/train.py'), btn('Save').click(), 1)");
+  await until(() => ev("!document.querySelector('.hf-bar').hidden"));
+  check((await ev("btn('was deleted')?.textContent ?? ''")).includes("deleted"), "a file deleted on the host: the bar says so");
+  check((await ev("ta().value")) === "kept\n", "…and mine stays in the editor");
+  await ev("btn('was deleted').click()");
+  check(await until(() => ev("disk.get('/train.py') === 'kept\\n' && st() === 'Saved'")), "…its button writes mine back: " + (await ev("st()")) + " " + (await ev("errText()")));
+  check(JSON.parse(await lastWrite()).base === undefined, "…as a new file (no base), never over one made meanwhile");
+  check((await ev("ta().value")) === "kept\n", "…and the editor still has it");
+  // (and if a file was made there meanwhile: refused as a conflict again, mine still kept)
+  await ev("(type('kept2\\n'), disk.delete('/train.py'), btn('Save').click(), 1)");
+  await until(() => ev("!document.querySelector('.hf-bar').hidden && !!btn('was deleted')"));
+  await ev("(hostWrite('/train.py', 'made meanwhile\\n'), btn('was deleted').click(), 1)");
+  await sleep(300);
+  check((await ev("disk.get('/train.py')")) === "made meanwhile\n" && (await ev("ta().value")) === "kept2\n", "a file made there meanwhile isn't written over, and mine stays");
+  await ev("btn('Reload').click()");
+  await until(() => ev("ta()?.value === 'made meanwhile\\n'"));
+  // (Save as a copy: an error other than a taken name stops at once, said, one attempt)
+  await ev("(type('c\\n'), hostWrite('/train.py', 'theirs4\\n'), btn('Save').click(), 1)");
+  await until(() => ev("!document.querySelector('.hf-bar').hidden"));
+  const nw = await ev("calls.filter((c) => c.verb === 'workspace.write').length");
+  await ev("(window.failVerb = 'workspace.write', btn('as a copy').click(), 1)");
+  check(await until(() => ev("errText().includes('(io)')")), "a copy failing for another reason says why");
+  check((await ev("calls.filter((c) => c.verb === 'workspace.write').length")) === nw + 1, "…after one attempt, not twenty");
+  await ev("(window.failVerb = null, btn('Reload').click(), 1)");
+  await until(() => ev("ta()?.value === 'theirs4\\n'"));
+
   // leaving with unsaved edits asks; Cancel keeps the editor
   await ev("(type('unsaved\\n'), window.confirm = () => false, btn('Files').click(), 1)");
   await sleep(200);
@@ -233,11 +289,28 @@ try {
   await until(() => ev("rows().includes('/train.py')"));
   check(!(await ev("view.dirty()")), "left: not dirty");
 
-  // read-only: over 512 KiB, or not UTF-8 text
-  await ev("row('/big.py').click()");
-  check(await until(() => ev("errText().includes('Read-only') && errText().includes('512')")), "a file over 512 KiB opens read-only: " + (await ev("errText()")));
-  check(await ev("btn('Save').hidden"), "…with no Save");
+  // a file over one request's bound (600 KiB): read in ranges, editable, saved as a staged write
+  await ev("(window.ranged = 0, row('/big.py').click(), 1)");
+  check(await until(() => ev("!!ta() && ta().value.length === 600 * 1024")), "a 600 KiB file is read whole, in ranges: " + (await ev("ta()?.value.length")));
+  check((await ev("ranged")) === 2 && !(await ev("ta().readOnly")) && (await ev("errText()")) === "", "…two ranges, editable, no note");
+  const bigRev = await ev("revs.get('/big.py')");
+  await ev("(stageLog.length = 0, type('y' + ta().value.slice(1) + 'tail'), btn('Save').click(), 1)");
+  check(await until(() => ev("st() === 'Saved'")), "its save lands: " + (await ev("st()")) + " " + (await ev("errText()")));
+  const log = await ev("stageLog");
+  check(log.length === 2 && log[0].part === 0 && log[0].base === bigRev && log[1].last && log[1].base === undefined && log[1].path === "/big.py", "…as a staged write: two parts, base on part 0 only, the last committing: " + JSON.stringify(log));
+  check((await ev("disk.get('/big.py').length")) === 600 * 1024 + 4 && (await ev("disk.get('/big.py').startsWith('yx') && disk.get('/big.py').endsWith('tail')")), "…and the host has the whole new text");
+  // (a change on the host between the staged save's start and its commit: a conflict, nothing written)
+  await ev("(type('z' + ta().value.slice(1)), hostWrite('/big.py', 'q'.repeat(600 * 1024)), btn('Save').click(), 1)");
+  check(await until(() => ev("!document.querySelector('.hf-bar').hidden")), "a staged save over a changed file is a conflict");
+  check((await ev("disk.get('/big.py')[0]")) === "q", "…theirs kept");
+  await ev("btn('Reload').click()");
+  await until(() => ev("ta()?.value[0] === 'q'"));
   await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (a change between ranges: read again, all of one revision)
+  await ev("(window.onRange = (p) => { if (p.offset === 0 && !window.bumped) { window.bumped = true; hostWrite('/big.py', 'w'.repeat(600 * 1024)); } }, row('/big.py').click(), 1)");
+  check(await until(() => ev("ta()?.value.length === 600 * 1024 && ta().value[0] === 'w' && ta().value.at(-1) === 'w'")), "a change between ranges is read again, never a mix of two revisions");
+  await ev("(window.onRange = null, btn('Files').click(), 1)");
   await until(() => ev("rows().includes('/train.py')"));
   await ev("(disk.set('/blob.py', { base64: 'AAEC', size: 3 }), btn('Up').disabled || btn('Up').click(), btn('Show hidden').click(), 1)");
   await ev("btn('Show hidden').click()");
@@ -277,6 +350,40 @@ try {
   check((await ev("st()")) === "Not saved", "…and the edit stays unsaved");
   await ev("(window.failVerb = null, btn('Save').click(), 1)");
   check(await until(() => ev("st() === 'Saved' && disk.get('/train.py') === 'z\\n'")), "the next save lands");
+
+  // the host's advertised bounds: a stage bound below a file's size makes it read-only, said with that bound, never read
+  // past its first range; a file within it stays editable
+  await ev("view.destroy()");
+  await ev("(window.view = mountHostFiles(document.getElementById('box'), async () => ({ call: (v, p) => __call(v, p), close() {}, limits: { stageMax: 700 * 1024 } })), 1)");
+  await until(() => ev("rows().includes('/big.py')"));
+  await ev("(disk.set('/huge.py', 'h'.repeat(800 * 1024)), btn('Show hidden').click(), 1)");
+  await ev("btn('Show hidden').click()");
+  await until(() => ev("rows().includes('/huge.py')"));
+  await ev("(window.ranged = 0, row('/huge.py').click(), 1)");
+  check(await until(() => ev("errText().includes('Read-only') && errText().includes('700 KiB')")), "over the host's advertised stage bound: read-only, saying it: " + (await ev("errText()")));
+  check((await ev("ranged")) === 0, "…and never read past its first range");
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/big.py')"));
+  await ev("row('/big.py').click()");
+  check(await until(() => ev("!!ta() && ta().value.length === 600 * 1024 && !ta().readOnly")), "a file within the advertised bound stays editable");
+  // (a save over the bound in force: refused here, nothing sent, mine kept)
+  const nw2 = await ev("calls.filter((c) => c.verb === 'workspace.write').length");
+  await ev("(type('v'.repeat(750 * 1024)), btn('Save').click(), 1)");
+  check(await until(() => ev("errText().includes('too_large')")), "a save over the bound in force is refused here: " + (await ev("errText()")));
+  check((await ev("calls.filter((c) => c.verb === 'workspace.write').length")) === nw2 && (await ev("ta().value.length")) === 750 * 1024, "…nothing sent, the text kept");
+  await ev("window.confirm = () => true");
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/big.py')"));
+  await ev("view.destroy()");
+  await ev("(window.view = mountHostFiles(document.getElementById('box'), async () => ({ call: (v, p) => __call(v, p), close() {}, limits: { stageMax: -1, readMax: 'x' } })), 1)");
+  await until(() => ev("rows().includes('/big.py')"));
+  await ev("row('/huge.py').click()");
+  check(await until(() => ev("!!ta() && ta().value.length === 800 * 1024")), "an advertised bound that isn't a positive whole number is ignored (the default applies)");
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/big.py')"));
+  await ev("view.destroy()");
+  await ev("(window.view = mountHostFiles(document.getElementById('box'), async () => { opens++; return { call: (v, p) => __call(v, p), close: () => { nClosed++; } }; }), 1)");
+  await until(() => ev("rows().includes('/big.py')"));
 
   // destroy closes the stream it opened
   const c0 = await ev("nClosed");

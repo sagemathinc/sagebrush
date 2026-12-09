@@ -6,8 +6,10 @@
 //   N-3), only the HostFiles shape below.
 // - Folders: workspace.list, page by page (LIST_MAX entries at most); dot-names hidden unless "Show hidden" is on.
 // - A text file (EDIT_EXTS) opens in an editor: a textarea over the code page's highlighting (web/code/tokens.ts, drawn as
-//   text only: no file's bytes reach innerHTML). A file that isn't UTF-8 text, or is over READ_MAX, opens read-only with
-//   a note (no staged reads or writes in this slice).
+//   text only: no file's bytes reach innerHTML). A file over one request's bound (READ_MAX, WRITE_MAX) is read in ranges
+//   and saved as a staged write, as the provider defines them, so its size limits only by the host's own: the stage
+//   bound it advertises (HostFiles.limits; the provider's default until it does), and HOST_FILES.editMax, what a
+//   textarea here holds. Over that, or not UTF-8 text, it opens read-only with a note.
 // - Save (the button, or Ctrl/Cmd-S) writes only over the revision the text was read or last saved as (workspace.write's
 //   base): a change made on the host meanwhile is never written over. A conflict shows a bar: Reload (the host's),
 //   Overwrite (mine, over the revision just seen) or Save mine as a copy (a new name, never over a file).
@@ -16,12 +18,18 @@
 export interface HostFiles {
   call(verb: string, params: Record<string, unknown>): Promise<unknown>;
   close(): void;
+  /** The host's file limits, as its channel advertises them (bytes); absent ones are the provider's defaults. */
+  limits?: Readonly<{ readMax?: number; writeMax?: number; stageMax?: number }>;
 }
 import { tokensOf, drawTokens } from "../../code/tokens";
 import { langOf, type Lang } from "../../code/langs";
 
-/** The provider's bounds (files-provider.mjs READ_MAX, WRITE_MAX): a whole read or write at most this many bytes. */
-export const HOST_FILES = { readMax: 512 * 1024, writeMax: 512 * 1024, listMax: 5000, liveBytes: 256 * 1024 };
+/** The provider's defaults (files-provider.mjs READ_MAX, WRITE_MAX: one request; STAGE_MAX: one staged write), what a
+ * host that advertises none has; and this page's own: entries listed, live highlighting, and the largest file the
+ * editor opens (a textarea's practical size). */
+export const HOST_FILES = { readMax: 512 * 1024, writeMax: 512 * 1024, stageMax: 64 * 2 ** 20, listMax: 5000, liveBytes: 256 * 1024, editMax: 8 * 2 ** 20 };
+const b64 = { enc: (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }, dec: (t: string) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0)) };
+const stageId = () => { const u = crypto.getRandomValues(new Uint8Array(16)); return b64.enc(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 /** Text files the editor opens besides the code page's languages (langOf). */
 const TEXT_EXTS = [".sh", ".md", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".csv", ".tsv", ".env", ".r", ".jl"];
 export const editableName = (name: string) => !!langOf(name) || TEXT_EXTS.some((x) => name.toLowerCase().endsWith(x));
@@ -43,11 +51,12 @@ const T = {
   unsaved: "Not saved",
   leave: "Leave without saving your changes?",
   readOnly: (why: string) => `Read-only here: ${why}`,
-  big: `larger than ${HOST_FILES.readMax / 1024} KiB`,
+  big: (max: number) => `larger than ${max >= 2 ** 20 ? `${Math.round(max / 2 ** 20)} MiB` : `${Math.round(max / 1024)} KiB`}`,
   binary: "not UTF-8 text",
   conflict: "This file changed on the host since you opened it.",
   reload: "Reload (discard mine)",
   overwrite: "Overwrite with mine",
+  recreate: "Save mine (it was deleted on the host)",
   copy: "Save mine as a copy",
   copied: (p: string) => `Saved as ${p}`,
   failed: (code: string) => `Couldn't do that on the host (${code}).`,
@@ -103,12 +112,15 @@ export type HostFilesView = { el: HTMLElement; destroy(): void; /** Unsaved edit
  * the channel); it is called at the first verb and again after a stream ended, and destroy closes the one open. */
 export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFiles>): HostFilesView {
   style();
-  let stream: Promise<HostFiles> | null = null;
+  let stream: Promise<HostFiles> | null = null, lim: HostFiles["limits"] = undefined;
+  // (the bounds in force: the host's advertised ones, each only if a positive whole number, else the defaults)
+  const bound = (k: "readMax" | "writeMax" | "stageMax") => { const v = lim?.[k]; return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : HOST_FILES[k]; };
   const files = {
     async call(verb: string, params: Record<string, unknown>): Promise<unknown> {
       const s = (stream ??= getFiles());
       let f: HostFiles;
       try { f = await s; } catch (e) { if (stream === s) stream = null; throw Object.assign(e instanceof Error ? e : new Error(String(e)), { code: (e as any)?.code ?? "closed" }); }
+      lim = f.limits;
       try { return await f.call(verb, params); } catch (e) {
         // (the stream ended: the next verb opens a new one)
         if (((e as any)?.code === "closed" || (e as any)?.code === "protocol") && stream === s) { stream = null; try { f.close(); } catch { /* (ended) */ } }
@@ -191,6 +203,34 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
   }
 
   // ---- a file
+  // (the largest file the editor opens: its own bound, and the host's stage bound, the most one save can write)
+  const editMax = () => Math.min(HOST_FILES.editMax, bound("stageMax"));
+  // (a whole file: one read, or ranges of at most the read bound, all of one revision (a change between ranges reads it
+  //  again, at most twice more); text if it is UTF-8, else null; big, unread past its first range, over editMax)
+  async function readWhole(path: string, tries = 3): Promise<{ entry: HostEntry; text: string | null; big: boolean }> {
+    type Read = { entry: HostEntry; content: { text?: string; base64?: string }; offset: number; eof: boolean };
+    const first = (await files.call("workspace.read", { path })) as Read;
+    if (first.eof) return { entry: first.entry, text: typeof first.content.text === "string" ? first.content.text : null, big: false };
+    if (first.entry.size > editMax()) return { entry: first.entry, text: null, big: true };
+    const chunks: Uint8Array[] = [], rmax = bound("readMax");
+    let offset = 0;
+    for (;;) {
+      const r = (await files.call("workspace.read", { path, offset, length: rmax })) as Read;
+      if (r.entry.revision !== first.entry.revision) { if (tries > 1) return readWhole(path, tries - 1); throw Object.assign(new Error("conflict"), { code: "conflict" }); }
+      const u = typeof r.content.base64 === "string" ? b64.dec(r.content.base64) : new TextEncoder().encode(r.content.text ?? "");
+      chunks.push(u);
+      offset += u.length;
+      if (offset > editMax()) return { entry: first.entry, text: null, big: true };
+      if (r.eof || !u.length) break;
+    }
+    const all = new Uint8Array(offset);
+    let at = 0;
+    for (const c of chunks) { all.set(c, at); at += c.length; }
+    let text: string | null;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(all); } catch { text = null; }
+    return { entry: first.entry, text, big: false };
+  }
+
   async function openFile(path: string) {
     const g = ++gen;
     const head = el("div", "hf-head");
@@ -209,17 +249,17 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     box.replaceChildren(head, err, bar, edit);
     back.onclick = () => { if (dirtyNow && !confirm(T.leave)) return; dirtyNow = false; void showFolder(parentOf(path)); };
 
-    let r: { entry: HostEntry; content: { text?: string; base64?: string }; eof: boolean };
-    try { r = (await files.call("workspace.read", { path })) as typeof r; } catch (e) {
+    let r: { entry: HostEntry; text: string | null; big: boolean };
+    try { r = await readWhole(path); } catch (e) {
       if (g !== gen) return;
       err.textContent = T.failed(why(e)); err.hidden = false; save.hidden = true; edit.hidden = true;
       return;
     }
     if (g !== gen) return;
     const lang: Lang = langOf(nameOf(path)) ?? "text";
-    // (what can be edited: the whole file, as UTF-8 text, within the write bound)
-    const roWhy = r.entry.size > HOST_FILES.readMax || !r.eof ? T.big : typeof r.content.text !== "string" ? T.binary : "";
-    let revision = r.entry.revision, savedText = r.content.text ?? "", saving = false;
+    // (what can be edited: the whole file, as UTF-8 text, within the bounds in force)
+    const roWhy = r.big ? T.big(editMax()) : r.text === null ? T.binary : "";
+    let revision = r.entry.revision, savedText = r.text ?? "", saving = false;
     const paint = () => {
       const t = ta.value;
       if (t.length <= HOST_FILES.liveBytes) { ta.classList.remove("plain"); drawTokens(pre, tokensOf(t + "\n", lang)); }
@@ -250,11 +290,22 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     });
     save.onclick = () => void doSave();
 
-    const tooBig = (t: string) => new TextEncoder().encode(t).length > HOST_FILES.writeMax;
+    const tooBig = (t: string) => new TextEncoder().encode(t).length > editMax();
     async function write(target: string, text: string, base: string | null): Promise<HostEntry> {
-      return (await files.call("workspace.write", base === null ? { path: target, content: { text } } : { path: target, content: { text }, base })) as HostEntry;
+      const bytes = new TextEncoder().encode(text), wmax = bound("writeMax");
+      const terms = (content: unknown, extra: Record<string, unknown> = {}) => ({ path: target, content, ...(base === null ? {} : { base }), ...extra });
+      if (bytes.length <= wmax) return (await files.call("workspace.write", terms({ text }))) as HostEntry;
+      // (a staged write: parts in order, base on part 0's terms only, the last committing it as a whole write does)
+      const id = stageId(), parts = Math.ceil(bytes.length / wmax);
+      let out: unknown;
+      for (let i = 0; i < parts; i++) {
+        const content = { base64: b64.enc(bytes.subarray(i * wmax, (i + 1) * wmax)) }, last = i === parts - 1;
+        const stage = last ? { id, part: i, last: true } : { id, part: i };
+        out = await files.call("workspace.write", i === 0 ? terms(content, { stage }) : { path: target, content, stage });
+      }
+      return out as HostEntry;
     }
-    async function doSave(base = revision) {
+    async function doSave(base: string | null = revision) {
       if (saving || g !== gen) return;
       const text = ta.value;
       if (tooBig(text)) { err.textContent = T.failed(why({ code: "too_large" })); err.hidden = false; return; }
@@ -276,8 +327,11 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
       bar.replaceChildren(el("span", "", T.conflict));
       const reload = el("button", "", T.reload), over = el("button", "", T.overwrite), copy = el("button", "", T.copy);
       reload.onclick = () => { dirtyNow = false; void openFile(path); };
-      // (over the revision the host just reported: a third change meanwhile is caught again)
-      over.onclick = () => { if (current?.revision) void doSave(current.revision); else void openFile(path); };
+      // (over the revision the host just reported: a third change meanwhile is caught again. Deleted on the host
+      //  meanwhile (no current entry): written as a new file (no base), so a file made there since is never replaced;
+      //  mine is never dropped)
+      if (!current) over.textContent = T.recreate;
+      over.onclick = () => void doSave(current?.revision ?? null);
       copy.onclick = () => void saveCopy();
       bar.append(reload, over, copy);
       bar.hidden = false;
