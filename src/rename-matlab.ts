@@ -14,6 +14,7 @@
 // function's parameter, or declared global or persistent; and a cell using
 // eval, evalin, evalc, assignin, exist, clear, clearvars, save, load, who,
 // whos, inputname or isvarname where a string or a command's word names it
+// (not a string that is another function's argument, `isfield(s, 'x')`, unless the cell uses eval, evalin or evalc)
 // (they reach the workspace by name, which renaming the code does not change).
 import { lex, matlabToPython } from "./matlab";
 
@@ -34,6 +35,29 @@ interface Occ {
 const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_\u02b9])`);
 
 /**
+ * Whether a string in a cell using a DYNAMIC function may name the variable: with eval, evalin or evalc in the
+ * cell, any string naming it (code may be built from it); otherwise one naming it that is not an argument of a
+ * call outside DYNAMIC (`isfield(s, 'x')`, `struct('x', 3)` name a field, not the variable), or that is inside a
+ * DYNAMIC call's arguments at any depth.
+ */
+function namedByString(toks: Tok[], named: RegExp): boolean {
+  const evals = toks.some((t) => (t.t === "id" || t.t === "cmd") && (t.v === "eval" || t.v === "evalin" || t.v === "evalc"));
+  // (the open brackets around each token: the function a ( calls, if any)
+  const open: { fn: string | null }[] = [];
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.t === "op" && "([{".includes(t.v)) open.push({ fn: t.v === "(" && toks[k - 1]?.t === "id" ? toks[k - 1].v : null });
+    else if (t.t === "op" && ")]}".includes(t.v)) open.pop();
+    else if ((t.t === "str" || t.t === "dqstr") && named.test(t.v)) {
+      if (evals || open.length === 0 || open.some((o) => o.fn !== null && DYNAMIC.has(o.fn))) return true;
+      const inner = open[open.length - 1].fn;
+      if (inner === null) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * The occurrences of global `name` in a MATLAB cell's tokens, outside the
  * cell's functions; null if the cell is refused (see above).
  */
@@ -41,7 +65,7 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
   const named = word(name);
   if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
   const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
-  if (dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v))) return null;
+  if (dynamic && namedByString(toks, named)) return null;
   const out: Occ[] = [];
   const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
   // (a statement's end: a newline, or a ; or , outside brackets; a newline in [ ] or { } separates rows, and the

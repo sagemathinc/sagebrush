@@ -59,6 +59,14 @@ test("MATLAB page-order scoping: refused where the workspace is reached by name,
   ] as const) assert.equal(ren(src, name, { from: "definition" }), null, src);
   // (eval of an unrelated string is not refused)
   assert.equal(ren("eval('y = 2'); z = x", "x"), `eval('y = 2'); z = x${S}2`);
+  // (nor a string naming it that is another function's argument, a field name, beside an unrelated exist (#5448); but
+  // one in a DYNAMIC call's arguments, outside any call, or anywhere in a cell using eval still is)
+  assert.equal(ren("fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x);", "x"), `fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x${S}2);`);
+  assert.equal(ren("exist('z', 'var'); s = struct('x', 3); y = x", "x"), `exist('z', 'var'); s = struct('x', 3); y = x${S}2`);
+  for (const src of ["exist(strcat('x'), 'var'); y = x", "n = 'x'; exist(n, 'var'); y = x", "eval(s); isfield(t, 'x'); y = x", "c = {'x'}; clear(c{:}); y = x"])
+    assert.equal(ren(src, "x"), null, src);
+  const c3 = "fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x);";
+  assert.deepEqual([...renameRedefinitions([{ id: "a", code: "z=1; x=1;", defines: true, reads: false }, { id: "b", code: "x=2;", defines: true, reads: false }, { id: "c", code: c3, defines: false, reads: true }], "x", new Set(["x"]), "matlab", S)!], [["b", `x${S}2=2;`], ["c", c3.replace("), x)", `), x${S}2)`)]]);
   // (the cells' renames together, in page order, as the notebook asks for them)
   const cells = [
     { id: "a", code: "x = 1;", defines: true, reads: false },
