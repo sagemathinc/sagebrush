@@ -12,7 +12,13 @@ reversed, is the reciprocal), its constant term p(n):
   below it isn't;
 - an engine cap refusal (a ValueError: a size past the ops' fixed caps) falls
   back to the loop with the same value; a memory refusal is raised, not
-  retried (SagebrushMemoryError, a MemoryError).
+  retried (SagebrushMemoryError, a MemoryError);
+- from n = 400 the Hardy-Ramanujan-Rademacher route (partitions_p): its edges
+  (399 the Euler route, 400 partitions_p, past the engine's largest n not
+  asked); the same values as the Euler route for 400 <= n < 1200; p(10^5) and
+  p(10^6) by their SHA-256 from FLINT (python-flint 0.9.0, a black box); the
+  Ramanujan congruences mod 5, 7 and 11 near 10^7; the engine's own result
+  returned; its errors raised, never sent to another route.
 
     python engine/py/test_partitions.py
 """
@@ -42,12 +48,15 @@ _engine.call = _counting
 
 
 def with_threshold(t, f, *args):
-    saved = C._ENGINE_PARTITIONS_MIN
+    # (t past every n: the loop alone, both engine routes out of reach)
+    saved = C._ENGINE_PARTITIONS_MIN, C._ENGINE_HRR_MIN
     C._ENGINE_PARTITIONS_MIN = t
+    if t >= 1 << 62:
+        C._ENGINE_HRR_MIN = t
     try:
         return f(*args)
     finally:
-        C._ENGINE_PARTITIONS_MIN = saved
+        C._ENGINE_PARTITIONS_MIN, C._ENGINE_HRR_MIN = saved
 
 
 def outcome(f, *args):
@@ -138,7 +147,84 @@ def uses_the_engine_result():
     print("uses the engine result: ok")
 
 
+# FLINT's p(10^5) and p(10^6) (python-flint 0.9.0, arith_number_of_partitions,
+# black box): the SHA-256 and length of the decimal string
+FLINT = {
+    10 ** 5: ("4a292da494a2b32e3d5cf970dff0657f23d7e67d8530675af2a906c7f778ce67", 347),
+    10 ** 6: ("0221606b29163a15371e08e5df2ded103e5fad0379234ef8394b7ca8dcd7bc83", 1108),
+}
+
+
+def hrr_routes():
+    lo, hi = C._ENGINE_HRR_MIN, C._ENGINE_HRR_MAX
+    assert (lo, hi) == (400, 50000000000)
+    del calls[:]
+    C.number_of_partitions(lo - 1)
+    assert calls == ["series_euler", "zpoly_divrem"], calls
+    del calls[:]
+    C.number_of_partitions(lo)
+    assert calls == ["partitions_p"], calls
+    # past the largest: not asked (the Euler route stubbed to answer at once)
+    saved = C._partitions_engine
+    C._partitions_engine = lambda n: 7
+    try:
+        del calls[:]
+        assert C.number_of_partitions(hi + 1) == 7 and calls == [], calls
+    finally:
+        C._partitions_engine = saved
+    print("hrr routes: ok")
+
+
+def hrr_values():
+    for n in range(400, 1200, 7):
+        assert C.number_of_partitions(n) == C._partitions_engine(n), n
+    for n, (h, ln) in FLINT.items():
+        s = str(C.number_of_partitions(n))
+        assert len(s) == ln and hashlib.sha256(s.encode()).hexdigest() == h, n
+    assert type(C.number_of_partitions(10 ** 4)) is type(C._Z(0))
+    # Ramanujan: p(5k+4) = 0 mod 5, p(7k+5) = 0 mod 7, p(11k+6) = 0 mod 11
+    for n, m in ((10000004, 5), (10000002, 7), (10000007, 11)):
+        assert n % m == {5: 4, 7: 5, 11: 6}[m] and C.number_of_partitions(n) % m == 0, (n, m)
+    print("hrr values: ok")
+
+
+def hrr_engine():
+    def stubbed(fn, **args):
+        calls.append(fn)
+        if fn == "partitions_p":
+            return "2a"
+        return _real_call(fn, **args)
+
+    def no_memory(fn, **args):
+        if fn == "partitions_p":
+            raise _memguard.SagebrushMemoryError("partitions_p: the call's memory reservation was refused", fn, 1 << 40, 1 << 25, None)
+        return _real_call(fn, **args)
+
+    def capped(fn, **args):
+        if fn == "partitions_p":
+            raise ValueError("partitions_p: refused")
+        return _real_call(fn, **args)
+
+    for stub, want in ((stubbed, 42), (no_memory, MemoryError), (capped, ValueError)):
+        _engine.call = stub
+        try:
+            if isinstance(want, int):
+                assert C.number_of_partitions(500) == want
+            else:
+                try:
+                    C.number_of_partitions(500)
+                    raise AssertionError("an engine error was swallowed: %s" % want.__name__)
+                except want:
+                    pass
+        finally:
+            _engine.call = _counting
+    print("hrr engine: ok")
+
+
 if __name__ == "__main__":
+    hrr_routes()
+    hrr_values()
+    hrr_engine()
     oracle()
     routes()
     refusals()

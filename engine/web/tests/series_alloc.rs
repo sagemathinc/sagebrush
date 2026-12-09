@@ -182,3 +182,18 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
     stop.store(true, Ordering::Relaxed);
     noise.join().unwrap();
 }
+
+/// partitions_p's peak live memory, the reply included, within the bound it
+/// reserves (partitions_hrr::peak_bytes) at every size from the route's
+/// smallest n to 10^9.
+#[test]
+fn partitions_peak_within_its_bound() {
+    use sagebrush_arith::partitions_hrr as hrr;
+    for n in [hrr::N_MIN, 400, 10_000, 1_000_000, 100_000_000, 1_000_000_000] {
+        let (grew, r) = growth(&format!("{{\"fn\":\"partitions_p\",\"n\":{n}}}"));
+        assert!(r.starts_with("{\"ok\":\""), "n={n}: {}", &r[..r.len().min(200)]);
+        let bound = hrr::peak_bytes(n).unwrap();
+        eprintln!("partitions_p n={n}: grew {grew} bytes, bound {bound} ({:.2})", grew as f64 / bound as f64);
+        assert!(grew as u64 <= bound, "n={n}: grew {grew} > {bound}");
+    }
+}
