@@ -243,3 +243,62 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# a (color, alpha) pair: one color with that alpha, as color= or c=
+fig, ax = plt.subplots()
+show("color alpha pair", ax.scatter([0], [0], color=("red", 0.25)))
+show("c alpha pair", ax.scatter([1, 2], [3, 4], c=("0.5", 0.25)))
+show("color alpha pair edge", ax.scatter([0], [0], color=("red", 0.25), edgecolors="k"))
+show("c rgb alpha pair", ax.scatter([1, 2], [3, 4], c=((0, 0, 1), 0.5)))
+# for two points matplotlib reads a (color, alpha) pair given as the edges (color=, or edgecolors=) as two colors, a
+# number a gray level; an RGB tuple in it refused. 'none' in a pair is no color (no rows, no marker drawn); the alpha a
+# Decimal, or the color itself a pair
+from decimal import Decimal
+fig, ax = plt.subplots()
+show("color alpha pair two points", ax.scatter([0, 1], [0, 1], color=("red", 0.25)))
+show("edgecolors alpha pair two points", ax.scatter([0, 1], [0, 1], color="lime", edgecolors=("red", 0.25)))
+show("color alpha pair two points alpha", ax.scatter([0, 1], [0, 1], color=("red", 0.25), alpha=0.6))
+show("color alpha pair three points", ax.scatter([0, 1, 2], [0, 1, 2], color=("red", 0.25)))
+show("color alpha pair two points marker x", ax.scatter([0, 1], [0, 1], color=("red", 0.25), marker="x"))
+show("c none pair alpha", ax.scatter([0, 1], [0, 1], c=("none", 0.25), alpha=0.6))
+show("c none pair", ax.scatter([0, 1], [0, 1], c=("none", 0.25)))
+show("color none pair", ax.scatter([0], [0], color=("none", 0.25)))
+show("color none pair two points", ax.scatter([0, 1], [0, 1], color=("none", 0.25), alpha=0.6))
+for label, kw in [("color rgb pair two points alpha", dict(color=((0, 0, 1), 0.5), alpha=0.6)),
+                  ("color rgb pair two points", dict(color=((0, 0, 1), 0.5))),
+                  ("edgecolors rgb pair two points", dict(color="lime", edgecolors=((0, 0, 1), 0.5))),
+                  ("color Decimal pair two points", dict(color=("red", Decimal("0.25"))))]:
+    try:
+        ax.scatter([0, 1], [0, 1], **kw)
+        print(label, "accepted")
+    except ValueError:
+        print(label, "ValueError")
+show("c rgb pair two points alpha", ax.scatter([0, 1], [0, 1], c=((0, 0, 1), 0.5), alpha=0.6))
+show("color rgb pair one point alpha", ax.scatter([0], [0], color=((0, 0, 1), 0.5), alpha=0.6))
+show("c Decimal alpha", ax.scatter([0], [0], c=("red", Decimal("0.25"))))
+show("color Decimal alpha", ax.scatter([0], [0], color=("red", Decimal("0.25"))))
+show("c pair in a pair", ax.scatter([0], [0], c=(("red", 0.3), 0.25)))
+show("c pair in a pair two points", ax.scatter([0, 1], [0, 1], c=(("red", 0.3), 0.25)))
+# an unfilled marker's edges are its face color, so a two-point RGB pair is one color there; a 'none' inside a pair is
+# transparent black, a color; the two edge colors of a two-point pair are masked as the points are (a position, size
+# or mapped value not finite: transparent black, its alpha overridden too; plotnonfinite keeps a mapped value's)
+nan = float("nan")
+fig, ax = plt.subplots()
+show("color rgb pair two points marker x", ax.scatter([0, 1], [0, 1], color=((0, 0, 1), 0.5), marker="x"))
+show("edgecolors rgb pair two points marker x", ax.scatter([0, 1], [0, 1], edgecolors=((0, 0, 1), 0.5), marker="x"))
+show("c none pair in a pair alpha", ax.scatter([0], [0], c=(("none", 0.3), 0.25), alpha=0.6))
+show("c none pair in a pair", ax.scatter([0], [0], c=(("none", 0.3), 0.25)))
+for label, args, kw in [("edge pair nan c", ([0, 1], [0, 1]), dict(c=[0, nan], edgecolors=("red", 0.25))),
+                        ("edge pair nan x", ([0, nan], [0, 1]), dict(edgecolors=("red", 0.25))),
+                        ("edge pair nan first", ([nan, 1], [0, 1]), dict(edgecolors=("red", 0.25))),
+                        ("edge pair nan s", ([0, 1], [0, 1]), dict(s=[5, nan], c=[0, 1], edgecolors=("red", 0.25))),
+                        ("color pair nan x alpha", ([0, nan], [0, 1]), dict(color=("red", 0.25), alpha=0.6)),
+                        ("edge pair nan x alpha list", ([0, nan], [0, 1]), dict(edgecolors=("red", 0.25),
+                                                                               alpha=[0.1, 0.8])),
+                        ("edge pair nan c plotnonfinite", ([0, 1], [0, 1]), dict(c=[0, nan], edgecolors=("red", 0.25),
+                                                                                plotnonfinite=True)),
+                        ("edge pair nan x plotnonfinite", ([0, nan], [0, 1]), dict(edgecolors=("red", 0.25),
+                                                                                  plotnonfinite=True))]:
+    e = ax.scatter(*args, **kw)
+    before = rows(e.get_edgecolors())
+    fig.canvas.draw()
+    print(label, before, rows(e.get_edgecolors()))
