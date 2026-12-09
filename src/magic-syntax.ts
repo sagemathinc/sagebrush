@@ -222,6 +222,20 @@ export function splitTimeit(args: string): [string, string] {
   return [opts.join(" "), words.slice(i).join(" ")];
 }
 
+const bodyIsCode = (name: string, args: string) => CODE_MAGICS.has(name) && !(name === "time" && args !== "");
+
+/** A %%time or %%timeit cell, whose body stays code on its own lines (magicSyntax): the number of the cell's lines
+ *  before its body, the blank lines at the body's start included (IPython drops them); null for any other cell. */
+export function cellMagicBodyStart(src: string): number | null {
+  const lines = src.split("\n");
+  const first = lines.findIndex((l) => l.trim() !== "");
+  const m = first >= 0 ? CELL_MAGIC.exec(lines[first]) : null;
+  if (!m || !bodyIsCode(m[1], m[2].trim())) return null;
+  let n = first + 1;
+  while (n < lines.length && lines[n].trim() === "") n++;
+  return n;
+}
+
 export function magicSyntax(src: string, sage = false): string {
   if (!src.includes("%") && !src.includes("!") && !(sage && src.includes("time")) &&
     !/^\s*pip3?\s+(install|uninstall)\b/m.test(src)) return src;
@@ -236,7 +250,7 @@ export function magicSyntax(src: string, sage = false): string {
       // %%time takes nothing on its line (IPython refuses a statement there);
       // %%timeit's line is its options and setup.  Their bodies stay code,
       // on their own lines (expandMagics); other cell magics' bodies are text.
-      if (CODE_MAGICS.has(name) && !(name === "time" && args !== "")) {
+      if (bodyIsCode(name, args)) {
         // (its body's own line magics too, as IPython runs them)
         return head(`__pyjs_cell_magic__(${lit(name)}, ${lit(args)})`).concat(lineMagics(lines.slice(first + 1), sage)).join("\n");
       }
