@@ -248,3 +248,18 @@ fig, ax = plt.subplots()
 ga = ax.scatter([0, 1], [0, 1], c=np.array(["0.2", "0.8"]))
 fig.canvas.draw()
 print("gray strings array", rows(ga.get_facecolors()), rows(ga.get_edgecolors()))
+# an RGB tuple subclass with a dtype attribute is still one color (not a string array), as color and as edgecolors
+rgb = type("RGB", (tuple,), {"dtype": "float64"})((.2, .4, .6))
+fig, ax = plt.subplots()
+show("rgb tuple with dtype", ax.scatter([0, 1], [0, 1], color=rgb))
+show("rgb tuple with dtype edge", ax.scatter([0, 1], [0, 1], color="red", edgecolors=rgb))
+# a 0-d string array is no sequence: its number is the one point's mapped value; "none" an error
+fig, ax = plt.subplots()
+g0 = ax.scatter([0], [0], c=np.array("0.3"), cmap="gray")
+fig.canvas.draw()
+show("0-d gray string, drawn", g0)
+try:
+    ax.scatter([0], [0], c=np.array("none"))
+    print("0-d none: no error")
+except ValueError:
+    print("0-d none: ValueError")

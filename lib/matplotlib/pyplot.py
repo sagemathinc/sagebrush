@@ -854,11 +854,19 @@ def _scatter_c(c, n):
     (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
     errors otherwise)"""
     import numpy as np
-    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+    if isinstance(c, np.ndarray) and c.dtype.kind in "US":
         # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's; a 0-d one is
         # one value, matplotlib's count error for more points)
         if c.ndim == 0 and n != 1:
             raise ValueError("'c' argument has 1 elements, which is inconsistent with 'x' and 'y' with size %d." % n)
+        if c.ndim == 0:
+            # (but a 0-d one isn't a sequence: as matplotlib's, its number is the one point's mapped value, and
+            # anything else ("none", a name) its error)
+            try:
+                return True, np.array([float(c.tolist())])
+            except (ValueError, TypeError):
+                raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r"
+                                 % (c,)) from None
         c = c.tolist()
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
@@ -902,7 +910,7 @@ def _rgba_list(c):
     import numpy as np
     if isinstance(c, str):
         return [_to_rgba(c)]
-    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+    if isinstance(c, np.ndarray) and c.dtype.kind in "US":
         # (an array of strings is colors one by one, "0.5" a gray level, as _scatter_c reads it)
         c = c.tolist()
         if isinstance(c, (str, bytes)):
