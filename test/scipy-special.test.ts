@@ -276,6 +276,23 @@ print(expit(np.array([n, -n, 0.0], dtype=np.float32)).tobytes().hex())
   ].join("\n"));
 });
 
+test("scipy.special.expit with NaNs: a writeable result, in time linear in the NaNs", () => {
+  // (the NaN results are written from the input's bytes: the array is a copy, not frombuffer's read-only view, and
+  // the bytes are joined once, not copied per NaN)
+  const out = py(`
+import time
+import numpy as np
+from scipy.special import expit
+r = expit(np.array([float("nan"), 0.0]))
+r[0] = 1.0
+print(r.flags.writeable, r.tolist())
+t = time.time()
+y = expit(np.full(100000, float("nan")))
+print(y.shape, bool(np.isnan(y).all()), bool(np.signbit(y).all()), time.time() - t < 5)
+`);
+  assert.equal(out, "True [1.0, 0.5]\n(100000,) True True True\n");
+});
+
 test("scipy.special.expit: the subnormal tail below -709.78 is exp(x), where SciPy's 1 / (1 + inf) flushes it to 0", () => {
   // (the correctly rounded value there: 1 + exp(x) rounds to 1, so expit(x) = exp(x) / (1 + exp(x)) = exp(x) exactly)
   const out = py(`

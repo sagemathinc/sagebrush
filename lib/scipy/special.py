@@ -1162,13 +1162,20 @@ def expit(*args, **kw):
     w = r.dtype.itemsize
     q = 0x08 if w == 8 else 0x40
     xb = x.tobytes()
-    out = bytearray(r.tobytes())
+    rb = r.tobytes()
+    # (the result as one join of its pieces: a slice assignment into a bytearray here copies the whole buffer)
+    parts = []
+    j = 0
     for i in nans:
         b = bytearray(xb[i * w:(i + 1) * w])
         b[w - 1] ^= 0x80
         b[w - 2] |= q
-        out[i * w:(i + 1) * w] = b
-    res = np.frombuffer(bytes(out), dtype=r.dtype).reshape(r.shape)
+        parts.append(rb[j * w:i * w])
+        parts.append(bytes(b))
+        j = i + 1
+    parts.append(rb[j * w:])
+    # (a copy: frombuffer's array is read-only, a ufunc's result is not)
+    res = np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
     return res[()] if r.shape == () else res
 
 
