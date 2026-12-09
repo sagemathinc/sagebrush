@@ -199,8 +199,11 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
 /// tables built inside the call (both table caches emptied first): random
 /// operands from 2^10 to 2^22 bits, consecutive Fibonacci numbers (every
 /// quotient 1), a large common factor, unequal sizes, and the smaller
-/// operand a bit short of a threshold.  From 2^20 bits on
-/// the bound is also within 2x of the measurement (it isn't loose).
+/// operand a bit short of a threshold, and sizes just past a transform
+/// length.  For random operands of 2^20, 2^21 and 2^22 bits the bound is
+/// also within 2.5x of the measurement (it isn't loose).
+/// (The half-gcd's module only: num-backend has none.)
+#[cfg(not(feature = "num-backend"))]
 #[test]
 fn gcd_and_xgcd_peaks_within_their_bounds() {
     use dashu_base::BitTest;
@@ -234,6 +237,11 @@ fn gcd_and_xgcd_peaks_within_their_bounds() {
     for e in [10usize, 14, 18, 19, 20, 21, 22] {
         cases.push((format!("random 2^{e}"), rand(1 << e), rand(1 << e)));
     }
+    // just past a transform length, where padding peaks (the worst measured:
+    // xgcd at 17 2^16 bits, gcd at 43 2^16; and 45 2^16, a review's case)
+    for bits in [17usize << 16, 43 << 16, 45 << 16] {
+        cases.push((format!("random {bits} bits"), rand(bits), rand(bits)));
+    }
     for e in [14usize, 17, 18, 20, 22] {
         let (f1, f0) = fib(1 << e);
         cases.push((format!("Fibonacci 2^{e}"), f1, f0));
@@ -262,12 +270,15 @@ fn gcd_and_xgcd_peaks_within_their_bounds() {
             let bound = if op == "gcd" { gcd_peak_bytes(ba, bb) } else { xgcd_peak_bytes(ba, bb) }.unwrap();
             println!("{op} {what}: {used} bytes = {:.2} x the larger operand's bytes; bound {bound}", used as f64 / (8 * ba.max(bb).div_ceil(64)) as f64);
             assert!(used <= bound, "{op} {what}: {used} bytes > bound {bound}");
-            if what.starts_with("random") && ba >= 1 << 20 {
-                assert!(bound <= 2 * used, "{op} {what}: bound {bound} more than twice the {used} bytes used");
+            if what.starts_with("random 2^") && ba >= 1 << 20 {
+                assert!(2 * bound <= 5 * used, "{op} {what}: bound {bound} more than 2.5 times the {used} bytes used");
             }
         }
     }
     assert_eq!(gcd_peak_bytes(u64::MAX, 1), None);
     assert_eq!(xgcd_peak_bytes(1, u64::MAX), None);
-    assert_eq!(gcd_peak_bytes(0, 0), Some(4 << 20));
+    assert_eq!(gcd_peak_bytes(0, 0), Some(64 << 10));
+    // (the fixed part steps at 2^16 bits)
+    assert_eq!(gcd_peak_bytes((1 << 16) - 1, 1), Some(1024 * 8 * 96 + (64 << 10)));
+    assert_eq!(gcd_peak_bytes(1 << 16, 1), Some(1024 * 8 * 96 + (1 << 20)));
 }

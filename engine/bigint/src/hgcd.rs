@@ -213,43 +213,58 @@ fn half(a: &UBig, b: &UBig) -> Mat {
     m
 }
 
-/// An upper bound on the bytes [`gcd`] (and the facade's gcd, which calls
-/// it from GCD_THRESHOLD_BITS on) allocates beyond its inputs, for operands
-/// of `bits_a` and `bits_b` bits: 64 times the larger operand's bytes, plus
-/// 4 MiB.  None on overflow (refuse: no such product fits anyway).
+/// The multiple of the larger operand's bytes that [`gcd_peak_bytes`] and
+/// [`xgcd_peak_bytes`] allow (see there).
+pub const GCD_PEAK_PER_BYTE: u64 = 96;
+
+/// The fixed part of [`gcd_peak_bytes`] and [`xgcd_peak_bytes`], by the
+/// larger operand's size: 1 MiB from 2^16 bits (the multiplication tables
+/// built near the dispatch sizes), 64 KiB below (no tables).
+pub const fn gcd_peak_fixed_bytes(bits: u64) -> u64 {
+    if bits >= 1 << 16 { 1 << 20 } else { 64 << 10 }
+}
+
+/// An upper bound on the bytes [`gcd`] allocates beyond its inputs, for
+/// operands of `bits_a` and `bits_b` bits: [`GCD_PEAK_PER_BYTE`] (96) times
+/// the larger operand's bytes, plus [`gcd_peak_fixed_bytes`].  None on
+/// overflow (refuse: no such product fits anyway).  It bounds this
+/// function's own allocations, not the facade's (`BigInt::gcd`,
+/// `extended_gcd_metered`, `modinv_metered`), whose sign handling and
+/// checks allocate more: `gcd_call_peak_bytes` in the crate root bounds
+/// those.
 ///
-/// For callers that admit memory before a gcd (an engine operation's
-/// budget, a language entry point): the bytes live at once, before the
-/// allocator's own overhead.  It covers the transforms' tables, built inside
-/// the call when the cache doesn't hold them, and every route: the half-gcd
-/// with its shared transforms, the divisions of a large quotient, and
-/// dashu's Lehmer below the threshold.  Measured (tests/ntt_local_peak.rs,
-/// each case with the table caches emptied first, 64-bit and 32-bit
-/// targets alike; random, Fibonacci, common-factor and unequal operands
-/// from 2^10 to 2^22 bits, and each threshold with the smaller operand a
-/// bit short of it):
-/// - the proportional part is at most 54.3 times the larger operand's
-///   bytes, constant in the size: each half-gcd level's transforms and
-///   residues are a fixed multiple of its operands, and the levels below
-///   hold geometrically less;
-/// - on top of 64 times, at most 1.36 MB, near the dispatch sizes: dashu's
-///   Lehmer just below the half-gcd threshold (operands of 2^17 to 2^18
-///   bits build multiplication tables of a fixed size), and a half-gcd
-///   whose hand-over lands just below it.  The 4 MiB covers it about 3
-///   times over.
+/// For callers that admit memory before a gcd: the bytes live at once,
+/// before the allocator's own overhead.  It covers the transforms' tables,
+/// built inside the call when the cache doesn't hold them, and every route:
+/// the half-gcd with its shared transforms, the divisions of a large
+/// quotient, and dashu's Lehmer below the threshold.  Measured
+/// (tests/ntt_local_peak.rs, each case with the table caches emptied first,
+/// on 64-bit and 32-bit targets; random, Fibonacci, common-factor and
+/// unequal operands from 2^10 to 2^22 bits, every multiple of 2^16 bits
+/// from 2^18 to 2^22, multiples of 2^20 to 2^24, and sizes just past 2^k,
+/// 3 2^k, 5 2^(k-1) and 7 2^(k-2) bits up to 2^25):
+/// - at most 69.3 times the larger operand's bytes for gcd and 75.8 for
+///   xgcd.  The worst cases are just past a transform length, whose
+///   padding grows the products' transforms (75.8 at 17 2^16 bits); at
+///   powers of two, at most 54.3;
+/// - near the dispatch sizes, dashu's Lehmer just below the half-gcd
+///   threshold builds multiplication tables of a fixed size (operands of
+///   2^17 to 2^18 bits: 1.7 to 1.9 MB, up to 105 times the operand).  The
+///   most beyond 96 times the operand is 153,628 bytes (Fibonacci numbers
+///   of 2^17 bits), which the 1 MiB covers about 6.8 times over.  Below 2^16
+///   bits nothing is built, and the peak is at most 14 times the operand.
 pub const fn gcd_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
     let bits = if bits_a > bits_b { bits_a } else { bits_b };
     let words = bits.div_ceil(64);
-    match words.checked_mul(64 * 8) {
-        Some(x) => x.checked_add(4 << 20),
+    match words.checked_mul(8 * GCD_PEAK_PER_BYTE) {
+        Some(x) => x.checked_add(gcd_peak_fixed_bytes(bits)),
         None => None,
     }
 }
 
-/// An upper bound on the bytes [`xgcd`] (and the facade's extended gcd)
-/// allocates beyond its inputs, its outputs included: the same 64 times the
-/// larger operand's bytes plus 4 MiB as [`gcd_peak_bytes`] (measurements
-/// there).
+/// An upper bound on the bytes [`xgcd`] allocates beyond its inputs, its
+/// outputs included: the same as [`gcd_peak_bytes`] (measurements there),
+/// and likewise this function's own, not the facade's.
 pub const fn xgcd_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
     gcd_peak_bytes(bits_a, bits_b)
 }
