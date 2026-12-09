@@ -61,6 +61,18 @@ def list_then_plot(ax):
 
 
 case("list then more data", list_then_plot)
+
+
+# the limits returned are numpy floats, as get_xlim/get_ylim's (#4140)
+def types(f):
+    fig, ax = plt.subplots()
+    ax.plot([0, 2], [0, 4])
+    out = tuple(type(v).__name__ for v in f(ax))
+    plt.close(fig)
+    return out
+
+
+print("types", types(lambda ax: ax.axis()), types(lambda ax: ax.axis([0, 1, 0, 1])))
 plt.figure()
 plt.plot([1, 3], [2, 6])
 print("pyplot", repr(r(plt.axis())), repr(r(plt.axis([0, 4, 0, 8]))), repr(r(plt.axis("tight"))))
