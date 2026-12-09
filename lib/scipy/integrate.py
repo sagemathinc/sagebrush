@@ -1319,15 +1319,29 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     # and general arrays retain the original conversion/validation route.
     short = type(t) in (list,tuple) and len(t) <= 8 and all(type(v) in (float,int) for v in t)
     if short:
-        tt = [float(v) for v in t]
-        # An all-int grid is an integer array to SciPy, whose np.diff is
-        # exact: compare the ints, since float() can merge 2**53 and 2**53+1.
-        tc = t if all(type(v) is int for v in t) else tt
+        # Diff as np.diff(t) would, in the dtype NumPy infers for the list:
+        # each int is int64, uint64 beyond 2**63-1, or object beyond uint64;
+        # int64 with uint64 (or any float) is float64. Integer diffs wrap,
+        # object diffs are exact. Only then convert to float (#5013).
+        kinds = {'f' if type(v) is float else 'i' if -2**63 <= v < 2**63
+                 else 'u' if 0 <= v < 2**64 else 'O' for v in t}
+        if 'O' in kinds:
+            tc,wrap = t,None
+        elif 'f' in kinds or kinds == {'i','u'}:
+            tc,wrap = [float(v) for v in t],None
+        else:
+            tc,wrap = t,('i' in kinds)
         inc = dec = True
         for a,b in zip(tc[:-1],tc[1:]):
             delta = b-a
+            if wrap is not None:
+                delta %= 2**64
+                if wrap and delta >= 2**63:
+                    delta -= 2**64
             inc,dec = inc and delta >= 0,dec and delta <= 0
         monotone = inc or dec
+        if monotone:
+            tt = tc if wrap is None and 'O' not in kinds else [float(v) for v in t]
     else:
         d = np.diff(t)
         monotone = (d >= 0).all() or (d <= 0).all()
