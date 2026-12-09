@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as T from "./test.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -501,6 +501,35 @@ try {
 } finally {
   rmSync(empty, { recursive: true, force: true });
 }
+
+// ---- make's build (scripts/build.sh), run for real on a stubbed tree: with the native addon it builds a launcher on the
+// native engine; when the addon fails to build, it still builds a launcher, on WebAssembly with its notice, and passes
+// its own check run (the build's tools are stubs: pnpm, the engine and the CLI builds, the addon, the CLI bundle)
+const buildRun = (addonOk) => {
+  const t = mkdtempSync(join(tmpdir(), "make-build-"));
+  try {
+    for (const d of ["scripts", "packages/sagebrush/bin", "engine/node", "stub"]) mkdirSync(join(t, d), { recursive: true });
+    writeFileSync(join(t, "scripts/build.sh"), readFileSync(join(ROOT, "scripts/build.sh")), { mode: 0o755 });
+    for (const f of ["scripts/build-engine.mjs", "packages/sagebrush/bin/native-choice.cjs"]) writeFileSync(join(t, f), "");
+    writeFileSync(join(t, "scripts/build-cli.mjs"), 'import { mkdirSync } from "node:fs"; mkdirSync("build/cli", { recursive: true });\n');
+    writeFileSync(join(t, "packages/sagebrush/bin/sagebrush.cjs"), `const a = process.argv.slice(2).join(" ");
+if (a.includes("print(2**100)")) console.log("1267650600228229401496703205376");
+else if (a.includes("engine_info")) console.log(process.env.SAGEBRUSH_ADDON ? "native" : "WebAssembly: none");\n`);
+    writeFileSync(join(t, "engine/node/build.sh"), addonOk ? "#!/bin/sh\nprintf addon > \"$(dirname \"$0\")/sagebrush.node\"\n" : "#!/bin/sh\necho 'cc: error: the compiler failed' >&2\nexit 7\n", { mode: 0o755 });
+    writeFileSync(join(t, "stub/pnpm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const r = spawnSync("bash", [join(t, "scripts/build.sh")], { encoding: "utf8", env: { ...process.env, PATH: `${join(t, "stub")}:${dirname(process.execPath)}:/usr/bin:/bin` } });
+    const run = spawnSync(join(t, "build/bin/sagebrush"), ["-c", "print(2**100)"], { encoding: "utf8" });
+    return { status: r.status, out: r.stdout, err: r.stderr, launcher: existsSync(join(t, "build/bin/sagebrush")) ? readFileSync(join(t, "build/bin/sagebrush"), "utf8") : "", run };
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
+};
+const nat = buildRun(true), wasm = buildRun(false);
+ok(nat.status === 0 && /SAGEBRUSH_ADDON_SHA256=[0-9a-f]{64}/.test(nat.launcher) && /engine: native/.test(nat.out) && /Run it: build\/bin\/sagebrush/.test(nat.out) && nat.run.stdout.trim() === "1267650600228229401496703205376",
+  `make's build with the native addon: a launcher on it, with its sha256, and how to run it (${nat.status} ${nat.err.trim().split("\n").pop()})`);
+ok(wasm.status === 0 && !/SAGEBRUSH_ADDON/.test(wasm.launcher.replace(/SAGEBRUSH_NATIVE_WHY/, "")) && /native engine.*failed/.test(wasm.out) && /the CLI will run on WebAssembly/.test(wasm.out) && /compiler failed/.test(wasm.err)
+  && /Run it: build\/bin\/sagebrush/.test(wasm.out) && wasm.run.stdout.trim() === "1267650600228229401496703205376" && /running on WebAssembly/.test(wasm.run.stderr),
+  `make's build when the addon fails: still a launcher, on WebAssembly with its notice, its failure's log shown, the build passing (${wasm.status} ${wasm.err.trim().split("\n").pop()})`);
 
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);
