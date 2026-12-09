@@ -145,6 +145,8 @@
   /* the workspace's file browser (web/workspace/browser.ts): a sidebar on the left; on a phone, a sheet over the page */
   #wssidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 272px; border-right: 1px solid var(--line); z-index: 20; }
   #wssidebar[hidden] { display: none; }
+  #hostfiles { position: fixed; left: 0; top: 0; bottom: 0; width: min(420px, 100vw); border-right: 1px solid var(--line); z-index: 21; background: var(--bg, #fff); overflow: auto; }
+  #hostfiles[hidden] { display: none; }
   body.wsfiles { padding-left: 272px; }
   @media (max-width: 640px) { #wssidebar { width: auto; right: 0; } body.wsfiles { padding-left: 0; } }
   #files.drop { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent2); }
@@ -1526,12 +1528,21 @@ const PAIR_PREFILL = (() => {
   history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
   return /^[A-Za-z2-7]{26}$/.test(code ?? "") && /^[1-9]\d{0,4}$/.test(port ?? "") && Number(port) <= 65535 ? { code: code.toUpperCase(), port: Number(port) } : null;
 })();
-const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null;
+// One of your fleet's hosts (Dec 12 GPU path): the hosts page's "Open notebook" opens this page with ?host=<host id>.
+// Only the id is read from the address (a fleet id's shape); the host's channel, its key and its way in come from the
+// fleet page's own verification (agents/fleet/host-session.ts, its own script, loaded on the choice), never from here.
+// (the id, or the fingerprint as the machine's card shows it, 5 groups of 4: the card's "Open notebook" link)
+const HOST_OPEN = (() => { const h = new URLSearchParams(location.search).get("host"); return /^[a-z2-7]{25}[aeimquy4]$/.test(h ?? "") || /^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){4}$/.test(h ?? "") ? h : null; })();
+let hostName = "your machine";
+const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null || HOST_OPEN !== null;
 const kernelPick = $("#kernelpick");
 let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
 // (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
 let relayedSw = null, relayedStart = null;
-const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value);
+let hostSw = null, hostStart = null, hostLoad = null;
+// (the machine's Files pane: made on first use, hidden whenever the notebook leaves the machine)
+let hostFilesEl = null, hostFilesView = null, hostBindBC = null;
+const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
 function remoteActions(list) {
@@ -1563,6 +1574,8 @@ function leaveRemote() {
   remoteSw?.leave();
   pairedSw?.leave();
   relayedSw?.leave();
+  hostSw?.leave();
+  if (hostFilesEl) hostFilesEl.hidden = true;
   kernelPick.value = "local";
   syncRunsIn();
 }
@@ -1591,13 +1604,14 @@ function restoreLocal() {
 async function useRemote() {
   // (This browser: the notebook's own interpreter; useKernel ends remote compute and any pending attempt)
   const kind = pickedKind();
-  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed") return useKernel(current.id);
+  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") return useKernel(current.id);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
   nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
   const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
   relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
+  hostSw?.leave();
   try {
     remoteLoad ??= import(new URL("sagebrush-remote.js", location.href).href);
     const mod = await remoteLoad;
@@ -1620,6 +1634,54 @@ async function useRemote() {
         sheet: () => { const p = pairPrefill; pairPrefill = null; return mod.pairSheet(document, p); },
       });
       await pairedSw.connect(id);
+      return;
+    }
+    if (kind === "host") {
+      hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
+      const hostMod = await hostLoad;
+      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+      // (the machine's name from its verified certificate, and whether this browser is allowed yet)
+      let info;
+      try { info = await hostMod.hostInfo(kernelPick.value.slice(5)); } catch (e) {
+        if (gen !== remoteGen) return;
+        throw new Error(e?.code === "no_host" ? "This machine isn't paired with your fleet (yet)." : e?.code === "no_fleet" ? "You have no fleet yet." : `couldn't read your fleet (${e?.code ?? e?.message ?? e})`);
+      }
+      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+      hostName = info.name || "your machine";
+      const opt = kernelPick.selectedOptions[0];
+      if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
+      syncRunsIn();
+      if (!info.allowed) {
+        // (the first time: one of the person's devices allows this browser, on the keys page; the click opens it)
+        statusEl.textContent = `${hostName}: allow this browser to open your machines.`;
+        // (the notebook page is cross-origin isolated, so it can't hold the keys page's popup: the fleet page (same
+        //  origin) does the Allow, and says so on a same-origin channel; then this re-checks the verified chain itself)
+        const again = () => { if (gen === remoteGen && pickedKind() === "host") { remoteActions([]); void useRemote(); } };
+        // (one listener at a time: a Retry or a new attempt replaces the last one)
+        try { hostBindBC?.close(); hostBindBC = new BroadcastChannel("sagebrush-site-bind"); const bc = hostBindBC; bc.onmessage = (ev) => { if (ev.data?.fleet === info.fleet) { bc.close(); if (hostBindBC === bc) hostBindBC = null; again(); } }; } catch { /* (Retry below) */ }
+        remoteActions([
+          { label: "Allow…", run() { window.open("/agents/fleet/#allow", "_blank"); statusEl.textContent = `${hostName}: allow this browser in the tab that opened, then come back here.`; } },
+          { label: "Retry", run: again },
+        ]);
+        return;
+      }
+      hostStart ??= mod.hostStarter({ openKernelSocket: (target) => hostMod.openHostKernelSocket(target.host) });
+      hostSw ??= mod.remoteSwitch({
+        currentId: () => current.id,
+        picked: pickedKind,
+        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
+        status: (t) => { statusEl.textContent = t; },
+        reactive: () => REACTIVE,
+        makeLocal: () => makeKernel(null).kernel,
+        setKernel: (k) => nb.setKernel(k),
+        actions: remoteActions,
+        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
+      }, {
+        kind: "host", label: { toString: () => hostName }, sep: " · ", noLocal: true, start: hostStart,
+        // (no sheet: the address named the host; the channel verifies everything about it)
+        sheet: async () => (kernelPick.value.startsWith("host:") ? { host: kernelPick.value.slice(5), name: hostName } : null),
+      });
+      await hostSw.connect(id);
       return;
     }
     if (kind === "relayed") {
@@ -1669,6 +1731,11 @@ async function useRemote() {
   }
 }
 if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
+if (HOST_OPEN) {
+  const o = Object.assign(document.createElement("option"), { value: `host:${HOST_OPEN}`, textContent: "your machine" });
+  o.dataset.name = "your machine";
+  kernelPick.append(o);
+}
 if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
   kernelPick.addEventListener("change", useRemote);
@@ -1702,10 +1769,10 @@ function syncRunsIn() {
   // (on a computer, just its name: the menu says "Remote: NAME"; a long name is cut with an ellipsis, so the toolbar
   // keeps its row, and the title says it whole)
   const name = o?.dataset.name ?? "your computer";
-  const text = v === "local" ? HERE : v.startsWith("relay:") ? name : v === "paired" ? "Paired" : "Preview";
+  const text = v === "local" ? HERE : v.startsWith("relay:") || v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
   runsBtn.replaceChildren(Object.assign(document.createElement("span"), { className: "rtname", textContent: text }), caret());
   runsBtn.lastChild.setAttribute("aria-hidden", "true");
-  runsBtn.title = v.startsWith("relay:") ? `Runs on ${name}` : "Where this notebook's code runs";
+  runsBtn.title = v.startsWith("relay:") || v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
   // (an aria-label replaces the visible text, so it names the target too, whole, for a screen reader)
   runsBtn.setAttribute("aria-label", `Where this notebook's code runs: ${text}`);
 }
@@ -5774,7 +5841,34 @@ async function wsFile(path, data, opts = {}) {
 // there is more than one document.
 const wsSidebar = $("#wssidebar"), wsFilesBtn = $("#wsfilesbtn");
 // (Files: in the window's top-left corner, always there once the workspace is open: workspace/files-toggle.ts)
-filesToggle(wsFilesBtn, () => wsShowFiles(wsSidebar.hidden), () => !wsSidebar.hidden);
+// (while this notebook runs on one of your machines (?host=), Files shows that machine's files instead: the host files
+//  pane (agents/fleet/host-files.ts, in host.js), on a channel verified as the kernel's is. Back on This browser, Files is
+//  the browser's own again)
+const onHost = () => pickedKind() === "host" && kernelPick.value.startsWith("host:");
+async function toggleHostFiles() {
+  if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
+  if (!hostFilesEl) {
+    hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
+    hostFilesEl.setAttribute("aria-label", "Files on your machine");
+    document.body.append(hostFilesEl);
+  }
+  hostFilesEl.hidden = false;
+  if (!hostFilesView) {
+    hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
+    const hostMod = await hostLoad;
+    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
+    // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane
+    //  exists: a page with no beforeunload listener reloads and leaves as before)
+    addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
+  }
+}
+// (one toggle for the button and its shortcut: the machine's files while the notebook runs on it, else the browser's;
+//  only one pane is ever shown)
+const toggleFiles = () => {
+  if (onHost()) { if (!wsSidebar.hidden) wsShowFiles(false); void toggleHostFiles(); }
+  else { if (hostFilesEl) hostFilesEl.hidden = true; wsShowFiles(wsSidebar.hidden); }
+};
+filesToggle(wsFilesBtn, toggleFiles, () => (onHost() ? !!hostFilesEl && !hostFilesEl.hidden : !wsSidebar.hidden));
 // (their width: the edge at their right, remembered on this device: workspace/resize.ts)
 filesResize(wsSidebar);
 // (the LaTeX editor's split between its source and preview, for the editor this page hosts (latex/page.ts): from here,
@@ -6085,7 +6179,7 @@ function wsShowFiles(on) {
     });
   }
 }
-wsFilesBtn.onclick = () => wsShowFiles(wsSidebar.hidden);
+wsFilesBtn.onclick = toggleFiles;
 // (the File menu drawn once the workspace is open, or isn't: what needs it, enabled or not)
 drawFileMenu();
 wsReady.then(() => drawFileMenu());
@@ -6348,6 +6442,12 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // (opened from `sagebrush remote --loopback`'s link: the pairing sheet, prefilled; nothing connects until Connect)
   if (pairPrefill && current.id && kernelPick.value === "local") {
     kernelPick.value = "paired";
+    kernelPick.dispatchEvent(new Event("change"));
+  }
+  // (opened from a machine card's "Open notebook" (?host=): that click was the choice, so the notebook runs on that
+  //  machine; its channel is verified before anything connects, and the first time asks to Allow this browser)
+  else if (HOST_OPEN && current.id && kernelPick.value === "local") {
+    kernelPick.value = `host:${HOST_OPEN}`;
     kernelPick.dispatchEvent(new Event("change"));
   }
   // background loading (web/preload.ts): at the next idle moment, the library files the open notebook's first Run
