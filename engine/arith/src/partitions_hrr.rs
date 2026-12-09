@@ -759,12 +759,14 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
     for _ in 0..3 {
         let g = lg + 4 + guard;
         let gf = g + 8; // fixed-point bits of the sum
-        let cprec = top + g as u64 + 64;
+        let mid_top = (top + g as u64 + 8).min(MID_MAX);
+        let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize;
+        // C and pi at the first term's precision, and at least the middle
+        // path's constants' (their radii must fit its error counts)
+        let cprec = (top + g as u64 + 64).max(64 * lmax as u64 + 192);
         let pi = timed("pi", || bs::pi(cprec));
         let c = pi.mul(&Ball::from_int(&BigInt::from(24 * n - 1)).sqrt(cprec).expect("positive"), cprec).div_i64(6, cprec);
         let fastc = if fast { timed("fast consts", || Fast::new(&c, &pi, n)) } else { None };
-        let mid_top = (top + g as u64 + 8).min(MID_MAX);
-        let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize;
         let midc = if fast && top + g as u64 + 8 > 100 { timed("mid consts", || Mid::new(&c, &pi, n, lmax)) } else { None };
         let mut acc = BigInt::zero();
         let mut err = Mag::ZERO;
@@ -928,6 +930,24 @@ mod tests {
         let p = euler(4000);
         for n in (N_MIN..=4000).step_by(13).chain([N_MIN, 2000, 4000]) {
             assert_eq!(partitions_hrr(n).unwrap(), p[n as usize], "n={n}");
+        }
+    }
+
+    #[test]
+    fn middle_path_is_built() {
+        // the middle path's constants exist wherever its terms occur (a ball
+        // C too narrow for them once sent every middle term to the balls)
+        for n in [1000u64, 10_000, 100_000, 1_000_000] {
+            let c_f64 = std::f64::consts::PI / 6.0 * ((24 * n - 1) as f64).sqrt();
+            let (nn, _) = terms_needed(n);
+            let g = (64 - nn.leading_zeros() as i64) + 4;
+            let top = (term_bits(c_f64, 1, 0, n) + 2.0).max(0.0) as u64;
+            let mid_top = (top + g as u64 + 8).min(MID_MAX);
+            let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize;
+            let cprec = (top + g as u64 + 64).max(64 * lmax as u64 + 192);
+            let pi = bs::pi(cprec);
+            let c = pi.mul(&Ball::from_int(&BigInt::from(24 * n - 1)).sqrt(cprec).unwrap(), cprec).div_i64(6, cprec);
+            assert!(Mid::new(&c, &pi, n, lmax).is_some(), "n={n}");
         }
     }
 
