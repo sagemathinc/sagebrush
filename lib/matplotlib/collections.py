@@ -23,10 +23,12 @@ class LineCollection(_LineCollection):
         from _graphics import Line
         prims = []
         for seg in segments:
-            a = np.asarray(seg, dtype=float).reshape(-1, 2)
-            pts = [(x, y) for x, y in a.tolist()]
-            ok = all(math.isfinite(x) and math.isfinite(y) for x, y in pts)
-            prims.append(Line([x for x, _ in pts], [y for _, y in pts], legend_role="none") if ok and pts else Line([], [], legend_role="none"))
+            a = np.asarray(seg, dtype=float)
+            if a.ndim != 2 or a.shape[1] != 2:
+                raise ValueError("'vertices' must be 2D with shape (N, 2), but your input has shape %s" % (tuple(a.shape),))
+            # (a point not finite breaks the line there, as matplotlib's path; the finite ones are drawn)
+            pts = a.tolist()
+            prims.append(Line([x for x, _ in pts], [y for _, y in pts], legend_role="none"))
         n = len(prims)
         prims = prims or [Line([], [], nodata=True)]
         prims[0].options["legend_role"] = "child"
@@ -47,6 +49,16 @@ class LineCollection(_LineCollection):
                 raise NotImplementedError("LineCollection(%s=): not supported by sagebrush's matplotlib" % k)
         if zorder is not None:
             self.set_zorder(zorder)
+        self._paint()  # (drawn with its own defaults, rcParams' lines.color and linewidth, as matplotlib's)
+
+    def get_segments(self):
+        """Each segment's points, those not finite left out, as matplotlib's."""
+        import numpy as np
+        out = []
+        for s in super().get_segments():
+            keep = np.all(np.isfinite(s), axis=1)
+            out.append(s[keep])
+        return out
 
     def __repr__(self):
         return "<matplotlib.collections.LineCollection object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -58,10 +70,10 @@ class PathCollection:
     def __init__(self, paths, sizes=None, **kw):
         if paths is not None:
             raise NotImplementedError("PathCollection(paths): Sagebrush's matplotlib makes a PathCollection with scatter")
-        self._z, self._label = 1, ""
+        self._z, self._label, self.axes = 1, "", None
 
     def set_zorder(self, z):
-        self._z = z
+        self._z = 1 if z is None else z
 
     def get_zorder(self):
         return self._z
@@ -74,7 +86,7 @@ class PathCollection:
 
     def get_offsets(self):
         import numpy as np
-        return np.zeros((0, 2))
+        return np.zeros((1, 2))  # (matplotlib's default offsets)
 
     def __repr__(self):
         return "<matplotlib.collections.PathCollection object at 0x%x>" % (id(self) & 0xffffffffffff)

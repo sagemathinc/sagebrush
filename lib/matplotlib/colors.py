@@ -752,31 +752,67 @@ def to_rgb(c):
 
 
 def to_rgba_array(c, alpha=None):
-    """c as an (n, 4) array of RGBA rows, as matplotlib's: one color (a name, a (color, alpha) pair, a sequence of 3
-    or 4 numbers) one row; a sequence of colors a row each; 'none' no rows; alpha, one or one per row, replacing
-    each row's"""
+    """c as an (n, 4) array of RGBA rows, as matplotlib's: one color a row, a sequence of colors a row each, an
+    (n, 3) or (n, 4) array as it is (alpha appended or replaced), 'none' no rows; alpha one or one per row, a
+    'none' in a sequence keeping its alpha 0. Ported from Matplotlib 3.11.1 (colors.to_rgba_array), Matplotlib
+    License (PSF-based): without masked arrays (numpy.ma is not in Sagebrush yet)."""
     import numpy as np
-    if isinstance(c, str) and c.lower() == "none":
-        return np.zeros((0, 4), dtype=float)
-    try:
-        rows = [to_rgba(c)]
-    except ValueError:
-        if hasattr(c, "tolist"):
-            c = c.tolist()
-        if isinstance(c, str) or not hasattr(c, "__iter__"):
-            raise
-        rows = [to_rgba(x) for x in c]
-    a = np.array(rows, dtype=float).reshape(-1, 4)
-    if alpha is not None:
-        al = np.atleast_1d(np.asarray(alpha, dtype=float))
-        if len(al) != 1 and len(al) != len(a):
-            if len(a) != 1:
+    from collections.abc import Sequence
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real):
+        if alpha is None:
+            c, alpha = c
+        else:
+            c = c[0]
+    if np.iterable(alpha):
+        alpha = np.asarray(alpha).ravel()
+    if isinstance(c, np.ndarray) and c.dtype.kind in "if" and c.ndim == 2 and c.shape[1] in (3, 4):
+        if np.iterable(alpha):
+            if c.shape[0] == 1 and alpha.shape[0] > 1:
+                c = np.tile(c, (alpha.shape[0], 1))
+            elif c.shape[0] != alpha.shape[0]:
                 raise ValueError("The number of colors must match the number of alpha values if there are more than one of each.")
-            a = np.repeat(a, len(al), axis=0)
-        if np.any((al < 0) | (al > 1)):
-            raise ValueError("alpha must be between 0 and 1, inclusive")
-        a[:, 3] = al
-    return a
+        if c.shape[1] == 3:
+            result = np.column_stack([c, np.zeros(len(c))])
+            result[:, -1] = alpha if alpha is not None else 1.0
+        else:
+            result = c.astype(float)
+            if alpha is not None:
+                result[:, -1] = alpha
+        if np.any((result < 0) | (result > 1)):
+            raise ValueError("RGBA values should be within 0-1 range")
+        return result
+    if isinstance(c, str) and c.lower() == "none":
+        return np.zeros((0, 4), float)
+    try:
+        if np.iterable(alpha):
+            return np.array([to_rgba(c, a) for a in alpha], float)
+        return np.array([to_rgba(c, alpha)], float)
+    except TypeError:
+        pass
+    except ValueError as e:
+        if e.args == ("'alpha' must be between 0 and 1, inclusive",):
+            raise
+    if isinstance(c, str):
+        raise ValueError("%r is not a valid color value." % (c,))
+    if len(c) == 0:
+        return np.zeros((0, 4), float)
+    if isinstance(c, Sequence):
+        lens = {len(cc) if isinstance(cc, (list, tuple)) else -1 for cc in c}
+        if lens == {3}:
+            rgba = np.column_stack([np.asarray(c, dtype=float), np.ones(len(c))])
+        elif lens == {4}:
+            rgba = np.array(c, dtype=float)
+        else:
+            rgba = np.array([to_rgba(cc) for cc in c], dtype=float)
+    else:
+        rgba = np.array([to_rgba(cc) for cc in c], dtype=float)
+    if alpha is not None:
+        rgba[:, 3] = alpha
+        if isinstance(c, Sequence):
+            # (an explicit alpha doesn't make a 'none' visible)
+            none = [isinstance(cc, str) and cc == "none" for cc in c]
+            rgba[:, 3][none] = 0
+    return rgba
 
 
 class ColorConverter:

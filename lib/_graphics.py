@@ -710,7 +710,7 @@ def _coords(points):
 
 # (matplotlib's default zorder of each kind of artist, for a panel where one was given: an image 0; a patch, a
 # scatter's points, bars and a quiver 1; a line and a line collection 2; a text 3)
-_Z_DEFAULT = {"image": 0, "points": 1, "polygon": 1, "bars": 1, "patches": 1, "quiver": 1, "arrow": 1, "line": 2,
+_Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "patches": 1, "quiver": 1, "arrow": 1, "line": 2,
               "segments": 2, "axline": 2, "text": 3}
 
 
@@ -1430,7 +1430,8 @@ class Text(Primitive):
         return (self.x, self.x, self.y, self.y)
 
     def legend(self):
-        return None
+        # (an arrow drawn for a labelled FancyArrowPatch: its legend entry, a patch's swatch; option patch_label)
+        return self.options.get("patch_label")
 
     def svg(self, P):
         o = self.options
@@ -2286,7 +2287,8 @@ class Panel:
     def _data_prims(self):
         # (the primitives drawn, and those not drawn that still count for the data limits: invisible artists, as
         # matplotlib's data limits keep them; option undrawn_prims)
-        return list(self.primitives) + list(self.options.get("undrawn_prims") or ())
+        # (a collection added with autolim=False: drawn, not in the data limits; option nolimits)
+        return [p for p in list(self.primitives) + list(self.options.get("undrawn_prims") or ()) if not p.options.get("nolimits")]
 
     def ranges(self, w, h):
         o = self.options
@@ -2883,7 +2885,9 @@ class Panel:
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
-        out += [p.svg(P) for p in self.primitives if p.options.get("under")]
+        z_mode = _z_order(self.primitives) is not self.primitives
+        if not z_mode:
+            out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
         if o.get("grid"):
             g = []
@@ -2918,11 +2922,10 @@ class Panel:
             out += free
         else:
             # (by zorder: the clipped and the unclipped in that one order, each run of clipped ones in a clipped group)
+            # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
             clipped = False
             for p in order:
-                if p.options.get("under"):
-                    continue
-                c = p.options.get("clip") is not False
+                c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:
                     out.append('<g clip-path="url(#%s)">' % cid if c else "</g>")
                     clipped = c
