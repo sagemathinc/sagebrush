@@ -413,6 +413,7 @@ class Axes3D(Axes):
 
     def _set_label3(self, a, label, labelpad, kw):
         # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
+        label = kw.get("text", label)  # (a text= Text property overrides it)
         self._labels3[a] = "" if label is None else str(label)
         if labelpad is not None:
             self._labelpad[a] = float(labelpad)
