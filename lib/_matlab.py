@@ -978,17 +978,35 @@ def _rcond_estimate(A):
     anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
-    f = _lu_factors(A)
-    if f is None:
-        return 0.0
-    L, U = f
-    cplx = U.dtype.kind == "c"
+    e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, True)
+    if e is not None:
+        # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
+        # estimate, bit for bit, below 256 rows; from 256, engine/nd's blocked factors)
+        import _nplinalg
+        LU, _perm, _sign, info = e
+        if info:
+            return 0.0
+        cplx = False
+        vdt = np.float64
 
-    def B(x):
-        return _tri_solve(U, _tri_solve(L, x, True), False)
+        def B(x):
+            return _nplinalg.lu_tri(LU, _nplinalg.lu_tri(LU, x, 0), 1)
 
-    def Bt(x):
-        return _tri_solve(L, _tri_solve(U, x, False, True), True, True)
+        def Bt(x):
+            return _nplinalg.lu_tri(LU, _nplinalg.lu_tri(LU, x, 2), 3)
+    else:
+        f = _lu_factors(A)
+        if f is None:
+            return 0.0
+        L, U = f
+        cplx = U.dtype.kind == "c"
+        vdt = U.dtype
+
+        def B(x):
+            return _tri_solve(U, _tri_solve(L, x, True), False)
+
+        def Bt(x):
+            return _tri_solve(L, _tri_solve(U, x, False, True), True, True)
 
     def sgn(x):
         if cplx:
@@ -996,7 +1014,7 @@ def _rcond_estimate(A):
             return np.where(a == 0, 1.0, x / np.where(a == 0, 1.0, a))
         return np.where(x >= 0, 1.0, -1.0)
     with np.errstate(all="ignore"):
-        x = B(np.full(n, 1.0 / n, dtype=U.dtype))
+        x = B(np.full(n, 1.0 / n, dtype=vdt))
         est = float(np.sum(np.abs(x)))
         if n > 1 and np.isfinite(est):
             xi = sgn(x)
@@ -1004,7 +1022,7 @@ def _rcond_estimate(A):
             j = int(np.argmax(np.abs(x)))
             it = 2
             while True:
-                e = np.zeros(n, dtype=U.dtype)
+                e = np.zeros(n, dtype=vdt)
                 e[j] = 1.0
                 x = B(e)
                 old = est
@@ -1020,7 +1038,7 @@ def _rcond_estimate(A):
                     break
                 it += 1
             # (Higham's extra estimate from the alternating vector 1, -(1 + 1/(n-1)), ...)
-            alt = np.array([(-1.0) ** i * (1.0 + i / (n - 1)) for i in range(n)], dtype=U.dtype)
+            alt = np.array([(-1.0) ** i * (1.0 + i / (n - 1)) for i in range(n)], dtype=vdt)
             t = 2.0 * float(np.sum(np.abs(B(alt)))) / (3.0 * n)
             est = max(est, t)
     if not np.isfinite(est) or est == 0:
@@ -8098,15 +8116,16 @@ def svd_(nargout, x, *args):
     return [_unmat(U), _unmat(S), _unmat(np.conj(Vh.T))]
 
 
-def _lu_engine(A, dt):
+def _lu_engine(A, dt, divide=False):
     """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors: the factors lu_ forms,
     bit for bit, below 256 rows; engine/nd's blocked dgetrf for a square A from 256, within about 1e-15) as (LU,
     perm, sign, info), or None where lu_'s own elimination runs: single, complex, an Inf or NaN (whose pivots
-    are the elimination's own), or fewer than 16 rows or columns (the engine audit's crossover, Dec 8)"""
+    are the elimination's own), or fewer than 16 rows or columns (the engine audit's crossover, Dec 8).  With
+    `divide`, every multiplier by division below 256 rows, as _lu_factors forms them"""
     if dt is not np.float64 or min(A.shape) < 16 or not np.all(np.isfinite(A)):
         return None
     import _nplinalg
-    LU, perm, sign, info = _nplinalg.lu_factors(np.ascontiguousarray(A, dtype=np.float64))
+    LU, perm, sign, info = _nplinalg.lu_factors(np.ascontiguousarray(A, dtype=np.float64), divide)
     return LU, perm.astype(np.intp), int(sign), int(info)
 
 

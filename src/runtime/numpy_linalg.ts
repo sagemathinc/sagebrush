@@ -78,9 +78,10 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
 // pivot is at least the smallest normal number and by division below it, each row update a - l*u (two roundings);
 // past an exactly zero pivot, on to the next column. The packed factors (L's multipliers below the diagonal, U on
 // and above), the row order (perm[i]: A's row now at row i), the permutation's sign, and the first zero pivot's
-// column (1-based), 0 if none.
+// column (1-based), 0 if none. (`divide`: every multiplier by division, as lib/_matlab.py _lu_factors forms them for
+// rcond's estimate)
 const SFMIN = 2.2250738585072014e-308;
-function luMatlab(A: Float64Array, m: number, n: number): { lu: Float64Array; perm: number[]; sign: number; info: number } {
+function luMatlab(A: Float64Array, m: number, n: number, divide = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
   const a = Float64Array.from(A), k = Math.min(m, n);
   const perm = Array.from({ length: m }, (_, i) => i);
   let sign = 1, info = 0;
@@ -103,7 +104,7 @@ function luMatlab(A: Float64Array, m: number, n: number): { lu: Float64Array; pe
       if (!info) info = j + 1;
       continue;
     }
-    const recip = Math.abs(d) >= SFMIN, r = 1 / d;
+    const recip = !divide && Math.abs(d) >= SFMIN, r = 1 / d;
     for (let i = j + 1; i < m; i++) {
       const l = recip ? a[i * n + j] * r : a[i * n + j] / d;
       a[i * n + j] = l;
@@ -2405,7 +2406,7 @@ newBuiltinModule("_nplinalg", (m) => {
   // forms them, (LU, perm, sign, info). A finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the
   // same pivot rule; the blocked schedule rounds differently, within about 1e-15: @sagebrush's ruling, Dec 8, as
   // MATLAB's own blocked LAPACK does).
-  fn("lu_factors", (a: NDArray) => {
+  fn("lu_factors", (a: NDArray, divide = false) => {
     const [m, n] = dims(a);
     if (a.ndim !== 2) raise(T.ValueError, "lu_factors: A must be a matrix");
     const nd = m === n && m >= LU_ND_MIN && useNd();
@@ -2419,8 +2420,34 @@ newBuiltinModule("_nplinalg", (m) => {
       return tuple([out(N.lu, [m, n]), out(N.perm, [m]), N.sign, info]);
     }
     const [A] = mat(a);
-    const L = luMatlab(A, m, n);
+    const L = luMatlab(A, m, n, !!divide);
     return tuple([out(L.lu, [m, n]), out(L.perm, [m]), L.sign, L.info]);
+  });
+  // One of rcond's triangular solves with lu_factors' packed factors of a square A, as lib/_matlab.py _tri_solve
+  // computes it: x[i] = (x[i] - dot) / diagonal, each dot summed in order from 0 (as numpy's 1-D dot here).
+  // `kind`: 0 L \ x (L's unit diagonal), 1 U \ x, 2 U' \ x, 3 L' \ x.
+  fn("lu_tri", (lu: NDArray, b: NDArray, kind: any) => {
+    const [n] = dims(lu), k = Number(kind);
+    if (b.ndim !== 1 || b.shape[0] !== n) raise(T.ValueError, "lu_tri: x must have as many elements as the factors' rows");
+    work(n * n + 2 * n, "lu_tri");
+    const [F] = mat(lu), x = Float64Array.from(ascontig(b.dt.name === "float64" ? b : npcopy(b, F64())).data.subarray(0, n));
+    // (M's element (i, c): L or U itself, or its transpose)
+    const M = k >= 2 ? (i: number, c: number) => F[c * n + i] : (i: number, c: number) => F[i * n + c];
+    const unit = k === 0 || k === 3;
+    if (k === 0 || k === 2) {
+      for (let i = 0; i < n; i++) {
+        let s = 0;
+        for (let c = 0; c < i; c++) s += M(i, c) * x[c];
+        x[i] = (x[i] - s) / (unit ? 1 : M(i, i));
+      }
+    } else {
+      for (let i = n - 1; i >= 0; i--) {
+        let s = 0;
+        for (let c = i + 1; c < n; c++) s += M(i, c) * x[c];
+        x[i] = (x[i] - s) / (unit ? 1 : M(i, i));
+      }
+    }
+    return out(x, [n]);
   });
   // X = A \ B from lu_factors' factors of a square A (LU, perm) and B (n x r): B's rows in perm's order, then L's
   // and U's substitutions, column by column
