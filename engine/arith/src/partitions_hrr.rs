@@ -468,10 +468,18 @@ fn term_bits(c_f64: f64, k: u64, twos: u32, n: u64) -> f64 {
 }
 
 /// The k-th term t_k as a ball: sqrt(3/k) 4/(24n-1) A_k(n) U(C/k).
-fn term(f: &Factored, k: u64, c: &Ball, pi_top: &Ball, n: u64, wp: u64) -> Ball {
+fn term(f: &Factored, k: u64, c: &Ball, pi_top: &Ball, e1: Option<&Ball>, n: u64, wp: u64) -> Ball {
     let w2 = wp + 16;
     let x = c.rounded(w2).div_i64(k as i64, w2);
-    let e = timed("ball exp", || bs::exp(&x, w2));
+    // e^(C/k): for small k a k-th root of e^C (the paper's 3.5), else binary splitting
+    let e = match e1 {
+        Some(e1) if k == 1 => e1.rounded(w2),
+        Some(e1) if k <= ROOT_MAX => timed("ball root", || {
+            let y0 = x.rounded(80).exp(64).expect("x < 2^40");
+            bs::root(&e1.rounded(w2 + 64), k, &y0, w2).unwrap_or_else(|| bs::exp(&x, w2))
+        }),
+        _ => timed("ball exp", || bs::exp(&x, w2)),
+    };
     let ei = e.recip(w2).expect("e^x > 0");
     let ch = e.add(&ei, w2).mul_2exp(-1);
     let sh = e.sub(&ei, w2).mul_2exp(-1);
@@ -494,6 +502,10 @@ fn term(f: &Factored, k: u64, c: &Ball, pi_top: &Ball, n: u64, wp: u64) -> Ball 
         t
     }
 }
+
+/// The largest k whose e^(C/k) is a k-th root of e^C rather than its own
+/// series (the root costs about log k products at the term's precision).
+const ROOT_MAX: u64 = 64;
 
 /// The constants of the 128-bit path, from balls computed once.
 struct Fast {
@@ -712,6 +724,7 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
         // the 128-bit terms: an i128 sum (flushed into acc) and a u128 error
         let (mut acc_s, mut err_s) = (0i128, 0u128);
         let budget = 1u128 << 8; // 2^-g in units of 2^-gf
+        let mut e1: Option<Ball> = None;
         for k in (1..=nn).rev() {
             if k % 64 == 0 {
                 sagebrush_interrupt::check_coarse();
@@ -753,7 +766,12 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
             }
             let wp = (bits + g as u64 + 24).max(64);
             let bucket = match k { 1 => "ball k=1", 2..=4 => "ball k=2..4", 5..=16 => "ball k=5..16", 17..=64 => "ball k=17..64", _ => "ball k>64" };
-            let t = timed(bucket, || term(&f, k, &c, &pi, n, wp));
+            if e1.is_none() {
+                // e^C once, at the first term's precision (with the root's guard bits)
+                let w1 = (term_bits(c_f64, 1, 0, n).max(0.0) as u64 + g as u64 + 24) + 16 + 64;
+                e1 = Some(timed("ball exp C", || bs::exp(&c.rounded(w1), w1)));
+            }
+            let t = timed(bucket, || term(&f, k, &c, &pi, e1.as_ref(), n, wp));
             let (m, r) = t.to_fixed(gf).ok_or(HrrError::Uncertified)?;
             acc += m;
             err = err.add(r);

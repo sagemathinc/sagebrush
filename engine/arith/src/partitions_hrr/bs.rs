@@ -145,6 +145,41 @@ pub fn exp(x: &Ball, prec: u64) -> Ball {
     r.rounded(prec)
 }
 
+/// a^(1/k) for a ball a > 0 and k >= 2 at prec bits, from y0 (a few dozen
+/// correct bits): Newton on midpoints (y <- y + y (a y^-k - 1) / k, the
+/// precision doubling), then a certificate: with D >= |a - y^k| and
+/// m <= (y (1 - eps))^(k-1), the root is within D / (k m) of y whenever
+/// that is at most eps y (y^k is increasing: a root farther than eps y would
+/// put |a - y^k| above k m eps y >= D).
+pub fn root(a: &Ball, k: u64, y0: &Ball, prec: u64) -> Option<Ball> {
+    let wp = prec + 32;
+    let mut precs = vec![wp];
+    while *precs.last().unwrap() > 96 {
+        let p = precs.last().unwrap() / 2 + 16;
+        precs.push(p);
+    }
+    let (m0, e0) = y0.mid();
+    let mut y = Ball::exact(m0, e0);
+    for &p in precs.iter().rev() {
+        let yk = y.pow_i64(k as i64, p)?;
+        let t = a.rounded(p).div(&yk, p)?.sub(&Ball::one(), p);
+        let ny = y.add(&y.mul(&t, p).div_i64(k as i64, p), p);
+        let (m, e) = ny.mid();
+        y = Ball::exact(m, e).rounded(p);
+    }
+    // the certificate
+    let yk = y.pow_i64(k as i64, wp + 64)?;
+    let d = a.sub(&yk, wp + 64).upper_abs();
+    let eps = 20i64;
+    let lo = y.mul(&Ball::one().sub(&Ball::exact(BigInt::one(), -eps), 64), 64);
+    let m = lo.pow_i64(k as i64 - 1, 64)?.lower_abs();
+    let r = d.div(m.mul_u64(k));
+    if !(r <= y.lower_abs().mul_2exp(-eps)) {
+        return None;
+    }
+    Some(y.add_error(r).rounded(prec))
+}
+
 /// (cos x, sin x) of an exact dyadic 0 <= x = u / 2^v < 2^-s, s >= 0.
 fn sincos_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> (Ball, Ball) {
     if u.is_zero() {
@@ -233,6 +268,20 @@ mod tests {
             for (a, b) in [(1i64, 3i64), (25, 7), (256_000, 3), (1, 1), (0, 1), (100_003, 1000)] {
                 let x = Ball::from_rational(&BigInt::from(a), &BigInt::from(b), p + 64);
                 agree(&exp(&x, p), &x.exp(p).unwrap(), p as i64 - 8);
+            }
+        }
+    }
+
+    #[test]
+    fn roots_enclose() {
+        for p in [100u64, 1000, 5000] {
+            let x = Ball::from_rational(&BigInt::from(2_563_217i64), &BigInt::from(10i64), p + 64);
+            let a = exp(&x, p + 64);
+            for k in [2u64, 3, 7, 30] {
+                let want = exp(&x.div_i64(k as i64, p + 64), p);
+                let y0 = want.rounded(60);
+                let got = root(&a, k, &y0, p).expect("certified");
+                agree(&got, &want, p as i64 - 12);
             }
         }
     }
