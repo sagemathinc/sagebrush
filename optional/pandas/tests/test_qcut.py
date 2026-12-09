@@ -21,6 +21,14 @@ def ends(r):
     return [(type(v.left).__name__, float(v.left).hex(), float(v.right).hex(), v.closed) for v in r.categories]
 
 
+
+def _try(fn):
+    """fn()'s value, or its exception's type and message."""
+    try:
+        return fn()
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
 data = [0, 4, 8, 12, 16, 20, 24, 28, 32]
 case("int-q", lambda: pd.qcut(data, 4))
 case("int-q-repr-str", lambda: str(pd.qcut(data, 4)))
@@ -106,6 +114,11 @@ case("interval-contains-le", lambda: pd.Interval(type("TaggedInt", (int,), {"__e
      in pd.Interval(0, 2, "both"))
 case("interval-contains-open-right", lambda: [pd.Interval(1, 3, closed=c) in pd.Interval(0, 3, "left")
                                               for c in ("right", "left", "both", "neither")])
+# (a Decimal key: compared with a NumPy integer right end, refused as CPython's Decimal refuses it; else compared)
+case("interval-contains-decimal", lambda: [_try(lambda: __import__("decimal").Decimal(k) in i) for k, i in [
+    ("0.5", pd.Interval(np.int64(0), np.int64(1))), ("-1", pd.Interval(np.int64(0), np.int64(1))),
+    ("5", pd.Interval(np.int64(0), np.int64(1))), ("0.5", pd.Interval(0, np.int64(1))), ("0.5", pd.Interval(np.int64(0), 1)),
+    ("0.5", pd.Interval(np.uint8(0), np.uint8(1))), ("0.5", pd.Interval(0, 1)), ("0.5", pd.Interval(np.float64(0), np.float64(1)))]])
 case("interval-eq", lambda: pd.qcut(data, 4)[3] == pd.Interval(8.0, 16.0))
 case("interval-hash", lambda: hash(pd.qcut(data, 4)[3]) == hash(pd.Interval(8.0, 16.0, closed="right")))
 case("interval-new", lambda: pd.Interval(0, 5, closed="both"))

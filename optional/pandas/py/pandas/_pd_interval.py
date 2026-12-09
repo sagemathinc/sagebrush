@@ -14,6 +14,8 @@ methods pandas has beyond these (overlaps, set operations, interval_range,
 cut), are not in the subset.
 """
 
+from decimal import Decimal
+
 import numpy as np
 
 from ._pd_column import Column
@@ -105,8 +107,13 @@ class Interval(object):
             raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
         # (a number, a bool as 0 or 1; anything else raises the comparison's TypeError, as in pandas; the right end
         # compared only when the key is past the left one)
-        return bool((self._pd_left <= key if self.closed_left else self._pd_left < key)
-                    and (key <= self._pd_right if self.closed_right else key < self._pd_right))
+        if not (self._pd_left <= key if self.closed_left else self._pd_left < key):
+            return False
+        if isinstance(key, Decimal) and isinstance(self._pd_right, np.integer):
+            # (CPython's Decimal compares with a Rational through its numerator, and refuses a NumPy integer's, which
+            # is not an int: pandas 3.1 raises this for `key <= right`)
+            raise TypeError("argument must be an integer")
+        return bool(key <= self._pd_right if self.closed_right else key < self._pd_right)
 
     def __eq__(self, other):
         if not isinstance(other, Interval):

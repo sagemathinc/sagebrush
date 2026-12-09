@@ -219,6 +219,8 @@ True
 True
 == interval-contains-open-right
 [False, True, False, True]
+== interval-contains-decimal
+['TypeError: argument must be an integer', False, 'TypeError: argument must be an integer', 'TypeError: argument must be an integer', True, 'TypeError: argument must be an integer', True, True]
 == interval-eq
 True
 == interval-hash
