@@ -18,6 +18,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 """
 
 import math
+import operator
 import os
 import re as _re
 from collections.abc import Sequence as _Sequence
@@ -4308,6 +4309,8 @@ class _AxesFraction:
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
+    _0d = False
+
     def __init__(self, rows, squeeze_1d, ncols=None):
         self._rows = rows
         self._1d = squeeze_1d
@@ -4318,7 +4321,7 @@ class _AxesArray:
         return [a for r in self._rows for a in r]
 
     def __getitem__(self, i):
-        if i is Ellipsis or isinstance(i, tuple):
+        if i is Ellipsis or isinstance(i, tuple) or self._0d:
             return self._getitem_tuple(i if isinstance(i, tuple) else (i,))
         if self._1d:
             return self._flat()[i]
@@ -4330,35 +4333,64 @@ class _AxesArray:
 
     def _getitem_tuple(self, key):
         # (a tuple of ints and slices, one '...' standing for the axes not given, as numpy's: an int drops its axis, a
-        # slice keeps it, so a[:, 0] is a column and a[0, ...] a row; a bare Axes only when every axis has an int)
-        ndim = 1 if self._1d else 2
-        if sum(k is Ellipsis for k in key) > 1:
+        # slice keeps it, so a[:, 0] is a column and a[0, ...] a row; a bare Axes only when every axis has an int and
+        # there is no '...', a 0-d grid with one, a[..., 0, 0].shape == ())
+        shape = self.shape
+        ndim = len(shape)
+        ell = [j for j, k in enumerate(key) if k is Ellipsis]
+        if len(ell) > 1:
             raise IndexError("an index can only have a single ellipsis ('...')")
-        n = sum(k is not Ellipsis for k in key)
+        n = len(key) - len(ell)
         if n > ndim:
             raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
-        if Ellipsis in key:
-            e = key.index(Ellipsis)
-            key = key[:e] + (slice(None),) * (ndim - n) + key[e + 1:]
+        if ell:
+            key = key[:ell[0]] + (slice(None),) * (ndim - n) + key[ell[0] + 1:]
         key = key + (slice(None),) * (ndim - len(key))
+        # (each index read once, against its axis's size: an int out of bounds is numpy's IndexError even when
+        # another axis is empty, a[:0, 2]; a slice becomes the range of positions it picks)
+        picks = []
+        for axis, (k, size) in enumerate(zip(key, shape)):
+            if isinstance(k, slice):
+                picks.append(range(*k.indices(size)))
+                continue
+            j = operator.index(k)
+            if not -size <= j < size:
+                raise IndexError("index %d is out of bounds for axis %d with size %d" % (j, axis, size))
+            picks.append(j % size)
+        if self._0d:
+            return self if ell else self._rows[0][0]
         if self._1d:
-            k = key[0]
-            return _AxesArray([self._flat()[k]], True) if isinstance(k, slice) else self._flat()[k]
-        r, c = key
-        if not isinstance(r, slice):
-            row = self._rows[r][c]
-            return _AxesArray([row], True) if isinstance(c, slice) else row
-        rows = [row[c] for row in self._rows[r]]
-        if not isinstance(c, slice):
-            return _AxesArray([rows], True)
-        return _AxesArray(rows, False, len(range(*c.indices(self._ncols))))
+            k = picks[0]
+            flat = self._flat()
+            if isinstance(k, range):
+                return _AxesArray([[flat[j] for j in k]], True)
+            return _AxesArray._scalar(flat[k]) if ell else flat[k]
+        r, c = picks
+        if not isinstance(r, range):
+            if not isinstance(c, range):
+                return _AxesArray._scalar(self._rows[r][c]) if ell else self._rows[r][c]
+            return _AxesArray([[self._rows[r][j] for j in c]], True)
+        if not isinstance(c, range):
+            return _AxesArray([[self._rows[i][c] for i in r]], True)
+        return _AxesArray([[self._rows[i][j] for j in c] for i in r], False, len(c))
+
+    @staticmethod
+    def _scalar(ax):
+        # (a 0-d grid holding one Axes: what numpy gives when '...' stands for no axes, a[..., -1, 0])
+        a = _AxesArray([[ax]], True)
+        a._0d = True
+        return a
 
     def __iter__(self):
+        if self._0d:
+            raise TypeError("iteration over a 0-d array")
         if self._1d:
             return iter(self._flat())
         return iter(_AxesArray([r], True) for r in self._rows)
 
     def __len__(self):
+        if self._0d:
+            raise TypeError("len() of unsized object")
         return len(self._flat()) if self._1d else len(self._rows)
 
     @property
@@ -4372,6 +4404,8 @@ class _AxesArray:
 
     @property
     def shape(self):
+        if self._0d:
+            return ()
         return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
 
 
