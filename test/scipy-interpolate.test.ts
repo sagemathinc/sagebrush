@@ -324,3 +324,19 @@ for ax in (-1, 1):
 `);
   assert.equal(out, "(3, 2, 2) True True\n(3,) True\n(3, 2, 2) True True\n(3,) True\n");
 });
+
+test("an empty interp1d result, and NumPy's new empty arrays, have NumPy 2.5.1's zero strides (#5062)", () => {
+  // (expected: NumPy 2.5.1 and SciPy 1.18.1's own output; a reshape with an unknown dimension makes its own strides)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+print(interp1d([0., 1.], [0., 1.])(np.array([], dtype=float)).strides)
+print(np.interp(np.array([]), [0., 1.], [0., 1.]).strides, np.interp(np.empty((0, 3)), [0., 1.], [0., 1.]).strides)
+print(np.zeros(0).strides, np.empty((0, 3)).strides, np.ones((2, 0)).strides, (np.zeros(3)[:0] + 1).strides, np.zeros(3)[:0].strides)
+e = np.empty(0, "int8")
+print(e.reshape(0).strides, e.reshape(-1).strides, np.zeros((0, 3)).reshape((3, 0)).strides)
+a = np.zeros((4, 3))[::2, :1]
+print(a.reshape(2, 1).strides, a.reshape(2, -1).strides)
+`);
+  assert.equal(out, "(0,)\n(0,) (0, 0)\n(0,) (0, 0) (0, 0) (0,) (8,)\n(0,) (1,) (8, 8)\n(48, 8) (48, 48)\n");
+});

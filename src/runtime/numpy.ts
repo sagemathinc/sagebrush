@@ -438,10 +438,11 @@ export function empty(shape: number[], dt: DType): NDArray {
   // (a 1-D array, the common small one: its strides made directly)
   if (shape.length === 1) {
     const n = shape[0];
-    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [1]);
+    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [n === 0 ? 0 : 1]);
   }
   const n = prod(shape);
-  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), cStrides(shape));
+  // (a new array with no elements has every stride 0, as NumPy 2.5.1's: np.zeros((0, 3)).strides is (0, 0))
+  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), n === 0 ? shape.map(() => 0) : cStrides(shape));
 }
 
 // Store a JS number into an array of dtype dt (truncating and wrapping as C does).
@@ -2032,13 +2033,17 @@ function reshapeCheck(shape: readonly number[], itemsize: number, dims: readonly
     out[unknown] = n / known;
   } else if (known !== n) mismatch();
   arrayTooBig(out, itemsize);
-  return shapeNums(out);
+  const r = shapeNums(out);
+  // (a shape with an unknown dimension is never NumPy's same-shape view: its strides are reshape's own, so
+  // np.empty(0).reshape(-1) has strides (8,), where reshape((0,)) keeps the (0,) of a new empty array)
+  if (unknown >= 0) (r as any).unknown = true;
+  return r;
 }
 // (checked: the shape is reshapeCheck's, its unknown dimension solved and its size matched exactly, so the size is not
 // compared again here in doubles, which round past 2**53)
 function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x), checked = false): NDArray {
   const f = order === "F";
-  if (copyMode !== 1 && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]))
+  if (copyMode !== 1 && !(shape as any).unknown && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]))
     return viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
   const n = a.size, dims = shape.slice();
   if (!checked) {
