@@ -86,7 +86,7 @@ for (const [mode, sb, py] of [
       Promise.all(shards.map((i) => go(process.execPath, [__dirname + "/../src/cli.js", TEST + "zoneinfo_sweep_cases.py"], { ...sb, ZI_SHARD: `${i}/${SHARDS}` }))),
       Promise.all(shards.map((i) => go("python3", [...PY, TEST + "zoneinfo_sweep_cases.py"], { ...py, ZI_SHARD: `${i}/${SHARDS}` }, PYBASE))),
     ]);
-    const zones = want.join("").split("\n").filter((l) => /^\S/.test(l)).length;
+    const zones = want.join("").split("\n").filter((l) => /^['"]/.test(l)).length;
     assert.equal(zones, available, `the sweep covered ${zones} zones of the ${available} available`);
     same(got.join("").split("\n"), want.join("").split("\n"), `zoneinfo_sweep_cases.py ${mode}`);
   });
