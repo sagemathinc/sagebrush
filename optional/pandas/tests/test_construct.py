@@ -125,3 +125,11 @@ for i, (a, d) in enumerate([
         (np.array([1.0, -2.0]), "int16"), (np.array([300], dtype="int16"), "uint8")]):
     case("series.ndarray-small-int-%d-%s" % (i, d), lambda a=a, d=d: pd.Series(a, dtype=d).tolist())
 case("frame.ndarray-small-int", lambda: pd.DataFrame(np.array([[1.0, 2.5]]), dtype="int8"))
+
+# (str and bytes together: numpy's str array holds the bytes as their text, so they read back losslessly)
+for i, (v, d) in enumerate([
+        (["1", b"2"], "int64"), ([b"2", "1"], "int8"), (["1", b"2", 3], "uint8"), (["1", b"02"], "int32"),
+        (["1", b"300"], "int8"), (["-1", b"2"], "uint8")]):
+    case("series.str-bytes-%d-%s" % (i, d), lambda v=v, d=d: pd.Series(v, dtype=d).tolist())
+case("index.str-bytes", lambda: pd.Index(["1", b"2"], dtype="int64"))
+case("frame.dict-str-bytes", lambda: (lambda df: (dtypes(df), df.values.tolist()))(pd.DataFrame({"a": ["1", b"2"]}, dtype="int64")))

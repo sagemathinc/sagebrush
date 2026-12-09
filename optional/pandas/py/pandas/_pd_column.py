@@ -269,11 +269,11 @@ def _ints_of(values, want):
 def _cast_list_int(values, want):
     """A list (of a Series, an Index or a dict's column) as the integer dtype want, with pandas 3.1's rules: numpy's
     conversion of each value (_ints_of), then pandas' check that nothing was lost, against the array numpy makes
-    of the values: str values must read back as the ints exactly (so "01", "1.0" or True with a str are lossy),
-    then a negative value into an unsigned dtype, then a fractional float."""
+    of the values: str values must read back as the ints exactly (so "01", "1.0" or True with a str are lossy;
+    bytes among them read back as their text, as numpy's str array holds them), then a negative value into an unsigned dtype, then a fractional float."""
     out = _ints_of(values, want)
     if any(isinstance(v, str) for v in values):
-        if any(str(v) != str(i) or not _fits(i, want) for v, i in zip(values, out)):
+        if any(_as_text(v) != str(i) or not _fits(i, want) for v, i in zip(values, out)):
             raise ValueError("string values cannot be losslessly cast to %s" % want)
     elif any(isinstance(v, bytes) for v in values):
         if want.startswith("u"):
@@ -286,6 +286,10 @@ def _cast_list_int(values, want):
             raise ValueError("Trying to coerce float values to integers")
         raise _lossy_ints(want)
     return Column(want, np.array(out, dtype=want))
+
+
+def _as_text(v):
+    return v.decode("ascii") if isinstance(v, bytes) else str(v)
 
 
 def _fits(i, want):

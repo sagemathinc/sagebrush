@@ -467,3 +467,19 @@ dtype: uint8
 !! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
 == frame.ndarray-small-int
 !! ValueError: Trying to coerce float values to integers
+== series.str-bytes-0-int64
+[1, 2]
+== series.str-bytes-1-int8
+[2, 1]
+== series.str-bytes-2-uint8
+[1, 2, 3]
+== series.str-bytes-3-int32
+!! ValueError: string values cannot be losslessly cast to int32
+== series.str-bytes-4-int8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== series.str-bytes-5-uint8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype uint8
+== index.str-bytes
+Index([1, 2], dtype='int64')
+== frame.dict-str-bytes
+([('a', 'int64')], [[1], [2]])
