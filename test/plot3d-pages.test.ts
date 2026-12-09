@@ -114,6 +114,32 @@ test("a page's key: options the base rendered never raise, and sizes that differ
   }
 });
 
+test("the same mesh with another edge_color (only the picture's) gets its own page, never the first color's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edge-"));
+  try {
+    // (one scene JSON for both: edge_color is drawn only in the SVG fallback picture; #6213)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "for c in ('red', 'blue', None):",
+        "    g = p3.Graphics3d([p3.Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 1, 2)], color='gray', edge_color=c)])",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    print(path, sorted(set(re.findall(r'stroke=\"(#[0-9a-f]+)\"', open(path).read()))))",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 3, out);
+    assert.equal(new Set(lines.map((l) => l[0])).size, 3, out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["['#f00']", "['#00f']", "['#888']"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("_temp_for names a new temporary each time, by host, process, thread and 64 random bits; _write_page leaves no temporary", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {
