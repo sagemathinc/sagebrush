@@ -50,7 +50,38 @@ const picked = S.pick(pulls, done, 10).map((p) => p.number);
 ok(!picked.includes(1) && !picked.includes(4), "a done head isn't measured again");
 ok(picked.includes(2) && !picked.includes(3), `an infra head is run again, at most ${S.MAX_TRIES} times in all`);
 ok(picked.includes(5) && picked.includes(11) && !picked.includes(12), "a new head is measured, a fork's never");
-ok(picked.join() === "11,5,2", `the most recently updated first (${picked})`);
+ok(picked.join() === "2,5,11", `the least recently updated first (${picked})`);
+// (Codex on #7873 #3: the order is the timestamps', not the list's or the numbers': newest-first input [2,10,20] whose
+//  times run the other way picks 20, then 10; equal times go by number)
+{
+  const inv = [pr(2, { updated_at: "2026-12-09T03:00:00Z" }), pr(10, { updated_at: "2026-12-09T02:00:00Z" }), pr(20, { updated_at: "2026-12-09T01:00:00Z" })];
+  ok(S.pick(inv, new Map(), 1).map((p) => p.number).join() === "20" && S.pick(inv, new Map(), 3).map((p) => p.number).join() === "20,10,2", "the oldest updated_at first, whatever the list's order or the PR numbers");
+  const tie = [pr(10, { updated_at: "2026-12-09T01:00:00Z" }), pr(2, { updated_at: "2026-12-09T01:00:00Z" })];
+  ok(S.pick(tie, new Map(), 2).map((p) => p.number).join() === "2,10", "equal updated_at: the lower PR number first");
+}
+// (starvation, Dec 9: an old unmeasured head is picked within a pass or two however much newer traffic keeps coming)
+{
+  const sim = new Map();
+  const stale = pr(7, { updated_at: "2026-12-01T00:00:00Z" });
+  let open = [stale], pickedAt = -1;
+  for (let pass = 0; pass < 10 && pickedAt < 0; pass++) {
+    // (three new PRs arrive before every pass, each newer than the last)
+    for (let k = 0; k < 3; k++) { const n = 100 + pass * 3 + k; open.push(pr(n, { updated_at: `2026-12-09T${String(10 + pass).padStart(2, "0")}:${String(k).padStart(2, "0")}:00Z` })); }
+    const got = S.pick(open, sim, 2);
+    for (const p of got) sim.set(`${p.number}:${p.head.sha}`, { final: true, tries: 1 });
+    if (got.some((p) => p.number === 7)) pickedAt = pass;
+  }
+  ok(pickedAt === 0, `an old unmeasured head is picked in the first pass despite 3 newer PRs a pass and --max 2 (pass ${pickedAt})`);
+  // (and nothing waits forever: with more arriving than are picked, every PR is picked in the order it arrived)
+  const seenOrder = [];
+  const sim2 = new Map(); let open2 = [];
+  for (let pass = 0; pass < 6; pass++) {
+    // (two arrive a pass and one is picked: the line grows, and is still served in arrival order)
+    for (let k = 0; k < 2; k++) open2.push(pr(200 + pass * 2 + k, { updated_at: `2026-12-09T${String(10 + pass).padStart(2, "0")}:0${k}:00Z` }));
+    for (const p of S.pick(open2, sim2, 1)) { sim2.set(`${p.number}:${p.head.sha}`, { final: true, tries: 1 }); seenOrder.push(p.number); }
+  }
+  ok(seenOrder.join() === "200,201,202,203,204,205", `first come, first served (${seenOrder})`);
+}
 ok(S.pick(pulls, done, 1).length === 1, "at most --max a pass");
 const moved = S.pick([pr(1, { head: { sha: sha("d"), repo: repo(S.SAME_REPO) } })], done, 5);
 ok(moved.length === 1, "a PR whose head moved past a done head is measured again");
@@ -104,6 +135,65 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     return { ok: true, json: async () => (page === 1 ? [...Array.from({ length: 99 }, (_, i) => pr(i + 101)), pr(100)] : [pr(100), pr(99)]) };
   });
   ok(dup.length === 101 && dup.filter((p) => p.number === 100).length === 1, "a PR on two pages (it moved up between the reads) is listed once");
+  // (Codex on #7873 #2: past 300 open PRs the oldest is still listed: pages are read while full, up to LIST_PAGES)
+  const big = []; const deep = await S.listOpen(async (url) => {
+    const page = Number(new URL(url).searchParams.get("page")); big.push(page);
+    return { ok: true, json: async () => (page <= 3 ? Array.from({ length: 100 }, (_, i) => pr(1000 + page * 100 + i)) : [pr(1)]) };
+  });
+  ok(deep.some((p) => p.number === 1) && big.join() === "1,2,3,4", `with 301 open PRs the 301st (the oldest) is listed (pages ${big})`);
+  const capped = []; await S.listOpen(async (url) => { capped.push(1); return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(5000 + capped.length * 100 + i)) }; });
+  ok(capped.length === S.LIST_PAGES, `never more than LIST_PAGES reads (${capped.length})`);
+  // (Codex's final round on #7873 #2: a later page's failure keeps the pages read; the first page's still ends the pass)
+  const four = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 4) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page * 1000 + i)) }; });
+  ok(four.length === 300, `a 503 on page 4 keeps pages 1-3 (${four.length})`);
+}
+
+// ---- Codex on #7873 #1: heads skipped at their launch re-check don't use the pass's runs
+{
+  const dK = mkdtempSync(join(tmpdir(), "pretest-skip-"));
+  try {
+    const old = [20, 21, 22, 23].map((n) => pr(n, { updated_at: `2026-12-01T00:0${n - 20}:00Z` }));
+    const fresh = [30, 31, 32, 33].map((n) => pr(n, { updated_at: `2026-12-09T00:0${n - 30}:00Z` }));
+    const started = [];
+    // (the old heads' re-check fails (an API 503), or their head moved)
+    await S.pass({ out: join(dK, "a.jsonl"), max: 4 }, {
+      list: async () => [...fresh, ...old],
+      get: async (n) => { if (n === 20 || n === 21) throw new Error("GitHub API 503"); if (n >= 22 && n <= 23) return { ...pr(n), head: { sha: sha("f"), repo: repo(S.SAME_REPO) } }; return fresh.find((p) => p.number === n); },
+      measure: async (n) => { started.push(n); return true; }, log: () => {},
+    });
+    ok(started.join() === "30,31,32,33", `four stuck older heads don't take the four runs from healthy newer ones (${started})`);
+    // (Codex's final round on #7873: twelve (and nine) stuck older heads still leave the four healthy ones the runs, in
+    //  the first pass, within --max + SKIP_SLACK re-checks)
+    for (const nOld of [12, 9]) {
+      S.resetSkips();
+      const olds = Array.from({ length: nOld }, (_, k) => pr(k + 1, { updated_at: `2026-12-01T00:${String(k).padStart(2, "0")}:00Z` }));
+      const goods = [101, 102, 103, 104].map((n, k) => pr(n, { updated_at: `2026-12-09T00:0${k}:00Z` }));
+      const st = []; let gets = 0; const logs = [];
+      await S.pass({ out: join(dK, `s${nOld}.jsonl`), max: 4 }, {
+        list: async () => [...goods, ...olds], get: async (n) => { gets++; if (n < 100) throw new Error("GitHub API 503"); return goods.find((p) => p.number === n); },
+        measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l),
+      });
+      ok(st.length === 4 && st.every((n) => n > 100) && gets <= 4 + S.SKIP_SLACK, `${nOld} stuck older heads: the 4 healthy start in the first pass, ${gets} re-checks (at most ${4 + S.SKIP_SLACK}) (${st})`);
+    }
+    // (and a skipped head waits behind the others for the next passes)
+    {
+      S.resetSkips();
+      const a1 = pr(1, { updated_at: "2026-12-01T00:00:00Z" }), b2 = pr(2, { updated_at: "2026-12-02T00:00:00Z" });
+      await S.pass({ out: join(dK, "cool.jsonl"), max: 1 }, { list: async () => [a1, b2], get: async (n) => { if (n === 1) throw new Error("503"); return b2; }, measure: async () => false, log: () => {} });
+      ok(S.pick([a1, b2], new Map(), 2).map((p) => p.number).join() === "2,1", "a head skipped at its re-check goes after the others for a while");
+      S.resetSkips();
+      ok(S.pick([a1, b2], new Map(), 2).map((p) => p.number).join() === "1,2", "...and back in order afterwards");
+    }
+    // (the launch limit pinned: 12 healthy heads at --max 4: 4 start, 4 re-checks, and the log says so)
+    {
+      S.resetSkips();
+      const twelve = Array.from({ length: 12 }, (_, k) => pr(200 + k, { updated_at: `2026-12-09T01:${String(k).padStart(2, "0")}:00Z` }));
+      const st = []; let gets = 0; const logs = [];
+      await S.pass({ out: join(dK, "lim.jsonl"), max: 4 }, { list: async () => twelve, get: async (n) => { gets++; return twelve.find((p) => p.number === n); }, measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l) });
+      ok(st.join() === "200,201,202,203" && gets === 4 && logs.some((l) => /pass: 4 re-checked of 12 waiting, 4 started, 4 measured/.test(l)), `--max 4 starts 4 of 12, after 4 re-checks (${st}; ${gets}; ${logs.find((l) => l.startsWith("pass:"))})`);
+    }
+    S.resetSkips();
+  } finally { rmSync(dK, { recursive: true, force: true }); }
 }
 
 // ---- the unit's mode: what the controller VM's installed unit runs (controller.mjs with no arguments)
