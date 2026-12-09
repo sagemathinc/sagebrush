@@ -12,6 +12,14 @@ and series_mul joining them (lib/_sage_combinat.py _counts_engine):
   threshold the engine is asked, one below it isn't;
 - the public functions return the engine's own result (a stubbed series
   answers, not the loop);
+- the real engine answers: _counts_engine itself (not None) gives every Sage
+  value and the loop's value on the random cases, so a broken request that
+  makes every call refuse and fall back fails here;
+- a request past the series ops' fixed limits (2^24 bytes, 2^17 terms, 4096
+  bits a coefficient) is never built: such an input goes to the loop before
+  any engine call (the arrangements of 4000 out of 4001 equal elements would
+  build 22 MB of numerators top!/j!); the last top with top! in 4096 bits is
+  asked, the next isn't;
 - an engine cap refusal (a ValueError) falls back to the loop with the same
   value; a memory refusal is raised, not retried (SagebrushMemoryError).
 
@@ -80,6 +88,64 @@ def oracle():
     print("oracle: ok (%d Sage values, all cases and 80 random ones by both routes)" % n)
 
 
+def engine_answers():
+    n = 0
+    for case in ORACLE:
+        if case["res"] is None:
+            continue
+        mults, k, which = case["mults"], case["k"], case["which"]
+        v = C._counts_engine(mults, k, which == "perm")
+        assert v is not None, ("the engine refused", mults, k, which)
+        assert str(v) == case["res"]["v"], (mults, k, which, v, case["res"]["v"])
+        n += 1
+    rng = random.Random(11)
+    for _ in range(40):
+        mults = [rng.choice([1, 2, 3, 5, 9, 40]) for _ in range(rng.randrange(1, 30))]
+        k = rng.randrange(0, sum(mults) + 1)
+        for which in ("comb", "perm"):
+            v = C._counts_engine(mults, k, which == "perm")
+            assert v is not None, ("the engine refused", mults, k, which)
+            assert v == with_thresholds(1 << 62, card, which, mults, k), (mults, k, which, v)
+    print("engine answers: ok (%d Sage values, 80 random cases)" % n)
+
+
+def _edge():
+    # the largest top with top! within 4096 bits
+    from math import factorial
+    t = 1
+    while factorial(t + 1).bit_length() <= 4096:
+        t += 1
+    return t
+
+
+EDGE = _edge()
+
+
+def past_the_limits():
+    def no_series(fn, **args):
+        if fn.startswith("series_"):
+            raise AssertionError("%s asked past its fixed limits" % fn)
+        return _real_call(fn, **args)
+
+    _engine.call = no_series
+    try:
+        # 4000!/j! for j <= 4000: about 22 MB of numerators
+        assert C._counts_engine([4001], 4000, True) is None
+        assert C._counts_engine([EDGE + 2], EDGE + 1, True) is None
+        assert card("perm", [4001], 4000) == 1
+        # k + 1 terms past 2^17
+        assert C._counts_engine([1 << 17], 1 << 17, False) is None
+        assert C._counts_engine([1] * (1 << 17), 1 << 17, True) is None
+    finally:
+        _engine.call = _counting
+    # just inside: the engine is asked and answers
+    del calls[:]
+    assert C._counts_engine([EDGE + 2], EDGE, True) == 1
+    assert C._counts_engine([3] * 400, EDGE, True) == with_thresholds(1 << 62, card, "perm", [3] * 400, EDGE)
+    assert "series_pow" in calls
+    print("past the limits: ok (top! within 4096 bits up to top = %d)" % EDGE)
+
+
 def routes():
     assert (C._ENGINE_CHOICES_MIN, C._ENGINE_ARRANGEMENTS_MIN) == (100, 28)
     mults = [3] * 60
@@ -146,6 +212,8 @@ def refusals():
 
 if __name__ == "__main__":
     oracle()
+    engine_answers()
+    past_the_limits()
     routes()
     uses_the_engine_result()
     refusals()
